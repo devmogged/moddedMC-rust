@@ -17,7 +17,7 @@ pub const MELEE: u64 = 63021;
 pub const WATER: u64 = 63022;
 pub const WANDER: u64 = 63023;
 pub const LOOK: u64 = 63024;
-const BREED: &str = "alexsmobs:alligator_snapping_turtle_breedables";
+const BREED: &str = crate::release_diets::food::ALLIGATOR_SNAPPING_TURTLE;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct State {

@@ -26,6 +26,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Void worm summoning, linked segments and splitting
 - [x] Bone serpent segments, swimming and leaps
 - [x] Spawn configuration and biome overrides
+- [x] Release food predicates and follow-food goals for 44 species, including live tag changes
 - [ ] Remaining overworld species
 - [ ] Aquatic species
 - [ ] Nether species

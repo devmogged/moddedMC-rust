@@ -124,7 +124,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
     }
-    if items::tagged("alexsmobs:raccoon_breedables", &id) {
+    if items::tagged(crate::release_diets::food::RACCOON, &id) {
         return if mobs.feed_breeding(mob, player, &mut click.stack) {
             UseResult::Success
         } else {

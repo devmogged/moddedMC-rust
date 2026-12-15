@@ -296,7 +296,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         super::desert::mob_sound(click.world, mob, "minecraft:entity.generic.eat", 1.);
         return UseResult::Success;
     }
-    if tags.contains("item", "alexsmobs:crocodile_breedables", &item) {
+    if tags.contains("item", crate::release_diets::food::CROCODILE, &item) {
         if state.egg {
             return UseResult::Fail;
         }

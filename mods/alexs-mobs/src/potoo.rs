@@ -13,11 +13,12 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:potoo";
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::POTOO.calm();
 pub const TEMPT: u64 = 0x504f_5401;
 pub const PERCH: u64 = 0x504f_5402;
 pub const MELEE: u64 = 0x504f_5403;
 pub const IDLE: u64 = 0x504f_5404;
-const FOOD: &str = "alexsmobs:potoo_breedables";
+const FOOD: &str = crate::release_diets::food::POTOO;
 const PERCHES: &str = "alexsmobs:potoo_perches";
 const GLOVE: &str = "alexsmobs:falconry_glove";
 const SIDES: [[i32; 2]; 4] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
@@ -571,13 +572,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.temptation_ready() {
                 return false;
             }
-            let at = items::nearest(world, mob, 10., |e| {
-                e.registry_id() == "minecraft:player"
-                    && live(e)
-                    && m.game_mode(e) != Some(3)
-                    && holding(e, |id| items::tagged(FOOD, id))
-            })
-            .map(|(_, p)| p);
+            let at = items::nearest(world, mob, 10., |e| LURE.attracts(e)).map(|(_, p)| p);
             if check {
                 return at.is_some();
             }
@@ -587,9 +582,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 if items::distance(v.position, at) < 2.5 {
                     ai.stop(mob);
                 } else if s.flying {
-                    steer(mob, at, 1.);
+                    steer(mob, at, LURE.speed);
                 } else {
-                    ai.walk_to(mob, at, 1.);
+                    ai.walk_to(mob, at, LURE.speed);
                 }
             }
         }
@@ -804,7 +799,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (TEMPT, 1, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (PERCH, 4, goal_control::MOVE | goal_control::LOOK),
         (MELEE, 5, goal_control::MOVE | goal_control::LOOK),
         (IDLE, 6, goal_control::MOVE),

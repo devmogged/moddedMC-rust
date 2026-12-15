@@ -1,0 +1,39 @@
+# The banana slug accepts brown mushrooms. Its pig carrier must leave carrots alone.
+seed 12345
+area -6 145 -6 6 160 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":34}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:pig 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["slug"],data:{moddedmc:{mob:"alexsmobs:banana_slug"}}}
+cmd item replace entity TestClient hotbar.0 with minecraft:carrot 2
+client-step 12 wait_ticks {"ticks":12}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.2,0.5]}
+live 20000
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":14}
+cmd clear TestClient minecraft:carrot 0
+expect Found 2 matching
+cmd item replace entity TestClient hotbar.0 with minecraft:brown_mushroom 2
+client wait_ticks {"ticks":10}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":14}
+cmd clear TestClient minecraft:brown_mushroom 0
+expect Found 1 matching
+cmd data get entity @e[tag=slug,limit=1] InLove
+expect following entity data: [1-6][0-9][0-9]$
+freeze
+client screenshot {"name":"slug-fed","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

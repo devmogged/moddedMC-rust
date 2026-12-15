@@ -12,9 +12,10 @@ use moddedmc_api::{
 };
 
 pub const KIND: &str = "alexsmobs:banana_slug";
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::BANANA_SLUG.calm();
 pub const TEMPT: u64 = 0x4241_4e01;
 pub const WANDER: u64 = 0x4241_4e02;
-const FOOD: &str = "alexsmobs:banana_slug_breedables";
+const FOOD: &str = crate::release_diets::food::BANANA_SLUG;
 const SLIME: &str = "alexsmobs:banana_slug_slime";
 const BIOMES: &str = "minecraft:old_growth_pine_taiga|minecraft:old_growth_spruce_taiga|#minecraft:is_taiga&#forge:is_dense/overworld&#forge:is_rare|terralith:forested_highlands|terralith:shield|terralith:skylands_autumn|terralith:yosemite_lowlands|biomesoplenty:redwood_forest|biomesoplenty:coniferous_forest|biomesoplenty:fir_clearing|autumnity:maple_forest";
 
@@ -298,23 +299,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 pub fn owns(key: u64) -> bool {
     matches!(key, TEMPT | WANDER)
 }
-fn temptation_player(alive: bool, game_mode: Option<i32>, has_food: bool) -> bool {
-    alive && game_mode != Some(3) && has_food
-}
-fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
-    items::nearest(world, mob, 10., |e| {
-        e.registry_id() == "minecraft:player"
-            && temptation_player(
-                e.flags() & entities::ENTITY_ALIVE != 0,
-                mobs::require().ok().and_then(|m| m.game_mode(e)),
-                [e.player_selected_slot(), Some(40)]
-                    .into_iter()
-                    .flatten()
-                    .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id))),
-            )
-    })
-    .map(|(_, p)| p)
-}
 fn wander(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
     // Sample land destinations within Java's 10 horizontal and 7 vertical range.
     for _ in 0..10 {
@@ -349,7 +333,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if phase == goal_phase::CAN_START && !State::load(mob).can_start_temptation() {
             return false;
         }
-        let at = tempting(world, mob);
+        let at = items::nearest(world, mob, 10., |player| LURE.attracts(player)).map(|(_, at)| at);
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             return at.is_some();
         }
@@ -360,7 +344,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if items::distance(v.position, at) < 2.5 {
                 ai.stop(mob);
             } else {
-                ai.walk_to(mob, at, 1.);
+                ai.walk_to(mob, at, LURE.speed);
             }
         }
         return false;
@@ -459,7 +443,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (TEMPT, 2, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (WANDER, 4, goal_control::MOVE),
     ] {
         ai.add_goal(

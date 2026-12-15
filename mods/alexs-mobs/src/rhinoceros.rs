@@ -17,11 +17,10 @@ use moddedmc_api::{
 
 pub const KIND: &str = "alexsmobs:rhinoceros";
 pub const MELEE: u64 = 0x5248_1001;
-pub const TEMPT: u64 = 0x5248_1002;
 pub const WANDER: u64 = 0x5248_1003;
 const BIOMES: &str = "#minecraft:is_savanna|terralith:arid_highlands|terralith:brushland|terralith:fractured_savanna|terralith:savanna_badlands|terralith:savanna_slopes|terralith:shrubland|terralith:red_oasis";
 const FOOD: &str = "alexsmobs:rhinoceros_foodstuffs";
-const BREED: &str = "alexsmobs:rhinoceros_breedables";
+const BREED: &str = crate::release_diets::food::RHINOCEROS;
 const WIDTH: f64 = 2.3_f32 as f64;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -486,16 +485,8 @@ fn breed_food(item: &str) -> bool {
 fn trust_food(item: &str) -> bool {
     items::tagged(FOOD, item)
 }
-fn tempting(e: Entity<'_>) -> bool {
-    e.registry_id() == "minecraft:player"
-        && [e.player_selected_slot(), Some(40)]
-            .into_iter()
-            .flatten()
-            .filter_map(|slot| e.player_inventory_item(slot))
-            .any(|item| breed_food(&item) || trust_food(&item))
-}
 pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | TEMPT | WANDER)
+    matches!(key, MELEE | WANDER)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
@@ -532,20 +523,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
             })
             .unwrap_or(false);
-    }
-    if key == TEMPT {
-        let Some((_, at)) = items::nearest(world, mob, 10., tempting) else {
-            return false;
-        };
-        if phase == goal_phase::TICK {
-            ai.look_at(mob, at);
-            if items::distance(v.position, at) < 2.5 {
-                ai.stop(mob);
-            } else {
-                ai.walk_to(mob, at, 1.);
-            }
-        }
-        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     if key != WANDER {
         return false;
@@ -756,7 +733,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
         (MELEE, 1, goal_control::MOVE | goal_control::LOOK),
-        (TEMPT, 4, goal_control::MOVE | goal_control::LOOK),
+        (
+            super::food::TEMPT,
+            super::release_diets::Tempt::RHINOCEROS.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (WANDER, 6, goal_control::MOVE),
     ] {
         ai.add_goal(

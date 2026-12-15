@@ -966,7 +966,7 @@ fn use_anaconda(click: &mut UseMob<'_>, mob: Entity<'_>, item: &str) -> UseResul
     let (Ok(mobs), Ok(tags), Ok(ai)) = (mobs::require(), tags::require(), mob_ai::require()) else {
         return UseResult::Fail;
     };
-    if !tags.contains("item", "alexsmobs:anaconda_foodstuffs", item) {
+    if !tags.contains("item", crate::release_diets::food::ANACONDA, item) {
         // Suppress the ocelot carrier's unrelated fish/trust interaction.
         return UseResult::Consume;
     }

@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:catfish";
 pub const WATER: u64 = 0x4341_5401;
 pub const FOOD: u64 = 0x4341_5402;
-pub const TEMPT: u64 = 0x4341_5403;
 pub const LANTERN: u64 = 0x4341_5404;
 pub const BOTTOM: u64 = 0x4341_5405;
 const BIOMES: &str = "minecraft:swamp|minecraft:river|terralith:orchid_swamp|terralith:ice_marsh|terralith:warm_river";
@@ -31,7 +30,6 @@ const LOOT: [&str; 3] = [
     "alexsmobs:entities/catfish_large",
 ];
 const VARIANTS: [&str; 3] = ["small", "medium", "large"];
-const TEMPT_TAG: &str = "alexsmobs:catfish_item_fascinations";
 const BLOCK_TAG: &str = "alexsmobs:catfish_block_fascinations";
 const IGNORE_TAG: &str = "alexsmobs:catfish_ignore_eating";
 
@@ -325,6 +323,9 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     }
     if e.age() == Some(1) {
         refresh_dimensions(e, s.size);
+        if let Ok(ai) = mob_ai::require() {
+            ai.set_aquatic_control(e, 1., 15., false);
+        }
         if let Ok(g) = mob_ai::require_goal_control() {
             g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
         }
@@ -573,7 +574,7 @@ fn find_lantern(world: World<'_>, e: Entity<'_>, p: Pos) -> Option<[i32; 3]> {
     None
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | FOOD | TEMPT | LANTERN | BOTTOM)
+    matches!(key, WATER | FOOD | LANTERN | BOTTOM)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), e.view()) else {
@@ -638,36 +639,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             s.food_delay = 5;
             ai.stop(e);
             false
-        }
-        (TEMPT, _) => {
-            let target = nearest(world, e, 10., |o| {
-                o.player_selected_slot()
-                    .and_then(|slot| o.player_inventory_item(slot))
-                    .is_some_and(|id| tagged("item", TEMPT_TAG, &id))
-            });
-            match phase {
-                goal_phase::CAN_START | goal_phase::CONTINUE => target.is_some(),
-                goal_phase::TICK => {
-                    if let Some(id) = target {
-                        es.with_entity(world, id, |o| {
-                            if let Some(o) = o.view() {
-                                ai.look_at(e, o.position);
-                                if distance(v.position, o.position) < 2.5 {
-                                    ai.stop(e);
-                                } else {
-                                    ai.walk_to(e, o.position, 1.);
-                                }
-                            }
-                        });
-                    }
-                    false
-                }
-                goal_phase::STOP => {
-                    ai.stop(e);
-                    false
-                }
-                _ => false,
-            }
         }
         (LANTERN, goal_phase::CAN_START) => {
             if !in_water {
@@ -1020,7 +991,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (WATER, 1, goal_control::MOVE),
         (FOOD, 3, goal_control::MOVE),
-        (TEMPT, 4, goal_control::MOVE | goal_control::LOOK),
+        (
+            super::food::TEMPT,
+            super::release_diets::Tempt::CATFISH.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (LANTERN, 5, goal_control::MOVE),
         (BOTTOM, 6, goal_control::MOVE),
     ] {

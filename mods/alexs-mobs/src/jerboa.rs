@@ -74,7 +74,7 @@ impl State {
     }
 }
 fn food(id: &str) -> bool {
-    super::pack2_items::tagged(BREED, id)
+    super::pack2_items::tagged(crate::release_diets::food::JERBOA, id)
 }
 fn seeds(id: &str) -> bool {
     super::pack2_items::tagged(SEEDS, id)

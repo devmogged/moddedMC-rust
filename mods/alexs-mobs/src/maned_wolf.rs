@@ -13,6 +13,7 @@ use moddedmc_api::{
 };
 
 pub const KIND: &str = "alexsmobs:maned_wolf";
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::MANED_WOLF.calm();
 pub const TEMPT: u64 = 64886;
 pub const ITEMS: u64 = 64887;
 pub const WANDER: u64 = 64888;
@@ -168,16 +169,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
 }
 
-fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
-    items::nearest(world, mob, 10., |e| {
-        e.registry_id() == "minecraft:player"
-            && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
-            && [e.player_selected_slot(), Some(40)]
-                .into_iter()
-                .flatten()
-                .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
-    })
-}
 fn dropped_search_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (at.map(|v| v + 0.5 - 9.), at.map(|v| v + 0.5 + 9.))
 }
@@ -314,7 +305,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    let Some((_, at)) = s.temptation_ready().then(|| tempting(world, mob)).flatten() else {
+    let Some((_, at)) = s
+        .temptation_ready()
+        .then(|| items::nearest(world, mob, 10., |player| LURE.attracts(player)))
+        .flatten()
+    else {
         return false;
     };
     match phase {
@@ -325,7 +320,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if distance < 2.5 {
                 ai.stop(mob);
             } else {
-                ai.walk_to(mob, at, 1.1);
+                ai.walk_to(mob, at, LURE.speed);
             }
             false
         }
@@ -507,7 +502,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (ITEMS, 1, goal_control::MOVE | goal_control::TARGET),
         (WANDER, 4, goal_control::MOVE),
     ] {

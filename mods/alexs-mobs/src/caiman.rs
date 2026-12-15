@@ -21,7 +21,7 @@ pub const FOLLOW: u64 = 659905;
 pub const TEMPT: u64 = 659906;
 pub const WATER: u64 = 659907;
 pub const SWIM: u64 = 659908;
-const BREED: &str = "alexsmobs:caiman_breedables";
+const BREED: &str = crate::release_diets::food::CAIMAN;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -385,6 +385,9 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(e);
+    if key == TEMPT {
+        return (!s.sitting || phase == goal_phase::STOP) && super::food::goal(phase, w, e);
+    }
     let target = ai.target(e);
     let in_water = wet(e);
     if phase == goal_phase::STOP {
@@ -494,19 +497,6 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let land_target = target.is_some_and(|id| es.with_entity(w, id, |o| !wet(o)).unwrap_or(false));
     let seek =
         (in_water && s.leave(land_target)) || (!in_water && v.on_ground && s.enter(land_target));
-    let tempting = || {
-        nearest(w, e, 10., |o| {
-            o.registry_id() == "minecraft:player"
-                && m.game_mode(o) != Some(3)
-                && [o.player_selected_slot(), Some(40)]
-                    .into_iter()
-                    .flatten()
-                    .any(|slot| {
-                        o.player_inventory_item(slot)
-                            .is_some_and(|id| tagged("item", BREED, &id))
-                    })
-        })
-    };
     if matches!(key, WATER | SWIM) {
         let slot = usize::from(key == SWIM);
         let eligible = !s.sitting
@@ -567,7 +557,6 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                         }
                     })
             }
-            TEMPT => !s.sitting && tempting().is_some(),
             _ => false,
         };
     }
@@ -641,20 +630,11 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         } else {
             s.courtship = 0;
         }
-    } else if key == FOLLOW {
-        if let Some(at) = follow() {
-            ai.look_at(e, at);
-            ai.walk_to(e, at, 1.1);
-        }
-    } else if key == TEMPT
-        && let Some((_, at)) = tempting()
+    } else if key == FOLLOW
+        && let Some(at) = follow()
     {
         ai.look_at(e, at);
-        if distance(v.position, at) < 2.5 {
-            ai.stop(e);
-        } else {
-            ai.walk_to(e, at, 1.1);
-        }
+        ai.walk_to(e, at, 1.1);
     }
     s.save(e);
     false
@@ -1045,7 +1025,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (BREEDING, 1),
         (MELEE, 2),
         (FOLLOW, 4),
-        (TEMPT, 6),
+        (TEMPT, super::release_diets::Tempt::CAIMAN.priority),
         (WATER, 7),
         (BELLOW, 8),
         (SWIM, 9),

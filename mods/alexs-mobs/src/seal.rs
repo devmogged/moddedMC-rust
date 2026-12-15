@@ -18,6 +18,7 @@ pub const BASK: u64 = 0x5345_1001;
 pub const WATER: u64 = 0x5345_1002;
 pub const PANIC: u64 = 0x5345_1003;
 pub const AVOID: u64 = 0x5345_1004;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::SEAL.calm();
 pub const TEMPT: u64 = 0x5345_1005;
 pub const DIVE: u64 = 0x5345_1006;
 pub const PICKUP: u64 = 0x5345_1007;
@@ -132,7 +133,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .stack
         .read()
         .and_then(|b| items::item(&b))
-        .is_some_and(|id| items::tagged(BREED, &id))
+        .is_some_and(|id| items::tagged(crate::release_diets::food::SEAL, &id))
         && m.feed_breeding(mob, player, &mut click.stack)
     {
         return UseResult::Success;
@@ -725,23 +726,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.tempt_delay > 0 {
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |e| {
-                e.registry_id() == "minecraft:player"
-                    && [
-                        e.player_selected_slot()
-                            .and_then(|i| e.player_inventory_item(i)),
-                        e.player_inventory_item(40),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .any(|id| food(&id))
-            }) else {
+            let Some((_, at)) = items::nearest(world, mob, 10., |e| LURE.attracts(e)) else {
                 return false;
             };
             if moving {
                 ai.look_at(mob, at);
                 if items::distance(v.position, at) > 2.5 {
-                    ai.walk_to(mob, at, 1.1);
+                    ai.walk_to(mob, at, LURE.speed);
                 } else {
                     ai.stop(mob);
                 }
@@ -879,7 +870,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (DIVE, 6, goal_control::MOVE | goal_control::LOOK),
         (PICKUP, 6, goal_control::MOVE),
         (AVOID, 9, goal_control::MOVE),
-        (TEMPT, 10, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
     ] {
         ai.add_goal(
             reg,

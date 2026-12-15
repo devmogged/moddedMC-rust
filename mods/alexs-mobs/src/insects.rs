@@ -1419,9 +1419,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Pass;
             };
             let breed = if kind == FLY {
-                "alexsmobs:fly_breedables"
+                crate::release_diets::food::FLY
             } else {
-                "alexsmobs:hummingbird_breedables"
+                crate::release_diets::food::HUMMINGBIRD
             };
             if super::pack2_items::tagged(breed, id) {
                 if click
@@ -1447,10 +1447,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             if result != UseResult::Pass {
                 return result;
             }
-            if held
-                .as_deref()
-                .is_some_and(|id| super::pack2_items::tagged(ROACH_BREED, id))
-            {
+            if held.as_deref().is_some_and(|id| {
+                super::pack2_items::tagged(crate::release_diets::food::COCKROACH, id)
+            }) {
                 return if click
                     .player
                     .is_some_and(|player| mobs.feed_breeding(mob, player, &mut click.stack))

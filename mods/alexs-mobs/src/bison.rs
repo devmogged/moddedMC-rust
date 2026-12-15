@@ -17,7 +17,7 @@ pub const TARGET: u64 = 640201;
 pub const MELEE: u64 = 640202;
 pub const SPAR: u64 = 640203;
 const WIDTH: f64 = 2.4_f32 as f64;
-const FOOD: &str = "alexsmobs:bison_breedables";
+const FOOD: &str = crate::release_diets::food::BISON;
 const BIOMES: &str = "minecraft:plains|minecraft:snowy_plains|minecraft:sunflower_plains|minecraft:meadow|biomesoplenty:field|biomesoplenty:forested_field|biomesoplenty:grassland|biomesoplenty:pasture|biomesoplenty:prairie|terralith:cold_shrubland|terralith:rocky_shrubland|terralith:steppe|terralith:valley_clearing";
 
 type Identity = (i32, [u8; 16]);

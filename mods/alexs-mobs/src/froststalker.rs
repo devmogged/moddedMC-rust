@@ -352,7 +352,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .stack
         .read()
         .and_then(|b| super::pack2_items::item(&b))
-        .is_some_and(|id| super::pack2_items::tagged("alexsmobs:froststalker_breedables", &id))
+        .is_some_and(|id| super::pack2_items::tagged(crate::release_diets::food::FROSTSTALKER, &id))
     {
         return UseResult::Pass;
     }

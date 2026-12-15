@@ -314,7 +314,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Pass;
     }
-    if items::tagged(BREED, &id) {
+    if items::tagged(crate::release_diets::food::SUGAR_GLIDER, &id) {
         return if m.feed_breeding(mob, player, &mut click.stack) {
             UseResult::Success
         } else {

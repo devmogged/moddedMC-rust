@@ -20,7 +20,7 @@ pub(super) const EGG: &str = "alexsmobs:platypus_egg";
 const CHARGE: &str = "alexsmobs:platypus_chargeables";
 const SUPER: &str = "alexsmobs:platypus_super_chargeables";
 const FOOD: &str = "alexsmobs:platypus_foodstuffs";
-const BREED: &str = "alexsmobs:platypus_breedables";
+const BREED: &str = crate::release_diets::food::PLATYPUS;
 
 #[derive(Serialize, Deserialize)]
 struct State {

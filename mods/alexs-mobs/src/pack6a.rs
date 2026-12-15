@@ -939,7 +939,7 @@ pub(super) fn use_endergrade(
         }
         return UseResult::Success;
     }
-    if super::pack2_items::tagged("alexsmobs:endergrade_breedables", item) {
+    if super::pack2_items::tagged(crate::release_diets::food::ENDERGRADE, item) {
         let fed = if grade.remove_effect("alexsmobs:ender_flu") == Some(true) {
             mobs.heal(grade, 8.);
             true

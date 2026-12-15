@@ -312,7 +312,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let food = match kind {
-        ROADRUNNER => super::pack2_items::tagged("alexsmobs:roadrunner_breedables", &id),
+        ROADRUNNER => super::pack2_items::tagged(crate::release_diets::food::ROADRUNNER, &id),
         RATTLESNAKE => super::pack2_items::edible_meat(&id, &raw),
         _ => false,
     };
