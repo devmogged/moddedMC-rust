@@ -1,10 +1,12 @@
 """Build a mob-only release and a separate recipe add-on in the same generated pack."""
 
+import hashlib
 import json
 import zipfile
 
 import port_checks
 import port_creatures
+import port_goals
 import port_pack
 import port_sync
 from port_test_fixture import JavaFixture
@@ -13,6 +15,53 @@ from test_port_entities import SOURCES
 
 
 class CreaturePackTest(JavaFixture):
+    def test_standalone_pack_retains_verified_navigator_and_reviews_port_owned_goals(self):
+        nav = port_goals.NAVIGATOR
+        source = SOURCES["demo/Release"].replace("class Finch extends Mob {", """
+            class Shore extends WaterBoundPathNavigation {
+                Shore(Mob m, Level l) { super(m, l); }
+            }
+            class Finch extends Mob {
+                protected void registerGoals() {}
+                PathNavigation createNavigation(Level l) { return new Shore(this, l); }
+        """)
+        self.compile_fixture({
+            **SOURCES,
+            nav + "PathNavigation": "public class PathNavigation {}",
+            nav + "WaterBoundPathNavigation": """public class WaterBoundPathNavigation extends PathNavigation {
+                public WaterBoundPathNavigation(net.minecraft.world.entity.Mob m, net.minecraft.world.level.Level l) {}
+            }""",
+            "demo/Release": "import net.minecraft.world.entity.ai.navigation.*;\n" + source,
+        })
+        jar = self.root / "birds.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"demo"}')
+            for entry in (self.root / "demo").glob("*.class"):
+                archive.write(entry, "demo/" + entry.name)
+        species = ["demo:songbird", "demo:rare"]
+        flags = {"class": "demo/Finch", "carrier": "minecraft:parrot"}
+        (self.root / "entity-rules.json").write_text(json.dumps(dict.fromkeys(species, flags)))
+        (self.root / "goal-rules.json").write_text(json.dumps(dict.fromkeys(species, dict(flags, goals=[]))))
+        navigator = dict(bind="demo/Shore", sha256=hashlib.sha256((self.root / "demo/Shore.class").read_bytes()).hexdigest(),
+                         navigator="AmphibiousSwimmer", species=species)
+        custom = dict(bind="demo/Extra", sha256="a" * 64, rust="crate::Extra", species=["demo:rare"],
+                      descriptor="(Ldemo/Finch;)V", arguments=[], controls=["MOVE"])
+        adapters = self.root / "goal-adapters.json"
+        adapters.write_text(json.dumps([navigator, custom]))
+        entries = [dict(jar=str(jar))]
+        releases = port_pack.catalog(entries, None, [self.root])
+        directory, reports, *_ = port_pack.generate(self.root, releases, [], {}, creative=True)
+        crate = directory / "crates/generated-demo"
+        self.assertEqual(json.loads((crate / adapters.name).read_bytes()), [dict(navigator, species=["demo:songbird"])])
+        rust = (crate / "src/release_goals.rs").read_text()
+        self.assertIn("MobNavigator::AmphibiousSwimmer", rust)
+        self.assertNotIn("demo:rare", rust)
+        self.assertIn(dict(kind="goal", path="demo:rare", reason="requires handwritten goal code"),
+                      reports["generated-demo"]["review"])
+        adapters.write_text(json.dumps([dict(navigator, sha256="b" * 64), custom]))
+        with self.assertRaisesRegex(ValueError, "navigator"):
+            port_pack.catalog(entries, None, [self.root])
+
     def test_separate_egg_policy_preserves_rarity_and_summons_the_other_species(self):
         self.compile_fixture(SOURCES_WITH_EGGS)
         jar = self.root / "birds.jar"

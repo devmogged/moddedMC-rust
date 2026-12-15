@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:sea_bear";
 pub const ATTACK: u64 = 651802;
 pub const AVOID: u64 = 651803;
-pub const BOTTOM: u64 = 651804;
 const SOMBRERO: &str = "alexsmobs:sombrero";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +39,7 @@ struct State {
     tick: u8,
     cooldown: u16,
     circle: Option<[f64; 3]>,
+    // Older saves include a third slot for the now transient bottom goal.
     destinations: [Option<[f64; 3]>; 3],
 }
 impl State {
@@ -189,22 +189,6 @@ fn sample(p: Pos, r: i32, h: i32) -> Pos {
         z: p.z + offset(r),
     }
 }
-fn bottom(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    let mut q = (0..11)
-        .map(|_| sample(p, 10, 7))
-        .find(|&q| water(world, q))?;
-    while q.y > 1 && water(world, q) && world.block_solid(q) != Some(true) {
-        q.y -= 1;
-    }
-    q.y += 1;
-    for _ in 0..(1 + super::random(3)) {
-        if !water(world, q) || world.block_solid(q) == Some(true) {
-            break;
-        }
-        q.y += 1;
-    }
-    Some(center(q))
-}
 fn avoid_retarget(distance: Option<f64>, water_above: bool) -> bool {
     !water_above || distance.is_none_or(|d| d < 2.)
 }
@@ -270,8 +254,17 @@ pub(super) fn travel(e: Entity<'_>) -> Option<[f64; 3]> {
     (State::load(e).animation == Animation::Point).then_some([0.; 3])
 }
 
+pub(super) fn swim(_: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
+    // POINT delegates to superclass travel with zero input via lifecycle_travel.
+    travel(mob).is_none() && super::release_motion::swim(mob, input, false, false, [0.9; 3], -0.005)
+}
+
+pub(super) fn can_wander(mob: Entity<'_>) -> bool {
+    State::load(mob).animation == Animation::None
+}
+
 pub fn owns(key: u64) -> bool {
-    matches!(key, ATTACK | AVOID | BOTTOM)
+    matches!(key, ATTACK | AVOID)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), e.view()) else {
@@ -366,35 +359,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    let eligible = key == BOTTOM && s.animation == Animation::None;
-    match phase {
-        goal_phase::CAN_START => {
-            if !eligible {
-                return false;
-            }
-            s.destinations[2] = if super::random(7) == 0 {
-                bottom(world, p)
-            } else {
-                None
-            };
-            s.save(e);
-            s.destinations[2].is_some()
-        }
-        goal_phase::CONTINUE => eligible && s.destinations[2].is_some() && ai.navigating(e),
-        goal_phase::START | goal_phase::TICK => {
-            if let Some(at) = s.destinations[2] {
-                ai.walk_to(e, at, 1.);
-            }
-            false
-        }
-        goal_phase::STOP => {
-            s.destinations[2] = None;
-            s.save(e);
-            ai.stop(e);
-            false
-        }
-        _ => false,
-    }
+    false
 }
 
 fn spawn_search_bounds(body: abi::EntityBody) -> ([f64; 3], [f64; 3]) {
@@ -515,7 +480,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .mob_geometry(reg, KIND, [2.4, 1.99, 1.6915], true, "")?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    for (key, priority) in [(ATTACK, 2), (AVOID, 3), (BOTTOM, 4)] {
+    for (key, priority) in [(ATTACK, 2), (AVOID, 3)] {
         ai.add_goal(
             reg,
             &Goal {
@@ -529,7 +494,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         KIND,
-        0,
+        mobs::carrier_behavior::WATER_TRAVEL,
         Some(super::pack5::lifecycle_tick),
         Some(super::pack5::lifecycle_travel),
     )?;

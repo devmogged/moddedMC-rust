@@ -132,14 +132,22 @@ def adapters(path, policy):
         raise ValueError(f"{path}: expected a list of reviewed goal adapters")
     result = {}
     for spec in specs:
-        if (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges", "check"} != {
+        if isinstance(spec, dict) and "navigator" in spec:
+            if (spec.keys() != {"navigator", "bind", "sha256", "species"}
+                    or spec["navigator"] not in ("AmphibiousSwimmer", "Swimming", "BreachingSwimmer")
+                    or not isinstance(spec["bind"], str) or not re.fullmatch(r"[A-Za-z0-9_$/]+", spec["bind"])
+                    or not isinstance(spec["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", spec["sha256"])):
+                raise ValueError(f"{path}: invalid navigator adapter")
+            name = spec["bind"]
+        elif (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges", "check"} != {
                 "bind", "sha256", "descriptor", "rust", "controls", "species"}
                 or ("arguments" in spec) == ("ranges" in spec)):
             raise ValueError(f"{path}: invalid goal adapter")
-        if "check" in spec:
-            check_template(spec["check"])
-        name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
-        controls, species = spec["controls"], spec["species"]
+        else:
+            if "check" in spec:
+                check_template(spec["check"])
+            name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
+        controls, species = spec.get("controls", []), spec["species"]
         if (not isinstance(controls, list) or not all(isinstance(c, str) for c in controls)
                 or set(controls) - (CONTROLS | {"REDUCED_TICK"}) or len(set(controls)) != len(controls)
                 or not isinstance(species, list) or not species or not isinstance(policy, dict)
@@ -155,12 +163,19 @@ def adapters(path, policy):
 
 def parameters(contract, ranges):
     """Parameterize a reviewed numeric overload without accepting arbitrary Java expressions."""
-    signature = NUMERIC.fullmatch(contract["descriptor"])
-    if not signature or not isinstance(ranges, list) or len(ranges) != len(signature[1]):
+    descriptor, operands = contract["descriptor"], contract["arguments"]
+    if operands[:1] == ["THIS"]:
+        # literal() has proved an anonymous subclass captures its own enclosing mob.
+        # The full descriptor and both classes remain pinned by apply().
+        descriptor = re.sub(r"^\(L[A-Za-z0-9_$/]+;", "(", descriptor, count=1)
+        operands = operands[1:]
+    signature = NUMERIC.fullmatch(descriptor)
+    if (not signature or not isinstance(ranges, list)
+            or len(ranges) != len(signature[1]) or len(operands) != len(ranges)):
         raise ValueError("expected a numeric range per goal parameter")
     kinds = {"I": ("INT", "i32"), "D": ("DOUBLE", "f64"), "F": ("FLOAT", "f32")}
     args = []
-    for part, operand, limits in zip(signature[1], contract["arguments"], ranges, strict=True):
+    for part, operand, limits in zip(signature[1], operands, ranges, strict=True):
         prefix, rust = kinds[part]
         if (not operand.startswith(prefix + " ") or not isinstance(limits, list) or len(limits) != 2
                 or not all(type(n) is int or type(n) is float and math.isfinite(n) for n in limits)):

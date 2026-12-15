@@ -168,9 +168,20 @@ def goal_report(row, port, gaps, outputs):
     selected = {kind for output in outputs if output["path"].endswith("release_goals.rs")
                 for kind in output.get("species", [])}
     draft = {kind: rule for kind, rule in row["suggestions"].items() if kind not in selected}
+    controllers = row.get("controllers", {})
+    adapters = port_goal_bindings.drafts(review, owners)
+    navigators = defaultdict(list)
+    for owner, control in sorted(controllers.items()):
+        if (binding := control.get("navigation_binding")) and len(owners[owner]) == 1:
+            kind, = owners[owner]
+            if binding["bind"] not in bound.get(kind, ()):
+                navigators[binding["bind"], binding["sha256"]].append(dict(owner=owner, species=kind))
+    for (name, digest), calls in navigators.items():
+        if len(calls) >= 2:
+            adapters.append(dict(selector="navigator", calls=calls,
+                                 draft=dict(bind=name, sha256=digest, species=sorted(c["species"] for c in calls))))
     result = dict(methods=len(row["classes"]), supported=supported, adapted=adapted, suggestions=draft, review=review,
-                  families=port_goal_bindings.families(review), adapters=port_goal_bindings.drafts(review, owners),
-                  controllers=row.get("controllers", {}))
+                  families=port_goal_bindings.families(review), adapters=adapters, controllers=controllers)
     if "changes" in row:
         result["changes"] = row["changes"]
     return result
@@ -267,7 +278,7 @@ def shared_goal_summary(report, limit):
     print("Shared goal candidates for review. Use --json for species, arguments and source hashes.")
     for row in report["adapters"][:limit]:
         draft = row["draft"]
-        print(f"{len(row['calls']):4}  {row['port']}  {draft['bind']} {draft['descriptor']}")
+        print(f"{len(row['calls']):4}  {row['port']}  {draft['bind']} {draft.get('descriptor', 'navigator')}")
     if report["drift"]:
         print(f"{len(report['drift'])} existing outputs need review. Run the full --plan for details.")
 

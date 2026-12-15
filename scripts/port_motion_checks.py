@@ -7,16 +7,19 @@ from port_jar import decode, safe_path
 from port_spawns import resource
 
 
-def unique_eggs(released):
+def spawn_routes(released, kinds):
+    """Use a unique egg or a direct summon. Never choose between multiple eggs."""
+    if released is None:
+        return {}
     eggs = defaultdict(list)
     for key, egg in released.items():
-        if resource(key):
-            eggs[egg["entity"]].append(key)
-    return {kind: ids[0] for kind, ids in eggs.items() if len(ids) == 1}
+        eggs[egg["entity"]].append(key)
+    return {kind: eggs[kind][0] if eggs[kind] else None for kind in kinds
+            if not eggs[kind] or len(eggs[kind]) == 1 and resource(eggs[kind][0])}
 
 
 def load(port, row, chosen):
-    eggs = unique_eggs(row["entities"]["eggs"])
+    eggs = spawn_routes(row["entities"]["eggs"], chosen)
     path = safe_path(port / "motion-checks.json")
     effects = decode(path.read_bytes(), path)[0] if path.exists() else {}
     if not isinstance(effects, dict) or effects.keys() - chosen.keys():
@@ -61,7 +64,7 @@ def scenario(package, cases):
     pens = {}
     for i, (kind, case) in enumerate(cases.items()):
         x, z = 1031 + i % 8 * 16, 1031 + i // 8 * 16
-        if not resource(kind) or not resource(case["egg"]):
+        if not resource(kind) or case["egg"] is not None and not resource(case["egg"]):
             raise ValueError("expected valid species and egg IDs")
         selector = f'@e[nbt={{data:{{moddedmc:{{mob:"{kind}"}}}}}},limit=1]'
         pens[kind] = x, z, selector
@@ -70,12 +73,15 @@ def scenario(package, cases):
             f"await-cmd 45 ^Test passed && execute if loaded {x} 183 {z}",
             f"cmd fill {x-5} 180 {z-5} {x+5} 188 {z+5} minecraft:stone",
             f"cmd fill {x-4} 181 {z-4} {x+4} 187 {z+4} minecraft:water",
-            f"cmd setblock {x} 182 {z} minecraft:dispenser[facing=up]",
-            f'cmd item replace block {x} 182 {z} container.0 with {case["egg"]}',
         ])
+        if case["egg"]:
+            lines.extend([f"cmd setblock {x} 182 {z} minecraft:dispenser[facing=up]",
+                          f'cmd item replace block {x} 182 {z} container.0 with {case["egg"]}'])
     lines.extend(["# @shared setup", "cmd tick freeze", "await 10 The game is frozen"])
     for kind, (x, z, _) in pens.items():
-        lines.extend([f"# @case {kind} water setup", f"cmd setblock {x-1} 182 {z} minecraft:redstone_block"])
+        lines.append(f"# @case {kind} water setup")
+        lines.append(f"cmd setblock {x-1} 182 {z} minecraft:redstone_block" if cases[kind]["egg"]
+                     else f"cmd summon {kind} {x}.5 183 {z}.5")
     lines.extend(["# @shared setup", "cmd tick step 8", "wait 0.75"])
     for lava in (False, True):
         medium = "lava" if lava else "water"

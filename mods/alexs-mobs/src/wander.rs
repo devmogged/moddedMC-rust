@@ -53,7 +53,10 @@ impl StatefulGoal for Bottom {
         else {
             return false;
         };
-        let Some((speed, interval)) = m.kind(mob).and_then(Self::release_parameters) else {
+        let Some(kind) = m.kind(mob) else {
+            return false;
+        };
+        let Some((speed, interval)) = Self::release_parameters(kind) else {
             return false;
         };
         if !m.passengers(mob).is_empty()
@@ -74,12 +77,15 @@ impl StatefulGoal for Bottom {
         };
         self.destination = at;
         self.speed = speed;
-        true
+        // EntitySeaBear$1 checks the animation only after the superclass draws and samples.
+        can_move(kind, mob)
     }
 
     fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
         mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
-            && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+            && mobs::require().is_ok_and(|m| {
+                m.passengers(mob).is_empty() && m.kind(mob).is_some_and(|kind| can_move(kind, mob))
+            })
     }
 
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
@@ -114,6 +120,7 @@ fn can_move(kind: &str, mob: Entity<'_>) -> bool {
         super::jerboa::JERBOA => super::jerboa::travel(mob).is_none(),
         super::pack3::KANGAROO => super::pack3::lifecycle_travel(mob).is_none(),
         super::rain_frog::KIND => super::rain_frog::travel(mob).is_none(),
+        super::sea_bear::KIND => super::sea_bear::can_wander(mob),
         super::sugar_glider::KIND => super::sugar_glider::can_wander(mob),
         _ => true,
     }

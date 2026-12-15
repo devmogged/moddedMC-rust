@@ -4,7 +4,7 @@ import json
 import re
 
 from port_goal_bindings import check_template
-from port_motion_checks import unique_eggs
+from port_motion_checks import spawn_routes
 from port_spawns import resource
 
 
@@ -24,7 +24,7 @@ def actions(sdk):
 def cases(policy, chosen, *, client=False, eggs=None):
     """Keep just the reviewed goals that have an observable movement check."""
     result = {}
-    items = unique_eggs(eggs or {})
+    items = spawn_routes(eggs, chosen)
     for kind, rows in chosen.items():
         goals = []
         for row in rows:
@@ -33,8 +33,8 @@ def cases(policy, chosen, *, client=False, eggs=None):
                 goals.append({"sdk": sdk})
         if goals:
             result[kind] = dict(carrier=policy[kind].get("carrier"), goals=goals)
-            if any("check" in row["sdk"] for row in goals):
-                result[kind]["egg"] = items.get(kind)
+            if kind in items and any("check" in row["sdk"] for row in goals):
+                result[kind]["egg"] = items[kind]
     return result
 
 
@@ -58,12 +58,19 @@ def adapter_checks(policy, chosen):
         yield from before.splitlines()
         for kind, sdk in members:
             egg = policy[kind].get("egg")
-            if not resource(kind) or "{{egg}}" in body and not resource(egg):
+            summon = "egg" in policy[kind] and egg is None and "# @summon " in body
+            if not resource(kind) or "{{egg}}" in body and not (resource(egg) or summon):
                 raise ValueError(f"{kind}: {name} needs a unique release spawn egg")
             key = str(int(sdk["sha256"][:16], 16))
             yield f"# @case {kind} {name} check"
-            yield from (body.replace("{{kind}}", kind).replace("{{pattern}}", re.escape(kind))
-                        .replace("{{goal}}", key).replace("{{egg}}", egg or "")).splitlines()
+            for line in body.splitlines():
+                if line.startswith("# @egg ") and summon or line.startswith("# @summon ") and not summon:
+                    continue
+                line = line.removeprefix("# @egg ").removeprefix("# @summon ")
+                if "{{egg}}" in line and not egg:
+                    raise ValueError(f"{path}: egg command on a summon route")
+                yield (line.replace("{{kind}}", kind).replace("{{pattern}}", re.escape(kind))
+                       .replace("{{goal}}", key).replace("{{egg}}", egg or ""))
         yield "# @shared cleanup"
         yield from after.splitlines()
 
@@ -90,8 +97,9 @@ def water_checks(kinds):
             yield f"cmd setblock {x-2} 149 {z} minecraft:water"
             yield f"cmd summon {kind} {x}.5 150 {z}.5 {{OnGround:1b,PersistenceRequired:1b}}"
         yield "# @shared check"
-        yield "cmd tick sprint 1t"
-        yield r"await 180 commands\.tick\.sprint\.report|The sprint ended|The sprint finished|Finished sprinting"
+        # A sprint temporarily unfreezes the server. A step keeps the first
+        # selection observable even if the fish immediately flops off the floor.
+        yield "cmd tick step 1"
         for kind, x, z in pens:
             yield f"# @case {kind} find-water check"
             yield (rf"await-cmd 5 goals {re.escape(kind)} .*last={x-2},149,{z} "

@@ -34,6 +34,17 @@ class PlanTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "no shared goal"):
             port_plan.shared_goals(report, ["demo:hen", "unseen"])
 
+    def test_navigation_draft_requires_multiple_unambiguous_unbound_factories(self):
+        binding = dict(bind="demo/Shore", sha256="b" * 64)
+        owners = {"demo:a": {"class": "A"}, "demo:b": {"class": "B"}, "demo:c": {"class": "B"},
+                  "demo:d": {"class": "D"}}
+        row = dict(entities=dict(supported=owners), classes={}, suggestions={},
+                   controllers={c: dict(navigation_binding=binding) for c in "ABCD"})
+        draft, = port_plan.goal_report(row, "demo", {}, [])["adapters"]
+        self.assertEqual(draft["draft"], dict(binding, species=["demo:a", "demo:d"]))
+        bound = dict(path="src/release_goals.rs", status="matches", adapters={"demo:d": ["demo/Shore"]})
+        self.assertFalse(port_plan.goal_report(row, "demo", {}, [bound])["adapters"])
+
     def test_prospective_port_and_edited_output(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"

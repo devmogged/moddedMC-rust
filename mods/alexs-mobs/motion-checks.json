@@ -3,6 +3,11 @@
     "sha256": "fbc8e5eb9189937dbf33986037b6a92057771f500e52520af9f2e6a2ef741191",
     "after_y": 0.8
   },
+  "alexsmobs:sea_bear": {
+    "sha256": "837656004fc1736856f5933fbbfa0d33262b174a4aa53b1b3e1d7c6a13ce5bd5",
+    "drag": 0.9,
+    "sink": -0.005
+  },
   "alexsmobs:triops": {
     "sha256": "0432b6ce83a7547f4691a1d81ddf636020ac6a773e5d85810f36626ce626cc85",
     "drag": 0.8,
