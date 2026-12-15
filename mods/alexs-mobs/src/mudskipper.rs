@@ -872,6 +872,12 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         mob.discard();
         return UseResult::Success;
     }
+    // The base animal eats first. A remaining lobster tail can also tame it.
+    let breeding_food = items::tagged(BREED, &id);
+    let fed = breeding_food && m.feed_breeding(mob, player, &mut click.stack);
+    if fed && click.stack.count() == 0 {
+        return UseResult::Success;
+    }
     let uuid = m.uuid(player);
     if s.owner.is_none() && items::tagged(TAME, &id) {
         let success = random(2) == 0 && uuid.is_some();
@@ -889,12 +895,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         m.tame_effect(click.world, mob, success);
         return UseResult::Success;
     }
-    if s.owner.is_some()
-        && items::tagged(BREED, &id)
-        && m.feed_breeding(mob, player, &mut click.stack)
-    {
-        return UseResult::Success;
-    }
     if s.owner.is_some() && items::tagged(FOOD, &id) {
         if m.health(mob).is_some_and(|(h, max)| h < max) && m.heal(mob, 5.) {
             if !click.creative {
@@ -906,7 +906,10 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Pass;
     }
-    if s.owner.is_some() && s.owner == uuid && !items::tagged(BREED, &id) {
+    if fed {
+        return UseResult::Success;
+    }
+    if s.owner.is_some() && s.owner == uuid && !breeding_food {
         s.command = (s.command + 1) % 3;
         if !s.save(mob) {
             return UseResult::Fail;

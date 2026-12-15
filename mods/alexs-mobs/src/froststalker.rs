@@ -356,7 +356,15 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    if leader_ok(mob, player) && m.feed_breeding(mob, player, &mut click.stack) {
+    // Animal consumes the item before Froststalker's setInLove checks the leader.
+    // Young animals still grow when fed by an undisguised player.
+    if m.age(mob) == Some(0) && m.is_in_love(mob) == Some(false) && !leader_ok(mob, player) {
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return UseResult::Success;
+    }
+    if m.feed_breeding(mob, player, &mut click.stack) {
         UseResult::Success
     } else {
         UseResult::Fail

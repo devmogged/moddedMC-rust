@@ -60,9 +60,18 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
+    let stack = click.stack.read();
+    let id = stack.as_deref().and_then(items::item).unwrap_or_default();
+    // Animal.mobInteract runs before the tamed raccoon's hand and owner actions.
+    let breeding_food = items::tagged(crate::release_diets::food::RACCOON, &id);
+    let fed = breeding_food && mobs.feed_breeding(mob, player, &mut click.stack);
     let mut state = Held::load(mob);
     let Some(owner) = state.owner else {
-        return UseResult::Pass;
+        return if fed {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
     };
     if !state.stack.is_empty() {
         let (Some(view), Ok(stacks), Some(now)) =
@@ -89,8 +98,6 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         items::sync_hand(mob, &[]);
         return UseResult::Success;
     }
-    let stack = click.stack.read();
-    let id = stack.as_deref().and_then(items::item).unwrap_or_default();
     let is_owner = mobs.uuid(player) == Some(owner);
     if is_owner {
         let carpet = id.starts_with("minecraft:") && items::tagged("minecraft:wool_carpets", &id);
@@ -124,8 +131,8 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
     }
-    if items::tagged(crate::release_diets::food::RACCOON, &id) {
-        return if mobs.feed_breeding(mob, player, &mut click.stack) {
+    if breeding_food {
+        return if fed {
             UseResult::Success
         } else {
             UseResult::Fail

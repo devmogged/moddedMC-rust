@@ -4,6 +4,7 @@ import io
 import json
 import zipfile
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 import port_checks
 import port_diet_checks
@@ -269,6 +270,41 @@ class DietTest(JavaFixture):
             release.writestr("data/demo/tags/items/cycle.json", '{"values":["#demo:bait","apple"]}')
             release.writestr("data/demo/tags/items/maybe.json", '{"conditions":[],"values":["potato"]}')
         self.assertEqual(list(port_diet_checks.members(port_jar.Release(jar), "demo:bait")), ["minecraft:apple"])
+
+    def test_food_examples_include_game_tags_but_never_bypass_a_replacement(self):
+        tags = self.root / "minecraft/tags/item"
+        tags.mkdir(parents=True)
+        (tags / "flowers.json").write_text('{"values":["#minecraft:small_flowers"]}')
+        (tags / "small_flowers.json").write_text('{"values":["dandelion"]}')
+        with patch.object(port_diet_checks, "VANILLA", self.root):
+            for replace in (False, True):
+                jar = self.root / "flowers.jar"
+                with zipfile.ZipFile(jar, "w") as release:
+                    release.writestr("data/demo/tags/items/food.json", '{"values":["#minecraft:flowers"]}')
+                    release.writestr("data/minecraft/tags/items/flowers.json",
+                                     json.dumps(dict(replace=replace, values=["demo:blossom"])))
+                choices = list(port_diet_checks.members(port_jar.Release(jar), "demo:food"))
+                self.assertEqual(choices, [] if replace else ["demo:blossom", "minecraft:dandelion"])
+
+    def test_second_feeds_require_consumption_before_the_equipment_change(self):
+        release = port_jar.Release(self.jar("two"))
+        chosen = {"demo:owl": {"food": {"tags": ["demo:fruit"]}}}
+        row = dict(carrier="minecraft:parrot", feed="minecraft:apple", reject="minecraft:paper")
+        for setup in [dict(feed_twice=True), dict(helmet="demo:hat")]:
+            checks = port_diet_checks.select({"demo:owl": dict(row, **setup)}, chosen, release)
+            for script, use in [(port_diet_checks.scenario("demo", checks), "bot interact"),
+                                (port_diet_checks.client_scenario(checks), "client use")]:
+                _, wrong, first, second = script.decode().split(use)
+                self.assertIn("Found 2 matching", wrong)
+                self.assertIn("InLove", first)
+                self.assertIn("Found 1 matching", first)
+                self.assertNotIn("data merge", first)
+                self.assertEqual("armor.head with demo:hat" in first, "helmet" in setup)
+                self.assertIn("Found 1 matching", second)
+                self.assertIn("[1-6][0-9][0-9]$", second)
+        for invalid in [dict(feed_twice=1), dict(helmet="demo:hat\nstop"), dict(helmet="demo:hat", feed_twice=True)]:
+            with self.assertRaises(ValueError):
+                port_diet_checks.select({"demo:owl": dict(row, **invalid)}, chosen, release)
 
     def test_binding_exact_registry_guards_and_safe_adoption(self):
         self.compile_fixture(SOURCES)
