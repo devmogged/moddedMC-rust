@@ -83,6 +83,8 @@ def select(policy, chosen, release):
 
 def load(port, row, chosen):
     path = safe_path(port / "diet-checks.json")
+    if not path.exists():
+        return {}
     policy = decode(path.read_bytes(), path)[0]
     release = Release(row["jar"], normalize=False)
     if release.sha256 != row["sha256"]:
@@ -187,11 +189,13 @@ def scenario(package, cases):
         use = f"bot interact {carrier.removeprefix('minecraft:')} 1028.5 185 1029.5 main"
         lines.extend([
             f"# {kind} rejects {wrong} and enters love mode on {food}.",
+            f"# @case {kind} feed setup",
             "cmd clear keeper",
             f'cmd summon {kind} 1028.5 185 1029.5 {{PersistenceRequired:1b,NoAI:1b,Tags:["{name}"]}}',
             f"await-cmd 6 ^Test passed && execute if entity {entity}",
             f"bot expect entity-within 6 {carrier} near 1028.5 185 1029.5 within 0.2 count 1",
             r"await 8 \[bot\] did: expect entity-within",
+            f"# @case {kind} feed check",
             f"cmd item replace entity keeper hotbar.0 with {wrong} 2",
             f"await-cmd 5 Found 2 matching item && clear keeper {wrong} 0",
             *([f"await-cmd 5 No items were found && clear keeper #{tag} 0"] if tag else []),
@@ -225,9 +229,10 @@ def scenario(package, cases):
                 f"await-cmd 5 following entity data: 0$ && data get entity {entity} InLove",
             ])
         lines.extend([
+            f"# @case {kind} feed cleanup",
             f"cmd tp {entity} 1036.5 185 1036.5",
             f"cmd kill {entity}",
             f"await-cmd 5 ^Test passed && execute unless entity @e[tag={name}]",
         ])
-    lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
+    lines.extend(["# @shared cleanup", r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()

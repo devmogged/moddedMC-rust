@@ -301,7 +301,7 @@ function Get-NewLines {
 function Write-FailedGoalState([string]$Query) {
     # A failed distance check alone cannot distinguish a missing goal from a stuck navigator.
     if ($Vanilla -or $Benchmark -or $script:p.HasExited) { return }
-    $species = [regex]::Match($Query, 'moddedmc:\{mob:"([a-z0-9_.-]+:[a-z0-9_./-]+)"')
+    $species = [regex]::Match($Query, '(?:moddedmc:\{mob:"|(?:\[|,)type=|moddedmc goals )((?!minecraft:)[a-z0-9_.-]+:[a-z0-9_./-]+)(?=["\],\s]|$)')
     if (-not $species.Success) { return }
     $kind = $species.Groups[1].Value
     $first = $script:all.Count

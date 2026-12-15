@@ -66,21 +66,25 @@ def scenario(package, cases):
         selector = f'@e[nbt={{data:{{moddedmc:{{mob:"{kind}"}}}}}},limit=1]'
         pens[kind] = x, z, selector
         lines.extend([
+            f"# @case {kind} water setup",
             f"await-cmd 45 ^Test passed && execute if loaded {x} 183 {z}",
             f"cmd fill {x-5} 180 {z-5} {x+5} 188 {z+5} minecraft:stone",
             f"cmd fill {x-4} 181 {z-4} {x+4} 187 {z+4} minecraft:water",
             f"cmd setblock {x} 182 {z} minecraft:dispenser[facing=up]",
             f'cmd item replace block {x} 182 {z} container.0 with {case["egg"]}',
         ])
-    lines.extend(["cmd tick freeze", "await 10 The game is frozen"])
-    lines.extend(f"cmd setblock {x-1} 182 {z} minecraft:redstone_block" for x, z, _ in pens.values())
-    lines.extend(["cmd tick step 8", "wait 0.75"])
+    lines.extend(["# @shared setup", "cmd tick freeze", "await 10 The game is frozen"])
+    for kind, (x, z, _) in pens.items():
+        lines.extend([f"# @case {kind} water setup", f"cmd setblock {x-1} 182 {z} minecraft:redstone_block"])
+    lines.extend(["# @shared setup", "cmd tick step 8", "wait 0.75"])
     for lava in (False, True):
+        medium = "lava" if lava else "water"
         active = {k: v for k, v in cases.items() if not lava or v["lava"]}
         if not active:
             continue
         for kind in active:
             x, z, mob = pens[kind]
+            lines.append(f"# @case {kind} {medium} setup")
             lines.append(f"await-cmd 6 ^Test passed && execute if entity {mob}")
             if lava:
                 # Drain first so block updates cannot turn the test volume into obsidian.
@@ -91,17 +95,18 @@ def scenario(package, cases):
             else:
                 lines.append(f"cmd attribute {mob} minecraft:movement_speed base set 0")
         if lava:
-            lines.extend(["cmd tick step 2", "wait 0.5"])
+            lines.extend(["# @shared setup", "cmd tick step 2", "wait 0.5"])
         for kind in active:
             _, _, mob = pens[kind]
-            lines.extend([f"cmd data merge entity {mob} {{Motion:[0d,0.5d,0d]}}",
+            lines.extend([f"# @case {kind} {medium} setup", f"cmd data merge entity {mob} {{Motion:[0d,0.5d,0d]}}",
                           rf"await-cmd 5 following entity data: 0\.5d$ && data get entity {mob} Motion[1]"])
-        lines.extend(["cmd tick step 1", "wait 0.5"])
+        lines.extend(["# @shared check", "cmd tick step 1", "wait 0.5"])
         for kind, case in active.items():
             # Aquatic steering adds buoyancy in water before the release travel hook.
             initial = 0.5 if lava else 0.505
             expected = (initial * case["drag"] + case["sink"]) * case["after_y"]
             literal = re.escape(str(expected)) if expected else r"0(?:\.0)?"
-            lines.append(f"await-cmd 5 following entity data: {literal}d$ && data get entity {pens[kind][2]} Motion[1]")
-    lines.extend(["cmd tick unfreeze", "reject (?i)panicked|trapped|failed to register", "stop"])
+            lines.extend([f"# @case {kind} {medium} check",
+                          f"await-cmd 5 following entity data: {literal}d$ && data get entity {pens[kind][2]} Motion[1]"])
+    lines.extend(["# @shared cleanup", "cmd tick unfreeze", "reject (?i)panicked|trapped|failed to register", "stop"])
     return ("\n".join(lines) + "\n").encode()
