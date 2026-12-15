@@ -368,6 +368,11 @@ impl MobLifecycle {
         tick: Option<TickHandler>,
         travel: Option<TravelHandler>,
     ) -> Result<(), RegistrationError> {
+        // The trampolines borrow both tables before the mod's first callback.
+        if tick.is_some() || travel.is_some() {
+            crate::content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+            crate::entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        }
         if suppress & !(carrier_behavior::ALL | carrier_behavior::SLIME) != 0
             || (suppress & carrier_behavior::SLIME != 0 && require_behavior().is_err())
             || tick.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TICK.get_or_init(|| f), f))
@@ -649,6 +654,29 @@ impl JuvenileRetention {
     pub fn retain(self, entity: Entity<'_>) -> bool {
         // SAFETY: the entity is borrowed for the call.
         unsafe { (self.0.retain)(entity.raw(), true) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct CustomBreeding(&'static abi::CustomBreedingV1);
+
+pub fn require_custom_breeding() -> Result<CustomBreeding, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::CUSTOM_BREEDING, 1) }.map(CustomBreeding)
+}
+
+impl CustomBreeding {
+    /// Enable persistent age and love for a species whose mod supplies the mating goal.
+    pub fn enable(self, registry: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+        // SAFETY: registration and kind remain live during the call.
+        RegistrationError::from_code(unsafe { (self.0.enable)(registry.reg, s(kind)) })
+    }
+
+    /// Finish courtship without spawning a child. Only create the egg on success.
+    /// A cancelled breeding event consumes love and applies the normal cooldown.
+    pub fn finish_pair(self, parent: Entity<'_>, mate: Entity<'_>, experience: u8) -> bool {
+        // SAFETY: both entities are borrowed for the call.
+        unsafe { (self.0.finish_pair)(parent.raw(), mate.raw(), experience) }
     }
 }
 

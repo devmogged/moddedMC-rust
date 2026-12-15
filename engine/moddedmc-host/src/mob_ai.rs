@@ -1,8 +1,10 @@
 //! `moddedmc:mob_ai`: goals for mod mob types, attached to every mob of the type when it joins a
 //! world (spawned or loaded), and the navigation, look and target calls they use.
 
+mod breeding;
 mod registered;
 mod stateful;
+pub use breeding::CUSTOM_BREEDING;
 pub use registered::{TABLE as REGISTERED_GOALS, TIMED_GOALS};
 pub use stateful::STATEFUL_GOALS;
 
@@ -1160,8 +1162,7 @@ pub struct TypeAi {
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     vanilla_targets: Vec<VanillaTarget>,
-    breeding: Option<(u8, f64)>,
-    carrier_breeding: bool,
+    breeding: Option<breeding::Mode>,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
@@ -1527,7 +1528,10 @@ fn types_mut() -> RwLockWriteGuard<'static, BTreeMap<String, TypeAi>> {
 }
 
 pub fn has_carrier_breeding(kind: &str) -> bool {
-    types().get(kind).is_some_and(|ai| ai.carrier_breeding)
+    matches!(
+        types().get(kind).and_then(|ai| ai.breeding),
+        Some(breeding::Mode::Custom | breeding::Mode::Birth { carrier: true, .. })
+    )
 }
 
 /// The staged AI for `kind`, when it names a mod mob type registered or staged by now.
@@ -1636,15 +1640,17 @@ unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, car
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the registration and kind are live for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else {
-        return code::INVALID_DEFINITION;
-    };
-    if ai.breeding.is_some() {
-        return code::DUPLICATE_ID;
+    unsafe {
+        breeding::stage(
+            reg,
+            kind,
+            breeding::Mode::Birth {
+                priority,
+                speed,
+                carrier,
+            },
+        )
     }
-    ai.breeding = Some((priority, speed));
-    ai.carrier_breeding = carrier;
-    code::OK
 }
 
 unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -> i32 {
@@ -2335,7 +2341,6 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.vanilla_targets.extend(ai.vanilla_targets);
         entry.breeding = entry.breeding.or(ai.breeding);
-        entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
@@ -2755,9 +2760,14 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
         me.goals_selector
             .remove_native_goal::<FollowParentGoal>(mob, None);
     }
-    if let Some((priority, speed)) = breeding {
+    if let Some(mode) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);
-        me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+        if let breeding::Mode::Birth {
+            priority, speed, ..
+        } = mode
+        {
+            me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+        }
     }
     if let Some(navigator) = navigator {
         *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
