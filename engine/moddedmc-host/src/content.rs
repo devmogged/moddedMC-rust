@@ -10267,6 +10267,7 @@ fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -
     dropped
 }
 
+#[allow(clippy::too_many_lines)]
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
         if let Some(state) = lock(&WORLDS).get_mut(&world.uuid) {
@@ -10275,6 +10276,9 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
         return;
     }
 
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
     let Some(blocks) = world.level.read_chunk_sync(&chunk_pos, |chunk| {
         let dropped = prune_stale_pending_block_entities(chunk);
         if dropped > 0 {
@@ -10285,24 +10289,35 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                 "moddedmc: pruned stale pending block entities on chunk load"
             );
         }
+        let needs_observe = |state: BlockStateId| {
+            if state.is_vanilla()
+                || state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE
+            {
+                return false;
+            }
+            runtime.overlays.contains_key(state.as_u32())
+                || runtime
+                    .blocks
+                    .get(state.to_block().id.as_u16())
+                    .is_some_and(|block| {
+                        block.registered_door() || runtime.ticks.contains_key(&block.owner())
+                    })
+        };
         let sections = chunk
             .section
             .block_sections
             .read()
             .unwrap_or_else(PoisonError::into_inner);
-        let registered = |state: BlockStateId| {
-            !state.is_vanilla() && state.to_state().block_entity_type != content::CUSTOM_ENTITY_TYPE
-        };
         let mut blocks = Vec::new();
         for (section, palette) in sections.iter().enumerate() {
-            if !palette.contains_matching(registered) {
+            if !palette.contains_matching(needs_observe) {
                 continue;
             }
             for y in 0..16 {
                 for z in 0..16 {
                     for x in 0..16 {
                         let state = palette.get(x, y, z);
-                        if registered(state) {
+                        if needs_observe(state) {
                             let pos = BlockPos(Vector3::new(
                                 chunk.x * 16 + x as i32,
                                 chunk.section.min_y + section as i32 * 16 + y as i32,
@@ -10318,14 +10333,44 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     }) else {
         return;
     };
+    if blocks.is_empty() {
+        return;
+    }
+    let mut worlds = lock(&WORLDS);
+    let w = worlds.entry(world.uuid).or_default();
     for (pos, state) in blocks {
-        if lock(&WORLDS)
-            .get(&world.uuid)
-            .is_some_and(|world| WorldState::block(&world.blocks, pos) == Some(state))
-        {
+        if WorldState::block(&w.blocks, pos) == Some(state) {
             continue;
         }
-        observe(world, pos, Change::Loaded(state));
+        let Some(after) = owner(state) else {
+            continue;
+        };
+        if runtime
+            .blocks
+            .get(state.to_block().id.as_u16())
+            .is_some_and(RuntimeBlock::registered_door)
+        {
+            content_doors::track_motion(
+                &mut w.door_motions,
+                pos,
+                BlockStateId::AIR,
+                state,
+                state.to_block(),
+            );
+            if !w.door_motions.is_empty() {
+                HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
+        let has_overlay = runtime.overlays.contains_key(state.as_u32());
+        w.track_block(pos, state, has_overlay, false);
+        w.clear_animation(pos);
+        w.clear_static_offset(pos);
+        HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
+        w.events.push((
+            after,
+            event(pos, BlockStateId::AIR, state, abi::LOADED),
+            None,
+        ));
     }
 }
 

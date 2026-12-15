@@ -1227,12 +1227,12 @@ unsafe extern "C" fn particles(
     if !simple_particle(particle) {
         return false;
     }
-    world.spawn_particle(
+    world.spawn_particles(
+        particle,
         position,
+        count.min(i32::MAX as u32),
         spread,
         speed,
-        i32::try_from(count).unwrap_or(i32::MAX),
-        particle,
     );
     true
 }
