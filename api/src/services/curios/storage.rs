@@ -12,6 +12,7 @@ pub struct Exchange<'a> {
     pub player: &'a [u8; 16],
     pub slot: &'a str,
     pub index: u32,
+    /// Empty selects a vacant slot. Older providers may reject insertion.
     pub expected: &'a [u8],
     pub replacement: &'a [u8],
     pub archive: (Key, &'a [u8], &'a [u8]),
@@ -66,6 +67,46 @@ pub fn lookup() -> Option<&'static Table> {
 }
 
 impl Table {
+    /// Debit the caller's archive only if the whole stack can be equipped.
+    /// Visit slot types in provider order and try the first vacant index of each.
+    pub fn equip_first(
+        &self,
+        world: World<'_>,
+        player: &[u8; 16],
+        stack: &[u8],
+        archive: (Key, &[u8], &[u8]),
+    ) -> bool {
+        let Some(accessories) = super::lookup() else {
+            return false;
+        };
+        if stack.is_empty() || archive.1 == archive.2 {
+            return false;
+        }
+        for slot in accessories.slots(world, player) {
+            let mut occupied = accessories.equipped(world, player, &slot);
+            occupied.sort_unstable_by_key(|&(index, _)| index);
+            let index = occupied
+                .iter()
+                .zip(0u32..)
+                .take_while(|((i, _), next)| i == next)
+                .count();
+            if self.exchange(
+                world,
+                Exchange {
+                    player,
+                    slot: &slot,
+                    index: index as u32,
+                    expected: &[],
+                    replacement: stack,
+                    archive,
+                },
+            ) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// The predicate may inspect the stack only. Includes offline owners.
     /// A failed scan or a predicate panic counts as a conflict.
     pub fn foreign_clear<F: FnMut(&[u8]) -> bool>(
@@ -151,7 +192,7 @@ unsafe extern "C" fn exchange(world: abi::WorldRef, edit: *const RawExchange) ->
             || !valid(edit.stack.replacement, abi::MAX_STACK_BYTES)
             || !valid(edit.archive.expected, abi::MAX_SAVED_DATA_BYTES)
             || !valid(edit.archive.replacement, abi::MAX_SAVED_DATA_BYTES)
-            || edit.stack.expected.len == 0
+            || (edit.stack.expected.len == 0 && edit.stack.replacement.len == 0)
             || edit.archive_key == 0
         {
             return false;
