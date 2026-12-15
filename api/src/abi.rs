@@ -7332,6 +7332,16 @@ pub struct PistonMotion {
     pub progress: f32,
 }
 
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(BlockPhysicsV1, on_land) == 13 * word);
+    assert!(std::mem::offset_of!(BlockPhysicsV1, piston_motion) == 14 * word);
+    assert!(std::mem::offset_of!(PistonMotion, state) == 12);
+    assert!(std::mem::offset_of!(PistonMotion, previous_progress) == 16);
+    assert!(std::mem::offset_of!(PistonMotion, progress) == 20);
+    assert!(std::mem::size_of::<PistonMotion>() == 24);
+};
+
 /// Called before a journaled falling block is placed. A successful commit
 /// consumes the exact actor and places its block entity at the destination.
 /// Without a successful commit, the actor can retry on a later tick.
