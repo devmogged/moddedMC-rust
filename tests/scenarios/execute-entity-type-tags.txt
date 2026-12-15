@@ -1,0 +1,26 @@
+# Exercise generated tags, an intersecting pack tag, removal and replacement on reload.
+datapack tests/fixtures/entity-type-selector selector-data
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 280 1024
+cmd summon minecraft:salmon 1024 280 1024 {Tags:["sample","fish"],NoAI:1b,NoGravity:1b,Invulnerable:1b}
+cmd summon minecraft:cod 1026 280 1024 {Tags:["sample","fish"],NoAI:1b,NoGravity:1b,Invulnerable:1b}
+cmd summon minecraft:cow 1028 280 1024 {Tags:["sample","land"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:bee 1030 280 1024 {Tags:["sample","bee"],NoAI:1b,NoGravity:1b}
+await-cmd 10 ^Test passed\. Count: 4$ && execute if entity @e[tag=sample]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=sample,type=#aquatic]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=sample,type=#check:swimmers]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=sample,type=#check:swimmers,type=#minecraft:aquatic]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=land,type=!#aquatic,type=#check:swimmers]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=fish,type=!minecraft:cod,type=#beehive_inhabitors]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=bee,type=#beehive_inhabitors]
+await-cmd 5 ^Test passed\. Count: 4$ && execute if entity @e[tag=sample,type=!#check:absent]
+cmd execute if entity @e[type=#aquatic,type=!#minecraft:aquatic]
+await 5 Option 'type' isn't applicable here
+cmd execute if entity @e[type=#aquatic,type=salmon]
+await 5 Option 'type' isn't applicable here
+cmd datapack disable "file/selector-data"
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=bee,type=#beehive_inhabitors]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=sample,type=#check:swimmers]
+stop
+reject-log (?i)panicked|failed to register
