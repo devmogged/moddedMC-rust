@@ -1,0 +1,164 @@
+# Both menus expose index 54 as a network sample, never the player's slot 54.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 storagenetwork:inventory
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 minecraft:barrel
+cmd setblock 2 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 1 minecraft:barrel
+cmd setblock 2 150 2 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 2 minecraft:barrel
+cmd item replace block 3 150 0 container.0 with minecraft:paper[minecraft:custom_name="Batch 1"]
+cmd item replace block 3 150 0 container.1 with minecraft:paper[minecraft:custom_name="Batch 2"]
+cmd item replace block 3 150 0 container.2 with minecraft:paper[minecraft:custom_name="Batch 3"]
+cmd item replace block 3 150 0 container.3 with minecraft:paper[minecraft:custom_name="Batch 4"]
+cmd item replace block 3 150 0 container.4 with minecraft:paper[minecraft:custom_name="Batch 5"]
+cmd item replace block 3 150 0 container.5 with minecraft:paper[minecraft:custom_name="Batch 6"]
+cmd item replace block 3 150 0 container.6 with minecraft:paper[minecraft:custom_name="Batch 7"]
+cmd item replace block 3 150 0 container.7 with minecraft:paper[minecraft:custom_name="Batch 8"]
+cmd item replace block 3 150 0 container.8 with minecraft:paper[minecraft:custom_name="Batch 9"]
+cmd item replace block 3 150 0 container.9 with minecraft:paper[minecraft:custom_name="Batch 10"]
+cmd item replace block 3 150 0 container.10 with minecraft:paper[minecraft:custom_name="Batch 11"]
+cmd item replace block 3 150 0 container.11 with minecraft:paper[minecraft:custom_name="Batch 12"]
+cmd item replace block 3 150 0 container.12 with minecraft:paper[minecraft:custom_name="Batch 13"]
+cmd item replace block 3 150 0 container.13 with minecraft:paper[minecraft:custom_name="Batch 14"]
+cmd item replace block 3 150 0 container.14 with minecraft:paper[minecraft:custom_name="Batch 15"]
+cmd item replace block 3 150 0 container.15 with minecraft:paper[minecraft:custom_name="Batch 16"]
+cmd item replace block 3 150 0 container.16 with minecraft:paper[minecraft:custom_name="Batch 17"]
+cmd item replace block 3 150 0 container.17 with minecraft:paper[minecraft:custom_name="Batch 18"]
+cmd item replace block 3 150 0 container.18 with minecraft:paper[minecraft:custom_name="Batch 19"]
+cmd item replace block 3 150 0 container.19 with minecraft:paper[minecraft:custom_name="Batch 20"]
+cmd item replace block 3 150 0 container.20 with minecraft:paper[minecraft:custom_name="Batch 21"]
+cmd item replace block 3 150 0 container.21 with minecraft:paper[minecraft:custom_name="Batch 22"]
+cmd item replace block 3 150 0 container.22 with minecraft:paper[minecraft:custom_name="Batch 23"]
+cmd item replace block 3 150 0 container.23 with minecraft:paper[minecraft:custom_name="Batch 24"]
+cmd item replace block 3 150 0 container.24 with minecraft:paper[minecraft:custom_name="Batch 25"]
+cmd item replace block 3 150 0 container.25 with minecraft:paper[minecraft:custom_name="Batch 26"]
+cmd item replace block 3 150 0 container.26 with minecraft:paper[minecraft:custom_name="Batch 27"]
+cmd item replace block 3 150 1 container.0 with minecraft:paper[minecraft:custom_name="Batch 28"]
+cmd item replace block 3 150 1 container.1 with minecraft:paper[minecraft:custom_name="Batch 29"]
+cmd item replace block 3 150 1 container.2 with minecraft:paper[minecraft:custom_name="Batch 30"]
+cmd item replace block 3 150 1 container.3 with minecraft:paper[minecraft:custom_name="Batch 31"]
+cmd item replace block 3 150 1 container.4 with minecraft:paper[minecraft:custom_name="Batch 32"]
+cmd item replace block 3 150 1 container.5 with minecraft:paper[minecraft:custom_name="Batch 33"]
+cmd item replace block 3 150 1 container.6 with minecraft:paper[minecraft:custom_name="Batch 34"]
+cmd item replace block 3 150 1 container.7 with minecraft:paper[minecraft:custom_name="Batch 35"]
+cmd item replace block 3 150 1 container.8 with minecraft:paper[minecraft:custom_name="Batch 36"]
+cmd item replace block 3 150 1 container.9 with minecraft:paper[minecraft:custom_name="Batch 37"]
+cmd item replace block 3 150 1 container.10 with minecraft:paper[minecraft:custom_name="Batch 38"]
+cmd item replace block 3 150 1 container.11 with minecraft:paper[minecraft:custom_name="Batch 39"]
+cmd item replace block 3 150 1 container.12 with minecraft:paper[minecraft:custom_name="Batch 40"]
+cmd item replace block 3 150 1 container.13 with minecraft:paper[minecraft:custom_name="Batch 41"]
+cmd item replace block 3 150 1 container.14 with minecraft:paper[minecraft:custom_name="Batch 42"]
+cmd item replace block 3 150 1 container.15 with minecraft:paper[minecraft:custom_name="Batch 43"]
+cmd item replace block 3 150 1 container.16 with minecraft:paper[minecraft:custom_name="Batch 44"]
+cmd item replace block 3 150 1 container.17 with minecraft:paper[minecraft:custom_name="Batch 45"]
+cmd item replace block 3 150 1 container.18 with minecraft:paper[minecraft:custom_name="Batch 46"]
+cmd item replace block 3 150 1 container.19 with minecraft:paper[minecraft:custom_name="Batch 47"]
+cmd item replace block 3 150 1 container.20 with minecraft:paper[minecraft:custom_name="Batch 48"]
+cmd item replace block 3 150 1 container.21 with minecraft:paper[minecraft:custom_name="Batch 49"]
+cmd item replace block 3 150 1 container.22 with minecraft:paper[minecraft:custom_name="Batch 50"]
+cmd item replace block 3 150 1 container.23 with minecraft:paper[minecraft:custom_name="Batch 51"]
+cmd item replace block 3 150 1 container.24 with minecraft:paper[minecraft:custom_name="Batch 52"]
+cmd item replace block 3 150 1 container.25 with minecraft:paper[minecraft:custom_name="Batch 53"]
+cmd item replace block 3 150 1 container.26 with minecraft:paper[minecraft:custom_name="Batch 54"]
+cmd item replace block 3 150 2 container.0 with minecraft:oak_log 64
+cmd item replace block 3 150 2 container.1 with minecraft:oak_log 32
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient inventory.0 with minecraft:emerald 5
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+live 120000
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/53/count","equals":0}
+client screenshot {"name":"terminal-96-logs"}
+# Row seven, column one has 96 logs. A normal withdrawal is capped at one stack.
+client screen_click {"dx":-72,"dy":-2}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/slots/54/count","equals":5}
+client screen_click {"dx":-54,"dy":54}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":64}
+client close_screen
+client wait_ticks {"ticks":6}
+cmd setblock 0 150 0 storagenetwork:request_expanded
+client wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client screenshot {"name":"expanded-32-logs"}
+# The paper stacks in the first two rows must be visible at this scale. The
+# background can be clipped even if the physical hotbar is clickable.
+client assert_screenshot_pixels {"names":["expanded-32-logs"],"x":337,"y":13,"width":605,"height":46,"rgb":"fcfcf2","min":2900,"max":4800}
+# At the harness GUI scale index 54 is now row three, column five.
+client screen_click {"dx":-98,"dy":-144}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":32}
+client assert_result {"pointer":"/slots/54/count","equals":5}
+# Put the entire cursor in the first matrix cell, then craft one log.
+client screen_click {"dx":-147,"dy":90}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":32}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client screen_click {"dx":-85,"dy":102}
+client wait_ticks {"ticks":12}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/28/count","equals":31}
+client screen_click {"dx":-123,"dy":128}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":4}
+# Clear returns the last 31 logs to network storage.
+client screen_click {"dx":-112,"dy":86}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client screenshot {"name":"expanded-after-craft"}
+client close_screen
+client wait_ticks {"ticks":10}
+freeze
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0
+tick 20
+cmd data get block 3 150 2 Items[{id:"minecraft:oak_log"}].count
+expect following block data: 31
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{id:"minecraft:oak_log"}].count
+expect following entity data: 64
+cmd data get entity TestClient Inventory[{id:"minecraft:oak_planks"}].count
+expect following entity data: 4
+cmd data get entity TestClient Inventory[{id:"minecraft:emerald"}].count
+expect following entity data: 5
+client disconnect
+stop

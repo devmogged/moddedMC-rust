@@ -1,0 +1,26 @@
+{
+  "grid": {
+    "owner": "com/lothrazar/storagenetwork/api/gui/NetworkScreenSize",
+    "columns": "columns",
+    "rows": "lines",
+    "variants": [
+      "NORMAL",
+      "LARGE",
+      "EXPANDED"
+    ]
+  },
+  "screens": {
+    "STANDARD_SIZE": [
+      "com/lothrazar/storagenetwork/block/inventory/ScreenNetworkInventory",
+      "com/lothrazar/storagenetwork/block/request/ScreenNetworkTable",
+      "com/lothrazar/storagenetwork/item/remote/ScreenNetworkCraftingRemote",
+      "com/lothrazar/storagenetwork/item/remote/ScreenNetworkRemote"
+    ]
+  },
+  "watch": [
+    "com/lothrazar/storagenetwork/gui/DefaultNetworkWidget",
+    "com/lothrazar/storagenetwork/gui/ContainerNetwork",
+    "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
+    "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote"
+  ]
+}

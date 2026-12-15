@@ -1,15 +1,19 @@
 //! DefaultNetworkWidget filters the full list before sorting and paging.
 use crate::{
     Listing, Network, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SESSIONS, craft, inventory, live,
+    panel::Shape,
     show_catalogue,
     stack::{self, Request, Sort},
 };
 use moddedmc_api::{Player, content::World, inventory_menu::MenuKind, native_screen};
 
+use std::sync::Arc;
+
 #[derive(Clone, Default)]
 pub(super) struct Page {
     pub index: usize,
     pub query: String,
+    pub shape: Option<Shape>,
 }
 
 impl Page {
@@ -20,7 +24,7 @@ impl Page {
         net: &Network,
         sorting: Listing,
         capacity: usize,
-    ) -> Option<(Vec<Request>, usize)> {
+    ) -> Option<(Arc<[Request]>, usize)> {
         let entries = inventory::linked_list(&live(api, world), net)?;
         let all = stack::aggregate(
             entries
@@ -88,11 +92,13 @@ impl Page {
                 order
             }
         });
-        let pages = matched.len().max(1).div_ceil(capacity);
+        // The companion scrolls by one row. The chest fallback turns whole pages.
+        let (capacity, stride) = self.shape.map_or((capacity, capacity), Shape::window);
+        let pages = 1 + matched.len().saturating_sub(capacity).div_ceil(stride);
         self.index = self.index.min(pages - 1);
         let visible = matched
             .into_iter()
-            .skip(self.index * capacity)
+            .skip(self.index * stride)
             .take(capacity)
             .map(|(_, request)| request)
             .collect();
@@ -112,12 +118,8 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
         .lock()
         .ok()
         .and_then(|sessions| sessions.get(&id).cloned());
-    let page = Page {
-        index: 0,
-        query: query.into(),
-    };
     let Some(session) = session else {
-        return craft::search(api, world, player, id, page);
+        return craft::search(api, world, player, id, query);
     };
     if session.owner != player.name()
         || session.filter_id.is_some()
@@ -134,7 +136,11 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
         player,
         world,
         session.site,
-        page,
+        Page {
+            index: 0,
+            query: query.into(),
+            shape: session.page.shape,
+        },
         session.remote,
         Some((session.incarnation, session.block_state)),
         Some(id),
