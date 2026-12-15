@@ -17,6 +17,7 @@ const HUNTER: &str = "host-vanilla-spawn-fixture:hunter";
 const GRAZER: &str = "host-vanilla-spawn-fixture:grazer";
 const PET: &str = "host-vanilla-spawn-fixture:pet";
 const PONY: &str = "host-vanilla-spawn-fixture:pony";
+const HERD: &str = "host-vanilla-spawn-fixture:herd";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -83,7 +84,7 @@ impl Mod for Fixture {
         let equipment = equipment::require()?;
         equipment.require_vanilla_spawn()?;
         equipment.require_living_hands()?;
-        mob_ai::require()?;
+        mob_ai::require()?.require_extension(mob_ai::MobAiExtension::NavigationGoals)?;
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
         mob_ai::require_timed_goals()?;
@@ -171,7 +172,11 @@ impl Mod for Fixture {
                 check_visibility: false,
             },
         )?;
-        for (id, carrier) in [(HUNTER, "minecraft:wolf"), (GRAZER, "minecraft:pig")] {
+        for (id, carrier) in [
+            (HUNTER, "minecraft:wolf"),
+            (GRAZER, "minecraft:pig"),
+            (HERD, "minecraft:cow"),
+        ] {
             mobs.add_mob(
                 reg,
                 &Mob {
@@ -182,6 +187,7 @@ impl Mod for Fixture {
             )?;
             ai.replace_goals(reg, id)?;
         }
+        ai.add_navigation_goal(reg, HERD, native_goal_kind::BABY_ESCAPE_DANGER, 1, 1.25)?;
         veto.register_active_filter(reg, HUNTER, can_target)?;
         let timed =
             mob_ai::require_timed_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
