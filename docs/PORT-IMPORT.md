@@ -566,6 +566,36 @@ about whether an interaction consumes food or produces offspring. Exercise the
 wrong food, both hands, switching players, cooldown, reload and the actual feeding
 action separately. Adopt the reviewed module only after wiring and testing it.
 
+### Check adult feeding in Survival
+
+Run `--verify-mobs` against the packaged mod. Its drafts directory includes
+`diet-rules.json` and, where the probe found a carrier and an unconditional
+food example, `diet-checks.json`. Review both. A feeding check means an
+adult accepts the item immediately and spends one to enter love mode.
+Remove cases that need taming, healing or other setup. Use an unrelated
+carrier food for the negative example where possible. Some items have
+separate uses, such as wheat gaining the trust of a rhinoceros.
+
+Keep the selected checks beside the rules, as in [Alex's Mobs](../mods/alexs-mobs/diet-checks.json).
+
+```sh
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --verify-actions target/mods --diets
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --verify-actions target/mods --diets --select demo:finch
+python scripts/port_native.py cache/mod.jar --port mods/demo --diets mods/demo/diet-rules.json --select demo:finch --client-scenario cache/finch.txt
+```
+
+One server arena per package checks logical identity, live tag membership,
+the negative control, love mode and exact inventory counts. The report lists
+selected food predicates without an adult check. Use `--against` to narrow a
+release update to changed predicates, resources and species classes. An explicit
+`--select` overrides that filter. Run the whole selection after changing the
+engine, the native implementation or an external tag provider.
+
+Use `--scenario` to save the server script or `--client-scenario` to exercise
+real clicks and capture the result with the client harness. Both use stationary
+adults in a dry arena. Use separate checks for moving targets, offspring and
+species with special environments.
+
 ## Generate native mob goals
 
 ```sh

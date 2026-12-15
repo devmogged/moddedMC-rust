@@ -962,7 +962,12 @@ pub(super) fn fed_baby_age(age: i32) -> i32 {
         .min(0)
 }
 
-fn use_anaconda(click: &mut UseMob<'_>, mob: Entity<'_>, item: &str) -> UseResult {
+fn use_anaconda(
+    click: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    item: &str,
+) -> UseResult {
     let (Ok(mobs), Ok(tags), Ok(ai)) = (mobs::require(), tags::require(), mob_ai::require()) else {
         return UseResult::Fail;
     };
@@ -975,15 +980,7 @@ fn use_anaconda(click: &mut UseMob<'_>, mob: Entity<'_>, item: &str) -> UseResul
     }
     ai.set_target(click.world, mob, None);
     ai.stop(mob);
-    let fed = match mobs.age(mob) {
-        Some(age) if age < 0 => mobs.set_age(mob, fed_baby_age(age)),
-        Some(0) if mobs.is_in_love(mob) == Some(false) => mobs.set_love_ticks(mob, 600),
-        _ => false,
-    };
-    if fed {
-        if !click.creative {
-            click.stack.shrink(1);
-        }
+    if mobs.feed_breeding(mob, player, &mut click.stack) {
         UseResult::Success
     } else {
         UseResult::Consume
@@ -1338,7 +1335,7 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         Some(super::pack6a::ENDERGRADE) => {
             return super::pack6a::use_endergrade(click, mob, player, item);
         }
-        Some(ANACONDA) => return use_anaconda(click, mob, item),
+        Some(ANACONDA) => return use_anaconda(click, mob, player, item),
         Some(kind @ (TOAD | HAWK)) => {
             return use_toad_or_hawk(click, mob, player, uuid, item, kind);
         }
@@ -2726,7 +2723,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     lifecycle.configure(reg, SERPENT, 0, Some(lifecycle_tick), None)?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
-        interactions.on_use_mob(reg, kind, use_pet)?;
+        interactions.on_use_mob(reg, kind, super::pack2::use_mob)?;
     }
     let movement = goal_control::MOVE;
     let both = movement | goal_control::LOOK;

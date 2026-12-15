@@ -2486,7 +2486,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ("alexsmobs:emu", 3),
         ("alexsmobs:capuchin_monkey", 7),
     ] {
-        interaction.on_use_mob(reg, kind, use_mob)?;
+        interaction.on_use_mob(reg, kind, super::pack2::use_mob)?;
         mobs.add_breeding_goal(reg, kind, priority, 1.0)?;
     }
     mobs.set_egg_lay_table(reg, "alexsmobs:emu", "alexsmobs:gameplay/emu_lay")?;

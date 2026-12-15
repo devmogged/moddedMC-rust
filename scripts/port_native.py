@@ -456,7 +456,7 @@ def main(argv=None):
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
     parser.add_argument("--json", action="store_true", help="include supplier identities and skipped declarations")
     parser.add_argument("--scenario", type=Path, help="write a server scenario to a new text file")
-    parser.add_argument("--client-scenario", type=Path, help="generate real client playback checks with --mob-sounds")
+    parser.add_argument("--client-scenario", type=Path, help="generate real client checks with --mob-sounds or --diets")
     parser.add_argument("--eat", action="store_true", help="also consume the generated foods and check hunger")
     parser.add_argument("--init", action="store_true", help="create a new port with this module wired in")
     parser.add_argument("--description", help="crate description including the release version")
@@ -464,8 +464,8 @@ def main(argv=None):
     mode.add_argument("--write", action="store_true", help="write the generated module and any block resources")
     mode.add_argument("--check", action="store_true", help="compare with the existing generated module")
     args = parser.parse_args(argv)
-    if args.client_scenario and (not args.mob_sounds or args.scenario or args.check):
-        parser.error("--client-scenario requires --mob-sounds without --scenario or --check")
+    if args.client_scenario and (not (args.mob_sounds or args.diets) or args.scenario or args.check):
+        parser.error("--client-scenario requires --mob-sounds or --diets without --scenario or --check")
     if (args.write or args.scenario or args.client_scenario or args.check) and not args.port:
         parser.error("provide --port to generate or compare a port")
     if args.init and (not args.write or not args.description or args.against):
@@ -476,8 +476,9 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
+    diet_check = args.diets and (args.scenario or args.client_scenario)
     if (args.spawns or args.goals or args.diets or args.mob_sounds or args.entities or args.eggs) and (
-            args.blocks or args.select or args.partial):
+            args.blocks or (args.select and not (diet_check and not args.write)) or args.partial):
         parser.error("mob policies select their own species")
     if (args.spawns or args.goals or args.diets or args.mob_sounds or args.eggs) and args.init:
         parser.error("behavior policies need an existing port for writes")
@@ -485,8 +486,8 @@ def main(argv=None):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
-    if args.diets and args.scenario:
-        parser.error("diet policies do not generate scenarios")
+    if diet_check and (args.diets is True or args.eat):
+        parser.error("feeding checks require --diets POLICY without --eat")
     if args.spawns is True and (args.check or args.write):
         parser.error("provide --spawns POLICY to write or check a module")
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):

@@ -276,7 +276,13 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         }
         Some(OCTOPUS) => super::mimic_octopus::interact(click),
         Some(BEAR) => super::grizzly::interact(click),
-        Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
+        Some(
+            super::pack5::KOMODO
+            | super::pack5::ANACONDA
+            | super::pack5::TOAD
+            | super::pack5::HAWK
+            | super::pack6a::ENDERGRADE,
+        ) => super::pack5::use_pet(click),
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
         Some(super::tiger::KIND) => super::tiger::interact(click),
         Some(super::bison::KIND) => super::bison::interact(click),
