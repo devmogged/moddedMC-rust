@@ -201,24 +201,14 @@ pub async fn perform(
             send_framed_packet(&mut *writer, &SClientTickEnd).await
         }
         ("look", [yaw, pitch]) => {
-            let yaw: f32 = yaw.parse().map_err(|_| "invalid yaw")?;
-            let pitch: f32 = pitch.parse().map_err(|_| "invalid pitch")?;
-            if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
-                return Err("look requires finite yaw and pitch from -90 to 90".into());
-            }
-            let mut writer = writer.lock().await;
-            let (ground, horizontal_collision) = player.lock().await.look(yaw, pitch);
-            send_framed_packet(
-                &mut *writer,
-                &SPlayerRotation {
-                    yaw,
-                    pitch,
-                    ground,
-                    horizontal_collision,
-                },
-            )
-            .await?;
-            send_framed_packet(&mut *writer, &SClientTickEnd).await
+            let yaw = yaw.parse().map_err(|_| "invalid yaw")?;
+            let pitch = pitch.parse().map_err(|_| "invalid pitch")?;
+            look(player, writer, yaw, pitch).await
+        }
+        ("look-at", coords) => {
+            let target = vector(coords)?;
+            let (yaw, pitch) = player.lock().await.angles_to(target);
+            look(player, writer, yaw, pitch).await
         }
         ("attack", [name, coords @ ..]) => {
             let anchor = vector(coords)?;
@@ -280,6 +270,25 @@ pub async fn perform(
         }
         _ => Err(format!("invalid {verb} arguments")),
     }
+}
+
+async fn look(player: &Mutex<Player>, writer: &Writer, yaw: f32, pitch: f32) -> Result<(), String> {
+    if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
+        return Err("look requires finite yaw and pitch from -90 to 90".into());
+    }
+    let mut writer = writer.lock().await;
+    let (ground, horizontal_collision) = player.lock().await.look(yaw, pitch);
+    send_framed_packet(
+        &mut *writer,
+        &SPlayerRotation {
+            yaw,
+            pitch,
+            ground,
+            horizontal_collision,
+        },
+    )
+    .await?;
+    send_framed_packet(&mut *writer, &SClientTickEnd).await
 }
 
 async fn use_display(
