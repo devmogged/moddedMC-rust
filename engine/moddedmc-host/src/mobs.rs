@@ -1331,6 +1331,16 @@ unsafe extern "C" fn update_native_pet(
         return false;
     }
     let Some(pet) = mob.as_tamable() else {
+        // AbstractHorse overrides Mob's owner and tame queries. Its logical
+        // sitting flag alone can't make the owner visible to goals or the SDK.
+        if let Some(horse) = mob.as_abstract_horse() {
+            if horse.get_owner() != Some(owner) {
+                horse.set_owner(Some(owner));
+            }
+            if !mob.is_tamed() {
+                horse.set_tamed(true);
+            }
+        }
         mob.get_mob_entity().set_logical_pet(owner, sitting);
         return true;
     };

@@ -23,6 +23,12 @@ cmd data merge entity @e[tag=pet,limit=1] {Sitting:1b,Owner:[I;-578668020,-11863
 await-cmd 5 ^Test passed && execute if data entity @e[tag=pet,limit=1] Owner
 wait 2
 await-cmd 5 ^Test passed && execute positioned 1033.5 180 1032.5 if entity @e[tag=pet,distance=..0.5]
+cmd summon minecraft:horse 1026.5 180 1030.5 {Tags:["pony"],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:pony"}}}
+bot expect entity-within 6 minecraft:horse near 1026.5 180 1030.5 within 0.2 count 1
+await 8 \[bot\] did: expect entity-within
+bot interact horse 1026.5 180 1030.5 main
+await 5 abi horse pet sitting=true
+await-cmd 5 ^Test passed && execute if entity @e[tag=pony,nbt={Tame:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],"moddedmc:PetSitting":1b}]
 bot quit
 stop
 start
@@ -30,6 +36,11 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 1026.5 180 1032.5
 await-cmd 15 ^Test passed && execute positioned 1033.5 180 1032.5 if entity @e[tag=pet,distance=..0.5,nbt={Sitting:1b}]
+bot expect entity-within 6 minecraft:horse near 1026.5 180 1030.5 within 0.2 count 1
+await 8 \[bot\] did: expect entity-within
+bot interact horse 1026.5 180 1030.5 main
+await 5 abi horse pet sitting=false
+await-cmd 5 ^Test passed && execute if entity @e[tag=pony,nbt={Tame:1b,"moddedmc:PetSitting":0b}]
 cmd summon minecraft:pig 1036.5 180 1032.5 {NoAI:1b,Tags:["prey"]}
 cmd data merge entity @e[tag=pet,limit=1] {Sitting:0b}
 await-cmd 15 ^Test passed && execute positioned 1026.5 180 1032.5 if entity @e[tag=pet,distance=..2.5]

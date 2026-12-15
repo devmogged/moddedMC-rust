@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     entities::{self, Entity},
     equipment::{self, Slot, SpawnRandom, vanilla_spawn_reason},
+    interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, NativeGoal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnLocation},
 };
@@ -15,6 +16,7 @@ static LOGICAL_SPAWNS: AtomicUsize = AtomicUsize::new(0);
 const HUNTER: &str = "host-vanilla-spawn-fixture:hunter";
 const GRAZER: &str = "host-vanilla-spawn-fixture:grazer";
 const PET: &str = "host-vanilla-spawn-fixture:pet";
+const PONY: &str = "host-vanilla-spawn-fixture:pony";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -94,6 +96,8 @@ impl Mod for Fixture {
         ] {
             mobs::require()?.require_extension(ext)?;
         }
+        interaction::require()?;
+        mobs::require()?.require_native_pet_state()?;
         Ok(())
     }
 
@@ -121,6 +125,18 @@ impl Mod for Fixture {
             },
         )?;
         ai.replace_goals(reg, PET)?;
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id: PONY,
+                carrier: "minecraft:horse",
+                attributes: &[],
+            },
+        )?;
+        ai.replace_goals(reg, PONY)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_mob(reg, PONY, order_pony)?;
         let veto =
             mob_ai::require_target_veto().map_err(|_| RegistrationError::InvalidDefinition)?;
         veto.register_active_filter(reg, LOGICAL, can_target)?;
@@ -239,6 +255,21 @@ impl Mod for Fixture {
         ));
         i32::from(result)
     }
+}
+
+fn order_pony(ctx: &mut UseMob<'_>) -> UseResult {
+    let (Ok(mobs), Some(pony), Some(player)) = (mobs::require(), ctx.mob, ctx.player) else {
+        return UseResult::Fail;
+    };
+    let Some(owner) = mobs.uuid(player) else {
+        return UseResult::Fail;
+    };
+    let sit = mobs.pet_owner(pony) != Some(owner);
+    if mobs.update_native_pet(pony, owner, sit) && mobs.pet_owner(pony) == Some(owner) {
+        moddedmc_api::info(&format!("abi horse pet sitting={sit}"));
+        return UseResult::Success;
+    }
+    UseResult::Fail
 }
 
 fn can_target(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
