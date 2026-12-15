@@ -10174,6 +10174,41 @@ const _: () = {
     assert!(std::mem::size_of::<InventoryMenuManagedCatalogueV1>() == 2 * word);
 };
 
+pub const CATALOGUE_PANEL: &str = "moddedmc:catalogue_panel";
+/// Virtual cell indices in an opted-in ghost callback never alias real container slots.
+pub const CATALOGUE_CELL: usize = 1 << 16;
+pub const MAX_CATALOGUE_CELLS: usize = 1024;
+
+/// A representative stack and its full stored quantity, independent of the stack limit.
+#[repr(C)]
+pub struct CatalogueSample {
+    pub stack: Str,
+    pub total: u64,
+}
+
+/// A rectangular page of read-only samples on an open searchable managed catalogue.
+#[repr(C)]
+pub struct CataloguePage {
+    pub layout: NativeScreenLayout,
+    pub texture: *const NativeScreenTexture,
+    /// Left, top, column count and row count in 18-pixel cells.
+    pub grid: [u16; 4],
+    /// Left, top and width of the editable search field.
+    pub search: [u16; 3],
+    /// Existing control slots to activate for scroll up and down.
+    pub scroll: [u8; 2],
+    pub samples: *const CatalogueSample,
+    pub count: usize,
+}
+
+/// Presents virtual catalogue cells to a compatible viewer of a managed menu.
+#[repr(C)]
+pub struct CataloguePanelV1 {
+    pub size: usize,
+    pub available: unsafe extern "C" fn(PlayerRef) -> bool,
+    pub show: unsafe extern "C" fn(PlayerRef, u64, u64, *const CataloguePage) -> bool,
+}
+
 pub const INVENTORY_MENU_RETURN: &str = "moddedmc:inventory_menu_return";
 
 /// Exclusive managed workstations that return real slots when the viewer leaves.

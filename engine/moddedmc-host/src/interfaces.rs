@@ -542,6 +542,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::MANAGED_CATALOGUE).cast()
         }
+        (abi::CATALOGUE_PANEL, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::presentation::panel::TABLE).cast()
+        }
         (abi::INVENTORY_MENU_RETURN, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::RETURN).cast()

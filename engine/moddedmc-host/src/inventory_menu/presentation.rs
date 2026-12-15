@@ -1,4 +1,5 @@
 //! Versioned companion view of a managed inventory. Item traffic stays on the native menu.
+pub mod panel;
 pub mod transfer;
 use std::{
     collections::HashSet,
@@ -68,7 +69,7 @@ unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
     open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq)]
 struct Position {
     index: u8,
     role: u8,
@@ -76,7 +77,7 @@ struct Position {
     y: u16,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq)]
 pub(super) struct Layout {
     width: u16,
     height: u16,
@@ -86,7 +87,7 @@ pub(super) struct Layout {
     texture: Option<Texture>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq)]
 struct Texture {
     resource: String,
     width: u16,
@@ -162,12 +163,16 @@ pub(super) struct Presentation {
 
 impl Layout {
     fn decode(raw: &NativeScreenLayout) -> Option<Self> {
+        Self::bounded(raw, 512)
+    }
+
+    fn bounded(raw: &NativeScreenLayout, max_height: u16) -> Option<Self> {
         let [x, y, hotbar] = raw.inventory;
         let fits = |x: u16, y: u16, w: u16, h: u16| {
             x.saturating_add(w) <= raw.width && y.saturating_add(h) <= raw.height
         };
         if !(176..=512).contains(&raw.width)
-            || !(100..=512).contains(&raw.height)
+            || !(100..=max_height).contains(&raw.height)
             || !fits(x, y, 160, 52)
             || !fits(x, hotbar, 160, 16)
             || raw.count > 54
@@ -439,6 +444,7 @@ fn checked_text(bytes: &[u8], limit: u16) -> Option<&str> {
 }
 
 pub(super) struct Search {
+    panel: Option<panel::Page>,
     token: u64,
     last_input: u32,
     inventory: u64,
@@ -487,6 +493,7 @@ unsafe extern "C" fn attach_search(
             return false;
         }
         menu.search = Some(Search {
+            panel: None,
             token,
             last_input: 0,
             inventory,
@@ -725,6 +732,14 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 lock(&CLIENTS).insert(player.entity_id());
                 return;
             }
+            if bytes == [VERSION, panel::HELLO] {
+                panel::join(player);
+                return;
+            }
+            if bytes.starts_with(&[VERSION, panel::CLICK]) {
+                panel::dispatch(server, player, bytes).await;
+                return;
+            }
             if let Some(input) = text_input(bytes) {
                 dispatch_input(Submission::Text, server, player, input).await;
                 return;
@@ -808,6 +823,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
+            panel::leave(event.player.entity_id());
             transfer::leave(event.player.entity_id());
         })
     }

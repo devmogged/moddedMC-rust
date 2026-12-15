@@ -87,6 +87,10 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         NativeScreens.click(token, ++sequence, index);
     }
 
+    final boolean hasBackgroundTexture() {
+        return background != null;
+    }
+
     private static boolean readOnly(int role) {
         return role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL || role == NativeScreens.DISPLAY;
     }
@@ -117,6 +121,10 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
         super.extractBackground(graphics, mx, my, delta);
+        extractPanel(graphics, mx, my);
+    }
+
+    void extractPanel(GuiGraphicsExtractor graphics, int mx, int my) {
         if (background != null) {
             var texture = layout.texture();
             for (var r : texture.regions()) {
