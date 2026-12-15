@@ -1,0 +1,141 @@
+"""Extract reviewed menu sizes and enum-backed item grids from JVM class files."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+from port_items import Registrations, method_groups
+from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_table import Table, Value
+
+OUTPUT = "src/release_layouts.rs"
+SUPER = ("(Lnet/minecraft/world/inventory/AbstractContainerMenu;"
+         "Lnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/network/chat/Component;II)V")
+
+
+def screen(methods, owner):
+    constructors = [code for (cls, name, _), code in methods.items() if cls == owner and name == "<init>"]
+    parent = next((base for cls, name, base in methods if cls == owner and name == "<type>"), None)
+    if len(constructors) == 1:
+        code, = constructors
+        if (len(code) >= 8 and code[:5] == [("INSTANCE",)] + [("LOAD", str(i)) for i in range(4)]
+                and code[5][0] == code[6][0] == "INT"
+                and code[7] == ("INVOKESPECIAL", parent, "<init>", SUPER)):
+            width, height = int(code[5][1]), int(code[6][1])
+            if 176 <= width <= 512 and 100 <= height <= 640:
+                return [width, height]
+    raise ValueError(f"{owner}: expected a single screen constructor with literal width and height")
+
+
+def grids(methods, rule):
+    owner = rule["owner"]
+    table = Table({key: body for key, body in methods.items() if key[0] == owner})
+    desc = f"L{owner};"
+    if table.parents.get(owner) != "java/lang/Enum":
+        raise ValueError(f"{owner}: expected an enum")
+    table.initialize(owner)
+    table.sealed = True
+    values = table.method((owner, "values", f"()[{desc}"), [])
+    names = rule["variants"]
+    if not isinstance(values, list) or len(values) != len(names):
+        raise ValueError(f"{owner}: review new or retired screen sizes")
+    result = {}
+    for index, (name, value) in enumerate(zip(names, values, strict=True)):
+        if (not isinstance(value, Value) or value.kind != owner or value.ordinal != index or value.data != name
+                or table.statics.get((owner, name, desc)) is not value):
+            raise ValueError(f"{owner}.{name}: review enum binding or order")
+        dims = [table.method((owner, rule[key], "()I"), [value]) for key in ("columns", "rows")]
+        if any(type(n) is not int or n < 1 for n in dims) or dims[0] > 28 or dims[1] > 35:
+            raise ValueError(f"{owner}.{name}: unsupported grid {dims}")
+        result[name] = dims
+    return result
+
+
+def select(jar, policy, expected=None):
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "watch"}:
+        raise ValueError("expected a grid or fixed screens")
+    fixed, watch = policy.get("screens", {}), policy.get("watch", [])
+    if (not isinstance(fixed, dict) or not isinstance(watch, list)
+            or any(not isinstance(group, list) or not group for group in fixed.values())):
+        raise ValueError("expected screen groups and a list of watched classes")
+    owners = [cls for group in fixed.values() for cls in group]
+    names = list(fixed)
+    if "grid" in policy:
+        rule = policy["grid"]
+        if (not isinstance(rule, dict) or rule.keys() != {"owner", "columns", "rows", "variants"}
+                or not isinstance(rule["variants"], list) or not rule["variants"]
+                or not all(isinstance(rule[key], str) for key in ("columns", "rows"))):
+            raise ValueError("expected grid owner, columns and rows getters, and ordered variants")
+        owners.append(rule["owner"])
+        names.extend(rule["variants"])
+    if (not names or any(not isinstance(n, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names)
+            or len(names) != len(set(names)) or len(names) > 256):
+        raise ValueError("expected unique upper-case size names")
+    if any(not isinstance(cls, str) or not re.fullmatch(r"[\w$]+(?:/[\w$]+)*", cls) for cls in owners + watch):
+        raise ValueError("expected internal class names")
+    selected = {cls + ".class" for cls in owners}
+    watched = {cls + ".class" for cls in watch}
+    reg = Registrations()
+    reg.markers = (b"",)
+
+    def visit(kind, name, raw):
+        if kind != "class":
+            return
+        if name.startswith("META-INF/versions/") and name.split("/", 3)[-1] in selected | watched:
+            raise ValueError(f"{name}: review version-specific screen")
+        if name in selected:
+            reg(kind, name, raw)
+
+    release = Release(jar, visit, normalize=False)
+    if expected and release.sha256 != expected:
+        raise ValueError("release changed during layout analysis")
+    for path in sorted(selected | watched):
+        if ("class", path) not in release.hashes:
+            raise ValueError(f"missing layout class {path}")
+    methods = next(method_groups([reg], "--tables"))
+    sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
+    for name, group in fixed.items():
+        dims = [screen(methods, owner) for owner in group]
+        if any(pair != dims[0] for pair in dims):
+            raise ValueError(f"{name}: review screens that no longer share their size")
+        sizes[name] = dims[0]
+    return dict(sizes=sizes, watched={path: release.hashes["class", path] for path in sorted(watched)})
+
+
+def check_update(old, new):
+    for field in ("sizes", "watched"):
+        for key in sorted(old[field].keys() | new[field].keys()):
+            if old[field].get(key) != new[field].get(key):
+                raise ValueError(f"{key}: review layout coordinates and client checks before refreshing")
+
+
+def module(chosen):
+    lines = ["// Generated by scripts/port_layouts.py from reviewed release screens."]
+    for name, dims in sorted(chosen["sizes"].items()):
+        lines.append(f"pub(crate) const {name}: [u16; 2] = {dims};")
+    return ("\n".join(lines) + "\n").encode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--port", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="create a new reviewed module")
+    mode.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    try:
+        rules = safe_path(args.port / "layouts-rules.json")
+        chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
+        changes = changed_files({args.port / OUTPUT: module(chosen)}, {}, args.write)
+        if args.write:
+            write_files(changes)
+        print(json.dumps(dict(chosen, changed=bool(changes)), sort_keys=True))
+        return int(args.check and bool(changes))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

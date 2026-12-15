@@ -10,6 +10,7 @@ class Value:
     kind: str
     data: object = None
     fields: dict = field(default_factory=dict)
+    ordinal: int | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,14 @@ class Table:
             elif op == "GOTO" or op.startswith("IF"):
                 if branch(op, stack):
                     pc = int(data[0])
+            elif op in {"TABLESWITCH", "LOOKUPSWITCH"}:
+                value = stack.pop()
+                require(type(value) is int and len(data) % 2 == 1)
+                # Charge the full lookup against the method budget even for a loop.
+                self.steps -= len(data) // 2
+                targets = dict(zip(data[1::2], data[2::2], strict=True))
+                require(len(targets) == len(data) // 2)
+                pc = int(targets.get(str(value), data[0]))
             elif op == "NEW":
                 self.reserve(1)
                 self.initialize(data[0])
@@ -261,8 +270,13 @@ class Table:
         if key == ("java/lang/Object", "<init>", "()V"):
             return None
         if key == ("java/lang/Enum", "<init>", "(Ljava/lang/String;I)V"):
+            require(type(args[2]) is int and args[2] >= 0 and args[0].ordinal is None and not self.sealed)
             args[0].data = text(args[1])
+            args[0].ordinal = args[2]
             return None
+        if key == ("java/lang/Enum", "ordinal", "()I"):
+            require(args[0].ordinal is not None)
+            return args[0].ordinal
         if key == ("java/lang/Enum", "name", "()Ljava/lang/String;"):
             return text(args[0].data)
         if key == ("java/lang/String", "toLowerCase", "(Ljava/util/Locale;)Ljava/lang/String;"):

@@ -567,9 +567,9 @@ class ReadRegistrations {
                 continue;
             }
             if (op instanceof TableSwitchInstruction table) {
-                emitSwitch(line, indices, table.defaultTarget(), table.cases());
+                emitSwitch(line, "SWITCH", indices, table.defaultTarget(), table.cases());
             } else if (op instanceof LookupSwitchInstruction lookup) {
-                emitSwitch(line, indices, lookup.defaultTarget(), lookup.cases());
+                emitSwitch(line, "SWITCH", indices, lookup.defaultTarget(), lookup.cases());
             } else {
                 line.append('\t').append(describe(op, eggGroup));
             }
@@ -582,13 +582,13 @@ class ReadRegistrations {
         if (straight) emitGoal(line);
     }
 
-    static void emitSwitch(StringBuilder line, HashMap<Label, Integer> indices, Label fallback,
+    static void emitSwitch(StringBuilder line, String name, HashMap<Label, Integer> indices, Label fallback,
                            java.util.List<SwitchCase> cases) {
         if (cases.size() > 256) {
             line.append("\t?");
             return;
         }
-        line.append("\tSWITCH ").append(indices.getOrDefault(fallback, -1));
+        line.append('\t').append(name).append(' ').append(indices.getOrDefault(fallback, -1));
         for (var row : cases) {
             line.append(' ').append(row.caseValue()).append(' ').append(indices.getOrDefault(row.target(), -1));
         }
@@ -680,7 +680,11 @@ class ReadRegistrations {
         row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
         for (var element : code) {
             if (!(element instanceof Instruction op)) continue;
-            row.append('\t').append(switch (op) {
+            if (op instanceof TableSwitchInstruction table) {
+                emitSwitch(row, "TABLESWITCH", targets, table.defaultTarget(), table.cases());
+            } else if (op instanceof LookupSwitchInstruction lookup) {
+                emitSwitch(row, "LOOKUPSWITCH", targets, lookup.defaultTarget(), lookup.cases());
+            } else row.append('\t').append(switch (op) {
                 case BranchInstruction b -> op.opcode().name() + " " + targets.getOrDefault(b.target(), -1);
                 case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();

@@ -14,6 +14,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_layouts
 import port_mob_sounds
 import port_modules
 import port_motion
@@ -66,7 +67,14 @@ def generated(entry, goals, *, products=None):
         extra = {}
         try:
             safe_path(rules)
-            if name == "settings":
+            if name == "layouts":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_layouts.module(chosen)
+                row.update(chosen)
+                if products is not None:
+                    products["layouts_source"] = chosen
+            elif name == "settings":
                 policy, _ = decode(rules.read_bytes(), rules)
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 chosen = port_settings.select(evidence, policy)
