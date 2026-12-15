@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import port_batch
+import port_effects
 import port_native
 import port_trial
 from port_classfile import read_classes
@@ -302,6 +303,92 @@ class NativeTest(JavaFixture):
         self.assertIn("clear tester #minecraft:meat 0", script)
         self.assertIn('id:"minecraft:bowl",count:1', script)
         self.assertNotIn("active_effects", script)
+
+    def test_dependency_effects_require_an_exact_unshadowed_registration(self):
+        food = "net/minecraft/world/food/FoodProperties"
+        sources = {
+            ITEM: SOURCES[ITEM], "net/minecraft/world/item/Rarity": SOURCES["net/minecraft/world/item/Rarity"],
+            food: SOURCES[food].replace("public Builder fast()", """
+                public Builder effect(java.util.function.Supplier<net.minecraft.world.effect.MobEffectInstance> effect,
+                                      float chance) { return this; }
+                public Builder fast()"""),
+            "net/minecraft/core/Holder": "public interface Holder {}",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey {}",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey MOB_EFFECT = null, ITEM = null; }
+            """,
+            NEO: """
+                import net.minecraft.resources.ResourceKey;
+                public class DeferredRegister {
+                    public static DeferredRegister create(ResourceKey key, String id) { throw new AssertionError(); }
+                    public <T> DeferredHolder register(String key, java.util.function.Supplier<T> factory) {
+                        throw new AssertionError();
+                    }
+                }
+            """,
+            NEO.replace("DeferredRegister", "DeferredHolder"):
+                "public class DeferredHolder implements net.minecraft.core.Holder {}",
+            "net/minecraft/world/effect/MobEffectInstance": """
+                public class MobEffectInstance {
+                    public MobEffectInstance(net.minecraft.core.Holder h, int duration) {}
+                }
+            """,
+            "base/Buffs": """
+                import net.minecraft.core.registries.Registries;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public class Buffs {
+                    static final DeferredRegister REG = DeferredRegister.create(Registries.MOB_EFFECT, "base");
+                    public static final net.minecraft.core.Holder HUNGER = REG.register("warm", Warm::new);
+                }
+                class Warm {}
+            """,
+            "demo/Foods": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.food.FoodProperties;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.effect.MobEffectInstance;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public class Foods {
+                    static final DeferredRegister REG = DeferredRegister.create(Registries.ITEM, "demo");
+                    static final FoodProperties STEW = new FoodProperties.Builder().nutrition(3)
+                        .saturationModifier(0.4f).effect(() -> new MobEffectInstance(base.Buffs.HUNGER, 250), 1f).build();
+                    static { REG.register("stew", () -> new Item(new Item.Properties().food(STEW))); }
+                }
+            """,
+        }
+        sources["base/Other"] = sources["base/Buffs"].replace("Buffs", "Other").replace(
+            "MOB_EFFECT", "ITEM").replace("class Warm {}", "")
+        self.compile_fixture(sources)
+        provider, jar = self.root / "buffs.jar", self.root / "foods.jar"
+        with zipfile.ZipFile(provider, "w") as release:
+            release.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="base"')
+            for path in (self.root / "base").glob("*.class"):
+                release.write(path, f"base/{path.name}")
+        with zipfile.ZipFile(jar, "w") as release:
+            release.write(self.root / "demo/Foods.class", "demo/Foods.class")
+            release.writestr("assets/demo/models/item/stew.json", "{}")
+            release.writestr("assets/demo/lang/en_us.json", '{"item.demo.stew":"Stew"}')
+        native = [self.root / "base.mmc"]
+        with self.assertRaisesRegex(ValueError, "matching native"):
+            port_effects.providers([provider], [])
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            port_effects.providers([provider, provider], native)
+        providers = port_effects.providers([provider], native)
+        self.assertEqual(list(providers), [("base/Buffs", "HUNGER", "Lnet/minecraft/core/Holder;")])
+        entries = [dict(jar=str(jar))]
+        (_, _, plain, _), = port_native.release_pairs(entries, ("items",))
+        self.assertIn("demo:stew", plain["items"][1])
+        (entry, _, linked, _), = port_native.release_pairs(entries, ("items",), providers=providers)
+        self.assertEqual(linked["items"][1], {})
+        self.assertEqual(entry["effect_providers"][0]["sha256"], Release(provider).sha256)
+        script = port_native.scenario(["demo"], linked["items"][0], eat=True).decode()
+        self.assertIn('active_effects[{id:"base:warm"}]', script)
+        with zipfile.ZipFile(jar, "a") as release:
+            release.write(self.root / "base/Buffs.class", "base/Buffs.class")
+        (entry, _, shadow, _), = port_native.release_pairs(entries, ("items",), providers=providers)
+        self.assertIn("demo:stew", shadow["items"][1])
+        self.assertNotIn("effect_providers", entry)
 
     def test_shared_meal_factories_return_the_right_container_twice(self):
         sources = dict(SOURCES)

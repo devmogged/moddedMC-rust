@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "missing_dependencies": [
+    {
+      "project": "lhGA9TYQ",
+      "source": "QQAM7AG8",
+      "version": null
+    }
+  ],
+  "releases": [
+    {
+      "filename": "chas-1.21-3.0.2-neoforge.jar",
+      "license": "MIT",
+      "loader": [
+        "neoforge"
+      ],
+      "minecraft": [
+        "1.21",
+        "1.21.1"
+      ],
+      "project": "fExf3hZa",
+      "required": [],
+      "sha512": "c7ba9586224758bd40d654f05a520977add9fc8adbd4f0f76eec8660dbc28e81b2782ac8ef327d056549bc8dbcf1efbd77b6beb828e6f1016b4b12006cafd2ce",
+      "size": 37161,
+      "slug": "cha-s",
+      "url": "https://cdn.modrinth.com/data/fExf3hZa/versions/GYgK24o4/chas-1.21-3.0.2-neoforge.jar",
+      "version": "GYgK24o4"
+    },
+    {
+      "filename": "VeggiesDelight-1.21.1-1.9.3.jar",
+      "license": "MIT",
+      "loader": [
+        "neoforge"
+      ],
+      "minecraft": [
+        "1.21.1"
+      ],
+      "project": "emQ94xri",
+      "required": [],
+      "sha512": "bd108223b38236c7cae2a02601e52c98d4f655a45f4f3a8c2f5d298aaa0ed0debbb2639bb08e11c5f33a0ae27242a3d4ff0aab9820915e3dadb1ce06a2763960",
+      "size": 565293,
+      "slug": "veggies-delight",
+      "url": "https://cdn.modrinth.com/data/emQ94xri/versions/9LiRnALb/VeggiesDelight-1.21.1-1.9.3.jar",
+      "version": "9LiRnALb"
+    },
+    {
+      "filename": "MoAnimals-neoforge-1.21.1-0.2.0.jar",
+      "license": "MIT",
+      "loader": [
+        "neoforge"
+      ],
+      "minecraft": [
+        "1.21.1"
+      ],
+      "project": "QQAM7AG8",
+      "required": [
+        {
+          "project": "lhGA9TYQ",
+          "version": null
+        }
+      ],
+      "sha512": "5d329cb235b31396846f099da032688c8f0a90f91fd9b03d42a920327ce7d13a2ad8bc4b1e72b02251b424f6cb17c89d78ae3f18e12badfb552b2cba14e46538",
+      "size": 1596623,
+      "slug": "moanimals",
+      "url": "https://cdn.modrinth.com/data/QQAM7AG8/versions/NyegTMrf/MoAnimals-neoforge-1.21.1-0.2.0.jar",
+      "version": "NyegTMrf"
+    },
+    {
+      "filename": "StorageDrawers-neoforge-1.21.1-13.11.4.jar",
+      "license": "MIT",
+      "loader": [
+        "neoforge"
+      ],
+      "minecraft": [
+        "1.21",
+        "1.21.1"
+      ],
+      "project": "guitPqEi",
+      "required": [],
+      "sha512": "df97b8b5053a902264a236a71e7585b78d9d48a0bce585033aa8b169896d775f6fda462cfc77431af79cc596ab356eb9642e0c69a205a46b02d4d6f7ab3e74e9",
+      "size": 1131420,
+      "slug": "storagedrawers",
+      "url": "https://cdn.modrinth.com/data/guitPqEi/versions/px0CCB06/StorageDrawers-neoforge-1.21.1-13.11.4.jar",
+      "version": "px0CCB06"
+    }
+  ],
+  "removed": [],
+  "skipped": []
+}

@@ -53,6 +53,8 @@ def snapshot(directory, report):
                 dependencies=report["dependencies"], items=sorted(report["items"]),
                 blocks={k: v["kind"] for k, v in report["blocks"].items()},
                 files={name: digest(raw) for name, raw in files.items()})
+    if report.get("effect_providers"):
+        lock["effect_providers"] = report["effect_providers"]
     if report.get("creatures"):
         lock["creatures"] = {}
         for key, row in report["creatures"].items():
@@ -66,7 +68,9 @@ def snapshot(directory, report):
 
 
 def compatible(old, new, against):
-    if (not isinstance(old, dict) or old.keys() - {"creatures"} != new.keys() - {"creatures"} or old["format"] != 1
+    optional = {"creatures", "effect_providers"}
+    if (not isinstance(old, dict) or old.keys() - optional != new.keys() - optional or old["format"] != 1
+            or not isinstance(old.get("effect_providers", []), list)
             or not isinstance(old.get("creatures", {}), dict)
             or not isinstance(old["items"], list) or not all(isinstance(k, str) for k in old["items"])
             or not isinstance(old["blocks"], dict) or not isinstance(old["files"], dict)
@@ -78,6 +82,14 @@ def compatible(old, new, against):
         raise ValueError(f"provide the recorded release as against ({old['sha256']})")
     if removed := set(old["items"]) - set(new["items"]):
         raise ValueError(f"review removed item {min(removed)} before updating saved worlds")
+    for effect in old.get("effect_providers", []):
+        # A rebuilt provider may change its digest. Rebinding a released field to
+        # different gameplay needs review even when the consuming JAR is unchanged.
+        if not isinstance(effect, dict) or "id" not in effect:
+            raise ValueError(f"invalid {LOCK}")
+        if not any(all(row.get(k) == v for k, v in effect.items() if k != "sha256")
+                   for row in new.get("effect_providers", [])):
+            raise ValueError(f"review changed effect binding {effect['id']} before updating")
     for key, binding in old.get("creatures", {}).items():
         if key not in new.get("creatures", {}) or binding != new["creatures"][key]:
             raise ValueError(f"review removed or changed creature binding {key} before updating saved worlds")

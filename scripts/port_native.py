@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_blocks
+import port_effects
 import port_spawns
 from port_items import MAX_REGISTRATION_BYTES, Registrations, analyze, method_groups
 from port_jar import MAX_ENTRIES, Release, changed_files, local_data, scaffold, write_files
@@ -218,14 +219,15 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
         yield pending
 
 
-def analyze_many(paths, kinds, *, basin_bucket=None):
+def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
         groups = method_groups([reg for _, reg in batch])
         for (release, reg), methods in zip(batch, groups, strict=True):
             result = {}
             if "items" in kinds:
-                result["items"] = analyze(reg, methods)
+                holders = port_effects.bindings(providers, release) if providers else None
+                result["items"] = analyze(reg, methods, holders)
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(reg, methods, release)
             yield release, result
@@ -244,12 +246,15 @@ def declaration_delta(supported, old):
     }
 
 
-def release_pairs(entries, kinds, *, basin_bucket=None):
+def release_pairs(entries, kinds, *, basin_bucket=None, providers=None):
     paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-    results = analyze_many(paths, kinds, basin_bucket=basin_bucket)
+    results = analyze_many(paths, kinds, basin_bucket=basin_bucket, providers=providers)
     for entry in entries:
         release, current = next(results)
         metadata, updates = {}, {}
+        if providers and "items" in current:
+            if used := port_effects.used(providers, current["items"][0]):
+                metadata["effect_providers"] = used
         if "against" in entry:
             previous, prior = next(results)
             metadata["against_sha256"] = previous.sha256

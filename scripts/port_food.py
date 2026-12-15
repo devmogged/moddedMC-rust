@@ -35,11 +35,18 @@ EFFECT_IDS = {name: "minecraft:" + key for named, srg, key in (
 ) for name in (named, srg)}
 
 
-def effect_instance(body):
+def effect_instance(body, holders=None):
     if (len(body) not in (5, 6, 8) or body[:2] != [("NEW", EFFECT_INSTANCE), ("DUP",)]
-            or body[2][:2] != ("GETSTATIC", EFFECT + "s") or body[2][2] not in EFFECT_IDS
+            or body[2][0] != "GETSTATIC" or len(body[2]) != 4
             or body[2][3] not in {f"L{EFFECT};", "Lnet/minecraft/core/Holder;"}
             or any(op[0] != "INT" for op in body[3:-1])):
+        raise ValueError("custom food effect")
+    owner, name, descriptor = body[2][1:]
+    if owner == EFFECT + "s":
+        effect = EFFECT_IDS.get(name)
+    else:
+        effect = (holders or {}).get((owner, name, descriptor))
+    if not effect:
         raise ValueError("custom food effect")
     args = [int(op[1]) for op in body[3:-1]]
     signature = {1: "I", 2: "II", 4: "IIZZ"}[len(args)]
@@ -50,24 +57,24 @@ def effect_instance(body):
     ambient, visible = args[2:] if len(args) == 4 else (0, 1)
     if duration < 1 or not 0 <= amplifier <= 255 or ambient not in (0, 1) or visible not in (0, 1):
         raise ValueError("invalid food effect")
-    return dict(id=EFFECT_IDS[body[2][2]], duration=duration, amplifier=amplifier,
+    return dict(id=effect, duration=duration, amplifier=amplifier,
                 ambient=bool(ambient), show_particles=bool(visible), show_icon=bool(visible))
 
 
-def food_effect(code, i, methods):
+def food_effect(code, i, methods, holders=None):
     if code[i][0] == "SUPPLIER":
         supplier = code[i][1:]
         body = methods.get(supplier, [])
         if supplier[2] != f"()L{EFFECT_INSTANCE};" or body[-1:] != [("ARETURN",)]:
             raise ValueError("unresolved food effect supplier")
-        effect = effect_instance(body[:-1])
+        effect = effect_instance(body[:-1], holders)
         argument = "Ljava/util/function/Supplier;"
         i += 1
     else:
         end = next((j for j in range(i + 3, min(i + 8, len(code))) if code[j][0] == "INVOKESPECIAL"), None)
         if end is None:
             raise ValueError("incomplete food effect")
-        effect = effect_instance(code[i:end + 1])
+        effect = effect_instance(code[i:end + 1], holders)
         argument = f"L{EFFECT_INSTANCE};"
         i = end + 1
     if (i + 1 >= len(code) or code[i][0] != "FLOAT" or not 0 <= float(code[i][1]) <= 1
@@ -86,7 +93,7 @@ def food_profile(nutrition, saturation, always, seconds, meat=False, effects=())
             "minecraft:consumable": consumable}, meat
 
 
-def food(code, methods):
+def food(code, methods, holders=None):
     # The 1.21 record stores absolute saturation and a duration in seconds.
     if (len(code) == 9 and code[:2] == [("NEW", FOOD), ("DUP",)]
             and [op[0] for op in code[2:6]] == ["INT", "FLOAT", "INT", "FLOAT"]
@@ -113,7 +120,7 @@ def food(code, methods):
             else:
                 raise ValueError("custom food builder")
         elif op[0] == "SUPPLIER" or op == ("NEW", EFFECT_INSTANCE):
-            effect, i = food_effect(code, i, methods)
+            effect, i = food_effect(code, i, methods, holders)
             effects.append(effect)
         elif builder_call(op, BUILDER, {"meat", "m_38757_"}):
             meat = True
@@ -137,7 +144,7 @@ def food(code, methods):
     raise ValueError("incomplete food builder")
 
 
-def foods(methods):
+def foods(methods, holders=None):
     values = {}
     for code in initializers(methods):
         start = 0
@@ -146,7 +153,7 @@ def foods(methods):
                 continue
             if op[3] == f"L{FOOD};":
                 try:
-                    values[op[1:]] = food(code[start:i], methods)
+                    values[op[1:]] = food(code[start:i], methods, holders)
                 except ValueError:
                     values[op[1:]] = None
             start = i + 1

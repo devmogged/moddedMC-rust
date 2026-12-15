@@ -36,14 +36,14 @@ class Providers:
     registered: set
 
 
-def catalog(entries, basin_bucket, rules=()):
+def catalog(entries, basin_bucket, rules=(), effects=None):
     if not 1 <= len(entries) <= port_native.MAX_BATCH:
         raise ValueError(f"choose 1 to {port_native.MAX_BATCH} releases for a joint trial")
     releases = {}
     count = size = 0
     libraries = set()
     creatures = port_creatures.bind(entries, rules)
-    for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket):
+    for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket, providers=effects):
         entry, release, _, _ = pair
         port_creatures.attach(pair, creatures)
         count += len(release.hashes)
@@ -335,7 +335,8 @@ def artifacts(root, directory, members, shared):
 
 def run(args):
     start = time.monotonic()
-    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket, args.creatures)
+    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket, args.creatures,
+                       port_suite.dependency_effects(args))
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="joint-", dir=parent))

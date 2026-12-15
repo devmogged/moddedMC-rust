@@ -86,6 +86,19 @@ class SyncTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source changed"):
             port_sync.sync(self.projects, directory, report, write=True)
 
+    def test_dependency_rebuild_can_refresh_but_a_changed_effect_stops_writes(self):
+        directory, report = self.generate("1")
+        binding = dict(owner="base/Buffs", field="BUFF", id="base:warm", sha256="1" * 64)
+        report["effect_providers"] = [binding]
+        port_sync.sync(self.projects, directory, report, write=True)
+        binding["sha256"] = "2" * 64
+        self.assertEqual(port_sync.sync(self.projects, directory, report, write=True)["changes"], [port_sync.LOCK])
+        binding["id"] = "base:other"
+        with self.assertRaisesRegex(ValueError, "changed effect binding"):
+            port_sync.sync(self.projects, directory, report, write=True)
+        lock = json.loads((self.port / port_sync.LOCK).read_text())
+        self.assertEqual(lock["effect_providers"][0]["id"], "base:warm")
+
     def test_preexisting_workspace_is_never_claimed(self):
         self.projects.mkdir()
         (self.projects / "Cargo.toml").write_bytes(b"unrelated")

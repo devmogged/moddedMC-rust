@@ -157,7 +157,7 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def properties(code, methods, values, *, consumable=False):
+def properties(code, methods, values, *, consumable=False, holders=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.
     for _ in range(4):
@@ -212,7 +212,7 @@ def properties(code, methods, values, *, consumable=False):
                         if builder_call(code[j], PROPS, {"food", "m_41489_"}, f"L{FOOD};")), None)
             if end is None:
                 raise ValueError("custom food properties")
-            profile, meat = food(code[i:end], methods)
+            profile, meat = food(code[i:end], methods, holders)
             components.update(profile)
             i = end
         else:
@@ -221,7 +221,7 @@ def properties(code, methods, values, *, consumable=False):
     return components, meat
 
 
-def item_components(factory, modifiers, methods, values):
+def item_components(factory, modifiers, methods, values, holders=None):
     if modifiers is None:
         raise ValueError("custom item builder")
     if factory is None:
@@ -264,7 +264,7 @@ def item_components(factory, modifiers, methods, values):
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat = properties(chain, methods, values, consumable=owner == CONSUMABLE)
+    components, meat = properties(chain, methods, values, consumable=owner == CONSUMABLE, holders=holders)
     remainder = None
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
@@ -277,8 +277,8 @@ def item_components(factory, modifiers, methods, values):
     return components, meat, remainder
 
 
-def analyze(reg, methods):
-    values = foods(methods)
+def analyze(reg, methods, holders=None):
+    values = foods(methods, holders)
     generated, skipped = {}, {}
     for ns, path, factory, modifiers in declarations(methods):
         key = f"{ns}:{path}"
@@ -288,7 +288,7 @@ def analyze(reg, methods):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            components, meat, remainder = item_components(factory, modifiers, methods, values)
+            components, meat, remainder = item_components(factory, modifiers, methods, values, holders)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
             if label is AMBIGUOUS:
                 raise ValueError("ambiguous item label")

@@ -18,6 +18,7 @@ import port_art
 import port_batch
 import port_catalog
 import port_creatures
+import port_effects
 import port_filter_probe
 import port_item_probe
 import port_jar
@@ -60,11 +61,12 @@ def inputs(paths):
     return entries
 
 
-def analyze(entries, basin_bucket=None):
+def analyze(entries, basin_bucket=None, providers=None):
     """Keep the batch reader. Isolate a bad archive without dropping its neighbors."""
     done = 0
     try:
-        for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket):
+        pairs = port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket, providers=providers)
+        for pair in pairs:
             yield entries[done], pair
             done += 1
     except ERRORS as error:
@@ -75,8 +77,8 @@ def analyze(entries, basin_bucket=None):
             yield left[0], error
         else:
             mid = len(left) // 2
-            yield from analyze(left[:mid], basin_bucket)
-            yield from analyze(left[mid:], basin_bucket)
+            yield from analyze(left[:mid], basin_bucket, providers)
+            yield from analyze(left[mid:], basin_bucket, providers)
 
 
 def save(path, content):
@@ -198,7 +200,15 @@ def discrepancies(report, checks, log):
     return issues
 
 
+def dependency_effects(args):
+    providers = port_effects.providers(args.dependency_jar, args.dependency)
+    args.asset_jar.extend(p for p in args.dependency_jar if p not in args.asset_jar)
+    return providers
+
+
 def asset_options(parser):
+    parser.add_argument("--dependency-jar", type=Path, action="append", default=[],
+                        help="Java release for a trusted --dependency, supplying effect IDs and local assets")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
     parser.add_argument("--asset-library", type=Path, action="append", default=[],
                         help="search a local directory or release manifest for referenced textures and models")
@@ -399,6 +409,7 @@ def follow_up(root, results):
 
 def run(args):
     entries = inputs(args.sources)
+    providers = dependency_effects(args)
     creatures = port_creatures.bind(entries, args.creatures)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
@@ -407,7 +418,7 @@ def run(args):
     start = time.monotonic()
     print(f"Output {root}", flush=True)
     for first in range(0, len(entries), port_native.MAX_BATCH):
-        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket):
+        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket, providers):
             row = dict(entry, attempts=[])
             results.append(row)
             try:
