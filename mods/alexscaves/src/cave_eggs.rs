@@ -324,6 +324,17 @@ pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
 }
 
 fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(f64, [u8; 16])>) {
+    let kind = egg.id.trim_end_matches("_egg");
+    // Only Vallumraptor uses a peaceful-safe carrier. The engine discards
+    // phantoms and ravagers even when persistent, so keep their clutch intact.
+    if kind != "alexscaves:vallumraptor"
+        && matches!(
+            world.difficulty(),
+            None | Some(content::Difficulty::Peaceful)
+        )
+    {
+        return;
+    }
     let (Some(air), Ok(mobs), Ok(entities)) = (
         CONTENT.get().and_then(|c| c.state("minecraft:air")),
         mobs::require(),
@@ -355,7 +366,6 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
             None,
         );
     }
-    let kind = egg.id.trim_end_matches("_egg");
     let tames = matches!(
         kind,
         "alexscaves:subterranodon" | "alexscaves:vallumraptor" | "alexscaves:tremorsaurus"

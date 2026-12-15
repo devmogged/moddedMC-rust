@@ -19,10 +19,12 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::CompareTransition)?;
     entities::require()?.require_extension(EntitiesExtension::Players)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::CollisionBox)?;
     entities::require()?.require_opaque_data()?;
     mob_ai::require()?.require_land_teleport_clear()?;
     effects::require()?.require_particle_options()?;
     mobs::require_custom_breeding()?;
+    mobs::require_behavior()?;
     mobs::require_policies()?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
@@ -36,6 +38,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let breeding = mobs::require_custom_breeding().map_err(missing)?;
     let use_mob = interaction::require().map_err(missing)?;
+    mobs::require_behavior()
+        .map_err(missing)?
+        .configure_move_control(
+            registry,
+            "alexscaves:subterranodon",
+            crate::mob_catalog::move_control,
+        )?;
     for kind in cave_eggs::species() {
         breeding.enable(registry, kind)?;
         use_mob.on_use_mob(registry, kind, crate::mob_catalog::interact)?;

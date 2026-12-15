@@ -110,7 +110,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexscaves:subterranodon" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
-            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0x8785_0956_d1ef_2c2b, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0x8785_0956_d1ef_2c2b, priority: 3, controls: goal_control::MOVE | goal_control::LOOK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 5, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:cod", 6, 1.1, false)?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:cooked_cod", 6, 1.1, false)?;

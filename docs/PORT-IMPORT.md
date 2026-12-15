@@ -712,7 +712,7 @@ reviewed bindings separately from automatically translated goals.
 
 Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. By default this adds goals to the existing selectors. For species that must clear the entire carrier AI, review the removed goals and set `"replace_carrier_goals": true`. Register those species together with one `release_goals::register_replacements(registry)?` call after registering their items and species. Skip the individual calls for that group.
 
-Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. If the selection changed, include `--against-goals cache/old-goal-rules.json` too. The importer verifies the existing generated file against the previous release and rules before changing it.
+Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. Before editing either goal policy, save `goal-rules.json` and the previous `goal-adapters.json` (if present) together in a fresh directory such as `cache/old-goals/`. Keep the adapter filename unchanged. Add `--against cache/old.jar --against-goals cache/old-goals/goal-rules.json` to `--write`. The importer looks for the old adapters beside the old rules and verifies the existing generated file before changing it.
 
 ### Check births and persistence
 

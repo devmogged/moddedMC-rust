@@ -516,11 +516,6 @@ impl StatefulGoal for Radgill {
     }
 }
 
-fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
-    let change = (target - yaw + 180.).rem_euclid(360.) - 180.;
-    yaw + change.clamp(-limit, limit)
-}
-
 // VerticalSwimmingMoveControl uses the full speed for vertical acceleration
 // before reducing forward speed on the final approach.
 pub(crate) fn vertical_move(
@@ -565,7 +560,7 @@ pub(crate) fn vertical_move(
     mob.change(&abi::EntityChange {
         mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_BODY_YAW,
         motion,
-        yaw: turn(view.yaw, target, limit).rem_euclid(360.),
+        yaw: crate::mob_catalog::turn(view.yaw, target, limit).rem_euclid(360.),
         body_yaw: view.yaw,
         ..Default::default()
     });
@@ -573,33 +568,10 @@ pub(crate) fn vertical_move(
 }
 
 pub(crate) fn acid_move(world: World<'_>, mob: Entity<'_>, wanted: Option<MobMoveTarget>) -> bool {
-    let (Some(wanted), Some(view), Some(body)) = (wanted, mob.view(), mob.body()) else {
-        return true;
-    };
-    if !in_liquid(world, mob, ACID) {
-        return true;
-    }
-    let diff = delta(wanted.position, view.position);
-    let distance = squared(diff).sqrt();
-    let size = delta(body.max, body.min).into_iter().sum::<f64>() / 3.0;
-    if distance < size || distance == 0.0 {
-        mob.change(&abi::EntityChange {
-            mask: abi::SET_MOTION,
-            motion: view.motion.map(|v| v * 0.5),
-            ..Default::default()
-        });
-    } else {
-        let amount = wanted.speed * 0.06 / distance;
-        let motion = std::array::from_fn(|i| view.motion[i] + diff[i] * amount);
-        let target = -(motion[0].atan2(motion[2]) as f32).to_degrees();
-        let yaw = turn(view.yaw, target, 20.);
-        mob.change(&abi::EntityChange {
-            mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_BODY_YAW,
-            motion,
-            yaw,
-            body_yaw: yaw,
-            ..Default::default()
-        });
+    if let Some(target) = wanted
+        && in_liquid(world, mob, ACID)
+    {
+        crate::mob_catalog::approach(mob, target, 0.06, 1.);
     }
     true
 }

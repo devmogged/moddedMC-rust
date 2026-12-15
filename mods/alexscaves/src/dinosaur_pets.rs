@@ -1,7 +1,7 @@
 //! Owner commands from DinosaurEntity and its four follow goals.
 
 use moddedmc_api::{
-    Pos,
+    Pos, abi,
     content::World,
     entities::{self, Entity},
     mob_ai::{self, StatefulGoal},
@@ -57,6 +57,8 @@ pub(crate) fn command(
 #[derive(Default)]
 pub(crate) struct Follow {
     recalculate: i32,
+    flight: Option<mobs::MobMoveTarget>,
+    time_flying: u32,
 }
 
 struct Owner {
@@ -116,6 +118,9 @@ impl Owner {
 
     fn teleport(&self, world: World<'_>, mob: Entity<'_>) {
         let Ok(ai) = mob_ai::require() else { return };
+        let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
+            return;
+        };
         let [x, y, z] = self.position.map(|n| n.floor() as i32);
         let (radius, minimum) = if self.giant { (10, 6.) } else { (3, 2.) };
         for _ in 0..10 {
@@ -136,14 +141,49 @@ impl Owner {
             {
                 continue;
             }
-            if ai.land_teleport_clear(mob, pos) {
-                mob.set_position([
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y),
-                    f64::from(pos.z) + 0.5,
-                ]);
+            // The land-node check translates the current box by whole blocks.
+            // Check the exact centered destination too, including partial shapes.
+            let at = [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y),
+                f64::from(pos.z) + 0.5,
+            ];
+            let shifted =
+                |point: [f64; 3]| std::array::from_fn(|i| at[i] + (point[i] - view.position[i]));
+            if ai.land_teleport_clear(mob, pos)
+                && mob.collision_box_clear(at, shifted(body.min), shifted(body.max)) == Some(true)
+            {
+                mob.set_position(at);
                 ai.stop(mob);
                 return;
+            }
+        }
+    }
+}
+
+impl Follow {
+    fn fly(&mut self, mob: Entity<'_>) {
+        let Some(target) = self.flight else { return };
+        let hover = self.time_flying < 30;
+        let horizontal = if hover { f64::from(0.2_f32) } else { 1. };
+        if crate::mob_catalog::approach(mob, target, 0.1, horizontal) {
+            self.flight = None;
+        }
+        self.time_flying = self.time_flying.saturating_add(1);
+        if let Some(view) = mob.view() {
+            let mut motion = view.motion;
+            if motion[1] < 0. {
+                motion[1] *= 0.6;
+            }
+            if self.time_flying < 30 {
+                motion[1] += 0.075;
+            }
+            if motion[1] != view.motion[1] {
+                mob.change(&abi::EntityChange {
+                    mask: abi::SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
             }
         }
     }
@@ -162,7 +202,7 @@ impl StatefulGoal for Follow {
     }
 
     fn start(&mut self, _: World<'_>, _: Entity<'_>) {
-        self.recalculate = 0;
+        *self = Self::default();
     }
 
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
@@ -180,10 +220,13 @@ impl StatefulGoal for Follow {
         ai.look_at(mob, owner.position);
         self.recalculate -= 1;
         if self.recalculate > 0 {
+            self.fly(mob);
             return;
         }
-        // Subterranodon uses ten goal ticks, the ground goals use adjustedTickDelay(10).
-        self.recalculate = if owner.flying { 10 } else { 5 };
+        // Flight integrates every tick, but the goal only retargets every ten
+        // alternate ticks. Ground goals still run at reduced cadence.
+        self.recalculate = if owner.flying { 20 } else { 5 };
+        self.flight = None;
         if mobs.leash_holder(mob).is_some() || mob.vehicle().is_some() {
             return;
         }
@@ -200,7 +243,12 @@ impl StatefulGoal for Follow {
         {
             let mut head = owner.position;
             head[1] += owner.height;
-            ai.move_control_target(mob, head, owner.speed);
+            ai.stop(mob);
+            self.flight = Some(mobs::MobMoveTarget {
+                position: head,
+                speed: owner.speed,
+            });
+            self.fly(mob);
         } else {
             ai.walk_to(mob, owner.position, owner.speed);
         }

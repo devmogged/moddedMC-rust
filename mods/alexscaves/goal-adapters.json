@@ -58,8 +58,7 @@
     "rust": "crate::dinosaur_pets::Follow",
     "controls": [
       "MOVE",
-      "LOOK",
-      "REDUCED_TICK"
+      "LOOK"
     ],
     "species": [
       "alexscaves:subterranodon"
