@@ -95,6 +95,19 @@ Curios 17.0.2+26.3 and the 26.4 preview have the same two [menu defaults](../mod
 
 The [joint test](PORT-IMPORT.md#test-accessory-layouts-across-releases) replaces a single-slot generator that rejected multi-slot layouts. Simple Storage Network 26.1.2-1.13.2 adds two charm slots to the preset. With only its tag and assignment, the second remote stayed in the player's inventory. Importing the missing slot addition let the same test wear three remotes, Create 6.0.10 goggles and a Sophisticated Backpacks 3.26.29.2294 bag together through restart. All 11 distinct items passed across the three add-ons. This checks routing and recovery. Each accessory's effect still needs a separate test.
 
+### Native display checks
+
+The [asset reader](PORT-IMPORT.md#stage-and-check-native-display-models) replaced hand-selected files for local checks. It rejected the initial Quark server pack, where a fallback cube replaced the Totem of Holding. The [client scenario](../tests/client/quark-totem-curios.txt) now checks the spinning totem, recovery of the tagged charm into its slot and removal of the display. The [server scenario](../tests/scenarios/quark-totem-curios.txt) also covers a crash after the transfer commits and an occupied slot.
+
+| BUJA release | Files added locally | Display parts checked in the server pack | Evidence |
+| --- | ---: | ---: | --- |
+| Quark 4.1-490 | 102 | 71 | All 48 client steps passed with Curios. The name, textured totem and particles were visible. |
+| Farmer's Delight 1.21.1-1.3.4 | 2 | 1 | All 63 [skillet steps](../tests/client/farmersdelight-skillet-presentation.txt) passed, including both hands and an animated ingredient flip. |
+| Sophisticated Backpacks 26.3-3.26.29.2294 | 0 | 8 | Checked the existing worn bag run's pack. |
+| Sophisticated Storage 26.3-1.5.140.2274 | 0 | 67 | Checked the existing tank menu run's pack. |
+
+The file count includes parents, textures and animation metadata. The final pack checks cover declared models and their dependencies. Visual review covered only the exercised scenes.
+
 ### Repeat the Java release trial
 
 This fixed set of 15 NeoForge 1.21.1 releases exercises different registration styles in food, building and creature mods. The importer has been adapted using these releases. Keep a fresh sample separate when measuring how well a change generalizes.

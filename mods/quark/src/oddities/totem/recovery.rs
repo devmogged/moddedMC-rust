@@ -1,5 +1,5 @@
 //! Plan a complete inventory image before debiting the death archive.
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -8,18 +8,31 @@ use moddedmc_api::{
     entities::Entity,
     equipment::Slot,
     player_transactions::{ArchiveEdit, SlotEdit},
+    services::curios,
 };
 
 use super::{Id, Runtime, read};
 
 type Compound = HashMap<String, Value>;
 
-fn item_id(stack: &[u8]) -> Option<String> {
+pub(super) fn item_id(stack: &[u8]) -> Option<String> {
     let mut nbt: Compound = fastnbt::from_bytes(stack).ok()?;
     let Value::String(id) = nbt.remove("id")? else {
         return None;
     };
     Some(id)
+}
+
+pub(super) fn equipped_types(world: World<'_>, player: &Id) -> BTreeSet<String> {
+    let Some(accessories) = curios::lookup() else {
+        return BTreeSet::new();
+    };
+    accessories
+        .slots(world, player)
+        .into_iter()
+        .flat_map(|slot| accessories.equipped(world, player, &slot))
+        .filter_map(|(_, stack)| item_id(&stack))
+        .collect()
 }
 
 fn count_image(stack: &[u8], count: u32, original: u32) -> Option<Vec<u8>> {
@@ -173,6 +186,19 @@ pub(super) fn withdraw(runtime: Runtime, world: World<'_>, player: Entity<'_>, i
             remaining = std::mem::replace(&mut slots[slot], source);
         }
     }
+    record.items.remove(0);
+    // TotemOfHoldingCuriosCompat tries a vacant worn slot after armor and
+    // before the ordinary inventory. Debit the totem in the same journal entry.
+    if !remaining.is_empty()
+        && slots == snapshot.slots
+        && record.curios.contains(&source_id)
+        && let Some(storage) = curios::storage::lookup()
+        && let Some(uuid) = runtime.host.mobs.uuid(player)
+        && let Some(after) = archive.encode()
+        && storage.equip_first(world, &uuid, &remaining, (runtime.key, &expected, &after))
+    {
+        return true;
+    }
     let overflow = if remaining.is_empty() {
         Vec::new()
     } else {
@@ -198,8 +224,10 @@ pub(super) fn withdraw(runtime: Runtime, world: World<'_>, player: Entity<'_>, i
             replacement: after,
         })
         .collect();
-    record.items.remove(0);
     if !overflow.is_empty() {
+        let Some(record) = archive.get_mut(id) else {
+            return false;
+        };
         record.overflow.push(overflow);
     }
     let Some(replacement) = archive.encode() else {
