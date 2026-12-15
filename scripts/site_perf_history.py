@@ -13,7 +13,7 @@ MAX_RECORDS = 120
 MAX_HISTORY_BYTES = 64 * 1024 * 1024
 SETS = ("none", "create", "full")
 METRICS = (
-    "boot_fresh_s", "boot_restart_s", "join_s", "join_bytes", "tps", "cpu_pct_of_core",
+    "boot_fresh_s", "boot_restart_s", "join_s", "join_bytes", "tps", "cpu_seconds", "cpu_pct_of_core",
     "tick_mean_ms", "tick_p50_ms", "tick_p95_ms", "tick_p99_ms", "tick_max_ms",
     "steady_rss_mb", "steady_private_mb", "peak_rss_mb", "wire_kib_per_min_per_player",
     "loaded_chunks", "storage_mb", "stored_chunks", "bytes_per_chunk", "warn_lines", "error_lines",
@@ -29,7 +29,7 @@ def fetch(repo):
 def number(value):
     if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
         raise ValueError("invalid measurement")
-    return round(value, 4)
+    return round(value, 6)
 
 
 def revision(value):
@@ -52,9 +52,18 @@ def comparison(raw):
     hashes = {name: raw["artifacts"][name] for name in ("main", "previous", "java", "bot")}
     if not all(re.fullmatch("[0-9a-f]{64}", v) for v in hashes.values()):
         raise ValueError("invalid artifact digest")
+    archives = {}
+    if "archives" in raw:
+        for role, count in (("main", raw["mod_sets"]["full"]), ("previous", raw["previous_mod_count"])):
+            files = raw["archives"][role]
+            if len(files) != count or not all(re.fullmatch("[a-z0-9_.-]+", key)
+                                              and re.fullmatch("[0-9a-f]{64}", digest)
+                                              for key, digest in files.items()):
+                raise ValueError("invalid mod archive manifest")
+            archives[role] = files
     return dict(reference=dict(commit=revision(ref["commit"]), merges=merges),
                 java_version=raw["java_version"], previous_mod_count=int(raw["previous_mod_count"]),
-                artifacts=hashes)
+                artifacts=hashes, archives=archives)
 
 
 def record(raw):
@@ -90,7 +99,8 @@ def record(raw):
         results.append(entry)
     settings = {key: int(raw["settings"][key]) for key in ("seed", "view_distance", "simulation_distance")}
     return dict(commit=revision(raw["commit"]), date=date.isoformat(), url=url, settings=settings, **extra,
-                runner=dict(cpu=str(runner["cpu"])[:120], cores=int(runner["logical_processors"])),
+                runner=dict(cpu=str(runner["cpu"])[:120], cores=int(runner["logical_processors"]),
+                            os=str(runner.get("os", ""))[:80]),
                 mods={key: int(raw["mod_sets"][key]) for key in SETS}, results=results)
 
 

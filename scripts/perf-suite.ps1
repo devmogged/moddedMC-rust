@@ -59,16 +59,30 @@ if ($IndividualMods) {
     }
 }
 
-function Get-PumpChunks($world) {
-    # Pump v3 keeps a 1024-bit presence bitmap after its 32-byte header; older versions report null.
+function Get-StoredChunks($world) {
     $chunks = 0
-    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*.pump' -ErrorAction SilentlyContinue) {
+    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*' -ErrorAction SilentlyContinue) {
         if ($file.Directory.Name -ne 'region') { continue }
+        if ($file.Extension -notin '.mca', '.pump') { return $null }
+        $anvil = $file.Extension -eq '.mca'
         $stream = [IO.File]::OpenRead($file.FullName)
         try {
-            $head = [byte[]]::new(160)
-            if ($stream.Read($head, 0, 160) -ne 160) { continue }
+            $head = [byte[]]::new($(if ($anvil) { 4096 } else { 160 }))
+            if ($stream.Read($head, 0, $head.Length) -ne $head.Length) { return $null }
         } finally { $stream.Dispose() }
+        if ($anvil) {
+            # The first Anvil sector has 1,024 big-endian sector offsets and lengths.
+            if ($file.Length -lt 8192) { return $null }
+            for ($i = 0; $i -lt 4096; $i += 4) {
+                $offset = 65536L * $head[$i] + 256 * $head[$i + 1] + $head[$i + 2]
+                $length = $head[$i + 3]
+                if (!$offset -and !$length) { continue }
+                if ($offset -lt 2 -or !$length -or ($offset + $length) * 4096 -gt $file.Length) { return $null }
+                $chunks++
+            }
+            continue
+        }
+        # Pump v3 keeps a 1024-bit presence bitmap after its 32-byte header.
         if ([Text.Encoding]::ASCII.GetString($head, 0, 4) -ne 'PUMP' -or $head[7] -ne 3) { return $null }
         for ($i = 32; $i -lt 160; $i++) { for ($b = $head[$i]; $b; $b = $b -band ($b - 1)) { $chunks++ } }
     }
@@ -93,6 +107,7 @@ function Get-Metrics($summaryPath, $directory) {
     $window = @($s.windows) | Select-Object -Last 1
     if ($window) {
         if ($null -ne $window.tps) { $m.tps = $window.tps }
+        $m.cpu_seconds = $window.cpu_seconds
         $m.cpu_pct_of_core = 100 * $window.cpu_seconds / $window.seconds
         $m.steady_rss_mb = $window.steady_rss_bytes / 1MB
         if ($window.steady_private_bytes) { $m.steady_private_mb = $window.steady_private_bytes / 1MB }
@@ -113,7 +128,7 @@ function Get-Metrics($summaryPath, $directory) {
     $chunks = @($s.loaded_chunk_samples) | Select-Object -Last 1
     if ($null -ne $chunks) { $m.loaded_chunks = $chunks }
     $m.storage_mb = $s.storage.bytes / 1MB
-    $stored = Get-PumpChunks (Join-Path $directory 'world')
+    $stored = Get-StoredChunks (Join-Path $directory 'world')
     if ($stored) { $m.stored_chunks = $stored; $m.bytes_per_chunk = $s.storage.bytes_by_file_kind.chunks / $stored }
     $log = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
     $warn = @($log | Where-Object { $_ -match '\bWARN\b' })
@@ -149,6 +164,9 @@ function Get-ModFiles($files, $id) {
             $reader = [IO.StreamReader]::new($zip.GetEntry('mod.json').Open())
             try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
             foreach ($dep in $manifest.dependencies) { $pending.Enqueue($dep) }
+            # Older Create Crafts & Additions archives require create:kinetics at startup
+            # without declaring the provider in mod.json.
+            if ($name -eq 'createaddition') { $pending.Enqueue('create') }
         } finally { $zip.Dispose() }
     }
 }
@@ -177,6 +195,12 @@ if ($Reference) {
         main = Get-FileDigest $Server
         previous = Get-FileDigest $PreviousServer
         bot = Get-FileDigest $BotExe
+    }
+    $record.archives = [ordered]@{ main = [ordered]@{}; previous = [ordered]@{} }
+    foreach ($role in 'main', 'previous') {
+        foreach ($mod in $archives[$role]) {
+            $record.archives[$role][$mod.BaseName] = Get-FileDigest $mod.FullName
+        }
     }
     $jar = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $VanillaJar).Path)
     try {
