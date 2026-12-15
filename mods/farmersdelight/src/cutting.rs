@@ -151,21 +151,20 @@ pub struct CuttingBoardRecipe {
     #[serde(rename = "type")]
     kind: String,
     pub ingredients: Vec<Ingredient>,
-    pub tool: Vec<Ingredient>,
+    pub tool: Ingredient,
     pub result: Vec<ChanceResult>,
     sound: Option<SoundEvent>,
 }
 
 impl CuttingBoardRecipe {
-    /// Source Serializer.CODEC: one item input, tool alternatives, at most 4 outputs.
+    /// The serializer reads one input and one tool ingredient, each of which can contain alternatives.
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         let recipe: Self = serde_json::from_str(json)?;
         if recipe.kind != "farmersdelight:cutting"
             || recipe.ingredients.len() != 1
-            || recipe.tool.is_empty()
+            || !recipe.tool.valid()
             || !(1..=4).contains(&recipe.result.len())
             || !recipe.ingredients.iter().all(Ingredient::valid)
-            || !recipe.tool.iter().all(Ingredient::valid)
             || !recipe.result.iter().all(|r| r.item.valid())
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
@@ -183,10 +182,7 @@ impl CuttingBoardRecipe {
         has_ability: impl Fn(&str, &str) -> bool,
     ) -> bool {
         self.ingredients[0].matches(input_id, &has_tag, &has_ability)
-            && self
-                .tool
-                .iter()
-                .any(|alternative| alternative.matches(tool_id, &has_tag, &has_ability))
+            && self.tool.matches(tool_id, &has_tag, &has_ability)
     }
 
     pub fn sound(&self) -> Option<&str> {
@@ -207,5 +203,41 @@ impl CuttingBoardRecipe {
             .iter()
             .filter_map(|result| result.roll_output(fortune_level, fortune_bonus, &mut next_float))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CuttingBoardRecipe;
+
+    #[test]
+    fn single_tool_and_alternatives_check_the_held_stack() -> Result<(), serde_json::Error> {
+        let parse = |tool: &str| {
+            CuttingBoardRecipe::from_json(
+                &r##"{"type":"farmersdelight:cutting","ingredients":[{"item":"demo:bread"}],
+                    "tool":TOOL,"result":[{"item":{"id":"demo:slice","count":3}}]}"##
+                    .replace("TOOL", tool),
+            )
+        };
+        for tool in [
+            r#"{"tag":"demo:knives"}"#,
+            r#"[{"type":"farmersdelight:item_ability","action":"knife_dig"},{"tag":"demo:knives"}]"#,
+        ] {
+            let recipe = parse(tool)?;
+            let matches = |held: &str| {
+                recipe.matches(
+                    "demo:bread",
+                    held,
+                    |item, tag| item == "demo:knife" && tag == "demo:knives",
+                    |_, _| false,
+                )
+            };
+            assert!(matches("demo:knife"));
+            assert!(!matches("minecraft:stick"));
+        }
+        for invalid in ["[]", "{}", r#"{"tag":""}"#] {
+            assert!(parse(invalid).is_err());
+        }
+        Ok(())
     }
 }

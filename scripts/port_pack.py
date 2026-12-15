@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import port_basin
+import port_board
 import port_cooking
 import port_creatures
 import port_depot
@@ -150,7 +151,8 @@ def machines(cases):
         groups[family].append(case)
     for family, steps in (("cook", port_cooking.cooking_steps), ("basin", port_basin.basin_steps),
                           ("grind", port_grinding.grinding_steps), ("fan", port_fan.fan_steps),
-                          ("mechanical", port_mechanical.mechanical_steps), ("pot", port_pot.pot_steps)):
+                          ("mechanical", port_mechanical.mechanical_steps), ("pot", port_pot.pot_steps),
+                          ("board", port_board.board_steps)):
         if groups[family]:
             yield "\n".join(steps(groups[family])) + "\n"
 

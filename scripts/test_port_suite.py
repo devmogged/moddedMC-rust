@@ -330,6 +330,38 @@ class SuiteTest(unittest.TestCase):
         self.assertIn('Slot:8L,id:"minecraft:mushroom_stew",count:1', script)
         self.assertIn("unless data block 3 153 3 Inventory.Items[1]", script)
 
+    def test_board_checks_a_singleton_tool_and_identifies_a_competing_dependency_recipe(self):
+        tag = {"tag": "demo:tools"}
+        ability = {"type": "farmersdelight:item_ability", "action": "axe_strip"}
+        recipe = dict(type="farmersdelight:cutting", ingredients=[{"item": "minecraft:oak_log"}],
+                      tool=tag, result=[{"item": {"id": "minecraft:stick", "count": 4}}])
+        dep = self.archive("farmersdelight.mmc", {
+            "mod.json": {"id": "farmersdelight"},
+            "data/demo/tags/item/tools.json": {"values": ["minecraft:iron_axe"]},
+            "data/demo/recipe/bark.json": dict(recipe, ingredients=[{"item": "minecraft:birch_log"}],
+                                                tool=[ability, tag]),
+        })
+        jar = self.archive("addon.jar", {
+            "data/addon/recipe/good.json": recipe,
+            "data/addon/recipe/also_bark.json": dict(recipe, ingredients=[{"item": "minecraft:birch_log"}]),
+            "data/addon/recipe/ability.json": dict(recipe, tool=ability),
+            "data/addon/recipe/unknown.json": dict(recipe, tool={"item": "addon:unknown"}),
+            "data/addon/recipe/roll.json": dict(recipe, result=[dict(recipe["result"][0], chance=0.5)]),
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        report, trial = port_project.generate(self.directory, pair, [dep])
+        self.assertEqual(len(report["cases"]), 1)
+        issues = {r["path"]: r["reason"] for r in report["review"]}
+        self.assertIn("demo/recipe/bark.json", issues["addon/recipe/also_bark.json"])
+        self.assertEqual(set(trial.resources), {"addon/recipe/good.json"})
+        self.assertEqual(json.loads(trial.resources["addon/recipe/good.json"]), recipe)
+        self.assertEqual(len(report["review"]), 4)
+        script = (self.directory / "gameplay.txt").read_text()
+        self.assertIn("with minecraft:iron_axe", script)
+        self.assertNotIn("with minecraft:stick", script)
+        self.assertLess(script.index("This tool doesn't work"), script.index("minecraft:damage"))
+        self.assertIn("Found 4 matching item && clear crafter minecraft:stick 0", script)
+
     def test_include_only_depot_jobs_with_available_inputs_and_outputs(self):
         dep = self.archive("create.mmc", {"mod.json": {"id": "create"},
                                         "data/create/tags/item/tools.json": {"values": ["minecraft:honeycomb"]}})

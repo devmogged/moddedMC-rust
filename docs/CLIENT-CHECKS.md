@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Farmer's Delight cutting board
+
+- **[review]** Put two raw beef on a cutting board and restart. Check that the board still shows the beef, then cut once with a flint knife. One beef should remain, with a knife sound and food particles. The [client check](../tests/client/farmersdelight-cutting-board.txt) timed out waiting for terrain before the board interaction. The [server check](../tests/scenarios/farmersdelight-cutting-board.txt) passed, including tool wear and restart.
+
 ### Alex's Mobs swimming
 
 - **[review]** In a deep tank, summon a Sea Bear, Hammerhead Shark and Skelewag in turn. Check that each swims underwater with its own appearance and bounds. The [swimming check](../tests/client/alexs-mobs-swimming.txt) checks logical types, carriers and render errors. Watch the Sea Bear descend toward the bottom. In a tank with a shallow bank, check the Anaconda, Alligator Snapping Turtle, Terrapin and Murmur for smooth movement and connected body segments as they approach the shore.

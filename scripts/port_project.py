@@ -181,10 +181,10 @@ def select(release, registered, dependencies, resources, review, excluded):
                     if "create" not in dependencies:
                         raise ValueError("requires create.mmc")
                     groups[by_type[serializer]].append(path)
-                elif serializer == port_recipes.POT:
+                elif serializer in {port_recipes.POT, port_recipes.BOARD}:
                     if "farmersdelight" not in dependencies:
                         raise ValueError("requires farmersdelight.mmc")
-                    groups["pot"].append(path)
+                    groups[by_type[serializer]].append(path)
                 elif serializer == "minecraft:campfire_cooking":
                     require_item(port_crafting.simple_result(value)[0], registered, dependencies)
                     for key in matcher.alternatives(value.get("ingredient")).split(","):

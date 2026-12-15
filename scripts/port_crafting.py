@@ -301,12 +301,15 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph):
 def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     pot = getattr(args, "pot", False)
+    board = getattr(args, "board", False)
     if pot:
         import port_pot
-        if "farmersdelight" not in mods:
-            if body_only:
-                raise ValueError("pot recipes require farmersdelight.mmc")
-            mods.insert(0, "farmersdelight")
+    if board:
+        import port_board
+    if (pot or board) and "farmersdelight" not in mods:
+        if body_only:
+            raise ValueError("Farmer's Delight recipes require farmersdelight.mmc")
+        mods.insert(0, "farmersdelight")
     depot = getattr(args, "depot", False)
     mechanical = getattr(args, "mechanical", False)
     smith = getattr(args, "smith", False)
@@ -321,7 +324,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
     dependencies = getattr(args, "tag_sources", ())
-    tags = tag_examples(args.port, alternatives=bool(args.fan or depot or pot), dependencies=dependencies)
+    tags = tag_examples(args.port, alternatives=bool(args.fan or depot or pot or board), dependencies=dependencies)
     if depot:
         import port_depot
     if mechanical:
@@ -340,6 +343,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         tags[item(key)] = item(example)
         if args.basin:
             block_tags[key] = example
+    if board:
+        competing = port_board.dependency_inputs(dependencies, tags)
     aliases = {}
     for assignment in args.item_alias:
         key, _, mapped = assignment.partition("=")
@@ -352,7 +357,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if not (args.cook or args.basin or args.grind or args.fan or depot or mechanical or pot):
+    if not (args.cook or args.basin or args.grind or args.fan or depot or mechanical or pot or board):
         table = "smithing_table" if smith else "stonecutter" if args.stonecut else "crafting_table"
         lines.append("cmd setblock 4 152 3 minecraft:" + table)
     lines.append("cmd gamemode survival crafter")
@@ -372,8 +377,10 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
-            if pot or args.basin or depot or mechanical or args.grind or args.fan:
-                if pot:
+            if board or pot or args.basin or depot or mechanical or args.grind or args.fan:
+                if board:
+                    case = port_board.case_for(value, tags, competing)
+                elif pot:
                     case = port_pot.case_for(value, tags)
                     case["recipe"] = item(recipe_id)
                 elif args.basin:
@@ -464,6 +471,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(cooking_steps(cases))
     if pot:
         lines.extend(port_pot.pot_steps(cases))
+    if board:
+        lines.extend(port_board.board_steps(cases))
     if args.basin:
         lines.extend(basin_steps(cases))
     if depot:

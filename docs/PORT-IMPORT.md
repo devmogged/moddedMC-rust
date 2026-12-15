@@ -314,7 +314,7 @@ python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.m
 
 The first command writes a disposable Rust crate, a combined scenario and a review list under `cache/port-trials/recipes-*`. Add `--trial` to build a native package, compare every packaged data file byte for byte with the normalized release and run all cases on a fresh server. Use the same build prerequisites as native trials below. Repeat `--dependency` for trusted local native packages only. These run in the server. `--asset-jar` supplies a local resource source, and the add-on JAR is already included as one.
 
-The trial groups shaped and shapeless crafting, cooking, stonecutting, smithing transforms, Farmer's Delight cooking pots, Create basins, millstones, crushing wheels, fans, presses, saws and Deployers into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+The trial groups shaped and shapeless crafting, cooking, stonecutting, smithing transforms, Farmer's Delight cooking pots and cutting boards, Create basins, millstones, crushing wheels, fans, presses, saws and Deployers into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
 
 Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates the same [loader predicates](#switch-recipes-when-optional-mods-change) against that list. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
 
@@ -325,6 +325,14 @@ python scripts/port_jar.py cache/FarmersDelight.jar --port mods/farmersdelight -
 ```
 
 Each pot gets one example stack per slot, including repeated ingredients. The check freezes time, verifies the inputs just before completion, then checks the exact recipe ID, consumed slots, result and count on the next tick. Recipes with an explicit serving container must consume it and reach the served slot. For implicit containers the check accepts a prepared meal waiting to be served or a served stack. It leaves XP, leftover containers, other ingredient choices and manual serving to separate checks. Review competing inputs and every skipped case.
+
+The same dependency enables `farmersdelight:cutting` in add-ons. Use `--board` for a focused Survival scenario.
+
+```sh
+python scripts/port_jar.py cache/FarmersDelight.jar --port mods/farmersdelight --select "farmersdelight/recipe/cutting/*.json" --select "farmersdelight/recipe/salvaging/*.json" --recipe-type farmersdelight:cutting --board cache/board.txt --partial
+```
+
+The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
 
 For an existing port, generate just the grinding scenario with the regular importer.
 
