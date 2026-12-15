@@ -1,5 +1,6 @@
 //! Create 6.0.10 ItemDrainBlock and its transported item.
 
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -424,7 +425,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     }
 }
 
-pub fn event(world: World<'_>, drains: &mut HashMap<Pos, ItemDrain>, event: &ContentEvent) {
+pub fn event(world: World<'_>, drains: &mut FxHashMap<Pos, ItemDrain>, event: &ContentEvent) {
     let pos = event.position;
     if super::runtime::is_item_drain(event.state) && event.reason != content::UNLOADED {
         if event.reason != content::NEIGHBOR_CHANGED {
@@ -452,7 +453,7 @@ pub fn event(world: World<'_>, drains: &mut HashMap<Pos, ItemDrain>, event: &Con
 }
 
 pub fn use_item_on(
-    drains: &mut HashMap<Pos, ItemDrain>,
+    drains: &mut FxHashMap<Pos, ItemDrain>,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
     let bytes = context.stack.read();
