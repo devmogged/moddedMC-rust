@@ -255,6 +255,8 @@ pub mod native_goal_kind {
     pub const UNTAMED_TARGET: u32 = 21;
     /// Staged navigation only. Test age when starting a panic route.
     pub const BABY_ESCAPE_DANGER: u32 = 22;
+    /// Registration only. Seek the first water block in reach when stranded.
+    pub const TRY_FIND_WATER: u32 = 23;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.

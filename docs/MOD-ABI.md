@@ -1626,6 +1626,7 @@ and `target` (borrowed Str at 24). Use zero or empty values for unused fields.
 | Beg (18) | Range in distance |
 | Owner hurt by target (19), owner hurt target (20) | None |
 | Untamed target (21) | Vanilla target ID or empty for all mobs except players. Option requests line of sight. The species' active target filter applies. |
+| Try to find water (23) | None. A grounded mob outside water directs its move control toward the first water block within two blocks horizontally and up to two below its feet. |
 
 Speeds, ranges and leap motion must be finite and positive. The follow stop
 distance must be finite, nonnegative and less than the start distance.
