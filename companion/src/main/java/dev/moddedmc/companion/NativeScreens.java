@@ -52,7 +52,11 @@ final class NativeScreens {
 
     record Layout(int width, int height, int[] inventory, Position[] slots, Texture texture) {
         boolean valid(int count) {
-            if (width < 176 || width > 512 || height < 100 || height > 512
+            return valid(count, 512);
+        }
+
+        boolean valid(int count, int maxHeight) {
+            if (width < 176 || width > 512 || height < 100 || height > maxHeight
                     || inventory == null || inventory.length != 3
                     || !fits(inventory[0], inventory[1], 160, 52)
                     || !fits(inventory[0], inventory[2], 160, 16)
@@ -114,13 +118,24 @@ final class NativeScreens {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Packet.TYPE, Packet.CODEC);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
-            if (Companion.negotiated()) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
+            if (Companion.negotiated()) {
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 7})));
+            }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
     }
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length == 10 && bytes[0] == VERSION && bytes[1] == 10) {
+            CatalogueScreen.restore(client, ByteBuffer.wrap(bytes).getLong(2));
+            return;
+        }
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 8) {
+            CatalogueScreen.receive(client, bytes);
+            return;
+        }
         if (bytes.length == 11 && bytes[0] == VERSION && bytes[1] == RECIPE_TRANSFER) {
             if (client.player.containerMenu instanceof ChestMenu menu && menu.containerId == Byte.toUnsignedInt(bytes[2])) {
                 transferMenu = new WeakReference<>(menu);
@@ -183,6 +198,14 @@ final class NativeScreens {
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 
+    static void cell(long token, int sequence, int index, int kind, int button) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] bytes = ByteBuffer.allocate(18).put((byte) VERSION).put((byte) 9)
+                .putLong(token).putInt(sequence).putShort((short) index).put((byte) kind).put((byte) button).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
     static void submit(long token, int sequence, String text) {
         var connection = Minecraft.getInstance().getConnection();
         if (connection == null || !Companion.negotiated()) return;
@@ -198,7 +221,9 @@ final class NativeScreens {
         private static final StreamCodec<FriendlyByteBuf, Packet> CODEC = StreamCodec.of(
                 (buf, packet) -> buf.writeBytes(packet.bytes),
                 buf -> {
-                    if (buf.readableBytes() > MAX) {
+                    int limit = buf.readableBytes() >= 2 && buf.getByte(buf.readerIndex()) == VERSION
+                            && buf.getByte(buf.readerIndex() + 1) == 8 ? 512 * 1024 : MAX;
+                    if (buf.readableBytes() > limit) {
                         buf.skipBytes(buf.readableBytes());
                         return new Packet(new byte[0]);
                     }

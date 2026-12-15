@@ -235,7 +235,7 @@ fn unlocked(player: &Player) -> HashSet<&'static str> {
         .collect()
 }
 
-fn wire(stack: &ItemStack) -> Option<Vec<u8>> {
+pub(super) fn wire(stack: &ItemStack) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     ItemStackSerializer(Cow::Borrowed(stack))
         .write_untrusted_with_version(&mut bytes, &CURRENT_MC_VERSION)

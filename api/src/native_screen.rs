@@ -20,6 +20,19 @@ pub struct Texture<'a> {
     pub regions: &'a [TextureRegion],
 }
 
+impl Texture<'_> {
+    pub(crate) fn raw(&self) -> abi::NativeScreenTexture {
+        abi::NativeScreenTexture {
+            resource: abi::Str::new(self.resource.as_bytes()),
+            width: self.width,
+            height: self.height,
+            status_y: self.status_y,
+            regions: self.regions.as_ptr(),
+            count: self.regions.len(),
+        }
+    }
+}
+
 /// Identifies one open managed inventory presentation.
 #[derive(Clone, Copy)]
 pub struct View {
@@ -75,6 +88,18 @@ pub struct Layout<'a> {
     pub height: u16,
     pub inventory: [u16; 3],
     pub slots: &'a [Slot],
+}
+
+impl Layout<'_> {
+    pub(crate) fn raw(&self) -> abi::NativeScreenLayout {
+        abi::NativeScreenLayout {
+            width: self.width,
+            height: self.height,
+            inventory: self.inventory,
+            slots: self.slots.as_ptr().cast(),
+            count: self.slots.len(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -189,21 +214,8 @@ impl Screens {
         state: State<'_>,
         texture: Option<Texture<'_>>,
     ) -> Option<View> {
-        let texture = texture.map(|texture| abi::NativeScreenTexture {
-            resource: abi::Str::new(texture.resource.as_bytes()),
-            width: texture.width,
-            height: texture.height,
-            status_y: texture.status_y,
-            regions: texture.regions.as_ptr(),
-            count: texture.regions.len(),
-        });
-        let layout = abi::NativeScreenLayout {
-            width: layout.width,
-            height: layout.height,
-            inventory: layout.inventory,
-            slots: layout.slots.as_ptr().cast(),
-            count: layout.slots.len(),
-        };
+        let texture = texture.as_ref().map(Texture::raw);
+        let layout = layout.raw();
         let state = state.raw();
         // SAFETY: C-layout descriptors and all borrowed fields live through this call.
         let token = unsafe {
