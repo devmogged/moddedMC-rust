@@ -96,7 +96,9 @@ python scripts/port_batch.py cache/changed.json --plan
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
-Local edits, missing files, changed rules and a generator that no longer reproduces the baseline require review. To approve a revised policy or generator, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
+For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
+
+Local edits, missing files and changed rules still require review. To approve a revised policy, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
 
 Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
 
@@ -698,10 +700,11 @@ step, idle sink and fallback. It refuses changed controller code, extra actions
 and dynamic controller replacements. Review other tick effects and navigation
 separately. The helper digest only covers that class.
 
-Require mob physics, lifecycle, entity movement, water contact and the aquatic
-control extension. Include `mod release_motion;` and configure its `KINDS` with
-the port's shared physics callback. Call `release_motion::install(mob, kind)` on
-the first tick after spawn or load and `release_motion::travel(kind, mob, input)`
+Require mob physics, lifecycle, entity movement, water contact and
+`mob_ai::require_aquatic_steering()?`. Include `mod release_motion;` and call
+`release_motion::register(reg, travel_override)?` after registering the species.
+This sets up the controller before any goals run on spawn or reload. Remove
+the old first-tick installation. Call `release_motion::travel(kind, mob, input)`
 from that callback. Returning false leaves movement to the carrier. For a clean
 update use `--write --against cache/old.jar` with the original selection, adding
 `--against-motion cache/old-motion-rules.json` when the selection changed.
