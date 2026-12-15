@@ -178,6 +178,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:content_inventory_transfer](#content-inventory-transfers-moddedmccontent_inventory_transfer-v1-v2) | v1, v2 | `withdraw_result` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context`, `select_recipe_id`, `register_fallback_serializer` |
 | [moddedmc:cross_world_player_pair_slots](#cross-world-paired-player-slots-moddedmccross_world_player_pair_slots-v1) | v1 | `compare` |
+| [moddedmc:custom_breeding](#custom-breeding-moddedmccustom_breeding-v1) | v1 | `enable`, `finish_pair` |
 | [moddedmc:death_inventories](#death-inventories-moddedmcdeath_inventories-v1) | v1 | `provide`, `on_drops` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `journaled_dimension_followers` |
@@ -2721,6 +2722,21 @@ growth resets for marked baby animals and tadpoles. `eligible` checks for
 an unmarked ageable baby or tadpole. `retain` marks it once. Non-animal
 ageables can carry the marker but grow normally. Resets are independent of
 vanilla golden dandelions and pause when the module is absent.
+
+## Custom breeding (`moddedmc:custom_breeding` v1)
+
+`mobs::require_custom_breeding()?.enable(registry, kind)` gives a registered
+species persistent growth, love and cooldowns even on a carrier without a
+baby form. It removes the carrier's ordinary BreedGoal. Register either this
+mode or a live birth goal for a species. The mod supplies courtship and any
+egg or delayed offspring.
+
+Call `finish_pair(parent, mate, experience)` from that goal. Two different,
+living, ready parents of the same custom species must be in love in the same
+world. The host sends the breeding event without a child, ends love and
+starts the usual 6000 tick cooldown for both parents even on cancellation.
+Only a successful pair awards the breeder and drops the approved experience
+under the mob drops rule. Record an egg only when the call returns true.
 
 ## Pig litters (`moddedmc:pig_litters` v1)
 

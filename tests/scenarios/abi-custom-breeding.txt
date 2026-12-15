@@ -1,0 +1,42 @@
+# Two logical species share a non-ageable carrier. Only one pair can finish.
+mods target/fixtures/abi_mob_policies.dll
+start
+await 15 abi_mob_policies ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031
+await-cmd 30 ^Test passed && execute if loaded 1047 150 1031
+cmd fill 1027 149 1027 1035 154 1035 minecraft:stone
+cmd fill 1028 150 1028 1034 153 1034 minecraft:air
+cmd fill 1045 149 1029 1049 153 1033 minecraft:stone
+cmd fill 1046 150 1030 1048 152 1032 minecraft:air
+cmd tick freeze
+await 8 The game is frozen
+cmd summon minecraft:ravager 1030 150 1031 {Tags:["parent"],InLove:600,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:layer"}}}
+cmd summon minecraft:ravager 1032 150 1031 {Tags:["other"],InLove:600,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:other_layer"}}}
+cmd summon minecraft:ravager 1031 150 1032 {Tags:["young"],Age:-24000,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:layer"}}}
+# A normal ageable carrier must not produce a calf while a custom goal owns birth.
+cmd summon minecraft:cow 1047 150 1031 {InLove:600,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:no_birth"}}}
+cmd summon minecraft:cow 1047 150 1031 {InLove:600,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:no_birth"}}}
+cmd tick step 100
+await-cmd 12 following entity data: 500$ && data get entity @e[tag=parent,limit=1] InLove
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:cow]
+cmd summon minecraft:ravager 1031 150 1031 {Tags:["parent"],InLove:600,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:layer"}}}
+cmd tick step 20
+await 8 abi_mob_policies paired
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=parent,nbt={InLove:0}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:experience_orb]
+await-cmd 5 following entity data: [1-9][0-9]+$ && data get entity @e[tag=other,limit=1] InLove
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+await 15 abi_mob_policies ready
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031
+await-cmd 5 following entity data: 5[0-9]{3}$ && data get entity @e[tag=parent,limit=1] BreedingCooldown
+await-cmd 5 following entity data: -23[0-9]{3}$ && data get entity @e[tag=young,limit=1] Age
+await-cmd 5 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:ravager]
+stop

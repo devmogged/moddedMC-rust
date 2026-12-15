@@ -8019,6 +8019,24 @@ const _: () = {
     assert!(size_of::<JuvenileRetentionV1>() == 3 * word);
 };
 
+pub const CUSTOM_BREEDING: &str = "moddedmc:custom_breeding";
+
+/// Logical growth and parent transitions for species with a mod-owned birth path.
+#[repr(C)]
+pub struct CustomBreedingV1 {
+    pub size: usize,
+    pub enable: unsafe extern "C" fn(Reg, Str) -> i32,
+    pub finish_pair: unsafe extern "C" fn(EntityRef, EntityRef, u8) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(CustomBreedingV1, size) == 0);
+    assert!(std::mem::offset_of!(CustomBreedingV1, enable) == word);
+    assert!(std::mem::offset_of!(CustomBreedingV1, finish_pair) == 2 * word);
+    assert!(size_of::<CustomBreedingV1>() == 3 * word);
+};
+
 pub const PIG_LITTERS: &str = "moddedmc:pig_litters";
 
 /// Register inclusive litter and golden carrot bonus ranges for native pigs.
