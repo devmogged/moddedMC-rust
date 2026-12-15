@@ -126,7 +126,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ai.replace_goals(reg, kind)?;
     }
     for kind in [FLY, BIRD] {
-        mobs.add_carrier_breeding_goal(reg, kind, 1, 1.)?;
+        super::release_goals::register(reg, kind)?;
     }
     mobs.on_bred(reg, FLY, fly_bred)?;
     for (kind, key, priority) in [
@@ -153,7 +153,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: mob_ai::goal_control::MOVE,
         },
     )?;
-    mobs.add_breeding_goal(reg, ROACH, 2, 1.)?;
+    super::release_goals::register(reg, ROACH)?;
     mobs.on_bred(reg, ROACH, roach_bred)?;
     ai.add_goal(
         reg,

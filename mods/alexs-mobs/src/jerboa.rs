@@ -614,7 +614,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    mobs.add_breeding_goal(reg, JERBOA, 2, 1.)?;
+    super::release_goals::register(reg, JERBOA)?;
     mobs.on_bred(reg, JERBOA, bred)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,

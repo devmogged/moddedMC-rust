@@ -2312,7 +2312,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     // Pouch and chest death callbacks require their mob types to be staged.
     super::pack3_pouch::register(reg)?;
-    super::release_goals::register(reg, ELEPHANT)?;
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     super::pack3_emu::register(reg)?;
@@ -2479,16 +2478,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE,
         },
     )?;
-    for (kind, priority) in [
-        ("alexsmobs:elephant", 3),
-        ("alexsmobs:gorilla", 5),
-        ("alexsmobs:kangaroo", 3),
-        ("alexsmobs:emu", 3),
-        ("alexsmobs:capuchin_monkey", 7),
-    ] {
+    for kind in [ELEPHANT, GORILLA, KANGAROO, CAPUCHIN] {
         interaction.on_use_mob(reg, kind, super::pack2::use_mob)?;
-        mobs.add_breeding_goal(reg, kind, priority, 1.0)?;
+        super::release_goals::register(reg, kind)?;
     }
+    // The emu registers goals conditionally, outside the straight-line importer.
+    interaction.on_use_mob(reg, EMU, super::pack2::use_mob)?;
+    mobs.add_breeding_goal(reg, EMU, 3, 1.)?;
     mobs.set_egg_lay_table(reg, "alexsmobs:emu", "alexsmobs:gameplay/emu_lay")?;
     for kind in [ELEPHANT, GORILLA, EMU, CAPUCHIN] {
         mobs.on_spawned(reg, kind, spawned)?;

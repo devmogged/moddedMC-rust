@@ -628,8 +628,5 @@ pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
-    items::register_lifecycle(reg, BEAR)?;
-    mobs::require()
-        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
-        .add_breeding_goal(reg, BEAR, 6, 1.)
+    items::register_lifecycle(reg, BEAR)
 }

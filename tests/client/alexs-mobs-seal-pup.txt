@@ -1,0 +1,48 @@
+# Two seals can have a pup even though a vanilla frog has no baby form.
+seed 12345
+area -6 145 -6 6 160 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":30}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:frog -0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["left","adult"],data:{moddedmc:{mob:"alexsmobs:seal"}}}
+cmd summon minecraft:frog 1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["right","adult"],data:{moddedmc:{mob:"alexsmobs:seal"}}}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:lobster_tail 2
+client-step 12 wait_ticks {"ticks":12}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-0.5,150.4,0.5]}
+live 30000
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+cmd data get entity @e[tag=left,limit=1] InLove
+expect following entity data: [1-6][0-9][0-9]$
+cmd clear TestClient alexsmobs:lobster_tail 0
+expect Found 1 matching
+client look_at {"pos":[1.5,150.4,0.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+cmd data get entity @e[tag=right,limit=1] InLove
+expect following entity data: [1-6][0-9][0-9]$
+cmd clear TestClient alexsmobs:lobster_tail 0
+expect No items were found
+cmd data merge entity @e[tag=left,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=right,limit=1] {NoAI:0b}
+client wait_ticks {"ticks":90}
+cmd execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:seal"}}}]
+expect ^Test passed\. Count: 3$
+cmd data get entity @e[tag=!adult,nbt={data:{moddedmc:{mob:"alexsmobs:seal"}}},limit=1] Age
+expect following entity data: -23[0-9]{3}$
+freeze
+client screenshot {"name":"seal-family","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

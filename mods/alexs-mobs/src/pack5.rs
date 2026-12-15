@@ -39,7 +39,6 @@ pub const HAWK_BREED: u64 = 5021;
 pub const HAWK_ROAM: u64 = 5022;
 pub const HAWK_FLEE: u64 = 5023;
 pub const HAWK_BURY_GOAL: u64 = 5024;
-pub const TOAD_BREED: u64 = 5025;
 pub const KOMODO_FOOD: u64 = 5028;
 pub const TOAD_FOOD: u64 = 5029;
 const HAWK_STING: &str = "alexsmobs:debilitating_sting";
@@ -1263,6 +1262,13 @@ fn use_toad_or_hawk(
         return UseResult::Consume;
     };
     if tags.contains("item", breed, item) {
+        if kind == TOAD {
+            return if mobs.feed_breeding(mob, player, &mut click.stack) {
+                UseResult::Success
+            } else {
+                UseResult::Consume
+            };
+        }
         let fed = match mobs.age(mob) {
             Some(age) if age < 0 => mobs.set_age(mob, fed_baby_age(age)),
             Some(0) if mobs.is_in_love(mob) == Some(false) => mobs.set_love_ticks(mob, 600),
@@ -1520,7 +1526,7 @@ pub(super) fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -
                 if kind == super::pack6a::ENDERGRADE {
                     super::pack6a::endergrade_fly_toward(mob, view, other.position, true);
                 } else {
-                    ai.walk_to(mob, other.position, if kind == TOAD { 0.8 } else { 1. });
+                    ai.walk_to(mob, other.position, 1.);
                 }
                 let near = view
                     .position
@@ -2113,7 +2119,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         KOMODO_BREED => breed(phase, world, mob, KOMODO),
         ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
         HAWK_BREED => breed(phase, world, mob, HAWK),
-        TOAD_BREED => breed(phase, world, mob, TOAD),
         HAWK_MELEE => hawk_melee(phase, world, mob),
         HAWK_ROAM => hawk_roam(phase, world, mob),
         HAWK_FLEE => hawk_flee(phase, world, mob),
@@ -2783,6 +2788,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, TOAD, SERPENT, HAWK] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
+    super::release_goals::register(reg, TOAD)?;
     for (key, priority, controls) in [
         (TOAD_SIT, 0, goal_control::MOVE | goal_control::LOOK),
         (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
@@ -2792,7 +2798,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             goal_control::TARGET | movement | goal_control::REDUCED_TICK,
         ),
         (TOAD_FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
-        (TOAD_BREED, 3, goal_control::MOVE | goal_control::LOOK),
         (TOAD_PREY, 4, goal_control::TARGET),
         (TOAD_RETALIATION, 5, goal_control::TARGET),
         (TOAD_LEAP, 6, goal_control::MOVE | goal_control::LOOK),

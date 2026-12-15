@@ -520,7 +520,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.add_breeding_goal(reg, KIND, 2, 1.)?;
+    super::release_goals::register(reg, KIND)?;
     m.on_death(reg, KIND, death)?;
     interaction::require()
         .map_err(missing)?
