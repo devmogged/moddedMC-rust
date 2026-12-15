@@ -20,7 +20,7 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         ai::{
-            goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
+            goal::{Controls, Goal, GoalReach, breed::BreedGoal, tempt::TemptGoal},
             pathfinder::{
                 Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
                 pathfinding_context::PathfindingContext,
@@ -1294,6 +1294,43 @@ unsafe extern "C" fn add_vanilla_target(reg: Reg, def: *const abi::VanillaTarget
     code::OK
 }
 
+/// Age gates admission only. Growing up during a route does not interrupt it.
+struct BabyEscapeDanger(EscapeDangerGoal);
+
+impl Goal for BabyEscapeDanger {
+    fn can_start(&mut self, mob: &dyn Mob) -> bool {
+        mob.get_entity()
+            .age
+            .load(std::sync::atomic::Ordering::Relaxed)
+            < 0
+            && self.0.can_start(mob)
+    }
+
+    fn should_continue(&mut self, mob: &dyn Mob) -> bool {
+        self.0.should_continue(mob)
+    }
+
+    fn start(&mut self, mob: &dyn Mob) {
+        self.0.start(mob);
+    }
+
+    fn tick(&mut self, mob: &dyn Mob) {
+        self.0.tick(mob);
+    }
+
+    fn stop(&mut self, mob: &dyn Mob) {
+        self.0.stop(mob);
+    }
+
+    fn controls(&self) -> Controls {
+        self.0.controls()
+    }
+
+    fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        self.0.tick_reach(mob, running)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct NavigationGoal {
     kind: u32,
@@ -1312,6 +1349,7 @@ impl NavigationGoal {
                 }
                 (
                     native_goal::ESCAPE_DANGER
+                    | native_goal::BABY_ESCAPE_DANGER
                     | native_goal::WANDER
                     | native_goal::WATER_AVOIDING_WANDER
                     | native_goal::FOLLOW_PARENT
@@ -1333,6 +1371,10 @@ impl NavigationGoal {
         match self.kind {
             native_goal::ESCAPE_DANGER => {
                 selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed));
+            }
+            native_goal::BABY_ESCAPE_DANGER => {
+                let goal = BabyEscapeDanger(*EscapeDangerGoal::new(self.speed));
+                selector.add_goal(self.priority, Box::new(goal));
             }
             native_goal::WANDER => {
                 let goal = self.interval.map_or_else(
@@ -2752,13 +2794,22 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     if replace {
         me.goals_selector.clear(mob);
         me.target_selector.clear(mob);
-    } else if navigation
-        .iter()
-        .any(|goal| goal.kind == native_goal::FOLLOW_PARENT)
-    {
-        // A cow or horse carrier can already have its own speed and priority.
-        me.goals_selector
-            .remove_native_goal::<FollowParentGoal>(mob, None);
+    } else {
+        // Carrier defaults would otherwise run alongside the staged replacements.
+        if navigation
+            .iter()
+            .any(|goal| goal.kind == native_goal::FOLLOW_PARENT)
+        {
+            me.goals_selector
+                .remove_native_goal::<FollowParentGoal>(mob, None);
+        }
+        if navigation
+            .iter()
+            .any(|goal| goal.kind == native_goal::BABY_ESCAPE_DANGER)
+        {
+            me.goals_selector
+                .remove_native_goal::<EscapeDangerGoal>(mob, None);
+        }
     }
     if let Some(mode) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);

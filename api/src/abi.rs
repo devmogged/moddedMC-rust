@@ -253,6 +253,8 @@ pub mod native_goal_kind {
     pub const OWNER_HURT_BY_TARGET: u32 = 19;
     pub const OWNER_HURT_TARGET: u32 = 20;
     pub const UNTAMED_TARGET: u32 = 21;
+    /// Staged navigation only. Test age when starting a panic route.
+    pub const BABY_ESCAPE_DANGER: u32 = 22;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
