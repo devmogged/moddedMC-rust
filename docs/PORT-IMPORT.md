@@ -350,6 +350,8 @@ The generator reads the native Curios presets, sorts by order and ID, and adds u
 
 For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal. Cosmetic slots, per-slot icons and render overrides still need separate presentation support.
 
+For a new slot, supply a resource such as `data/demo/curios/slots/amulet.json` with `{"validators":["curios:tag"]}` and an item tag `curios:amulet`. Curios 17.0.2 applies configuration as a replacement with no validator list. It preserves the validators of an existing slot but leaves a configuration-only slot with none, so even a `curios:curio` item will be refused.
+
 ## Try a recipe add-on from scratch
 
 Run this from the repository root with Python 3.11+. Generation uses the release JAR and explicitly supplied dependencies. An existing port of the add-on is unnecessary.
