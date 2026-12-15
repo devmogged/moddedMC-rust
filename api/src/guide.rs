@@ -3,7 +3,9 @@
 use crate::{Menu, MenuButton, resources};
 
 const BUTTONS: usize = 12;
-const PAGE_BYTES: usize = 700;
+// A multi-action dialog puts the buttons below its text in the same scroll pane.
+const PAGE_BYTES: usize = 560;
+const CHAPTER_BYTES: usize = 256;
 
 pub struct Book {
     /// Resource location used for both menu actions and server-side text.
@@ -24,7 +26,7 @@ pub struct Entry {
     pub links: &'static [&'static str],
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Visibility {
     Open,
     Locked,
@@ -110,7 +112,9 @@ impl Book {
         let mut body = String::new();
         let mut pages = 1;
         if !index {
-            let text = paragraphs(&read(entry));
+            let has_links = !entry.links.is_empty() && !(self.separate_index && path == "root");
+            let budget = if has_links { CHAPTER_BYTES } else { PAGE_BYTES };
+            let text = paragraphs(&read(entry), budget);
             pages = text.len().max(1);
             if page >= pages {
                 return None;
@@ -190,7 +194,7 @@ impl Book {
     }
 }
 
-fn paragraphs(text: &str) -> Vec<String> {
+fn paragraphs(text: &str, budget: usize) -> Vec<String> {
     let mut pages = Vec::new();
     let mut page = String::new();
     for paragraph in text.lines() {
@@ -202,13 +206,13 @@ fn paragraphs(text: &str) -> Vec<String> {
             } else {
                 " "
             };
-            if !page.is_empty() && page.len() + sep.len() + word.len() > PAGE_BYTES {
+            if !page.is_empty() && page.len() + sep.len() + word.len() > budget {
                 pages.push(std::mem::take(&mut page));
             } else {
                 page.push_str(sep);
             }
             for c in word.chars() {
-                if page.len() + c.len_utf8() > PAGE_BYTES {
+                if page.len() + c.len_utf8() > budget {
                     pages.push(std::mem::take(&mut page));
                 }
                 page.push(c);
@@ -309,7 +313,26 @@ mod tests {
         let end = BOOK
             .render(next, |_| Visibility::Open, |_| "♥".repeat(240))
             .unwrap();
-        assert_eq!(end.body, format!("2 / 2\n\n{}", "♥".repeat(7)));
+        assert_eq!(end.body, format!("2 / 2\n\n{}", "♥".repeat(54)));
         assert_eq!(end.buttons[0].action, "test:guide/entry/root");
+    }
+
+    #[test]
+    fn a_long_index_keeps_its_links_on_the_continuation() {
+        let text = "A long introduction. ".repeat(20);
+        let render = |action: &str| {
+            BOOK.render(action, |_| Visibility::Open, |_| text.clone())
+                .unwrap()
+        };
+        let first = render("test:guide/entry/root");
+        let next = first.buttons.iter().find(|b| b.label == "Next").unwrap();
+        let continuation = render(&next.action);
+        assert_eq!(continuation.buttons[0].action, "test:guide/entry/a/b");
+        assert_eq!(continuation.buttons.last().unwrap().label, "Previous");
+        let body = |menu: &Menu| menu.body.split_once("\n\n").unwrap().1.to_owned();
+        assert_eq!(
+            format!("{} {}", body(&first), body(&continuation)),
+            text.trim()
+        );
     }
 }
