@@ -69,6 +69,12 @@ What the SDK offers:
 | `Player` | `name`, `dimension`, `position`, `send_message`, `action_bar`, `give_block`, `teleport`, `show_menu`. Valid only during the call that handed it to you; store the name, not the player. |
 | free functions | `info`, `warn`, `error` (server log), `data_dir()` (`config/<id>/`), `tick_count()`, `dimensions()`. |
 
+The Rust SDK's [guide reader](../api/src/guide.rs) builds these menus from
+an entry list. Pass the player's current unlocks to `guide::Book::menu` on
+every action, including page turns. It reads local UTF-8 paragraphs from
+`<book id>/<entry path>.0.bin` through the resources interface and uses the
+mod's fallback if the local text is unavailable. No guide state crosses the ABI.
+
 The companion's standalone pack screens also use `Player::show_menu` and
 `Mod::menu_click` without changing their ABI. The reserved
 `moddedmc:pack_screen` marker and its JSON tooltip are documented in
