@@ -38,9 +38,10 @@ def adapter_checks(policy, chosen):
     for name, members in groups.items():
         path = check_template(name)
         text = path.read_text(encoding="utf8")
-        before, body = text.split("# @each\n")
-        body, after = body.split("# @end\n")
-        if ("{{kind}}" not in body or "{{goal}}" not in body
+        before, _, rest = text.partition("# @each\n")
+        body, end, after = rest.partition("# @end\n")
+        if (not end or text.count("# @each\n") != 1 or text.count("# @end\n") != 1
+                or "{{" in before or "{{" in after or "{{kind}}" not in body or "{{goal}}" not in body
                 or re.search(r"\{\{(?!(?:kind|pattern|goal|egg)\}\})", body)):
             raise ValueError(f"{path}: invalid goal check template")
         yield from before.splitlines()

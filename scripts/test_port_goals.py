@@ -573,6 +573,8 @@ class GoalTest(JavaFixture):
         self.assertIn(f'custom:{int(spec["sha256"][:16], 16)}', script)
         self.assertNotIn("{{kind}}", script)
         self.assertEqual(goals.module(select()).decode(), rust)
+        with self.assertRaisesRegex(ValueError, "demo:a: .*unique release spawn egg"):
+            port_goal_checks.scenario("demo", port_goal_checks.cases(policy, select()))
         eggs["demo:other_egg"] = {"entity": "demo:a"}
         with self.assertRaisesRegex(ValueError, "demo:a: .*unique release spawn egg"):
             port_goal_checks.scenario("demo", port_goal_checks.cases(policy, select(), eggs=eggs))
