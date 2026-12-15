@@ -90,6 +90,11 @@ class ReadRegistrations {
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
                         || !(d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc handle)) yield "?";
+                if (supplier && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR
+                        && handle.lookupDescriptor().equals("()V")) {
+                    var target = handle.owner().descriptorString();
+                    yield "NEW_SUPPLIER " + symbol(target.substring(1, target.length() - 1));
+                }
                 if (entityFactory) {
                     if (handle.kind() != DirectMethodHandleDesc.Kind.CONSTRUCTOR) yield "?";
                 } else if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
@@ -442,6 +447,7 @@ class ReadRegistrations {
             } else if (field.fieldType().equalsString(MATERIAL) && !symbol(field.fieldName().stringValue()).equals("?")) {
                 builders.put(field.fieldName().stringValue(), 0);
             } else if ((field.fieldType().equalsString(LOCATION) || field.fieldType().equalsString(PUZZLES)
+                    || field.fieldType().equalsString("Lnet/minecraft/core/Holder;")
                     || field.fieldType().equalsString("Ljava/util/function/Supplier;")
                     || field.fieldType().equalsString("Lnet/minecraftforge/registries/DeferredRegister;")
                     || field.fieldType().stringValue().startsWith("Lnet/neoforged/neoforge/registries/DeferredRegister"))

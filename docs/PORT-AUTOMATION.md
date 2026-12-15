@@ -45,6 +45,26 @@ For the current pack use the same pinned release manifest before and after an ad
 
 For transfer to new mods, freeze a small licensed holdout from the existing corpus with release hashes, dependencies and acceptance scenarios chosen before adapting. Cover a recipe add-on, ordinary blocks or food, a creature and a stateful interaction. Compare equivalent manual and assisted work through the same acceptance checks. Keep failures and unfinished cases in the result. A whole-port speedup needs this end-to-end evidence.
 
+### Replay the four-release transfer trial
+
+The [frozen NeoForge 1.21.1 releases](../tests/fixtures/port-import/four-releases.lock.json) came from outside BUJA and the 15-release sample. They are now regression cases. Use fresh releases for future claims about unseen mods. Supply a trusted native Farmer's Delight package and the 1.21.1-1.3.4 Java release (SHA-256 `139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c`). The add-on uses that dependency even though its Modrinth entry omits it. The MoAnimals release also requires Architectury.
+
+```sh
+python scripts/port_intake.py --locked tests/fixtures/port-import/four-releases.lock.json --fetch --out cache/four
+python scripts/port_pack.py cache/four/manifest.json --verify --all-stations --catalog --dependency target/mods/farmersdelight.mmc --dependency-jar cache/FarmersDelight.jar
+```
+
+Omit `--fetch` for a cached replay. Compare against the same command with `--asset-jar` in place of `--dependency-jar`. The first run used importer code from `e3b2f2a809`. The live checks below used the same native packages and release hashes on both sides.
+
+| Release | Acceptance cases chosen before adaptation | First run | With provider lookup |
+| --- | --- | --- | --- |
+| CHA-S | Craft saddle and three horse armors, check ingredient debit and missing string | Four outputs passed | Same. Debit and missing string still need explicit checks |
+| Veggies Delight | Bake sweet potato, eat it in Survival, place and break broccoli crate after restart, grow and harvest broccoli | 36 foods including the baked potato, 27 recipes | 59 foods, 32 recipes, including 23 checks for the nourishment effect. Raw potato, crate and crop still missing |
+| MoAnimals | Spawn a duck from the egg, check motion and reload | No generated package | Still open |
+| Storage Drawers | Craft and place oak drawer, store ten stone, reject another kind, restart and retrieve all ten | No generated package | Still open |
+
+Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
+
 ### Repeat the Java release trial
 
 This fixed set of 15 NeoForge 1.21.1 releases exercises different registration styles in food, building and creature mods. The importer has been adapted using these releases. Keep a fresh sample separate when measuring how well a change generalizes.
