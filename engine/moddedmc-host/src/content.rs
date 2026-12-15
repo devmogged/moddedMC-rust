@@ -8452,6 +8452,9 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
             ))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || !pumpkin_core::world::entity_tracker::install_java_pairing_hook(
+            crate::mob_presentation::send_identity,
+        )
         || !crate::private_container::install()
         || !pumpkin_core::entity::falling::install_content_landing(crate::falling_blocks::land)
         || (has_collision_callbacks

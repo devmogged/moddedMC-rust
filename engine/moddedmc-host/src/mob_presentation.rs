@@ -9,13 +9,37 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
-use pumpkin_core::{entity::EntityBase, server::Server, world::World};
+use pumpkin_core::{entity::EntityBase, net::java::JavaClient, server::Server, world::World};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
+
+/// Stable registry identity travels once per pairing, independently of pose leases.
+pub fn send_identity(client: &JavaClient, mob: &dyn EntityBase) {
+    const HEADER: usize = 1 + size_of::<i32>() + 16;
+    if client.extension_flags & crate::companion::MOB_IDENTITY == 0 || mob.get_mob().is_none() {
+        return;
+    }
+    let Some(kind) = crate::mobs::registered_kind(mob) else {
+        return;
+    };
+    let entity = mob.get_entity();
+    if kind.len() > MAX_PACKET - HEADER {
+        return;
+    }
+    let mut data = Vec::with_capacity(HEADER + kind.len());
+    data.push(1);
+    data.extend_from_slice(&entity.entity_id.to_be_bytes());
+    data.extend_from_slice(entity.entity_uuid.as_bytes());
+    data.extend_from_slice(kind.as_bytes());
+    let payload = CCustomPayload::new("moddedmc:mob_identity", &data);
+    if let Ok(packet) = client.serialize_packet(&payload) {
+        client.try_enqueue_packet(packet);
+    }
+}
 
 #[expect(
     clippy::trivially_copy_pass_by_ref,

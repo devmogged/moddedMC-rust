@@ -275,6 +275,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000800` | Reserved for the engine's streaming compression. |
 | `0x00001000` | Reserved for the engine's compact entity animations. |
 | `0x00002000` | Logical block models. No extra configuration bytes. The companion loads `assets/moddedmc/moddedmc/logical_block_models.json` and resolves overflow static block models from `moddedmc:logical_shapes` state IDs. Packs that use these models require an updated companion. An earlier build advertised `0x00000400` for this feature, which caused the engine to send unreadable terrain. |
+| `0x00004000` | Stable mob identity. Send a registered species ID when the viewer starts tracking the carrier. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -697,6 +698,20 @@ carrier-specific render layers only when the exact live mob has a valid model.
 The normal carrier remains the fallback. Explicit keyframes interpolate using
 the synchronized pose age. Procedural locomotion, juvenile
 scaling and source-specific animation triggers remain to be ported.
+
+### Registered mob identity
+
+When both sides negotiate `0x00004000`, the host sends `moddedmc:mob_identity`
+after the spawn and metadata packets for each tracked registered mob. The
+payload is at most 32,768 bytes. It contains version 1 (one byte), a big-endian
+signed 32-bit entity ID, 16 UUID bytes and the ASCII namespaced species ID
+in the remaining bytes. Only registered non-vanilla IDs are valid.
+
+The companion attaches the ID to the matching live carrier instance.
+`MobPresentation.registryIdentity` can identify the species even when it has
+no animation. The identity expires with that instance. Earlier servers and
+companions still use the transient presentation or the carrier type.
+The identity alone supplies no model, pose or animation.
 
 ### Native mob presentation state
 

@@ -17,9 +17,10 @@ final class Protocol {
     static final int DISPLAY_VISIBILITY_TAGS = 256;
     static final int EXTENDED_ENTITY_LEASES = 512;
     static final int LOGICAL_BLOCK_MODELS = 0x2000;
+    static final int MOB_IDENTITY = 0x4000;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
             | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS
-            | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES | LOGICAL_BLOCK_MODELS;
+            | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES | LOGICAL_BLOCK_MODELS | MOB_IDENTITY;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {
