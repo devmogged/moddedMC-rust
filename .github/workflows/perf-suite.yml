@@ -1,65 +1,19 @@
 name: Perf Suite
 
-# Runs the published benchmark suite (scripts/perf-suite.ps1) on main: without mods, with Create alone
-# and with every mod, from boot and idle to 10 exploring players and the lag machines. Each run appends
-# one record to history.jsonl on the perf-history branch, and the Progress site charts it.
-# Runs after a merged pull request labelled perf, nightly and on demand. One run at a time; a burst of
-# merges queues a single follow-up run.
+# Temporary read-only diagnostic for #3645. Run manually on this branch only.
 on:
-  push:
-    branches: [main]
-    paths:
-      - engine/**
-      - api/**
-      - mods/**
-      - Cargo.lock
-      - rust-toolchain.toml
-      - tests/bench/**
-      - scripts/perf.ps1
-      - scripts/perf-suite.ps1
-      - scripts/scenario.ps1
-      - scripts/pack-mod.ps1
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: perf-suite
-  cancel-in-progress: false
-
 jobs:
-  decide:
-    name: Decide
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      run: ${{ steps.check.outputs.run }}
-    steps:
-      - name: Run only for merged perf pull requests, the nightly schedule and manual runs
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT" != push ]]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          labelled=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null) | .labels[].name] | index("perf") != null')
-          echo "run=$labelled" >> "$GITHUB_OUTPUT"
-          echo "Merged pull request labelled perf: $labelled"
-
   suite:
-    name: Benchmark suite
-    needs: decide
-    if: needs.decide.outputs.run == 'true'
+    name: Trace Quark registration
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 55
     env:
+      CARGO_INCREMENTAL: "0"
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -81,14 +35,14 @@ jobs:
           restore-keys: |
             cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
             cargo-v1-perf-gate-pack-${{ runner.os }}-
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: target/pack/build
           key: cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
             cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             cargo-v1-perf-suite-mods-${{ runner.os }}-
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
@@ -123,54 +77,71 @@ jobs:
           if (!$mods.Count) { throw 'No native mods found' }
           foreach ($mod in $mods) { ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir $out }
           "Packed $((Get-ChildItem $out -Filter *.mmc).Count) mods"
-      - name: Run the suite
+      - name: Compare stock Quark alone and all 33 mods
         shell: pwsh
         run: |
-          ./scripts/perf-suite.ps1 -Server engine/target/pack/pack-dev -BotExe engine/target/pack/moddedmc-bot `
-            -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:GITHUB_SHA `
-            -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: perf-suite-record
-          path: record.json
-          retention-days: 90
-      - name: Keep the run folders of failed scenarios
+          $one = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/one"
+          Copy-Item "$env:RUNNER_TEMP/mods/quark.mmc" $one
+          foreach ($set in 'one', 'mods') {
+            Write-Host "Testing $set"
+            try {
+              ./scripts/perf.ps1 -Scenario tests/bench/perf-boot.txt -Port 29420 -Server engine/target/pack/pack-dev `
+                -BotExe engine/target/pack/moddedmc-bot -ServerCommit $env:GITHUB_SHA -ModsDirectory "$env:RUNNER_TEMP/$set"
+            } catch { Write-Host $_ }
+          }
+      - name: Build a diagnostic library with registration call sites and line coverage
+        run: |
+          rustup component add llvm-tools-preview
+          python - <<'PY'
+          from pathlib import Path
+          api = Path("api/src/lib.rs")
+          code = api.read_text()
+          start = '    const fn from_code(code: i32) -> Result<(), Self> {'
+          assert code.count(start) == 1
+          api.write_text(code.replace(start, '''    #[track_caller]
+              #[inline(never)]
+              fn from_code(code: i32) -> Result<(), Self> {
+                  if code != code::OK {
+                      eprintln!("Registration failure {code} at {}\\n{}", std::panic::Location::caller(), std::backtrace::Backtrace::force_capture());
+                  }'''))
+          PY
+          cargo rustc --profile pack -p quark --lib -- -C instrument-coverage -C strip=none -C debuginfo=1 -C opt-level=0 -C codegen-units=16
+          python - <<'PY'
+          import os, shutil, zipfile
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          out = tmp / "instrumented"
+          shutil.copytree(tmp / "mods", out)
+          with zipfile.ZipFile(tmp / "mods/quark.mmc") as src, zipfile.ZipFile(out / "quark.mmc", "w", zipfile.ZIP_DEFLATED) as dst:
+              assert "linux-x86_64.so" in src.namelist()
+              for name in src.namelist():
+                  dst.writestr(name, Path("target/pack/libquark.so").read_bytes() if name == "linux-x86_64.so" else src.read(name))
+          PY
+      - name: Trace registration in the full pack
+        shell: pwsh
+        run: |
+          $env:LLVM_PROFILE_FILE = "$env:RUNNER_TEMP/trace-%p.profraw"
+          try {
+            ./scripts/perf.ps1 -Scenario tests/bench/perf-boot.txt -Port 29430 -Server engine/target/pack/pack-dev `
+              -BotExe engine/target/pack/moddedmc-bot -ServerCommit $env:GITHUB_SHA -ModsDirectory "$env:RUNNER_TEMP/instrumented"
+          } catch { Write-Host $_ }
+          Get-ChildItem run/perf/*/scenario.log | Select-String 'Registration failure|quark' -Context 0,8
+      - name: Collect source coverage
+        if: always()
+        run: |
+          llvm="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/host:/{print $2}')/bin"
+          "$llvm/llvm-profdata" merge -sparse "$RUNNER_TEMP"/trace-*.profraw -o "$RUNNER_TEMP/trace.profdata"
+          "$llvm/llvm-cov" show target/pack/libquark.so -instr-profile="$RUNNER_TEMP/trace.profdata" -show-line-counts-or-regions -ignore-filename-regex='/rustc/|/.cargo/' > run/perf/trace.txt
+      - name: Keep registration evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: perf-suite-failures
+          name: registration-evidence
           path: |
             run/perf/*/scenario.log
             run/perf/*/inputs.json
-          if-no-files-found: ignore
+            run/perf/*/summary.json
+            run/perf/*/measurements.jsonl
+            run/perf/trace.txt
+          if-no-files-found: error
           retention-days: 14
-
-  publish:
-    name: Append to history
-    needs: suite
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: perf-suite-record
-      - name: Append the record to the perf-history branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git init -q history && cd history
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898233+github-actions[bot]@users.noreply.github.com'
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch -q --depth 1 origin perf-history; then
-            git checkout -q -b perf-history FETCH_HEAD
-          else
-            git checkout -q --orphan perf-history
-            printf '%s\n' 'Benchmark records from .github/workflows/perf-suite.yml, one JSON object per line. Charted by the Progress site.' > README.md
-          fi
-          jq -c . ../record.json >> history.jsonl
-          git add README.md history.jsonl
-          git commit -q -m "perf: suite record for ${GITHUB_SHA::12}"
-          git push -q origin perf-history
