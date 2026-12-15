@@ -306,6 +306,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1 | `register` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
+| [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
 | [moddedmc:stored_item_placement](#stored-item-placement-moddedmcstored_item_placement-v1) | v1 | `place`, `insert` |
 | [moddedmc:structure_cells](#structure-cells-moddedmcstructure_cells-v1) | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -2048,6 +2049,19 @@ The pre-world interface `moddedmc:projectile_world` v1 has 32 bytes on
 - `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
   controlled projectile lease path without a shooter. Returns -1 on failure.
   Owned spawn semantics are unchanged.
+
+### Exact-state landings (`moddedmc:state_landing` v1)
+
+Call `block_physics::require_state_landing()` before worlds load. The table
+contains its size and `set(reg, exact_state, distance_scale, damage_scale)`.
+Register once per state owned by the calling mod. Both factors must be finite
+and nonnegative. The host first delivers any landing callback with the original
+distance. It then scales the distance before the entity's safe-fall threshold
+and applies the damage factor afterward through native fall damage. Only that
+state overrides the template and block-wide damage policy. These factors still
+apply when sneaking suppresses rebound.
+
+### Block landing damage
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table

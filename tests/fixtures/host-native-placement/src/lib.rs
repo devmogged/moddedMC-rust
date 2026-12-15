@@ -1,6 +1,6 @@
 //! Exercise the host contract with mod-defined directional and supported blocks.
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, block_physics,
     content::{
         self, Block, CollisionBox, NeighborShape, ShapeBox, State, World, WorldExtension, placement,
     },
@@ -146,6 +146,7 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         placement::require()?;
+        block_physics::require_state_landing()?;
         weathering_copper::require()?;
         let api = content::require()?;
         api.require_can_survive()?;
@@ -213,6 +214,20 @@ impl Mod for Fixture {
                 }
             }
         }
+        let landing = block_physics::require_state_landing().unwrap();
+        let double = selector(IDS[0], 4, false);
+        for (distance, damage) in [(-0.1, 1.0), (1.0, f32::NAN)] {
+            assert_eq!(
+                landing.set(reg, &double, distance, damage),
+                Err(RegistrationError::InvalidDefinition)
+            );
+        }
+        landing.set(reg, &double, 0.5, 1.0)?;
+        landing.set(reg, &selector(IDS[1], 4, false), 1.0, 0.5)?;
+        assert_eq!(
+            landing.set(reg, &double, 1.0, 0.5),
+            Err(RegistrationError::DuplicateId)
+        );
         assert_eq!(
             placement.set_face_support(reg, &selector(IDS[0], 0, false), 0),
             Err(RegistrationError::DuplicateId)

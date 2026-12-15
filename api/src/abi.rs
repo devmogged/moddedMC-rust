@@ -7241,6 +7241,22 @@ pub struct BlockTicksV1 {
 pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
 pub type BlockLandFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64);
 
+pub const STATE_LANDING: &str = "moddedmc:state_landing";
+
+/// Exact-state fall scales on either side of the entity's safe-fall threshold.
+#[repr(C)]
+pub struct StateLandingV1 {
+    pub size: usize,
+    /// The selector must belong to the caller. Both scales must be finite and nonnegative.
+    pub set: unsafe extern "C" fn(Reg, Str, f32, f32) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StateLandingV1, size) == 0);
+    assert!(std::mem::offset_of!(StateLandingV1, set) == size_of::<usize>());
+    assert!(size_of::<StateLandingV1>() == 2 * size_of::<usize>());
+};
+
 #[repr(C)]
 pub struct BlockPhysicsV1 {
     pub size: usize,
