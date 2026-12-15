@@ -14,6 +14,7 @@ public class ModConfigSpec {
     public static class BooleanValue {}
     public static class Builder {
         public Builder comment(String s) { return this; }
+        public Builder translation(String s) { return this; }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
         public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
     }
@@ -103,6 +104,33 @@ class SettingsTest(JavaFixture):
                 self.assertIn(policy["owner"], scan["owners"])
                 with self.assertRaises(ValueError):
                     port_settings.select(scan, policy)
+
+    def test_explicit_constructor_defaults_refuse_reassignment_outside_the_builder(self):
+        self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/Menu": """
+            import net.neoforged.neoforge.common.ModConfigSpec.*;
+            class Menu {
+                IntValue rows;
+                Menu(Builder b) {
+                    rows = b.comment("Visible rows").translation("gui.rows").defineInRange("rows", 5, 1, 8);
+                }
+            }
+            class Later {
+                void replace(Menu target, IntValue other) {
+                    try { target.rows = other; } catch (RuntimeException e) {}
+                }
+            }"""})
+        jar = self.root / "options.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.write(self.root / "demo/Menu.class", "demo/Menu.class")
+        report = port_settings.scan(jar)
+        policy = dict(owner="demo/Menu", initializers={"rows": ["usize", 1, 8]})
+        with self.assertRaisesRegex(ValueError, "unsupported scalar"):
+            port_settings.select(report, dict(owner="demo/Menu", values=policy["initializers"]))
+        self.assertEqual(port_settings.select(report, policy)["rows"]["defaults"], [5])
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.write(self.root / "demo/Later.class", "demo/Later.class")
+        with self.assertRaisesRegex(ValueError, "settings writer"):
+            port_settings.select(port_settings.scan(jar), policy)
 
     def test_plain_forge_scalar(self):
         spec = port_settings.SPECS[1]

@@ -49,11 +49,13 @@ def definition(code, i, spec, *, parameter=False):
             or code[start+1][0] != ("LOAD" if parameter else "INT")):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
     value = int(code[start+1][1])
-    if code[start-1] == ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"):
+    while start >= 2 and code[start-1] in (
+            ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
+            ("INVOKEVIRTUAL", builder, "translation", f"({STRING})L{builder};")):
         if code[start-2][0] not in ("TEXT", "STRING"):
-            raise ValueError(f"{name}: computed comment")
+            raise ValueError(f"{name}: computed builder metadata")
         start -= 2
-    if code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
+    if start < 2 or code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
         raise ValueError(f"{name}: unknown builder")
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
         raise ValueError(f"{name}: default outside declared range")
@@ -80,11 +82,11 @@ def group(methods, child, spec, desc):
     return dict(descriptor=desc, parameters=params, fields={})
 
 
-def profiles(methods, owner, spec):
+def profiles(methods, owner, spec, writes):
     builder = spec + "$Builder"
     desc = f"(L{builder};)V"
     pair = f"(L{builder};{STRING}II)V"
-    result = dict(descriptor=desc, groups={}, values={}, review={})
+    result = dict(descriptor=desc, groups={}, values={}, initializers={}, review={})
     try:
         code, fields = constructor(methods, owner, desc)
     except ValueError as error:
@@ -99,6 +101,11 @@ def profiles(methods, owner, spec):
         if not scalar and (child, "<init>", pair) not in methods:
             continue
         try:
+            if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
+                if writes[name, kind] != 1:
+                    raise ValueError(f"{name}: additional or ambiguous settings writer")
+                result["initializers"][name] = definition(code, i, spec)
+                continue
             if fields.get(name) != kind:
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
@@ -124,18 +131,31 @@ def profiles(methods, owner, spec):
 
 def scan(jar, expected=None):
     reg = Registrations()
-    reg.markers = tuple((spec + "$Builder").encode() for spec in SPECS)
-    release = Release(jar, reg, normalize=False)
+    reg.markers = tuple((spec + suffix).encode() for spec in SPECS
+                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;"))
+
+    def visit(kind, name, raw):
+        if kind != "class":
+            return
+        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers):
+            raise ValueError(f"{name}: review version-specific settings")
+        reg(kind, name, raw)
+
+    release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during settings analysis")
     methods = next(method_groups([reg], "--settings"))
+    # The owner of a field reference can be a subclass. Refuse name/type
+    # collisions rather than assuming an unexamined inheritance path is safe.
+    writes = Counter(op[2:] for (_, name, _), body in methods.items()
+                     if name == "<writes>" for op in body)
     roots = {f"(L{spec}$Builder;)V": spec for spec in SPECS}
     owners = {}
     for owner, name, desc in sorted(methods):
         if name == "<init>" and desc in roots:
             if owner in owners:
                 raise ValueError(f"{owner}: ambiguous configuration builder")
-            owners[owner] = profiles(methods, owner, roots[desc])
+            owners[owner] = profiles(methods, owner, roots[desc], writes)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -153,9 +173,9 @@ def native_type(param, rule):
 
 
 def select(report, policy):
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "groups", "values", "blocks"}
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "groups", "values", "initializers", "blocks"}
             or not isinstance(policy.get("owner"), str)
-            or not all(isinstance(policy.get(k, {}), dict) for k in ("groups", "values"))):
+            or not all(isinstance(policy.get(k, {}), dict) for k in ("groups", "values", "initializers"))):
         raise ValueError("expected settings owner, groups or values")
     owner = policy["owner"]
     row = report["owners"].get(owner)
@@ -177,11 +197,13 @@ def select(report, policy):
             types.append(native_type(param, rule[1:]))
         for name, entry in group["fields"].items():
             chosen[name] = dict(group=child, keys=keys, types=types, **entry)
-    for name, rule in policy.get("values", {}).items():
-        if name not in row["values"]:
-            raise ValueError(f"{name}: missing or unsupported scalar setting")
-        value = row["values"][name]
-        chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for source in ("values", "initializers"):
+        for name, rule in policy.get(source, {}).items():
+            if name in chosen or name not in row[source]:
+                reason = row["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
+                raise ValueError(f"{name}: {reason}")
+            value = row[source][name]
+            chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
     if not chosen:
         raise ValueError("select at least one settings field")
     if "blocks" in policy:
