@@ -397,6 +397,14 @@ Inspect `cache/port-trials/tags-*/results.json` for input hashes and individual 
 
 For a reviewed selection, `--extend-tags` preserves extra local entries. Inspect `additions` in the JSON report, then add `--write` and repack. Use `--check` to require a superset. With `--against`, removals, changed requirements and missing old members need review. Replacement tags, invalid members and loader extensions require manual review before writing. Keep using the normal import for exact file matches.
 
+When an older consumer still needs a Forge tag, run `--verify-tags` on the consumer and provider together. Use the provider's corresponding Forge build to recover only the original contributions the pack needs.
+
+```sh
+python scripts/port_jar.py cache/provider-forge.jar --port mods/provider --compat-tags cache/provider-current.jar cache/results.json --select "forge/tags/*"
+```
+
+This selects required nested members reported as unknown. Both JARs must declare the same single mod, and its direct item or block IDs must match across the original `forge` and current `c` declarations. The current tag must match the local file and every member must have passed the probe for that release. The report lists consumers and refused paths. Review the selection, repeat with `--write`, repack and rerun the probe and affected gameplay. The importer never aliases whole namespaces.
+
 Tags may include a string `__comment`. An additive update preserves the local comment. Tag members and all other data still require unambiguous JSON keys.
 
 ## Restore ingredient choices in existing recipes

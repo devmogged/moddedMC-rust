@@ -142,3 +142,65 @@ def apply_results(log, queries):
 
 def verify(entries, args):
     return port_probe.run("tags", PROBE, entries, args, prepare, apply_results, ACCEPT)
+
+
+def compatibility(legacy, current, results, port, selected):
+    """Select a provider's original Forge contributions only for missing, required pack references."""
+    from port_jar import decode, local_data, safe_path
+
+    ids = port_probe.java_ids(current.source_path)
+    if len(ids) != 1 or ids != port_probe.java_ids(legacy.source_path):
+        raise ValueError("expected two loader releases of the same single mod")
+    mod = next(iter(ids))
+    name = port_probe.package_name(port)
+    needed = defaultdict(set)
+    verified = set()
+    packages = decode(results.read_bytes(), results)[0]
+    try:
+        providers = []
+        for row in packages["packages"]:
+            provider = row["package"] == name and row["sha256"] == current.sha256
+            if provider:
+                providers.append(row["package_sha256"])
+            for check in row["checks"]:
+                if check["required"] is not True:
+                    continue
+                if check["status"] == "unknown member":
+                    needed[check["registry"], check["member"]].add(check["path"])
+                if provider and check["status"] == "present":
+                    verified.add((check["path"], check["member"]))
+    except (TypeError, KeyError) as error:
+        raise ValueError("expected a --verify-tags results.json") from error
+    if len(providers) != 1:
+        raise ValueError(f"expected one --verify-tags result for {name} at the current release")
+    local = local_data(port)
+
+    def direct(release, path):
+        if path not in release.data or path in release.issues or path in release.converted:
+            return None
+        value = release.data[path][0]
+        if reason(path, value, set()) or not value["values"]:
+            return None
+        if all(isinstance(v, str) and v.startswith(mod + ":") for v in value["values"]):
+            return value["values"]
+
+    rows = []
+    for path in selected:
+        if not path.startswith(("forge/tags/item/", "forge/tags/block/")):
+            continue
+        _, _, registry, suffix = path[:-5].split("/", 3)
+        consumers = needed.get((registry, "#forge:" + suffix))
+        if not consumers:
+            continue
+        modern = "c/" + path.split("/", 1)[1]
+        row = dict(path=path, current=modern, consumers=sorted(consumers))
+        rows.append(row)
+        values = direct(legacy, path)
+        if path in current.data or not values or values != direct(current, modern):
+            row["reason"] = "expected identical direct contributions under forge and c"
+        elif (modern not in local or
+              decode(safe_path(local[modern]).read_bytes(), modern)[1] != current.hashes["data", modern]):
+            row["reason"] = "current tag missing or edited locally"
+        elif not all((modern, item) in verified for item in values):
+            row["reason"] = "current membership unverified"
+    return dict(sha256=current.sha256, package_sha256=providers[0], tags=rows)
