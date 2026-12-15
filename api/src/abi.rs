@@ -10134,6 +10134,7 @@ pub struct InventoryMenuV1ResultActions {
 /// The context, source stack and slot descriptors are borrowed for the callback.
 pub type InventoryMenuRouteFilter = unsafe extern "C" fn(Str, Str, *const Str, usize) -> u64;
 
+/// Optional managed-menu extension for filtering quick-move destinations per gesture.
 #[repr(C)]
 pub struct InventoryMenuV1RouteFilter {
     pub base: InventoryMenuV1ResultActions,
