@@ -63,37 +63,38 @@ jobs:
       - name: Build the server and bot
         working-directory: engine
         run: cargo build --profile pack -p pack-dev -p moddedmc-bot
-      - name: Pack every mod
-        shell: pwsh
+      - name: Build the unmodified mod with different code generation settings
         run: |
-          # Every native mod except the counter example, selected like pr-build.yml does.
-          $out = Join-Path $env:RUNNER_TEMP 'mods'
-          $metadata = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
-          if ($LASTEXITCODE -or !$metadata) { throw 'Cannot resolve workspace mods' }
-          $mods = @($metadata.packages | Where-Object {
-            (Split-Path (Split-Path $_.manifest_path -Parent) -Parent) -eq (Join-Path $env:GITHUB_WORKSPACE 'mods') -and
-            $_.name -ne 'counter' -and ($_.targets | Where-Object { $_.crate_types -contains 'cdylib' })
-          })
-          if (!$mods.Count) { throw 'No native mods found' }
-          foreach ($mod in $mods) { ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir $out }
-          "Packed $((Get-ChildItem $out -Filter *.mmc).Count) mods"
-      - name: Compare stock Quark alone and all 33 mods
-        shell: pwsh
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate quark -OutDir "$RUNNER_TEMP/stock"
+          cat > "$RUNNER_TEMP/package.py" <<'PY'
+          import os, sys, zipfile
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          out = tmp / sys.argv[1]
+          out.mkdir()
+          with zipfile.ZipFile(tmp / "stock/quark.mmc") as src, zipfile.ZipFile(out / "quark.mmc", "w", zipfile.ZIP_DEFLATED) as dst:
+              assert "linux-x86_64.so" in src.namelist()
+              for name in src.namelist():
+                  dst.writestr(name, Path("target/pack/libquark.so").read_bytes() if name == "linux-x86_64.so" else src.read(name))
+          PY
+          cargo rustc --profile pack -p quark --lib -- -C codegen-units=1
+          python "$RUNNER_TEMP/package.py" one-unit
+          cargo rustc --profile pack -p quark --lib -- -C codegen-units=16
+          python "$RUNNER_TEMP/package.py" sixteen-units
+          cargo rustc --profile pack -p quark --lib -- -C opt-level=0
+          python "$RUNNER_TEMP/package.py" unoptimised
+      - name: Trace all SDK rejection paths without changing the mod or server sources
         run: |
-          $one = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/one"
-          Copy-Item "$env:RUNNER_TEMP/mods/quark.mmc" $one
-          foreach ($set in 'one', 'mods') {
-            Write-Host "Testing $set"
-            try {
-              ./scripts/perf.ps1 -Scenario tests/bench/perf-boot.txt -Port 29420 -Server engine/target/pack/pack-dev `
-                -BotExe engine/target/pack/moddedmc-bot -ServerCommit $env:GITHUB_SHA -ModsDirectory "$env:RUNNER_TEMP/$set"
-            } catch { Write-Host $_ }
-          }
-      - name: Build a diagnostic library with registration call sites and line coverage
-        run: |
-          rustup component add llvm-tools-preview
           python - <<'PY'
           from pathlib import Path
+          import re
+          for src in Path("api/src").rglob("*.rs"):
+              before = src.read_text()
+              after = re.sub(r'\.ok_or\(((?:crate::)?RegistrationError::InvalidDefinition)\)', r'.ok_or_else(|| \1)', before)
+              after = re.sub(r'((?:crate::)?RegistrationError::InvalidDefinition)', r'{ eprintln!("SDK rejection at {}:{}", file!(), line!()); \1 }', after)
+              if before != after:
+                  src.write_text(after)
           api = Path("api/src/lib.rs")
           code = api.read_text()
           start = '    const fn from_code(code: i32) -> Result<(), Self> {'
@@ -105,27 +106,27 @@ jobs:
                       eprintln!("Registration failure {code} at {}\\n{}", std::panic::Location::caller(), std::backtrace::Backtrace::force_capture());
                   }'''))
           PY
-          cargo rustc --profile pack -p quark --lib -- -C instrument-coverage -C strip=none -C debuginfo=1 -C opt-level=0 -C codegen-units=16
-          python - <<'PY'
-          import os, shutil, zipfile
-          from pathlib import Path
-          tmp = Path(os.environ["RUNNER_TEMP"])
-          out = tmp / "instrumented"
-          shutil.copytree(tmp / "mods", out)
-          with zipfile.ZipFile(tmp / "mods/quark.mmc") as src, zipfile.ZipFile(out / "quark.mmc", "w", zipfile.ZIP_DEFLATED) as dst:
-              assert "linux-x86_64.so" in src.namelist()
-              for name in src.namelist():
-                  dst.writestr(name, Path("target/pack/libquark.so").read_bytes() if name == "linux-x86_64.so" else src.read(name))
-          PY
-      - name: Trace registration in the full pack
+          cargo rustc --profile pack -p quark --lib -- -C strip=none -C debuginfo=1
+          python "$RUNNER_TEMP/package.py" trace-release
+          cargo rustc --profile pack -p quark --lib -- -C instrument-coverage -C strip=none -C debuginfo=1
+          python "$RUNNER_TEMP/package.py" trace-coverage
+          rustup component add llvm-tools-preview
+      - name: Compare optimised Quark archives without other mods
+        if: always()
         shell: pwsh
         run: |
           $env:LLVM_PROFILE_FILE = "$env:RUNNER_TEMP/trace-%p.profraw"
-          try {
-            ./scripts/perf.ps1 -Scenario tests/bench/perf-boot.txt -Port 29430 -Server engine/target/pack/pack-dev `
-              -BotExe engine/target/pack/moddedmc-bot -ServerCommit $env:GITHUB_SHA -ModsDirectory "$env:RUNNER_TEMP/instrumented"
-          } catch { Write-Host $_ }
-          Get-ChildItem run/perf/*/scenario.log | Select-String 'Registration failure|quark' -Context 0,8
+          $port = 29500
+          foreach ($set in 'stock','one-unit','sixteen-units','unoptimised','trace-release','trace-coverage') {
+            if (!(Test-Path "$env:RUNNER_TEMP/$set/quark.mmc")) { continue }
+            $port += 2
+            Write-Host "Testing $set on $port"
+            try {
+              ./scripts/perf.ps1 -Scenario tests/bench/perf-boot.txt -Port $port -Server engine/target/pack/pack-dev `
+                -BotExe engine/target/pack/moddedmc-bot -ServerCommit $env:GITHUB_SHA -ModsDirectory "$env:RUNNER_TEMP/$set"
+            } catch { Write-Host $_ }
+          }
+          Get-ChildItem run/perf/*/scenario.log | Select-String 'Registration failure|SDK rejection|failed to register' -Context 0,3
       - name: Collect source coverage
         if: always()
         run: |
