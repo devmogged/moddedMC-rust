@@ -284,6 +284,7 @@ async fn main() -> Result<(), String> {
                 .map(|()| println!("[bot] expect world mesh ok {assertion}")),
             "expect"
                 if rest.starts_with("slot ")
+                    || rest.starts_with("menu ")
                     || rest.starts_with("cursor ")
                     || rest.starts_with("item ")
                     || rest.starts_with("tracker ") =>
