@@ -308,7 +308,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Upgrade conversion in both directions](../tests/scenarios/sophisticated-storage-backpack-recipes.txt) with Backpacks and [storage-only recipes](../tests/scenarios/sophisticated-storage-solo-recipes.txt) without it
 - [x] Tanks and fluid routing
 - [x] Sorting
-- [ ] Tank columns
+- [x] [Tank columns](../tests/scenarios/sophisticated-storage-tank-columns.txt) share capacity, upgrade together and split on mining. [Packed columns](../tests/client/sophisticated-storage-non-player-tank-tnt.txt) retain their fluids and joined models through destruction, pickup, restart and relocation.
 - [ ] Remaining upgrades and settings
 - [ ] Full client screens
 

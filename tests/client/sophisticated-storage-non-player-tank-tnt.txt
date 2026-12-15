@@ -74,6 +74,8 @@ expect Test passed
 client assert_model {"pos":[12,149,0],"expected":"sophisticatedstorage:block/tank_bottom"}
 client assert_model {"pos":[12,150,0],"expected":"sophisticatedstorage:block/tank_middle"}
 client assert_model {"pos":[12,151,0],"expected":"sophisticatedstorage:block/tank_top"}
+client camera {"pos":[12.5,149,-3.5],"yaw":0,"pitch":2}
+client-step 12 wait_ticks {"ticks":12}
 client screenshot {"name":"storage-tnt-restored-column"}
 client assert_no_render_errors
 client disconnect
