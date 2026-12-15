@@ -1,0 +1,74 @@
+# Research unlocks links for one player. A direct request must pass the same checks.
+mods target\mods\alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart reader
+await 35 \[bot\] joined as reader
+cmd gamemode survival reader
+cmd item replace entity reader hotbar.0 with alexscaves:cave_book
+cmd item replace entity reader weapon.offhand with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:toxic_caves"}] 5
+bot hotbar 0
+await-cmd 8 Found 5 matching item && clear reader alexscaves:cave_codex 0
+bot use-item main
+await 10 \[bot\] dialog: (?!.*entry/toxic_caves)(?=.*\?\?\?).*Cave Compendium
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+wait 1
+reject \[bot\] dialog: .*Toxic Caves
+bot use-item off
+await 8 item.alexscaves.cave_book.general
+bot use-item main
+await 10 \[bot\] dialog: .*entry/toxic_caves/chapter
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+await 10 \[bot\] dialog: (?!.*(?:entry/toxic_caves/resources|Raycat|Tremorzilla))(?=.*\?\?\?).*Introduction
+bot click alexscaves:compendium/entry/toxic_caves/general
+await 10 \[bot\] dialog: (?=.*Introduction).*entry/toxic_caves/chapter
+cmd gamemode creative reader
+await-cmd 8 ^Test passed && execute if entity @a[name=reader,gamemode=creative]
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+await 10 \[bot\] dialog: (?!.*Tremorzilla)(?=.*Resources).*Raycat
+bot click alexscaves:compendium/entry/toxic_caves/tremorzilla
+wait 1
+reject \[bot\] dialog: .*Tremorzilla
+cmd gamemode survival reader
+await-cmd 8 ^Test passed && execute if entity @a[name=reader,gamemode=survival]
+bot use-item off
+await 8 item.alexscaves.cave_book.resources
+bot use-item off
+await 8 item.alexscaves.cave_book.mobs
+bot use-item off
+await 8 item.alexscaves.cave_book.utilities
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+await 10 \[bot\] dialog: (?!.*Tremorzilla)(?=.*Raycat).*Utilities
+bot use-item off
+await 8 item.alexscaves.cave_book.secrets
+await-cmd 8 No items were found && clear reader alexscaves:cave_codex 0
+await-cmd 8 Found 1 matching item && clear reader alexscaves:cave_book 0
+bot quit
+stop
+start
+botstart reader
+await 35 \[bot\] joined as reader
+bot use-item main
+await 10 \[bot\] dialog: (?!.*entry/primordial_caves).*Toxic Caves
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+await 10 \[bot\] dialog: .*entry/toxic_caves/tremorzilla
+bot click alexscaves:compendium/entry/toxic_caves/tremorzilla
+await 10 \[bot\] dialog: (?=.*Tremorzilla).*entry/toxic_caves/chapter
+cmd clear reader alexscaves:cave_book
+await 8 Removed 1
+bot click alexscaves:compendium/entry/toxic_caves/chapter
+wait 1
+reject \[bot\] dialog:
+bot quit
+botstart student
+await 35 \[bot\] joined as student
+cmd gamemode survival student
+cmd item replace entity student weapon.offhand with alexscaves:cave_book
+await-cmd 8 Found 1 matching item && clear student alexscaves:cave_book 0
+bot use-item off
+await 10 \[bot\] dialog: (?!.*entry/toxic_caves)(?=.*\?\?\?).*Cave Compendium
+bot click alexscaves:compendium/entry/toxic_caves/tremorzilla
+wait 1
+reject \[bot\] dialog:|(?i)panicked|failed to register|trapped
+bot quit
+stop

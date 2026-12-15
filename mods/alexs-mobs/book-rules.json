@@ -1,0 +1,9 @@
+{
+  "source": "alexsmobs:book/animal_dictionary",
+  "id": "alexsmobs:dictionary",
+  "layout": "entities",
+  "unlisted": [
+    "sea_bear"
+  ],
+  "categories": []
+}

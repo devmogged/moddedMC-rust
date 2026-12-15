@@ -8,10 +8,16 @@ bot hotbar 0
 wait 1
 await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 bot use-item main
-await 10 \[bot\] dialog: .*Animal Dictionary
+await 10 \[bot\] dialog: (?=.*Grizzly Bear)(?=.*Roadrunner)(?=.*of 89).*Animal Dictionary
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 bot click alexsmobs:dictionary/entry/alligator_snapping_turtle
-await 10 \[bot\] dialog: .*Alligator Snapping Turtle
+await 10 \[bot\] dialog: (?=.*dictionary/index/2).*Alligator Snapping Turtle
+bot click alexsmobs:dictionary/index/2
+await 10 \[bot\] dialog: (?=.*Alligator Snapping Turtle).*Animal Dictionary
+bot click alexsmobs:dictionary/index/7
+await 10 \[bot\] dialog: (?!.*Sea Bear)(?=.*Previous).*Animal Dictionary
+bot click alexsmobs:dictionary/entry/sea_bear
+await 10 \[bot\] dialog: (?=.*dictionary/index/0).*Sea Bear
 cmd advancement revoke tester only alexsmobs:alexsmobs/root
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1027.5 185 1028.5

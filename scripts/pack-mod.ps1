@@ -10,6 +10,7 @@ param(
     [string] $OutDir,  # default: target\mods
     [string[]] $Dependencies = @(),
     [string] $AssetPack,
+    [string] $BookJar,
     [switch] $IncludeStructureTemplates,
     [switch] $IncludeRegistryMappings,
     [hashtable] $ServerAssetCopies = @{},
@@ -110,6 +111,23 @@ try {
     $manifest.Write($bytes, 0, $bytes.Length)
     $manifest.Dispose()
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, "$os-$arch.$ext") | Out-Null
+    # Keep local guide text out of the Rust sources. Full release asset packs
+    # already carry it. A server-only package can read just the book from a JAR.
+    if ($BookJar -or ($AssetPack -and (Test-Path -LiteralPath (Join-Path $crateRoot 'book-rules.json')))) {
+        $bookArgs = @($BookJar)
+        if (!$BookJar) { $bookArgs = @($AssetPack, '--optional') }
+        $book = python -B (Join-Path $PSScriptRoot 'port_books.py') @bookArgs --port $crateRoot --pack
+        if ($LASTEXITCODE) { throw "Book staging failed for $Crate" }
+        foreach ($page in ($book | ConvertFrom-Json).PSObject.Properties) {
+            $name = $page.Name
+            if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
+            $writer = $zip.CreateEntry($name).Open()
+            try {
+                $bytes = [Convert]::FromBase64String($page.Value)
+                $writer.Write($bytes, 0, $bytes.Length)
+            } finally { $writer.Dispose() }
+        }
+    }
     # resources\data\ loads like a datapack; resources\assets\ goes into the players' resource pack.
     foreach ($folder in 'data', 'assets') {
         $dir = Join-Path $crateRoot "resources/$folder"

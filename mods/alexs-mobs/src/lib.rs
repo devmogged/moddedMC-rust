@@ -103,6 +103,7 @@ mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
 mod rainbow_glass;
+mod release_book;
 mod release_diets;
 mod release_eggs;
 mod release_goals;

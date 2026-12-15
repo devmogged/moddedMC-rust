@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_books
 import port_breeding
 import port_diets
 import port_egg_bindings
@@ -61,7 +62,15 @@ def generated(entry, goals, *, products=None):
         extra = {}
         try:
             safe_path(rules)
-            if name in {"egg", "entity"}:
+            if name == "book":
+                policy, _ = decode(rules.read_bytes(), rules)
+                book = port_books.select(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_books.module(book)
+                row.update(port_books.summary(book))
+                if products is not None:
+                    products["book_gates"] = {key: (page["parent"], page["requires"])
+                                              for key, page in book["entries"].items()}
+            elif name in {"egg", "entity"}:
                 policy, _ = decode(rules.read_bytes(), rules)
                 release = Release(entry["jar"], normalize=False)
                 if release.sha256 != entry["sha256"]:

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import port_books
 import port_goal_bindings
 import port_goals
 import port_probe
@@ -14,7 +15,7 @@ from port_trial import ROOT
 
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
-            motion="src/release_motion.rs",
+            motion="src/release_motion.rs", book=port_books.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
@@ -119,6 +120,10 @@ def prepare(port, current, previous, adopt):
                 raise ValueError(f"{port}: cannot reproduce the recorded policy and generator outputs")
             if "spawn" in names and (retired := before["pools"] - products["pools"]):
                 raise ValueError(f"{port}: review retired spawn {min(retired)}")
+            if "book" in names:
+                for key, gate in before["book_gates"].items():
+                    if products["book_gates"].get(key) != gate:
+                        raise ValueError(f"{port}: review retired page or changed access for {key}")
             if names & {"egg", "entity", "colors"}:
                 eggs = current["entities"]["eggs"]
                 for key, row in previous["entities"]["eggs"].items():

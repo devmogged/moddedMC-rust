@@ -30,11 +30,48 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `motion-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks `book-rules.json`, `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `motion-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+
+### Import a guide
+
+Use [entity buttons](../mods/alexs-mobs/book-rules.json) for a separate index
+or [chapter links](../mods/alexscaves/book-rules.json) for a research book.
+Review the namespace, book folder, action ID, intentionally unlisted pages
+and allowed research categories. Run the first command without `--write` to
+inspect page and link counts and the visual fields that need separate work.
+
+```sh
+python scripts/port_books.py cache/mod.jar --port mods/demo --write
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --modules --adopt book --write
+scripts/pack-mod.ps1 -Crate demo -BookJar cache/mod.jar
+```
+
+The first write creates `src/release_book.rs`. Wire its `BOOK` to item use
+and menu clicks. Recheck access with the player's current progress, including
+direct page requests and page turns. Verify locked and secret links before
+and after research, then check a second player and restart. The module updater
+stops on retired pages and changes to an existing parent or unlock key.
+
+Only navigation metadata and a digest go into Rust. Use a local release you
+are entitled to use. A full `-AssetPack` containing the guide supplies its
+English text automatically. `-BookJar` reads just the guide for a local server
+package. Both paths verify the generated module before staging any paragraphs.
+With neither source, the mod supplies its own fallback. Models, illustrations
+and embedded recipe widgets still need client work.
+
+For a local test of every entry, pass the book item and a fresh scenario
+path. The check verifies each title and a sample of its opening text, so keep
+it with the local assets. For a research book where each use grants the next
+category, add the unlock item and its custom data field in progression order.
+
+```sh
+python scripts/port_books.py cache/mod.jar --port mods/demo --item demo:guide --scenario cache/guide.txt
+python scripts/port_books.py cache/caves.jar --port mods/alexscaves --item alexscaves:cave_book --research alexscaves:cave_codex CaveBiome --scenario cache/compendium.txt
+```
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn

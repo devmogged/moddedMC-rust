@@ -1,0 +1,13 @@
+{
+  "source": "alexscaves:books",
+  "id": "alexscaves:compendium",
+  "layout": "chapters",
+  "unlisted": [],
+  "categories": [
+    "general",
+    "resources",
+    "mobs",
+    "utilities",
+    "secrets"
+  ]
+}

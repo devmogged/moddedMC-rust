@@ -4,6 +4,13 @@
     "alexsmobs"
   ],
   "modules": {
+    "book": {
+      "path": "src/release_book.rs",
+      "rules": {
+        "book-rules.json": "9c4e82ee6d32d3ffb2d6c7fc1a99a93292edcdb8287230328eecf808f51de6c3"
+      },
+      "sha256": "f8b55433ae65f55abf9b58a6a4edef8850866dc68231e2784c0654ed42a83b9f"
+    },
     "colors": {
       "path": "release-egg-colors.json",
       "rules": {},

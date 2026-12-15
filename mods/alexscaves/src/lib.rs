@@ -51,6 +51,7 @@ mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod release_book;
 mod release_diets;
 mod release_entities;
 mod release_goals;
@@ -262,6 +263,10 @@ impl Mod for AlexsCaves {
             .ok_or(RegistrationError::InvalidDefinition)?;
         worldgen::caves::register(structures, registry)?;
         worldgen::register(content, biomes, registry)
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        discovery::book_click(&player, action);
     }
 }
 
