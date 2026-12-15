@@ -324,17 +324,24 @@ impl Mod for SaintsDragons {
         moddedmc_api::container_loot::require()
             .map_err(|_| missing)?
             .register_pools(registry, dragon_loot::pools)?;
+        let has_templates = cfg!(feature = "original-assets");
         for (kind, set) in [
             ("ivy", "saintsdragons:ivy_house"),
             ("ignivorus", "saintsdragons:igni_roost_set"),
             ("varasuchus", "saintsdragons:varasuchus_roost"),
         ] {
-            if !config::spawning_enabled(kind) {
+            if !has_templates || !config::spawning_enabled(kind) {
                 RESOURCES
                     .get()
                     .ok_or(missing)?
                     .disable_structure_set(registry, set)?;
             }
+        }
+        if !has_templates {
+            RESOURCES
+                .get()
+                .ok_or(missing)?
+                .disable_structure_set(registry, "saintsdragons:draconian_nucleus")?;
         }
         rider_actions::register(registry)?;
         debug::register(registry)?;
