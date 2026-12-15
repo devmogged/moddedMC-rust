@@ -1,5 +1,8 @@
 //! Quark 4.1-490 StoolsModule, StoolBlock and the invisible Stool rider.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -19,6 +22,8 @@ const WET: usize = 1;
 
 struct Host {
     ticks: BlockTicks,
+    physics: BlockPhysics,
+    moving: Mutex<HashMap<usize, Vec<MovingSeat>>>,
     outline: SelectionShape,
     placement: HotbarPlacement,
     entities: Entities,
@@ -35,7 +40,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::CompareState)?;
     content.require_extension(WorldExtension::ComparatorOutputUpdate)?;
     block_physics::require_state_landing()?;
-    block_physics::require()?.require_landing_bounce()?;
+    let physics = block_physics::require()?;
+    physics.require_landing_bounce()?;
+    physics.require_piston_motion()?;
     let ticks = block_ticks::require()?;
     ticks.require_neighbor()?;
     let entities = entities::require()?;
@@ -50,6 +57,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = HOST.set(Host {
         ticks,
+        physics,
+        moving: Mutex::default(),
         entities,
         mobs,
         outline: content::require_selection_shape()?,
@@ -213,8 +222,80 @@ impl ScheduledBlock for Stool {
     }
 }
 
+struct MovingSeat {
+    id: i32,
+    from: Pos,
+    to: Pos,
+    state: u32,
+}
+
+impl MovingSeat {
+    fn find(host: &Host, world: World<'_>, from: Pos, state: u32, id: i32) -> Option<Self> {
+        let to = (0..6)
+            .filter_map(|face| crate::adjacent(from, face))
+            .find(|&to| {
+                host.physics
+                    .piston_motion(world, to)
+                    .is_some_and(|motion| motion.from == from && motion.state == state)
+            })?;
+        Some(Self {
+            id,
+            from,
+            to,
+            state,
+        })
+    }
+
+    fn advance(&self, host: &Host, world: World<'_>) -> bool {
+        let motion = host
+            .physics
+            .piston_motion(world, self.to)
+            .filter(|motion| motion.from == self.from && motion.state == self.state);
+        host.entities
+            .with_entity(world, self.id, |actor| {
+                if actor.type_id() != "item_display" || actor.data(KEY).is_none() {
+                    return false;
+                }
+                if host.mobs.passengers(actor).is_empty() {
+                    actor.discard();
+                    return false;
+                }
+                let to = position(self.to);
+                if let Some(motion) = motion {
+                    // Stool.tick uses getProgress(0.98F). Finish exactly on the second
+                    // push, when vanilla's piston movement limit covers the remaining gap.
+                    let t = if motion.progress >= 1.0 {
+                        1.0
+                    } else {
+                        f64::from(
+                            motion.previous_progress
+                                + (motion.progress - motion.previous_progress) * 0.98,
+                        )
+                    };
+                    let from = position(self.from);
+                    actor.set_position(std::array::from_fn(|i| from[i] + (to[i] - from[i]) * t));
+                    return true;
+                }
+                if world.block_state(self.to).and_then(stool).is_some() {
+                    actor.set_position(to);
+                    host.ticks.schedule(world, self.to, 1);
+                } else {
+                    actor.discard();
+                }
+                false
+            })
+            .unwrap_or(false)
+    }
+}
+
 pub(crate) fn events(world: World<'_>, events: &[ContentEvent]) {
     let Some(host) = HOST.get() else { return };
+    let mut moving = host
+        .moving
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id())
+        .unwrap_or_default();
     for event in events {
         let pos = event.position;
         if !matches!(
@@ -230,8 +311,21 @@ pub(crate) fn events(world: World<'_>, events: &[ContentEvent]) {
         } else if stool(event.previous).is_some_and(|s| s.index & OCCUPIED != 0)
             && let Some(id) = host.carrier(world, pos)
         {
-            host.remove(world, id);
+            if event.reason == abi::MOVED_STATE_CHANGED
+                && let Some(seat) = MovingSeat::find(host, world, pos, event.previous, id)
+            {
+                moving.push(seat);
+            } else {
+                host.remove(world, id);
+            }
         }
+    }
+    moving.retain(|seat| seat.advance(host, world));
+    if !moving.is_empty() {
+        host.moving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(world.id(), moving);
     }
 }
 

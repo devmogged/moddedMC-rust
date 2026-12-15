@@ -219,7 +219,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Double doors and stacked gates
 - [x] Crabs and Endermosh
 - [x] [Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)
-- [ ] Keep a seated rider attached while a piston moves the stool (#2092)
+- [x] [Piston push and sticky pull](../tests/scenarios/quark-stool-piston.txt) keep the original stool and rider together across a chunk boundary. The [26.3 client check](../tests/client/quark-stools.txt) covers both directions, dismount and comparator reset (#2092).
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models).

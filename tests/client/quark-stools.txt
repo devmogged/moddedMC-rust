@@ -8,6 +8,7 @@ cmd difficulty peaceful
 cmd time set noon
 cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
 cmd fill -6 150 -6 6 157 6 minecraft:air
+cmd setblock -1 150 0 minecraft:sticky_piston[facing=east]
 cmd setblock 0 150 0 quark:red_stool
 cmd setblock 0 150 1 minecraft:comparator[facing=north]
 cmd setblock 0 150 2 minecraft:redstone_wire
@@ -16,13 +17,32 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
 client wait_chunks {"timeout_ms":60000}
 client look_at {"pos":[0.5,150.4,0.5]}
-live 25000
+live 45000
 client assert_model {"pos":[0,150,0],"expected":"quark:block/red_stool"}
 client assert_pick {"expected":{"type":"block","block_pos":[0,150,0]}}
 client use {"ticks":1}
 client wait_ticks {"ticks":14}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
 expect ^Test passed
+cmd execute if block 0 150 0 quark:red_stool[sat_in=true] if block 0 150 2 minecraft:redstone_wire[power=15]
+expect ^Test passed
+# Player feet sit 0.6 below the vehicle attachment point.
+client wait_position {"pos":[0.5,150,0.5],"tolerance":0.06}
+cmd tag @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}] add original
+cmd setblock -2 150 0 minecraft:redstone_block
+client wait_ticks {"ticks":12}
+client wait_position {"pos":[1.5,150,0.5],"tolerance":0.06}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/red_stool"}
+cmd execute as TestClient on vehicle if entity @s[tag=original,x=1.5,y=150.6,z=0.5,distance=..0.01]
+expect ^Test passed\. Count: 1$
+cmd execute if block 1 150 0 quark:red_stool[sat_in=true] if block 0 150 2 minecraft:redstone_wire[power=0]
+expect ^Test passed
+client screenshot {"name":"stool-pushed","pitch":76,"yaw":90}
+cmd setblock -2 150 0 minecraft:air
+client wait_ticks {"ticks":12}
+client wait_position {"pos":[0.5,150,0.5],"tolerance":0.06}
+cmd execute as TestClient on vehicle if entity @s[tag=original,x=0.5,y=150.6,z=0.5,distance=..0.01]
+expect ^Test passed\. Count: 1$
 cmd execute if block 0 150 0 quark:red_stool[sat_in=true] if block 0 150 2 minecraft:redstone_wire[power=15]
 expect ^Test passed
 client sneak {"phase":"hold"}
