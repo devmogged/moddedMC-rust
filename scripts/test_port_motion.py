@@ -98,7 +98,8 @@ class MotionTest(JavaFixture):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(port_native.main([jar, "--motion", str(policy), "--port", str(port), "--write"]), 0)
         rust = (port / "src/release_motion.rs").read_text()
-        self.assertIn('speed: 1.25, yaw: 12.0, drag: [0.875, 0.875, 0.875]', rust)
+        self.assertIn('speed: 1.25, yaw: 12.0, travel: |_, mob, input|', rust)
+        self.assertIn('swim(mob, input, false, false, [0.875, 0.875, 0.875], -0.02)', rust)
         first.update(port=str(port))
         generated, = port_plan.generated(first, first)
         self.assertEqual(generated["status"], "matches")
@@ -123,3 +124,34 @@ class MotionTest(JavaFixture):
         self.assertIn("branch", row["travel_review"])
         self.assertIn("replaced", row["control_review"])
         self.assertEqual(entry["motion"]["candidates"], {})
+
+    def test_reviewed_travel_keeps_checked_steering_and_explicit_water_expectations(self):
+        source = SOURCES["demo/Release"].replace("getTarget() == null", "getTarget() != null")
+        jar = self.jar("guarded", Release=source)
+        changed = self.jar("edited", Release=source.replace("0.875", "0.75"))
+        replaced = self.jar("reset", Release=source.replace(
+            "public void travel", "void reset() { moveControl = null; } public void travel"))
+        first, second, reset = port_goals.batch([dict(jar=p) for p in (jar, changed, replaced)],
+                                                 with_sounds=True)["releases"]
+        kind = "demo:songbird"
+        row = first["motion"]["species"][kind]
+        rules = {"controllers": {"demo/Fins": {"sha256": row["control"]["sha256"], "default_yaw": 3}},
+                 "species": {kind: "demo/Finch"}}
+        with self.assertRaisesRegex(ValueError, "branch"):
+            port_motion.select(first["motion"], rules)
+        spec = rules["species"][kind] = dict(bind="demo/Finch", sha256=row["sha256"], rust="crate::bird::swim")
+        chosen = port_motion.select(first["motion"], rules)
+        self.assertIn(b"speed: 1.25, yaw: 12.0, travel: crate::bird::swim", port_motion.module(chosen))
+        self.assertEqual(port_motion_checks.load(self.root, first, chosen), {})
+        checks = self.root / "motion-checks.json"
+        checks.write_text(json.dumps({kind: dict(sha256=row["sha256"], drag=0.875, sink=0)}))
+        case = port_motion_checks.load(self.root, first, chosen)[kind]
+        self.assertEqual((case["egg"], case["drag"], case["sink"]), ("demo:bird_egg", 0.875, 0))
+        with self.assertRaisesRegex(ValueError, "review changed"):
+            port_motion.select(second["motion"], rules)
+        spec["sha256"] = reset["motion"]["species"][kind]["sha256"]
+        with self.assertRaisesRegex(ValueError, "replaced"):
+            port_motion.select(reset["motion"], rules)
+        spec["rust"] = "crate::bird::swim()"
+        with self.assertRaisesRegex(ValueError, "invalid custom travel"):
+            port_motion.select(first["motion"], rules)

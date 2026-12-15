@@ -1,5 +1,6 @@
 # EntityTriops.java:298-315: successful feeding emits EAT, a second carrot is refused.
-mods target\mods\alexs-mobs.mmc
+# Observe the emitting Triops directly, as in w1-alexs-mobs-kangaroo-taming.
+mods target\mods\alexs-mobs.mmc target\fixtures\host_entity_observer_fixture.dll
 start
 botstart tester
 await 15 \[bot\] joined as tester
@@ -7,32 +8,32 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
-await 15 marked for force loading|already marked
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
 cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1021 105 1021 1030 110 1030 minecraft:air
 await 15 Successfully filled|No blocks were filled
 cmd gamemode survival tester
 cmd tick freeze
+await 10 The game is frozen
 bot hotbar 0
 cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_triops
+await 10 Replaced a slot on tester
 bot use 1025 104 1027 up
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}}]
 cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] {NoAI:1b,NoGravity:1b}
 cmd item replace entity tester hotbar.0 with minecraft:carrot 2
-cmd setblock 1027 105 1027 minecraft:sculk_sensor
+cmd abi_observe @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1]
+await 10 abi observing alexsmobs:triops
 cmd tick unfreeze
-wait 3
-await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+await 10 The game is running normally
 bot use-entity minecraft:cod 1025.5 105 1027.5 main
+await-all 10 abi event alexsmobs:triops eat$ && \[bot\] sound: (?:minecraft:)?entity\.cat\.eat$
 await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
-await-cmd 5 block data: 8$ && data get block 1027 105 1027 last_vibration_frequency
-wait 3
-await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
 bot use-entity minecraft:cod 1025.5 105 1027.5 main
 wait 1
+reject abi event alexsmobs:triops eat$|\[bot\] sound: (?:minecraft:)?entity\.cat\.eat$
 await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
-await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

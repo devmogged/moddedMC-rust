@@ -584,9 +584,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == sunbird::FLY {
         return sunbird::goal(phase, world, mob);
     }
-    if blobfish::owns(key) {
-        return blobfish::goal(phase, key, world, mob);
-    }
     if jerboa::owns(key) {
         return jerboa::goal(phase, key, world, mob);
     }
@@ -684,8 +681,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
     }
-    if frilled_shark::owns(key) {
-        return frilled_shark::goal(phase, key, world, mob);
+    if key == frilled_shark::MELEE {
+        return frilled_shark::goal(phase, world, mob);
     }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
@@ -1253,6 +1250,7 @@ impl Mod for AlexsMobs {
         items::require()?;
         items::require_defaults()?;
         moddedmc_api::block_light::require()?;
+        moddedmc_api::block_path::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::Raycast)?;
@@ -1779,7 +1777,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),
         Some(caiman::KIND) => caiman::water_travel(mob, input),
         Some(pack5::TOAD) => pack5::toad_water_travel(mob, input),
-        Some(kind) => release_motion::travel(kind, mob, input),
+        Some(kind) => release_motion::travel(world, kind, mob, input),
         None => false,
     }
 }

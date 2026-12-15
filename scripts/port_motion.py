@@ -6,6 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from port_diets import digest
+from port_goal_bindings import custom_name
 from port_jar import changed_files, decode, write_files
 from port_spawns import resource
 
@@ -166,12 +167,22 @@ def select(report, policy):
         raise ValueError("expected species and reviewed controller maps")
     result = {}
     used = set()
-    for kind, owner in sorted(policy["species"].items()):
+    for kind, spec in sorted(policy["species"].items()):
+        custom = isinstance(spec, dict)
+        owner = custom_name(spec, "travel") if custom else spec
         row = report["species"].get(kind)
         if not resource(kind) or not row or owner != row["owner"]:
             raise ValueError(f"{kind}: missing or changed entity factory")
-        if "travel" not in row or "control" not in row:
-            raise ValueError(f"{kind}: {row.get('travel_review') or row.get('control_review')}")
+        if custom:
+            if spec["sha256"] != row["sha256"] or "digest" not in row:
+                raise ValueError(f"{kind}: review changed or ambiguous travel method")
+            body = dict(rust=spec["rust"])
+        elif "travel" in row:
+            body = row["travel"]
+        else:
+            raise ValueError(f"{kind}: {row['travel_review']}")
+        if "control" not in row:
+            raise ValueError(f"{kind}: {row['control_review']}")
         steering = row["control"]
         helper = steering["helper"]
         binding = policy["controllers"].get(helper)
@@ -181,7 +192,7 @@ def select(report, policy):
             raise ValueError(f"{kind}: review aquatic controller {helper} and its default turn limit")
         used.add(helper)
         yaw = steering["yaw"] if steering["yaw"] is not None else float(binding["default_yaw"])
-        result[kind] = dict(speed=steering["speed"], yaw=yaw, **row["travel"])
+        result[kind] = dict(speed=steering["speed"], yaw=yaw, **body)
     if set(policy["controllers"]) != used:
         raise ValueError("unused aquatic controller binding")
     return result
@@ -191,8 +202,9 @@ def module(chosen):
     template = Path(__file__).with_suffix(".rs.in").read_text(encoding="utf8")
     arms = []
     for kind, row in chosen.items():
-        arms.append(f'        "{kind}" => Swim {{ speed: {row["speed"]}, yaw: {row["yaw"]}, '
-                    f'drag: {row["drag"]}, sink: {row["sink"]}, lava: {json.dumps(row["lava"])} }},')
+        travel_fn = row.get("rust") or (f'|_, mob, input| swim(mob, input, false, {json.dumps(row["lava"])}, '
+                                        f'{row["drag"]}, {row["sink"]})')
+        arms.append(f'        "{kind}" => Swim {{ speed: {row["speed"]}, yaw: {row["yaw"]}, travel: {travel_fn} }},')
     return template.replace("@KINDS@", "\n".join(f'    "{kind}",' for kind in chosen)).replace(
         "@PROFILES@", "\n".join(arms)).encode()
 

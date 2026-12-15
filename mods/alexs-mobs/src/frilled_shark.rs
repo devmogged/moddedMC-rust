@@ -127,17 +127,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .bind(reg, BUCKET, KIND)?;
     let ai = mob_ai::require().map_err(missing)?;
-    for (key, priority) in [(MELEE, 2), (BOTTOM, 3)] {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind: KIND,
-                key,
-                priority,
-                controls: goal_control::MOVE,
-            },
-        )?;
-    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KIND,
+            key: MELEE,
+            priority: 2,
+            controls: goal_control::MOVE,
+        },
+    )?;
     ai.on_hurt_final(reg, KIND, hurt_final)?;
     effects::require()
         .map_err(missing)?
@@ -165,7 +163,6 @@ struct State {
     attack: Option<u8>,
     last_hurt: Option<i32>,
     depressurized: bool,
-    bottom_destination: Option<[f64; 3]>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -185,7 +182,6 @@ impl State {
 
 pub(super) const BLEED: &str = "alexsmobs:exsanguination";
 pub const MELEE: u64 = 63942;
-pub const BOTTOM: u64 = 63943;
 
 fn squid(kind: &str) -> bool {
     matches!(kind, "minecraft:squid" | "minecraft:glow_squid")
@@ -388,37 +384,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.save(mob);
 }
-fn center(p: Pos) -> [f64; 3] {
-    p.center()
-}
-fn bottom_destination(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    for _ in 0..10 {
-        let offset = |r: i32| super::random((r * 2 + 1) as u64) as i32 - r;
-        let mut q = Pos {
-            x: p.x + offset(10),
-            y: p.y + offset(7),
-            z: p.z + offset(10),
-        };
-        if !water(world, q) {
-            continue;
-        }
-        while q.y > 1 && water(world, q) {
-            q.y -= 1;
-        }
-        q.y += 1;
-        for _ in 0..(1 + super::random(3)) {
-            let up = Pos { y: q.y + 1, ..q };
-            if !water(world, up) {
-                break;
-            }
-            q = up;
-        }
-        if water(world, q) {
-            return Some(center(q));
-        }
-    }
-    None
-}
 fn melee_speed(distance: f64, kind: &str) -> f64 {
     if matches!(kind, "minecraft:drowned" | "minecraft:player") || distance >= 10. {
         1.
@@ -440,92 +405,54 @@ fn suction_particle_origin(position: [f64; 3], body_yaw: f32) -> [f64; 3] {
     ]
 }
 
-pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | BOTTOM)
-}
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
     };
     let mut s = State::load(mob);
-    let p = pos(v.position);
-    let wet = water(world, p);
-    if key == MELEE {
-        let selected = target(world, mob);
-        match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => return selected.is_some(),
-            goal_phase::STOP => ai.stop(mob),
-            goal_phase::TICK => {
-                if let (Some((id, at)), Ok(es), Ok(m)) =
-                    (selected, entities::require(), mobs::require())
-                {
-                    let distance = super::pack2_items::distance(v.position, at);
-                    if distance < 1.9 && s.attack.is_none() {
-                        s.attack = Some(0);
-                    }
-                    es.with_entity(world, id, |e| {
-                        let k = kind(m, e);
-                        if (1.9..10.).contains(&distance) {
-                            ai.look_at(mob, at);
-                            if squid(k) {
-                                let mut mouth = v.position;
-                                mouth[1] -= e.eye_height().unwrap_or(0.);
-                                let motion =
-                                    std::array::from_fn(|i| (mouth[i] - at[i]) * 0.07_f32 as f64);
-                                e.change(&EntityChange {
-                                    mask: entities::SET_MOTION,
-                                    motion,
-                                    ..Default::default()
-                                });
-                                if let Ok(fx) = effects::require() {
-                                    fx.particles(
-                                        world,
-                                        "minecraft:crit",
-                                        suction_particle_origin(v.position, v.body_yaw),
-                                        [0.1; 3],
-                                        0.,
-                                        1,
-                                    );
-                                }
+    let selected = target(world, mob);
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => return selected.is_some(),
+        goal_phase::STOP => ai.stop(mob),
+        goal_phase::TICK => {
+            if let (Some((id, at)), Ok(es), Ok(m)) =
+                (selected, entities::require(), mobs::require())
+            {
+                let distance = super::pack2_items::distance(v.position, at);
+                if distance < 1.9 && s.attack.is_none() {
+                    s.attack = Some(0);
+                }
+                es.with_entity(world, id, |e| {
+                    let k = kind(m, e);
+                    if (1.9..10.).contains(&distance) {
+                        ai.look_at(mob, at);
+                        if squid(k) {
+                            let mut mouth = v.position;
+                            mouth[1] -= e.eye_height().unwrap_or(0.);
+                            let motion =
+                                std::array::from_fn(|i| (mouth[i] - at[i]) * 0.07_f32 as f64);
+                            e.change(&EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion,
+                                ..Default::default()
+                            });
+                            if let Ok(fx) = effects::require() {
+                                fx.particles(
+                                    world,
+                                    "minecraft:crit",
+                                    suction_particle_origin(v.position, v.body_yaw),
+                                    [0.1; 3],
+                                    0.,
+                                    1,
+                                );
                             }
                         }
-                        ai.walk_to(mob, at, melee_speed(distance, k));
-                    });
-                }
-            }
-            _ => {}
-        }
-    } else {
-        match phase {
-            goal_phase::CAN_START => {
-                let dest = if wet && super::random(7) == 0 {
-                    bottom_destination(world, p)
-                } else {
-                    None
-                };
-                if let Some(at) = dest {
-                    s.bottom_destination = Some(at);
-                    s.save(mob);
-                    return true;
-                }
-                return false;
-            }
-            goal_phase::CONTINUE => {
-                return s.bottom_destination.is_some_and(|at| {
-                    super::pack2_items::distance(v.position, at) > 0.6 && ai.navigating(mob)
+                    }
+                    ai.walk_to(mob, at, melee_speed(distance, k));
                 });
             }
-            goal_phase::START => {
-                if let Some(at) = s.bottom_destination {
-                    ai.walk_to(mob, at, 0.8);
-                }
-            }
-            goal_phase::STOP => {
-                s.bottom_destination = None;
-                ai.stop(mob);
-            }
-            _ => {}
         }
+        _ => {}
     }
     s.save(mob);
     false

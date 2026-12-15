@@ -21,10 +21,15 @@ use std::{
 pub const KIND: &str = "alexsmobs:triops";
 const BUCKET: &str = "alexsmobs:triops_bucket";
 pub const BREED: u64 = 0x5452_1001;
-pub const BOTTOM: u64 = 0x5452_1003;
 pub const FOOD: u64 = 0x5452_1004;
 pub const LAY: u64 = 0x5452_1005;
 const EGG: &str = "alexsmobs:triops_eggs";
+
+pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
+    // The release also increments moveDistance. No other code in 1.22.9 reads it.
+    super::wander::in_water_or_bubble(world, mob)
+        && super::release_motion::swim_in_fluid(mob, input, false, [0.9, 0.8, 0.9], -0.005)
+}
 
 #[derive(Serialize, Deserialize)]
 struct EggTimer {
@@ -250,9 +255,6 @@ impl State {
 fn pos(p: [f64; 3]) -> Pos {
     Pos::from_coords(p)
 }
-fn center(p: Pos) -> [f64; 3] {
-    p.center()
-}
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
@@ -348,41 +350,24 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     e.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
     s.save(m, e);
 }
-fn site(w: World<'_>, p: Pos, key: u64) -> Option<[f64; 3]> {
+fn laying_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
     for _ in 0..10 {
         let mut q = Pos {
-            x: p.x + random(21) as i32 - 10,
-            y: p.y + random(15) as i32 - 7,
-            z: p.z + random(21) as i32 - 10,
+            x: p.x + random(10) as i32 - 5,
+            y: p.y + 10,
+            z: p.z + random(10) as i32 - 5,
         };
-        if key == LAY {
-            q = Pos {
-                x: p.x + random(10) as i32 - 5,
-                y: p.y + 10,
-                z: p.z + random(10) as i32 - 5,
-            };
-            while q.y > -64 && air(w, Pos { y: q.y - 1, ..q }) {
-                q.y -= 1;
-            }
-            if air(w, q) && water(w, Pos { y: q.y - 1, ..q }) {
-                return Some([q.x as f64 + 0.5, q.y as f64, q.z as f64 + 0.5]);
-            }
-        } else if water(w, q) {
-            while q.y > 1 && water(w, Pos { y: q.y - 1, ..q }) {
-                q.y -= 1;
-            }
-            for _ in 0..1 + random(3) {
-                if water(w, Pos { y: q.y + 1, ..q }) {
-                    q.y += 1;
-                }
-            }
-            return Some(center(q));
+        while q.y > -64 && air(w, Pos { y: q.y - 1, ..q }) {
+            q.y -= 1;
+        }
+        if air(w, q) && water(w, Pos { y: q.y - 1, ..q }) {
+            return Some([q.x as f64 + 0.5, q.y as f64, q.z as f64 + 0.5]);
         }
     }
     None
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, BREED | BOTTOM | FOOD | LAY)
+    matches!(key, BREED | FOOD | LAY)
 }
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -427,11 +412,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 }
             }
             LAY if s.pregnant && random(30) == 0 => {
-                s.destination = site(w, pos(v.position), key);
-                s.destination.is_some()
-            }
-            BOTTOM if wet(w, e) && random(7) == 0 => {
-                s.destination = site(w, pos(v.position), key);
+                s.destination = laying_site(w, pos(v.position));
                 s.destination.is_some()
             }
             FOOD if !s.fed
@@ -485,11 +466,6 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                         })
             }
             LAY => s.pregnant && s.destination.is_some_and(|p| air(w, pos(p))),
-            BOTTOM => {
-                wet(w, e)
-                    && s.destination.is_some_and(|p| dist(p, v.position) > 0.5)
-                    && ai.navigating(e)
-            }
             _ => false,
         },
         goal_phase::START => {
@@ -690,7 +666,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (BREED, 0, goal_control::MOVE),
         (LAY, 1, goal_control::MOVE),
         (FOOD, 1, goal_control::TARGET),
-        (BOTTOM, 4, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,

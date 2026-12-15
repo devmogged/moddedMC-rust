@@ -274,7 +274,7 @@ def verify(entries, args):
     print(f"Action results: {path}", flush=True)
     for release in report["releases"]:
         if untested := release.get("untested"):
-            why = ("swimming profiles lack a unique egg" if getattr(args, "motion", False)
+            why = ("swimming profiles lack a unique egg or reviewed water check" if getattr(args, "motion", False)
                    else "movement goals lack a reviewed carrier" if getattr(args, "movement", False)
                    else "breeding goals lack a reviewed carrier" if getattr(args, "breeding", False)
                    else "selected food predicates lack an adult feeding check")
