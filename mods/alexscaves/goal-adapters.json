@@ -55,7 +55,7 @@
     "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/SubterranodonFollowOwnerGoal",
     "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/SubterranodonEntity;DFFZ)V",
     "sha256": "87850956d1ef2c2b99eaeda6f555cf501cf51adfd60a2f91f884de71cfce3f36",
-    "rust": "crate::dinosaur_pets::Follow",
+    "rust": "crate::pet_commands::Follow",
     "controls": [
       "MOVE",
       "LOOK"
@@ -73,7 +73,7 @@
     "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/TremorzillaFollowOwnerGoal",
     "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity;DFF)V",
     "sha256": "dc465b07782287f50705a5a5a4a6abd17f11e2c4fa439c51ae4bc4258796f454",
-    "rust": "crate::dinosaur_pets::Follow",
+    "rust": "crate::pet_commands::Follow",
     "controls": [
       "MOVE",
       "LOOK",
@@ -97,7 +97,7 @@
       "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
     },
     "sha256": "e9e02a618a110a308747293568c564c826b225505df5a44d3d349bc4e6b977c7",
-    "rust": "crate::dinosaur_pets::Follow",
+    "rust": "crate::pet_commands::Follow",
     "controls": [
       "MOVE",
       "LOOK",
@@ -121,7 +121,7 @@
       "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
     },
     "sha256": "f35481ba57cfa3d0edd27f8a2780a79a866f6c8c23e3f818100a64c96faa0478",
-    "rust": "crate::dinosaur_pets::Follow",
+    "rust": "crate::pet_commands::Follow",
     "controls": [
       "MOVE",
       "LOOK",
@@ -129,6 +129,54 @@
     ],
     "species": [
       "alexscaves:vallumraptor"
+    ]
+  },
+  {
+    "arguments": [
+      "THIS",
+      "DOUBLE 1.0",
+      "FLOAT 8.0",
+      "FLOAT 1.4",
+      "INT 0"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/living/CandicornEntity$1",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/CandicornEntity;Lnet/minecraft/world/entity/TamableAnimal;DFFZ)V",
+    "parents": {
+      "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
+    },
+    "sha256": "2f17a01a42fdfab23d6c60cb9287c3adbc2a2690a6f2260f32645c4cd52d2b0b",
+    "rust": "crate::pet_commands::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:candicorn"
+    ]
+  },
+  {
+    "arguments": [
+      "THIS",
+      "DOUBLE 1.2",
+      "FLOAT 5.0",
+      "FLOAT 2.0",
+      "INT 0"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/living/RaycatEntity$1",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/RaycatEntity;Lnet/minecraft/world/entity/TamableAnimal;DFFZ)V",
+    "parents": {
+      "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
+    },
+    "sha256": "20e2635eff20ee33ae056e8cbf261e5165ac31177af5d669b097a1cfd388acd2",
+    "rust": "crate::pet_commands::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:raycat"
     ]
   }
 ]

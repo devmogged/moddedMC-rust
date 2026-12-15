@@ -5,13 +5,12 @@ use moddedmc_api::{
     content::{BlockUpdate, Content, UPDATE_ALL, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
-    interaction::{self, UseMob, UseResult},
     mob_ai::{self, StatefulGoal},
     mobs::{self, Mobs, MobsExtension},
     tags,
 };
 
-use crate::{CONTENT, cave_eggs, release_diets};
+use crate::{CONTENT, cave_eggs};
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::BlockSolid)?;
@@ -37,7 +36,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let breeding = mobs::require_custom_breeding().map_err(missing)?;
-    let use_mob = interaction::require().map_err(missing)?;
     mobs::require_behavior()
         .map_err(missing)?
         .configure_move_control(
@@ -47,65 +45,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
     for kind in cave_eggs::species() {
         breeding.enable(registry, kind)?;
-        use_mob.on_use_mob(registry, kind, crate::mob_catalog::interact)?;
     }
     mobs::require_policies()
         .map_err(missing)?
         .set_daylight_burning(registry, "alexscaves:subterranodon", false)
-}
-
-#[derive(serde::Deserialize)]
-struct Held {
-    id: String,
-}
-
-pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
-    let (Ok(mobs), Some(mob), Some(player)) = (mobs::require(), ctx.mob, ctx.player) else {
-        return UseResult::Pass;
-    };
-    let Some(kind) = mobs.kind(mob) else {
-        return UseResult::Pass;
-    };
-    let item = ctx
-        .stack
-        .read()
-        .and_then(|s| fastnbt::from_bytes::<Held>(&s).ok());
-    let id = item.as_ref().map_or("", |item| item.id.as_str());
-    let owner = mobs.pet_owner(mob);
-    if release_diets::matches_food(kind, id, owner.is_some()) {
-        if mobs.feed_breeding(mob, player, &mut ctx.stack) {
-            mobs.make_persistent(mob);
-            return UseResult::Success;
-        }
-        return UseResult::Fail;
-    }
-    if kind == "alexscaves:subterranodon"
-        && owner.is_none()
-        && matches!(
-            id,
-            "alexscaves:trilocaris_tail" | "alexscaves:cooked_trilocaris_tail"
-        )
-        && let Some(uuid) = mobs.uuid(player)
-    {
-        if !ctx.creative {
-            ctx.stack.shrink(1);
-        }
-        let tame = ctx.world.random_int(3) == Some(0) && mobs.update_native_pet(mob, uuid, false);
-        mobs.make_persistent(mob);
-        mobs.tame_effect(ctx.world, mob, tame);
-        return UseResult::Success;
-    }
-    if let Some(owner) = owner
-        && mobs.uuid(player) == Some(owner)
-        && crate::dinosaur_pets::command(mobs, mob, player, owner, ctx.sneaking)
-    {
-        return UseResult::Success;
-    }
-    // A wolf carrier must never accept vanilla wolf taming or food.
-    if kind == "alexscaves:vallumraptor" {
-        return UseResult::Fail;
-    }
-    UseResult::Pass
 }
 
 const EGG: &[u8] = b"Egg";

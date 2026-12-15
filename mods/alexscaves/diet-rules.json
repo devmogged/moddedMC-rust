@@ -5,10 +5,24 @@
       "food"
     ]
   },
+  "alexscaves:candicorn": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CandicornEntity",
+    "use": [
+      "food",
+      "taming"
+    ]
+  },
   "alexscaves:grottoceratops": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/GrottoceratopsEntity",
     "use": [
       "food"
+    ]
+  },
+  "alexscaves:raycat": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RaycatEntity",
+    "use": [
+      "food",
+      "taming"
     ]
   },
   "alexscaves:relicheirus": {

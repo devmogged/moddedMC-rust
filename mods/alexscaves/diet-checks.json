@@ -4,10 +4,20 @@
     "feed": "alexscaves:tree_star",
     "reject": "minecraft:paper"
   },
+  "alexscaves:candicorn": {
+    "carrier": "minecraft:horse",
+    "feed": "alexscaves:candy_cane",
+    "reject": "minecraft:wheat"
+  },
   "alexscaves:grottoceratops": {
     "carrier": "minecraft:ravager",
     "feed": "alexscaves:tree_star",
     "reject": "minecraft:paper"
+  },
+  "alexscaves:raycat": {
+    "carrier": "minecraft:cat",
+    "feed": "alexscaves:radgill",
+    "reject": "minecraft:cod"
   },
   "alexscaves:relicheirus": {
     "carrier": "minecraft:ravager",
