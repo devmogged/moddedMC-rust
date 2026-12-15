@@ -818,7 +818,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         for (kind, priority, speed) in [
             (native::SWIM, 1, 1.),
             (native::FOLLOW_PARENT, 6, 1.1),
-            (native::WANDER, 7, 1.),
             (native::LOOK_AROUND, 8, 1.),
         ] {
             goals.add(mob, kind, priority, speed, "");

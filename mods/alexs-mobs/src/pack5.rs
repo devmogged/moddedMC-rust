@@ -2153,6 +2153,11 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
+            if mob.age() == Some(1)
+                && let Ok(goals) = mob_ai::require_goal_control()
+            {
+                goals.remove(mob, mob_ai::native_goal_kind::WANDER, None);
+            }
             super::worm_parts::ensure_anaconda(world, mob);
             super::anaconda_digestion::tick(world, mob);
             super::anaconda_water::tick(mob);

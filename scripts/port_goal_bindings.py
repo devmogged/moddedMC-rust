@@ -1,5 +1,7 @@
 """Match direct goals and reviewed families of literal constructor calls."""
 
+import json
+import math
 import re
 
 from port_jar import decode, safe_path
@@ -69,8 +71,9 @@ def adapters(path, policy):
         raise ValueError(f"{path}: expected a list of reviewed goal adapters")
     result = {}
     for spec in specs:
-        if not isinstance(spec, dict) or spec.keys() - {"parents"} != {
-                "bind", "sha256", "descriptor", "arguments", "rust", "controls", "species"}:
+        if (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges"} != {
+                "bind", "sha256", "descriptor", "rust", "controls", "species"}
+                or ("arguments" in spec) == ("ranges" in spec)):
             raise ValueError(f"{path}: invalid goal adapter")
         name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
         controls, species = spec["controls"], spec["species"]
@@ -87,6 +90,52 @@ def adapters(path, policy):
     return result
 
 
+def parameters(contract, ranges):
+    """Parameterize a reviewed numeric overload without accepting arbitrary Java expressions."""
+    signature = re.fullmatch(r"\(L[A-Za-z0-9_$/]+;([IDF]{1,8})\)V", contract["descriptor"])
+    if not signature or not isinstance(ranges, list) or len(ranges) != len(signature[1]):
+        raise ValueError("expected a numeric range per goal parameter")
+    kinds = {"I": ("INT", "i32"), "D": ("DOUBLE", "f64"), "F": ("FLOAT", "f32")}
+    args = []
+    for part, operand, limits in zip(signature[1], contract["arguments"], ranges, strict=True):
+        prefix, rust = kinds[part]
+        if (not operand.startswith(prefix + " ") or not isinstance(limits, list) or len(limits) != 2
+                or not all(type(n) is int or type(n) is float and math.isfinite(n) for n in limits)):
+            raise ValueError("expected two finite bounds per goal parameter")
+        value = (int if part == "I" else float)(operand.split(" ", 1)[1])
+        if not math.isfinite(value) or not limits[0] <= value <= limits[1]:
+            raise ValueError(f"goal parameter outside reviewed bounds: {operand}")
+        args.append((rust, json.dumps(value)))
+    return args
+
+
+def parameter_tables(chosen):
+    """Generate one typed lookup per stateful goal, keeping registration code shared."""
+    tables = {}
+    for kind, rows in chosen.items():
+        for row in rows:
+            sdk = row["sdk"]
+            if "stateful" not in sdk:
+                continue
+            rust = sdk["stateful"]
+            types = tuple(t for t, _ in sdk.get("parameters", ()))
+            expected, lookup = tables.setdefault(rust, (types, {}))
+            if types != expected or types and kind in lookup:
+                raise ValueError(f"{rust}: ambiguous parameters for {kind}")
+            if types:
+                lookup[kind] = ", ".join(v for _, v in sdk["parameters"])
+    lines = []
+    for rust, (types, lookup) in sorted(tables.items()):
+        if lookup:
+            comma = "," if len(types) == 1 else ""
+            lines.extend(["#[rustfmt::skip]", f"impl {rust} {{",
+                          f"    pub(crate) fn release_parameters(kind: &str) -> Option<({', '.join(types)}{comma})> {{",
+                          "        match kind {"])
+            lines.extend(f'            "{kind}" => Some(({args}{comma})),' for kind, args in sorted(lookup.items()))
+            lines.extend(["            _ => None,", "        }", "    }", "}", ""])
+    return lines
+
+
 def apply(kind, rows, specs, baseline):
     # A second use of a helper in one selector needs a distinct goal key.
     seen = set()
@@ -101,13 +150,16 @@ def apply(kind, rows, specs, baseline):
         if (not contract or not contract.get("sha256") or name in seen
                 or not baseline and (contract["sha256"] != spec["sha256"]
                                      or contract.get("parents") != spec.get("parents"))
-                or any(contract[key] != spec[key] for key in ("descriptor", "arguments"))
+                or contract["descriptor"] != spec["descriptor"]
+                or "arguments" in spec and contract["arguments"] != spec["arguments"]
                 or "binding" in row and set(row["binding"]["controls"]) != set(spec["controls"])
                 or ("TARGET" in spec["controls"]) != (row["selector"] == "targets")):
             raise ValueError(f"{kind}: changed or ambiguous custom constructor {name}")
         seen.add(name)
-        chosen.append(dict(row, sdk=dict(stateful=spec["rust"], controls=spec["controls"],
-                                         sha256=contract["sha256"])))
+        sdk = dict(stateful=spec["rust"], controls=spec["controls"], sha256=contract["sha256"])
+        if "ranges" in spec:
+            sdk["parameters"] = parameters(contract, spec["ranges"])
+        chosen.append(dict(row, sdk=sdk))
     if missing := specs.keys() - seen:
         raise ValueError(f"{kind}: missing custom constructor {min(missing)}")
     return chosen

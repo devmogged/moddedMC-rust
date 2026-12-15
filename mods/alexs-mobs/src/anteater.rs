@@ -166,7 +166,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         if let Ok(g) = mob_ai::require_goal_control() {
             for (kind, priority, speed, target) in [
                 (native::SWIM, 1, 1., ""),
-                (native::WANDER, 7, 1., ""),
                 (native::LOOK_AT_ENTITY, 8, 10., "minecraft:player"),
                 (native::LOOK_AROUND, 9, 1., ""),
             ] {

@@ -567,7 +567,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         for (kind, priority, speed, target) in [
             (native::SWIM, 1, 1., ""),
             (native::FOLLOW_PARENT, 6, 1.1, ""),
-            (native::WANDER, 7, 1., ""),
             (native::LOOK_AT_ENTITY, 8, 15., "minecraft:player"),
             (native::LOOK_AROUND, 8, 1., ""),
         ] {

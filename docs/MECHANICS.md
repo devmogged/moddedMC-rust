@@ -10,6 +10,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Ferrocave location and generation
 - [x] Construction blocks, stairs, slabs and walls for all six caves
 - [x] [Cave Codex acquisition](../tests/scenarios/alexscaves-underground-cabins.txt) from a cabin tablet and paper, translation and biome research after restart
+- [x] [Cave Compendium](../tests/scenarios/alexscaves-cave-compendium.txt) reading, navigation and per-player research unlocks (#3613)
 - [x] Breeding for seven dinosaur species, six regular clutches and [hatchling commands](../tests/scenarios/alexscaves-dinosaur-pet.txt) (#3600)
 - [ ] Primordial Caves generation and creatures
 - [x] Radiation and the Hazmat suit
@@ -37,7 +38,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] End species
 - [ ] Breeding and offspring
 - [ ] Equipment and special items
-- [ ] Animal Dictionary
+- [x] [Animal Dictionary](../tests/client/alex-guides.txt) index, species pages and navigation (#3613)
 - [ ] Client parity: models, animations, sounds
 
 ## Chunky

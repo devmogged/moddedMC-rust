@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:murmur";
 pub const HEAD: &str = "alexsmobs:murmur_head";
 pub const LEAVE: u64 = 0x4d55_1001;
-pub const WANDER: u64 = 0x4d55_1002;
 pub const ATTACK: u64 = 0x4d55_1003;
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves|minecraft:cherry_grove|biomesoplenty:snowblossom_grove";
 const HEIGHT: f64 = 1.45_f32 as f64;
@@ -152,7 +151,7 @@ fn kimono_components() -> fastnbt::Value {
 #[serde(default)]
 struct State {
     partner: Option<[u8; 16]>,
-    destinations: [Option<[f64; 3]>; 2],
+    shore: Option<[f64; 3]>,
     time: u32,
     cooldown: u8,
     extended: bool,
@@ -434,13 +433,13 @@ fn wet(world: World<'_>, p: Pos) -> bool {
         Some("minecraft:water" | "minecraft:flowing_water")
     )
 }
-fn land(world: World<'_>, p: Pos, range: i32, leaving: bool) -> Option<[f64; 3]> {
+fn land(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     let offset = |r: i32| random((2 * r + 1) as u64) as i32 - r;
-    (0..if leaving { 80 } else { 10 }).find_map(|_| {
+    (0..80).find_map(|_| {
         let q = Pos {
-            x: p.x + offset(range),
+            x: p.x + offset(23),
             y: p.y + offset(7),
-            z: p.z + offset(range),
+            z: p.z + offset(23),
         };
         if world.block_solid(q) != Some(false)
             || world.block_solid(Pos { y: q.y + 1, ..q }) != Some(false)
@@ -449,22 +448,20 @@ fn land(world: World<'_>, p: Pos, range: i32, leaving: bool) -> Option<[f64; 3]>
         {
             return None;
         }
-        if leaving
-            && (-2..=2).any(|x| {
-                (-2..=2).any(|z| {
-                    (-1..=0).any(|y| {
-                        wet(
-                            world,
-                            Pos {
-                                x: q.x + x,
-                                y: q.y + y,
-                                z: q.z + z,
-                            },
-                        )
-                    })
+        if (-2..=2).any(|x| {
+            (-2..=2).any(|z| {
+                (-1..=0).any(|y| {
+                    wet(
+                        world,
+                        Pos {
+                            x: q.x + x,
+                            y: q.y + y,
+                            z: q.z + z,
+                        },
+                    )
                 })
             })
-        {
+        }) {
             return None;
         }
         Some([f64::from(q.x) + 0.5, f64::from(q.y), f64::from(q.z) + 0.5])
@@ -561,7 +558,7 @@ fn attack_goal(phase: u32, world: World<'_>, e: Entity<'_>, s: &mut State) -> bo
     false
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, LEAVE | WANDER | ATTACK)
+    matches!(key, LEAVE | ATTACK)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let mut s = State::load(e);
@@ -573,36 +570,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), e.view()) else {
         return false;
     };
-    let slot = usize::from(key == WANDER);
     let result = match phase {
         goal_phase::CAN_START => {
-            let leaving = key == LEAVE;
-            if (leaving
-                && wet(world, pos(v.position))
-                && (ai.target(e).is_some() || random(30) == 0))
-                || (!leaving && random(55) == 0)
-            {
-                s.destinations[slot] = land(
-                    world,
-                    pos(v.position),
-                    if leaving { 23 } else { 14 },
-                    leaving,
-                );
-                s.destinations[slot].is_some()
+            if wet(world, pos(v.position)) && (ai.target(e).is_some() || random(30) == 0) {
+                s.shore = land(world, pos(v.position));
+                s.shore.is_some()
             } else {
                 false
             }
         }
-        goal_phase::CONTINUE => s.destinations[slot]
-            .is_some_and(|at| ai.navigating(e) && (key != LEAVE || !wet(world, pos(at)))),
+        goal_phase::CONTINUE => s
+            .shore
+            .is_some_and(|at| ai.navigating(e) && !wet(world, pos(at))),
         goal_phase::START | goal_phase::TICK => {
-            if let Some(at) = s.destinations[slot] {
+            if let Some(at) = s.shore {
                 ai.walk_to(e, at, 1.);
             }
             false
         }
         goal_phase::STOP => {
-            s.destinations[slot] = None;
+            s.shore = None;
             ai.stop(e);
             false
         }
@@ -759,7 +746,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     for (kind, key, priority, controls) in [
         (KIND, LEAVE, 1, goal_control::MOVE | goal_control::LOOK),
-        (KIND, WANDER, 2, goal_control::MOVE),
         (HEAD, ATTACK, 1, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
@@ -772,6 +758,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::release_goals::register(reg, KIND)?;
     ai.on_hurt(reg, HEAD, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;
     m.on_death(reg, HEAD, head_death)?;

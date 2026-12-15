@@ -17,7 +17,6 @@ use moddedmc_api::{
 
 pub const KIND: &str = "alexsmobs:rhinoceros";
 pub const MELEE: u64 = 0x5248_1001;
-pub const WANDER: u64 = 0x5248_1003;
 const BIOMES: &str = "#minecraft:is_savanna|terralith:arid_highlands|terralith:brushland|terralith:fractured_savanna|terralith:savanna_badlands|terralith:savanna_slopes|terralith:shrubland|terralith:red_oasis";
 const FOOD: &str = "alexsmobs:rhinoceros_foodstuffs";
 const BREED: &str = crate::release_diets::food::RHINOCEROS;
@@ -77,7 +76,6 @@ struct State {
     animation: Animation,
     frame: u8,
     target_priority: u8,
-    wander: Option<[f64; 3]>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -476,77 +474,35 @@ fn breed_food(item: &str) -> bool {
 fn trust_food(item: &str) -> bool {
     items::tagged(FOOD, item)
 }
-pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | WANDER)
-}
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
         return false;
     };
-    let mut s = State::load(mob);
+    let s = State::load(mob);
     if phase == goal_phase::STOP {
-        if key == WANDER {
-            s.wander = None;
-            s.save(mob);
-        }
         ai.stop(mob);
         return false;
     }
-    if key == MELEE {
-        let Some(id) = ai.target(mob) else {
-            return false;
-        };
-        return es
-            .with_entity(world, id, |enemy| {
-                if !valid(mob, enemy, &s) || baby(mob) {
-                    return false;
-                }
-                if phase == goal_phase::TICK
-                    && let Some(t) = enemy.view()
-                {
-                    ai.look_at(mob, t.position);
-                    if items::distance(v.position, t.position) >= WIDTH + 1.5 {
-                        ai.walk_to(mob, t.position, 1.4);
-                    } else {
-                        ai.stop(mob);
-                    }
-                }
-                matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-            })
-            .unwrap_or(false);
-    }
-    if key != WANDER {
+    let Some(id) = ai.target(mob) else {
         return false;
-    }
-    match phase {
-        goal_phase::CAN_START => {
-            if random(90) != 0 || mob.vehicle().is_some() {
-                return false;
-            }
-            s.wander = (0..10).find_map(|_| {
-                let p = Pos {
-                    x: v.position[0].floor() as i32 + random(37) as i32 - 18,
-                    y: v.position[1].floor() as i32 + random(15) as i32 - 7,
-                    z: v.position[2].floor() as i32 + random(37) as i32 - 18,
-                };
-                (world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
-                    && world.block_solid(p) == Some(false)
-                    && world.block_solid(Pos { y: p.y + 1, ..p }) == Some(false)
-                    && world.block_solid(Pos { y: p.y + 2, ..p }) == Some(false))
-                .then_some([p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5])
-            });
-            s.save(mob);
-            s.wander.is_some()
+    };
+    es.with_entity(world, id, |enemy| {
+        if !valid(mob, enemy, &s) || baby(mob) {
+            return false;
         }
-        goal_phase::CONTINUE => s.wander.is_some() && ai.navigating(mob),
-        goal_phase::START => {
-            if let Some(at) = s.wander {
-                ai.walk_to(mob, at, 1.);
+        if phase == goal_phase::TICK
+            && let Some(t) = enemy.view()
+        {
+            ai.look_at(mob, t.position);
+            if items::distance(v.position, t.position) >= WIDTH + 1.5 {
+                ai.walk_to(mob, t.position, 1.4);
+            } else {
+                ai.stop(mob);
             }
-            false
         }
-        _ => false,
-    }
+        matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+    })
+    .unwrap_or(false)
 }
 fn base_potion(raw: &[u8]) -> Option<(String, Vec<u8>)> {
     let mut nbt: super::MobNbt = fastnbt::from_bytes(raw).ok()?;
@@ -729,7 +685,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::release_diets::Tempt::RHINOCEROS.priority,
             goal_control::MOVE | goal_control::LOOK,
         ),
-        (WANDER, 6, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,

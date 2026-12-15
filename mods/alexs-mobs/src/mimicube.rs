@@ -412,6 +412,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
+    super::release_goals::register(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,

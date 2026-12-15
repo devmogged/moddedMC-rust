@@ -18,7 +18,6 @@ const LURE: super::release_diets::Tempt = super::release_diets::Tempt::RAIN_FROG
 pub const TEMPT: u64 = 659811;
 pub const AVOID: u64 = 659812;
 pub const BURROW: u64 = 659813;
-pub const WANDER: u64 = 659814;
 pub const ITEMS: u64 = 659815;
 const INSECTS: &str = crate::release_diets::pickup::RAIN_FROG;
 const FOOD: &str = crate::release_diets::food::RAIN_FROG;
@@ -225,7 +224,7 @@ fn snake(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     })
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, TEMPT | AVOID | BURROW | WANDER | ITEMS)
+    matches!(key, TEMPT | AVOID | BURROW | ITEMS)
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -282,30 +281,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         s.burrowed = true;
                         s.sand = None;
                         ai.stop(mob);
-                    }
-                }
-            }
-            _ => {}
-        },
-        WANDER => match phase {
-            goal_phase::CAN_START => return random(20) == 0,
-            goal_phase::CONTINUE => return ai.navigating(mob),
-            goal_phase::START => {
-                for _ in 0..10 {
-                    let q = Pos {
-                        x: p.x + random(21) as i32 - 10,
-                        y: p.y + random(15) as i32 - 7,
-                        z: p.z + random(21) as i32 - 10,
-                    };
-                    if world.block_solid(below(q)) == Some(true)
-                        && world.block_solid(q) == Some(false)
-                        && ai.walk_to(
-                            mob,
-                            [f64::from(q.x) + 0.5, f64::from(q.y), f64::from(q.z) + 0.5],
-                            1.,
-                        )
-                    {
-                        break;
                     }
                 }
             }
@@ -671,7 +646,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (ITEMS, 1, goal_control::MOVE | goal_control::TARGET),
         (AVOID, 3, goal_control::MOVE),
         (BURROW, 5, goal_control::MOVE),
-        (WANDER, 6, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,

@@ -758,7 +758,16 @@ for alternate ticks and `TARGET` for the target selector. Leave these
 constructors out of the individual goal lists. The generator inserts them
 in release order, including when the ordinary list is empty.
 
-Changing the helper bytes, arguments, overload, selector or number of calls
+For a helper whose numeric parameters vary by species, replace `arguments`
+with `ranges`. Give each literal an inclusive minimum and maximum in
+constructor order. For example, [Alex's Mobs](../mods/alexs-mobs/goal-adapters.json)
+shares one walking goal with different intervals, speeds and search radii.
+The generator adds `Self::release_parameters(kind)` on the Rust goal type.
+It returns a typed tuple for the selected species. Only literal Java
+`int`, `float` and `double` operands within the reviewed limits qualify.
+Review parameter changes in the generated diff when updating the release.
+
+Changing the helper bytes, fixed arguments, overload, selector or number of calls
 stops regeneration for that binding. New species need review. The goal
 module lock includes both files. Check the generated diff and play the
 affected scenarios before adopting the revised goal module. The plan counts

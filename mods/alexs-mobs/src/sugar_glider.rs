@@ -17,7 +17,6 @@ pub const SIT: u64 = 0x5347_4c01;
 pub const FOLLOW: u64 = 0x5347_4c02;
 pub const TEMPT: u64 = 0x5347_4c03;
 pub const GLIDE: u64 = 0x5347_4c04;
-pub const WANDER: u64 = 0x5347_4c05;
 const BIOMES: &str =
     "minecraft:birch_forest|minecraft:old_growth_birch_forest|terralith:white_cliffs";
 const TAME: &str = "alexsmobs:sugar_glider_tameables";
@@ -42,7 +41,6 @@ struct State {
     search: u8,
     follow_delay: u8,
     tempt_delay: u8,
-    wander: Option<[f64; 3]>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -643,8 +641,13 @@ fn follow(
     })
     .unwrap_or(false)
 }
+pub(super) fn can_wander(mob: Entity<'_>) -> bool {
+    let s = State::load(mob);
+    mob.vehicle().is_none() && !s.sit() && s.forage == 0
+}
+
 pub fn owns(key: u64) -> bool {
-    matches!(key, SIT | FOLLOW | TEMPT | GLIDE | WANDER)
+    matches!(key, SIT | FOLLOW | TEMPT | GLIDE)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
@@ -661,9 +664,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             s.leap = None;
             s.gliding = false;
             s.timeout = 0;
-        }
-        if key == WANDER {
-            s.wander = None;
         }
         s.save(mob);
         return false;
@@ -801,19 +801,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             _ => false,
         },
-        WANDER if !s.sit() && s.forage == 0 => match phase {
-            goal_phase::CAN_START if random(100) == 0 => {
-                s.wander = Some([
-                    v.position[0] + random(21) as f64 - 10.,
-                    v.position[1] + random(15) as f64 - 7.,
-                    v.position[2] + random(21) as f64 - 10.,
-                ]);
-                true
-            }
-            goal_phase::START => s.wander.is_some_and(|at| ai.walk_to(mob, at, 1.)),
-            goal_phase::CONTINUE => ai.navigating(mob),
-            _ => false,
-        },
         _ => false,
     };
     s.save(mob);
@@ -900,12 +887,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     ai.replace_goals(reg, KIND)?;
+    super::release_goals::register(reg, KIND)?;
     for (key, priority, controls) in [
         (SIT, 1, goal_control::MOVE | goal_control::JUMP),
         (FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
         (GLIDE, 5, goal_control::MOVE | goal_control::LOOK),
-        (WANDER, 7, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,

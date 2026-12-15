@@ -341,7 +341,6 @@ pub(super) fn install_native_goals(mob: Entity<'_>, kind: &str) {
     for (goal, priority, speed, target) in [
         (native::SWIM, 0, 1., ""),
         (native::FOLLOW_PARENT, 4, 1.1, ""),
-        (native::WANDER, 5, 1., ""),
         (
             native::LOOK_AT_ENTITY,
             6,

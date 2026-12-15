@@ -1,0 +1,43 @@
+# A passenger prevents a gazelle from starting its stroll. Dismount and reload the same animal.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1071
+botstart keeper
+await 25 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1048.5 151 1048.5
+await-cmd 45 ^Test passed && execute if loaded 1024 149 1024 if loaded 1040 149 1024 if loaded 1056 149 1024
+await-cmd 45 ^Test passed && execute if loaded 1024 149 1040 if loaded 1040 149 1040 if loaded 1056 149 1040
+await-cmd 45 ^Test passed && execute if loaded 1024 149 1056 if loaded 1040 149 1056 if loaded 1056 149 1056
+cmd fill 1024 149 1024 1071 149 1071 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 150 1024 1071 155 1071 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd tick freeze
+cmd summon minecraft:sheep 1045.5 150 1048.5 {Tags:["gazelle"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd ride keeper mount @e[tag=gazelle,limit=1]
+await-cmd 8 ^Test passed && execute as @e[tag=gazelle,limit=1] on passengers if entity @s[name=keeper]
+cmd tick sprint 1800t
+await 180 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute as @e[tag=gazelle,limit=1] on passengers if entity @s[name=keeper]
+await-cmd 5 ^Test passed && execute positioned 1045.5 150 1048.5 if entity @e[tag=gazelle,distance=..0.25]
+cmd ride keeper dismount
+cmd tp keeper 1048.5 150 1048.5
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1048.5 151 1048.5
+await-cmd 30 ^Test passed && execute if loaded 1048 149 1048
+cmd tick freeze
+await-cmd 10 ^Test passed && execute if entity @e[tag=gazelle,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
+cmd tick sprint 3200t
+await-cmd 45 ^Test passed && execute positioned 1045.5 150 1048.5 if entity @e[tag=gazelle,distance=1.0..]
+cmd tick sprint stop
+cmd tick unfreeze
+reject (?i)panicked|failed to register|mod trapped|\[bot\] error
+bot quit
+stop

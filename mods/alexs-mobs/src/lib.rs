@@ -143,6 +143,7 @@ mod underminer;
 mod vanilla_predators;
 mod void_portal;
 mod void_worm;
+mod wander;
 mod warped_mosco;
 mod worm_parts;
 use moddedmc_api::{
@@ -160,8 +161,6 @@ const GAZELLE: &str = "alexsmobs:gazelle";
 const PANIC: u64 = 1;
 const RUNNING: u64 = 2;
 const PANIC_DESTINATION: &str = "alexsmobs:gazelle_panic_destination";
-const WANDER_DESTINATION: &str = "alexsmobs:gazelle_wander_destination";
-const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
 static RANDOM: AtomicU64 = AtomicU64::new(0x92ed_72da_d3bf_6941);
@@ -721,8 +720,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if warped_mosco::owns(key) {
         return warped_mosco::goal(phase, key, world, mob);
     }
-    if guster::owns(key) {
-        return guster::goal(phase, key, world, mob);
+    if key == guster::MELEE {
+        return guster::goal(phase, world, mob);
     }
     if mantis_shrimp::owns(key) {
         return mantis_shrimp::goal(phase, key, world, mob);
@@ -736,14 +735,14 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if terrapin::owns(key) {
         return terrapin::goal(phase, key, world, mob);
     }
-    if banana_slug::owns(key) {
-        return banana_slug::goal(phase, key, world, mob);
+    if key == banana_slug::TEMPT {
+        return banana_slug::goal(phase, world, mob);
     }
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
     }
-    if rhinoceros::owns(key) {
-        return rhinoceros::goal(phase, key, world, mob);
+    if key == rhinoceros::MELEE {
+        return rhinoceros::goal(phase, world, mob);
     }
     if farseer::owns(key) {
         return farseer::goal(phase, key, world, mob);
@@ -910,47 +909,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
-    }
-    if key == GAZELLE_WANDER {
-        return match phase {
-            goal_phase::CAN_START => {
-                if ai.idle_ticks(mob).is_none_or(|ticks| ticks >= 100)
-                    || random(100) != 0
-                    || !mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
-                {
-                    return false;
-                }
-                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
-                    || mob.view().is_some_and(|view| {
-                        let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
-                        pack5::block_at(world, Pos { x, y, z })
-                            .is_some_and(|block| block == "minecraft:bubble_column")
-                    });
-                let default = || ai.random_ground_position(mob, 10, 7, false);
-                let target = if wet {
-                    ai.sample_land_pos(mob, 25, 7, None).or_else(default)
-                } else if random(1000) == 0 {
-                    default()
-                } else {
-                    ai.sample_land_pos(mob, 25, 7, None)
-                };
-                save_gazelle_destination(mob, WANDER_DESTINATION, target)
-            }
-            goal_phase::START => {
-                if let Some(target) = take_gazelle_destination(mob, WANDER_DESTINATION) {
-                    ai.walk_to(mob, target, 1.);
-                }
-                false
-            }
-            goal_phase::CONTINUE => {
-                ai.navigating(mob) && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
-            }
-            goal_phase::STOP => {
-                ai.stop(mob);
-                false
-            }
-            _ => false,
-        };
     }
     // The released goal continues until navigation finishes, even if the
     // attacker dies or the running cooldown expires during the current path.
@@ -1335,12 +1293,14 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_idle_ticks()?;
+        ai.require_extension(MobAiExtension::RandomGroundPosition)?;
         ai.require_extension(MobAiExtension::NavigatorSelection)?;
         ai.require_extension(MobAiExtension::RuntimeNavigator)?;
         ai.require_extension(MobAiExtension::AquaticControl)?;
         ai.require_native_panic_state()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
+        entities.require_extension(EntitiesExtension::CombatRandom)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
@@ -1675,15 +1635,6 @@ impl Mod for AlexsMobs {
         ] {
             release_goals::register(reg, kind)?;
         }
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind: GAZELLE,
-                key: GAZELLE_WANDER,
-                priority: 5,
-                controls: goal_control::MOVE,
-            },
-        )?;
         moddedmc_api::interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, GAZELLE, pack2::use_mob)?;

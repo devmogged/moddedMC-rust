@@ -125,7 +125,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANT, FLY, BIRD, MOSQUITO] {
         ai.replace_goals(reg, kind)?;
     }
-    for kind in [FLY, BIRD] {
+    for kind in [FLY, BIRD, ANT] {
         super::release_goals::register(reg, kind)?;
     }
     mobs.on_bred(reg, FLY, fly_bred)?;
@@ -1138,7 +1138,6 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
         use mob_ai::native_goal_kind as native;
         for (kind, priority, speed, target) in [
             (native::SWIM, 0, 1., ""),
-            (native::WANDER, 6, 1., ""),
             (native::LOOK_AT_ENTITY, 7, 6., "minecraft:player"),
             (native::LOOK_AROUND, 8, 1., ""),
             (native::REVENGE, 1, 1., ""),
