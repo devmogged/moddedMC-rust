@@ -188,6 +188,23 @@ impl Inventory {
         }
     }
 
+    fn check_menu(&self, window: i32, count: &str) -> Result<String, String> {
+        let count = count
+            .parse::<i16>()
+            .ok()
+            .filter(|&n| (1..=4096).contains(&n))
+            .ok_or("invalid menu slot count")?;
+        // OPEN_SCREEN arrives before the initial contents. Player slots alone
+        // must not satisfy an assertion about a newly opened container.
+        if window == 0 || self.menu_slots != count {
+            return Err(format!(
+                "expected a menu with {count} slots, got window {window} with {}",
+                self.menu_slots
+            ));
+        }
+        Ok(format!("menu {count}"))
+    }
+
     pub fn check(&self, args: &str, window: i32) -> Result<String, String> {
         let args = args.split_whitespace().collect::<Vec<_>>();
         if let ["tracker", slot, expected @ ..] = args.as_slice() {
@@ -250,6 +267,7 @@ impl Inventory {
             args => (args, None),
         };
         let (name, expected_item, expected_count, actual) = match args {
+            ["menu", count] if rarity.is_none() => return self.check_menu(window, count),
             ["cursor", item, count] => ("cursor".to_owned(), item, count, self.cursor.as_ref()),
             ["slot", slot, item, count] => {
                 let slot = slot
