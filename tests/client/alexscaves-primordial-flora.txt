@@ -17,6 +17,10 @@ cmd setblock -3 150 0 alexscaves:potted_curly_fern
 cmd setblock -1 150 0 alexscaves:potted_cycad
 cmd setblock 1 150 0 alexscaves:potted_thornwood_branch
 cmd setblock 3 150 0 alexscaves:potted_thornwood_sapling
+cmd setblock -2 149 1 minecraft:stone
+cmd setblock 2 149 1 minecraft:stone
+cmd setblock -2 150 1 alexscaves:thornwood_sapling[stage=0]
+cmd setblock 2 150 1 alexscaves:licoroot_sprout[stage=1]
 tick 5
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -31,6 +35,8 @@ client assert_model {"pos":[-3,150,0],"expected":"alexscaves:block/potted_curly_
 client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/potted_cycad"}
 client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/potted_thornwood_branch"}
 client assert_model {"pos":[3,150,0],"expected":"alexscaves:block/potted_thornwood_sapling"}
+client assert_model {"pos":[-2,150,1],"expected":"alexscaves:block/thornwood_sapling"}
+client assert_model {"pos":[2,150,1],"expected":"alexscaves:block/licoroot_sprout"}
 client screenshot {"name":"primordial-flora","hide_hud":true}
 client assert_no_render_errors
 stop

@@ -376,10 +376,14 @@ pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
         {
             return Some(states.air);
         }
-        if update.direction == 1 {
-            let next = states.cycad[usize::from(!states.cycad.contains(&update.neighbor_state))];
-            return (next != update.state).then_some(next);
-        }
+        // CycadBlock recomputes TOP on every update. Falling through to the
+        // fence carrier here can replace an unchanged trunk with a crown.
+        let above = if update.direction == 1 {
+            update.neighbor_state
+        } else {
+            read(update.world, relative(update.position, 1))
+        };
+        return Some(states.cycad[usize::from(!states.cycad.contains(&above))]);
     }
     if let Some((_, persistent, wet)) = leaf_at(states, update.state) {
         let next = states.leaves[leaf_distance(update.world, update.position)?][persistent][wet];
