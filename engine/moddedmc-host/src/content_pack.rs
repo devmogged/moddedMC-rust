@@ -1287,7 +1287,7 @@ fn build_pack(
             for state in registered.states {
                 let flags = multipart.as_ref().and_then(|parts| {
                     let entry = pumpkin_data::content::state(state.id.as_u32())?;
-                    Some(parts.flags(&entry.properties))
+                    Some(parts.flags(entry.properties))
                 });
                 display_models.insert(
                     state.id.as_u32(),

@@ -70,7 +70,7 @@ impl Rule {
             return self
                 .properties
                 .iter()
-                .all(|(key, value)| entry.properties.get(key) == Some(value));
+                .all(|(key, value)| entry.properties.get(key).as_deref() == Some(value.as_str()));
         }
         self.properties.iter().all(|(key, value)| {
             block

@@ -3761,19 +3761,35 @@ pub unsafe extern "C" fn may_build(raw: abi::EntityRef) -> bool {
 }
 
 pub unsafe extern "C" fn opaque_data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {
+    const INLINE_MAX: usize = 256;
     // SAFETY: the entity is borrowed during this synchronous read.
     let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
         return false;
     };
-    let saved = crate::lock(base.get_entity().custom_data())
-        .get(key)
-        .cloned();
-    let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = saved else {
+    let Some(custom_data) = base.get_entity().custom_data_if_present() else {
         return false;
     };
-    let bytes: Vec<u8> = bytes.iter().map(|&byte| byte as u8).collect();
-    // SAFETY: bytes remain live until the sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    let mut inline = [0u8; INLINE_MAX];
+    let payload: Result<usize, Vec<u8>> = {
+        let guard = crate::lock(custom_data);
+        let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = guard.get(key) else {
+            return false;
+        };
+        if bytes.len() <= INLINE_MAX {
+            for (dst, &src) in inline.iter_mut().zip(bytes.iter()) {
+                *dst = src as u8;
+            }
+            Ok(bytes.len())
+        } else {
+            Err(bytes.iter().map(|&byte| byte as u8).collect())
+        }
+    };
+    let slice = match &payload {
+        Ok(len) => &inline[..*len],
+        Err(heap) => heap.as_slice(),
+    };
+    // SAFETY: slice remains live until the sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(slice)) };
     true
 }
 
@@ -3809,24 +3825,44 @@ pub unsafe extern "C" fn set_opaque_data(raw: abi::EntityRef, key: Str, bytes: S
 }
 
 pub unsafe extern "C" fn data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {
+    thread_local! {
+        static DATA_BUF: std::cell::RefCell<Vec<u8>> =
+            std::cell::RefCell::new(Vec::with_capacity(256));
+    }
     // SAFETY: the entity is live for the callback.
     let (Some(entity), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
         return false;
     };
-    let saved = entity
-        .get_entity()
-        .custom_data()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_compound(key)
-        .cloned();
-    let Some(saved) = saved else {
+    let Some(custom_data) = entity.get_entity().custom_data_if_present() else {
         return false;
     };
-    let bytes = Nbt::from(saved).write_canonical();
-    // SAFETY: the bytes are live until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
-    true
+    DATA_BUF.with(|cell| {
+        if let Ok(mut buf) = cell.try_borrow_mut() {
+            let found = {
+                let guard = custom_data.lock().unwrap_or_else(PoisonError::into_inner);
+                guard.get_compound(key).is_some_and(|saved| {
+                    Nbt::write_canonical_ref_into(saved, &mut buf);
+                    true
+                })
+            };
+            if !found {
+                return false;
+            }
+            // SAFETY: the bytes are live until the synchronous sink returns.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&buf)) };
+        } else {
+            let bytes = {
+                let guard = custom_data.lock().unwrap_or_else(PoisonError::into_inner);
+                let Some(saved) = guard.get_compound(key) else {
+                    return false;
+                };
+                Nbt::write_canonical_ref(saved)
+            };
+            // SAFETY: the bytes are live until the synchronous sink returns.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+        }
+        true
+    })
 }
 
 pub unsafe extern "C" fn set_data(raw: abi::EntityRef, key: Str, nbt: Str) -> bool {

@@ -4454,10 +4454,10 @@ pub fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&
     if !HAS_TYPES.load(Ordering::Acquire) {
         return None;
     }
-    let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
-        return None;
-    };
-    types().get_key_value(&*name).map(|(id, _)| *id)
+    let custom_data = entity.custom_data_if_present()?;
+    let guard = custom_data.lock().unwrap_or_else(PoisonError::into_inner);
+    let name = guard.get_compound(NAMESPACE)?.get_string(TYPE_KEY)?;
+    types().get_key_value(name).map(|(id, _)| *id)
 }
 
 /// The registered mod kind or the explicitly supported vanilla villager.

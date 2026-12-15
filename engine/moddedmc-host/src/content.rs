@@ -2788,7 +2788,7 @@ struct WorldState {
 struct ChunkBlockPos {
     x: u8,
     z: u8,
-    y: i32,
+    y: i16,
 }
 
 impl ChunkBlockPos {
@@ -2797,14 +2797,14 @@ impl ChunkBlockPos {
         Self {
             x: relative.x as u8,
             z: relative.z as u8,
-            y: relative.y,
+            y: pos.0.y as i16,
         }
     }
 
     fn in_chunk(self, chunk: Vector2<i32>) -> BlockPos {
         BlockPos(Vector3::new(
             chunk.x * 16 + i32::from(self.x),
-            self.y,
+            i32::from(self.y),
             chunk.y * 16 + i32::from(self.z),
         ))
     }
@@ -10260,6 +10260,11 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
         }
         observe(world, pos, Change::Loaded(state));
     }
+    if let Some(state) = lock(&WORLDS).get_mut(&world.uuid)
+        && let Some(chunk_blocks) = state.blocks.get_mut(&chunk_pos)
+    {
+        chunk_blocks.shrink_to_fit();
+    }
 }
 
 fn owner(id: BlockStateId) -> Option<usize> {
@@ -11227,13 +11232,66 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    for i in 0..count {
-        // SAFETY: i is in bounds of both caller-provided arrays.
-        unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+    let mut i = 0;
+    while i < count {
+        // SAFETY: i is within caller-provided count.
+        let p = block_pos(unsafe { *pos.add(i) });
+        if !world.is_in_build_limit(p) {
+            // SAFETY: i is within caller-provided count.
+            unsafe { *out.add(i) = abi::UNLOADED_STATE };
+            i += 1;
+            continue;
         }
+        let chunk_pos = p.chunk_position();
+        let mut run_end = i + 1;
+        while run_end < count {
+            // SAFETY: run_end is within caller-provided count.
+            let next = block_pos(unsafe { *pos.add(run_end) });
+            if next.chunk_position() != chunk_pos || !world.is_in_build_limit(next) {
+                break;
+            }
+            run_end += 1;
+        }
+        if run_end - i == 1 {
+            let state = world
+                .get_block_state_id_if_loaded(&p)
+                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+            // SAFETY: i is within caller-provided count.
+            unsafe { *out.add(i) = state };
+        } else {
+            let loaded = world.level.read_chunk_sync(&chunk_pos, |chunk| {
+                let sections = chunk
+                    .section
+                    .block_sections
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let min_y = chunk.section.min_y;
+                for j in i..run_end {
+                    // SAFETY: j is within caller-provided count.
+                    let q = block_pos(unsafe { *pos.add(j) });
+                    let rel = q.chunk_relative_position();
+                    let state =
+                        q.0.y
+                            .checked_sub(min_y)
+                            .and_then(|dy| usize::try_from(dy).ok())
+                            .and_then(|dy| {
+                                sections
+                                    .get(dy >> 4)
+                                    .map(|s| s.get(rel.x as usize, dy & 15, rel.z as usize))
+                            })
+                            .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+                    // SAFETY: j is within caller-provided count.
+                    unsafe { *out.add(j) = state };
+                }
+            });
+            if loaded.is_none() {
+                for j in i..run_end {
+                    // SAFETY: j is within caller-provided count.
+                    unsafe { *out.add(j) = abi::UNLOADED_STATE };
+                }
+            }
+        }
+        i = run_end;
     }
     true
 }
@@ -12733,43 +12791,73 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
         .map_or(-1, i32::from)
 }
 
+fn format_state_selector(id: BlockStateId, buf: &mut String) {
+    buf.clear();
+    let write_name = |buf: &mut String, name: &str| {
+        if !name.contains(':') {
+            buf.push_str("minecraft:");
+        }
+        buf.push_str(name);
+    };
+    if let Some(entry) = content::state(id.as_u32()) {
+        write_name(buf, entry.block.name);
+        let mut iter = entry.properties.iter();
+        if let Some((k, v)) = iter.next() {
+            buf.push('[');
+            buf.push_str(k.as_str());
+            buf.push('=');
+            buf.push_str(v.as_str());
+            for (k, v) in iter {
+                buf.push(',');
+                buf.push_str(k.as_str());
+                buf.push('=');
+                buf.push_str(v.as_str());
+            }
+            buf.push(']');
+        }
+    } else {
+        let block = Block::from_state_id(id);
+        write_name(buf, block.name);
+        if let Some(props) = block.properties(id) {
+            let props = props.to_props();
+            if !props.is_empty() {
+                buf.push('[');
+                for (i, prop) in props.into_iter().enumerate() {
+                    if i > 0 {
+                        buf.push(',');
+                    }
+                    buf.push_str(prop.key().to_str());
+                    buf.push('=');
+                    buf.push_str(prop.value_str());
+                }
+                buf.push(']');
+            }
+        }
+    }
+}
+
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
+    thread_local! {
+        static SELECTOR_BUF: std::cell::RefCell<String> =
+            std::cell::RefCell::new(String::with_capacity(128));
+    }
     let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
-    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u32()).map_or_else(
-        || {
-            let block = Block::from_state_id(id);
-            let properties = block.properties(id).map_or_else(Vec::new, |props| {
-                props
-                    .to_props()
-                    .into_iter()
-                    .map(|p| (p.key().to_str(), p.value_str()))
-                    .collect()
-            });
-            (block.name, properties)
-        },
-        |entry| {
-            let properties = entry.properties.iter();
-            (
-                entry.block.name,
-                properties.map(|(k, v)| (k.as_str(), v.as_str())).collect(),
-            )
-        },
-    );
-    let mut selector = if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    };
-    if !properties.is_empty() {
-        let pairs: Vec<String> = properties.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        selector = format!("{selector}[{}]", pairs.join(","));
-    }
-    // SAFETY: the selector is live until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(selector.as_bytes())) };
+    SELECTOR_BUF.with(|cell| {
+        if let Ok(mut buf) = cell.try_borrow_mut() {
+            format_state_selector(id, &mut buf);
+            // SAFETY: the selector is live until the synchronous sink returns.
+            unsafe { (out.put)(out.ctx, 0, Str::new(buf.as_bytes())) };
+        } else {
+            let mut buf = String::with_capacity(128);
+            format_state_selector(id, &mut buf);
+            // SAFETY: the selector is live until the synchronous sink returns.
+            unsafe { (out.put)(out.ctx, 0, Str::new(buf.as_bytes())) };
+        }
+    });
     true
 }
 

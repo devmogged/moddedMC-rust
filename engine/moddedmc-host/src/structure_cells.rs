@@ -52,7 +52,7 @@ fn palette_entry(id: BlockStateId) -> NbtTag {
     let mut properties = NbtCompound::new();
     if let Some(entry) = content::state(id.as_u32()) {
         for (key, value) in entry.properties.iter() {
-            properties.put_string(key, value.clone());
+            properties.put_string(key.as_str(), value.as_str().to_owned());
         }
     } else if let Some(values) = block.properties(id) {
         for value in values.to_props() {
