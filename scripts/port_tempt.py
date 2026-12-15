@@ -12,6 +12,7 @@ TAG = "Lnet/minecraft/tags/TagKey;"
 TAG_VALUE = INGREDIENT + "$TagValue"
 SUPPLIER = "Ljava/util/function/Supplier;"
 ARGS = "Ljava/lang/String;" + SUPPLIER
+FOOD = "Lnet/minecraft/world/food/FoodProperties;"
 REGISTRIES = {
     FORGE: "net/minecraftforge/registries/RegistryObject",
     NEO: "net/neoforged/neoforge/registries/DeferredHolder",
@@ -44,17 +45,25 @@ def paired_registry(methods, call, items, blocks, register, holder):
             return None
         call = code[3]
         code = methods.get(call[1:], [])
-    if len(code) != 14 or call[3] != f"({ARGS}I)L{holder};":
+    if len(code) != 14 or call[3] not in {f"({ARGS}I)L{holder};", f"({ARGS}{FOOD})L{holder};"}:
         return None
     if code[0][0] != "GETSTATIC" or code[5][0] != "GETSTATIC":
         return None
     namespace = blocks.get(code[0][1:])
     if not namespace or namespace != items.get(code[5][1:]) or code[0][-1] != code[5][-1]:
         return None
-    if (code[9][0] == "INVOKESTATIC" and code[9][-1] == f"(IL{holder};){SUPPLIER}" and code == [
+    if call[3] == f"({ARGS}{FOOD})L{holder};":
+        if code[9][0] != "EDIBLE_CAPTURE" or not code[9][-1].startswith(f"(L{holder};{FOOD})L"):
+            return None
+        capture = [("ALOAD_3",), ("ALOAD_2",)]
+    else:
+        if code[9][0] != "INVOKESTATIC" or code[9][-1] != f"(IL{holder};){SUPPLIER}":
+            return None
+        capture = [("ILOAD_2",), ("ALOAD_3",)]
+    if code == [
             code[0], ("ALOAD_0",), ("ALOAD_1",), register, ("ASTORE_3",),
-            code[5], ("ALOAD_0",), ("ILOAD_2",), ("ALOAD_3",), code[9],
-            register, ("POP",), ("ALOAD_3",), ("ARETURN",)]):
+            code[5], ("ALOAD_0",), *capture, code[9],
+            register, ("POP",), ("ALOAD_3",), ("ARETURN",)]:
         return namespace
     return None
 
@@ -88,6 +97,10 @@ def aliases(methods):
                     start = i - 3
                     if call[-1] == f"({ARGS}I)L{holder};":
                         if i < 4 or code[i-2][0] != "INT":
+                            continue
+                        start -= 1
+                    elif call[-1] == f"({ARGS}{FOOD})L{holder};":
+                        if i < 4 or code[i-2][0] != "GETSTATIC" or code[i-2][-1] != FOOD:
                             continue
                         start -= 1
                     literal, factory = code[start:start+2]
