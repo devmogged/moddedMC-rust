@@ -1,0 +1,58 @@
+# Quark stools use an invisible passenger carrier and lift their top under a block.
+seed 12345
+area -6 145 -6 6 160 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+cmd setblock 0 150 0 quark:red_stool
+cmd setblock 0 150 1 minecraft:comparator[facing=north]
+cmd setblock 0 150 2 minecraft:redstone_wire
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks {"timeout_ms":60000}
+client look_at {"pos":[0.5,150.4,0.5]}
+live 25000
+client assert_model {"pos":[0,150,0],"expected":"quark:block/red_stool"}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0]}}
+client use {"ticks":1}
+client wait_ticks {"ticks":14}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+expect ^Test passed
+cmd execute if block 0 150 0 quark:red_stool[sat_in=true] if block 0 150 2 minecraft:redstone_wire[power=15]
+expect ^Test passed
+client sneak {"phase":"hold"}
+client wait_ticks {"ticks":10}
+client sneak {"phase":"release"}
+client wait_ticks {"ticks":10}
+cmd execute if block 0 150 0 quark:red_stool[sat_in=false] if block 0 150 2 minecraft:redstone_wire[power=0] unless entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+expect ^Test passed
+freeze
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with minecraft:torch 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,150.5625,0.5]}
+live 20000
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+client sneak {"phase":"release"}
+cmd execute if block 0 150 0 quark:red_stool[big=true,sat_in=false] if block 0 151 0 minecraft:torch
+expect ^Test passed
+cmd clear TestClient minecraft:torch 0
+expect Found 1 matching
+client assert_model {"pos":[0,150,0],"expected":"quark:block/red_big_stool"}
+client screenshot {"name":"raised-stool-and-torch","hide_hud":true}
+cmd setblock 0 151 0 minecraft:air
+client wait_ticks {"ticks":12}
+freeze
+client assert_model {"pos":[0,150,0],"expected":"quark:block/red_stool"}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,4 +1,4 @@
-//! Static StoolBlock and HollowPillarBlock models, states and physical properties.
+//! StoolBlock and HollowPillarBlock models, states and physical properties.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
@@ -6,6 +6,8 @@ use moddedmc_api::{
 };
 
 use crate::{CONTENT, IDENTITY, module_enabled};
+
+pub(crate) mod stools;
 
 const STOOLS: [(&str, &str); 16] = [
     ("white", "White"),
@@ -142,6 +144,9 @@ fn stool_shape(big: bool) -> [ShapeBox; 5] {
 }
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    if module_enabled("stools.json") {
+        stools::require(content)?;
+    }
     content.require_block_entityless()?;
     content.require_comparator_output()?;
     content.require_extension(WorldExtension::DescribeState)
@@ -233,7 +238,7 @@ pub(crate) fn register(
         }
     }
 
-    if module_enabled("stools.json") {
+    if stools::enabled() {
         let shapes = [false, true].map(stool_shape);
         for (color, name) in STOOLS {
             let path = format!("{color}_stool");
@@ -243,12 +248,7 @@ pub(crate) fn register(
                 format!("quark:block/{path}"),
                 format!("quark:block/{color}_big_stool"),
             ];
-            let selectors: [String; 8] = std::array::from_fn(|index| {
-                let big = index & 4 != 0;
-                let occupied = index & 2 != 0;
-                let wet = index & 1 != 0;
-                format!("big={big},sat_in={occupied},waterlogged={wet}")
-            });
+            let selectors = std::array::from_fn::<_, 8, _>(stools::properties);
             let states = std::array::from_fn::<_, 8, _>(|index| State {
                 properties: &selectors[index],
                 physical: WET_TEMPLATES[index % 2],
@@ -281,7 +281,7 @@ pub(crate) fn register(
                 },
             )?;
             physics.set(reg, &id, 0.2, 0.2, false, "minecraft:oak_planks")?;
-            physics.set_landing_damage_multiplier(reg, &id, 0.5)?;
+            stools::register(reg, physics, &id, &selectors)?;
             fire.set(reg, &id, 0, 0, true, false)?;
             for (index, props) in selectors.iter().enumerate() {
                 let strength = if index & 2 == 0 { 0 } else { 15 };
@@ -307,9 +307,7 @@ pub(crate) fn place(ctx: &placement::Context<'_>, block: &str) -> Option<u32> {
         return content.state(&format!("{block}[axis={axis},waterlogged={wet}]"));
     }
     if block.ends_with("_stool") {
-        return content.state(&format!(
-            "{block}[big=false,sat_in=false,waterlogged={wet}]"
-        ));
+        return stools::place(ctx);
     }
     None
 }

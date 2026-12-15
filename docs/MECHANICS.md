@@ -212,6 +212,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Auto-walk, Back key and elytra indicator
 - [x] Double doors and stacked gates
 - [x] Crabs and Endermosh
+- [x] [Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)
+- [ ] Keep a seated rider attached while a piston moves the stool (#2092)
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
 - [ ] Client parity

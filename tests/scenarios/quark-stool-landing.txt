@@ -1,0 +1,41 @@
+# StoolBlock halves the fall distance before the safe-fall test and rebounds.
+# FeedingTroughBlock applies a damage factor only while it contains items.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 129 149 130 141 161 132 minecraft:stone
+cmd fill 130 150 131 130 161 131 minecraft:air
+cmd fill 133 150 131 133 161 131 minecraft:air
+cmd fill 136 150 131 136 161 131 minecraft:air
+cmd fill 139 150 131 139 161 131 minecraft:air
+cmd setblock 130 150 131 quark:yellow_stool
+cmd setblock 133 150 131 quark:black_stool
+cmd setblock 136 150 131 quark:feeding_trough
+cmd setblock 139 150 131 quark:feeding_trough
+cmd setblock 136 151 131 minecraft:hopper[facing=down]
+cmd item replace block 136 151 131 container.0 with minecraft:diamond
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 134.5 162 130.5
+await-cmd 10 ^Test passed$ && execute if block 136 150 131 quark:feeding_trough[full=true] if block 139 150 131 quark:feeding_trough[full=false]
+cmd setblock 136 151 131 minecraft:air
+# Animals collide with the raised barrier. A villager landing on the rim
+# samples the actual trough at feet Y minus 0.2 (Entity.getOnPosLegacy).
+cmd summon minecraft:villager 136.35 159 131.5 {PersistenceRequired:1b,Tags:["full_trough"]}
+cmd summon minecraft:villager 139.35 159 131.5 {PersistenceRequired:1b,Tags:["empty_trough"]}
+cmd summon minecraft:item 130.5 158 131.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Tags:["stool_item"]}
+await-cmd 6 following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=stool_item,limit=1] Motion[1]
+cmd summon minecraft:pig 133.5 159.0625 131.5 {PersistenceRequired:1b,Tags:["stool_pig"]}
+await-cmd 6 following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=stool_pig,limit=1] Motion[1]
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=stool_pig,limit=1] Health
+await-cmd 5 following entity data: 150\.5d$ && data get entity @e[tag=full_trough,limit=1] Pos[1]
+await-cmd 5 following entity data: 150\.5d$ && data get entity @e[tag=empty_trough,limit=1] Pos[1]
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=full_trough,limit=1] Health
+await-cmd 5 following entity data: 16f$ && data get entity @e[tag=empty_trough,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
