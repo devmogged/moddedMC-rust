@@ -24,21 +24,60 @@ pub struct SlotType {
     pub id: String,
     pub order: i32,
     pub size: u32,
+    pub use_native_gui: bool,
     pub drop_rule: DropRule,
     pub validators: BTreeSet<String>,
 }
 
 #[derive(Deserialize, Default)]
-struct SlotEntry {
+pub(crate) struct SlotEntry {
     #[serde(default)]
     replace: bool,
     id: Option<String>,
     order: Option<i32>,
     size: Option<i32>,
     operation: Option<String>,
+    use_native_gui: Option<bool>,
     drop_rule: Option<String>,
     validators: Option<Vec<String>>,
     entities: Option<Vec<String>>,
+}
+
+impl SlotEntry {
+    // CuriosSlotResources.fromConfig reads semicolon-separated key=value pairs.
+    pub(crate) fn from_config(line: &str) -> Option<(String, Self)> {
+        let mut fields = BTreeMap::new();
+        for pair in line.split(';').filter(|pair| !pair.is_empty()) {
+            let (key, value) = pair.split_once('=')?;
+            fields.insert(key, value);
+        }
+        let id = fields.remove("id").filter(|id| !id.is_empty())?;
+        let operation = fields.remove("operation").map(str::to_ascii_lowercase);
+        if !matches!(operation.as_deref(), None | Some("set" | "add" | "remove")) {
+            return None;
+        }
+        let rule = fields.remove("drop_rule");
+        if rule.is_some_and(|name| drop_rule(name).is_none()) {
+            return None;
+        }
+        let entry = Self {
+            replace: true,
+            order: fields.remove("order").map(str::parse).transpose().ok()?,
+            size: fields.remove("size").map(str::parse).transpose().ok()?,
+            operation,
+            use_native_gui: fields
+                .remove("use_native_gui")
+                .map(|value| value.eq_ignore_ascii_case("true")),
+            drop_rule: rule.map(str::to_owned),
+            ..Self::default()
+        };
+        if !fields.is_empty() {
+            moddedmc_api::warn(
+                "Curios: unsupported slot options in curios.json, only gameplay fields apply",
+            );
+        }
+        Some((id.to_owned(), entry))
+    }
 }
 
 #[derive(Deserialize)]
@@ -56,6 +95,7 @@ struct Builder {
     order: Option<i32>,
     size: Option<i32>,
     size_mod: i32,
+    use_native_gui: Option<bool>,
     drop_rule: Option<DropRule>,
     validators: Option<BTreeSet<String>>,
 }
@@ -78,8 +118,20 @@ impl Builder {
             .to_ascii_lowercase()
             .as_str()
         {
-            "remove" => self.size_mod = if replace { -size } else { self.size_mod - size },
-            "add" => self.size_mod = if replace { size } else { self.size_mod + size },
+            "remove" => {
+                self.size_mod = if replace {
+                    size.wrapping_neg()
+                } else {
+                    self.size_mod.wrapping_sub(size)
+                }
+            }
+            "add" => {
+                self.size_mod = if replace {
+                    size
+                } else {
+                    self.size_mod.wrapping_add(size)
+                }
+            }
             _ => {
                 self.size = Some(match self.size {
                     Some(current) if !replace => current.max(size),
@@ -89,6 +141,9 @@ impl Builder {
                     self.size_mod = 0;
                 }
             }
+        }
+        if let Some(visible) = entry.use_native_gui {
+            self.use_native_gui = Some(visible && (replace || self.use_native_gui.unwrap_or(true)));
         }
         if let Some(rule) = entry.drop_rule.as_deref().and_then(drop_rule) {
             self.drop_rule = Some(rule);
@@ -109,11 +164,12 @@ impl Builder {
     }
 
     fn build(self, id: String) -> SlotType {
-        let size = (self.size.unwrap_or(1) + self.size_mod).max(0);
+        let size = self.size.unwrap_or(1).wrapping_add(self.size_mod).max(0);
         SlotType {
             id,
             order: self.order.unwrap_or(DEFAULT_ORDER),
             size: u32::try_from(size).unwrap_or(0),
+            use_native_gui: self.use_native_gui.unwrap_or(true),
             drop_rule: self.drop_rule.unwrap_or_default(),
             validators: self
                 .validators
@@ -151,7 +207,11 @@ pub fn read_files(resources: Resources) -> Option<Files> {
 }
 
 /// The player's slot types in screen order (order, then id).
-pub fn player_slots(files: &Files, includes_player: impl Fn(&str) -> bool) -> Vec<SlotType> {
+pub fn player_slots(
+    files: &Files,
+    config: &crate::config::Config,
+    includes_player: impl Fn(&str) -> bool,
+) -> Vec<SlotType> {
     let mut builders: BTreeMap<String, Builder> = BTreeMap::new();
     let mut player: Option<BTreeSet<String>> = None;
     for (_, path, bytes) in files {
@@ -171,6 +231,12 @@ pub fn player_slots(files: &Files, includes_player: impl Fn(&str) -> bool) -> Ve
                 .insert(id.to_owned());
         }
         builders.entry(id.to_owned()).or_default().apply(&entry);
+    }
+    // Config entries override slot resources and assign the result to player_like
+    // before the entity resources get a chance to replace those assignments.
+    for (id, entry) in config.entries() {
+        builders.entry(id.clone()).or_default().apply(&entry);
+        player.get_or_insert_with(BTreeSet::new).insert(id);
     }
     for (_, path, bytes) in files {
         if !path.starts_with("entities/") {

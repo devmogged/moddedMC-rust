@@ -1,0 +1,7 @@
+{
+  "owner": "top/theillusivec4/curios/config/CuriosConfig$Server",
+  "initializers": {
+    "minimumColumns": ["usize", 1, 8],
+    "maxSlotsPerPage": ["usize", 1, 48]
+  }
+}

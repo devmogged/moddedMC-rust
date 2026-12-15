@@ -41,8 +41,9 @@ await 20 \[bot\] joined as tester
 cmd data get entity tester Health
 await 10 following entity data: 0(?:\.0)?f$
 bot respawn
-wait 2
+await 30 \[bot\] teleported to Vector3
 cmd tp tester 1025.5 300 1027.5 180 25
+await 10 \[bot\] teleported to Vector3 .*x: 1025\.5, y: 300\.0, z: 1027\.5
 bot expect entity-within 12 minecraft:interaction near 1025.5 300 1025.5 within 0.2 count 1
 await 15 expect entity ok minecraft:interaction
 await-cmd 10 ^Test passed$ && execute positioned 1025.5 300 1025.5 unless entity @e[type=minecraft:item,distance=..4]
@@ -86,8 +87,9 @@ cmd kill tester
 await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1025.5,distance=..1]
 await-cmd 10 ^Test passed$ && execute positioned 1029.5 300 1025.5 unless entity @e[type=minecraft:item,distance=..4]
 bot respawn
-wait 2
+await 30 \[bot\] teleported to Vector3
 cmd tp tester 1029.5 300 1027.5 180 25
+await 10 \[bot\] teleported to Vector3 .*x: 1029\.5, y: 300\.0, z: 1027\.5
 bot expect entity-within 12 minecraft:interaction near 1029.5 300 1025.5 within 0.2 count 1
 await 15 expect entity ok minecraft:interaction
 bot use-entity interaction 1029.5 300 1025.5 main
