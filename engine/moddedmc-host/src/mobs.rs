@@ -3455,6 +3455,38 @@ pub unsafe extern "C" fn on_ground_spawn_position(raw: WorldRef, kind: Str, pos:
     )
 }
 
+fn spawn_bounds_clear(
+    world: &World,
+    pos: Vector3<f64>,
+    dimensions: pumpkin_util::math::boundingbox::EntityDimensions,
+) -> bool {
+    let bounds = pumpkin_util::math::boundingbox::BoundingBox::new_from_pos(
+        pos.x,
+        pos.y,
+        pos.z,
+        &dimensions,
+    );
+    let min = bounds.min_block_pos().chunk_position();
+    let max = bounds.max_block_pos().chunk_position();
+    for x in min.x..=max.x {
+        for z in min.y..=max.y {
+            if !world
+                .level
+                .is_chunk_loaded(&pumpkin_util::math::vector2::Vector2::new(x, z))
+            {
+                return false;
+            }
+        }
+    }
+    world.is_space_empty(bounds)
+        && world.no_entity_collision(None, bounds)
+        && world
+            .worldborder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .collision_shape_contains(&bounds)
+}
+
 fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
     let bounds = mob.get_entity().bounding_box.load();
     let min = bounds.min_block_pos().chunk_position();
@@ -3493,6 +3525,7 @@ struct NaturalSpawn {
 
 /// Registered mob types by id. Ids are leaked once at registration so `kind` can return them.
 static HAS_TYPES: AtomicBool = AtomicBool::new(false);
+static HAS_SPAWNS: AtomicBool = AtomicBool::new(false);
 static TYPES: RwLock<BTreeMap<&'static str, Registration>> = RwLock::new(BTreeMap::new());
 
 fn types() -> RwLockReadGuard<'static, BTreeMap<&'static str, Registration>> {
@@ -3618,8 +3651,12 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         types.insert(mob.id, mob);
     }
     HAS_TYPES.store(!types.is_empty(), Ordering::Release);
+    let has_spawns = types.values().any(|mob| !mob.spawns.is_empty());
     drop(types);
-    *POOLS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    if has_spawns {
+        HAS_SPAWNS.store(true, Ordering::Release);
+    }
+    *POOLS.write().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
@@ -4085,7 +4122,8 @@ struct SpawnPools {
 }
 
 /// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
-static POOLS: Mutex<Option<SpawnPools>> = Mutex::new(None);
+static POOLS: RwLock<Option<SpawnPools>> = RwLock::new(None);
+static EMPTY_SPAWNS: LazyLock<Arc<[EmbedderSpawn]>> = LazyLock::new(|| Arc::from([]));
 
 fn spawn_generation() -> u64 {
     native::SERVER
@@ -4156,9 +4194,23 @@ fn structure_spawn_entries(
 }
 
 fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
-    let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
-    let pools = pools.get_or_insert_with(SpawnPools::default);
+    if !HAS_SPAWNS.load(Ordering::Acquire) {
+        return Arc::clone(&EMPTY_SPAWNS);
+    }
     let generation = spawn_generation();
+    let key = (pool.key(), category.id);
+    let cached = POOLS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|pools| pools.generation == Some(generation))
+        .and_then(|pools| pools.pools.get(&key))
+        .cloned();
+    if let Some(cached) = cached {
+        return cached;
+    }
+    let mut pools = POOLS.write().unwrap_or_else(PoisonError::into_inner);
+    let pools = pools.get_or_insert_with(SpawnPools::default);
     if pools.generation != Some(generation) {
         pools.generation = Some(generation);
         pools.pools.clear();
@@ -4173,7 +4225,7 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
     let overrides = &pools.overrides;
     pools
         .pools
-        .entry((pool.key(), category.id))
+        .entry(key)
         .or_insert_with(|| {
             let types = types();
             let entries = types
@@ -4351,17 +4403,17 @@ fn spawn_check(
     };
     // SAFETY: the world and the check outlive this synchronous callback.
     (unsafe { check(ptr::from_ref::<World>(world).cast(), &raw const check_data) })
-        && (spawn.dimensions.is_none()
-            || create(
-                spawn.id,
+        && spawn.dimensions.is_none_or(|dimensions| {
+            spawn_bounds_clear(
                 world,
                 Vector3::new(
                     f64::from(pos.0.x) + 0.5,
                     f64::from(pos.0.y),
                     f64::from(pos.0.z) + 0.5,
                 ),
+                dimensions,
             )
-            .is_some_and(|mob| spawn_clear(world, mob.as_ref())))
+        })
 }
 
 pub static STRUCTURE_MOBS: abi::StructureMobsV1 = abi::StructureMobsV1 {

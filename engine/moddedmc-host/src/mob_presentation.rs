@@ -63,6 +63,8 @@ struct Presentation {
     variant: String,
     overlay: String,
     parts: Parts,
+    parts_dirty: bool,
+    last_parts_tick: u64,
     scatter: Option<ScatterSample>,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
@@ -151,6 +153,13 @@ impl Presentation {
     }
 }
 
+/// Quantize animation part floats to 1e-3 to suppress subnormal decay and float jitter
+/// that would otherwise trigger 20 Hz full-JSON presentation rebroadcasts.
+fn quantize_part_f32(value: f32) -> f32 {
+    let rounded = (value * 1000.0).round() / 1000.0;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}
+
 fn decode_parts(parts: &[abi::MobPartTransform]) -> Option<Parts> {
     if parts.len() > MAX_PARTS {
         return None;
@@ -181,10 +190,10 @@ fn decode_parts(parts: &[abi::MobPartTransform]) -> Option<Parts> {
             .insert(
                 name.to_owned(),
                 PartSample {
-                    translation: part.translation,
-                    rotation: part.rotation,
-                    scale: part.scale,
-                    uv_scale: part.uv_scale,
+                    translation: part.translation.map(quantize_part_f32),
+                    rotation: part.rotation.map(quantize_part_f32),
+                    scale: part.scale.map(quantize_part_f32),
+                    uv_scale: part.uv_scale.map(quantize_part_f32),
                     visible: part.visible,
                 },
             )
@@ -228,7 +237,7 @@ unsafe extern "C" fn set_parts(
         }
         if state.parts != parts {
             state.parts = parts;
-            state.viewers.clear();
+            state.parts_dirty = true;
         }
     })
 }
@@ -465,6 +474,11 @@ pub fn tick(server: &Server, time: u64) {
             return false;
         }
         let since = *entry.since.get_or_insert(time);
+        if entry.parts_dirty && time.saturating_sub(entry.last_parts_tick) >= 4 {
+            entry.viewers.clear();
+            entry.parts_dirty = false;
+            entry.last_parts_tick = time;
+        }
         let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
         let players = world.players.load();
         current.clear();
@@ -496,5 +510,19 @@ pub fn tick(server: &Server, time: u64) {
     });
     if active.is_empty() {
         HAS_ACTIVE.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quantize_part_f32;
+
+    #[test]
+    fn quantizes_subnormal_and_tiny_part_values_to_zero() {
+        assert_eq!(quantize_part_f32(1e-12), 0.0);
+        assert_eq!(quantize_part_f32(-1e-12).to_bits(), 0.0f32.to_bits());
+        assert_eq!(quantize_part_f32(0.0004), 0.0);
+        assert_eq!(quantize_part_f32(0.1234), 0.123);
+        assert_eq!(quantize_part_f32(-1.2567), -1.257);
     }
 }

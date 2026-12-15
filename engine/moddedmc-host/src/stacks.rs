@@ -55,18 +55,37 @@ const MAX_TELEPORT_DURATION: i32 = 59;
 const MAX_DISPLAY_CONTEXT: u8 = 9;
 const ITEM_DISPLAY_ALTERNATIVE_KEY: &str = "moddedmc:item_display_alternative";
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Weak<ItemDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+struct TrackedItemDisplay {
+    entity: Weak<ItemDisplayEntity>,
+    last_position: Vector3<f64>,
+    last_display: Option<abi::ItemDisplay>,
+}
 
-fn insert_display(id: i32, display: &Arc<ItemDisplayEntity>) {
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedItemDisplay>>> = LazyLock::new(Mutex::default);
+
+fn insert_display(
+    id: i32,
+    display: &Arc<ItemDisplayEntity>,
+    position: Vector3<f64>,
+    shown: Option<abi::ItemDisplay>,
+) {
     let mut displays = crate::lock(&DISPLAYS);
     if displays.len() >= 64 && displays.len() == displays.capacity() {
-        displays.retain(|_, weak| {
-            weak.upgrade()
+        displays.retain(|_, entry| {
+            entry
+                .entity
+                .upgrade()
                 .is_some_and(|e| !e.display.entity.removed.load(Ordering::Relaxed))
         });
     }
-    displays.insert(id, Arc::downgrade(display));
+    displays.insert(
+        id,
+        TrackedItemDisplay {
+            entity: Arc::downgrade(display),
+            last_position: position,
+            last_display: shown,
+        },
+    );
 }
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
@@ -2024,14 +2043,59 @@ fn apply(entity: &ItemDisplayEntity, display: &abi::ItemDisplay) {
     entity.set_item_display_mode(display.context);
 }
 
+fn apply_diff(entity: &ItemDisplayEntity, previous: &abi::ItemDisplay, display: &abi::ItemDisplay) {
+    let shown = &entity.display;
+    if previous.interpolation != display.interpolation {
+        shown.set_teleport_duration(display.interpolation);
+    }
+    if previous.rotation != display.rotation {
+        shown.set_left_rotation(display.rotation);
+    }
+    if previous.scale.to_bits() != display.scale.to_bits() {
+        shown.set_scale(Vector3::new(display.scale, display.scale, display.scale));
+    }
+    if previous.context != display.context {
+        entity.set_item_display_mode(display.context);
+    }
+}
+
+fn position_changed(a: Vector3<f64>, b: Vector3<f64>) -> bool {
+    (a.x - b.x).abs() > 1e-4 || (a.y - b.y).abs() > 1e-4 || (a.z - b.z).abs() > 1e-4
+}
+
 fn live(id: i32) -> Option<Arc<ItemDisplayEntity>> {
     let mut displays = crate::lock(&DISPLAYS);
-    let entity = displays.get(&id)?.upgrade();
+    let entity = displays.get(&id)?.entity.upgrade();
     let Some(entity) = entity.filter(|e| !e.display.entity.removed.load(Ordering::Relaxed)) else {
         displays.remove(&id);
         return None;
     };
     Some(entity)
+}
+
+fn live_with_previous(
+    id: i32,
+    new_pos: Vector3<f64>,
+    new_display: abi::ItemDisplay,
+) -> Option<(
+    Arc<ItemDisplayEntity>,
+    Vector3<f64>,
+    Option<abi::ItemDisplay>,
+)> {
+    let mut displays = crate::lock(&DISPLAYS);
+    let entry = displays.get_mut(&id)?;
+    let entity = entry.entity.upgrade();
+    let Some(entity) = entity.filter(|e| !e.display.entity.removed.load(Ordering::Relaxed)) else {
+        displays.remove(&id);
+        return None;
+    };
+    let prev_pos = entry.last_position;
+    let prev_display = entry.last_display;
+    if position_changed(prev_pos, new_pos) {
+        entry.last_position = new_pos;
+    }
+    entry.last_display = Some(new_display);
+    Some((entity, prev_pos, prev_display))
 }
 
 unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::ItemDisplay) -> i32 {
@@ -2051,19 +2115,26 @@ unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::It
     display.set_item(stack);
     apply(&display, &shown);
     world.spawn_entity_non_save(display.clone());
-    insert_display(id, &display);
+    insert_display(id, &display, position, Some(shown));
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::ItemDisplay) -> bool {
     // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(_), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    let Some((entity, prev_pos, prev_display)) = live_with_previous(id, position, shown) else {
+        return false;
+    };
+    if let Some(prev_display) = prev_display {
+        apply_diff(&entity, &prev_display, &shown);
+    } else {
+        apply(&entity, &shown);
+    }
+    if position_changed(prev_pos, position) {
+        entity.display.entity.set_pos(position);
+    }
     true
 }
 
@@ -2158,7 +2229,7 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     };
     let entity = crate::lock(&DISPLAYS)
         .remove(&id)
-        .and_then(|weak| weak.upgrade());
+        .and_then(|entry| entry.entity.upgrade());
     if let Some(entity) = entity {
         world.remove_entity(entity.as_ref());
     }
@@ -2232,7 +2303,7 @@ unsafe extern "C" fn spawn_item_transformed(
     display.display.set_interpolation_start_delta_ticks(0);
     display.display.set_brightness(shown.brightness);
     world.spawn_entity_non_save(display.clone());
-    insert_display(id, &display);
+    insert_display(id, &display, pos, None);
     id
 }
 
