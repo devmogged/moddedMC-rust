@@ -8,6 +8,7 @@ import port_diets
 import port_egg_bindings
 import port_entity_bindings
 import port_filters
+import port_goal_bindings
 import port_goals
 import port_hooks
 import port_mob_sounds
@@ -75,7 +76,14 @@ def generated(entry, goals, *, products=None):
                 row.update(species=sorted(chosen), registrations=len(chosen), eggs=sum("egg" in v for v in chosen.values()))
             elif name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
-                chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
+                adapters = port_goal_bindings.adapters(rules, policy)
+                chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"), adapters=adapters)
+                if adapters:
+                    owners = goals.get("entities", {}).get("supported", {})
+                    for k in adapters:
+                        if k in owners and owners[k]["class"] != policy[k]["class"].replace(".", "/"):
+                            raise ValueError(f"{k}: adapter targets a different registered class")
+                    row["adapters"] = {k: sorted(v) for k, v in adapters.items()}
                 if breeding := goals.get("breeding"):
                     known = {k: v for k, v in policy.items() if k in breeding["species"]}
                     row["births"] = port_breeding.select(breeding, known)
@@ -129,10 +137,19 @@ def generated(entry, goals, *, products=None):
 def goal_report(row, port, gaps, outputs):
     supported = 0
     review = {}
+    bound = {kind: names for output in outputs if output.get("status") == "matches"
+             for kind, names in output.get("adapters", {}).items()}
+    owners = defaultdict(set)
+    for kind, entry in row.get("entities", {}).get("supported", {}).items():
+        owners[entry["class"]].add(kind)
+    adapted = 0
     for owner, declarations in row["classes"].items():
         for goal in declarations:
             if "sdk" in goal:
                 supported += 1
+                continue
+            if owners[owner] and all(goal.get("constructor") in bound.get(k, ()) for k in owners[owner]):
+                adapted += 1
                 continue
             review.setdefault(owner, []).append(goal)
             if name := goal.get("constructor"):
@@ -140,7 +157,8 @@ def goal_report(row, port, gaps, outputs):
     selected = {kind for output in outputs if output["path"].endswith("release_goals.rs")
                 for kind in output.get("species", [])}
     draft = {kind: rule for kind, rule in row["suggestions"].items() if kind not in selected}
-    result = dict(methods=len(row["classes"]), supported=supported, suggestions=draft, review=review,
+    result = dict(methods=len(row["classes"]), supported=supported, adapted=adapted, suggestions=draft, review=review,
+                  families=port_goal_bindings.families(review),
                   controllers=row.get("controllers", {}))
     if "changes" in row:
         result["changes"] = row["changes"]

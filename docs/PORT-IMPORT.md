@@ -677,6 +677,28 @@ For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoa
 
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
 
+### Share a custom goal across species
+
+Read `families` from `--goals --json` or `goals.families` from the batch plan.
+Each group lists callers and priorities for one helper, selector, constructor
+descriptor and sequence of literal operands. Check the helper, inherited
+controls, tick cadence and called methods once. Implement the shared
+`StatefulGoal` in Rust. A group alone supplies no behavior.
+
+Put the reviewed groups in a JSON array in `goal-adapters.json` beside
+`goal-rules.json`. Copy `bind`, `sha256`, `descriptor` and `arguments` from
+each group. Add the `rust` type path, `controls` array and an explicit
+`species` list of IDs already in the goal rules. Include `REDUCED_TICK`
+for alternate ticks and `TARGET` for the target selector. Leave these
+constructors out of the individual goal lists. The generator inserts them
+in release order, including when the ordinary list is empty.
+
+Changing the helper bytes, arguments, overload, selector or number of calls
+stops regeneration for that binding. New species need review. The goal
+module lock includes both files. Check the generated diff and play the
+affected scenarios before adopting the revised goal module. The plan counts
+reviewed bindings separately from automatically translated goals.
+
 Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. By default this adds goals to the existing selectors. For species that must clear the entire carrier AI, review the removed goals and set `"replace_carrier_goals": true`. Register those species together with one `release_goals::register_replacements(registry)?` call after registering their items and species. Skip the individual calls for that group.
 
 Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. If the selection changed, include `--against-goals cache/old-goal-rules.json` too. The importer verifies the existing generated file against the previous release and rules before changing it.

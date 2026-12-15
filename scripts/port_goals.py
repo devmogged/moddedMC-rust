@@ -175,6 +175,8 @@ def registration(owner, code, items):
     row["priority"] = int(code[2][1])
     name = new.removeprefix(AI)
     if not new.startswith(AI) or name not in SIGNATURES:
+        if not new.startswith(AI) and (args := port_goal_bindings.literal(new, code[6:-1])):
+            row["literal"] = args
         # Keep the constructor descriptor only for calls passing the mob itself,
         # including the implicit outer instance of a non-static member class.
         if not new.startswith(AI) and code[6:-2] in ([], [("ALOAD_0",)]):
@@ -300,6 +302,8 @@ def goal_classes(visitor, methods, hashes):
         classes[owner] = analyze(owner, code, items)
     for rows in classes.values():
         for row in rows:
+            if "literal" in row and (sha := hashes.get(("class", row["constructor"] + ".class"))):
+                row["literal"]["sha256"] = sha
             if signature := row.pop("init", None):
                 name = row["constructor"]
                 digest = hashes.get(("class", name + ".class"))
@@ -367,18 +371,19 @@ def suggestions(classes, names, controllers=None, entities=None):
     return draft
 
 
-def select(classes, policy, controllers=None, *, baseline=False):
+def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("expected a nonempty map from species IDs to goal selections")
     result = {}
     for kind, rule in sorted(policy.items()):
+        shared = (adapters or {}).get(kind, {})
         if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {
                 "class", "goals", "carrier", "carrier_breeding", "move_control", "navigator", "replace_carrier_goals"}
                 or "carrier" in rule and not resource(rule["carrier"])
                 or type(rule.get("replace_carrier_goals", False)) is not bool
                 or rule.get("replace_carrier_goals") and kind.startswith("minecraft:")
                 or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
-                or not isinstance(rule.get("goals"), list) or not rule["goals"]
+                or not isinstance(rule.get("goals"), list) or not (rule["goals"] or shared)
                 or any(isinstance(name, str) and name not in SIGNATURES for name in rule["goals"])):
             raise ValueError(f"invalid goal selection for {kind}")
         owner = rule["class"].replace(".", "/")
@@ -392,6 +397,15 @@ def select(classes, policy, controllers=None, *, baseline=False):
             raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
         chosen = [port_goal_bindings.bind(row, spec, baseline) if isinstance(spec, dict) else row
                   for row, spec in zip(chosen, wanted, strict=True)]
+        if shared:
+            if shared.keys() & accepted:
+                raise ValueError(f"{kind}: goal selected twice")
+            # Merge in source order, preserving the checks on the existing selection above.
+            regular = iter(chosen)
+            names = accepted | shared.keys()
+            ordered = [row if row["constructor"] in shared else next(regular)
+                       for row in classes[owner] if row.get("constructor") in names]
+            chosen = port_goal_bindings.apply(kind, ordered, shared, baseline)
         if any("sdk" not in row for row in chosen):
             raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
         breeders = [row for row in chosen if "breeding" in row["sdk"]]
@@ -528,6 +542,8 @@ def batch(entries, *, with_sounds=False):
                     support[declaration["constructor"][len(AI):]] += 1
                 else:
                     review[declaration.get("constructor") or declaration["review"]] += 1
+        if not with_sounds:
+            row["families"] = port_goal_bindings.families(classes)
         rows.append(row)
     if next(results, None) is not None:
         raise ValueError("unexpected release in goal batch")
@@ -655,11 +671,13 @@ def module(chosen, policy=None):
 def run(args):
     release, classes, names, controllers = extract(args.jar)
     policy = {} if args.goals is True else decode(args.goals.read_bytes(), args.goals)[0]
-    chosen = {} if args.goals is True else select(classes, policy, controllers)
+    chosen = {} if args.goals is True else select(classes, policy, controllers,
+                                                 adapters=port_goal_bindings.adapters(args.goals, policy))
     draft = suggestions(classes, names, controllers)
     if args.json:
         print(json.dumps(dict(sha256=release.sha256, classes=classes, controllers=controllers,
-                              selected=chosen, suggestions=draft), indent=2, sort_keys=True))
+                              selected=chosen, suggestions=draft, families=port_goal_bindings.families(classes)),
+                         indent=2, sort_keys=True))
     else:
         found = Counter(row["constructor"][len(AI):] for rows in classes.values() for row in rows if "sdk" in row)
         print(f"{len(classes)} goal methods, {found.total()} supported registrations. "
@@ -692,7 +710,8 @@ def run(args):
             _, old, _, old_controls = extract(args.against)
             old_rules = getattr(args, "against_goals", None)
             baseline = decode(old_rules.read_bytes(), old_rules)[0] if old_rules else policy
-            previous[path] = module(select(old, baseline, old_controls, baseline=True), baseline)
+            adapters = port_goal_bindings.adapters(old_rules or args.goals, baseline)
+            previous[path] = module(select(old, baseline, old_controls, baseline=True, adapters=adapters), baseline)
     if scenario:
         if scenario.exists() or scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt movement scenario without --eat")

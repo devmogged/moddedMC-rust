@@ -7,6 +7,7 @@ import zipfile
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
+import port_goal_bindings
 import port_goal_checks
 import port_goals as goals
 from port_test_fixture import JavaFixture
@@ -374,6 +375,68 @@ class GoalTest(JavaFixture):
         bindings[0]["rust"] = "crate::Type>(); run::<Type"
         with self.assertRaisesRegex(ValueError, "invalid custom"):
             goals.select(classes, policy)
+
+    def test_review_one_goal_across_species_and_refuse_changed_calls(self):
+        self.compile_fixture({
+            **SOURCES,
+            "demo/Nest": """
+                import net.minecraft.world.entity.*;
+                import net.minecraft.world.entity.ai.goal.*;
+                class Nest extends FloatGoal {
+                    Nest(Mob owner, int ticks, double speed) { super(owner); }
+                }
+                class A extends Mob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(1, new FloatGoal(this));
+                        goalSelector.addGoal(2, new Nest(this, 100, 1.0));
+                    }
+                }
+                class B extends Mob {
+                    protected void registerGoals() { goalSelector.addGoal(7, new Nest(this, 100, 1.0)); }
+                }
+                class C extends Mob {
+                    protected void registerGoals() { goalSelector.addGoal(2, new Nest(this, 101, 1.0)); }
+                }
+                class D extends Mob {
+                    int ticks;
+                    protected void registerGoals() { goalSelector.addGoal(2, new Nest(this, ticks, 1.0)); }
+                }""",
+        })
+        jar = self.root / "nest.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for name in ("A", "B", "C", "D", "Nest"):
+                path = f"demo/{name}.class"
+                archive.write(self.root / path, path)
+        _, classes, _, _ = goals.extract(jar)
+        common, single = port_goal_bindings.families(classes)
+        self.assertEqual(common["arguments"], ["INT 100", "DOUBLE 1.0"])
+        self.assertEqual([use["priority"] for use in common["uses"]], [2, 7])
+        self.assertEqual(single["arguments"][0], "INT 101")
+        spec = {k: common[k] for k in ("bind", "sha256", "descriptor", "arguments")}
+        policy = {"demo:a": {"class": "demo/A", "goals": ["FloatGoal"]},
+                  "demo:b": {"class": "demo/B", "goals": []}}
+        spec.update(controls=["MOVE", "JUMP"], rust="crate::layers::Nest", species=list(policy))
+        path = self.root / "goal-rules.json"
+
+        def select():
+            path.with_name("goal-adapters.json").write_text(json.dumps([spec]))
+            return goals.select(classes, policy, adapters=port_goal_bindings.adapters(path, policy))
+
+        rust = goals.module(select()).decode()
+        self.assertEqual(rust.count("stateful.add::<crate::layers::Nest>"), 2)
+        self.assertIn("priority: 7, controls: goal_control::MOVE | goal_control::JUMP", rust)
+        for field, invalid in (("arguments", ["INT 101", "DOUBLE 1.0"]), ("controls", ["TARGET"]),
+                               ("descriptor", "(Ldemo/A;ID)V"), ("sha256", "b" * 64)):
+            old, spec[field] = spec[field], invalid
+            with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
+                select()
+            spec[field] = old
+        classes["demo/B"] *= 2
+        with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
+            select()
+        classes["demo/B"] = []
+        with self.assertRaisesRegex(ValueError, "missing custom"):
+            select()
 
     def test_equal_priority_order_across_host_phases(self):
         rows = [{"constructor": AI + "PanicGoal", "priority": 5, "selector": "goals",
