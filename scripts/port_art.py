@@ -1,11 +1,26 @@
-"""Trace generated models to local asset dependencies without adding native mods."""
+"""Trace model dependencies or stage a native port's missing art for local testing."""
 
+import argparse
+import hashlib
+import json
 import zipfile
 from collections import defaultdict
 from contextlib import ExitStack
 from pathlib import Path
 
-from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier
+from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
+
+ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
+
+
+def location(value, folder="models", suffix=".json"):
+    if not isinstance(value, str) or len(value) > 1024:
+        raise ValueError("invalid model reference")
+    ns, path = value.split(":", 1) if ":" in value else ("minecraft", value)
+    if not all(identifier(part) for part in (ns, *path.split("/"))):
+        raise ValueError(f"invalid model reference {value[:120]!r}")
+    if ns not in {"minecraft", "moddedmc"}:
+        return f"assets/{ns}/{folder}/{path}{suffix}"
 
 
 def references(model):
@@ -17,12 +32,8 @@ def references(model):
         for value in values:
             if not isinstance(value, str) or value.startswith("#") or ":" not in value:
                 continue
-            ns, path = value.split(":", 1)
-            if ns in {"minecraft", "moddedmc"}:
-                continue
-            if len(value) > 1024 or not all(identifier(part) for part in (ns, *path.split("/"))):
-                raise ValueError(f"invalid model reference {value[:120]!r}")
-            yield f"assets/{ns}/{folder}/{path}{suffix}"
+            if name := location(value, folder, suffix):
+                yield name
 
 
 def roots(report):
@@ -110,3 +121,187 @@ def resolve(report, sources, dependencies, library):
                 if reference not in seen:
                     pending.append(reference)
     return selected
+
+
+def item_models(node, depth=0):
+    """Visit every branch. A selector's property, tint or case value is not a model ID."""
+    if depth > 64 or not isinstance(node, dict) or not isinstance(node.get("type"), str):
+        raise ValueError("invalid item model tree")
+    kind = node["type"].removeprefix("minecraft:")
+    if kind == "empty":
+        return
+    if kind == "model":
+        if name := location(node.get("model")):
+            yield name
+        return
+    if kind == "condition":
+        children = [node.get("on_true"), node.get("on_false")]
+    elif kind in {"select", "range_dispatch"}:
+        cases = node.get("cases" if kind == "select" else "entries")
+        if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
+            raise ValueError(f"invalid {kind} branches")
+        children = [case.get("model") for case in cases]
+        if "fallback" in node:
+            children.append(node["fallback"])
+    elif kind == "composite" and isinstance(node.get("models"), list):
+        children = node["models"]
+    else:
+        raise ValueError(f"unsupported item model {kind!r}")
+    for child in children:
+        yield from item_models(child, depth + 1)
+
+
+def stage(port, sources, models=(), *, served=False):
+    """Stage missing files, or verify what the server actually sends for each native definition."""
+    if served and len(sources) != 1:
+        raise ValueError("specify one server resource pack")
+    resources = Path(port).resolve(strict=True) / "resources"
+    assets = resources / "assets"
+    files = {}
+    visited = set()
+    active = set()
+    size = 0
+    parts = 0
+    roots = {}
+    with ExitStack() as stack:
+        archives = []
+        hashes = {}
+        for source in sources:
+            handle = stack.enter_context(Path(source).open("rb"))
+            hashes[str(source)] = hashlib.file_digest(handle, "sha256").hexdigest()
+            archive = stack.enter_context(zipfile.ZipFile(handle))
+            namespaces(archive)
+            archives.append(archive)
+
+        def read(name, optional=False, *, definition=False):
+            nonlocal size
+            path = resources / name
+            local = definition or (not served and path.is_file())
+            if local:
+                safe_path(path)
+                length = path.stat().st_size
+            else:
+                providers = [a for a in archives if name in a.NameToInfo]
+                if not providers and optional:
+                    return None
+                if len(providers) != 1:
+                    reason = "multiple archives supply" if providers else "missing"
+                    raise ValueError(f"{reason} {name}")
+                archive, = providers
+                length = archive.getinfo(name).file_size
+            size += length
+            if length > ASSET_LIMIT or size > MAX_TOTAL:
+                raise ValueError(f"asset exceeds import limits: {name}")
+            data = path.read_bytes() if local else archive.read(name)
+            if not local and not served:
+                files[name] = data
+            return data
+
+        def visit(name, via):
+            if name in active:
+                raise ValueError(f"{via}: circular model parent {name}")
+            if name in visited:
+                return
+            if len(visited) >= MAX_ENTRIES or len(active) > 64:
+                raise ValueError(f"{via}: asset reference limit exceeded")
+            visited.add(name)
+            try:
+                raw = read(name)
+                if name.endswith(".png"):
+                    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                        raise ValueError(f"invalid PNG {name}")
+                    meta = name + ".mcmeta"
+                    if (metadata := read(meta, optional=True)) is not None:
+                        decode(metadata, meta)
+                    return
+                model = decode(raw, name)[0]
+                if not isinstance(model, dict) or "loader" in model:
+                    raise ValueError(f"unsupported model definition {name}")
+                if "parent" in model:
+                    location(model["parent"])
+                textures = model.get("textures", {})
+                if not isinstance(textures, dict) or not all(isinstance(t, str) for t in textures.values()):
+                    raise ValueError(f"invalid model textures {name}")
+                if "moddedmc:block/placeholder" in (model.get("parent"), *textures.values()):
+                    raise ValueError(f"placeholder in {name}")
+                children = set(references(model))
+            except ValueError as error:
+                raise ValueError(f"{via}: {error}") from error
+            active.add(name)
+            for child in sorted(children):
+                visit(child, name)
+            active.remove(name)
+
+        if not served:
+            for path in sorted(assets.glob("*/models/**/*.json")):
+                name = path.relative_to(resources).as_posix()
+                if not all(map(identifier, name.split("/"))):
+                    raise ValueError(f"invalid local model path {name}")
+                roots[name] = "native model"
+        for pattern in ("*/moddedmc/display_parts.json", "*/moddedmc/item_definitions/**/*.json"):
+            for path in sorted(assets.glob(pattern)):
+                name = path.relative_to(resources).as_posix()
+                data = decode(read(name, definition=True), name)[0]
+                if not isinstance(data, dict):
+                    raise ValueError(f"invalid definitions in {name}")
+                display = pattern.endswith("display_parts.json")
+                if display:
+                    parts += len(data)
+                else:
+                    data = {path.stem: data}
+                for key, part in data.items():
+                    try:
+                        if display and isinstance(part, str):
+                            part = {"model": {"type": "minecraft:model", "model": part}}
+                        if not isinstance(part, dict) or "obj" in part:
+                            raise ValueError("unsupported display part")
+                        if served:
+                            target = (f"assets/{path.parent.parent.name}/items/moddedmc/parts/{key}.json"
+                                      if display else name.replace("/moddedmc/item_definitions/", "/items/"))
+                            actual = decode(read(target), target)[0]
+                            if not isinstance(actual, dict) or actual.get("model") != part.get("model"):
+                                raise ValueError(f"server substituted model in {target}")
+                        for root in item_models(part.get("model")):
+                            roots[root] = f"{name} {key}"
+                    except ValueError as error:
+                        raise ValueError(f"{name} {key}: {error}") from error
+        for value in models:
+            if root := location(value):
+                roots[root] = "--model"
+        if not roots and not parts:
+            raise ValueError(f"no native model roots under {assets}, supply --model")
+        for root, via in sorted(roots.items()):
+            visit(root, via)
+    report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
+                  staged=len(files), bytes=sum(map(len, files.values())))
+    return report, files
+
+
+def write_pack(output, files):
+    safe_path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "x") as pack:
+        for name, raw in sorted(files.items()):
+            pack.writestr(zipfile.ZipInfo(name), raw, compress_type=zipfile.ZIP_DEFLATED)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jars", nargs="+", type=Path)
+    parser.add_argument("--port", type=Path, required=True)
+    parser.add_argument("--model", action="append", default=[], help="Additional namespace:path model")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--out", type=Path, help="New local-only -AssetPack ZIP in cache/ (default: inspect only)")
+    mode.add_argument("--served", action="store_true", help="Check the server's resource-pack ZIP against native definitions")
+    args = parser.parse_args()
+    try:
+        report, files = stage(args.port, args.jars, args.model, served=args.served)
+        if args.out:
+            cache = Path(__file__).resolve().parents[1] / "cache"
+            if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to(cache):
+                raise ValueError("choose a new .zip under cache/")
+            write_pack(args.out, files)
+            report["pack_sha256"] = hashlib.sha256(args.out.read_bytes()).hexdigest()
+        print(json.dumps(report, sort_keys=True))
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        parser.error(str(error))
