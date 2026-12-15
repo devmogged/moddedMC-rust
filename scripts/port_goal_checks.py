@@ -3,6 +3,50 @@
 import re
 
 
+def cases(policy, chosen):
+    """Keep just the reviewed goals that have an observable movement check."""
+    result = {}
+    for kind, rows in chosen.items():
+        goals = []
+        for row in rows:
+            sdk = row["sdk"]
+            if (sdk.get("tempt") or sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}
+                    or sdk.get("native") == "TryFindWater"):
+                goals.append({"sdk": sdk})
+        if goals:
+            result[kind] = dict(carrier=policy[kind].get("carrier"), goals=goals)
+    return result
+
+
+def water_checks(policy, kinds):
+    # Grounded fish can flop before their next AI turn. Inspect the first
+    # requested target while frozen, before the command can be overwritten.
+    yield "cmd gamemode creative keeper"
+    for start in range(0, len(kinds), 16):
+        base = 1024 + start * 4
+        pens = [(kind, base + 7 + i % 4 * 16, 1031 + i // 4 * 16)
+                for i, kind in enumerate(kinds[start:start+16])]
+        yield f"cmd tp keeper {base+32}.5 151 1056.5"
+        for _, x, z in pens:
+            yield f"await-cmd 45 ^Test passed && execute if loaded {x} 149 {z}"
+        yield f"cmd fill {base} 148 1024 {base+63} 149 1087 minecraft:stone"
+        yield f"cmd fill {base} 150 1024 {base+63} 156 1087 minecraft:air"
+        yield "cmd tick freeze"
+        yield "await 10 The game is frozen"
+        for kind, x, z in pens:
+            if not (carrier := policy[kind].get("carrier")):
+                raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
+            yield f"cmd setblock {x-2} 149 {z} minecraft:water"
+            yield (f'cmd summon {carrier} {x}.5 150 {z}.5 {{OnGround:1b,PersistenceRequired:1b,'
+                   f'data:{{moddedmc:{{mob:"{kind}"}}}}}}')
+        yield "cmd tick sprint 1t"
+        yield r"await 180 commands\.tick\.sprint\.report|The sprint ended|The sprint finished|Finished sprinting"
+        for kind, x, z in pens:
+            yield (rf"await-cmd 5 goals {re.escape(kind)} .*last={x-2},149,{z} "
+                   rf".*running=\[(?:[^,\]]+,)*find_water[,\]] && moddedmc goals {kind}")
+        yield "cmd tick unfreeze"
+
+
 def family_checks(policy, families):
     # A nearer adult of the same carrier must lose to the actual species.
     # Keep every family for the restart so a first-tick-only goal cannot pass.
@@ -66,10 +110,12 @@ def juvenile_checks(policy, kinds):
         ]
 
 
-def scenario(package, policy, chosen):
+def scenario(package, policy, chosen=None):
     """Exercise the selected movement goals on a fresh player and world."""
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
         raise ValueError("invalid package name")
+    if chosen is None:
+        chosen = {kind: case["goals"] for kind, case in policy.items()}
     lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty normal",
              "cmd gamerule minecraft:spawn_mobs false", "cmd time set midnight",
              "botstart keeper", r"await 30 \[bot\] joined as keeper", "cmd gamemode creative keeper",
@@ -99,7 +145,8 @@ def scenario(package, policy, chosen):
                 lines.append(f"{verify}z=3.5,{close}")
                 if not row["sdk"]["can_scare"]:
                     lines.extend(["cmd tp keeper 8.5 152 13.5 180 0", f"{verify}z=13.5,{close}"])
-                lines.append(f"cmd kill @e[tag={tag}]")
+                lines.extend([f"cmd kill @e[tag={tag}]",
+                              f"await-cmd 5 ^Test passed && execute unless entity @e[tag={tag}]"])
                 count += 1
     juveniles = [key for key, rows in sorted(chosen.items())
                  if any(r["sdk"].get("navigation") == "BABY_ESCAPE_DANGER" for r in rows)]
@@ -109,7 +156,11 @@ def scenario(package, policy, chosen):
                 if any(r["sdk"].get("navigation") == "FOLLOW_PARENT" for r in rows)]
     if families:
         lines.extend(family_checks(policy, families))
-    elif not count and not juveniles:
-        raise ValueError("no selected temptation, juvenile escape or parent goal to test")
+    water = [key for key, rows in sorted(chosen.items())
+             if any(r["sdk"].get("native") == "TryFindWater" for r in rows)]
+    if water:
+        lines.extend(water_checks(policy, water))
+    elif not count and not juveniles and not families:
+        raise ValueError("no selected temptation, juvenile escape, parent or water goal to test")
     lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()

@@ -734,11 +734,14 @@ python scripts/port_batch.py cache/releases.json --goals
 python scripts/port_native.py cache/new.jar --goals --json
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --write
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --check
+python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --movement
 ```
 
 The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, unrecognized subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
 
 An older `TryFindWaterGoal(this)` and a 26.3 `TryFindLiquidGoal(this, FluidTags.WATER)` both use the native water search. Other fluid tags need review. The goal sets a movement target once, without reserving movement controls or starting navigation. The [host fixture](../tests/scenarios/host-find-water.txt) checks scan order, range and reload. Check the carrier before replacing its goals. For example, a dolphin can also supply breathing and its own fluid search.
+
+Use `--movement` on a built package to check reviewed species with temptation, juvenile escape, parent following or water search. The water check summons each grounded carrier beside a pool, advances one tick and checks the running goal and exact requested position. It cannot establish that a stranded fish will reach the pool. Use `--motion` separately for swimming physics. A changed release rechecks all selected movement cases because helpers outside the registration method can affect them. Use `--select 'namespace:species'` for a focused run.
 
 A direct `PanicGoal` subclass that only captures the animal and tests `animal.isBaby() && super.canUse()` can use `BABY_ESCAPE_DANGER`. Select the full internal class name from `suggestions` so an update must still match the same class. The reader checks both branches, the field, the speed passed to the parent and the absence of a custom age test. Extra overrides require review. The generated movement check exercises a juvenile after damage. The [host fixture](../tests/scenarios/host-juvenile-escape.txt) isolates the adult boundary after reload.
 

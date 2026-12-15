@@ -174,6 +174,7 @@ def main(argv=None):
     generated = parser.add_mutually_exclusive_group()
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
+    generated.add_argument("--movement", action="store_true", help="exercise reviewed movement goals with --verify-actions")
     generated.add_argument("--breeding", action="store_true", help="check births and reload with --verify-actions")
     parser.add_argument("--no-cache", action="store_true", help="force fresh server runs with --verify-actions")
     mode.add_argument("--verify-items", type=Path, metavar="MODS",
@@ -204,9 +205,9 @@ def main(argv=None):
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
-    automatic = args.diets or args.motion or args.breeding
+    automatic = args.diets or args.motion or args.movement or args.breeding
     if (args.scenario or args.no_cache or automatic) and not args.verify_actions:
-        parser.error("--scenario, --diets, --motion, --breeding and --no-cache require --verify-actions")
+        parser.error("--scenario, --diets, --motion, --movement, --breeding and --no-cache require --verify-actions")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
     if args.scenario and (args.select or args.against):

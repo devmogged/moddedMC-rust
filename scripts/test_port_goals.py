@@ -7,6 +7,7 @@ import zipfile
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
+import port_checks
 import port_goal_bindings
 import port_goal_checks
 import port_goals as goals
@@ -100,6 +101,21 @@ class GoalTest(JavaFixture):
         calls = [goals.call(row) for row in rows if "sdk" in row]
         self.assertEqual(calls, [f"goals.add(registry, kind, {p}, NativeGoal::TryFindWater)?;" for p in (1, 2)])
         self.assertIn("review", rows[-1])
+        port = self.root / "fish"
+        port.mkdir()
+        policy = {"demo:fish": {"class": "demo/Stranded", "carrier": "minecraft:cod",
+                                "goals": ["TryFindWaterGoal"]}}
+        (port / "goal-rules.json").write_text(json.dumps(policy))
+        entry = dict(port=str(port), jar=str(jar))
+        report = port_checks.generated([entry], ["demo:fish"], [], "movement")
+        movement = report["cases"][0]["movement"]
+        script = port_goal_checks.scenario("fish", movement)
+        self.assertEqual(script, port_goal_checks.scenario("fish", policy, goals.select(classes, policy)))
+        self.assertIn(b"cmd summon minecraft:cod", script)
+        self.assertIn(b"last=1029,149,1031", script)
+        self.assertIn(b"moddedmc goals demo:fish", script)
+        same = port_checks.generated([dict(entry, against=str(jar))], [], [], "movement")
+        self.assertEqual(same["cases"], [])
 
     def test_only_an_exact_juvenile_guard_can_delegate_to_native_panic(self):
         self.compile_fixture({

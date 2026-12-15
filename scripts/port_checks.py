@@ -60,12 +60,15 @@ def families():
     import port_breeding
     import port_diet_checks
     import port_diets
+    import port_goal_checks
+    import port_goals
     import port_motion
     import port_motion_checks
 
     return {
         "diets": (port_diets, port_diet_checks, "diet", "feeding"),
         "motion": (port_motion, port_motion_checks, "motion", "swimming"),
+        "movement": (port_goals, port_goal_checks, "goal", "movement"),
         "breeding": (port_breeding, port_breeding, "goal", "births"),
     }
 
@@ -86,21 +89,30 @@ def generated(entries, patterns, support, family):
         seen.add(package)
         rules = port_jar.safe_path(port / f"{policy_name}-rules.json")
         policy = port_jar.decode(rules.read_bytes(), rules)[0]
-        if family == "breeding":
-            port_goals.select(row["classes"], policy, row.get("controllers"),
-                              adapters=port_goal_bindings.adapters(rules, policy))
-        chosen = handler.select(row[family], policy)
-        examples = checks.load(port, row, chosen)
+        if policy_name == "goal":
+            goals = port_goals.select(row["classes"], policy, row.get("controllers"),
+                                      adapters=port_goal_bindings.adapters(rules, policy))
+        if family == "movement":
+            chosen = checks.cases(policy, goals)
+            examples = {k: case for k, case in chosen.items() if case.get("carrier")}
+        else:
+            chosen = handler.select(row[family], policy)
+            examples = checks.load(port, row, chosen)
         expected = {k for k, roles in chosen.items() if family != "diets" or "food" in roles}
         release = dict(package=package, jar=row["jar"], sha256=row["sha256"],
                        untested=sorted(expected - examples.keys()))
         releases.append(release)
         if "changes" in row:
-            release.update(against_sha256=row["changes"]["previous_sha256"], changed=row[family]["changed"])
+            release.update(against_sha256=row["changes"]["previous_sha256"])
+            if family == "movement":
+                # A mod can change a helper or carrier outside the goal registration method.
+                release["recheck"] = sorted(chosen) if release["against_sha256"] != row["sha256"] else []
+            else:
+                release["changed"] = row[family]["changed"]
         if patterns:
             selected = port_diet_checks.filter_cases(examples, patterns, matched)
         else:
-            affected = set(release.get("changed", examples))
+            affected = set(release.get("recheck", release.get("changed", examples)))
             selected = {k: v for k, v in examples.items() if k in affected}
         if selected:
             raw = checks.scenario(package, selected)
@@ -175,7 +187,7 @@ def first_failure(log, error, species=None):
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
                     if species:
-                        match = re.search(r'moddedmc:\{mob:"([^"]+)"', line)
+                        match = re.search(r'(?:moddedmc:\{mob:"|moddedmc goals )([^"\s]+)', line)
                         if match and match[1] in species:
                             context["species"] = match[1]
                     replies.clear()
@@ -262,6 +274,7 @@ def verify(entries, args):
     for release in report["releases"]:
         if untested := release.get("untested"):
             why = ("swimming profiles lack a unique egg" if getattr(args, "motion", False)
+                   else "movement goals lack a reviewed carrier" if getattr(args, "movement", False)
                    else "breeding goals lack a reviewed carrier" if getattr(args, "breeding", False)
                    else "selected food predicates lack an adult feeding check")
             print(f"{release['package']}: {len(untested)} {why}.")
