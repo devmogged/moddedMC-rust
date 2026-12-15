@@ -13,6 +13,7 @@ from port_spawns import resource
 ENTITY = "net/minecraft/world/entity/"
 TYPE = ENTITY + "EntityType"
 BUILDER = TYPE + "$Builder"
+BLOCK = "net/minecraft/world/level/block/Block"
 FACTORY = TYPE + "$EntityFactory"
 CATEGORY = ENTITY + "MobCategory"
 ATTR = ENTITY + "ai/attributes/"
@@ -180,6 +181,23 @@ def finish(code, methods):
     raise ValueError("custom entity build key")
 
 
+def builder_options(code):
+    """Keep block immunity visible even when the port only needs the identity of the factory."""
+    i = 0
+    while i < len(code):
+        if (i + 6 < len(code) and code[i] == ("INT", "1") and code[i+1:i+4] == [
+                ("ANEWARRAY", BLOCK), ("DUP",), ("INT", "0")]
+                and code[i+4][:2] == ("GETSTATIC", BLOCK + "s") and code[i+4][3] == f"L{BLOCK};"
+                and code[i+5] == ("AASTORE",)
+                and code[i+6] in {("INVOKEVIRTUAL", BUILDER, name, f"([L{BLOCK};)L{BUILDER};")
+                                 for name in ("immuneTo", "m_20714_")}):
+            yield ("IMMUNE_TO", ".".join(code[i+4][1:3]))
+            i += 7
+        else:
+            yield code[i]
+            i += 1
+
+
 def geometry(methods, supplier):
     code = methods.get(supplier[1:], [])
     if (supplier[0] != "SUPPLIER" or "?" in supplier or supplier[3] != f"()L{TYPE};" or len(code) < 9
@@ -191,7 +209,10 @@ def geometry(methods, supplier):
         raise ValueError("custom, conditional or missing entity factory")
     result = {"class": code[0][1], "category": ".".join(code[1][1:3]), "options": []}
     args = []
-    for op in finish(code, methods):
+    for op in builder_options(finish(code, methods)):
+        if op[0] == "IMMUNE_TO" and not args:
+            result["options"].append(["immuneTo", op[1]])
+            continue
         if op[0] in {"FLOAT", "INT", "GETSTATIC"}:
             args.append(op)
             continue

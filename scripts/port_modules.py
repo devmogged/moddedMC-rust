@@ -13,7 +13,7 @@ from port_trial import ROOT
 
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
-            entity="src/release_entities.rs", egg="src/release_eggs.rs")
+            entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
 

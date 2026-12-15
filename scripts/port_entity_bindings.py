@@ -53,6 +53,8 @@ def select(path, release, entities, policy, released_eggs=None):
         if key not in entities or entities[key]["class"] != rule.get("class"):
             raise ValueError(f"{key}: unsupported or changed entity factory")
         row = entities[key]
+        if any(op[0] == "immuneTo" for op in row["options"]):
+            raise ValueError(f"{key}: block immunity requires native handling")
         if "eyes" in rule and "eyes" in row:
             raise ValueError(f"{key}: the release already specifies eye height")
         eyes = row.get("eyes", rule.get("eyes", row.get("default_eyes")))

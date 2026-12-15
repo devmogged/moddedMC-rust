@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_diets
 import port_egg_bindings
 import port_entity_bindings
 import port_filters
@@ -75,6 +76,12 @@ def generated(entry, goals, *, products=None):
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
                 expected = port_goals.module(chosen, policy)
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
+            elif name == "diet":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_diets.select(goals["diets"], policy)
+                expected = port_diets.module(chosen)
+                row.update(species=sorted(chosen), roles={key: sorted(v) for key, v in chosen.items()},
+                           predicates=sum(map(len, chosen.values())))
             elif name == "sound":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_mob_sounds.select(goals["sounds"]["classes"], policy)
@@ -168,7 +175,15 @@ def build(data, native, entries):
         installed = {kind for output in outputs if output["path"].endswith("release_spawns.rs")
                      for kind in output.get("species", [])}
         spawns["suggestions"] = {key: value for key, value in spawns["suggestions"].items() if key not in installed}
-        releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns,
+        diets = ai["diets"]
+        for output in outputs:
+            if output.get("family") == "diet":
+                for kind, selected_roles in output.get("roles", {}).items():
+                    rule = diets["suggestions"][kind]
+                    rule["use"] = [role for role in rule["use"] if role not in selected_roles]
+                    if not rule["use"]:
+                        del diets["suggestions"][kind]
+        releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns, diets=diets,
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
@@ -201,6 +216,10 @@ def summary(report, limit):
             print(f"    {len(sounds)} species to review with --mob-sounds. Examples: {', '.join(list(sounds)[:3])}")
         if spawns := row["spawns"]["suggestions"]:
             print(f"    {len(spawns)} species to review with --spawns. Examples: {', '.join(list(spawns)[:3])}")
+        if diets := row["diets"]["suggestions"]:
+            print(f"    {len(diets)} species to review with --diets. Examples: {', '.join(list(diets)[:3])}")
+        if affected := row["diets"].get("changed"):
+            print(f"    {len(affected)} changed diet records. See --json for tag and method evidence.")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

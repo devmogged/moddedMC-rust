@@ -1,4 +1,4 @@
-"""Recognize literal ItemLike arrays in Java TemptGoal registrations."""
+"""Recognize literal items and symbolic item tag alternatives in TemptGoal registrations."""
 
 from collections import Counter
 
@@ -8,6 +8,8 @@ from port_spawns import resource
 ITEM_LIKE = "net/minecraft/world/level/ItemLike"
 INGREDIENT = "net/minecraft/world/item/crafting/Ingredient"
 INGREDIENT_TYPE = f"L{INGREDIENT};"
+TAG = "Lnet/minecraft/tags/TagKey;"
+TAG_VALUE = INGREDIENT + "$TagValue"
 SUPPLIER = "Ljava/util/function/Supplier;"
 ARGS = "Ljava/lang/String;" + SUPPLIER
 REGISTRIES = {
@@ -96,6 +98,35 @@ def aliases(methods):
                     if resource(key):
                         result[store[1:]] = key
     return result
+
+
+def tag_fields(code):
+    """One Ingredient, including ordered alternatives. Never flatten a tag to its current items."""
+    if len(code) == 1 and code[0][0] == "GETSTATIC" and code[0][3] == INGREDIENT_TYPE:
+        return [code[0][1:]]
+    if (len(code) == 2 and code[0][0] == "GETSTATIC" and code[0][3] == TAG
+            and code[1] in {("INVOKESTATIC", INGREDIENT, name, f"({TAG}){INGREDIENT_TYPE}")
+                            for name in ("of", "m_204132_")}):
+        return [code[0][1:]]
+    if (len(code) < 11 or code[0][0] != "INT" or code[1] != ("ANEWARRAY", TAG_VALUE)
+            or code[-2] != ("INVOKESTATIC", "java/util/stream/Stream", "of",
+                            "([Ljava/lang/Object;)Ljava/util/stream/Stream;")
+            or code[-1] not in {("INVOKESTATIC", INGREDIENT, name, f"(Ljava/util/stream/Stream;){INGREDIENT_TYPE}")
+                                for name in ("fromValues", "m_43938_")}):
+        return None
+    count = int(code[0][1])
+    if not 1 <= count <= 64 or len(code) != 4 + count * 7:
+        return None
+    fields = []
+    for index in range(count):
+        i = 2 + index * 7
+        field = code[i+4]
+        if (field[0] != "GETSTATIC" or field[3] != TAG or code[i:i+7] != [
+                ("DUP",), ("INT", str(index)), ("NEW", TAG_VALUE), ("DUP",), field,
+                ("INVOKESPECIAL", TAG_VALUE, "<init>", f"({TAG})V"), ("AASTORE",)]):
+            return None
+        fields.append(field[1:])
+    return fields
 
 
 def ingredient(code, fields):

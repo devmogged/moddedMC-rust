@@ -30,11 +30,11 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `diet`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
@@ -535,6 +535,36 @@ The local asset scripts verify the palette against the release hash. For Alex's
 Mobs supply the original 1.20.1 client to `pack-alexs-mobs.ps1 -LegacyClient`
 or `stage-alexs-mobs-assets.py --legacy-client` to include the two tinted layers.
 Keep game assets and packages containing them local.
+
+## Read food predicates and temptation goals
+
+```sh
+python scripts/port_native.py cache/mod.jar --diets --json
+python scripts/port_native.py cache/mod.jar --diets mods/demo/diet-rules.json --port mods/demo --write
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --modules --adopt diet --write
+```
+
+Review the `suggestions` map and keep only the roles used in native callbacks.
+For example, `{"demo:finch":{"class":"demo/Finch","use":["food","tempt"]}}`
+selects two independent rules. The class must match the registered entity factory.
+An English label alone cannot authorize generation. A block immunity option can
+identify a factory for this purpose while still requiring manual entity and placement work.
+
+The reader follows an exact `ItemStack.is(TagKey)` test or a vanilla
+`TemptGoal` ingredient through static final fields to the item registry,
+namespace and literal path. It preserves alternative tags within one ingredient.
+Branches, other registries, mutable fields, unknown helpers and multiple
+temptation goals need review. The report retains source hashes, descriptors,
+operands and nested tag contributions, including absent providers.
+`--plan --against` lists changed species under `diets.changed`, even when only
+a nested tag in the release changed. External providers still need live checks.
+
+Use `src/release_diets.rs` from the existing callbacks. Keep original goal order,
+query current item tags at use time and retain special movement or taming guards.
+Never pass a tag to the literal-item goal API. A food predicate alone says nothing
+about whether an interaction consumes food or produces offspring. Exercise the
+wrong food, both hands, switching players, cooldown, reload and the actual feeding
+action separately. Adopt the reviewed module only after wiring and testing it.
 
 ## Generate native mob goals
 

@@ -134,6 +134,8 @@ def analyze(release, methods, entities):
                 entity = entities.get(mob)
                 if not entity:
                     raise ValueError("unresolved entity properties")
+                if any(opt[0] == "immuneTo" for opt in entity["options"]):
+                    raise ValueError("block immunity needs a reviewed placement")
                 body = methods.get(fn, [])
                 if body and body[0] != ("STATIC",):
                     raise ValueError("unreadable predicate")
