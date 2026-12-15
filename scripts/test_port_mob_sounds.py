@@ -85,7 +85,6 @@ class MobSoundsTest(JavaFixture):
         self.assertFalse(report["classes"]["demo/BadEntity"]["supported"])
         self.assertEqual(set(report["classes"]["demo/OwlEntity"]["review"]), {"ambient"})
         rules = report["suggestions"]
-        rules["demo:owl"]["carrier"] = "minecraft:parrot"
         chosen = voices.select(report["classes"], rules)
         self.assertEqual(chosen, {"demo:owl": {"hurt": "demo:bird.call", "death": "", "volume": 2.5}})
         policy = self.root / "sound-rules.json"
@@ -99,7 +98,9 @@ class MobSoundsTest(JavaFixture):
         voices.run(args)
         self.assertEqual(json.loads(catalog.read_bytes()), ["custom", "bird.call"])
         self.assertIn(r"demo:bird\.call", args.scenario.read_text())
-        client = voices.scenario("demo", rules, chosen, client=True).decode()
+        self.assertIn("cmd summon demo:owl ", args.scenario.read_text())
+        client = voices.scenario("demo", chosen, client=True).decode()
+        self.assertIn("type=demo:owl", client)
         self.assertIn('assert_sound {"id":"demo:bird.call"', client)
         self.assertNotIn("since_tick", client)
         output = self.root / "src/release_sounds.rs"

@@ -99,12 +99,11 @@ def client_scenario(cases):
              'client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":34}', 'client wait_chunks {"timeout_ms":60000}']
     for index, (kind, row) in enumerate(cases.items()):
         name = f"subject{index}"
-        target = f"@e[tag={name},limit=1]"
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
+        target = f"@e[type={kind},tag={name},limit=1]"
         lines.extend([
             f"# {kind}",
             "cmd clear TestClient",
-            f'cmd summon {row["carrier"]} 0.5 150 0.5 {{NoAI:1b,PersistenceRequired:1b,Tags:["{name}"],{identity}}}',
+            f'cmd summon {kind} 0.5 150 0.5 {{NoAI:1b,PersistenceRequired:1b,Tags:["{name}"]}}',
             f'cmd item replace entity TestClient hotbar.0 with {row["reject"]} 2',
             'client-step 12 wait_ticks {"ticks":12}', 'client hotbar_select {"slot":0}',
             'client look_at {"pos":[0.5,150.1,0.5]}', "live 15000",
@@ -159,15 +158,13 @@ def scenario(package, cases):
     for index, (kind, row) in enumerate(cases.items()):
         tag, carrier, food, wrong = (row[k] for k in ("tag", "carrier", "feed", "reject"))
         name = f"subject{index}"
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
-        entity = f"@e[tag={name},limit=1]"
+        entity = f"@e[type={kind},tag={name},limit=1]"
         use = f"bot interact {carrier.removeprefix('minecraft:')} 1028.5 185 1029.5 main"
         lines.extend([
             f"# {kind} rejects {wrong} and enters love mode on {food}.",
             "cmd clear keeper",
-            f'cmd summon {carrier} 1028.5 185 1029.5 '
-            f'{{PersistenceRequired:1b,NoAI:1b,Tags:["{name}"],{identity}}}',
-            f"await-cmd 6 ^Test passed && execute if entity @e[tag={name},type={carrier},nbt={{{identity}}}]",
+            f'cmd summon {kind} 1028.5 185 1029.5 {{PersistenceRequired:1b,NoAI:1b,Tags:["{name}"]}}',
+            f"await-cmd 6 ^Test passed && execute if entity {entity}",
             f"bot expect entity-within 6 {carrier} near 1028.5 185 1029.5 within 0.2 count 1",
             r"await 8 \[bot\] did: expect entity-within",
             f"cmd item replace entity keeper hotbar.0 with {wrong} 2",

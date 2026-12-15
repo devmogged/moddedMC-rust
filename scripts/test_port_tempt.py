@@ -105,8 +105,10 @@ class TemptTest(JavaFixture):
             "speed": 1.1, "can_scare": True}})
         rust = goals.module(chosen)
         self.assertIn(b'ai.add_vanilla_tempt(registry, kind, "demo:morsel", 4, 1.1, true)?;', rust)
+        server = port_goal_checks.scenario("demo", policy, chosen)
+        self.assertIn(b"cmd summon demo:fox ", server)
         with self.assertRaisesRegex(ValueError, "carrier"):
-            port_goal_checks.scenario("demo", policy, chosen)
+            port_goal_checks.client_scenario(port_goal_checks.cases(policy, chosen, client=True))
         self.assertNotIn(b"replace_goals", rust)
         policy["demo:fox"]["replace_carrier_goals"] = True
         self.assertIn(b"ai.replace_goals(registry, kind)?;", goals.module(chosen, policy))

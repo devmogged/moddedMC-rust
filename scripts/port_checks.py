@@ -15,6 +15,8 @@ import port_probe
 import port_server
 import port_trial
 
+COMMAND_SPECIES = re.compile(r'(?:moddedmc:\{mob:"|moddedmc goals |summon |type=)([\w.-]+:[\w./-]+)')
+
 
 def fixture(name):
     """Never take a filesystem path or an executable command from a release."""
@@ -94,8 +96,8 @@ def generated(entries, patterns, support, family):
                                       adapters=port_goal_bindings.adapters(rules, policy))
         if family == "movement":
             chosen = checks.cases(policy, goals, eggs=row["entities"]["eggs"])
-            examples = {k: case for k, case in chosen.items()
-                        if case.get("carrier") or all("check" in g["sdk"] for g in case["goals"])}
+            examples = {k: case for k, case in chosen.items() if case.get("carrier")
+                        or not any(g["sdk"].get("navigation") == "FOLLOW_PARENT" for g in case["goals"])}
         else:
             chosen = handler.select(row[family], policy)
             examples = checks.load(port, row, chosen)
@@ -188,9 +190,10 @@ def first_failure(log, error, species=None):
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
                     if species:
-                        match = re.search(r'(?:moddedmc:\{mob:"|moddedmc goals )([^"\s]+)', line)
-                        if match and match[1] in species:
-                            context["species"] = match[1]
+                        for kind in COMMAND_SPECIES.findall(line):
+                            if kind in species:
+                                context["species"] = kind
+                                break
                     replies.clear()
                 elif line.startswith("  observed: "):
                     replies.append(line[12:].strip()[:240])

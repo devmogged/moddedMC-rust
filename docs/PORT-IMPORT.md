@@ -758,7 +758,9 @@ The batch survey counts direct registrations, reports unsupported constructors a
 
 An older `TryFindWaterGoal(this)` and a 26.3 `TryFindLiquidGoal(this, FluidTags.WATER)` both use the native water search. Other fluid tags need review. The goal sets a movement target once, without reserving movement controls or starting navigation. The [host fixture](../tests/scenarios/host-find-water.txt) checks scan order, range and reload. Check the carrier before replacing its goals. For example, a dolphin can also supply breathing and its own fluid search.
 
-Use `--movement` on a built package to check reviewed species with temptation, juvenile escape, parent following or water search. The water check summons each grounded carrier beside a pool, advances one tick and checks the running goal and exact requested position. It cannot establish that a stranded fish will reach the pool. Use `--motion` separately for swimming physics. A changed release rechecks all selected movement cases because helpers outside the registration method can affect them. Use `--select 'namespace:species'` for a focused run.
+Use `--movement` on a built package to check reviewed species with temptation, juvenile escape, parent following, water search or linked adapter checks. The water check summons each grounded species beside a pool, advances one tick and checks the running goal and exact requested position. It cannot establish that a stranded fish will reach the pool. Use `--motion` separately for swimming physics. A changed release rechecks all selected movement cases because helpers outside the registration method can affect them. Use `--select 'namespace:species'` for a focused run.
+
+Use a host with registered mob commands. Feeding, breeding, movement and sound scenarios summon the registered species directly, for example `summon demo:owl ~ ~ ~ {NoAI:1b}`. This applies its attributes and geometry. The selector `@e[type=demo:owl]` finds members of that species across reloads. The bot still checks the carrier sent to the client. Keep dispenser checks for behaviors that depend on spawn eggs.
 
 The goal policy can generate a server `--scenario` or a real `--client-scenario`
 for an existing port. The client check covers temptation only. It tries every
@@ -771,7 +773,7 @@ A direct `PanicGoal` subclass that only captures the animal and tests `animal.is
 
 For `TemptGoal`, the reader accepts a literal `Ingredient.of(ItemLike...)` containing recognized vanilla items, direct deferred item registrations and paired block and item registrations with the same key. A tag, unknown field, mutable holder or custom predicate leaves the whole goal for review. The host combines all options for one priority, speed and scare flag. The importer rejects separate goals that the host would accidentally combine.
 
-Give each selected lure species a `"carrier"` such as `"minecraft:wolf"`, then append `--scenario cache/lures.txt` to a generation command. This writes a Survival check for each item. It verifies the inventory slot, summons the logical species and tests movement. Unless the release allows scaring, the player moves again and the mob must follow. Test custom movement and rejection of the wrong item separately. See [the tree star restart check](../tests/client/alexscaves-tree-star-follow.txt).
+Append `--scenario cache/lures.txt` to a generation command to write a Survival check for each item. It verifies the inventory slot, summons the logical species and tests movement. Unless the release allows scaring, the player moves again and the mob must follow. Supply a `"carrier"` such as `"minecraft:wolf"` for the real-client bounds check. Test custom movement and rejection of the wrong item separately. See [the tree star restart check](../tests/client/alexscaves-tree-star-follow.txt).
 
 For `NearestAttackableTargetGoal`, the importer accepts exact player, iron golem, snow golem and husk classes with literal visibility and reachability flags. It preserves the vanilla default interval of 10 or an explicit interval from 0 to 65535. An explicit predicate must be null. Logical mobs using these carriers are excluded. A `RandomStrollGoal` with a positive literal interval uses the timed SDK too.
 
@@ -894,7 +896,7 @@ Include `volume` when the getter supplies a literal. Unselected events retain ca
 
 The importer adds selected sound keys to each namespace's `moddedmc/local_sounds.json` and keeps existing entries. It never copies recordings. Set `"catalog_only":true` for a species whose Rust code already sets up its sounds. The planner also reports missing catalog entries.
 
-The optional carrier is required for generated scenarios. Supply the local release through `MODDEDMC_ASSET_JARS` and run the server or client harness with the built package. The bot checks which hurt and death keys reach a nearby player. The real client checks playback. Verify ambient timing, silent cases, volume, special immunities and variants separately.
+Supply the local release through `MODDEDMC_ASSET_JARS` and run the server or client harness with the built package. The bot checks which hurt and death keys reach a nearby player. The real client checks playback. Verify ambient timing, silent cases, volume, special immunities and variants separately.
 
 ## Generate native biome spawns
 
