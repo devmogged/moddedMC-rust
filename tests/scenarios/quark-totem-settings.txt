@@ -1,5 +1,6 @@
-# Copy enabled.json to config/quark/oddities.json and totem-owner-only.json
-# to config/quark/totem-of-holding.json. PvP, owner-only, all-at-once, binding swap and overflow.
+# PvP, owner-only, all-at-once, binding swap and overflow.
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/totem-owner-only.json quark/totem-of-holding.json
 mods target/mods/quark.mmc
 start
 cmd difficulty peaceful

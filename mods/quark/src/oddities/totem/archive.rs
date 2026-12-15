@@ -1,10 +1,12 @@
 //! The Totem's archive owns the items; the actor and display are projections.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use fastnbt::{ByteArray, Value};
 
 pub(super) type Id = [u8; 16];
 type Compound = HashMap<String, Value>;
+const MAX_DROPS: usize = moddedmc_api::abi::FIRST_ADDITIONAL_DEATH_SLOT as usize
+    + moddedmc_api::abi::MAX_ADDITIONAL_DEATH_DROPS;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Totem {
@@ -17,6 +19,8 @@ pub(super) struct Totem {
     pub published: bool,
     /// Exact saved ItemStack bytes, in death-drop order.
     pub items: Vec<Vec<u8>>,
+    /// Java's curiosList matches by item type. The stacks stay in `items`.
+    pub curios: BTreeSet<String>,
     /// Already withdrawn items awaiting a durable ground publication. These
     /// are never eligible for Dark Souls destruction or another player's hit.
     pub overflow: Vec<Vec<u8>>,
@@ -97,6 +101,10 @@ impl Archive {
                     ),
                     ("published".into(), Value::Byte(i8::from(totem.published))),
                     (
+                        "curios".into(),
+                        Value::List(totem.curios.iter().cloned().map(Value::String).collect()),
+                    ),
+                    (
                         "items".into(),
                         Value::List(totem.items.iter().map(|stack| bytes(stack)).collect()),
                     ),
@@ -176,12 +184,23 @@ impl Archive {
             let Value::List(overflow) = record.remove("overflow")? else {
                 return None;
             };
-            if items.len() > 41 {
+            if items.len() > MAX_DROPS || overflow.len() > MAX_DROPS {
                 return None;
             }
-            if overflow.len() > 41 {
-                return None;
-            }
+            let curios = match record.remove("curios") {
+                None => BTreeSet::new(),
+                Some(Value::List(values)) if values.len() <= MAX_DROPS => values
+                    .into_iter()
+                    .map(|v| {
+                        if let Value::String(s) = v {
+                            Some(s)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Option<_>>()?,
+                _ => return None,
+            };
             let decode_stacks = |values: Vec<Value>| {
                 values
                     .into_iter()
@@ -199,6 +218,7 @@ impl Archive {
                 name,
                 position: [x, y, z],
                 published: published == 1,
+                curios,
                 items: decode_stacks(items)?,
                 overflow: decode_stacks(overflow)?,
             });

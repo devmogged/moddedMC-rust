@@ -235,6 +235,22 @@ Keep the folder private. It includes original archives and native code for the c
 
 If the pack includes Polymorph, pass its trusted `polymorph.mmc` as another `--dependency` to either suite. A crafting result offered under its own ID alongside another default now counts as a selectable match. The generated player samples request recipes by ID through the actual menu and take the result. A sampled transfer failure still blocks verification. This does not resolve duplicate IDs or other machine conflicts.
 
+## Stage and check native display models
+
+Use the exact local release for the port. Without `--out` the reader only reports counts and source hashes. The example writes a new private ZIP under `cache/` for a local client run.
+
+```powershell
+python scripts/port_art.py cache/port-jars/Quark-4.1-490.jar --port mods/quark --out cache/quark-parts.zip
+scripts/pack-mod.ps1 -Crate quark -AssetPack cache/quark-parts.zip -OutDir cache/quark-local
+python scripts/port_art.py --port mods/quark --served path/to/server/cache/moddedmc/resource-pack-HASH.zip
+```
+
+Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
+
+The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP.
+
+`--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. It cannot verify a custom mesh, sound, pose or a model registered only in code without an explicit root. Exercise those paths separately.
+
 ## Switch recipes when optional mods change
 
 The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
@@ -333,6 +349,8 @@ scripts/scenario.ps1 -Scenario cache/wear.txt -NoCache -FailFast
 The generator reads the native Curios presets, sorts by order and ID, and adds unconditional `ADD` sizes. It fills as many slots as the distinct item IDs allow, restarts with the first group equipped, then retrieves each item from its predicted menu index. The test waits for menu contents and checks server inventory counts even when several items share a client model. JSON records physical indices and the additional release digests. Ambiguous or nested tags, custom predicates, non-player assignments, slot removal and layouts exceeding one default page need review. Keybinds and accessory effects have separate tests.
 
 For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal. Cosmetic slots, per-slot icons and render overrides still need separate presentation support.
+
+For a new slot, supply a resource such as `data/demo/curios/slots/amulet.json` with `{"validators":["curios:tag"]}` and an item tag `curios:amulet`. Curios 17.0.2 applies configuration as a replacement with no validator list. It preserves the validators of an existing slot but leaves a configuration-only slot with none, so even a `curios:curio` item will be refused.
 
 ## Try a recipe add-on from scratch
 

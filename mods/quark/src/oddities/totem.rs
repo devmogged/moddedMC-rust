@@ -21,7 +21,7 @@ use moddedmc_api::{
     lifecycle::{self, Lifecycle},
     mobs::{self, MobIdentity, MobLookup, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, DamageEvent, Event, Phase, Spawn, SpawnSource},
-    player_death::{self, Death, PlayerDeathsWithContext},
+    player_death::{self, Death, DeathInventories},
     player_transactions::{self, ArchiveTransfers, EquippedArchiveTransactions},
     resources,
     saved_data::{self, Key, SavedData},
@@ -52,7 +52,7 @@ impl Settings {
 #[derive(Clone, Copy)]
 struct Interfaces {
     settings: Settings,
-    death: PlayerDeathsWithContext,
+    death: DeathInventories,
     saved: SavedData,
     actors: Actors,
     entities: Entities,
@@ -135,7 +135,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     stacks.require_extension(StacksExtension::Match)?;
     let _ = INTERFACES.set(Interfaces {
         settings: Settings::read(config.as_ref()),
-        death: player_death::require_context()?,
+        death: player_death::require_inventories()?,
         saved: saved_data::require()?,
         actors,
         entities,
@@ -213,6 +213,13 @@ fn capture(mut death: Death<'_>) {
     let mut position = death.position;
     position[1] = (position[1] + 1.0).max(f64::from(min_y) + 3.0);
     let id = fresh_id();
+    let worn = recovery::equipped_types(death.world, &death.player_uuid);
+    // A kept or destroyed item with no matching drop needs no restore hint.
+    let curios = death
+        .drops()
+        .filter_map(|drop| recovery::item_id(drop.stack))
+        .filter(|kind| worn.contains(kind))
+        .collect();
     let record = Totem {
         id,
         owner: death.player_uuid,
@@ -220,6 +227,7 @@ fn capture(mut death: Death<'_>) {
         name: death.player.name().into(),
         position,
         published: false,
+        curios,
         items: death.drops().map(|drop| drop.stack.to_vec()).collect(),
         overflow: Vec::new(),
     };

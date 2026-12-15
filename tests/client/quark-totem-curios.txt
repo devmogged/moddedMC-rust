@@ -1,0 +1,58 @@
+# Marked accessory and regular drops go to the same totem. Recover them by hitting it.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+world-file ../fixtures/curios-test-slots/pack.mcmeta datapacks/curios-test-slots/pack.mcmeta
+world-file ../fixtures/curios-test-slots/data/curios_test/curios/entities/player.json datapacks/curios-test-slots/data/curios_test/curios/entities/player.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/charm.json datapacks/curios-test-slots/data/curios/tags/item/charm.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:keep_inventory false
+cmd gamerule minecraft:immediate_respawn true
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+cmd setworldspawn 0 100 -3
+client join
+client wait_resource_pack
+cmd tp TestClient 0.5 100 0.5
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_name="Lucky charm",minecraft:custom_data={totem:71}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 3
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Lucky charm"}
+client-step 6 close_screen
+cmd kill TestClient
+expect quark: captured Totem of Holding death drops
+client-step 100 wait_ticks {"ticks":80}
+cmd tp TestClient 0.5 100 -2
+client camera {"pos":[0.5,100,-2],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,101.3,0.5]}
+client-step 20 wait_ticks {"ticks":12}
+client assert_item_displays {"pos":[0,101,0],"display_radius":2,"model":"quark:moddedmc/parts/totem_of_holding","count":1}
+client screenshot {"name":"holding-totem"}
+client-step 12 assert_item_display_interpolation {"models":["quark:moddedmc/parts/totem_of_holding"],"ticks":12}
+client-step 14 attack {"ticks":1}
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:emerald 0
+expect No items were found
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Lucky charm"}
+client screenshot {"name":"restored-charm"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 6 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{totem:71}}}]
+expect Test passed
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+client-step 45 wait_ticks {"ticks":42}
+client assert_item_displays {"pos":[0,101,0],"display_radius":8,"model":"quark:moddedmc/parts/totem_of_holding","count":0}
+client assert_no_render_errors
+stop

@@ -1,4 +1,4 @@
-# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
 # A punch transfers a marked stack exactly once despite journal interruption.
 mods target/mods/quark.mmc
 start
@@ -10,14 +10,18 @@ cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode survival tester
+bot physics manual
 cmd tp tester 1028.5 300 1031.5
+await 15 \[bot\] teleported to .*1028\.5
 cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemJournal:42}] 7
-cmd damage tester 100 minecraft:generic
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TotemJournal:42}}}]
+cmd kill tester
 await 10 quark: captured Totem of Holding death drops
 await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
 bot respawn
-wait 3
+await 30 \[bot\] teleported to Vector3
 cmd tp tester 1028.5 300 1033.5 180 0
+await 10 \[bot\] teleported to .*1033\.5
 bot quit
 cmd save-all flush
 await 60 Saved the game
@@ -27,7 +31,8 @@ cmd forceload add 1024 1024
 botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 1028.5 300 1033.5 180 0
-wait 3
+bot expect entity-within 20 minecraft:interaction near 1028.5 301 1031.5 within 0.2 count 1
+await 25 \[bot\] expect entity ok
 bot attack interaction 1028.5 301 1031.5
 await-crash 30
 expect injected process termination at host_before_transfer_commit
@@ -36,7 +41,8 @@ cmd forceload add 1024 1024
 botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 1028.5 300 1033.5 180 0
-wait 3
+bot expect entity-within 20 minecraft:interaction near 1028.5 301 1031.5 within 0.2 count 1
+await 25 \[bot\] expect entity ok
 bot attack interaction 1028.5 301 1031.5
 await-crash 30
 expect injected process termination at host_after_transfer_commit
