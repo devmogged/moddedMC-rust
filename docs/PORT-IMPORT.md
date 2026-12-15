@@ -85,7 +85,7 @@ python scripts/port_books.py cache/caves.jar --port mods/alexscaves --item alexs
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `settings`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `settings`, `layouts`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
@@ -129,6 +129,20 @@ The scenario checks the typed defaults on placement, sets larger saved counts wi
 Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
 
 The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired. Repeat the checks after a Minecraft update even if the mod JAR is unchanged.
+
+## Generate transfer recovery checks
+
+Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.
+
+```powershell
+python scripts/port_recovery.py tests/fixtures/refinedstorage-grid-external.toml --out cache/grid-checks --write
+Get-ChildItem cache/grid-checks/refinedstorage-grid-external-*.txt | ForEach-Object {
+    scripts/scenario.ps1 -Scenario $_.FullName -NoCache -FailFast
+}
+python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --out tests/scenarios
+```
+
+Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
 
 ## Generate and test a batch of native projects
 
@@ -250,6 +264,23 @@ Build the native library before packaging. Run the [isolated client](CLIENT-HARN
 The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP.
 
 `--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. It cannot verify a custom mesh, sound, pose or a model registered only in code without an explicit root. Exercise those paths separately.
+
+## Generate menu dimensions and stage GUI art
+
+Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. Fixed screens must forward literal dimensions in their sole menu, inventory and title constructor. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
+
+```powershell
+$jar = 'cache/port-jars/storagenetwork-26.1.2-1.13.2.jar'
+python scripts/port_layouts.py $jar --port mods/storagenetwork --check
+python scripts/port_batch.py $jar --port-dir mods/storagenetwork --modules
+python scripts/port_art.py $jar --port mods/storagenetwork --screens --out cache/ssn-gui.zip
+scripts/pack-mod.ps1 -Crate storagenetwork -AssetPack cache/ssn-gui.zip -OutDir cache/ssn-local
+python scripts/port_art.py --port mods/storagenetwork --screens --served path/to/server/cache/moddedmc/resource-pack-HASH.zip
+```
+
+For a new binding use `port_layouts.py --write` to create the file, review its callers and use `--modules --adopt layouts --write` on the same release. Keep the behavior, input routing and storage logic handwritten. [Catalogue panels](MOD-ABI.md#searchable-catalogue-panels-moddedmccatalogue_panel-v1) can display a grid larger than the physical menu. [Test its last rows and restart](../tests/client/storagenetwork-catalogue.txt).
+
+`--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.
 
 ## Switch recipes when optional mods change
 

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "storagenetwork"
+  ],
+  "modules": {
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "0cb075d8138d69cb6c7ca8b2d3eec3c7e1a957cf939cd9dd0f3308a3e3013553"
+      },
+      "sha256": "a3322961d56b96262d4bacdb5c42fc5a880a0eff69994d0d89a22d0d9057f74c"
+    }
+  },
+  "package": "storagenetwork",
+  "sha256": "e2cc496e00f68a8f9633f7661be81813cb3468534df8a9ec232d23864f4373f2"
+}

@@ -1,0 +1,7 @@
+{
+  "textures": [
+    "textures/gui/request.png",
+    "textures/gui/inventory.png",
+    "textures/gui/expanded.png"
+  ]
+}

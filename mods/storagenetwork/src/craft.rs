@@ -24,7 +24,7 @@ use moddedmc_api::{
 };
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{
-    LazyLock, Mutex, OnceLock,
+    Arc, LazyLock, Mutex, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
 
@@ -39,15 +39,15 @@ const EXTRA: [usize; 11] = [31, 32, 33, 34, 35, 40, 42, 43, 44, 51, 52];
 fn catalogue_slots(expanded: bool) -> impl Iterator<Item = usize> {
     (0..LIST).chain(EXTRA.into_iter().filter(move |_| expanded))
 }
-const MATRIX: [usize; 9] = [28, 29, 30, 37, 38, 39, 46, 47, 48];
-const CLEAR_SLOT: usize = 27;
-const RESULT_SLOT: usize = 41;
-const FULL_STACK_SLOT: usize = 43;
+pub(super) const MATRIX: [usize; 9] = [28, 29, 30, 37, 38, 39, 46, 47, 48];
+pub(super) const CLEAR_SLOT: usize = 27;
+pub(super) const RESULT_SLOT: usize = 41;
+pub(super) const FULL_STACK_SLOT: usize = 43;
 // Paging and sorting keep the catalogue's slots.
-const PREVIOUS_SLOT: usize = 45;
-const SORT_SLOT: usize = 49;
-const DIRECTION_SLOT: usize = 50;
-const NEXT_SLOT: usize = 53;
+pub(super) const PREVIOUS_SLOT: usize = 45;
+pub(super) const SORT_SLOT: usize = 49;
+pub(super) const DIRECTION_SLOT: usize = 50;
+pub(super) const NEXT_SLOT: usize = 53;
 const TAG_PREVIOUS: u64 = 1000;
 const TAG_NEXT: u64 = 1001;
 const TAG_SORT: u64 = 1002;
@@ -87,7 +87,7 @@ struct Grid {
     expanded: bool,
     identity: (u64, u32),
     page: search::Page,
-    visible: Vec<Request>,
+    visible: Arc<[Request]>,
     preview: Option<Stack>,
     selected_recipe: Option<String>,
     shown: Cells,
@@ -409,7 +409,7 @@ fn image(
     let (visible, pages) = grid.page.load(api, world, &net, sorting, capacity)?;
     grid.visible = visible;
     let mut slots = vec![None; SLOTS];
-    for (slot, request) in catalogue_slots(grid.expanded).zip(&grid.visible) {
+    for (slot, request) in catalogue_slots(grid.expanded).zip(grid.visible.iter()) {
         let count = request
             .total
             .min(u64::from(max_stack(api, &request.sample)))
@@ -519,6 +519,12 @@ pub fn open(
         return false;
     };
     let id = inventory_id(uuid);
+    let shape = if expanded {
+        crate::panel::Shape::Expanded
+    } else {
+        crate::panel::Shape::Normal
+    }
+    .enabled(player);
     let mut grid = Grid {
         owner: player.name().into(),
         uuid,
@@ -527,8 +533,11 @@ pub fn open(
         remote,
         expanded,
         identity,
-        page: search::Page::default(),
-        visible: Vec::new(),
+        page: search::Page {
+            shape,
+            ..Default::default()
+        },
+        visible: Arc::default(),
         preview: None,
         selected_recipe: None,
         shown: Cells::default(),
@@ -546,6 +555,7 @@ pub fn open(
         return false;
     };
     let controls = controls(expanded);
+    let visible = Arc::clone(&grid.visible);
     if let Ok(mut grids) = GRIDS.lock() {
         let now = moddedmc_api::tick_count();
         grids.retain(|_, other| now.saturating_sub(other.created) < SESSION_TTL);
@@ -589,6 +599,9 @@ pub fn open(
             );
         if ready {
             search::attach(player, grid_api.kind, id, "");
+            if shape.is_some_and(|shape| !shape.show(player, grid_api.kind, id, &visible)) {
+                fallback(world, id);
+            }
             grid_api
                 .transfers
                 .attach(player, grid_api.kind, id, transfer::submit);
@@ -827,20 +840,15 @@ fn settle_craft(world: World<'_>, id: u64) {
         });
 }
 
-pub(super) fn search(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    id: u64,
-    page: search::Page,
-) {
+pub(super) fn search(api: Runtime, world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
     let Some(mut grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
         return;
     };
     if still_valid(api, player, world, &grid)
         && grid.remote.as_ref().is_none_or(|item| item.present(player))
     {
-        grid.page = page;
+        grid.page.query = query.into();
+        grid.page.index = 0;
         redraw(world, id, grid);
     }
 }
@@ -850,6 +858,16 @@ fn refresh(world: World<'_>, id: u64) -> bool {
         return false;
     };
     redraw(world, id, grid)
+}
+
+fn fallback(world: World<'_>, id: u64) {
+    if let Ok(mut grids) = GRIDS.lock()
+        && let Some(grid) = grids.get_mut(&id)
+    {
+        grid.page.shape = None;
+        grid.page.index = 0;
+    }
+    refresh(world, id);
 }
 
 /// `managed.mutate` the whole image, guarded by an unchanged archive.
@@ -874,7 +892,23 @@ fn redraw(world: World<'_>, id: u64, mut grid: Grid) -> bool {
                 .is_some_and(|current| current == bytes)
         });
     if shown && let Ok(mut grids) = GRIDS.lock() {
+        let uuid = grid.uuid;
+        let shape = grid.page.shape;
+        let visible = Arc::clone(&grid.visible);
         grids.insert(id, grid);
+        drop(grids);
+        if let Some(shape) = shape {
+            let sent = grid_api
+                .entities
+                .with_entity_uuid(world, uuid, |_, entity| {
+                    entity
+                        .as_player()
+                        .is_some_and(|player| shape.show(&player, grid_api.kind, id, &visible))
+                });
+            if sent == Some(false) {
+                fallback(world, id);
+            }
+        }
     }
     shown
 }
@@ -1035,7 +1069,9 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
         let Some(clicked) = ctx.stack else { return };
         clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
     } else if let Some(net) = grid.network(api, ctx.world) {
-        let index = catalogue_slots(grid.expanded).position(|candidate| candidate == slot);
+        let index = ctx
+            .panel_cell()
+            .or_else(|| catalogue_slots(grid.expanded).position(|candidate| candidate == slot));
         if index.is_some() || ctx.player_slot.is_some() {
             let request = index.and_then(|index| grid.visible.get(index));
             crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, request);

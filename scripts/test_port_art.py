@@ -1,6 +1,8 @@
 """Regression cases for staging release art for existing native ports."""
 
 import base64
+import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -64,6 +66,49 @@ class ArtTest(unittest.TestCase):
         self.assertEqual(first.read_bytes(), second.read_bytes())
         with self.assertRaises(FileExistsError):
             port_art.write_pack(first, {})
+
+    def test_gui_and_atlas_roots_use_native_paths_and_sprite_references(self):
+        self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/background.png",
+                    "atlases": {"buttons": {"texture": "textures/gui/shared.png"}}}})
+        self.native("moddedmc/local_client_assets.json", {"textures": ["textures/gui/shared.png", "textures/item/no.png"]})
+        self.native("models/block/cabinet.json", {"textures": {"glass": {"sprite": "demo:block/clear", "force_translucent": True}}})
+        files = {"assets/demo/textures/" + p + ".png": PIXEL for p in ("gui/background", "gui/shared", "block/clear")}
+        self.release(files)
+        report, staged = port_art.stage(self.port, [self.jar], screens=True)
+        self.assertEqual(report["screen_textures"], 2)
+        self.assertEqual(staged, files)
+        self.release({"assets/demo/textures/gui/shared.png": PIXEL})
+        with self.assertRaisesRegex(ValueError, "missing .*background.png"):
+            port_art.stage(self.port, [self.jar], screens=True, served=True)
+        self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/../stray.png"}})
+        with self.assertRaisesRegex(ValueError, "invalid screen texture"):
+            port_art.stage(self.port, [self.jar], screens=True)
+
+    def test_tile_composition_is_private_and_cannot_overwrite_or_escape(self):
+        self.native("moddedmc/local_client_assets.json", {"textures": ["textures/gui/full.png"]})
+        target = "assets/demo/textures/gui/full.png"
+        source = "assets/demo/textures/gui/part.png"
+        recipe = {target: {"size": [2, 2], "layers": [
+            {"source": "textures/gui/part.png", "at": [1, 0], "size": [1, 1], "rows": 2}]}}
+        rules = self.port / "screen-art.json"
+        rules.write_text(json.dumps(recipe))
+        self.release({target: PIXEL, source: PIXEL})
+        with self.assertRaisesRegex(ValueError, "refusing to replace"):
+            port_art.stage(self.port, [self.jar], screens=True)
+        self.release({source: PIXEL})
+        if not importlib.util.find_spec("PIL"):
+            with self.assertRaisesRegex(ValueError, "Pillow"):
+                port_art.stage(self.port, [self.jar], screens=True)
+            return
+        from PIL import Image
+        _, staged = port_art.stage(self.port, [self.jar], screens=True)
+        self.assertEqual(set(staged), {target})
+        with Image.open(io.BytesIO(staged[target])) as canvas:
+            self.assertEqual(canvas.getchannel("A").tobytes(), bytes([0, 255, 0, 255]))
+        recipe[target]["layers"][0]["rows"] = 3
+        rules.write_text(json.dumps(recipe))
+        with self.assertRaisesRegex(ValueError, "outside canvas"):
+            port_art.stage(self.port, [self.jar], screens=True)
 
     def test_served_check_rejects_placeholders_and_never_fills_from_local_art(self):
         self.native("moddedmc/display_parts.json", {"head": "demo:head"})

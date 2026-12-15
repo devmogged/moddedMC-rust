@@ -21,7 +21,7 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Creatures | [Registered factories, attributes, egg tests](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs), fire immunity, reviewed goals, [food and temptation tags](PORT-IMPORT.md#read-food-predicates-and-temptation-goals), [births and persistence](PORT-IMPORT.md#check-births-and-persistence), [aquatic travel and one-tick checks](PORT-IMPORT.md#generate-aquatic-travel-and-check-swimming), sounds and biome pools | Extract repeated spawn, interaction and inheritance rules. Check priorities, target changes, offspring, carrier interference and reload against the release. |
 | Interactions | [Seed placement, crop growth and harvest](PORT-IMPORT.md#generate-age-based-crops), hook ranking and SDK methods for use, damage, inventory and world changes | Translate repeated guards and effects only when side, order, cancellation, hand, return value and ownership are known. Check both hands, failed actions and two players. Use the existing transaction journal for item transfers. |
 | World generation | Biome spawn lists with reviewed habitat rules, [underground ore additions](PORT-IMPORT.md#import-underground-ores) and [Jigsaw dependency tracing and staging](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) | Extend coverage to other configured and placed feature types and the placement of wild crops. Compare seed, biome, height and neighboring chunk boundaries, then save and reload. Keep custom terrain and structures explicit until their rules are understood. |
-| Stateful systems | Native menus, shared storage, [configuration defaults and saved-slot checks](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) | Derive transfers, machine transitions and recovery cases from storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
+| Stateful systems | Native menus, shared storage, [configuration defaults and saved-slot checks](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots), [transfer recovery checks](PORT-IMPORT.md#generate-transfer-recovery-checks) | Derive transfers and machine transitions from storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
 | Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
 | Acceptance and updates | [Batch generation](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects), [project updates](PORT-IMPORT.md#keep-a-verified-project-across-releases), server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
 
@@ -107,6 +107,23 @@ The [asset reader](PORT-IMPORT.md#stage-and-check-native-display-models) replace
 | Sophisticated Storage 26.3-1.5.140.2274 | 0 | 67 | Checked the existing tank menu run's pack. |
 
 The file count includes parents, textures and animation metadata. The final pack checks cover declared models and their dependencies. Visual review covered only the exercised scenes.
+
+### Transfer recovery checks
+
+Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture or crash commands. One [overflow fixture](../tests/fixtures/storagenetwork-overflow.toml) now generates all seven. The [Refined Storage fixture](../tests/fixtures/refinedstorage-grid-external.toml) uses the same generator for four cases with an inventory destination. All eleven passed on a native server. A marked diamond crossed a chunk boundary into a single ground drop in one setup. Seven marked diamonds moved from a barrel into a player slot in the other. Both setups check rollback before the decision and the committed result on two cold starts. Selecting the action and its expected outcomes still needs review.
+
+### Native menu checks
+
+[Layout extraction and GUI staging](PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art) read the Simple Storage Network 26.1.2-1.13.2 grid enum and confirmed a shared 176×256 size across four constructors. The importer now produces the Rust dimensions, guards layout updates and assembles the expanded background from seven local sprites. Slot coordinates, click policy and transaction bindings needed manual work.
+
+| BUJA release | Declared GUI textures resolved | Scope of verification |
+| --- | ---: | --- |
+| Simple Storage Network 26.1.2-1.13.2 | 5 | All five in the final server pack. Real-client row scrolling, search, JEI, scaled crafting and restart. |
+| Easy Villagers 1.1.49+26.3 | 6 | Local staging. The initial pass rejected the station model's sprite object. |
+| Farmer's Delight 1.3.4 | 40 | Local staging including the native GUI manifest. |
+| Small Ships 2.0.2 | 3 | Local staging including the rename screen. |
+
+The expanded [stock test](../tests/client/storagenetwork-catalogue.txt) uses a framebuffer assertion because the first scaled screen accepted input while clipping the top rows. The test selects the 55th entry without changing the player slot of the same index. After one craft and a restart it expects 64 logs in inventory, 31 in storage and four planks.
 
 ### Repeat the Java release trial
 

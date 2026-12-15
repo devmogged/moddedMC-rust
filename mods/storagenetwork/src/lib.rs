@@ -14,9 +14,11 @@ mod exchange;
 mod filter;
 mod holder_menu;
 mod inventory;
+mod panel;
 mod picker;
 mod process;
 mod receiver;
+mod release_layouts;
 mod remote;
 mod search;
 mod stack;
@@ -44,7 +46,7 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 use std::sync::{
-    LazyLock, Mutex, OnceLock,
+    Arc, LazyLock, Mutex, OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 use topology::{Endpoint, Network, Role, neighbor};
@@ -156,7 +158,7 @@ struct Session {
     dimension: String,
     owner: String,
     page: search::Page,
-    visible: Vec<stack::Request>,
+    visible: Arc<[stack::Request]>,
     created: u64,
     remote: Option<remote::Remote>,
     incarnation: u64,
@@ -188,6 +190,7 @@ impl Mod for StorageNetwork {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
+        panel::start();
         cradle::require()?;
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
@@ -574,6 +577,9 @@ fn show_catalogue(
     let sorting = remote
         .as_ref()
         .map_or_else(|| listing(player.name()), |item| item.listing);
+    if refresh.is_none() {
+        page.shape = panel::Shape::Large.enabled(player);
+    }
     let Some((visible, pages)) = page.load(api, world, &net, sorting, VISIBLE) else {
         return false;
     };
@@ -588,7 +594,7 @@ fn show_catalogue(
             tag: slot as u64,
         })
         .collect();
-    for (i, request) in visible.iter().enumerate() {
+    for (i, request) in visible.iter().take(VISIBLE).enumerate() {
         let max = max_stack(api, &request.sample);
         let count = request.total.min(u64::from(max)).min(64) as u32;
         slots[i] = request.sample.with_count(count);
@@ -606,9 +612,9 @@ fn show_catalogue(
         dimension: dimension.into(),
         owner: player.name().into(),
         page: page.clone(),
-        visible,
+        visible: Arc::clone(&visible),
         created: moddedmc_api::tick_count(),
-        remote,
+        remote: remote.clone(),
         incarnation,
         block_state,
         filter_id: None,
@@ -618,6 +624,26 @@ fn show_catalogue(
         take: false,
         insert: false,
     }; MENU_SLOTS];
+    let present = |id| {
+        if let Some(shape) = page.shape
+            && !shape.show(player, kind, id, &visible)
+        {
+            let fallback = search::Page {
+                query: page.query.clone(),
+                ..Default::default()
+            };
+            return show_catalogue(
+                player,
+                world,
+                site,
+                fallback,
+                remote,
+                Some((incarnation, block_state)),
+                Some(id),
+            );
+        }
+        true
+    };
     if let Some(id) = refresh {
         // Reopening a managed screen returns the cursor stack to the player.
         // Keep the current view after withdrawals and partial deposits.
@@ -626,7 +652,8 @@ fn show_catalogue(
             && let Some(current) = sessions.get_mut(&id)
         {
             *current = session;
-            return true;
+            drop(sessions);
+            return present(id);
         }
         return false;
     }
@@ -668,6 +695,7 @@ fn show_catalogue(
     });
     if opened {
         search::attach(player, kind, session_id, &page.query);
+        return present(session_id);
     } else if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
@@ -931,7 +959,7 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         dimension: dimension.into(),
         owner: player.name().into(),
         page: search::Page::default(),
-        visible: Vec::new(),
+        visible: Arc::default(),
         created: moddedmc_api::tick_count(),
         remote: None,
         incarnation: snapshot.incarnation,
@@ -1088,7 +1116,7 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
         dimension: dimension.into(),
         owner: player.name().into(),
         page: search::Page::default(),
-        visible: Vec::new(),
+        visible: Arc::default(),
         created: moddedmc_api::tick_count(),
         remote: None,
         incarnation: snapshot.incarnation,
@@ -1746,17 +1774,21 @@ fn catalogue_click(ctx: GhostClick<'_>) {
     let Some(slot) = ctx.slot else {
         return;
     };
-    let tag = match slot {
-        45 => PREVIOUS,
-        49 => SORT_NEXT,
-        50 => SORT_DOWN,
-        53 => NEXT,
-        n if n < VISIBLE
-            || (ctx.player_slot.is_some() && ctx.kind == GhostClickKind::QuickMove) =>
-        {
-            n as u64
+    let tag = if let Some(index) = ctx.panel_cell() {
+        index as u64
+    } else {
+        match slot {
+            45 => PREVIOUS,
+            49 => SORT_NEXT,
+            50 => SORT_DOWN,
+            53 => NEXT,
+            n if n < VISIBLE
+                || (ctx.player_slot.is_some() && ctx.kind == GhostClickKind::QuickMove) =>
+            {
+                n as u64
+            }
+            _ => return,
         }
-        _ => return,
     };
     if ctx.kind == GhostClickKind::Drag || (tag >= PREVIOUS && ctx.kind != GhostClickKind::Pickup) {
         return;
@@ -2296,6 +2328,8 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
     {
         return;
     }
+    let keep_view =
+        session.page.shape.is_some() || click.as_ref().is_some_and(|c| c.cursor.is_some());
     if ctx.tag == PREVIOUS || ctx.tag == NEXT {
         session.page.index = if ctx.tag == PREVIOUS {
             session.page.index.saturating_sub(1)
@@ -2309,7 +2343,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             session.page,
             session.remote,
             Some(identity),
-            click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),
+            keep_view.then_some(ctx.inventory),
         );
         return;
     }
@@ -2344,7 +2378,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             session.page,
             session.remote,
             Some(identity),
-            click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),
+            keep_view.then_some(ctx.inventory),
         );
         return;
     }

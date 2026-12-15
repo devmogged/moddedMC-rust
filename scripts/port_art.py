@@ -8,6 +8,7 @@ from collections import defaultdict
 from contextlib import ExitStack
 from pathlib import Path
 
+import port_screen_art
 from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
@@ -23,12 +24,23 @@ def location(value, folder="models", suffix=".json"):
         return f"assets/{ns}/{folder}/{path}{suffix}"
 
 
+def sprites(textures):
+    for value in textures.values():
+        if isinstance(value, dict):
+            if value.keys() - {"sprite", "force_translucent"} or type(value.get("force_translucent", False)) is not bool:
+                raise ValueError("unsupported sprite properties")
+            value = value.get("sprite")
+        if not isinstance(value, str):
+            raise ValueError("invalid model texture")
+        yield value
+
+
 def references(model):
     """Only concrete, non-vanilla references require an asset provider."""
     if not isinstance(model, dict) or not isinstance(model.get("textures", {}), dict):
         raise ValueError("invalid model definition")
     for folder, suffix, values in (("models", ".json", [model.get("parent")]),
-                                   ("textures", ".png", model.get("textures", {}).values())):
+                                   ("textures", ".png", sprites(model.get("textures", {})))):
         for value in values:
             if not isinstance(value, str) or value.startswith("#") or ":" not in value:
                 continue
@@ -151,7 +163,7 @@ def item_models(node, depth=0):
         yield from item_models(child, depth + 1)
 
 
-def stage(port, sources, models=(), *, served=False):
+def stage(port, sources, models=(), *, served=False, screens=False):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
@@ -163,6 +175,7 @@ def stage(port, sources, models=(), *, served=False):
     size = 0
     parts = 0
     roots = {}
+    screen_roots, recipes = {}, {}
     with ExitStack() as stack:
         archives = []
         hashes = {}
@@ -173,7 +186,7 @@ def stage(port, sources, models=(), *, served=False):
             namespaces(archive)
             archives.append(archive)
 
-        def read(name, optional=False, *, definition=False):
+        def read(name, optional=False, *, definition=False, stage=True):
             nonlocal size
             path = resources / name
             local = definition or (not served and path.is_file())
@@ -193,11 +206,12 @@ def stage(port, sources, models=(), *, served=False):
             if length > ASSET_LIMIT or size > MAX_TOTAL:
                 raise ValueError(f"asset exceeds import limits: {name}")
             data = path.read_bytes() if local else archive.read(name)
-            if not local and not served:
+            if stage and not local and not served:
                 files[name] = data
             return data
 
         def visit(name, via):
+            nonlocal size
             if name in active:
                 raise ValueError(f"{via}: circular model parent {name}")
             if name in visited:
@@ -206,7 +220,16 @@ def stage(port, sources, models=(), *, served=False):
                 raise ValueError(f"{via}: asset reference limit exceeded")
             visited.add(name)
             try:
-                raw = read(name)
+                if name in recipes and not served:
+                    if read(name, optional=True, stage=False) is not None:
+                        raise ValueError(f"refusing to replace existing texture {name}")
+                    raw = port_screen_art.compose(name, recipes[name], read)
+                    size += len(raw)
+                    if len(raw) > ASSET_LIMIT or size > MAX_TOTAL:
+                        raise ValueError(f"screen art exceeds import limits: {name}")
+                    files[name] = raw
+                else:
+                    raw = read(name)
                 if name.endswith(".png"):
                     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
                         raise ValueError(f"invalid PNG {name}")
@@ -220,9 +243,9 @@ def stage(port, sources, models=(), *, served=False):
                 if "parent" in model:
                     location(model["parent"])
                 textures = model.get("textures", {})
-                if not isinstance(textures, dict) or not all(isinstance(t, str) for t in textures.values()):
+                if not isinstance(textures, dict):
                     raise ValueError(f"invalid model textures {name}")
-                if "moddedmc:block/placeholder" in (model.get("parent"), *textures.values()):
+                if "moddedmc:block/placeholder" in (model.get("parent"), *sprites(textures)):
                     raise ValueError(f"placeholder in {name}")
                 children = set(references(model))
             except ValueError as error:
@@ -268,12 +291,19 @@ def stage(port, sources, models=(), *, served=False):
         for value in models:
             if root := location(value):
                 roots[root] = "--model"
+        if screens:
+            screen_roots, recipes = port_screen_art.roots(resources, read)
+            if not screen_roots:
+                raise ValueError(f"no native screen textures under {assets}")
+            roots.update(screen_roots)
         if not roots and not parts:
             raise ValueError(f"no native model roots under {assets}, supply --model")
         for root, via in sorted(roots.items()):
             visit(root, via)
     report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
                   staged=len(files), bytes=sum(map(len, files.values())))
+    if screens:
+        report.update(screen_textures=len(screen_roots), composed=0 if served else len(recipes))
     return report, files
 
 
@@ -290,12 +320,13 @@ if __name__ == "__main__":
     parser.add_argument("jars", nargs="+", type=Path)
     parser.add_argument("--port", type=Path, required=True)
     parser.add_argument("--model", action="append", default=[], help="Additional namespace:path model")
+    parser.add_argument("--screens", action="store_true", help="Include native GUI textures and reviewed tiled backgrounds")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--out", type=Path, help="New local-only -AssetPack ZIP in cache/ (default: inspect only)")
     mode.add_argument("--served", action="store_true", help="Check the server's resource-pack ZIP against native definitions")
     args = parser.parse_args()
     try:
-        report, files = stage(args.port, args.jars, args.model, served=args.served)
+        report, files = stage(args.port, args.jars, args.model, served=args.served, screens=args.screens)
         if args.out:
             cache = Path(__file__).resolve().parents[1] / "cache"
             if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to(cache):
