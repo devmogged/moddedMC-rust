@@ -140,6 +140,7 @@ struct TrialScreen {
     behaviour: ScreenHandlerBehaviour,
     count: usize,
     route: Arc<Route>,
+    route_mask: u64,
     wide_drag: Option<(i32, ItemStack)>,
 }
 
@@ -221,7 +222,7 @@ impl ScreenHandler for TrialScreen {
         let moved = if index < self.count {
             self.insert_item(&mut stack, count, count + 36, true)
         } else {
-            let mask = (self.route)(&stack);
+            let mask = (self.route)(&stack) & self.route_mask;
             self.insert_routed(&mut stack, mask)
                 || (mask & MENU_ROUTE_PLAYER_FALLBACK != 0
                     && if slot < count + 27 {
@@ -397,6 +398,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
         Option<crate::inventory_menu::presentation::transfer::Binding>,
     pub(in crate::inventory_menu) recipe_book: Option<crate::inventory_menu::recipe_book::Book>,
     pub(in crate::inventory_menu) context: Arc<[u8]>,
+    pub(super) route_filter: Option<super::abi::InventoryMenuRouteFilter>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
     send_counts: Arc<SendCounts>,
@@ -526,6 +528,7 @@ impl ManagedScreen {
             behaviour: ScreenHandlerBehaviour::new(sync_id, Some(window)),
             count,
             route,
+            route_mask: u64::MAX,
             wide_drag: None,
         };
         inner.behaviour.container_slots = count;
@@ -566,6 +569,7 @@ impl ManagedScreen {
             transfer: None,
             recipe_book: None,
             context: Arc::from([]),
+            route_filter: None,
             persist,
             seen_wide: Mutex::new(None),
             send_counts,
@@ -980,6 +984,19 @@ impl ScreenHandler for ManagedScreen {
         }
         let before = PlayerSnapshot::capture(&self.player_inventory);
         before.project(&self.trial_player);
+        // Vanilla can retry quick_move several times in one gesture. Use the
+        // same permitted destinations for every iteration of this transaction.
+        self.inner.route_mask = if action == SlotActionType::QuickMove
+            && let Some(filter) = self.route_filter
+            && let Ok(index) = usize::try_from(slot)
+            && index >= self.inner.count
+            && let Some(source) = self.inner.behaviour.slots.get(index)
+        {
+            super::filtered_routes(filter, &self.context, &source.get_stack(), state)
+                | MENU_ROUTE_PLAYER_FALLBACK
+        } else {
+            u64::MAX
+        };
         let cursor = self.inner.behaviour.cursor_stack.clone();
         let old_cursor = lock(&cursor).clone();
         let mut effects = Vec::new();

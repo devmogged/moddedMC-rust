@@ -170,6 +170,79 @@ fn catalogue_clicks_preserve_the_cursor_and_reject_stale_samples() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+fn quick_move_restricts_the_whole_gesture_against_the_current_slots() {
+    use super::{Str, WideStack, screen::WideState};
+
+    unsafe extern "C" fn limit_one(
+        context: Str,
+        stack: Str,
+        slots: *const Str,
+        count: usize,
+    ) -> u64 {
+        if count != 9 || context.len != 1 || stack.len == 0 || slots.is_null() {
+            return 0;
+        }
+        // SAFETY: the host lends all nine descriptors during this callback.
+        let slots = unsafe { std::slice::from_raw_parts(slots, count) };
+        if slots[2].len == 0 { 0b101 } else { 0 }
+    }
+
+    for wide in [false, true] {
+        let player = CursorPlayer(Arc::new(PlayerInventory::new(
+            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::default(),
+        )));
+        player.0.set_stack(0, ItemStack::new(2, &Item::BOWL));
+        let view = Arc::new(Mutex::new(Some(State {
+            stacks: vec![ItemStack::EMPTY.clone(); 9],
+            access: vec![
+                SlotAccess {
+                    take: true,
+                    insert: true
+                };
+                9
+            ],
+            policies: vec![0; 9],
+            controls: 0,
+            return_slots: 0,
+            drop_inputs: false,
+            wide: wide.then(|| WideState {
+                slots: vec![WideStack::empty(); 9],
+                limits: vec![1; 9],
+                capacity: None,
+            }),
+        })));
+        let accepts: Arc<Rule> = Arc::new(|_, _| true);
+        let mut screen = ManagedScreen::new(
+            1,
+            &player,
+            Arc::clone(&view),
+            Arc::new(|_| true),
+            Vec::new(),
+            &accepts,
+            Arc::new(|_| 0b110),
+            &[1; 9],
+            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _| true),
+            None,
+        )
+        .unwrap();
+        screen.context = Arc::from([1]);
+        screen.route_filter = Some(limit_one);
+        // Only slot 2 is permitted by both rules. A second click sees it occupied.
+        for _ in 0..2 {
+            screen.on_slot_click(36, 0, SlotActionType::QuickMove, &player);
+            let state = lock(&view);
+            let stacks = &state.as_ref().unwrap().stacks;
+            assert!(stacks[0].is_empty() && stacks[1].is_empty());
+            assert!(stacks[2].are_equal(&ItemStack::new(1, &Item::BOWL)));
+            assert_eq!(player.0.get_stack(0).item_count, 1);
+        }
+    }
+}
+
+#[test]
 fn screen_state_refresh_preserves_quick_move_and_exact_item_preimages() {
     let marker = screen_state_marker;
     let open = SlotAccess {
