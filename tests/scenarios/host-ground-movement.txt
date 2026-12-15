@@ -1,0 +1,37 @@
+# A flying carrier must land on its own before the ground navigator can follow a player.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+await 10 registered mob host-vanilla-spawn-fixture:walker
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd difficulty normal
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed && execute if loaded 1031 180 1031
+cmd fill 1024 179 1024 1039 179 1039 minecraft:stone
+cmd fill 1024 180 1024 1039 191 1039 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1031.5 180 1027.5
+cmd summon minecraft:phantom 1031.5 183 1035.5 {Tags:["walker"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:walker"}}}
+await-cmd 6 ^Test passed && execute positioned 1031.5 180 1035.5 if entity @e[tag=walker,distance=..0.1,nbt={OnGround:1b}]
+cmd item replace entity keeper weapon.offhand with minecraft:cod
+await-cmd 10 ^Test passed && execute positioned 1031.5 180 1027.5 if entity @e[tag=walker,distance=..3.5]
+cmd clear keeper
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd time set midnight
+botstart keeper
+await 25 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1031.5 180 1036.5
+await-cmd 20 ^Test passed && execute if entity @e[tag=walker,nbt={OnGround:1b}]
+cmd item replace entity keeper weapon.mainhand with minecraft:cod
+await-cmd 10 ^Test passed && execute positioned 1031.5 180 1036.5 if entity @e[tag=walker,distance=..3.5]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -8712,6 +8712,21 @@ pub struct MobSteeringV2 {
     pub aquatic: unsafe extern "C" fn(Reg, Str, f32, f32, bool) -> i32,
 }
 
+/// Use ordinary ground movement instead of the carrier's special travel.
+#[repr(C)]
+pub struct MobSteeringV3 {
+    pub size: usize,
+    pub ground: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
+#[test]
+fn mob_steering_v3_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobSteeringV3, size), 0);
+    assert_eq!(offset_of!(MobSteeringV3, ground), 8);
+    assert_eq!(size_of::<MobSteeringV3>(), 16);
+}
+
 #[test]
 fn mob_steering_v2_layout() {
     use std::mem::offset_of;

@@ -3118,6 +3118,24 @@ pub static AQUATIC_STEERING: abi::MobSteeringV2 = abi::MobSteeringV2 {
     aquatic,
 };
 
+pub static GROUND_STEERING: abi::MobSteeringV3 = abi::MobSteeringV3 {
+    size: size_of::<abi::MobSteeringV3>(),
+    ground,
+};
+
+unsafe extern "C" fn ground(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if staging
+        .mob_ai
+        .get(kind)
+        .is_some_and(|ai| ai.swimming.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    mobs::stage_ground_movement(&mut staging.mobs, kind)
+}
+
 fn valid_aquatic(speed: f32, yaw_limit: f32) -> bool {
     (0.0..=8.0).contains(&speed) && (0.0..=180.0).contains(&yaw_limit)
 }
@@ -3153,6 +3171,10 @@ unsafe extern "C" fn smooth_swimming(reg: Reg, kind: Str, control: abi::SmoothSw
 }
 
 unsafe fn stage_swimming(reg: Reg, kind: Str, control: Swimming) -> i32 {
+    // SAFETY: the caller borrows both inputs for registration.
+    if unsafe { mobs::uses_ground_movement(&native::staging(reg).mobs, kind.str()) } {
+        return code::DUPLICATE_ID;
+    }
     // SAFETY: registration and kind are borrowed for this call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;

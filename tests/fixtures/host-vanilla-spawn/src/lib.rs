@@ -20,6 +20,7 @@ const PONY: &str = "host-vanilla-spawn-fixture:pony";
 const HERD: &str = "host-vanilla-spawn-fixture:herd";
 const STRANDED: &str = "host-vanilla-spawn-fixture:stranded";
 const SWIMMER: &str = "host-vanilla-spawn-fixture:swimmer";
+const WALKER: &str = "host-vanilla-spawn-fixture:walker";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -90,6 +91,8 @@ impl Mod for Fixture {
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
         mob_ai::require_aquatic_steering()?;
+        mob_ai::require_ground_steering()?;
+        mob_ai::require()?.require_extension(mob_ai::MobAiExtension::VanillaTempt)?;
         mob_ai::require_timed_goals()?;
         mob_ai::require_stateful_goals()?;
         mob_ai::require_target_veto()?.require_active_filter()?;
@@ -181,6 +184,7 @@ impl Mod for Fixture {
             (HERD, "minecraft:cow"),
             (STRANDED, "minecraft:pig"),
             (SWIMMER, "minecraft:pig"),
+            (WALKER, "minecraft:phantom"),
         ] {
             mobs.add_mob(
                 reg,
@@ -196,6 +200,8 @@ impl Mod for Fixture {
         goals.add(reg, STRANDED, 1, NativeGoal::TryFindWater)?;
         goals.add(reg, SWIMMER, 1, NativeGoal::TryFindWater)?;
         register_swimmer(reg)?;
+        register_walker(reg)?;
+        ai.add_vanilla_tempt(reg, WALKER, "minecraft:cod", 1, 1.1, false)?;
         veto.register_active_filter(reg, HUNTER, can_target)?;
         let timed =
             mob_ai::require_timed_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -289,6 +295,21 @@ fn register_swimmer(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     };
     let steering = mob_ai::require_steering().map_err(|_| InvalidDefinition)?;
     if steering.smooth_swimming(reg, SWIMMER, other) != Err(DuplicateId) {
+        return Err(InvalidDefinition);
+    }
+    Ok(())
+}
+
+fn register_walker(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    use RegistrationError::{DuplicateId, InvalidDefinition};
+    let ground = mob_ai::require_ground_steering().map_err(|_| InvalidDefinition)?;
+    let aquatic = mob_ai::require_aquatic_steering().map_err(|_| InvalidDefinition)?;
+    ground.register(reg, WALKER)?;
+    if ground.register(reg, WALKER) != Err(DuplicateId)
+        || ground.register(reg, SWIMMER) != Err(DuplicateId)
+        || aquatic.register(reg, WALKER, 1., 3., false) != Err(DuplicateId)
+        || ground.register(reg, "minecraft:phantom") != Err(InvalidDefinition)
+    {
         return Err(InvalidDefinition);
     }
     Ok(())
