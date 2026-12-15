@@ -1,0 +1,29 @@
+# A pulse advances both CropBlock types, and a second pulse at maturity costs nothing.
+mods target/mods/farmersdelight.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 40 \[bot\] joined as tester
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 4 3
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 2 151 1 7 155 5 minecraft:air
+cmd fill 3 151 3 5 151 3 minecraft:farmland[moisture=7]
+cmd setblock 3 152 3 farmersdelight:cabbages[age=6]
+cmd setblock 5 152 3 farmersdelight:onions[age=6]
+cmd setblock 3 152 2 minecraft:dispenser[facing=south]{Items:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}
+cmd setblock 5 152 2 minecraft:dispenser[facing=south]{Items:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}
+cmd setblock 4 152 2 minecraft:redstone_block
+await-cmd 5 ^Test passed$ && execute if block 3 152 3 farmersdelight:cabbages[age=7] if block 5 152 3 farmersdelight:onions[age=7]
+await-cmd 5 ^Test passed$ && execute if data block 3 152 2 Items[{Slot:0b,id:"minecraft:bone_meal",count:1}] if data block 5 152 2 Items[{Slot:0b,id:"minecraft:bone_meal",count:1}]
+cmd setblock 4 152 2 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3 152 2 minecraft:dispenser[triggered=false] if block 5 152 2 minecraft:dispenser[triggered=false]
+cmd setblock 4 152 2 minecraft:redstone_block
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed$ && execute if data block 3 152 2 Items[{Slot:0b,id:"minecraft:bone_meal",count:1}] if data block 5 152 2 Items[{Slot:0b,id:"minecraft:bone_meal",count:1}]
+bot quit
+stop
+start
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3 if block 3 152 3 farmersdelight:cabbages[age=7] if block 5 152 3 farmersdelight:onions[age=7]
+stop

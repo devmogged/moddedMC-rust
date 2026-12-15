@@ -432,6 +432,14 @@ class ReadRegistrations {
             if (ai) goals(model, owner, entities);
             return;
         }
+        // Keep every override for a direct crop subclass, including methods that
+        // cannot be reduced to a straight line. An unknown override needs review.
+        if (model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/level/block/CropBlock"))
+                .orElse(false)) {
+            emitGoal(new StringBuilder(owner).append("\t<crop>\tdirect"));
+            for (var method : model.methods()) straightMethod(owner, method, true, true, true);
+            return;
+        }
         var finalBlocks = new HashSet<String>();
         var strengths = new java.util.TreeSet<String>();
         var builders = new java.util.TreeMap<String, Integer>();
@@ -449,6 +457,7 @@ class ReadRegistrations {
             } else if ((field.fieldType().equalsString(LOCATION) || field.fieldType().equalsString(PUZZLES)
                     || field.fieldType().equalsString("Lnet/minecraft/core/Holder;")
                     || field.fieldType().equalsString("Ljava/util/function/Supplier;")
+                    || field.fieldType().equalsString("Lnet/neoforged/neoforge/registries/DeferredItem;")
                     || field.fieldType().equalsString("Lnet/minecraftforge/registries/DeferredRegister;")
                     || field.fieldType().stringValue().startsWith("Lnet/neoforged/neoforge/registries/DeferredRegister"))
                     && !symbol(field.fieldName().stringValue()).equals("?")) {

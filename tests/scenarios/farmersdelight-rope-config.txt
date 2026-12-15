@@ -1,4 +1,4 @@
-# Before boot, copy tests/fixtures/farmersdelight-rope-config/common.json to RunDir/config/farmersdelight.
+config-file ../fixtures/farmersdelight-rope-config/common.json farmersdelight/common.json
 # Disable reeling, third-party rope climbing, debug permanence and dispenser interception.
 mods target\mods\farmersdelight.mmc
 datapack tests/fixtures/farmersdelight-rope-config/rope-tag rope-tag

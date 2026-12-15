@@ -65,7 +65,7 @@ def analyze(entries, basin_bucket=None, providers=None):
     """Keep the batch reader. Isolate a bad archive without dropping its neighbors."""
     done = 0
     try:
-        pairs = port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket, providers=providers)
+        pairs = port_native.release_pairs(entries, ("items", "blocks", "crops"), basin_bucket=basin_bucket, providers=providers)
         for pair in pairs:
             yield entries[done], pair
             done += 1
@@ -90,7 +90,7 @@ def summarize(row, report):
     recipes = {p for p in report["resources"] if p.split("/")[1] == "recipe"}
     stations = {r["path"] for r in (*report["cases"], *report.get("examples", ()))}
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
-               mobs=len(report.get("creatures", {})),
+               mobs=len(report.get("creatures", {})), crops=len(report.get("crops", {})),
                mob_goals=sum(map(len, report.get("creature_goals", {}).values())),
                mob_sounds=sum(map(len, report.get("creature_sounds", {}).values())),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
@@ -429,7 +429,7 @@ def run(args):
                 attempt(root, row, pair, args)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
-            fields = ("items", "foods", "blocks", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
+            fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
                       "java_files", "review")
             detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
