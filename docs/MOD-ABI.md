@@ -155,6 +155,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_fire` | v1 | `set` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
+| [moddedmc:block_path](#block-pathfinding-moddedmcblock_path-v1) | v1 | `inspect` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity`, `on_land` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | [moddedmc:block_replacement_selection](#block-replacement-selection-moddedmcblock_replacement_selection) | v1 | `select` |
@@ -2022,6 +2023,17 @@ Pass true for the main hand and false for the off hand. Invalid handles and
 connectionless actors return false. A swing does not use an item or start an
 attack. Send it after a successful interaction when the client needs the
 server to initiate the animation.
+
+## Block pathfinding (`moddedmc:block_path` v1)
+
+The table holds its byte size and `inspect(world, pos, mode) -> i32`, one
+word each. Mode 0 selects land, 1 water and 2 air. Bit 0 reports the native
+block state's pathfinding rule for that mode. Bit 1 reports the water fluid
+tag on the same state. A waterlogged stair, for example, contains water but
+blocks a swimming path. The host returns -1 for an unknown mode, an invalid
+world or a position outside loaded terrain. It never requests a chunk.
+Use `block_path::require()?.inspect(world, pos, PathType::Water)` to get
+both facts. The navigator still handles body clearance and route costs.
 
 ## Block break progress (`moddedmc:block_break_progress`)
 

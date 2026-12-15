@@ -961,6 +961,30 @@ unsafe extern "C" fn monster_spawn_dark(raw: WorldRef, pos: Pos) -> bool {
         )
 }
 
+unsafe extern "C" fn block_path(raw: WorldRef, pos: Pos, mode: u8) -> i32 {
+    use abi::block_path::{AIR, LAND, PATHFINDABLE, WATER, WATER_FLUID};
+    let path = match mode {
+        LAND => PathComputationType::Land,
+        WATER => PathComputationType::Water,
+        AIR => PathComputationType::Air,
+        _ => return -1,
+    };
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return -1;
+    };
+    let passable = world.block_registry.is_pathfindable(
+        Block::from_state_id(id),
+        BlockState::from_id(id),
+        path,
+    );
+    let water = Fluid::of_block_state(id).has_tag(&tag::Fluid::MINECRAFT_WATER);
+    (i32::from(passable) * PATHFINDABLE) | (i32::from(water) * WATER_FLUID)
+}
+
 unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world handle is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -4220,6 +4244,11 @@ fn register_landing_multiplier(slot: &mut Option<f32>, multiplier: f32) -> i32 {
 pub static BLOCK_LIGHT: abi::BlockLightV1 = abi::BlockLightV1 {
     size: size_of::<abi::BlockLightV1>(),
     set_emission: set_light_emission,
+};
+
+pub static BLOCK_PATH: abi::BlockPathV1 = abi::BlockPathV1 {
+    size: size_of::<abi::BlockPathV1>(),
+    inspect: block_path,
 };
 
 pub static BLOCK_FIRE: abi::BlockFireV1 = abi::BlockFireV1 {

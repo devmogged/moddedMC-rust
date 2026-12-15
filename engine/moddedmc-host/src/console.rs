@@ -173,14 +173,22 @@ fn goals(world: &World, kind: &str) {
         let id = base.entity_id;
         let at = base.block_pos.load().0;
         let grounded = base.on_ground.load(std::sync::atomic::Ordering::Relaxed);
-        let navigating = !mob.is_navigator_idle();
+        let (navigating, target) = {
+            let steered = mob.get_mob_entity().steered();
+            let nav = steered.navigator();
+            (!nav.is_idle(), nav.get_target_pos())
+        };
+        let destination = target.filter(|_| navigating).map_or_else(
+            || "none".to_owned(),
+            |pos| format!("{},{},{}", pos.0.x, pos.0.y, pos.0.z),
+        );
         let running = crate::mob_ai::running_goals(mob);
         let (last, wanted) = {
             let control = lock(&mob.get_mob_entity().move_control);
             (control.get_wanted_position(), control.has_wanted())
         };
         tracing::info!(
-            "goals {kind} id={id} at={},{},{} last={},{},{} wanted={wanted} running=[{running}] grounded={grounded} navigating={navigating}",
+            "goals {kind} id={id} at={},{},{} last={},{},{} wanted={wanted} running=[{running}] grounded={grounded} navigating={navigating} destination={destination}",
             at.x,
             at.y,
             at.z,

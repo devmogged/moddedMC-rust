@@ -1,0 +1,17 @@
+# Waterlogged stairs and slabs have the same fluid but different swimming rules.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+await 10 registered mob host-vanilla-spawn-fixture:walker
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed && execute if loaded 1024 180 1024
+cmd fill 1024 179 1029 1032 180 1031 minecraft:stone
+cmd setblock 1025 180 1030 minecraft:air
+cmd setblock 1027 180 1030 minecraft:water
+cmd setblock 1029 180 1030 minecraft:stone_stairs[waterlogged=true]
+cmd setblock 1031 180 1030 minecraft:stone_slab[waterlogged=true]
+cmd fill 1033 178 1033 1037 182 1037 minecraft:water
+cmd abi_block_path
+await 5 abi block path passed=true
+reject (?i)panicked|trapped|failed to register|unexpected path
+stop
