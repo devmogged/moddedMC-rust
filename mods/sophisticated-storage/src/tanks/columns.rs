@@ -490,15 +490,19 @@ pub(super) fn buckets(
     let (fluid, next) = if insert {
         (bucket_fluid(registry, id)?, stack(EMPTY_BUCKET)?)
     } else {
-        let fluid = column.total()?.0;
-        (fluid.to_owned(), stack(&filled_bucket(registry, fluid)?)?)
+        let Some((fluid, bucket)) = column
+            .total()
+            .and_then(|(fluid, ..)| Some((fluid, filled_bucket(registry, fluid)?)))
+        else {
+            return Some(super::default_action(event));
+        };
+        (fluid.to_owned(), stack(&bucket)?)
     };
-    let (amount, edits) = column.exchange(&fluid, BUCKET, insert)?;
-    if amount != BUCKET {
-        return Some(BlockUseResult::Fail);
-    }
-    if !exchange_hand(event, before, held, &next, &edits, event.creative)? {
-        return Some(BlockUseResult::Fail);
+    let Some((BUCKET, edits)) = column.exchange(&fluid, BUCKET, insert) else {
+        return Some(super::default_action(event));
+    };
+    if exchange_hand(event, before, held, &next, &edits, event.creative) != Some(true) {
+        return Some(BlockUseResult::Consume);
     }
     for (pos, ..) in edits {
         refresh_contents(event.world, pos);

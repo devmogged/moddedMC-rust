@@ -69,6 +69,7 @@ struct Interfaces {
     content: Content,
     interaction: Interaction,
     menus: Managed,
+    routes: inventory_menu::RouteFilters,
     stacks: ItemStacks,
 }
 
@@ -120,7 +121,9 @@ impl Mod for SophisticatedStorage {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
+        let routes = inventory_menu::require_route_filters()?;
         menus.require_open_view()?;
+        menus.require_limits()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
         menus.require_recovery()?;
@@ -145,6 +148,7 @@ impl Mod for SophisticatedStorage {
             content,
             interaction,
             menus,
+            routes,
             stacks,
         });
         Ok(())
@@ -195,6 +199,7 @@ impl Mod for SophisticatedStorage {
         })?;
         api.interaction
             .on_player_block_permission(registry, packing::allow_break)?;
+        api.routes.register(upgrade_limits::destinations)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
@@ -248,7 +253,7 @@ struct View {
     incarnation: u64,
     partner: u64,
     page: u8,
-    reject_shulkers: bool,
+    kind: upgrade_limits::Kind,
     base_limit: u32,
     upgrade_start: u8,
     upgrade_slots: u8,
@@ -266,7 +271,7 @@ impl View {
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
         context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
         context[20] = self.page;
-        context[21] = u8::from(self.reject_shulkers);
+        context[21] = self.kind as u8;
         context[22..26].copy_from_slice(&self.base_limit.to_le_bytes());
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
         context[34] = self.upgrade_start;
@@ -288,7 +293,7 @@ impl View {
             },
             incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
             page: *context.get(20)?,
-            reject_shulkers: *context.get(21)? != 0,
+            kind: upgrade_limits::Kind::decode(context[21])?,
             base_limit: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
             upgrade_start: *context.get(34)?,
@@ -298,7 +303,14 @@ impl View {
         })
     }
 
+    fn is_tank(self) -> bool {
+        self.kind == upgrade_limits::Kind::Tank
+    }
+
     fn menu_id(self) -> u64 {
+        if self.is_tank() {
+            return self.incarnation * pages::ID_STRIDE + pages::TANK_PAGE;
+        }
         self.incarnation * pages::ID_STRIDE
             + u64::from(self.page)
             + if self.partner == 0 {
@@ -445,7 +457,7 @@ fn open_view(
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
-    api.menus.open_recovery(
+    let opened = api.menus.open_recovery(
         player,
         menu,
         view.menu_id(),
@@ -455,7 +467,8 @@ fn open_view(
         Some(menu_capacity),
         Some(stack_upgrades::convert),
         load,
-    )
+    );
+    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -481,6 +494,12 @@ fn valid_menu(event: Validity<'_>) -> bool {
     let Some(view) = View::decode(event.context) else {
         return false;
     };
+    if view.is_tank() {
+        return view.menu_id() == event.inventory
+            && view.reachable(&event.player)
+            && tanks::upgrade_view(event.world, view.position)
+                .is_some_and(|(current, ..)| current == view);
+    }
     view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
             container
@@ -501,6 +520,10 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(view) = View::decode(event.context) else {
         return;
     };
+    if view.is_tank() {
+        tanks::menu::change(event, view);
+        return;
+    }
     let world = event.change.world;
     let Some(container) = Container::load(world, view.position) else {
         return;

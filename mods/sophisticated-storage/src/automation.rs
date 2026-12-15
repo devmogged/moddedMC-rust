@@ -8,7 +8,7 @@ use moddedmc_api::{
 
 use crate::{
     API, MENU, View,
-    blocks::{Family, STORAGE, storage},
+    blocks::{STORAGE, storage},
     controller,
     double_chests::Container,
     filters::{self, Transfer},
@@ -561,7 +561,7 @@ pub(crate) fn persist_with(
         incarnation: snapshot.incarnation,
         partner: 0,
         page: page.index,
-        reject_shulkers: storage.family == Family::Shulker,
+        kind: crate::upgrade_limits::Kind::of(storage),
         upgrade_start: page.item_count() as u8,
         upgrade_slots: upgrade_slots as u8,
         primary_slots: inventory.capacity() as u8,
