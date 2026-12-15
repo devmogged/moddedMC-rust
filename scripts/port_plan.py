@@ -279,6 +279,10 @@ def shared_goal_summary(report, limit):
     for row in report["adapters"][:limit]:
         draft = row["draft"]
         print(f"{len(row['calls']):4}  {row['port']}  {draft['bind']} {draft.get('descriptor', 'navigator')}")
+        for slot in draft.get("dispatch", ()):
+            key = slot["call"]
+            direct = sum("value" in call["dispatch"][key] for call in row["calls"])
+            print(f"      {key.rsplit('.', 1)[-1]}  {direct} literal, {len(row['calls']) - direct} for review")
     if report["drift"]:
         print(f"{len(report['drift'])} existing outputs need review. Run the full --plan for details.")
 

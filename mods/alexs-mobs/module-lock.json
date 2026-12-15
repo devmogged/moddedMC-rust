@@ -33,10 +33,10 @@
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-adapters.json": "c939e50de689dc02c0dcb94f548c28c4f09f03ff530a057a3261f0a433cc3271",
-        "goal-rules.json": "cb789ab7fd964c2b8f48f5c16c9d4c6451ebbd6e0bae78f87fd054e3dd4e53b2"
+        "goal-adapters.json": "422c2902a235aa39f471df0387348817f795be5e317b51dd75b83194ea6180a1",
+        "goal-rules.json": "6332b92be03b900fb794361cbd5d5ce3f4f649b115704139f4b5958ebf7fe3cc"
       },
-      "sha256": "ccfd11caeaac5c2bf59e49aca6a0bedb0347e6a17edbfcfe4cbd3a9be12ed372"
+      "sha256": "57eb18d4ef4777efeddd5fd3d9318d00311aa662de68c3a922de17a850b937be"
     },
     "motion": {
       "path": "src/release_motion.rs",

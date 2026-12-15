@@ -889,8 +889,23 @@ For an anonymous subclass, the reader checks the enclosing instance before
 matching numeric arguments. Keep both the subclass and parent hashes.
 Review parameter changes in the generated diff when updating the release.
 
+Some helpers ask the mob for a range or permission to act. The adapter draft
+lists direct no-argument interface calls in `dispatch`, with exact signatures
+and callers under each species. Check that the receiver is the registered
+mob. Only direct, literal boolean or integer returns qualify automatically.
+Review the integer bounds and the order of the new tuple fields. For a
+state-dependent boolean, add a `callbacks` entry keyed by species with the
+reviewed owner class `sha256` and a `rust` function path. The generated
+parameters point at that function. The Rust implementation stays outside
+generated files. A changed callback owner requires another review, as do
+inherited methods and dynamic integers. Inspect changes to other classes
+used by callbacks separately.
+
 For a shared movement test, set `"check": "bottom-swimming"` on the
 adapter or add another [local template](../scripts/port_goals/bottom-swimming.txt.in).
+If a test applies only to some species, use a map such as
+`"check": {"alexsmobs:murmur": "leave-water"}`. A species absent from this
+map has no test from this adapter. Exercise conditional cases separately.
 Both `--movement` and `--goals ... --scenario` run the setup once and expand
 the lines between `# @each` and `# @end` for each selected species. Use
 `{{kind}}` for its ID, `{{pattern}}` in a regular expression and `{{goal}}`

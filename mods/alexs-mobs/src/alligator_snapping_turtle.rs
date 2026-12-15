@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:alligator_snapping_turtle";
 pub const MELEE: u64 = 63021;
-pub const WATER: u64 = 63022;
 pub const WANDER: u64 = 63023;
 pub const LOOK: u64 = 63024;
 const BREED: &str = crate::release_diets::food::ALLIGATOR_SNAPPING_TURTLE;
@@ -35,8 +34,6 @@ struct State {
     chase: i32,
     last_hit: Option<i32>,
     destination: Option<[f64; 3]>,
-    #[serde(default)]
-    water_destination: Option<[f64; 3]>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -55,7 +52,6 @@ impl Default for State {
             chase: 0,
             last_hit: None,
             destination: None,
-            water_destination: None,
         }
     }
 }
@@ -338,10 +334,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 pub(super) fn travel_input(mob: Entity<'_>) -> Option<[f64; 3]> {
     State::load(mob).waiting.then_some([0.; 3])
 }
-fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64; 3]> {
+fn destination(world: World<'_>, at: Pos, wet: bool) -> Option<[f64; 3]> {
     let mut found = None;
     for _ in 0..15 {
-        let range = if wet || seek { 10 } else { 20 };
+        let range = if wet { 10 } else { 20 };
         let mut p = Pos {
             x: at.x + random(range) as i32 - range as i32 / 2,
             y: at.y + 3,
@@ -361,9 +357,7 @@ fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64;
             while p.y > 1 && air(world, p) {
                 p.y -= 1;
             }
-            if seek && water(world, p) {
-                found = Some([p.x as f64, p.y as f64, p.z as f64]);
-            } else if !seek && world.block_solid(p) == Some(true) {
+            if world.block_solid(p) == Some(true) {
                 found = Some([p.x as f64 + 0.5, p.y as f64 + 1., p.z as f64 + 0.5]);
             }
         }
@@ -371,7 +365,7 @@ fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64;
     found
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | WATER | WANDER | LOOK)
+    matches!(key, MELEE | WANDER | LOOK)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
@@ -403,55 +397,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 _ => false,
             }
         }
-        WATER | WANDER => match phase {
+        WANDER => match phase {
             goal_phase::CAN_START => {
-                if key == WATER {
-                    if block_wet
-                        || !v.on_ground
-                        || (target(world, mob).is_none() && random(30) != 0)
-                    {
-                        return false;
-                    }
-                } else if s.waiting
+                if s.waiting
                     || mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty())
                     || random(if wet { 120 } else { 150 }) != 0
                 {
                     return false;
                 }
-                let at = destination(world, pos(v.position), key != WATER && wet, key == WATER);
-                if key == WATER {
-                    s.water_destination = at;
-                } else {
-                    s.destination = at;
-                }
-                at.is_some() && s.save(mob)
+                s.destination = destination(world, pos(v.position), wet);
+                s.destination.is_some() && s.save(mob)
             }
-            goal_phase::CONTINUE => {
-                (if key == WATER {
-                    s.water_destination
-                } else {
-                    s.destination
-                })
-                .is_some()
-                    && ai.navigating(mob)
-                    && if key == WATER { !block_wet } else { !s.waiting }
-            }
+            goal_phase::CONTINUE => s.destination.is_some() && ai.navigating(mob) && !s.waiting,
             goal_phase::START | goal_phase::TICK => {
-                if let Some(at) = if key == WATER {
-                    s.water_destination
-                } else {
-                    s.destination
-                } {
+                if let Some(at) = s.destination {
                     ai.walk_to(mob, at, 1.);
                 }
                 false
             }
             goal_phase::STOP => {
-                if key == WATER {
-                    s.water_destination = None;
-                } else {
-                    s.destination = None;
-                }
+                s.destination = None;
                 s.save(mob);
                 ai.stop(mob);
                 false
@@ -653,7 +618,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
         (MELEE, 1, goal_control::MOVE | goal_control::LOOK),
-        (WATER, 2, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 3, goal_control::MOVE),
         (LOOK, 6, goal_control::LOOK),
     ] {

@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:murmur";
 pub const HEAD: &str = "alexsmobs:murmur_head";
-pub const LEAVE: u64 = 0x4d55_1001;
 pub const ATTACK: u64 = 0x4d55_1003;
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves|minecraft:cherry_grove|biomesoplenty:snowblossom_grove";
 const HEIGHT: f64 = 1.45_f32 as f64;
@@ -151,7 +150,6 @@ fn kimono_components() -> fastnbt::Value {
 #[serde(default)]
 struct State {
     partner: Option<[u8; 16]>,
-    shore: Option<[f64; 3]>,
     time: u32,
     cooldown: u8,
     extended: bool,
@@ -424,49 +422,6 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         body_tick(world, e);
     }
 }
-fn pos(v: [f64; 3]) -> Pos {
-    Pos::from_coords(v)
-}
-fn wet(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
-}
-fn land(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    let offset = |r: i32| random((2 * r + 1) as u64) as i32 - r;
-    (0..80).find_map(|_| {
-        let q = Pos {
-            x: p.x + offset(23),
-            y: p.y + offset(7),
-            z: p.z + offset(23),
-        };
-        if world.block_solid(q) != Some(false)
-            || world.block_solid(Pos { y: q.y + 1, ..q }) != Some(false)
-            || !world.face_sturdy(Pos { y: q.y - 1, ..q }, 1)
-            || wet(world, q)
-        {
-            return None;
-        }
-        if (-2..=2).any(|x| {
-            (-2..=2).any(|z| {
-                (-1..=0).any(|y| {
-                    wet(
-                        world,
-                        Pos {
-                            x: q.x + x,
-                            y: q.y + y,
-                            z: q.z + z,
-                        },
-                    )
-                })
-            })
-        }) {
-            return None;
-        }
-        Some([f64::from(q.x) + 0.5, f64::from(q.y), f64::from(q.z) + 0.5])
-    })
-}
 fn attack_goal(phase: u32, world: World<'_>, e: Entity<'_>, s: &mut State) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), e.view()) else {
         return false;
@@ -557,44 +512,9 @@ fn attack_goal(phase: u32, world: World<'_>, e: Entity<'_>, s: &mut State) -> bo
     }
     false
 }
-pub fn owns(key: u64) -> bool {
-    matches!(key, LEAVE | ATTACK)
-}
-pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
+pub fn goal(phase: u32, world: World<'_>, e: Entity<'_>) -> bool {
     let mut s = State::load(e);
-    if key == ATTACK {
-        let result = attack_goal(phase, world, e, &mut s);
-        s.save(e);
-        return result;
-    }
-    let (Ok(ai), Some(v)) = (mob_ai::require(), e.view()) else {
-        return false;
-    };
-    let result = match phase {
-        goal_phase::CAN_START => {
-            if wet(world, pos(v.position)) && (ai.target(e).is_some() || random(30) == 0) {
-                s.shore = land(world, pos(v.position));
-                s.shore.is_some()
-            } else {
-                false
-            }
-        }
-        goal_phase::CONTINUE => s
-            .shore
-            .is_some_and(|at| ai.navigating(e) && !wet(world, pos(at))),
-        goal_phase::START | goal_phase::TICK => {
-            if let Some(at) = s.shore {
-                ai.walk_to(e, at, 1.);
-            }
-            false
-        }
-        goal_phase::STOP => {
-            s.shore = None;
-            ai.stop(e);
-            false
-        }
-        _ => false,
-    };
+    let result = attack_goal(phase, world, e, &mut s);
     s.save(e);
     result
 }
@@ -744,20 +664,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         super::spawn_rule,
     )?;
-    for (kind, key, priority, controls) in [
-        (KIND, LEAVE, 1, goal_control::MOVE | goal_control::LOOK),
-        (HEAD, ATTACK, 1, goal_control::MOVE | goal_control::LOOK),
-    ] {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind,
-                key,
-                priority,
-                controls,
-            },
-        )?;
-    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: HEAD,
+            key: ATTACK,
+            priority: 1,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     super::release_goals::register(reg, KIND)?;
     ai.on_hurt(reg, HEAD, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;

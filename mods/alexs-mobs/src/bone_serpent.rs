@@ -205,10 +205,7 @@ fn motion_after_swim(motion: [f64; 3], pursuing: bool) -> [f64; 3] {
     motion
 }
 
-fn turn_toward(current: f32, target: f32, limit: f32) -> f32 {
-    let delta = (target - current + 180.).rem_euclid(360.) - 180.;
-    current + delta.clamp(-limit, limit)
-}
+use super::semi_aquatic::turn_toward;
 
 // EntityBoneSerpent.BoneSerpentMoveController steers to the current path
 // waypoint, not the final destination. Its forward and vertical inputs are

@@ -1,7 +1,118 @@
 //! Shared release movement for the AquaticMoveController species.
-use moddedmc_api::{Pos, abi::MobNavigator, content::World, entities::Entity, mob_ai};
+use moddedmc_api::{
+    Pos,
+    abi::MobNavigator,
+    content::World,
+    entities::{self, Entity, EntityChange},
+    mob_ai::{self, StatefulGoal},
+    mobs,
+};
 
 const NAVIGATION: &str = "alexsmobs:aquatic_navigation";
+
+pub(super) fn turn_toward(current: f32, target: f32, limit: f32) -> f32 {
+    let delta = (target - current + 180.).rem_euclid(360.) - 180.;
+    current + delta.clamp(-limit, limit)
+}
+
+pub(super) fn switch_sink(mob: Entity<'_>, wet: bool) {
+    let mode = [u8::from(wet)];
+    if mob.age() != Some(1) && mob.opaque_data(NAVIGATION).as_deref() == Some(&mode) {
+        return;
+    }
+    let Ok(ai) = mob_ai::require() else { return };
+    let profile = if wet {
+        MobNavigator::AmphibiousSwimmer
+    } else {
+        MobNavigator::Ground
+    };
+    if ai.set_navigator(mob, profile) && (wet || ai.set_aquatic_control(mob, 0., 0., false)) {
+        mob.set_opaque_data(NAVIGATION, &mode);
+    }
+}
+
+// AnimalSwimMoveControllerSink uses the previous speed for lift and the new speed for travel.
+pub(super) fn steer_sink(
+    _: World<'_>,
+    mob: Entity<'_>,
+    target: Option<mobs::MobMoveTarget>,
+) -> bool {
+    let (Ok(steering), Ok(m), Some(view)) =
+        (mob_ai::require_steering(), mobs::require(), mob.view())
+    else {
+        return false;
+    };
+    if !mob.water_contact().is_some_and(|wet| wet.0) {
+        return false;
+    }
+    let (scale, vertical, stopped) = match m.kind(mob) {
+        Some(super::terrapin::KIND) => (2.5_f32, 1.15_f32, super::terrapin::stopped(m, mob)),
+        Some(super::pack5::ANACONDA) => (1.3, 1., super::pack5::strangling(m, mob)),
+        _ => return false,
+    };
+    let Some(to) = target.filter(|_| !stopped) else {
+        return steering.set_speed(mob, 0.);
+    };
+    let [dx, dy, dz] = std::array::from_fn(|i| to.position[i] - view.position[i]);
+    if dx * dx + dy * dy + dz * dz < f64::from(2.5000003e-7_f32) {
+        return steering.set_speed(mob, 0.);
+    }
+    let yaw = turn_toward(view.yaw, dz.atan2(dx).to_degrees() as f32 - 90., 10.);
+    let pitch = turn_toward(
+        view.pitch,
+        (-dy.atan2(dx.hypot(dz)).to_degrees() as f32).clamp(-85., 85.),
+        5.,
+    );
+    let Some(speed) = mob.attribute_value("minecraft:movement_speed") else {
+        return false;
+    };
+    let mut motion = view.motion;
+    motion[1] += if dy > 0. && mob.horizontal_collision() == Some(true) {
+        f64::from(0.08_f32)
+    } else {
+        let Some(state) = mobs::require_physics()
+            .ok()
+            .and_then(|p| p.travel_state(mob))
+        else {
+            return false;
+        };
+        f64::from(state.speed) * dy * 0.6 * f64::from(vertical)
+    };
+    mob.change(&EntityChange {
+        mask: entities::SET_YAW
+            | entities::SET_HEAD_YAW
+            | entities::SET_BODY_YAW
+            | entities::SET_MOTION,
+        yaw,
+        head_yaw: yaw,
+        body_yaw: yaw,
+        motion,
+        ..Default::default()
+    });
+    mob.set_pitch(pitch);
+    steering.set_speed(
+        mob,
+        (to.speed * f64::from(scale) * 3. * speed) as f32 * 0.02,
+    )
+}
+
+pub(super) fn sink_travel(mob: Entity<'_>) -> bool {
+    if !mob.water_contact().is_some_and(|wet| wet.0) {
+        return false;
+    }
+    let (Some(view), Some(state)) = (
+        mob.view(),
+        mobs::require_physics()
+            .ok()
+            .and_then(|p| p.travel_state(mob)),
+    ) else {
+        return false;
+    };
+    let (sin, cos) = view.pitch.to_radians().sin_cos();
+    let thrust = state.speed / 0.02;
+    let input = [0., f64::from(-sin * thrust), f64::from(cos * thrust) * 0.98];
+    super::release_motion::swim_in_fluid(mob, input, false, [0.9; 3], -0.005)
+}
 
 pub(super) fn switch(mob: Entity<'_>, wet: bool, multiplier: f32, lava: bool) {
     if mob.age() != Some(1) && mob.opaque_data(NAVIGATION).as_deref() == Some(&[u8::from(wet)]) {
@@ -41,12 +152,25 @@ pub(super) fn find_water(
     range: u64,
     home: Option<Pos>,
 ) -> Option<Pos> {
+    search_water(world, origin, range as i32, home, || {
+        Some(super::random(range) as i32)
+    })
+}
+
+fn search_water(
+    world: World<'_>,
+    origin: Pos,
+    range: i32,
+    home: Option<Pos>,
+    mut draw: impl FnMut() -> Option<i32>,
+) -> Option<Pos> {
     let mut selected = None;
+    // The release samples all fifteen columns, retaining the last wet one.
     for _ in 0..15 {
         let mut p = Pos {
-            x: origin.x + super::random(range) as i32 - range as i32 / 2,
+            x: origin.x + draw()? - range / 2,
             y: origin.y + 3,
-            z: origin.z + super::random(range) as i32 - range as i32 / 2,
+            z: origin.z + draw()? - range / 2,
         };
         while p.y > 1
             && super::pack5::block_at(world, p).is_some_and(|id| {
@@ -66,6 +190,15 @@ pub(super) fn find_water(
 }
 
 pub(super) fn shore(world: World<'_>, mob: Entity<'_>, home: Option<Pos>) -> Option<Pos> {
+    search_shore(world, mob, home, false)
+}
+
+fn search_shore(
+    world: World<'_>,
+    mob: Entity<'_>,
+    home: Option<Pos>,
+    resample: bool,
+) -> Option<Pos> {
     let ai = mob_ai::require().ok()?;
     for _ in 0..8 {
         let [x, y, z] = ai
@@ -80,5 +213,135 @@ pub(super) fn shore(world: World<'_>, mob: Entity<'_>, home: Option<Pos>) -> Opt
             return Some(p);
         }
     }
+    if resample {
+        // AnimalAILeaveWater samples its next candidate before testing the loop bound.
+        let _ = ai.sample_land_pos(mob, 23, 7, None);
+    }
     None
+}
+
+#[derive(Default)]
+pub(crate) struct FindWater(Option<Pos>);
+
+#[derive(Default)]
+pub(crate) struct LeaveWater(Option<Pos>);
+
+fn begin(mob: Entity<'_>, destination: Option<Pos>) {
+    if let (Some(p), Ok(ai)) = (destination, mob_ai::require()) {
+        ai.walk_to(mob, [p.x, p.y, p.z].map(f64::from), 1.);
+    }
+}
+
+fn active(mob: Entity<'_>, enabled: bool) -> bool {
+    mob_ai::require().is_ok_and(|ai| {
+        if !enabled {
+            ai.stop(mob);
+            return false;
+        }
+        ai.navigating(mob)
+    })
+}
+
+fn ready(mob: Entity<'_>) -> bool {
+    mob_ai::require()
+        .is_ok_and(|ai| ai.target(mob).is_some() || mob.combat_random_int(30) == Some(0))
+}
+
+impl StatefulGoal for FindWater {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let Some(view) = mob.view() else { return false };
+        let pos = Pos::from_coords(view.position);
+        if !view.on_ground || water(world, pos) {
+            return false;
+        }
+        let Some((range, enter)) = mobs::require()
+            .ok()
+            .and_then(|m| Self::release_parameters(m.kind(mob)?))
+        else {
+            return false;
+        };
+        if !enter(world, mob) || !ready(mob) {
+            return false;
+        }
+        self.0 = search_water(world, pos, range, None, || mob.combat_random_int(range));
+        self.0.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let Some((_, enter)) = mobs::require()
+            .ok()
+            .and_then(|m| Self::release_parameters(m.kind(mob)?))
+        else {
+            return false;
+        };
+        active(mob, enter(world, mob))
+            && self.0.is_some()
+            && mob
+                .view()
+                .is_some_and(|view| !water(world, Pos::from_coords(view.position)))
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        begin(mob, self.0);
+    }
+
+    fn tick(&mut self, _: World<'_>, mob: Entity<'_>) {
+        begin(mob, self.0);
+    }
+}
+
+impl LeaveWater {
+    fn eligible(world: World<'_>, mob: Entity<'_>) -> bool {
+        mobs::require()
+            .ok()
+            .and_then(|m| Self::release_parameters(m.kind(mob)?))
+            .is_some_and(|(leave,)| leave(world, mob))
+    }
+}
+
+impl StatefulGoal for LeaveWater {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        // Unlike FindWater, the random draw precedes the species decision.
+        if !mob
+            .view()
+            .is_some_and(|view| water(world, Pos::from_coords(view.position)))
+            || !ready(mob)
+            || !Self::eligible(world, mob)
+        {
+            return false;
+        }
+        self.0 = search_shore(world, mob, None, true);
+        self.0.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        active(mob, Self::eligible(world, mob)) && self.0.is_some_and(|p| !water(world, p))
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        begin(mob, self.0);
+    }
+
+    fn tick(&mut self, _: World<'_>, mob: Entity<'_>) {
+        begin(mob, self.0);
+        if mob.horizontal_collision() == Some(true)
+            && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            && let Some(v) = mob.view()
+        {
+            // The 1.20.1 Mth lookup rounds the sine and cosine indices separately.
+            let index = (v.yaw * (std::f32::consts::PI / 180.)) * 10_430.378;
+            let sine = |i: f32| {
+                (f64::from(i as i32 & 0xffff) * std::f64::consts::TAU / 65_536.).sin() as f32
+            };
+            mob.change(&EntityChange {
+                mask: entities::SET_MOTION,
+                motion: [
+                    v.motion[0] - f64::from(sine(index) * 0.2),
+                    v.motion[1] + 0.1,
+                    v.motion[2] + f64::from(sine(index + 16_384.) * 0.2),
+                ],
+                ..Default::default()
+            });
+        }
+    }
 }

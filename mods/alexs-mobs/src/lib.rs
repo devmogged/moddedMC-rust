@@ -575,12 +575,6 @@ fn take_gazelle_destination(mob: Entity<'_>, key: &str) -> Option<[f64; 3]> {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(
-        key,
-        anaconda_water::FIND_WATER | anaconda_water::LEAVE_WATER
-    ) {
-        return anaconda_water::goal(phase, key, world, mob);
-    }
     if key == sunbird::FLY {
         return sunbird::goal(phase, world, mob);
     }
@@ -660,8 +654,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
-    if murmur::owns(key) {
-        return murmur::goal(phase, key, world, mob);
+    if key == murmur::ATTACK {
+        return murmur::goal(phase, world, mob);
     }
     if skreecher::owns(key) {
         return skreecher::goal(phase, key, world, mob);
@@ -1278,6 +1272,9 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
+        mobs::require_push()?;
+        mobs::require_behavior()?;
+        mob_ai::require_steering()?;
         mobs::require_physics()?;
         mob_ai::require_aquatic_steering()?;
         mob_ai::require_goal_control()?;
@@ -1526,6 +1523,11 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         caiman::register(reg)?;
         let physics = mobs::require_physics().map_err(missing)?;
+        let behavior = mobs::require_behavior().map_err(missing)?;
+        for kind in [pack5::ANACONDA, terrapin::KIND] {
+            behavior.configure_move_control(reg, kind, semi_aquatic::steer_sink)?;
+            physics.configure(reg, kind, travel_override)?;
+        }
         for kind in [
             pack6a::SUNBIRD,
             alligator_snapping_turtle::KIND,
@@ -1559,9 +1561,11 @@ impl Mod for AlexsMobs {
         ] {
             ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
         }
-        for kind in [alligator_snapping_turtle::KIND, pack5::ANACONDA] {
-            ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
-        }
+        ai.configure_navigator(
+            reg,
+            alligator_snapping_turtle::KIND,
+            MobNavigator::Amphibious,
+        )?;
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, flying_fish::KIND, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
@@ -1769,6 +1773,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
         Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
+        Some(pack5::ANACONDA | terrapin::KIND) => semi_aquatic::sink_travel(mob),
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),
         Some(caiman::KIND) => caiman::water_travel(mob, input),
         Some(pack5::TOAD) => pack5::toad_water_travel(mob, input),

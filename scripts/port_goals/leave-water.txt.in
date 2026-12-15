@@ -1,0 +1,18 @@
+# Reject a shore choice if the candidate or the block below it has water within two blocks.
+cmd gamemode creative keeper
+cmd tp keeper 2079.5 195 2079.5
+await-cmd 45 ^Test passed && execute if loaded 2048 185 2048 if loaded 2111 185 2048 if loaded 2048 185 2111 if loaded 2111 185 2111
+cmd fill 2048 183 2048 2111 184 2111 minecraft:stone
+cmd fill 2048 185 2048 2111 191 2111 minecraft:air
+# A flooded flat shore isolates the goal from step-up pathfinding at a diagonal wall.
+cmd fill 2076 185 2076 2082 185 2082 minecraft:water
+# @each
+cmd summon {{kind}} 2079.5 185 2079.5 {PersistenceRequired:1b}
+await-cmd 40 goals {{pattern}} .*running=\[(?:[^,\]]+,)*custom:{{goal}}[,\]].*navigating=true && moddedmc goals {{kind}}
+await-cmd 35 ^Test passed && execute as @e[type={{kind}},limit=1] at @s if block ~ ~-1 ~ minecraft:stone unless block ~ ~ ~ minecraft:water unless entity @s[x=2079.5,y=185,z=2079.5,distance=..5]
+cmd kill @e[type={{kind}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type={{kind}}]
+# @end
+cmd tp keeper 8.5 152 4.5 0 0
+await-cmd 30 ^Test passed && execute if loaded 8 152 11
+cmd gamemode survival keeper
