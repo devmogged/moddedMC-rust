@@ -15,8 +15,9 @@ cmd tp keeper 1031.5 150 1029.5
 await 15 \[bot\] teleported to .*1031\.5.*1029\.5
 cmd gamemode survival keeper
 cmd setblock 1031 149 1031 alexscaves:fern_thatch
-cmd setblock 1031 150 1031 alexscaves:vallumraptor_egg[eggs=1,hatch=2,needs_player=true]
+cmd setblock 1031 150 1031 alexscaves:vallumraptor_egg[eggs=1,hatch=1,needs_player=true]
 cmd gamerule minecraft:random_tick_speed 4096
+await-all 20 \[bot\] sound: (?:minecraft:)?entity\.turtle\.egg_crack$ && \[bot\] sound: (?:minecraft:)?entity\.turtle\.egg_hatch$
 await-cmd 15 following entity data: 1b$ && data get entity @e[type=minecraft:wolf,limit=1] Sitting
 cmd gamerule minecraft:random_tick_speed 0
 bot interact wolf 1031.3 150 1031.3 main

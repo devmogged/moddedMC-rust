@@ -23,6 +23,8 @@ cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with minecraft:carrot 2
 cmd abi_observe @e[tag=tame_kangaroo,limit=1]
 await 5 abi observing alexsmobs:kangaroo
+bot expect entity-within 6 minecraft:horse near 1025.5 105 1025.5 within 2 count 1
+await 8 \[bot\] did: expect entity-within
 bot use-entity minecraft:horse 1025.5 105 1025.5 main
 await 10 \[bot\] sound: (?:minecraft:)?entity\.horse\.eat$
 await 5 abi event alexsmobs:kangaroo eat$

@@ -42,6 +42,7 @@ await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
 cmd item replace entity captain hotbar.0 with minecraft:lead
 await 15 Replaced a slot on captain with
 bot use-entity interaction 1025.5 299.99 1024.3 main
+await 10 \[bot\] sound: (?:minecraft:)?item\.lead\.tied$
 await-cmd 15 No items were found on player captain && clear captain minecraft:lead 0
 cmd tp captain 1025.5 301 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5

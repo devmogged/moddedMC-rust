@@ -22,6 +22,7 @@ wait 0.5
 cmd item replace entity tester weapon.mainhand with create:rose_quartz
 wait 0.5
 bot use 2600 100 2600
+await 15 \[bot\] sound: create:sanding_short$
 await-cmd 15 following block data: "create:polished_rose_quartz"$ && data get block 2600 100 2600 HeldItem.Item.id
 cmd data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:damage"
 wait 0.5
@@ -48,6 +49,7 @@ wait 0.5
 cmd item replace entity tester weapon.mainhand with create:rose_quartz
 wait 0.5
 bot use 2600 100 2600
+await 15 \[bot\] sound: create:sanding_short$
 await-cmd 15 following block data: "create:polished_rose_quartz"$ && data get block 2600 100 2600 HeldItem.Item.id
 cmd data get block 2600 102 2600 Deployer.HeldItem
 wait 0.5

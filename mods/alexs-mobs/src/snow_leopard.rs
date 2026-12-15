@@ -128,7 +128,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:snow_leopard_idle",
         "alexsmobs:snow_leopard_hurt",
         "alexsmobs:snow_leopard_hurt",
-        "minecraft:entity.cat.step",
+        moddedmc_api::abi::BLOCK_STEP_SOUND,
     )
 }
 
