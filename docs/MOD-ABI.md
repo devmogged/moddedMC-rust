@@ -2981,7 +2981,18 @@ rules while standing in that fluid. Flowing blocks and submersion are
 unchanged. Call it once per fluid family. `set_pushed_by_fluids(reg, kind,
 pushed)` at byte 152 sets `Entity.isPushedByFluid`; with `false`, currents no
 longer move the mob, while fluid contact, swimming and drowning still apply.
-`set_fire_immune(reg, kind)` at byte 160 makes the species fire immune like an `Entity.fireImmune` override returning true: it never burns and takes no fire or lava damage. It can only add immunity; a carrier type that is already immune stays immune. All three are restored when a saved mob loads. The table is 168 bytes.
+`set_fire_immune(reg, kind)` at byte 160 adds ignition, fire and lava immunity.
+A carrier type that is already immune stays immune. All three policies apply
+again when a saved mob loads. The environment prefix is 168 bytes.
+
+The optional `MobLifecycleV1Push` extension appends `exclude_push_pair(reg, first, second)`
+at byte 168 (176 bytes total on 64-bit hosts). Call
+`mobs::require_push()?.exclude_pair(reg, first, second)` after staging both mob kinds.
+The host excludes each kind from the other's living push and cramming checks,
+including after a reload. Repeating the same kind excludes pushes between its
+members. Unknown or unstaged kinds fail registration, as does a duplicate pair
+in either order. Other neighbors, attack knockback and collision with blocks
+keep their usual behavior. Older hosts fail the extension size check.
 
 Callbacks and returned data use borrowed handles for the current call only.
 

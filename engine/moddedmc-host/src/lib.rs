@@ -421,6 +421,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_move(mobs::lifecycle_move);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_profile(mobs::mob_profile);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_push_filter(mobs::allows_push);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel_override(
         mobs::lifecycle_travel_override,

@@ -1,0 +1,29 @@
+# Excluded neighbors stay overlapped. An ordinary pig still pushes the same cow carrier.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1031 184 1031
+cmd fill 1024 183 1024 1039 183 1039 minecraft:stone
+cmd fill 1024 184 1024 1039 188 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon host-vanilla-spawn-fixture:herd 1027 184 1027 {Tags:["head"],PersistenceRequired:1b}
+cmd summon host-vanilla-spawn-fixture:stranded 1027.25 184 1027 {Tags:["part"],PersistenceRequired:1b}
+cmd summon host-vanilla-spawn-fixture:stranded 1031 184 1031 {Tags:["peer"],PersistenceRequired:1b}
+cmd summon host-vanilla-spawn-fixture:stranded 1031.25 184 1031 {PersistenceRequired:1b}
+cmd summon host-vanilla-spawn-fixture:herd 1035 184 1035 {Tags:["control"],PersistenceRequired:1b}
+cmd summon minecraft:pig 1035.25 184 1035 {NoAI:1b,PersistenceRequired:1b}
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute if entity @e[tag=control] positioned 1035 184 1035 unless entity @e[tag=control,distance=..0.1]
+await-cmd 5 ^Test passed && execute positioned 1027 184 1027 if entity @e[tag=head,distance=..0.01] positioned 1027.25 184 1027 if entity @e[tag=part,distance=..0.01] positioned 1031 184 1031 if entity @e[tag=peer,distance=..0.01]
+cmd save-all flush
+await 20 Saved the game
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if entity @e[tag=part] if entity @e[tag=head]
+wait 1
+await-cmd 5 ^Test passed && execute positioned 1027 184 1027 if entity @e[tag=head,distance=..0.01] positioned 1027.25 184 1027 if entity @e[tag=part,distance=..0.01] positioned 1031 184 1031 if entity @e[tag=peer,distance=..0.01]
+reject (?i)panicked|trapped|failed to register
+stop
