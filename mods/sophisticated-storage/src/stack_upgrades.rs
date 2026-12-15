@@ -383,47 +383,68 @@ pub(crate) fn menu_stacks(data: &Compound, output: &mut [Option<Vec<u8>>]) -> Op
     Some(())
 }
 
+pub(crate) fn decode_slots<'a>(
+    slots: impl Iterator<Item = Option<&'a [u8]>>,
+) -> Option<Vec<Option<Compound>>> {
+    slots
+        .map(|stack| match stack {
+            Some(bytes) => decode_stack(bytes).map(Some),
+            None => Some(None),
+        })
+        .collect()
+}
+
+pub(crate) fn checked_slots<'a>(
+    storage_type: &str,
+    installed: &[Option<Compound>],
+    before: impl Iterator<Item = Option<&'a [u8]>>,
+    after: impl Iterator<Item = Option<&'a [u8]>>,
+    accepts: fn(&Compound) -> bool,
+) -> Option<Vec<Option<Compound>>> {
+    let before = decode_slots(before)?;
+    if before != installed {
+        return None;
+    }
+    let after = decode_slots(after)?;
+    if after == before {
+        return Some(after);
+    }
+    if after.len() != before.len()
+        || after
+            .iter()
+            .flatten()
+            .any(|stack| stack.get("count") != Some(&Value::Int(1)) || !accepts(stack))
+        || !crate::upgrade_limits::allows_transition(storage_type, &before, &after)
+    {
+        return None;
+    }
+    Some(after)
+}
+
 pub(crate) fn change_menu<'a>(
     storage: &Storage,
     inventory: &mut Inventory,
     before: impl Iterator<Item = Option<&'a [u8]>>,
     after: impl Iterator<Item = Option<&'a [u8]>>,
 ) -> Option<()> {
-    let decode = |stack: Option<&[u8]>| match stack {
-        Some(bytes) => decode_stack(bytes).map(Some),
-        None => Some(None),
-    };
-    let before = before.map(decode).collect::<Option<Vec<_>>>()?;
-    if before
-        != read_slots(
-            inventory.entity_data(),
-            crate::upgrade_slots::count(storage, inventory.entity_data()),
-        )?
-    {
-        return None;
-    }
-    let after = after.map(decode).collect::<Option<Vec<_>>>()?;
-    if after == before {
+    let data = inventory.entity_data();
+    let installed = read_slots(data, crate::upgrade_slots::count(storage, data))?;
+    let after = checked_slots(
+        crate::upgrade_limits::Kind::of(storage).name(),
+        &installed,
+        before,
+        after,
+        supported,
+    )?;
+    if after == installed {
         return Some(());
-    }
-    if after
-        .iter()
-        .flatten()
-        .any(|stack| stack.get("count") != Some(&Value::Int(1)) || !supported(stack))
-    {
-        return None;
     }
     let factors = after
         .iter()
         .flatten()
         .filter_map(factor)
         .collect::<Vec<_>>();
-    if !crate::upgrade_limits::allows_transition(
-        crate::upgrade_limits::storage_type(storage),
-        &before,
-        &after,
-    ) || !fits(inventory, capacity(storage, factors.into_iter()))
-    {
+    if !fits(inventory, capacity(storage, factors.into_iter())) {
         return None;
     }
     crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
@@ -459,7 +480,7 @@ pub(crate) fn apply(
         )?;
         let available = upgrades.iter().filter(|slot| slot.is_none()).count();
         let available = available.min(crate::upgrade_limits::remaining(
-            crate::upgrade_limits::storage_type(storage),
+            crate::upgrade_limits::Kind::of(storage).name(),
             &stack,
             &upgrades,
         ));

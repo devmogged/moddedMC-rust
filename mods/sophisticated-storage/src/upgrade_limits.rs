@@ -147,13 +147,67 @@ pub(crate) fn configure() {
     });
 }
 
-pub(crate) fn storage_type(storage: &Storage) -> &'static str {
-    match storage.family {
-        Family::Barrel if storage.is_limited() => "limited_barrel",
-        Family::Barrel => "barrel",
-        Family::Chest => "chest",
-        Family::Shulker => "shulker_box",
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Barrel,
+    Limited,
+    Chest,
+    Shulker,
+    Tank,
+}
+
+impl Kind {
+    pub(crate) fn of(storage: &Storage) -> Self {
+        match storage.family {
+            Family::Barrel if storage.is_limited() => Self::Limited,
+            Family::Barrel => Self::Barrel,
+            Family::Chest => Self::Chest,
+            Family::Shulker => Self::Shulker,
+        }
     }
+
+    pub(crate) fn decode(index: u8) -> Option<Self> {
+        [
+            Self::Barrel,
+            Self::Limited,
+            Self::Chest,
+            Self::Shulker,
+            Self::Tank,
+        ]
+        .get(usize::from(index))
+        .copied()
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Barrel => "barrel",
+            Self::Limited => "limited_barrel",
+            Self::Chest => "chest",
+            Self::Shulker => "shulker_box",
+            Self::Tank => "tank",
+        }
+    }
+}
+
+pub(crate) fn destinations(context: &[u8], source: &[u8], slots: &[Option<&[u8]>]) -> u64 {
+    let Some(view) = crate::View::decode(context) else {
+        return 0;
+    };
+    let Some(upgrades) = slots.get(view.upgrade_range()) else {
+        return 0;
+    };
+    let Some(source) = crate::inventory::decode_stack(source) else {
+        return 0;
+    };
+    let Some(installed) = stack_upgrades::decode_slots(upgrades.iter().copied()) else {
+        return 0;
+    };
+    // A physical upgrade consumes one empty slot. Do not restrict ordinary storage.
+    let items = (1 << view.upgrade_start) - 1;
+    view.upgrade_range()
+        .filter(|&slot| slots[slot].is_none())
+        .take(remaining(view.kind.name(), &source, &installed))
+        .fold(items, |mask, slot| mask | (1 << slot))
 }
 
 pub(crate) fn remaining(storage: &str, item: &Compound, slots: &Slots) -> usize {

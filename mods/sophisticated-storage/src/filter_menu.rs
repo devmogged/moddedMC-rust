@@ -170,7 +170,7 @@ impl Editor {
     }
 
     fn tank_magnet(self) -> bool {
-        self.kind == Kind::Magnet && self.view.page == u8::MAX
+        self.kind == Kind::Magnet && self.view.is_tank()
     }
 
     fn filter_count(self, upgrade: Option<&Compound>) -> Option<usize> {
@@ -414,7 +414,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
 }
 
 fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compound>>)> {
-    let (view, backing) = if editor.view.page == u8::MAX {
+    let (view, backing) = if editor.view.is_tank() {
         let (view, saved, data) = tanks::upgrade_view(world, editor.view.position)?;
         (view, Backing::Tank(saved, data))
     } else {
@@ -592,7 +592,7 @@ fn render(
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
     let settings = editor.settings(upgrade).unwrap_or(&defaults);
-    let is_tank = editor.view.page == u8::MAX;
+    let is_tank = editor.view.is_tank();
     let limited = editor.kind == Kind::Void
         && !is_tank
         && Container::load(world, editor.view.position)?
@@ -637,17 +637,17 @@ fn render(
         Some(())
     };
 
-    if !is_tank {
-        button(
-            RETURN,
-            "minecraft:barrel",
-            if editor.cooking_filter().is_some() {
-                "Back to Furnace"
-            } else {
-                "Back to Storage"
-            },
-        )?;
-    }
+    button(
+        RETURN,
+        "minecraft:barrel",
+        if is_tank {
+            "Tank Upgrades"
+        } else if editor.cooking_filter().is_some() {
+            "Back to Furnace"
+        } else {
+            "Back to Storage"
+        },
+    )?;
     if editor.cooking_filter().is_none()
         && upgrades
             .iter()
@@ -1034,7 +1034,7 @@ pub(crate) fn action(
                 .then_some(());
             }
             let Backing::Inventory(container, _) = backing else {
-                return None;
+                return tanks::menu::open(world, player, position);
             };
             open_view(world, player, container.page(view.page)?, &container);
             return Some(());
@@ -1136,6 +1136,7 @@ pub(crate) fn action(
     }
     if storage.is_none() {
         crate::upgrade_visual::refresh(world, position);
+        crate::pages::schedule_refresh(world, position);
     }
     if hopper.is_some() {
         hopper_upgrades::changed(world, position);

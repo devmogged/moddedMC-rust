@@ -495,7 +495,7 @@ impl Container {
                 .as_ref()
                 .map_or(0, |(_, other)| other.incarnation),
             page: page.index,
-            reject_shulkers: self.storage.family == Family::Shulker,
+            kind: crate::upgrade_limits::Kind::of(self.storage),
             upgrade_start: page.item_count() as u8,
             upgrade_slots: page.upgrade_slots() as u8,
             primary_slots: self.primary_slots as u8,
