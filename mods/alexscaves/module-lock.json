@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "mods": [
+    "alexscaves"
+  ],
+  "modules": {
+    "colors": {
+      "path": "release-egg-colors.json",
+      "rules": {},
+      "sha256": "bd44db177cfea9a72bb30a5478384c1e58c871c2ebdb646df9966d0c5a6e02f0"
+    },
+    "entity": {
+      "path": "src/release_entities.rs",
+      "rules": {
+        "entity-rules.json": "b56141320c358e274db31fe06d21c3bdfc98276cad77878944cbe636a9d252cd"
+      },
+      "sha256": "d91e0bb97363833a6d1b6898cd685ed8c2330d02c4b0b67f7bcacef0eaae6f5d"
+    },
+    "goal": {
+      "path": "src/release_goals.rs",
+      "rules": {
+        "goal-rules.json": "1fbc6bb2dd7ba532a79e57119b56cb65e31ddf9100e5469a835eb46cb608ff74"
+      },
+      "sha256": "34ad57fd5cff5dfb0dd3a56fef528dfd42b0710952a81c1bca4346c5466f3745"
+    },
+    "sound": {
+      "path": "src/release_sounds.rs",
+      "rules": {
+        "sound-rules.json": "1c1c942ec1d07c7c7dbf55738b0673fe58b53cba30803d96933de236cf188cf5"
+      },
+      "sha256": "57b763bf033c51f38ef744b5d57d85e1706dfd6376656fa8f597c90c9e1b66c8"
+    },
+    "spawn": {
+      "path": "src/release_spawns.rs",
+      "rules": {
+        "spawn-rules.json": "2966568179a6290f11ab3f0ef227e690ee1985396ee2890fa97bebae8bce0817"
+      },
+      "sha256": "046d9c3fa9c193b022f48daea50a40f9b65bef6d44637b7489ddb4ba48d41c53"
+    }
+  },
+  "package": "alexscaves",
+  "sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0"
+}

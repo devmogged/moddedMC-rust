@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "mods": [
+    "legendary_monsters"
+  ],
+  "modules": {
+    "colors": {
+      "path": "release-egg-colors.json",
+      "rules": {},
+      "sha256": "cb4335a79b162908a3d0f7ada908136080dc39fb6f7a4c1959760034f4769659"
+    },
+    "egg": {
+      "path": "src/release_eggs.rs",
+      "rules": {
+        "egg-rules.json": "65d57d9fc7461a58d858e7ebe18a6a8321fdd96b6a63d56195424404c753ed05",
+        "entity-rules.json": "4a2fad1ee51e6fe55d642df7cf8ea3b235ff40d845cdf389e58c3d265a76b9b2"
+      },
+      "sha256": "3114729dcd18d981658796a137a487267b19202fb4b1a7cb93133f8ddb955bfa"
+    },
+    "entity": {
+      "path": "src/release_entities.rs",
+      "rules": {
+        "entity-rules.json": "4a2fad1ee51e6fe55d642df7cf8ea3b235ff40d845cdf389e58c3d265a76b9b2"
+      },
+      "sha256": "0d36d2cc8e0786257c2c7c928c92c36e4696e55322564f001564ccd2c49f297f"
+    },
+    "spawn": {
+      "path": "src/release_spawns.rs",
+      "rules": {
+        "spawn-rules.json": "642538cc439f9aecadc3b8c0e0a603ddf651f718da1e09823a4afe13c0067e35"
+      },
+      "sha256": "bdfbf7bdae9224e55147395eabcdf0228d0d4bf467d34f900185cdc4be9454b2"
+    }
+  },
+  "package": "legendary-monsters",
+  "sha256": "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136"
+}
