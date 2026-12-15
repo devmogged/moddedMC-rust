@@ -3964,7 +3964,41 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     on_piston_connection_policy,
     set_falling_with_entity,
     on_land,
+    piston_motion,
 };
+
+unsafe extern "C" fn piston_motion(raw: WorldRef, to: Pos, out: *mut abi::PistonMotion) -> bool {
+    use pumpkin_core::block::entities::piston::PistonBlockEntity;
+
+    // SAFETY: the host lends the world and the caller provides writable output for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let pos = block_pos(to);
+    if world
+        .get_block_state_id_if_loaded(&pos)
+        .is_none_or(|state| state.to_block() != &Block::MOVING_PISTON)
+    {
+        return false;
+    }
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return false;
+    };
+    let Some(piston) = entity.as_any().downcast_ref::<PistonBlockEntity>() else {
+        return false;
+    };
+    if piston.source {
+        return false;
+    }
+    let offset = if piston.extending { -1 } else { 1 };
+    *out = abi::PistonMotion {
+        from: abi_pos(pos.offset_dir(piston.facing.to_offset(), offset)),
+        state: piston.pushed_block_state.id.as_u32(),
+        previous_progress: piston.last_progress.load(),
+        progress: piston.current_progress.load(),
+    };
+    true
+}
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
     if RUNTIME.get().is_some() {
