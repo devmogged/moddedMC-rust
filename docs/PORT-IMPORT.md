@@ -235,6 +235,22 @@ Keep the folder private. It includes original archives and native code for the c
 
 If the pack includes Polymorph, pass its trusted `polymorph.mmc` as another `--dependency` to either suite. A crafting result offered under its own ID alongside another default now counts as a selectable match. The generated player samples request recipes by ID through the actual menu and take the result. A sampled transfer failure still blocks verification. This does not resolve duplicate IDs or other machine conflicts.
 
+## Stage and check native display models
+
+Use the exact local release for the port. Without `--out` the reader only reports counts and source hashes. The example writes a new private ZIP under `cache/` for a local client run.
+
+```powershell
+python scripts/port_art.py cache/port-jars/Quark-4.1-490.jar --port mods/quark --out cache/quark-parts.zip
+scripts/pack-mod.ps1 -Crate quark -AssetPack cache/quark-parts.zip -OutDir cache/quark-local
+python scripts/port_art.py --port mods/quark --served path/to/server/cache/moddedmc/resource-pack-HASH.zip
+```
+
+Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
+
+The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP.
+
+`--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. It cannot verify a custom mesh, sound, pose or a model registered only in code without an explicit root. Exercise those paths separately.
+
 ## Switch recipes when optional mods change
 
 The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
