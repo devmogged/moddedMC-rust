@@ -10179,6 +10179,7 @@ pub const CATALOGUE_PANEL: &str = "moddedmc:catalogue_panel";
 pub const CATALOGUE_CELL: usize = 1 << 16;
 pub const MAX_CATALOGUE_CELLS: usize = 1024;
 
+/// A representative stack and its full stored quantity, independent of the stack limit.
 #[repr(C)]
 pub struct CatalogueSample {
     pub stack: Str,
@@ -10200,6 +10201,7 @@ pub struct CataloguePage {
     pub count: usize,
 }
 
+/// Presents virtual catalogue cells to a compatible viewer of a managed menu.
 #[repr(C)]
 pub struct CataloguePanelV1 {
     pub size: usize,
