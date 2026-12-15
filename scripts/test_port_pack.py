@@ -317,6 +317,21 @@ class PackTest(unittest.TestCase):
         pack = json.loads((self.root / "verified/pack.json").read_bytes())
         self.assertEqual({n: p["sha256"] for n, p in pack["packages"].items()}, played)
 
+    def test_pot_conflicts_ignore_order_and_container_but_keep_ingredient_multiplicity(self):
+        dep = self.root / "farmersdelight.mmc"
+        with zipfile.ZipFile(dep, "w") as package:
+            package.writestr("mod.json", '{"id":"farmersdelight"}')
+        inputs = ["minecraft:apple", "minecraft:sugar"]
+        pot = dict(type="farmersdelight:cooking", ingredients=inputs, result=dict(id="minecraft:bread"))
+        self.add("early", {"early/recipe/a": pot, "early/recipe/b": dict(pot, ingredients=inputs * 2)})
+        self.add("late", {"late/recipe/c": dict(pot, ingredients=inputs[::-1], container={"id": "minecraft:bowl"}),
+                          "late/recipe/d": recipe()})
+        directory, reports, _, shared, _ = port_pack.generate(self.root, port_pack.catalog(self.entries, None), [dep], {})
+        self.assertEqual([r["path"] for r in shared["cases"]], ["early/recipe/b.json"])
+        for report in reports.values():
+            self.assertIn("review shared farmersdelight:cooking inputs", report["review"][0]["reason"])
+        self.assertIn('RecipesUsed:{"early:b":1}', (directory / "gameplay.txt").read_text())
+
     def test_competing_campfire_inputs_are_reported_without_dropping_other_cases(self):
         def campfire(result, ticks):
             return dict(type="minecraft:campfire_cooking", ingredient="minecraft:rotten_flesh",

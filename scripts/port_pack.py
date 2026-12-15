@@ -20,6 +20,7 @@ import port_fan
 import port_grinding
 import port_jar
 import port_native
+import port_pot
 import port_project
 import port_recipes
 import port_server
@@ -119,7 +120,9 @@ def machine_conflicts(reports):
                 for grid in port_mechanical.orientations(case):
                     inputs[(port_mechanical.TYPE, grid)].append(case["path"])
                 continue
-            if "input" in case:
+            if case.get("machine") == port_pot.TYPE:
+                key = (port_pot.TYPE, tuple(sorted(case["inputs"])))
+            elif "input" in case:
                 machine = case.get("machine", case.get("station"))
                 # The Deployer tries polishing, deploying and item application on the same pair.
                 if machine in port_depot.HELD or machine == port_depot.POLISH:
@@ -147,7 +150,7 @@ def machines(cases):
         groups[family].append(case)
     for family, steps in (("cook", port_cooking.cooking_steps), ("basin", port_basin.basin_steps),
                           ("grind", port_grinding.grinding_steps), ("fan", port_fan.fan_steps),
-                          ("mechanical", port_mechanical.mechanical_steps)):
+                          ("mechanical", port_mechanical.mechanical_steps), ("pot", port_pot.pot_steps)):
         if groups[family]:
             yield "\n".join(steps(groups[family])) + "\n"
 
