@@ -113,19 +113,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 ''').encode()
 
 
-def crate(port, description, blocks=False, *, with_items=False, entities=False, egg_defaults=False):
+def crate(port, description, blocks=False, *, with_items=False, entities=False, egg_defaults=False,
+          block_fuels=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
     items = with_items or not (blocks or entities)
-    if items or egg_defaults:
+    if items or egg_defaults or block_fuels:
         text += 'fastnbt = "2.6.3"\n'
     files[manifest] = text.encode()
     files[port / "src/lib.rs"] = library(items, blocks, entities=entities)
     return files
 
 
-def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=None, sounds=False):
+def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=None, sounds=False, maps=False):
     starts, modules, calls = [], [], []
     if filters:
         modules.append("mod release_conditions;")
@@ -139,6 +140,10 @@ def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=N
         modules.append("mod release_blocks;")
         starts.append("release_blocks::start()")
         calls.append("release_blocks::register(registry, release_blocks::place)")
+    if maps:
+        modules.append("mod release_item_maps;")
+        starts.append("release_item_maps::start()")
+        calls.append("release_item_maps::register(registry)")
     if entities:
         modules.append("mod release_entities;")
         starts.append("release_entities::require()")

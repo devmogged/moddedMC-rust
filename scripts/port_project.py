@@ -16,6 +16,7 @@ import port_depot
 import port_entity_bindings
 import port_filter_probe
 import port_filters
+import port_item_maps
 import port_item_probe
 import port_jar
 import port_materials
@@ -69,7 +70,7 @@ def package_id(entry, source):
     return "generated-" + name
 
 
-def modules(port, release, declarations, review):
+def modules(port, release, declarations, review, *, block_fuels=False):
     items, item_skips = declarations["items"]
     blocks, block_skips = declarations["blocks"]
     mobs = declarations.get("creatures")
@@ -81,7 +82,8 @@ def modules(port, release, declarations, review):
     if items or blocks or mobs:
         rare = bool(mobs and any(s.get("egg", {}).get("rarity", "common") != "common" for s in mobs.species.values()))
         files = port_native.crate(port, f"Generated registrations for {port.name}",
-                                  blocks=bool(blocks), with_items=bool(items), entities=bool(mobs), egg_defaults=rare)
+                                  blocks=bool(blocks), with_items=bool(items), entities=bool(mobs), egg_defaults=rare,
+                                  block_fuels=block_fuels)
     else:
         files = port_jar.scaffold(port)
     if mobs:
@@ -156,6 +158,8 @@ def select(release, registered, dependencies, resources, review, excluded):
         path = row["path"]
         value, raw = release.data[path]
         kind = path.split("/")[1]
+        if path in (port_item_maps.COMPOST, port_item_maps.FUEL):
+            continue  # Compiled against the actual generated items and blocks.
         if port_unlocks.recipe_unlock(path, value):
             continue  # Resolve rewards only after machine and crafting recipes are selected.
         if kind == "loot_table" and path in resources:
@@ -345,7 +349,16 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     port = directory / ("references" if native else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
-    files = modules(port, release, declarations, review)
+    maps = port_item_maps.collect(release, items, blocks, review)
+    # A joint trial can be retried with fewer members. Leave the original declarations intact.
+    if maps["item_fuels"]:
+        items = items.copy()
+        for key, ticks in maps["item_fuels"].items():
+            spec = items[key]
+            components = {**spec["components"], "minecraft:cooking_fuel": {"burn_time": ticks}}
+            items[key] = dict(spec, components=components)
+        declarations = dict(declarations, items=(items, declarations["items"][1]))
+    files = modules(port, release, declarations, review, block_fuels=bool(maps["block_fuels"]))
     if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE, port_materials.PROBE,
             port_item_probe.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
@@ -386,6 +399,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   cases=cases, unlocks=unlocks, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources),
                   active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
+    if any(maps.values()):
+        report["item_maps"] = maps
     if blocks:
         report["materials"] = port_materials.collect(original, blocks)
     if native:
@@ -414,9 +429,12 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         guarded = {p: bind(predicate(decisions[p]["conditions"]), aliases) for p in tested if p in decisions}
         if guarded:
             files[port / port_filters.OUTPUT] = port_filters.module(guarded)
-        if guarded or report.get("creatures"):
+        register_maps = bool(maps["compost"] or maps["block_fuels"])
+        if register_maps:
+            files[port / port_item_maps.OUTPUT] = port_item_maps.module(maps)
+        if guarded or report.get("creatures") or register_maps:
             files[port / "src/lib.rs"] = port_native.library(
-                items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")),
+                items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")), maps=register_maps,
                 eggs=bool(mobs and mobs.rules.get("egg")),
                 goals=mobs.rules["goal"] if mobs else None, sounds=bool(mobs and mobs.sounds))
         if catalog:
@@ -432,6 +450,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     # gameplay script must be identical in isolated and joint trials.
     if not siblings or len(siblings.packages) == 1:
         station_steps.extend(steps)
+    if "item_maps" in report:
+        station_steps.append("\n".join(port_item_maps.steps(maps)) + "\n")
     return report, Selection(resources, queries, station_steps, {} if native else files)
 
 

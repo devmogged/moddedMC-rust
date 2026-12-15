@@ -85,7 +85,7 @@ python scripts/port_books.py cache/caves.jar --port mods/alexscaves --item alexs
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
@@ -547,6 +547,20 @@ python scripts/port_ingredients.py cache/demo.jar --loader cache/neoforge.jar --
 Use a verified loader JAR with the release's base item tags. Review the old and new choices, nested tag files and condition keys first. The tool updates existing shaped recipes with the same slot grouping, output and count, including audited wrappers. If the port stores recipe IDs under another namespace, pass an explicit mapping such as `--namespace-alias sophisticatedbackpacks=sophisticated-backpacks`. The tool checks the original path first and records the target path for each edit. It keeps the port's symbols, settings and conditions. It never enables a missing recipe. A changed tag reference can affect which other mods contribute ingredients at runtime, even if every local member is retained.
 
 The command refuses unknown predicates, missing or optional tag members, cycles and incompatible local tag definitions. If any selected replacement needs review it writes nothing. Narrow the selection and rerun. Repack, run the live checker, and test both an original input and an alternative in Survival.
+
+## Generate composting and fuel rules
+
+The project and pack suites read NeoForge's `compostables` and `furnace_fuels` item data maps. They attach the supported entries to the owning generated items and block items. See `item_maps` and `review` in the evidence and `compostables` and `fuels` in the summary. Villager-only behavior, conditional values, unregistered items and fuel times outside the saved furnace range need review.
+
+For a handwritten port, add a reviewed `maps-rules.json` as in [Farmer's Delight](../mods/farmersdelight/maps-rules.json). List standalone fuels in `item_fuels`. Block fuels must have block states in the release. Only list tags with known, complete membership in this installation. The reader expands direct entries from the release's own tag and applies removals after additions. A different pack may extend that tag. Review its contents again on changes.
+
+```sh
+python scripts/port_item_maps.py cache/FarmersDelight.jar --port mods/farmersdelight --scenario cache/item-maps.txt
+```
+
+Review the output, then use `--write` without the scenario argument to create `src/release_item_maps.rs`. Call the generated `start` and `register` functions when present, registering after all subjects. Merge `item_fuel(id)` into standalone item defaults under `minecraft:cooking_fuel` at registration. Use `fastnbt` for fuel components. Adopt the reviewed module with [`--modules --adopt maps`](#update-generated-modules-inside-a-handwritten-port) for updates. Removed or reclassified entries require review.
+
+Run the generated scenario against a fresh native build. It checks hopper debits, composter acceptance, guaranteed successes, furnace burn times and exclusions. A first item always raises an empty composter, so this cannot measure random success rates. The [Survival check](../tests/scenarios/farmersdelight-item-maps.txt) covers a player deposit and finishing a smelt across restart.
 
 ## Generate native items
 

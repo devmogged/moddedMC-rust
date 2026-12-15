@@ -86,6 +86,14 @@ class SyncTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source changed"):
             port_sync.sync(self.projects, directory, report, write=True)
 
+    def test_missing_item_map_behavior_requires_review_even_when_the_item_still_exists(self):
+        directory, report = self.generate("1")
+        report["item_maps"] = {"compost": {"demo:seed": 0.3}}
+        port_sync.sync(self.projects, directory, report, write=True)
+        report["item_maps"] = {"item_fuels": {"demo:seed": 150}}
+        with self.assertRaisesRegex(ValueError, "retired item map entry compost/demo:seed"):
+            port_sync.sync(self.projects, directory, report, write=True)
+
     def test_dependency_rebuild_can_refresh_but_a_changed_effect_stops_writes(self):
         directory, report = self.generate("1")
         binding = dict(owner="base/Buffs", field="BUFF", id="base:warm", sha256="1" * 64)

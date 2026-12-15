@@ -1,0 +1,47 @@
+# Check the release fuel tag, its exclusions and both composter entry points.
+mods target/mods/farmersdelight.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+botstart farmer
+await 40 \[bot\] joined as farmer
+cmd gamemode survival farmer
+await-cmd 45 ^Test passed && execute if loaded 1024 152 1024
+cmd fill 1024 151 1024 1032 151 1032 minecraft:stone
+cmd fill 1024 152 1024 1032 155 1032 minecraft:air
+cmd tp farmer 1025.5 152 1025.5
+await 20 \[bot\] teleported to .*1025\.5.*152\.0.*1025\.5
+cmd setblock 1026 152 1025 minecraft:composter
+cmd item replace entity farmer hotbar.0 with farmersdelight:cabbage 2
+await-cmd 5 ^Found 2 matching item && clear farmer farmersdelight:cabbage 0
+bot use 1026 152 1025 up
+await-cmd 5 ^Test passed && execute if block 1026 152 1025 minecraft:composter[level=1]
+await-cmd 5 ^Found 1 matching item && clear farmer farmersdelight:cabbage 0
+cmd setblock 1026 153 1025 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:"farmersdelight:apple_pie",count:2}]}
+await-cmd 10 ^Test passed && execute if block 1026 152 1025 minecraft:composter[level=3] unless data block 1026 153 1025 Items[0]
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1028 152 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"farmersdelight:oak_cabinet",count:1}]}
+cmd setblock 1029 152 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"farmersdelight:crimson_cabinet",count:1}]}
+cmd setblock 1030 152 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"farmersdelight:straw",count:2}]}
+cmd tick sprint 1t
+await 20 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if data block 1028 152 1025 {lit_total_time:300s} unless data block 1028 152 1025 Items[{Slot:1b}]
+await-cmd 5 ^Test passed && execute if block 1029 152 1025 minecraft:furnace[lit=false] if data block 1029 152 1025 Items[{Slot:1b,id:"farmersdelight:crimson_cabinet",count:1}]
+await-cmd 5 ^Test passed && execute if data block 1030 152 1025 {lit_total_time:100s,Items:[{Slot:1b,id:"farmersdelight:straw",count:1}]}
+cmd save-all flush
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart farmer
+await 40 \[bot\] joined as farmer
+await-cmd 30 ^Test passed && execute if block 1026 152 1025 minecraft:composter[level=3]
+await-cmd 5 ^Test passed && execute if data block 1028 152 1025 {lit_total_time:300s}
+await-cmd 5 ^Test passed && execute if block 1029 152 1025 minecraft:furnace[lit=false] if data block 1029 152 1025 Items[{Slot:1b,id:"farmersdelight:crimson_cabinet",count:1}]
+cmd tick unfreeze
+await-cmd 20 ^Test passed && execute if data block 1030 152 1025 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] unless data block 1030 152 1025 Items[{Slot:1b}]
+reject (?i)panicked|invalid definition|\[bot\] error
+bot quit
+stop

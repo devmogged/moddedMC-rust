@@ -363,7 +363,8 @@ def run(args):
                 row[field] = sum(r["path"] in owned for r in shared.get(key, []))
         rows.append(row)
         print(f"{row['status']}: {name} items={row['items']} blocks={row['blocks']} recipes={row['recipes']} "
-              f"mobs={row['mobs']} java_files={row['java_files']} review={row['review']}")
+              f"mobs={row['mobs']} compostables={row['compostables']} fuels={row['fuels']} "
+              f"java_files={row['java_files']} review={row['review']}")
     port_suite.follow_up(root, rows)
     summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
                    checks={k: len(shared.get(k, [])) for k in

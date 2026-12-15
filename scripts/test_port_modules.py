@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import port_batch
+import port_item_maps
 import port_modules
 import port_native
 import port_spawns
@@ -51,6 +52,35 @@ class ModuleUpdates(unittest.TestCase):
     def update(self, *ports, jar=None, against=None, write=True):
         entries = [dict(port=str(p), jar=jar or self.new, against=against or self.old) for p in ports]
         return port_modules.refresh(entries, write=write)
+
+    def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
+        def release(name, ticks, remove):
+            path = self.root / (name + ".jar")
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("fabric.mod.json", json.dumps({"id": "demo"}))
+                z.writestr("data/demo/tags/item/cabinets.json",
+                           json.dumps({"values": ["demo:oak", "demo:crimson"]}))
+                z.writestr("data/" + port_item_maps.FUEL, json.dumps({
+                    "values": {"#demo:cabinets": {"burn_time": ticks}}, "remove": remove}))
+                for key in ("oak", "crimson"):
+                    z.writestr("assets/demo/blockstates/" + key + ".json", "{}")
+            return str(path)
+
+        policy = self.port / "maps-rules.json"
+        policy.write_text(json.dumps(dict(namespace="demo", tags=["demo:cabinets"])))
+        old = release("original", 200, ["demo:crimson"])
+        new = release("changed", 300, ["demo:crimson"])
+        output = self.port / port_item_maps.OUTPUT
+        with redirect_stdout(io.StringIO()):
+            port_item_maps.main([old, "--port", str(self.port), "--write", "--scenario", str(self.root / "maps.txt")])
+        self.assertNotIn("crimson", output.read_text())
+        self.assertIn('lit=false] if data block', (self.root / "maps.txt").read_text())
+        port_modules.refresh([dict(port=str(self.port), jar=old)], ["maps"], write=True, explicit=True)
+        self.update(self.port, jar=new, against=old)
+        self.assertIn('("demo:oak", 300)', output.read_text())
+        with self.assertRaisesRegex(ValueError, "review retired or reclassified"):
+            self.update(self.port, jar=release("retired", 300, []), against=new)
+        self.assertNotIn("crimson", output.read_text())
 
     def test_adoption_and_update_preserve_manual_code_and_resume_before_lock_publication(self):
         args = [self.old, "--port-dir", str(self.port), "--modules", "--adopt", "spawn"]

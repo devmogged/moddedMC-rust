@@ -94,6 +94,8 @@ def summarize(row, report):
                mob_goals=sum(map(len, report.get("creature_goals", {}).values())),
                mob_sounds=sum(map(len, report.get("creature_sounds", {}).values())),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
+               compostables=len(report.get("item_maps", {}).get("compost", {})),
+               fuels=sum(len(report.get("item_maps", {}).get(k, {})) for k in ("block_fuels", "item_fuels")),
                blocks=len(report["blocks"]), recipes=len(recipes) if "generated" in report or "installed" in report else 0,
                active_data=report["active_data"], unselected=len(report["unselected"]),
                station_recipes=len(recipes & stations), matcher_only=len(recipes - stations),

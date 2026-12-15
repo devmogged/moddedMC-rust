@@ -13,6 +13,7 @@ import port_filters
 import port_goal_bindings
 import port_goals
 import port_hooks
+import port_item_maps
 import port_mob_sounds
 import port_modules
 import port_motion
@@ -64,7 +65,17 @@ def generated(entry, goals, *, products=None):
         extra = {}
         try:
             safe_path(rules)
-            if name == "book":
+            if name == "maps":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"])
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during item map analysis")
+                maps = port_item_maps.reviewed(release, policy)
+                expected = port_item_maps.module(maps, standalone=True)
+                row.update(registrations=sum(len(maps[k]) for k in ("compost", "block_fuels", "item_fuels")))
+                if products is not None:
+                    products["map_keys"] = {(kind, key) for kind, values in maps.items() for key in values}
+            elif name == "book":
                 policy, _ = decode(rules.read_bytes(), rules)
                 book = port_books.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_books.module(book)
