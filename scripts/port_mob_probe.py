@@ -7,6 +7,7 @@ import re
 import time
 from collections import Counter, defaultdict
 
+import port_diet_checks
 import port_goals
 import port_jar
 import port_probe
@@ -28,7 +29,7 @@ def prepare(entries, directory, packages, patterns):
     records, reports, rows = [], [], []
     matched, seen = set(), set()
     staged = port_probe.stage_releases(entries, directory, packages, PROBE, indexed(entries))
-    for report, _, row in staged:
+    for report, release, row in staged:
         catalog = row["entities"]
         ids = set()
         for pattern in patterns or ["*"]:
@@ -52,6 +53,14 @@ def prepare(entries, directory, packages, patterns):
             elif "default_eyes" in spec:
                 expected["eyes"] = spec["default_eyes"]
             record = dict(id=key, expected=expected, factory=spec["class"], eggs=eggs[key])
+            rule = row["diets"]["suggestions"].get(key)
+            if rule and rule["class"] == spec["class"]:
+                record["diet"] = rule
+                if "food" in rule["use"]:
+                    tag, = row["diets"]["species"][key]["food"]["tags"]
+                    example = next(port_diet_checks.members(release, tag), None)
+                    if example and example not in ("minecraft:air", "minecraft:paper"):
+                        record["feeding"] = dict(feed=example, reject="minecraft:paper")
             for prop in ("ancestors", "geometry_methods", "default_eyes"):
                 if prop in spec:
                     record[prop] = spec[prop]
@@ -127,6 +136,11 @@ def proposals(reports):
     for report in reports:
         for record in report["checks"]:
             kind = record["id"]
+            if "diet" in record and "carrier" in record:
+                groups[report["package"]]["diet"][kind] = record["diet"]
+                if "feeding" in record:
+                    groups[report["package"]]["diet-checks"][kind] = dict(
+                        record["feeding"], carrier=record["carrier"])
             if "observed" not in record or record.get("geometry_methods"):
                 continue
             rule = {"class": record["factory"], "carrier": record["carrier"]}
@@ -156,8 +170,11 @@ def verify(entries, args):
     port_trial.build_and_run(directory, [PROBE], script, args, [r["jar"] for r in reports])
     apply_results((directory / "scenario.log").read_text(encoding="utf-8", errors="replace"), records)
     drafts = proposals(reports)
-    files = {directory / "drafts" / package / f"{name}-rules.json": (json.dumps(data, indent=2) + "\n").encode()
-             for package, groups in drafts.items() for name, data in groups.items()}
+    files = {}
+    for package, groups in drafts.items():
+        for name, data in groups.items():
+            file = "diet-checks.json" if name == "diet-checks" else f"{name}-rules.json"
+            files[directory / "drafts" / package / file] = (json.dumps(data, indent=2) + "\n").encode()
     counts = Counter(row["status"] for row in records)
     result = dict(output=str(directory), packages=reports, support_packages=support, counts=counts,
                   drafts=sum(len(r["entity"]) for r in drafts.values()),

@@ -56,6 +56,12 @@ def actions(row, selected):
 
 
 def select(entries, args):
+    for package in args.with_package:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package) or not port_jar.identifier(package):
+            raise ValueError(f"invalid support package {package!r}")
+    if getattr(args, "diets", False):
+        import port_diet_checks
+        return port_diet_checks.plan(entries, args.select, args.with_package)
     by_case = defaultdict(set)
     releases, clients = [], set()
     if args.scenario:
@@ -90,9 +96,6 @@ def select(entries, args):
                     by_case[scenario].add(name)
     for name in args.scenario:
         by_case.setdefault(name, set())
-    for package in args.with_package:
-        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package) or not port_jar.identifier(package):
-            raise ValueError(f"invalid support package {package!r}")
     references = {row["package"] for row in releases}
     cases = []
     for name, owners in sorted(by_case.items()):
@@ -105,20 +108,25 @@ def select(entries, args):
     return dict(releases=releases, cases=cases, client=sorted(clients))
 
 
-def first_failure(log, error):
+def first_failure(log, error, feeding=None):
     previous = step = ""
     replies = []
+    context = {}
     if log.exists():
         with log.open(encoding="utf-8", errors="replace") as lines:
             for line in lines:
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
+                    if feeding and step.startswith("cmd summon "):
+                        match = re.search(r'moddedmc:\{mob:"([^"]+)"', line)
+                        if match and match[1] in feeding:
+                            context["species"] = match[1]
                     replies.clear()
                 elif line.startswith("  observed: "):
                     replies.append(line[12:].strip()[:240])
                 elif line.startswith("  FAIL:"):
-                    return dict(previous=previous, step=step, reason=line.strip()[:300], replies=replies[-3:])
-    return dict(step=step, reason=str(error)[:400])
+                    return dict(previous=previous, step=step, reason=line.strip()[:300], replies=replies[-3:], **context)
+    return dict(step=step, reason=str(error)[:400], **context)
 
 
 def result(log, expected):
@@ -145,7 +153,12 @@ def run(root, row, args, report):
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
-        scenario = fixture(row["scenario"])
+        if "feeding" in row:
+            import port_diet_checks
+            scenario = directory / "feeding.txt"
+            scenario.write_bytes(port_diet_checks.scenario(row["subject"], row["feeding"]))
+        else:
+            scenario = fixture(row["scenario"])
         if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
             raise ValueError(f"{scenario.name} changed during selection")
         jars = [r["jar"] for r in report["releases"]]
@@ -154,7 +167,7 @@ def run(root, row, args, report):
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError) as error:
-        row.update(status="failed", first=first_failure(log, error))
+        row.update(status="failed", first=first_failure(log, error, row.get("feeding")))
     row["seconds"] = round(time.monotonic() - start, 2)
 
 
@@ -183,13 +196,19 @@ def verify(entries, args):
 
     save()
     print(f"Action results: {path}", flush=True)
+    for release in report["releases"]:
+        if untested := release.get("untested"):
+            print(f"{release['package']}: {len(untested)} selected food predicates lack an adult feeding check.")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
     for row in report["cases"]:
         run(root, row, args, report)
         save()
-        print(f"{row['scenario']} {row['status']} ({row['seconds']}s)", flush=True)
+        count = f" ({len(row['feeding'])} species)" if "feeding" in row else ""
+        print(f"{row['scenario']}{count} {row['status']} ({row['seconds']}s)", flush=True)
         if failure := row.get("first"):
+            if kind := failure.get("species"):
+                print(f"  {kind} (retry with --select {kind})", flush=True)
             print(f"  {failure['step']}   {failure['reason']}", flush=True)
             for reply in dict.fromkeys(failure.get("replies", ())):
                 print(f"  observed {reply}")

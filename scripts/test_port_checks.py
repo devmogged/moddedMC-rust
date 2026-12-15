@@ -62,3 +62,6 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(port_checks.first_failure(log, "error"),
                          dict(previous="cmd fill area", step="await 5 Successfully filled",
                               reason="FAIL: no line matches /filled/", replies=["That position is not loaded"]))
+        log.write_text('> cmd summon minecraft:pig ~ ~ ~ {data:{moddedmc:{mob:"demo:slug"}}}\n'
+                       '> cmd item replace entity keeper hotbar.0 with minecraft:carrot 2\n  FAIL: wrong count\n')
+        self.assertEqual(port_checks.first_failure(log, "error", {"demo:slug": {}})["species"], "demo:slug")

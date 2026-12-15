@@ -178,7 +178,10 @@ def analyze(release, methods, classes, entities):
 
 def changes(before, after):
     old, new = before["species"], after["species"]
-    return sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
+    # Interaction and taming guards can change without altering the food predicate.
+    return sorted(key for key in old.keys() | new.keys()
+                  if old.get(key) != new.get(key) or
+                  before["sources"].get(old[key]["class"]) != after["sources"].get(new[key]["class"]))
 
 
 def symbol(kind):
@@ -253,15 +256,31 @@ def run(args):
         print(f"{roles['food']} food tests, {roles['tempt']} temptation goals. "
               f"{len(report['unbound'])} classes without a verified entity factory.")
         print(f"{len(chosen)} species selected. Review callback order and item use before wiring the module.")
-    if not (args.write or args.check):
+    destination = args.scenario or args.client_scenario
+    if not (args.write or args.check or destination):
         return 0
     if not chosen or not (args.port / "Cargo.toml").is_file():
         raise ValueError("provide a reviewed diet policy and an existing Rust port with Cargo.toml")
     path = args.port / "src/release_diets.rs"
-    previous = {}
+    outputs, previous = {}, {}
+    if args.write or args.check:
+        outputs[path] = module(chosen)
     if baseline:
         previous[path] = module(select(baseline[0]["diets"], policy))
-    pending = changed_files({path: module(chosen)}, previous, args.write)
+    if destination:
+        import port_diet_checks
+        import port_probe
+        if destination.exists() or destination.suffix != ".txt":
+            raise ValueError("choose a new .txt feeding scenario")
+        cases = port_diet_checks.load(args.port, result, chosen)
+        if args.select:
+            matched = set()
+            cases = port_diet_checks.filter_cases(cases, args.select, matched)
+            if missing := set(args.select) - matched:
+                raise ValueError(f"no reviewed feeding check matched {min(missing)!r}")
+        outputs[destination] = (port_diet_checks.client_scenario(cases) if args.client_scenario
+                                else port_diet_checks.scenario(port_probe.package_name(args.port), cases))
+    pending = changed_files(outputs, previous, not args.check)
     if args.check:
         return int(bool(pending))
     write_files(pending)

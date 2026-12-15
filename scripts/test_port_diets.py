@@ -5,9 +5,11 @@ import json
 import zipfile
 from contextlib import redirect_stdout
 
+import port_diet_checks
 import port_diets
 import port_entity_bindings
 import port_goals
+import port_jar
 import port_modules
 import port_native
 import port_plan
@@ -94,6 +96,51 @@ class DietTest(JavaFixture):
             jar.writestr("data/demo/tags/items/local.json", json.dumps({"values": ["minecraft:" + member]}))
             jar.writestr("assets/demo/lang/en_us.json", '{"entity.demo.unsafe":"Unsafe"}')
         return str(path)
+
+    def test_reviewed_feeding_uses_required_examples_and_the_measured_carrier(self):
+        self.compile_fixture(SOURCES)
+        jar = self.jar("first")
+        port = self.root / "demo"
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        rules = port / "diet-rules.json"
+        rules.write_text('{"demo:songbird":{"class":"demo/Finch","use":["food"]}}')
+        example = dict(carrier="minecraft:chicken", feed="minecraft:apple", reject="minecraft:wheat_seeds")
+        (port / "diet-checks.json").write_text(json.dumps({"demo:songbird": example}))
+        plan = port_diet_checks.plan([dict(port=str(port), jar=jar)], ["demo:song*"], ["helper"])
+        case, = plan["cases"]
+        self.assertEqual(case["packages"], ["demo", "helper"])
+        self.assertEqual(case["feeding"]["demo:songbird"], dict(example, tag="demo:fruit"))
+        commands = port_diet_checks.scenario("demo", case["feeding"]).decode()
+        self.assertIn('summon minecraft:chicken', commands)
+        self.assertIn('mob:"demo:songbird"', commands)
+        self.assertIn("No items were found && clear keeper #demo:fruit 0", commands)
+        self.assertIn("Found 1 matching item && clear keeper minecraft:apple 0", commands)
+        client = self.root / "client.txt"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([jar, "--diets", str(rules), "--port", str(port),
+                                               "--client-scenario", str(client), "--select", "demo:songbird"]), 0)
+        self.assertEqual(client.read_text().count("client assert_pick"), 2)
+        self.assertFalse((port / "src/release_diets.rs").exists())
+
+        selected = {"demo:songbird": {"food": {"tags": ["demo:fruit"]}}}
+        for invalid in [dict(example, reject="minecraft:apple"), dict(example, feed="minecraft:beetroot"),
+                        dict(example, carrier="minecraft:chicken\nstop"), dict(example, reject="minecraft:air")]:
+            with self.assertRaises(ValueError):
+                port_diet_checks.select({"demo:songbird": invalid}, selected, port_jar.Release(jar))
+        with self.assertRaisesRegex(ValueError, "no selected release food"):
+            port_diet_checks.select({"demo:songbird": example}, {}, port_jar.Release(jar))
+        with self.assertRaisesRegex(ValueError, "check the food"):
+            port_diet_checks.select({"demo:songbird": example}, selected,
+                                    port_jar.Release(self.jar("new", "carrot")))
+
+    def test_draft_examples_skip_conditional_and_optional_members_and_break_cycles(self):
+        jar = self.root / "tags.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("data/demo/tags/items/bait.json", json.dumps({
+                "values": [{"id": "minecraft:cod", "required": False}, "#demo:cycle", "#demo:maybe"]}))
+            release.writestr("data/demo/tags/items/cycle.json", '{"values":["#demo:bait","apple"]}')
+            release.writestr("data/demo/tags/items/maybe.json", '{"conditions":[],"values":["potato"]}')
+        self.assertEqual(list(port_diet_checks.members(port_jar.Release(jar), "demo:bait")), ["minecraft:apple"])
 
     def test_binding_exact_registry_guards_and_safe_adoption(self):
         self.compile_fixture(SOURCES)
