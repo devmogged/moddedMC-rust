@@ -130,6 +130,20 @@ Keep performance changes in handwritten Rust or in the generator that emits a re
 
 The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired. Repeat the checks after a Minecraft update even if the mod JAR is unchanged.
 
+## Generate transfer recovery checks
+
+Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.
+
+```powershell
+python scripts/port_recovery.py tests/fixtures/refinedstorage-grid-external.toml --out cache/grid-checks --write
+Get-ChildItem cache/grid-checks/refinedstorage-grid-external-*.txt | ForEach-Object {
+    scripts/scenario.ps1 -Scenario $_.FullName -NoCache -FailFast
+}
+python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --out tests/scenarios
+```
+
+Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
+
 ## Generate and test a batch of native projects
 
 ```sh
