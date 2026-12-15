@@ -8705,6 +8705,21 @@ pub struct MobSteeringV1 {
     pub smooth_swimming: unsafe extern "C" fn(Reg, Str, SmoothSwimming) -> i32,
 }
 
+/// Independent table for installing an aquatic move control before the first AI step.
+#[repr(C)]
+pub struct MobSteeringV2 {
+    pub size: usize,
+    pub aquatic: unsafe extern "C" fn(Reg, Str, f32, f32, bool) -> i32,
+}
+
+#[test]
+fn mob_steering_v2_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobSteeringV2, size), 0);
+    assert_eq!(offset_of!(MobSteeringV2, aquatic), 8);
+    assert_eq!(size_of::<MobSteeringV2>(), 16);
+}
+
 #[test]
 fn mob_steering_v1_layout() {
     use std::mem::offset_of;

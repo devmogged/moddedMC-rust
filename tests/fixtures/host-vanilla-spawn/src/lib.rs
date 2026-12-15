@@ -19,6 +19,7 @@ const PET: &str = "host-vanilla-spawn-fixture:pet";
 const PONY: &str = "host-vanilla-spawn-fixture:pony";
 const HERD: &str = "host-vanilla-spawn-fixture:herd";
 const STRANDED: &str = "host-vanilla-spawn-fixture:stranded";
+const SWIMMER: &str = "host-vanilla-spawn-fixture:swimmer";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -88,6 +89,7 @@ impl Mod for Fixture {
         mob_ai::require()?.require_extension(mob_ai::MobAiExtension::NavigationGoals)?;
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
+        mob_ai::require_aquatic_steering()?;
         mob_ai::require_timed_goals()?;
         mob_ai::require_stateful_goals()?;
         mob_ai::require_target_veto()?.require_active_filter()?;
@@ -178,6 +180,7 @@ impl Mod for Fixture {
             (GRAZER, "minecraft:pig"),
             (HERD, "minecraft:cow"),
             (STRANDED, "minecraft:pig"),
+            (SWIMMER, "minecraft:pig"),
         ] {
             mobs.add_mob(
                 reg,
@@ -191,6 +194,8 @@ impl Mod for Fixture {
         }
         ai.add_navigation_goal(reg, HERD, native_goal_kind::BABY_ESCAPE_DANGER, 1, 1.25)?;
         goals.add(reg, STRANDED, 1, NativeGoal::TryFindWater)?;
+        goals.add(reg, SWIMMER, 1, NativeGoal::TryFindWater)?;
+        register_swimmer(reg)?;
         veto.register_active_filter(reg, HUNTER, can_target)?;
         let timed =
             mob_ai::require_timed_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -264,6 +269,29 @@ impl Mod for Fixture {
         ));
         i32::from(result)
     }
+}
+
+fn register_swimmer(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    use RegistrationError::{DuplicateId, InvalidDefinition};
+    let aquatic = mob_ai::require_aquatic_steering().map_err(|_| InvalidDefinition)?;
+    for (speed, yaw) in [(0., 3.), (f32::NAN, 3.), (1., 181.)] {
+        if aquatic.register(reg, SWIMMER, speed, yaw, false) != Err(InvalidDefinition) {
+            return Err(InvalidDefinition);
+        }
+    }
+    aquatic.register(reg, SWIMMER, 1., 3., false)?;
+    let other = mob_ai::SmoothSwimming {
+        max_turn_x: 85,
+        max_turn_y: 10,
+        water_speed: 0.75,
+        land_speed: 0.5,
+        apply_gravity: true,
+    };
+    let steering = mob_ai::require_steering().map_err(|_| InvalidDefinition)?;
+    if steering.smooth_swimming(reg, SWIMMER, other) != Err(DuplicateId) {
+        return Err(InvalidDefinition);
+    }
+    Ok(())
 }
 
 fn order_pony(ctx: &mut UseMob<'_>) -> UseResult {
