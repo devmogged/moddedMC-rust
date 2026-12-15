@@ -503,6 +503,9 @@ def summary(report):
     print("Changed entries:" if report["against"] else "Release entries:",
           counts(entry["kind"] for entry in report["changes"]))
     print("Selected data:", counts(row["status"] for row in report["data"]))
+    if "compat_tags" in report:
+        for row in report["compat_tags"]["tags"][:10]:
+            print(row["path"], row.get("reason", "needed by " + ", ".join(row["consumers"][:3])))
     if "accessories" in report:
         print("Accessory checks:", len(report["accessories"]))
     if report["converted"]:
@@ -545,6 +548,13 @@ def run(args):
         raise ValueError("--extend-tags only accepts tag files")
     report = {"sha256": after.sha256, "against": before.sha256 if before else None,
               "changes": changes, "data": []}
+    if args.compat_tags:
+        from port_tags import compatibility
+        current, results = args.compat_tags
+        report["compat_tags"] = compatibility(after, Release(current), results, args.port, selected)
+        selected = [row["path"] for row in report["compat_tags"]["tags"] if "reason" not in row]
+        report["data"] = [dict(path=row["path"], status=row["reason"])
+                          for row in report["compat_tags"]["tags"] if "reason" in row]
     report["converted"] = sorted(set(selected) & after.converted.keys())
     if args.methods:
         methods = port_classfile.MethodDiff()
@@ -555,7 +565,7 @@ def run(args):
         files.update(scaffold(args.port))
     elif args.port and not (args.port / "Cargo.toml").is_file():
         raise ValueError("expected a port with Cargo.toml (use --init for a new port)")
-    blocked = False
+    blocked = bool(report["data"])
     for row, local in plan(after, before, args.port, selected, set(args.recipe_type)):
         report["data"].append(row)
         name = row["path"]
@@ -628,6 +638,8 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
+    parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
+                        help="select missing Forge tags backed by the current release and --verify-tags")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
                         help="reviewed source units per bucket for separate fluid_ingredients")
@@ -663,6 +675,8 @@ def main(argv=None):
                 or args.fan or args.depot or args.mechanical)
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
         parser.error("--extend-tags needs --select and an existing --port, without scenarios")
+    if args.compat_tags and (not args.port or args.against or args.extend_tags or args.init or scenario or args.wear):
+        parser.error("--compat-tags needs an existing --port without other import modes")
     if args.wear and args.against:
         parser.error("--wear needs both the slot and item tag from one release, omit --against")
     if (args.write or args.check or scenario or args.wear) and not args.port:

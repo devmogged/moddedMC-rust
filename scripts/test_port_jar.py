@@ -43,6 +43,48 @@ class ImportTest(unittest.TestCase):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
 
+    def test_compatibility_selects_only_required_missing_tags_with_proven_current_members(self):
+        files = {"fabric.mod.json": {"id": "demo"}}
+        paths = ["item/crops/rice", "block/crops/rice", "item/crops/oat"]
+        tag = {"values": ["demo:rice"]}
+        for path in paths:
+            files["data/c/tags/" + path + ".json"] = tag
+        current = self.jar(files)
+        self.invoke(current, "--port", self.crate, "--select", "c/tags/*", "--init", "--write")
+        old = self.jar({p.replace("c/tags/item/", "forge/tags/items/").replace("c/tags/block/", "forge/tags/blocks/"): v
+                        for p, v in files.items()}, "forge.jar")
+        original = "forge/tags/item/crops/rice.json"
+        native = self.crate / "resources/data"
+        report = self.root / "results.json"
+        request = dict(path="kitchen/tags/item/cook.json", registry="item", required=True,
+                       member="#forge:crops/rice", status="unknown member")
+        provider = dict(package="demo", sha256=port_jar.Release(current).sha256, package_sha256="a" * 64,
+                        checks=[dict(path="c/tags/item/crops/rice.json", required=True,
+                                     member="demo:rice", status="present")])
+        consumer = dict(package="kitchen", checks=[request, dict(request, required=False, member="#forge:crops/oat")])
+        args = [old, "--port", self.crate, "--compat-tags", current, report, "--select", "forge/tags/*"]
+        report.write_text(json.dumps(dict(packages=[provider, consumer])))
+        result = self.invoke(*args, "--write")
+        self.assertEqual(result["data"], [dict(path=original, status="add")])
+        self.assertEqual(result["compat_tags"]["tags"][0]["consumers"], [request["path"]])
+        self.assertEqual(json.loads((native / original).read_bytes()), tag)
+        self.assertEqual(list((native / "forge").rglob("*.json")), [native / original])
+        self.invoke(*args, "--check")
+        (native / original).write_text('{"values":["demo:other"]}')
+        self.invoke(*args, "--write", status=1)
+        self.assertEqual(json.loads((native / original).read_bytes())["values"], ["demo:other"])
+        provider["checks"].clear()
+        report.write_text(json.dumps(dict(packages=[provider, consumer])))
+        self.assertIn("unverified", self.invoke(*args, "--check", status=1)["data"][0]["status"])
+        files["data/c/tags/item/crops/rice.json"] = dict(values=["demo:other"])
+        self.jar(files)
+        self.assertIn("current release", self.invoke(*args, "--write", status=2))
+        provider["sha256"] = port_jar.Release(current).sha256
+        report.write_text(json.dumps(dict(packages=[provider, consumer])))
+        self.assertIn("identical direct", self.invoke(*args, "--write", status=1)["data"][0]["status"])
+        self.jar({"fabric.mod.json": {"id": "different"}})
+        self.assertIn("same single mod", self.invoke(*args, "--write", status=2))
+
     def test_jar_delta_ignores_layout_and_json_whitespace_but_keeps_code_and_removals(self):
         prev = self.jar({RECIPE.replace("recipe/", "recipes/"): SHAPED, "a.class": b"old",
                          "lib/embedded.jar": b"zip"}, "prev.jar")
