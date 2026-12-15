@@ -1,0 +1,134 @@
+[
+  {
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalBreedEggsGoal",
+    "sha256": "bf8e59ca149a8f565090b3c61073922b3cd00f6f9d7128ee9b6630705732d620",
+    "descriptor": "(Lnet/minecraft/world/entity/animal/Animal;D)V",
+    "arguments": [
+      "DOUBLE 1.0"
+    ],
+    "rust": "crate::dinosaur_breeding::Courtship",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:atlatitan",
+      "alexscaves:grottoceratops",
+      "alexscaves:relicheirus",
+      "alexscaves:subterranodon",
+      "alexscaves:tremorsaurus",
+      "alexscaves:tremorzilla",
+      "alexscaves:vallumraptor"
+    ]
+  },
+  {
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalLayEggGoal",
+    "sha256": "5e5ab7b29bc667aaa9259d79ac8310baaa432820f06343c171b17461b3167668",
+    "descriptor": "(Lnet/minecraft/world/entity/animal/Animal;ID)V",
+    "arguments": [
+      "INT 100",
+      "DOUBLE 1.0"
+    ],
+    "rust": "crate::dinosaur_breeding::LayEgg",
+    "controls": [
+      "MOVE",
+      "JUMP"
+    ],
+    "species": [
+      "alexscaves:atlatitan",
+      "alexscaves:grottoceratops",
+      "alexscaves:relicheirus",
+      "alexscaves:subterranodon",
+      "alexscaves:tremorsaurus",
+      "alexscaves:tremorzilla",
+      "alexscaves:vallumraptor"
+    ]
+  },
+  {
+    "arguments": [
+      "DOUBLE 1.2",
+      "FLOAT 5.0",
+      "FLOAT 2.0",
+      "INT 1"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/SubterranodonFollowOwnerGoal",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/SubterranodonEntity;DFFZ)V",
+    "sha256": "87850956d1ef2c2b99eaeda6f555cf501cf51adfd60a2f91f884de71cfce3f36",
+    "rust": "crate::dinosaur_pets::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK"
+    ],
+    "species": [
+      "alexscaves:subterranodon"
+    ]
+  },
+  {
+    "arguments": [
+      "DOUBLE 1.0",
+      "FLOAT 14.0",
+      "FLOAT 6.0"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/TremorzillaFollowOwnerGoal",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity;DFF)V",
+    "sha256": "dc465b07782287f50705a5a5a4a6abd17f11e2c4fa439c51ae4bc4258796f454",
+    "rust": "crate::dinosaur_pets::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:tremorzilla"
+    ]
+  },
+  {
+    "arguments": [
+      "THIS",
+      "DOUBLE 1.2",
+      "FLOAT 5.0",
+      "FLOAT 2.0",
+      "INT 0"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/living/TremorsaurusEntity$1",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/TremorsaurusEntity;Lnet/minecraft/world/entity/TamableAnimal;DFFZ)V",
+    "parents": {
+      "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
+    },
+    "sha256": "e9e02a618a110a308747293568c564c826b225505df5a44d3d349bc4e6b977c7",
+    "rust": "crate::dinosaur_pets::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:tremorsaurus"
+    ]
+  },
+  {
+    "arguments": [
+      "THIS",
+      "DOUBLE 1.0",
+      "FLOAT 5.0",
+      "FLOAT 2.0",
+      "INT 0"
+    ],
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/living/VallumraptorEntity$1",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/VallumraptorEntity;Lnet/minecraft/world/entity/TamableAnimal;DFFZ)V",
+    "parents": {
+      "com/github/alexmodguy/alexscaves/server/entity/ai/AnimalFollowOwnerGoal": "e6fb4d31dbf03f2f0aaa675d3d4af55b265369e5078646cd473f069d680bbf45"
+    },
+    "sha256": "f35481ba57cfa3d0edd27f8a2780a79a866f6c8c23e3f818100a64c96faa0478",
+    "rust": "crate::dinosaur_pets::Follow",
+    "controls": [
+      "MOVE",
+      "LOOK",
+      "REDUCED_TICK"
+    ],
+    "species": [
+      "alexscaves:vallumraptor"
+    ]
+  }
+]

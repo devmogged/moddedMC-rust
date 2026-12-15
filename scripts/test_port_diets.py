@@ -105,6 +105,64 @@ class DietTest(JavaFixture):
             jar.writestr("assets/demo/lang/en_us.json", '{"entity.demo.unsafe":"Unsafe"}')
         return str(path)
 
+    def test_short_circuit_food_requires_exact_branch_targets_and_vanilla_taming(self):
+        self.compile_fixture({
+            **SOURCES,
+            port_diets.STACK: """public class ItemStack {
+                public boolean is(net.minecraft.tags.TagKey t) { return false; }
+                public boolean is(Item i) { return false; }
+                public Item getItem() { return null; }
+            }""",
+            ENTITY + "TamableAnimal": """public class TamableAnimal extends PathfinderMob {
+                public boolean isTame() { return false; }
+            }""",
+            "demo/Release": SOURCES["demo/Release"].replace("class Finch extends PathfinderMob {", """
+                class Gated extends TamableAnimal {
+                    boolean isFood(ItemStack s) {
+                        var unused = s.getItem();
+                        return s.is(Tags.FOOD) && isTame();
+                    }
+                }
+                class Redirected extends TamableAnimal {
+                    public boolean isTame() { return true; }
+                    boolean isFood(ItemStack s) { return isTame() && s.is(Tags.FOOD); }
+                }
+                class Bypass extends TamableAnimal {
+                    boolean isFood(ItemStack s) {
+                        return s.is(Items.BONE) || s.is(Items.f_42526_) && isTame();
+                    }
+                }
+                class Direct extends PathfinderMob {
+                    boolean isFood(ItemStack s) { return s.getItem() == Items.BONE; }
+                }
+                class Finch extends TamableAnimal {
+            """).replace("import net.minecraft.world.item.ItemStack;", "import net.minecraft.world.item.*;")
+               .replace("return s.is(Tags.FOOD);",
+                        "return isTame() && (s.is(Items.BONE) || s.is(Items.f_42526_));"),
+        })
+        jar = self.jar("choices")
+        row, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        report = row["diets"]
+        rest = report["unbound"]
+        self.assertEqual(rest["demo/Direct"]["food"]["items"], ["minecraft:bone"])
+        self.assertTrue(rest["demo/Gated"]["food"]["tamed_only"])
+        self.assertEqual(rest["demo/Gated"]["food"]["tags"], ["demo:fruit"])
+        for name in ("Bypass", "Redirected"):
+            self.assertIn("review", rest["demo/" + name]["food"])
+        chosen = port_diets.select(report, {"demo:songbird": {"class": "demo/Finch", "use": ["food"]}})
+        rust = port_diets.module(chosen).decode()
+        self.assertIn('tamed && matches!(item, "minecraft:bone" | "minecraft:cod")', rust)
+        example = dict(carrier="minecraft:wolf", feed="minecraft:cod", reject="minecraft:paper")
+        cases = port_diet_checks.select({"demo:songbird": example}, chosen, port_jar.Release(jar))
+        commands = port_diet_checks.scenario("demo", cases).decode()
+        self.assertIn("bot expect entity-within", commands)
+        self.assertIn("{Owner:[I;1,2,3,4]}", commands)
+        self.assertEqual(commands.count("bot interact wolf"), 3)
+        self.assertNotIn("#None", commands)
+        with self.assertRaisesRegex(ValueError, "check the food"):
+            port_diet_checks.select({"demo:songbird": dict(example, reject="minecraft:bone")},
+                                    chosen, port_jar.Release(jar))
+
     def test_reviewed_feeding_uses_required_examples_and_the_measured_carrier(self):
         self.compile_fixture(SOURCES)
         jar = self.jar("first")

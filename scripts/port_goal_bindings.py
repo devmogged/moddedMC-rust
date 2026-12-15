@@ -1,11 +1,116 @@
-"""Recognize only the scheduling contract of a direct, owner-bound Java Goal."""
+"""Match direct goals and reviewed families of literal constructor calls."""
 
 import re
+
+from port_jar import decode, safe_path
 
 GOAL = "net/minecraft/world/entity/ai/goal/Goal"
 FLAG = GOAL + "$Flag"
 CONTROLS = {"MOVE", "LOOK", "JUMP", "TARGET"}
 CADENCE = {"requiresUpdateEveryTick", "m_183429_"}
+ADAPTERS = "goal-adapters.json"
+
+
+def literal(owner, code, caller):
+    """The caller already checked new, dup, aload_0. Never infer a custom goal's behavior."""
+    if code[-1][:3] != ("INVOKESPECIAL", owner, "<init>"):
+        return None
+    descriptor = code[-1][3]
+    outer = ""
+    arguments = []
+    if code[0] == ("ALOAD_0",) and owner.startswith(caller + "$"):
+        # An anonymous inner goal can capture its enclosing mob and pass it to super.
+        outer = "L" + re.escape(caller) + ";"
+        arguments.append("THIS")
+        code = code[1:]
+    signature = re.fullmatch(r"\(" + outer + r"L[A-Za-z0-9_$/]+;([IFDZ]*)\)V", descriptor)
+    kinds = {"I": "INT", "F": "FLOAT", "D": "DOUBLE", "Z": "INT"}
+    if not signature or [op[0] for op in code[:-1]] != [kinds[c] for c in signature[1]]:
+        return None
+    if any(c == "Z" and op[1] not in {"0", "1"} for c, op in zip(signature[1], code)):
+        return None
+    return dict(descriptor=descriptor, arguments=arguments + [" ".join(op) for op in code[:-1]])
+
+
+def lineage(owner, parents, hashes):
+    """Bind local superclasses too. A tiny anonymous override may inherit the entire goal."""
+    sources = {}
+    while digest := hashes.get(("class", owner + ".class")):
+        if owner in sources or owner not in parents or len(sources) >= 64:
+            return {}
+        sources[owner] = digest
+        owner = parents[owner]
+    if not sources or owner == "?":
+        return {}
+    digest = sources.pop(next(iter(sources)))
+    return dict(sha256=digest, **({"parents": sources} if sources else {}))
+
+
+def families(classes):
+    """One review per distinct helper, overload, selector and set of operands."""
+    groups = {}
+    for owner, rows in classes.items():
+        for row in rows:
+            if not (args := row.get("literal")) or "sha256" not in args:
+                continue
+            key = row["constructor"], row["selector"], args["descriptor"], tuple(args["arguments"])
+            group = groups.setdefault(key, dict(bind=key[0], selector=key[1], **args, uses=[]))
+            group["uses"].append(dict(owner=owner, priority=row["priority"]))
+    return sorted(groups.values(), key=lambda g: (-len(g["uses"]), g["bind"], g["descriptor"]))
+
+
+def adapters(path, policy):
+    """Only explicitly listed species may use an implementation shared by the port."""
+    path = safe_path(path.with_name(ADAPTERS))
+    if not path.exists():
+        return {}
+    specs = decode(path.read_bytes(), path)[0]
+    if not isinstance(specs, list) or not specs:
+        raise ValueError(f"{path}: expected a list of reviewed goal adapters")
+    result = {}
+    for spec in specs:
+        if not isinstance(spec, dict) or spec.keys() - {"parents"} != {
+                "bind", "sha256", "descriptor", "arguments", "rust", "controls", "species"}:
+            raise ValueError(f"{path}: invalid goal adapter")
+        name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
+        controls, species = spec["controls"], spec["species"]
+        if (not isinstance(controls, list) or not all(isinstance(c, str) for c in controls)
+                or set(controls) - (CONTROLS | {"REDUCED_TICK"}) or len(set(controls)) != len(controls)
+                or not isinstance(species, list) or not species or not isinstance(policy, dict)
+                or any(not isinstance(k, str) or k not in policy for k in species)):
+            raise ValueError(f"{name}: invalid controls or unknown species")
+        for kind in species:
+            group = result.setdefault(kind, {})
+            if name in group:
+                raise ValueError(f"{kind}: duplicate adapter for {name}")
+            group[name] = spec
+    return result
+
+
+def apply(kind, rows, specs, baseline):
+    # A second use of a helper in one selector needs a distinct goal key.
+    seen = set()
+    chosen = []
+    for row in rows:
+        name = row["constructor"]
+        if name not in specs:
+            chosen.append(row)
+            continue
+        spec = specs[name]
+        contract = row.get("literal")
+        if (not contract or not contract.get("sha256") or name in seen
+                or not baseline and (contract["sha256"] != spec["sha256"]
+                                     or contract.get("parents") != spec.get("parents"))
+                or any(contract[key] != spec[key] for key in ("descriptor", "arguments"))
+                or "binding" in row and set(row["binding"]["controls"]) != set(spec["controls"])
+                or ("TARGET" in spec["controls"]) != (row["selector"] == "targets")):
+            raise ValueError(f"{kind}: changed or ambiguous custom constructor {name}")
+        seen.add(name)
+        chosen.append(dict(row, sdk=dict(stateful=spec["rust"], controls=spec["controls"],
+                                         sha256=contract["sha256"])))
+    if missing := specs.keys() - seen:
+        raise ValueError(f"{kind}: missing custom constructor {min(missing)}")
+    return chosen
 
 
 def constructor_flags(owner, ops):

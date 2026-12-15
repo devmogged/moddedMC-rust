@@ -237,16 +237,14 @@ pub(crate) fn register(
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_bonemeal(registry, bonemeal)?;
-    content.on_random_tick(
-        registry,
-        &[
-            LEAVES,
-            crate::ambersol::AMBERSOL,
-            crate::dinosaur_chops::RAW,
-            crate::dinosaur_chops::COOKED,
-        ],
-        random_tick,
-    )
+    let mut blocks = vec![
+        LEAVES,
+        crate::ambersol::AMBERSOL,
+        crate::dinosaur_chops::RAW,
+        crate::dinosaur_chops::COOKED,
+    ];
+    blocks.extend(crate::cave_eggs::incubating());
+    content.on_random_tick(registry, &blocks, random_tick)
 }
 
 fn read(world: World<'_>, pos: Pos) -> u32 {
@@ -393,7 +391,9 @@ pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     if states().is_some_and(|states| leaf_at(states, state).is_some()) {
         decay_leaves(world, pos, state);
-    } else if !crate::ambersol::random_tick(world, pos, state) {
+    } else if !crate::ambersol::random_tick(world, pos, state)
+        && !crate::cave_eggs::random_tick(world, pos, state)
+    {
         crate::dinosaur_chops::random_tick(world, pos, state);
     }
 }

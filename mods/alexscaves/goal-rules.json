@@ -97,6 +97,18 @@
     "move_control": "SmoothSwimmingMoveControl",
     "navigator": "WaterBoundPathNavigation"
   },
+  "alexscaves:subterranodon": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SubterranodonEntity",
+    "carrier": "minecraft:phantom",
+    "goals": [
+      "FloatGoal",
+      "SitWhenOrderedToGoal",
+      "TemptGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
   "alexscaves:sweetish_fish": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/SweetishFishEntity",
     "goals": [
@@ -115,6 +127,7 @@
     "carrier": "minecraft:ravager",
     "goals": [
       "FloatGoal",
+      "SitWhenOrderedToGoal",
       "TemptGoal",
       "RandomStrollGoal",
       "LookAtPlayerGoal",
@@ -126,6 +139,7 @@
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity",
     "carrier": "minecraft:ravager",
     "goals": [
+      "SitWhenOrderedToGoal",
       "TemptGoal",
       "RandomLookAroundGoal"
     ],

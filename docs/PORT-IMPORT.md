@@ -553,8 +553,11 @@ identify a factory for this purpose while still requiring manual entity and plac
 The reader follows an exact `ItemStack.is(TagKey)` test or a vanilla
 `TemptGoal` ingredient through static final fields to the item registry,
 namespace and literal path. It preserves alternative tags within one ingredient.
-Branches, other registries, mutable fields, unknown helpers and multiple
-temptation goals need review. The report retains source hashes, descriptors,
+It also verifies direct item comparisons, short-circuit alternatives and a
+vanilla `isTame()` guard on the complete predicate. The reader checks the
+branch targets and refuses overrides or a path that bypasses the guard.
+Other branches, mutable fields, unknown helpers and multiple temptation
+goals need review. The report retains source hashes, descriptors,
 operands and nested tag contributions, including absent providers.
 `--plan --against` lists changed species under `diets.changed`, even when only
 a nested tag in the release changed. External providers still need live checks.
@@ -567,7 +570,10 @@ A pickup rule does not authorize hand feeding or taming. To change the selection
 keep a copy of the previous rules and use `--write --against cache/old.jar
 --against-diets cache/old-diet-rules.json`. The old output must still match.
 
-Use `src/release_diets.rs` from the existing callbacks. Keep original goal order,
+Use `src/release_diets.rs` from the existing callbacks. Unguarded tags are in
+`food::for_kind`. Literal items and tame-only predicates use
+`matches_food(kind, item, tamed)`, as in [Alex's Caves](../mods/alexscaves/src/dinosaur_breeding.rs).
+Supply the actual tame state, including for another player's pet. Keep original goal order,
 query current item tags at use time and retain special movement or taming guards.
 Never pass a tag to the literal-item goal API. A food predicate alone says nothing
 about whether an interaction consumes food or produces offspring. Exercise the
@@ -580,7 +586,10 @@ Run `--verify-mobs` against the packaged mod. Its drafts directory includes
 `diet-rules.json` and, where the probe found a carrier and an unconditional
 food example, `diet-checks.json`. Review both. A feeding check means an
 adult accepts the item immediately and spends one to enter love mode.
-Remove cases that need taming, healing or other setup. Use an unrelated
+For a tame-only predicate the scenario first feeds a wild adult, checks that
+it stays out of love mode, then sets a different owner's UUID and repeats.
+This checks the gate independently of the species' taming mechanic.
+Remove cases that also need healing, private tame state or other setup. Use an unrelated
 carrier food for the negative example where possible. Some items have
 separate uses, such as wheat gaining the trust of a rhinoceros.
 
@@ -677,9 +686,33 @@ For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoa
 
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
 
+### Share a custom goal across species
+
+Read `families` from `--goals --json` or `goals.families` from the batch plan.
+Each group lists callers and priorities for one helper, selector, constructor
+descriptor and sequence of literal operands. Check the helper, inherited
+controls, tick cadence and called methods once. Implement the shared
+`StatefulGoal` in Rust. A group alone supplies no behavior.
+
+Put the reviewed groups in a JSON array in `goal-adapters.json` beside
+`goal-rules.json`. Copy `bind`, `sha256`, `descriptor` and `arguments` from
+each group. Copy `parents` when present to pin inherited behavior from the
+same release. `THIS` means the enclosing mob is passed again to the constructor.
+Add the `rust` type path, `controls` array and an explicit
+`species` list of IDs already in the goal rules. Include `REDUCED_TICK`
+for alternate ticks and `TARGET` for the target selector. Leave these
+constructors out of the individual goal lists. The generator inserts them
+in release order, including when the ordinary list is empty.
+
+Changing the helper bytes, arguments, overload, selector or number of calls
+stops regeneration for that binding. New species need review. The goal
+module lock includes both files. Check the generated diff and play the
+affected scenarios before adopting the revised goal module. The plan counts
+reviewed bindings separately from automatically translated goals.
+
 Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. By default this adds goals to the existing selectors. For species that must clear the entire carrier AI, review the removed goals and set `"replace_carrier_goals": true`. Register those species together with one `release_goals::register_replacements(registry)?` call after registering their items and species. Skip the individual calls for that group.
 
-Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. If the selection changed, include `--against-goals cache/old-goal-rules.json` too. The importer verifies the existing generated file against the previous release and rules before changing it.
+Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. Before editing either goal policy, save `goal-rules.json` and the previous `goal-adapters.json` (if present) together in a fresh directory such as `cache/old-goals/`. Keep the adapter filename unchanged. Add `--against cache/old.jar --against-goals cache/old-goals/goal-rules.json` to `--write`. The importer looks for the old adapters beside the old rules and verifies the existing generated file before changing it.
 
 ### Check births and persistence
 

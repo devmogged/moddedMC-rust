@@ -1,7 +1,7 @@
 //! The living entity and spawn egg registry from the 2.0.2 release.
 
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, content::World, entities::Entity, mobs,
+    InterfaceUnavailable, RegistrationError, Registry, abi, content::World, entities::Entity, mobs,
 };
 
 pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
@@ -29,11 +29,64 @@ pub(crate) fn move_control(
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
+        // A phantom steers towards its private circle point even when ordered to sit.
+        // Follow owns the flight target. Navigation can still supply a nearby waypoint.
+        "alexscaves:subterranodon" => {
+            if let Some(target) = wanted
+                && mobs::require().is_ok_and(|m| !m.ordered_to_sit(mob))
+            {
+                approach(mob, target, 0.1, 1.);
+            }
+            true
+        }
         _ => false,
     }
 }
 
+/// Acceleration shared by FlightMoveHelper and the acid swimmer. Returns true on arrival.
+pub(crate) fn approach(
+    mob: Entity<'_>,
+    target: mobs::MobMoveTarget,
+    acceleration: f64,
+    horizontal: f64,
+) -> bool {
+    let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
+        return false;
+    };
+    let diff: [f64; 3] = std::array::from_fn(|i| target.position[i] - view.position[i]);
+    let distance = diff.into_iter().map(|v| v * v).sum::<f64>().sqrt();
+    let size = (0..3).map(|i| body.max[i] - body.min[i]).sum::<f64>() / 3.;
+    if distance < size || distance == 0. {
+        mob.change(&abi::EntityChange {
+            mask: abi::SET_MOTION,
+            motion: view.motion.map(|v| v * 0.5),
+            ..Default::default()
+        });
+        return true;
+    }
+    let amount = target.speed * acceleration / distance;
+    let motion: [f64; 3] = std::array::from_fn(|i| {
+        view.motion[i] + diff[i] * amount * if i == 1 { 1. } else { horizontal }
+    });
+    let target = -(motion[0].atan2(motion[2]) as f32).to_degrees();
+    let yaw = turn(view.yaw, target, 20.);
+    mob.change(&abi::EntityChange {
+        mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_BODY_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        ..Default::default()
+    });
+    false
+}
+
+pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
+    let change = (target - yaw + 180.).rem_euclid(360.) - 180.;
+    yaw + change.clamp(-limit, limit)
+}
+
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    crate::dinosaur_breeding::require(content)?;
     crate::release_spawns::require(content)?;
     crate::release_goals::require()?;
     crate::release_entities::require()
@@ -41,7 +94,18 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
+    crate::dinosaur_breeding::register(registry)?;
     crate::release_spawns::register(registry, crate::release_spawns::allows)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
+}
+
+pub(crate) fn interact(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
+        crate::sea_pig::feed(ctx)
+    } else {
+        crate::dinosaur_breeding::feed(ctx)
+    }
 }

@@ -1,0 +1,42 @@
+# A peaceful server keeps clutches whose bodies would be discarded.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031
+cmd fill 1024 149 1025 1039 163 1037 minecraft:stone
+cmd fill 1025 150 1026 1038 162 1036 minecraft:air
+cmd fill 1025 149 1026 1038 149 1036 alexscaves:fern_thatch
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 150 1029.5
+await 15 \[bot\] teleported to .*1028\.5.*1029\.5
+cmd setblock 1028 150 1031 alexscaves:subterranodon_egg[eggs=1,hatch=2,needs_player=true]
+cmd setblock 1032 150 1034 alexscaves:tremorsaurus_egg[hatch=2,needs_player=true]
+cmd setblock 1032 150 1027 alexscaves:vallumraptor_egg[eggs=1,hatch=2,needs_player=true]
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:wolf,nbt={Sitting:1b}]
+wait 1
+cmd execute if block 1028 150 1031 alexscaves:subterranodon_egg if block 1032 150 1034 alexscaves:tremorsaurus_egg
+await 5 ^Test passed
+cmd difficulty normal
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:ravager] if entity @e[type=minecraft:phantom,nbt={"moddedmc:PetSitting":1b}]
+cmd gamerule minecraft:random_tick_speed 0
+bot expect entity-within 6 minecraft:phantom near 1028.3 150 1031.3 within 2 count 1
+await 8 \[bot\] did: expect entity-within
+bot input sneak
+bot interact phantom 1028.3 150 1031.3 main
+await 5 Subterranodon is staying
+bot interact phantom 1028.3 150 1031.3 main
+await 5 Subterranodon is following
+bot input none
+# At eight blocks no teleport can hide a broken flight controller.
+cmd tp keeper 1036.5 150 1031.5
+await-cmd 10 ^Test passed && execute positioned 1036.5 150 1031.5 if entity @e[type=minecraft:phantom,distance=..4]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

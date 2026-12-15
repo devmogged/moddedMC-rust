@@ -228,6 +228,10 @@ class ReadRegistrations {
     static void declarations(java.lang.classfile.ClassModel model, String owner, boolean voices, boolean ai,
                              boolean entities) throws IOException {
         boolean eggs = false;
+        if (ai && !entities) {
+            String parent = model.superclass().map(c -> symbol(c.asInternalName())).orElse("?");
+            emitGoal(new StringBuilder(owner).append("\t<parent>\t").append(parent));
+        }
         if (entities) {
             // A subclass may inherit pose-dependent geometry from a modded parent.
             String parent = model.superclass().map(c -> symbol(c.asInternalName())).orElse("?");
@@ -278,6 +282,9 @@ class ReadRegistrations {
                         tagFields.remove(field.name().stringValue(), field.type().stringValue());
                 }
             }
+            if (ai && descriptor.equals("()Z") && (name.equals("isTame") || name.equals("m_21824_"))) {
+                emitGoal(new StringBuilder(owner).append("\t<tameOverride>\t").append(name));
+            }
             if (entities && (descriptor.endsWith("/event/entity/SpawnPlacementRegisterEvent;)V")
                     || descriptor.endsWith("/event/entity/RegisterSpawnPlacementsEvent;)V")
                     || descriptor.startsWith("(" + ENTITY + ";Lnet/minecraft/world/level/")
@@ -308,8 +315,10 @@ class ReadRegistrations {
                             || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
                             || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))))
                     straightMethod(owner, method, false, true, true);
-            } else if (ai && descriptor.equals(ITEM_FOOD)
-                    && (name.equals("isFood") || name.equals("m_6898_") || name.equals("canTargetItem"))) {
+            } else if (ai && descriptor.equals(ITEM_FOOD) && (name.equals("isFood") || name.equals("m_6898_"))) {
+                // Food alternatives short-circuit. Keep the exact jump targets for the predicate reader.
+                tableMethod(owner, method, name, descriptor);
+            } else if (ai && descriptor.equals(ITEM_FOOD) && name.equals("canTargetItem")) {
                 straightMethod(owner, method, true, false, true);
             } else if (ai && name.equals("onGetItem")
                     && descriptor.equals("(Lnet/minecraft/world/entity/item/ItemEntity;)V")) {

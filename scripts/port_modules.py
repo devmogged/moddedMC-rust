@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import port_goal_bindings
 import port_goals
 import port_probe
 import port_sync
@@ -21,6 +22,8 @@ OUTPUTS = dict(RUST, colors=COLORS)
 def policies(port, name):
     if name in RUST:
         yield port / f"{name}-rules.json"
+    if name == "goal":
+        yield port / port_goal_bindings.ADAPTERS
     if name == "egg":
         # Entity registration can own immunity or the egg itself.
         yield port / "entity-rules.json"

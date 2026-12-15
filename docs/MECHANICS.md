@@ -27,6 +27,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Bone serpent segments, swimming and leaps
 - [x] Spawn configuration and biome overrides
 - [x] Release food predicates and follow-food goals for 44 species, including live tag changes
+- [x] Release swimming movement for eight species, including Stradpole navigation (#3597)
+- [x] Same-species births and juvenile persistence for 43 species, including [Seal pups](../tests/client/alexs-mobs-seal-pup.txt) (#3598)
 - [ ] Remaining overworld species
 - [ ] Aquatic species
 - [ ] Nether species
