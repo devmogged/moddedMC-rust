@@ -26,9 +26,9 @@
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-rules.json": "f231b114a28cfb73aba8c71109f2ad3ec3529549198d23855df88c8f307cff5c"
+        "goal-rules.json": "5b410cedb31403c0c37e6b8f48afa75fe082ec0b0fd04db1ab1d4c0537b28f2b"
       },
-      "sha256": "54e8240632053a56969fe0fe1157e60c94765e52b84e6b95c9909f293f77ed66"
+      "sha256": "6c0279dda30f5b3fa935be37727a4d3071f79f4eedf8d50901ab93f508c3d887"
     },
     "motion": {
       "path": "src/release_motion.rs",

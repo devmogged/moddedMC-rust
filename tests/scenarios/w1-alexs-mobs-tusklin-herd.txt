@@ -31,6 +31,9 @@ await-cmd 3 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=tuskli
 cmd data merge entity @e[tag=tusklin_idle,limit=1] {NoAI:0b}
 wait 2
 await-cmd 3 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=tusklin_attacker,limit=1] Health
+# Reunite the herd after the juvenile fled the first hit.
+cmd tp @e[tag=tusklin_juvenile,limit=1] 1025.5 105 1026.5
+cmd tp @e[tag=tusklin_idle,limit=1] 1027.5 105 1026.5
 cmd damage @e[tag=tusklin_juvenile,limit=1] 1 minecraft:mob_attack by @e[tag=tusklin_attacker,limit=1]
 await 8 Applied 1 damage
 await-cmd 12 following entity data: 1(?:\.0)?f$ && data get entity @e[tag=tusklin_attacker,limit=1] Health
