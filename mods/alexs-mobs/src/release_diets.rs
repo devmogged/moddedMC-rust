@@ -80,6 +80,24 @@ pub(super) mod food {
     }
 }
 
+#[rustfmt::skip]
+pub(super) mod pickup {
+    pub(crate) const COSMAW: &str = "alexsmobs:cosmaw_foodstuffs";
+    pub(crate) const ELEPHANT: &str = "alexsmobs:elephant_foodstuffs";
+    pub(crate) const ENDERGRADE: &str = "alexsmobs:endergrade_foodstuffs";
+    pub(crate) const GORILLA: &str = "alexsmobs:gorilla_foodstuffs";
+    pub(crate) const GRIZZLY_BEAR: &str = "alexsmobs:grizzly_foodstuffs";
+    pub(crate) const RAIN_FROG: &str = "alexsmobs:insect_items";
+    pub(crate) const WARPED_TOAD: &str = "alexsmobs:warped_toad_foodstuffs";
+}
+
+#[rustfmt::skip]
+pub(super) mod pickup_heal {
+    pub(crate) const KOMODO_DRAGON: f32 = 10.0;
+    pub(crate) const SNOW_LEOPARD: f32 = 5.0;
+    pub(crate) const WARPED_TOAD: f32 = 5.0;
+}
+
 pub(super) struct Tempt {
     pub(super) priority: u32,
     pub(super) speed: f64,

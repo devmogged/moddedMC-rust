@@ -676,7 +676,7 @@ fn endergrade_forage(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     }
     let accepts = |stack: &[u8]| {
         super::pack2_items::item(stack).is_some_and(|item| {
-            super::pack2_items::tagged("alexsmobs:endergrade_foodstuffs", &item)
+            super::pack2_items::tagged(crate::release_diets::pickup::ENDERGRADE, &item)
         })
     };
     let current = grade
@@ -733,7 +733,8 @@ fn endergrade_forage(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
                     .uuid(food)
                     .is_some_and(|uuid| grade.set_opaque_data(TARGET, &uuid));
             }
-            if phase == goal_phase::CONTINUE {
+            // START keeps the selected item until the first movement tick.
+            if matches!(phase, goal_phase::START | goal_phase::CONTINUE) {
                 return true;
             }
             if phase != goal_phase::TICK {

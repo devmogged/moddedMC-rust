@@ -41,6 +41,7 @@ pub const HAWK_FLEE: u64 = 5023;
 pub const HAWK_BURY_GOAL: u64 = 5024;
 pub const TOAD_BREED: u64 = 5025;
 pub const KOMODO_FOOD: u64 = 5028;
+pub const TOAD_FOOD: u64 = 5029;
 const HAWK_STING: &str = "alexsmobs:debilitating_sting";
 const HAWK_BROOD: &str = "alexsmobs:hawk_brood";
 const HAWK_FLIGHT: &str = "alexsmobs:hawk_flight";
@@ -2108,6 +2109,7 @@ fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         KOMODO_FOOD => super::dropped_food::komodo(phase, world, mob),
+        TOAD_FOOD => super::dropped_food::warped_toad(phase, world, mob),
         KOMODO_BREED => breed(phase, world, mob, KOMODO),
         ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
         HAWK_BREED => breed(phase, world, mob, HAWK),
@@ -2778,6 +2780,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (TOAD_SIT, 0, goal_control::MOVE | goal_control::LOOK),
         (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
+        (
+            TOAD_FOOD,
+            1,
+            goal_control::TARGET | movement | goal_control::REDUCED_TICK,
+        ),
         (TOAD_FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (TOAD_BREED, 3, goal_control::MOVE | goal_control::LOOK),
         (TOAD_PREY, 4, goal_control::TARGET),

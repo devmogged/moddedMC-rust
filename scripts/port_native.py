@@ -451,6 +451,8 @@ def main(argv=None):
                         help="previous spawn selection when changing the policy")
     parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
                         help="check the previous goal module against its original rules when changing selections")
+    parser.add_argument("--against-diets", type=Path, metavar="OLD_POLICY",
+                        help="check the previous diet module against its original rules when changing selections")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
     parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
@@ -484,6 +486,8 @@ def main(argv=None):
         parser.error("behavior policies need an existing port for writes")
     if args.against_goals and (not args.against or not args.goals or args.goals is True):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
+    if args.against_diets and (not args.against or not args.diets or args.diets is True):
+        parser.error("--against-diets requires --diets POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
     if diet_check and (args.diets is True or args.eat):

@@ -296,8 +296,12 @@ class ReadRegistrations {
                             || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
                             || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))))
                     straightMethod(owner, method, false, true, true);
-            } else if (ai && descriptor.equals(ITEM_FOOD) && (name.equals("isFood") || name.equals("m_6898_"))) {
+            } else if (ai && descriptor.equals(ITEM_FOOD)
+                    && (name.equals("isFood") || name.equals("m_6898_") || name.equals("canTargetItem"))) {
                 straightMethod(owner, method, true, false, true);
+            } else if (ai && name.equals("onGetItem")
+                    && descriptor.equals("(Lnet/minecraft/world/entity/item/ItemEntity;)V")) {
+                straightMethod(owner, method, false, false, true);
             } else if (voices && switch (name) {
                 case "getAmbientSound", "getHurtSound", "getDeathSound", "getSoundVolume",
                      "m_7515_", "m_7975_", "m_5592_", "m_6121_" -> true;

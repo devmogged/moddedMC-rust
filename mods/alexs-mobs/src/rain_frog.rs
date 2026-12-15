@@ -20,7 +20,7 @@ pub const AVOID: u64 = 659812;
 pub const BURROW: u64 = 659813;
 pub const WANDER: u64 = 659814;
 pub const ITEMS: u64 = 659815;
-const INSECTS: &str = "alexsmobs:insect_items";
+const INSECTS: &str = crate::release_diets::pickup::RAIN_FROG;
 const FOOD: &str = crate::release_diets::food::RAIN_FROG;
 const BIOMES: &str = "minecraft:desert|terralith:ancient_sands|terralith:desert_canyon|terralith:desert_oasis|terralith:desert_spires|terralith:sandstone_valley|terralith:red_oasis";
 

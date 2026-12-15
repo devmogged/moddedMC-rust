@@ -26,7 +26,9 @@ SOURCES = {
     **ENTITY_SOURCES,
     ENTITY + "Mob": ENTITY_SOURCES[ENTITY + "Mob"].replace("public class Mob {", """public class Mob {
         public net.minecraft.world.entity.ai.goal.GoalSelector goalSelector;
+        public void heal(float amount) {}
     """),
+    ENTITY + "item/ItemEntity": "public class ItemEntity {}",
     ENTITY + "EntityType": ENTITY_SOURCES[ENTITY + "EntityType"].replace("public Builder fireImmune",
         "public Builder immuneTo(net.minecraft.world.level.block.Block... blocks) { return this; } public Builder fireImmune"),
     BLOCK: "public class Block {}",
@@ -61,6 +63,7 @@ SOURCES = {
         }""",
     "demo/Release": ENTITY_SOURCES["demo/Release"].replace("class Finch extends Mob {", """
         import net.minecraft.world.entity.ai.goal.*;
+        import net.minecraft.world.entity.item.ItemEntity;
         import net.minecraft.world.item.crafting.Ingredient;
         import net.minecraft.world.item.ItemStack;
         class Unsafe extends PathfinderMob {
@@ -72,12 +75,16 @@ SOURCES = {
         }
         class Guarded extends PathfinderMob {
             boolean isFood(ItemStack s) { return s != null && s.is(Tags.FOOD); }
+            boolean canTargetItem(ItemStack s) { return s != null && s.is(Tags.OTHER); }
+            void onGetItem(ItemEntity e) { heal(10f); heal(5f); }
             void registerGoals() {
                 goalSelector.addGoal(1, new TemptGoal(this, 1, Ingredient.of(Tags.MUTABLE), true));
             }
         }
         class Finch extends PathfinderMob {
             boolean isFood(ItemStack s) { return s.is(Tags.FOOD); }
+            boolean canTargetItem(ItemStack s) { return s.is(Tags.OTHER); }
+            void onGetItem(ItemEntity e) { heal(3.5f); }
             void registerGoals() {
                 goalSelector.addGoal(3, new TemptGoal(this, 1.25, Tags.BAIT, false));
             }
@@ -149,6 +156,8 @@ class DietTest(JavaFixture):
         diets = row["diets"]
         bird = diets["species"]["demo:songbird"]
         self.assertEqual(bird["food"]["tags"], ["demo:fruit"])
+        self.assertEqual(bird["pickup"]["tags"], ["demo:nectar"])
+        self.assertEqual(bird["pickup_heal"]["amount"], 3.5)
         self.assertEqual(bird["tempt"]["tags"], ["demo:nectar", "demo:fruit"])
         self.assertEqual(bird["tempt"]["ingredient"][1], "BAIT")
         self.assertIsNone(bird["tempt"]["resources"]["demo:nectar"])
@@ -158,6 +167,8 @@ class DietTest(JavaFixture):
         self.assertNotIn("demo:unsafe", diets["suggestions"])
         refused = diets["unbound"]
         self.assertIn("conditional", refused["demo/Guarded"]["food"]["review"])
+        self.assertIn("conditional", refused["demo/Guarded"]["pickup"]["review"])
+        self.assertIn("custom", refused["demo/Guarded"]["pickup_heal"]["review"])
         self.assertIn("static final", refused["demo/Guarded"]["tempt"]["review"])
         self.assertIn("item tag", refused["demo/Unsafe"]["food"]["review"])
         self.assertIn("multiple", refused["demo/Unsafe"]["tempt"]["review"])
@@ -172,11 +183,19 @@ class DietTest(JavaFixture):
         rules = port / "diet-rules.json"
         rules.write_text(json.dumps({"demo:songbird": diets["suggestions"]["demo:songbird"]}))
         args = [jar, "--diets", str(rules), "--port", str(port)]
-        with redirect_stdout(io.StringIO()):
-            self.assertEqual(port_native.main([*args, "--write"]), 0)
+        previous = self.root / "old-rules.json"
+        old = {"demo:songbird": {"class": "demo/Finch", "use": ["food", "tempt"]}}
+        previous.write_text(json.dumps(old))
         output = port / "src/release_diets.rs"
+        output.parent.mkdir()
+        output.write_bytes(port_diets.module(port_diets.select(diets, old)))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([*args, "--write", "--against", jar,
+                                               "--against-diets", str(previous)]), 0)
         rust = output.read_text()
         self.assertIn('const SONGBIRD: &str = "demo:fruit"', rust)
+        self.assertIn('const SONGBIRD: &str = "demo:nectar"', rust.split("mod pickup {")[1])
+        self.assertIn('const SONGBIRD: f32 = 3.5;', rust)
         self.assertIn('priority: 3, speed: 1.25, can_scare: false, tags: &["demo:nectar", "demo:fruit"]', rust)
         self.assertNotIn("minecraft:apple", rust)
         generated, = port_plan.generated(row, row)

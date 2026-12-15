@@ -1,0 +1,28 @@
+# CreatureAITargetItems takes one insect even when an older piece of meat is closer.
+mods target\mods\alexs-mobs.mmc
+start
+botstart keeper
+await 15 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd gamerule minecraft:spawn_mobs false
+cmd tp keeper 1025.5 185 1025.5
+cmd forceload add 1025 1025
+await-cmd 20 ^Test passed && execute if loaded 1030 184 1030
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs warped_toad 1030 185 1030
+await 15 Warped Toad spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:warped_toad"}}},limit=1] add forager
+await 5 Added tag 'forager'
+cmd data merge entity @e[tag=forager,limit=1] {Health:10f}
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=forager,limit=1] Health
+cmd execute at @e[tag=forager,limit=1] run summon minecraft:item ~ ~ ~ {Tags:["meat"],Item:{id:"minecraft:beef",count:1},PickupDelay:32767s}
+await-cmd 5 ^Test passed && execute if entity @e[tag=meat]
+cmd execute at @e[tag=forager,limit=1] run summon minecraft:item ~1 ~ ~ {Tags:["food"],Item:{id:"alexsmobs:maggot",count:1},PickupDelay:32767s}
+await-cmd 12 following entity data: 15(?:\.0)?f$ && data get entity @e[tag=forager,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @e[tag=meat] unless entity @e[tag=food]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

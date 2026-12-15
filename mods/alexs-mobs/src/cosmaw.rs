@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:cosmaw";
 const BIOMES: &str = "minecraft:end_highlands|minecraft:end_midlands|minecraft:end_barrens";
-const FOOD: &str = "alexsmobs:cosmaw_foodstuffs";
+const FOOD: &str = crate::release_diets::pickup::COSMAW;
 const TAME: &str = "alexsmobs:cosmaw_tameables";
 const BREED: &str = "alexsmobs:cosmaw_breedables";
 pub const ATTACK: u64 = 64801;

@@ -12,9 +12,9 @@
     "diet": {
       "path": "src/release_diets.rs",
       "rules": {
-        "diet-rules.json": "73b09f388dfc7cb728cbe6498be55fd3b91c17f545a30a65f6d7b0f4a1cbc28a"
+        "diet-rules.json": "a2e9365b1350db3651db648f6d4b04167015e217f6dccb9d3e1b1d0b3520d3a1"
       },
-      "sha256": "9243731a895c47bd1734ccd71998b4182be75a506e198099dfcddb29d050822c"
+      "sha256": "c8e6156d971c8f22f80a4373d2f27a3ba9c0f5b09deb10b15927c6e38b675181"
     },
     "egg": {
       "path": "src/release_eggs.rs",
