@@ -21,7 +21,7 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Creatures | [Registered factories, attributes, egg tests](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs), fire immunity, reviewed goals, [food and temptation tags](PORT-IMPORT.md#read-food-predicates-and-temptation-goals), [births and persistence](PORT-IMPORT.md#check-births-and-persistence), [aquatic travel and one-tick checks](PORT-IMPORT.md#generate-aquatic-travel-and-check-swimming), sounds and biome pools | Extract repeated spawn, interaction and inheritance rules. Check priorities, target changes, offspring, carrier interference and reload against the release. |
 | Interactions | [Seed placement, crop growth and harvest](PORT-IMPORT.md#generate-age-based-crops), hook ranking and SDK methods for use, damage, inventory and world changes | Translate repeated guards and effects only when side, order, cancellation, hand, return value and ownership are known. Check both hands, failed actions and two players. Use the existing transaction journal for item transfers. |
 | World generation | Biome spawn lists with reviewed habitat rules, [underground ore additions](PORT-IMPORT.md#import-underground-ores) and [Jigsaw dependency tracing and staging](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) | Extend coverage to other configured and placed feature types and the placement of wild crops. Compare seed, biome, height and neighboring chunk boundaries, then save and reload. Keep custom terrain and structures explicit until their rules are understood. |
-| Stateful systems | Native menus, shared storage and scenario fixtures | Derive reusable slot constraints, transfers, machine transitions and recovery cases from real storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
+| Stateful systems | Native menus, shared storage, [configuration defaults and saved-slot checks](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) | Derive transfers, machine transitions and recovery cases from storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
 | Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
 | Acceptance and updates | [Batch generation](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects), [project updates](PORT-IMPORT.md#keep-a-verified-project-across-releases), server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
 
@@ -76,6 +76,18 @@ The initial importer could inspect JSON changes and import ore features. It coul
 | Terralith 2.6.5+26.3 | 0 of 8 | Followed 137 template references. Staging `terralith/worldgen/structure_set/rare_dungeon.json` stopped on a release override of `minecraft:frozen_river`. Six reachable templates alone do not establish the habitat. |
 
 These counts measure the resource graph. They exclude any claim of complete gameplay, agent hours or token savings.
+
+### Storage release updates
+
+The first replay replaced handwritten defaults with two reviewed module policies. Repeat with `port_intake.py O68qXE0b Hcv9im6q --fetch --out cache/storage` and use the saved paths with [the settings reader](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots).
+
+| Release pair or holdout | Generated Rust | Observed behavior |
+| --- | --- | --- |
+| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | 48 two-value profiles and three scalar defaults. Identical across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
+| Sophisticated Backpacks 26.3-3.26.23.2266 to 26.3-3.26.29.2294 | Six two-value profiles. Identical across the pair. | A filled backpack retained its inventory when crafted into copper. The update also contains optional Comforts recipes outside the selection. |
+| Storage Drawers 13.11.4 | No matching constructor. Its drawer settings take a parent object, name, integer and string array. | The holdout interaction remains open. |
+
+Both BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
 
 ### Repeat the Java release trial
 

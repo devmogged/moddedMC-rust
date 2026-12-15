@@ -6,7 +6,9 @@ use moddedmc_api::{
     items,
 };
 
-use crate::{API, double_chests, inventory::Compound, shulkers, wood};
+use crate::{
+    API, double_chests, inventory::Compound, release_settings as defaults, shulkers, wood,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -25,19 +27,17 @@ pub(crate) struct Storage {
 }
 
 impl Storage {
-    const fn new(id: &'static str, name: &'static str, slots: usize, family: Family) -> Self {
+    const fn new(
+        id: &'static str,
+        name: &'static str,
+        (slots, upgrade_slots): (usize, usize),
+        family: Family,
+    ) -> Self {
         Self {
             id,
             name,
             slots,
-            upgrade_slots: match slots {
-                27 | 45 => 1,
-                54 => 2,
-                81 => 3,
-                108 => 4,
-                132 => 5,
-                _ => 0,
-            },
+            upgrade_slots,
             family,
             multiplier: 1,
         }
@@ -47,13 +47,11 @@ impl Storage {
         id: &'static str,
         name: &'static str,
         slots: usize,
-        multiplier: u32,
-        upgrade_slots: usize,
+        (multiplier, upgrade_slots): (u32, usize),
     ) -> Self {
         Self {
             multiplier,
-            upgrade_slots,
-            ..Self::new(id, name, slots, Family::Barrel)
+            ..Self::new(id, name, (slots, upgrade_slots), Family::Barrel)
         }
     }
 
@@ -63,164 +61,241 @@ impl Storage {
 }
 
 macro_rules! limited {
-    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal, $upgrade_slots:literal) => {
+    ($tier:literal, $title:literal, $size:literal, $roman:literal, $defaults:expr) => {
         Storage::limited(
             concat!("sophisticatedstorage:limited_", $tier, "barrel_", $size),
             concat!("Limited ", $title, "Barrel ", $roman),
             $size,
-            $multiplier,
-            $upgrade_slots,
+            $defaults,
         )
     };
 }
 
 pub(crate) const STORAGE: &[Storage] = &[
-    Storage::new("sophisticatedstorage:barrel", "Barrel", 27, Family::Barrel),
+    Storage::new(
+        "sophisticatedstorage:barrel",
+        "Barrel",
+        defaults::WOOD_BARREL,
+        Family::Barrel,
+    ),
     Storage::new(
         "sophisticatedstorage:copper_barrel",
         "Copper Barrel",
-        45,
+        defaults::COPPER_BARREL,
         Family::Barrel,
     ),
     Storage::new(
         "sophisticatedstorage:iron_barrel",
         "Iron Barrel",
-        54,
+        defaults::IRON_BARREL,
         Family::Barrel,
     ),
     Storage::new(
         "sophisticatedstorage:gold_barrel",
         "Gold Barrel",
-        81,
+        defaults::GOLD_BARREL,
         Family::Barrel,
     ),
     Storage::new(
         "sophisticatedstorage:diamond_barrel",
         "Diamond Barrel",
-        108,
+        defaults::DIAMOND_BARREL,
         Family::Barrel,
     ),
     Storage::new(
         "sophisticatedstorage:netherite_barrel",
         "Netherite Barrel",
-        132,
+        defaults::NETHERITE_BARREL,
         Family::Barrel,
     ),
-    Storage::new("sophisticatedstorage:chest", "Chest", 27, Family::Chest),
+    Storage::new(
+        "sophisticatedstorage:chest",
+        "Chest",
+        defaults::WOOD_CHEST,
+        Family::Chest,
+    ),
     Storage::new(
         "sophisticatedstorage:copper_chest",
         "Copper Chest",
-        45,
+        defaults::COPPER_CHEST,
         Family::Chest,
     ),
     Storage::new(
         "sophisticatedstorage:iron_chest",
         "Iron Chest",
-        54,
+        defaults::IRON_CHEST,
         Family::Chest,
     ),
     Storage::new(
         "sophisticatedstorage:gold_chest",
         "Gold Chest",
-        81,
+        defaults::GOLD_CHEST,
         Family::Chest,
     ),
     Storage::new(
         "sophisticatedstorage:diamond_chest",
         "Diamond Chest",
-        108,
+        defaults::DIAMOND_CHEST,
         Family::Chest,
     ),
     Storage::new(
         "sophisticatedstorage:netherite_chest",
         "Netherite Chest",
-        132,
+        defaults::NETHERITE_CHEST,
         Family::Chest,
     ),
     Storage::new(
         "sophisticatedstorage:shulker_box",
         "Shulker Box",
-        27,
+        defaults::SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::new(
         "sophisticatedstorage:copper_shulker_box",
         "Copper Shulker Box",
-        45,
+        defaults::COPPER_SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::new(
         "sophisticatedstorage:iron_shulker_box",
         "Iron Shulker Box",
-        54,
+        defaults::IRON_SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::new(
         "sophisticatedstorage:gold_shulker_box",
         "Gold Shulker Box",
-        81,
+        defaults::GOLD_SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::new(
         "sophisticatedstorage:diamond_shulker_box",
         "Diamond Shulker Box",
-        108,
+        defaults::DIAMOND_SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::new(
         "sophisticatedstorage:netherite_shulker_box",
         "Netherite Shulker Box",
-        132,
+        defaults::NETHERITE_SHULKER_BOX,
         Family::Shulker,
     ),
     Storage::limited(
         "sophisticatedstorage:limited_barrel_1",
         "Limited Barrel I",
         1,
-        32,
-        1,
+        defaults::LIMITED_BARREL1,
     ),
     Storage::limited(
         "sophisticatedstorage:limited_barrel_2",
         "Limited Barrel II",
         2,
-        16,
-        1,
+        defaults::LIMITED_BARREL2,
     ),
     Storage::limited(
         "sophisticatedstorage:limited_barrel_3",
         "Limited Barrel III",
         3,
-        10,
-        1,
+        defaults::LIMITED_BARREL3,
     ),
     Storage::limited(
         "sophisticatedstorage:limited_barrel_4",
         "Limited Barrel IV",
         4,
-        8,
-        1,
+        defaults::LIMITED_BARREL4,
     ),
-    limited!("copper_", "Copper ", 1, "I", 53, 1),
-    limited!("copper_", "Copper ", 2, "II", 27, 1),
-    limited!("copper_", "Copper ", 3, "III", 17, 1),
-    limited!("copper_", "Copper ", 4, "IV", 13, 1),
-    limited!("iron_", "Iron ", 1, "I", 64, 2),
-    limited!("iron_", "Iron ", 2, "II", 32, 2),
-    limited!("iron_", "Iron ", 3, "III", 20, 2),
-    limited!("iron_", "Iron ", 4, "IV", 16, 2),
-    limited!("gold_", "Gold ", 1, "I", 96, 3),
-    limited!("gold_", "Gold ", 2, "II", 48, 3),
-    limited!("gold_", "Gold ", 3, "III", 30, 3),
-    limited!("gold_", "Gold ", 4, "IV", 24, 3),
-    limited!("diamond_", "Diamond ", 1, "I", 128, 4),
-    limited!("diamond_", "Diamond ", 2, "II", 64, 4),
-    limited!("diamond_", "Diamond ", 3, "III", 40, 4),
-    limited!("diamond_", "Diamond ", 4, "IV", 32, 4),
-    limited!("netherite_", "Netherite ", 1, "I", 160, 5),
-    limited!("netherite_", "Netherite ", 2, "II", 80, 5),
-    limited!("netherite_", "Netherite ", 3, "III", 50, 5),
-    limited!("netherite_", "Netherite ", 4, "IV", 40, 5),
+    limited!(
+        "copper_",
+        "Copper ",
+        1,
+        "I",
+        defaults::COPPER_LIMITED_BARREL1
+    ),
+    limited!(
+        "copper_",
+        "Copper ",
+        2,
+        "II",
+        defaults::COPPER_LIMITED_BARREL2
+    ),
+    limited!(
+        "copper_",
+        "Copper ",
+        3,
+        "III",
+        defaults::COPPER_LIMITED_BARREL3
+    ),
+    limited!(
+        "copper_",
+        "Copper ",
+        4,
+        "IV",
+        defaults::COPPER_LIMITED_BARREL4
+    ),
+    limited!("iron_", "Iron ", 1, "I", defaults::IRON_LIMITED_BARREL1),
+    limited!("iron_", "Iron ", 2, "II", defaults::IRON_LIMITED_BARREL2),
+    limited!("iron_", "Iron ", 3, "III", defaults::IRON_LIMITED_BARREL3),
+    limited!("iron_", "Iron ", 4, "IV", defaults::IRON_LIMITED_BARREL4),
+    limited!("gold_", "Gold ", 1, "I", defaults::GOLD_LIMITED_BARREL1),
+    limited!("gold_", "Gold ", 2, "II", defaults::GOLD_LIMITED_BARREL2),
+    limited!("gold_", "Gold ", 3, "III", defaults::GOLD_LIMITED_BARREL3),
+    limited!("gold_", "Gold ", 4, "IV", defaults::GOLD_LIMITED_BARREL4),
+    limited!(
+        "diamond_",
+        "Diamond ",
+        1,
+        "I",
+        defaults::DIAMOND_LIMITED_BARREL1
+    ),
+    limited!(
+        "diamond_",
+        "Diamond ",
+        2,
+        "II",
+        defaults::DIAMOND_LIMITED_BARREL2
+    ),
+    limited!(
+        "diamond_",
+        "Diamond ",
+        3,
+        "III",
+        defaults::DIAMOND_LIMITED_BARREL3
+    ),
+    limited!(
+        "diamond_",
+        "Diamond ",
+        4,
+        "IV",
+        defaults::DIAMOND_LIMITED_BARREL4
+    ),
+    limited!(
+        "netherite_",
+        "Netherite ",
+        1,
+        "I",
+        defaults::NETHERITE_LIMITED_BARREL1
+    ),
+    limited!(
+        "netherite_",
+        "Netherite ",
+        2,
+        "II",
+        defaults::NETHERITE_LIMITED_BARREL2
+    ),
+    limited!(
+        "netherite_",
+        "Netherite ",
+        3,
+        "III",
+        defaults::NETHERITE_LIMITED_BARREL3
+    ),
+    limited!(
+        "netherite_",
+        "Netherite ",
+        4,
+        "IV",
+        defaults::NETHERITE_LIMITED_BARREL4
+    ),
 ];
 
 pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {

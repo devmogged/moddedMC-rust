@@ -27,7 +27,7 @@ client look_at {"pos":[8.5,152.874,8.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 8 152 8 sophisticatedstorage:tank[form=middle]
 expect Test passed
-client camera {"pos":[5.5,151,11.5],"yaw":-137,"pitch":0}
+client camera {"pos":[4.5,151,8.5],"yaw":-90,"pitch":2}
 client-step 32 wait_ticks {"ticks":24}
 client assert_model {"pos":[8,151,8],"expected":"sophisticatedstorage:block/tank_bottom"}
 client assert_model {"pos":[8,152,8],"expected":"sophisticatedstorage:block/tank_middle"}

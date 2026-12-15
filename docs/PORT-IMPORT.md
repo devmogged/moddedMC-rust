@@ -85,7 +85,7 @@ python scripts/port_books.py cache/caves.jar --port mods/alexscaves --item alexs
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `settings`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
@@ -99,6 +99,32 @@ On updates, supply a single pair or the pack manifest with `against` for every c
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
 
 Local edits, missing files and changed rules still require review. To approve a revised policy, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
+
+## Generate release settings and verify saved slots
+
+Inspect a Forge or NeoForge release on JDK 25+. The first command prints the digest, owners, constructor descriptors, assignments, config keys, bounds and refusals. The JDK reads class files without loading the mod.
+
+```sh
+python scripts/port_settings.py cache/release.jar
+python scripts/port_settings.py cache/release.jar --port mods/demo --write
+python scripts/port_batch.py cache/release.jar --modules --port-dir mods/demo --adopt settings --write
+python scripts/port_batch.py cache/update.jar --modules --port-dir mods/demo --against cache/release.jar
+```
+
+Select the owner in `settings-rules.json`. For scalar fields, specify a native type and the exact supported bounds, or just `bool`. For a repeated group, specify the class and its two ordered integer parameters. See [Backpacks](../mods/sophisticated-backpacks/settings-rules.json) and [Storage](../mods/sophisticated-storage/settings-rules.json). Connect the generated constants in `src/release_settings.rs` to the existing Rust defaults. Keep saved data and server overrides separate. The first write only creates a missing file. Use the module updater afterwards.
+
+This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
+
+Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
+
+For blocks, map the label tokens to release blockstates and identify the saved byte or integer fields in the optional `blocks` section. The generator refuses missing and duplicate block IDs. After building the native package, exercise the fields in a fresh world.
+
+```powershell
+python scripts/port_settings.py cache/storage.jar --port mods/sophisticated-storage --scenario cache/slots.txt
+scripts/scenario.ps1 -Scenario cache/slots.txt -NoCache -FailFast
+```
+
+The scenario checks the typed defaults on placement, sets larger saved counts within the release bounds, restarts, and verifies each value with a distinct console reply. Run the [inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) scenarios separately for actual items and server overrides.
 
 Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
 

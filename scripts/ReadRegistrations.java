@@ -419,9 +419,12 @@ class ReadRegistrations {
     static void read(byte[] bytes, String mode) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
-        if (owner.equals("?")) return;
-        if (mode.equals("--tables")) {
-            tables(model, owner);
+        if (owner.equals("?")) {
+            if (mode.equals("--settings")) throw new IOException("Unsupported settings class name");
+            return;
+        }
+        if (mode.equals("--tables") || mode.equals("--settings")) {
+            tables(model, owner, mode.equals("--settings"));
             return;
         }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
@@ -591,9 +594,35 @@ class ReadRegistrations {
         }
     }
 
+    // Count writes even in helpers, other constructors and methods with exception handlers.
+    // A constant-pool setter can write a field without emitting PUTFIELD in this class.
+    static void settingWrites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var writes = new StringBuilder(owner).append("\t<writes>\t-");
+        for (var method : model.methods()) {
+            if (method.code().isEmpty()) continue;
+            for (var element : method.code().get()) {
+                if (element instanceof FieldInstruction field
+                        && field.opcode() == java.lang.classfile.Opcode.PUTFIELD) {
+                    writes.append('\t').append(describe(field, true));
+                    if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
+                }
+            }
+        }
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle
+                    && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField) {
+                var ref = handle.reference();
+                writes.append("\tSETTER ").append(symbol(ref.owner().asInternalName())).append(' ')
+                        .append(symbol(ref.name().stringValue())).append(' ').append(symbol(ref.type().stringValue()));
+                if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
+            }
+        }
+        emitGoal(writes);
+    }
+
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
-    static void tables(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -611,23 +640,31 @@ class ReadRegistrations {
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
         for (var field : model.fields()) {
-            if (!field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
-            fields.append(field.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC " : "\tINSTANCE ")
+            boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            if (!isFinal && (!settings || isStatic)) continue;
+            fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
                     .append(symbol(field.fieldType().stringValue()));
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
+        if (settings) settingWrites(model, owner);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
-            if (name.equals("?") || type.equals("?")) continue;
-            tableMethod(owner, method, name, type);
+            if (name.equals("?") || type.equals("?") || (settings && !name.equals("<init>"))) continue;
+            tableMethod(owner, method, name, type, settings);
         }
     }
 
     static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
                             String type) throws IOException {
+        tableMethod(owner, method, name, type, false);
+    }
+
+    static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
+                            String type, boolean settings) throws IOException {
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
         if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
             emitGoal(row.append("\t?"));
@@ -651,6 +688,8 @@ class ReadRegistrations {
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
+                        s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
                 default -> describe(op, true);

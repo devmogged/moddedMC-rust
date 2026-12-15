@@ -1,0 +1,9 @@
+{
+  "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server",
+  "groups": {
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$BackpackConfig": [
+      ["inventorySlotCount", "usize", 1, 144],
+      ["upgradeSlotCount", "usize", 0, 10]
+    ]
+  }
+}

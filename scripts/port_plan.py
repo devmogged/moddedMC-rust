@@ -18,6 +18,7 @@ import port_mob_sounds
 import port_modules
 import port_motion
 import port_registry
+import port_settings
 import port_spawns
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -65,7 +66,16 @@ def generated(entry, goals, *, products=None):
         extra = {}
         try:
             safe_path(rules)
-            if name == "maps":
+            if name == "settings":
+                policy, _ = decode(rules.read_bytes(), rules)
+                evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
+                chosen = port_settings.select(evidence, policy)
+                expected = port_settings.module(chosen)
+                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
+                           owner=policy["owner"], source=evidence["owners"][policy["owner"]])
+                if products is not None:
+                    products["settings_fields"] = chosen
+            elif name == "maps":
                 policy, _ = decode(rules.read_bytes(), rules)
                 release = Release(entry["jar"])
                 if release.sha256 != entry["sha256"]:
@@ -358,6 +368,8 @@ def summary(report, limit):
     print("Data+ and Review count data files only. More detail, skipped declarations and draft goals in --json.")
     for row in outputs:
         count = f" ({row['registrations']} registrations)" if "registrations" in row else ""
+        if "defaults" in row:
+            count = f" ({row['defaults']} settings defaults)"
         print(f"{row['path']}  {row['status']}{count} {row.get('reason', '')}".rstrip())
     for field, title, metric, label in [
         ("goal_constructors", "Goal constructors needing review", "classes", "constructor"),
