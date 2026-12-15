@@ -838,6 +838,77 @@ struct PackOutput {
     archive: Duration,
 }
 
+// Preserve registration names before the pack builder substitutes missing models.
+// Only the local importer reads this file. It is never added to the client pack.
+fn write_model_report(
+    cache: &FilePath,
+    resource_hash: &[u8; 32],
+    blocks: &[BlockAssets],
+    items: &[ItemAssets],
+) -> io::Result<()> {
+    let mut models = BTreeMap::new();
+    let mut special = BTreeMap::new();
+    let mut chests = BTreeMap::new();
+    let mut defaults = BTreeMap::new();
+    for block in blocks {
+        let mut roots = BTreeSet::new();
+        if let Some(registered) = Block::from_name(&block.id)
+            && pumpkin_core::block::blocks::chests::registered_chest_template(registered).is_some()
+        {
+            let ids: Vec<_> = registered
+                .states
+                .iter()
+                .map(|state| state.id.as_u32())
+                .collect();
+            chests.insert(&block.id, ids);
+        }
+        if let Some(first) = block.states.first() {
+            if first.multipart {
+                special.insert(&block.id, "multipart");
+            } else if first.wall.is_some() {
+                special.insert(&block.id, "wall");
+            } else if first.pane
+                && let Some(registered) = Block::from_name(&block.id)
+            {
+                let carrier = registered.default_state.id.vanilla_view().to_block();
+                let kind = if carrier == content_panes::DISPLAY_CARRIER.0 {
+                    "pane"
+                } else {
+                    carrier.name
+                };
+                special.insert(&block.id, kind);
+            }
+        }
+        for state in &block.states {
+            for model in [&state.model, &state.rotating_model, &state.overflow_body] {
+                if !model.is_empty() {
+                    roots.insert(model);
+                }
+            }
+        }
+        models.insert(&block.id, roots);
+        if block.has_item {
+            defaults.insert(&block.id, &block.item_model);
+        }
+    }
+    for item in items {
+        defaults.insert(&item.id, &item.model);
+    }
+    let report = json!({
+        "version": 1,
+        "pack_sha256": hex(resource_hash),
+        "packaged_only": packaged_assets_only(),
+        "blocks": models,
+        "items": defaults,
+        "special": special,
+        "chests": chests,
+    });
+    fs::write(
+        cache.join("native-models.json"),
+        serde_json::to_vec(&report)?,
+    )
+}
+
 pub fn configure(
     address: &SocketAddr,
     config: &mut JavaResourcePackConfig,
@@ -871,6 +942,9 @@ pub fn configure(
     let zip_sha1 = resource.sha1;
     let hash = hex(&zip_sha1);
     let zip_path = resource.path(cache);
+    if std::env::var_os("MODDEDMC_HARNESS_MODEL_REPORT").is_some_and(|value| value == "1") {
+        write_model_report(cache, &resource.sha256, blocks, items)?;
+    }
 
     let default_bind = SocketAddr::new(
         address.ip(),
@@ -5311,10 +5385,17 @@ fn read_jar_entry(jar: &mut AssetJar, path: &str) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
 }
 
+fn packaged_assets_only() -> bool {
+    std::env::var_os("MODDEDMC_PACKAGED_ASSETS_ONLY").is_some_and(|value| value == "1")
+}
+
 fn open_jar(
     namespace: &str,
     namespaces: &mut HashMap<PathBuf, HashSet<String>>,
 ) -> Option<AssetJar> {
+    if packaged_assets_only() {
+        return None;
+    }
     let mut candidates: Vec<PathBuf> = std::env::var_os("MODDEDMC_ASSET_JARS")
         .into_iter()
         .flat_map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
