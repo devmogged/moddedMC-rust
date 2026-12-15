@@ -127,9 +127,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Curios API
 - [x] Wearing accessories in Curios slots
-- [ ] Curios screen and slot configuration
+- [ ] Curios screen and slot configuration. [Native pages](../tests/client/curios-pages.txt) use the release bounds and the [server overrides](../tests/fixtures/curios-paged.json). [Removal recovery](../tests/scenarios/curios-pages.txt) returns saved items from retired slots. Cosmetic slots, render toggles and the original combined crafting and armor layout remain open.
 - [x] Service other ports use to read and swap worn accessories (#2900)
-- [ ] Accessory effects
+- [ ] Accessory effects. [Worn bags](../tests/client/sophisticated-backpacks-curios.txt), [collector remotes](../tests/scenarios/storagenetwork-curios-remote.txt), [goggles](../tests/scenarios/create-goggles-curios.txt) and [Corpse transfers](../tests/scenarios/corpse-curios.txt) have individual checks. See also the [joint release test](PORT-IMPORT.md#test-accessory-layouts-across-releases).
 
 ## Easy Villagers
 - [x] Villager pick-up and release
