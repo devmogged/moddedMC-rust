@@ -5,6 +5,8 @@ from fnmatch import fnmatchcase
 
 from port_jar import MAX_ENTRIES, MAX_MEMBER, decode, identifier, safe_path
 
+SIGNS = {"sign", "hanging_sign"}
+
 
 def valid_id(value):
     if not isinstance(value, str) or len(value) > 1024 or value.count(":") != 1:
@@ -54,7 +56,8 @@ def selection(path, patterns, served_sha256=None):
 
 def references(row, key, override):
     """Separate the block's state models from the default model in its inventory definition."""
-    if key in row["blocks"] and not (set(row["blocks"][key]) - {"moddedmc:block/empty"}):
+    if (key in row["blocks"] and row["special"].get(key) not in SIGNS
+            and not (set(row["blocks"][key]) - {"moddedmc:block/empty"})):
         raise ValueError("no ordinary block model registered")
     item = None if override else row["items"].get(key)
     if item in {"", "moddedmc:block/empty"}:

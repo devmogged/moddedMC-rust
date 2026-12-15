@@ -5,18 +5,30 @@ import hashlib
 import importlib.util
 import io
 import json
+import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import patch
 
 import port_art
 import port_art_trial
 import port_model_report
+import port_sign_art
 
 PIXEL = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=")
+
+
+def sign_png(width, height):
+    def chunk(kind, raw):
+        return struct.pack(">I", len(raw)) + kind + raw + struct.pack(">I", zlib.crc32(kind + raw))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return (PIXEL[:8] + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes((width + 1) * height)))
+            + chunk(b"IEND", b""))
 
 
 class ArtTest(unittest.TestCase):
@@ -126,6 +138,84 @@ class ArtTest(unittest.TestCase):
     def test_comparison_manifest_is_refused_before_staging(self):
         with self.assertRaisesRegex(ValueError, "omit against"):
             port_art_trial.verify([{"against": "old.jar"}], None)
+
+    def test_sign_observation_is_bound_to_placement_and_conflicting_styling_is_rejected(self):
+        key = "demo:blue"
+        placements = port_sign_art.placements([key])
+        log = self.port / "run.log"
+        style = dict(id=key, pos=placements[key], sprite="demo:block/blue", editor="demo:textures/gui/blue.png",
+                     text_brightness=0.6)
+        line = "14:03:01 INFO " + port_sign_art.PREFIX
+        log.write_text(line + json.dumps(style | {"pos": [1, 2, 3]}) + "\n")
+        self.assertFalse(port_sign_art.observe(log, placements))
+        log.write_text(line + json.dumps(style) + "\n")
+        self.assertEqual(port_sign_art.observe(log, placements), {key: style})
+        with log.open("a") as output:
+            output.write(line + json.dumps(style | {"sprite": "demo:block/red"}) + "\n")
+        with self.assertRaisesRegex(ValueError, "conflicting sign observations"):
+            port_sign_art.observe(log, placements)
+        with self.assertRaisesRegex(ValueError, "registered signs"):
+            port_sign_art.placements(["demo:blue\nstop"])
+
+    def test_dynamic_sign_needs_the_declared_sprite_and_editor_after_aliasing(self):
+        key = "demo:sign"
+        self.native("moddedmc/local_client_assets.json", {
+            "texture_aliases": {"textures/block/board.png": "textures/entity/wood.png"}})
+        raw = "assets/demo/textures/entity/wood.png"
+        alias = "assets/demo/textures/block/board.png"
+        editor = "assets/demo/textures/gui/board.png"
+        signs = {key: dict(sprite="demo:block/board", editor="demo:textures/gui/board.png", text_brightness=0.4)}
+        board, gui = sign_png(32, 32), sign_png(24, 26)
+
+        def check(files, *, seen=signs, served=False):
+            self.release(files)
+            report = self.registered(blocks={key: []}, special={key: "sign"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=[key], signs=seen, served=served)
+
+        with self.assertRaisesRegex(ValueError, "no sign appearance"):
+            check({raw: board, editor: gui}, seen={})
+        self.assertEqual(set(check({raw: board, editor: gui})[1]), {raw, editor})
+        with self.assertRaisesRegex(ValueError, "missing .*block/board.png"):
+            check({raw: board, editor: gui}, served=True)
+        with self.assertRaisesRegex(ValueError, "missing .*gui/board.png"):
+            check({alias: board}, served=True)
+        self.assertEqual(check({alias: board, editor: gui}, served=True)[0]["ready"], [key])
+        with self.assertRaisesRegex(ValueError, "invalid sign appearance"):
+            check({}, seen={key: signs[key] | {"text_brightness": True}})
+
+    def test_legacy_sign_sheet_is_staged_once_but_cannot_be_served_as_the_sprite_or_editor(self):
+        self.native("moddedmc/local_client_assets.json", {"legacy_signs": ["yew"]})
+        key = "demo:yew_sign"
+        signs = {key: dict(sprite="demo:block/sign/standing/yew", editor="demo:textures/gui/signs/yew.png",
+                           text_brightness=0.4)}
+        raw = "assets/demo/textures/entity/signs/yew.png"
+        sprite = "assets/demo/textures/block/sign/standing/yew.png"
+        gui = "assets/demo/textures/gui/signs/yew.png"
+
+        def check(files, served=True):
+            self.release(files)
+            report = self.registered(blocks={key: []}, special={key: "sign"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=[key], signs=signs, served=served)
+
+        sheet = sign_png(64, 32)
+        self.assertEqual(check({raw: sheet}, False)[1], {raw: sheet})
+        for board, editor in [(sheet, sign_png(24, 26)), (sign_png(32, 32), sheet)]:
+            with self.assertRaisesRegex(ValueError, "wrong sign layout"):
+                check({sprite: board, gui: editor})
+        self.assertEqual(check({sprite: sign_png(64, 64), gui: sign_png(48, 52)})[0]["ready"], [key])
+
+    def test_sign_clients_choose_editors_from_registered_entities_and_keep_scenes_bounded(self):
+        kinds = {"demo:blue": "hanging_sign", "demo:green": "hanging_sign", "demo:name": "sign"}
+        kinds.update({f"wood{i}:oak": "sign" for i in range(7)})
+        clients = port_sign_art.clients(self.port, kinds, set(kinds))
+        self.assertEqual([len(values) for values in clients.values()], [8, 1])
+        first = (self.port / "client-signs-1.txt").read_text()
+        self.assertIn("with demo:blue", first)
+        self.assertNotIn("demo:green", first)
+        self.assertEqual(first.count(".HangingSignEditScreen"), 1)
+        self.assertEqual(first.count(".SignEditScreen"), 7)
+        self.assertIn("execute if block -7 152 0 demo:blue", first)
+        self.assertIn("execute if block -5 150 0 demo:name", first)
 
     def test_packaged_override_is_the_expectation_but_never_a_served_asset(self):
         package = self.port / "demo.mmc"

@@ -125,7 +125,7 @@ fn appearances(content: Content) -> HashMap<u32, String> {
             let editor = if hanging {
                 format!("alexscaves:textures/gui/hanging_signs/{wood}.png")
             } else {
-                format!("alexscaves:textures/entity/signs/{wood}.png")
+                format!("alexscaves:textures/gui/signs/{wood}.png")
             };
             let appearance = serde_json::json!({
                 "sign": {

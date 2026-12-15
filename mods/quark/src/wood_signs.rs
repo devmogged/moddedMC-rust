@@ -149,10 +149,10 @@ fn appearances(content: Content) -> HashMap<u32, String> {
             let editor = if hanging {
                 format!("quark:textures/gui/hanging_signs/{wood}.png")
             } else {
-                format!("quark:textures/entity/signs/{wood}.png")
+                format!("quark:textures/gui/signs/{wood}.png")
             };
             let appearance = serde_json::json!({"sign": {
-                "sprite": format!("quark:block/moddedmc/signs/{texture}/{wood}"),
+                "sprite": format!("quark:block/sign/{texture}/{wood}"),
                 "editor": editor,
                 "text_brightness": 0.4,
             }})

@@ -160,11 +160,7 @@ def stage(source, client, output, base_pack):
                 bind_sprites(combined, jar, files)
                 files[f"assets/alexscaves/models/block/moddedmc/connected/{path}_{mask:x}.json"] = json.dumps(combined)
         for wood in ("pewen", "thornwood"):
-            for local, original in (("standing", ""), ("hanging", "hanging/")):
-                files[f"assets/alexscaves/textures/block/sign/{local}/{wood}.png"] = jar.read(
-                    f"assets/alexscaves/textures/entity/signs/{original}{wood}.png"
-                )
-            for path in (f"entity/signs/{wood}", f"gui/hanging_signs/{wood}"):
+            for path in (f"entity/signs/{wood}", f"entity/signs/hanging/{wood}", f"gui/hanging_signs/{wood}"):
                 key = f"assets/alexscaves/textures/{path}.png"
                 files[key] = jar.read(key)
     with ZipFile(output, "x", compression=ZIP_DEFLATED) as pack:

@@ -12,15 +12,19 @@ import port_art
 import port_model_report
 import port_probe
 import port_server
+import port_sign_art
 import port_trial
 from port_jar import identifier
 
 
-def capture(directory, args, names):
+def capture(directory, args, names, signs=()):
     """Demand a fresh native boot, and keep its pack and model report together."""
     recipe = directory / "models.txt"
     loaded = " && ".join(rf"moddedmc: loaded {name}\s" for name in sorted(names))
-    recipe.write_text(f"start\nawait-all 45 {loaded}\nstop\nreject-log (?i)panicked|failed to register\n",
+    positions = port_sign_art.placements(signs)
+    appearances = {}
+    probe = port_sign_art.scenario(positions)
+    recipe.write_text(f"start\nawait-all 45 {loaded}\n{probe}stop\nreject-log (?i)panicked|failed to register\n",
                       encoding="utf-8")
     report, pack = directory / "native-models.json", directory / "served.zip"
 
@@ -31,12 +35,17 @@ def capture(directory, args, names):
             raise ValueError(f"{directory}: expected the server model report and one resource pack")
         shutil.copyfile(cache / report.name, report)
         shutil.copyfile(packs[0], pack)
+        if positions:
+            appearances.update(port_sign_art.observe(run / "scenario.log", positions))
+            (directory / "appearances.json").write_text(json.dumps(appearances, sort_keys=True, indent=2) + "\n",
+                                                        encoding="utf-8")
 
     port_trial.build_and_run(directory, [], recipe, args, [], capture=save, fail_fast=True, packaged_art=True)
     played = port_server.played(directory / "scenario.log")
     if played != {name: port_server.digest(directory / "mods" / f"{name}.mmc") for name in names}:
         raise ValueError(f"{directory}: native package hashes differ from the server log")
-    return dict(pack=pack, report=report, packages=played, sha256=port_server.digest(pack))
+    return dict(pack=pack, report=report, packages=played, sha256=port_server.digest(pack),
+                appearances=appearances)
 
 
 def extend(package, files):
@@ -63,7 +72,7 @@ def extend(package, files):
 def check_served(port, snapshot, selected, package):
     try:
         return port_art.stage(port, [snapshot["pack"]], registered=snapshot["report"], select=selected,
-                              served=True, available=True, packaged=package)[0]
+                              served=True, available=True, packaged=package, signs=snapshot["appearances"])[0]
     except ValueError as error:
         # An absent native display definition can prevent checking every item in that port.
         return dict(error=str(error), ready=[], review={})
@@ -104,6 +113,14 @@ def verify(entries, args):
                     raise ValueError(f"ambiguous asset namespace {path.name}")
     patterns = args.select or [f"{ns}:*" for ns in ownership]
     original, keys = port_model_report.selection(before["report"], patterns, before["sha256"])
+    signs = [key for key in keys if original["special"].get(key) in port_model_report.SIGNS]
+    if signs:
+        # Discover IDs before issuing commands. Use the same trusted packages in a fresh world.
+        initial = before
+        before = capture(first, args, names, signs)
+        if (before["packages"] != initial["packages"]
+                or port_model_report.selection(before["report"], patterns, before["sha256"])[0] != original):
+            raise ValueError("native sign discovery inputs changed between boots")
     for key in keys:
         if not (name := ownership.get(key.split(":")[0])):
             raise ValueError(f"no selected port owns {key}")
@@ -115,7 +132,8 @@ def verify(entries, args):
         result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc")
         try:
             stage, files = port_art.stage(port, sources, registered=before["report"], select=selected,
-                                          available=True, packaged=first / "mods" / f"{name}.mmc")
+                                          available=True, packaged=first / "mods" / f"{name}.mmc",
+                                          signs=before["appearances"])
             result["release"] = stage
             added = extend(last / "mods" / f"{name}.mmc", files)
             result["added"] = len(added)
@@ -123,7 +141,7 @@ def verify(entries, args):
                 port_art.write_pack(root / f"{name}.zip", added)
         except ValueError as error:
             result["error"] = str(error)
-    after = capture(last, args, names)
+    after = capture(last, args, names, signs)
     if port_server.digest(server) != binary:
         raise ValueError("server changed during the art trial")
     final, _ = port_model_report.selection(after["report"], patterns, after["sha256"])
@@ -131,6 +149,8 @@ def verify(entries, args):
         raise ValueError("expected server boots with release JAR fallbacks disabled")
     if any(original[k] != final[k] for k in ("items", "blocks", "special", "chests")):
         raise ValueError("native registrations changed between boots")
+    if before["appearances"] != after["appearances"]:
+        raise ValueError("native sign appearances changed between boots")
     totals = Counter()
     for name, selected in selections.items():
         result = results[name]
@@ -153,7 +173,10 @@ def verify(entries, args):
             for message in [result["before"].get("error"), result.get("error"), served.get("error")]:
                 if message:
                     print(f"  {message}")
+    verified = {key for row in results.values() for key in row["verified"]}
+    clients = port_sign_art.clients(root, final["special"], verified.intersection(signs, final["items"]))
     report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results,
+                  signs=dict(selected=len(signs), observed=len(after["appearances"]), clients=clients),
                   packages=dict(before=before["packages"], after=after["packages"]))
     (root / "results.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     if args.json:

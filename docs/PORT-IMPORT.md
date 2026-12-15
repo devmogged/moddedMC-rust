@@ -274,7 +274,21 @@ python scripts/port_batch.py cache/port-jars/Quark-4.1-490.jar --port-dir mods/q
 python scripts/port_batch.py cache/releases.json --verify-art target/mods --with-package curios --port-number 25587
 ```
 
-The first boot records block and item models before substitution. The importer follows native item overrides, multipart branches, pane masks, wall arms and single and double chest materials. It appends only missing art to disposable copies. The second boot must keep the same registrations. Both boots disable fallback to local JARs. The result directory under `cache/port-trials/` contains the private ZIP additions, packages, reports, hashes and the actual served packs. Use `after/mods` with the isolated client. Never publish these artifacts without checking permissions.
+The first boot records block and item models before substitution. The importer follows native item overrides, multipart branches, pane masks, wall arms and single and double chest materials. It appends only missing art to disposable copies. Registrations must stay the same across boots. Every boot disables fallback to local JARs. The result directory under `cache/port-trials/` contains the private ZIP additions, packages, reports, hashes and the actual served packs. Use `after/mods` with the isolated client. Never publish these artifacts without checking permissions.
+
+### Check dynamic signs
+
+Select sign registrations with `--verify-art` and, for example, `--select "quark:*_sign"`.
+The importer discovers sign and hanging sign block entities, then places up to 512 selected
+blocks in a fresh supported grid before and after staging. The host records only the ID,
+position, sprite, editor and brightness. Every placed block must report the same appearance
+both times. The trial checks the PNG dimensions for each sprite and editor, including
+[legacy sign sheets](COMPANION.md) declared in `legacy_signs`.
+
+Run the emitted `client-signs-*.txt` with the matching `after/mods` and packaged assets only.
+They use one item per namespace and editor type, type a label and check the saved text.
+Inspect the editor and world captures for centred posts, complete boards and visible chains.
+The server check alone cannot prove how a renderer samples those pixels.
 
 `results.json` separates unsupported source dependencies, files resolved but undelivered, and IDs lost since the first boot. Any unresolved ID, loss or capture error fails the run. `vanilla_only` counts IDs verified solely against stock model references. It does not establish that the original mod used stock art. Use a client scenario to check the visible result.
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import port_model_report
 import port_screen_art
+import port_sign_art
 from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
@@ -176,7 +177,7 @@ def item_models(node):
 
 
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
-          packaged=None):
+          packaged=None, signs=None):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
@@ -357,7 +358,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                         for image in images:
                             visit(image, key)
                     if kind := row["special"].get(key):
-                        if served:
+                        if kind in port_model_report.SIGNS:
+                            for image in port_sign_art.images(key, kind, signs or {}, read, served):
+                                visit(image, key)
+                        elif served:
                             ids.extend(port_model_report.projected(kind, key, read, model_ids))
                         else:
                             ids.extend(port_model_report.multipart(kind, key, read))
