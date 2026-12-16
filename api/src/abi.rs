@@ -1357,10 +1357,29 @@ pub struct PlacedConsumableV1 {
     pub finish: unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
 }
 
+/// Pin every cell of a placed source and optionally return a food container to the player.
+#[repr(C)]
+pub struct PlacedConsumableV2 {
+    pub base: PlacedConsumableV1,
+    pub finish_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        bool,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(PlacedConsumableV1, size) == 0);
     assert!(std::mem::offset_of!(PlacedConsumableV1, finish) == size_of::<usize>());
     assert!(size_of::<PlacedConsumableV1>() == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(PlacedConsumableV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(PlacedConsumableV2, finish_cells) == size_of::<PlacedConsumableV1>()
+    );
+    assert!(size_of::<PlacedConsumableV2>() == 3 * size_of::<usize>());
 };
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";

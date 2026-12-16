@@ -702,6 +702,8 @@ impl Storage for MultiCellStorage<'_, '_> {
             Target::Player(_)
                 | Target::PlayerArrival(_)
                 | Target::PlayerArrivalVitals(_)
+                | Target::PlayerFood(_)
+                | Target::PlayerMeal(_)
                 | Target::PlayerConsumption(_)
                 | Target::PlayerVitals(_)
         ) {
@@ -728,6 +730,8 @@ impl Storage for MultiCellStorage<'_, '_> {
             Target::Player(_)
                 | Target::PlayerArrival(_)
                 | Target::PlayerArrivalVitals(_)
+                | Target::PlayerFood(_)
+                | Target::PlayerMeal(_)
                 | Target::PlayerConsumption(_)
                 | Target::PlayerVitals(_)
         ) {
