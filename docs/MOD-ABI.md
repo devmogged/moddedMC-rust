@@ -281,7 +281,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
-| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
+| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2 | `finish_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
@@ -2038,6 +2038,14 @@ The host compares the loaded cell state, incarnation and saved NBT and journals
 its replacement with the native player result. Queued native actions and
 projectiles are published after the source commits. This operation rejects stale
 cells, unsupported consumables and active player or menu checkpoints.
+
+Version 2 adds `interaction::require_placed_consumable_cells()?.finish`.
+Pass 1–8 distinct loaded content cells, including unchanged guards. At least
+one replacement must change the source. With `return_food_container` false,
+account for the whole remainder in the replacements. For food with a native
+container, setting it true returns that container to the player's inventory
+and drops any excess. Leave the container out of the cell replacements in
+that case. The meal, inventory, sources and overflow share one decision.
 
 ## Player hand swings (`moddedmc:player_swing` v1)
 

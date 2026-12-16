@@ -219,6 +219,43 @@ impl DurableConsumable {
 #[derive(Clone, Copy)]
 pub struct PlacedConsumable(&'static abi::PlacedConsumableV1);
 
+#[derive(Clone, Copy)]
+pub struct PlacedConsumableCells(&'static abi::PlacedConsumableV2);
+
+pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v2 table.
+    unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 2) }.map(PlacedConsumableCells)
+}
+
+impl PlacedConsumableCells {
+    /// Consume a single detached item for a player. Debit the source in the
+    /// replacements. Either account for its remainder there or, for food,
+    /// set `return_food_container` to give the whole remainder to the player.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        return_food_container: bool,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        // SAFETY: all handles, descriptors and their buffers are borrowed through return.
+        unsafe {
+            (self.0.finish_cells)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(stack),
+                cells.as_ptr(),
+                cells.len(),
+                return_food_container,
+            )
+        }
+    }
+}
+
 pub fn require_placed_consumable() -> Result<PlacedConsumable, InterfaceUnavailable> {
     // SAFETY: this is the complete placed consumable v1 table.
     unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 1) }.map(PlacedConsumable)

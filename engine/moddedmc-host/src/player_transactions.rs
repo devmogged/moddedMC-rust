@@ -3708,10 +3708,11 @@ unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, v
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "validate the ABI descriptor and prepare one settlement"
-)]
+enum FoodSource {
+    Archive(TransferEdit),
+    Placed(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
+}
+
 pub unsafe extern "C" fn finish_food_archive(
     raw: WorldRef,
     player: EntityRef,
@@ -3721,12 +3722,6 @@ pub unsafe extern "C" fn finish_food_archive(
     context: *mut std::ffi::c_void,
     plan: abi::FoodArchivePlanFn,
 ) -> i32 {
-    use pumpkin_core::entity::living::LivingEntity;
-    use pumpkin_data::data_component_impl::{
-        ConsumableImpl, FoodImpl, OminousBottleAmplifierImpl, PotionContentsImpl,
-        SuspiciousStewEffectsImpl,
-    };
-
     // SAFETY: the world, player and food are borrowed for this call.
     let (Some(world), Some(player), Some(stack)) = (
         unsafe { crate::content::world(raw) },
@@ -3735,6 +3730,58 @@ pub unsafe extern "C" fn finish_food_archive(
     ) else {
         return 0;
     };
+    if expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || context.is_null()
+    {
+        return -2;
+    }
+    finish_food(world, player, &stack, |remainder| {
+        let bytes = remainder
+            .to_nbt()
+            .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+        let mut replacement = None::<Vec<u8>>;
+        let sink = abi::Sink {
+            ctx: (&raw mut replacement).cast(),
+            put: food_archive_record,
+        };
+        // SAFETY: the planner context and remainder are valid until it returns.
+        let result = unsafe { plan(context, Str::new(&bytes), sink) };
+        let replacement = replacement.filter(|_| matches!(result, 1 | 2))?;
+        let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
+            key,
+            expected_present: true,
+            expected,
+            replacement: Str::new(&replacement),
+        })?;
+        Some((FoodSource::Archive(archive), result == 2))
+    })
+}
+
+pub fn finish_placed_food(
+    world: &World,
+    player: &Player,
+    stack: &ItemStack,
+    cells: Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>,
+) -> bool {
+    finish_food(world, player, stack, |remainder| {
+        (!remainder.is_empty()).then_some((FoodSource::Placed(cells), true))
+    }) == 1
+}
+
+fn finish_food(
+    world: &World,
+    player: &Player,
+    stack: &ItemStack,
+    plan: impl FnOnce(&ItemStack) -> Option<(FoodSource, bool)>,
+) -> i32 {
+    use pumpkin_core::entity::living::LivingEntity;
+    use pumpkin_data::data_component_impl::{
+        ConsumableImpl, FoodImpl, OminousBottleAmplifierImpl, PotionContentsImpl,
+        SuspiciousStewEffectsImpl,
+    };
+
     let (Some(food), Some(consumable)) = (
         stack.get_data_component::<FoodImpl>(),
         stack.get_data_component::<ConsumableImpl>(),
@@ -3762,20 +3809,16 @@ pub unsafe extern "C" fn finish_food_archive(
         || stack
             .get_data_component::<SuspiciousStewEffectsImpl>()
             .is_some())
-    .then_some(&stack);
+    .then_some(stack);
     if crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
         || player.get_entity().is_removed()
         || !std::ptr::eq(world, player.world().as_ref())
-        || expected.len == 0
-        || expected.len > abi::MAX_SAVED_DATA_BYTES
-        || expected.ptr.is_null()
-        || context.is_null()
     {
         return -2;
     }
     let prepared = if pending.is_some() {
-        let Some(prepared) = player.living_entity.prepare_consumption(player, &stack) else {
+        let Some(prepared) = player.living_entity.prepare_consumption(player, stack) else {
             return -1;
         };
         Some(prepared)
@@ -3783,34 +3826,16 @@ pub unsafe extern "C" fn finish_food_archive(
         None
     };
     let creative = player.is_creative();
-    let remainder = LivingEntity::detached_use_remainder(&stack, creative);
-    let bytes = remainder
-        .to_nbt()
-        .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
-    let mut replacement = None::<Vec<u8>>;
-    let sink = abi::Sink {
-        ctx: (&raw mut replacement).cast(),
-        put: food_archive_record,
-    };
-    // SAFETY: the planner context and remainder are valid until it returns.
-    let result = unsafe { plan(context, Str::new(&bytes), sink) };
-    let Some(replacement) = replacement.filter(|_| matches!(result, 1 | 2)) else {
+    let remainder = LivingEntity::detached_use_remainder(stack, creative);
+    let Some((source, give)) = plan(&remainder) else {
         return -2;
     };
-    let Some(archive) = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
-        key,
-        expected_present: true,
-        expected,
-        replacement: Str::new(&replacement),
-    }) else {
-        return -2;
-    };
-    let Some((edits, feedback)) = commit_food_archive(
+    let Some((edits, feedback)) = commit_food(
         world,
         player,
-        archive,
+        source,
         (nutrition, food.saturation, food.can_always_eat),
-        (result == 2 && !remainder.is_empty()).then_some(&remainder),
+        (give && !remainder.is_empty()).then_some(&remainder),
         prepared,
         creative,
     ) else {
@@ -3825,7 +3850,7 @@ pub unsafe extern "C" fn finish_food_archive(
     }
     player
         .living_entity
-        .publish_checkpointed_food(player, &stack);
+        .publish_checkpointed_food(player, stack);
     1
 }
 
@@ -3833,10 +3858,10 @@ pub unsafe extern "C" fn finish_food_archive(
     clippy::too_many_lines,
     reason = "compare and publish all participants under the same fences"
 )]
-fn commit_food_archive(
+fn commit_food(
     world: &World,
     player: &Player,
-    archive: TransferEdit,
+    source: FoodSource,
     nutrition: (u8, f32, bool),
     remainder: Option<&ItemStack>,
     consumption: Option<pumpkin_core::entity::living::PreparedConsumption>,
@@ -3863,7 +3888,7 @@ fn commit_food_archive(
             Some(stack) => plan_give(world, player, &image, stack, true)?,
             None => (Vec::new(), Vec::new()),
         };
-        let _world = if publications.is_empty() {
+        let gate = if publications.is_empty() && matches!(source, FoodSource::Archive(_)) {
             None
         } else {
             Some(world.try_entity_checkpoint()?)
@@ -3934,29 +3959,41 @@ fn commit_food_archive(
             if image_for(id, &persisted)? != before {
                 return None;
             }
-            let mut transfer = Transfer {
-                id: Uuid::new_v4(),
-                edits: vec![
-                    archive,
-                    TransferEdit {
-                        target: if living.is_some() {
-                            Target::PlayerMeal(id)
-                        } else {
-                            Target::PlayerFood(id)
-                        },
-                        before: Some(before),
-                        after: Some(after),
+            let commit = |mut participants: Vec<TransferEdit>, target: &mut dyn Storage| {
+                participants.push(TransferEdit {
+                    target: if living.is_some() {
+                        Target::PlayerMeal(id)
+                    } else {
+                        Target::PlayerFood(id)
                     },
-                ],
+                    before: Some(before),
+                    after: Some(after),
+                });
+                participants.extend(publications);
+                let transfer = Transfer {
+                    id: Uuid::new_v4(),
+                    edits: participants,
+                };
+                complete_archive(commit_with_publications(
+                    &saved_data::world_save_path(world),
+                    &transfer,
+                    world,
+                    &server,
+                    target,
+                ))
+                .is_some()
             };
-            transfer.edits.extend(publications);
-            complete_archive(commit_with_publications(
-                &saved_data::world_save_path(world),
-                &transfer,
-                world,
-                &server,
-                &mut PlayerStorage(storage),
-            ))?;
+            match source {
+                FoodSource::Archive(archive) => commit(vec![archive], &mut PlayerStorage(storage)),
+                FoodSource::Placed(cells) => menu_checkpoint::transfer::block::with_fenced_content(
+                    world,
+                    gate.as_ref()?,
+                    &[],
+                    &cells,
+                    |_, _, _, _, participants, target| commit(participants, target),
+                ),
+            }
+            .then_some(())?;
             player.menu_checkpoint.store(metadata);
             prepared.commit(&edits);
             player.hunger_manager.set_level(next_level);

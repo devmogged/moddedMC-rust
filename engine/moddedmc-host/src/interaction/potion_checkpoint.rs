@@ -37,7 +37,7 @@ use uuid::Uuid;
 
 enum Source {
     Archive(Option<Edit>),
-    Placed(ContentEntitySettlement),
+    Placed(Vec<ContentEntitySettlement>),
 }
 
 pub unsafe extern "C" fn finish(
@@ -68,14 +68,33 @@ pub unsafe extern "C" fn finish_placed(
     stack: Str,
     source: *const abi::ContentEntityEdit,
 ) -> bool {
-    if !content::in_world_tick(raw_world) || saved_data::external_checkpoint().is_some() {
+    // SAFETY: v1 supplies a single descriptor and accounts for its own remainder.
+    unsafe { finish_placed_cells(raw_world, raw, stack, source, 1, false) }
+}
+
+pub unsafe extern "C" fn finish_placed_cells(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    source: *const abi::ContentEntityEdit,
+    count: usize,
+    return_food_container: bool,
+) -> bool {
+    if !content::in_world_tick(raw_world)
+        || saved_data::external_checkpoint().is_some()
+        || source.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+    {
         return false;
     }
-    // SAFETY: the world, player and source descriptor are borrowed for this call.
+    // SAFETY: the world, player and count initialized descriptors are borrowed for this call.
     let (Some(world), Some(base), Some(source), Some(stack)) = (
         unsafe { content::world(raw_world) },
         unsafe { content::entity(raw) },
-        unsafe { source.as_ref() }.and_then(decode_participant),
+        unsafe { std::slice::from_raw_parts(source, count) }
+            .iter()
+            .map(decode_participant)
+            .collect::<Option<Vec<_>>>(),
         crate::stacks::read_stack(stack),
     ) else {
         return false;
@@ -92,6 +111,9 @@ pub unsafe extern "C" fn finish_placed(
         || !std::ptr::eq(world, player.world().as_ref())
     {
         return false;
+    }
+    if return_food_container {
+        return crate::player_transactions::finish_placed_food(world, player, &stack, source);
     }
     finish_source(world, base, stack, false, Source::Placed(source), false)
 }
@@ -297,7 +319,7 @@ fn commit_native_use(
         }
         Source::Placed(source) => {
             let publication = crate::player_transactions::publication(&plan)?;
-            settle_placed(&world, source, Some(publication)).then_some(())
+            settle_placed(&world, &source, Some(publication)).then_some(())
         }
     }
 }
@@ -305,7 +327,7 @@ fn commit_native_use(
 fn settle(world: &World, source: Source, actor: Option<Edit>, storage: &mut impl Storage) -> bool {
     let archive = match source {
         Source::Archive(archive) => archive,
-        Source::Placed(source) => return settle_placed(world, source, actor),
+        Source::Placed(source) => return settle_placed(world, &source, actor),
     };
     let edits: Vec<_> = archive.into_iter().chain(actor).collect();
     if edits.is_empty() {
@@ -328,7 +350,7 @@ fn settle(world: &World, source: Source, actor: Option<Edit>, storage: &mut impl
     }
 }
 
-fn settle_placed(world: &World, source: ContentEntitySettlement, output: Option<Edit>) -> bool {
+fn settle_placed(world: &World, source: &[ContentEntitySettlement], output: Option<Edit>) -> bool {
     let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
@@ -336,7 +358,7 @@ fn settle_placed(world: &World, source: ContentEntitySettlement, output: Option<
         world,
         &gate,
         &[],
-        &[source],
+        source,
         |server, _, _, _, mut edits, storage| {
             edits.extend(output);
             let transfer = Transfer {
