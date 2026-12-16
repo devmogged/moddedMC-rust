@@ -4829,6 +4829,13 @@ A port's connected state uses facing plus connected=true. Unconnected
 states have just facing. Export middle, middle_powered, and top as display
 parts under the port's block path.
 
+For a horizontal fluid hatch, call `require_hatch_callbacks` at startup.
+The optional `use_hatch` and `replaced_hatch` fields follow `multiblock_events`.
+The owner registers the hatch, forwards block use with the staged hand, and
+forwards removal while the old filter is readable. Skip unloads and changes
+between states of the same hatch. Create checks the attached face and commits
+the tank controller and the player inventory or overflow in one transaction.
+
 
 ### Create kinetics v1
 

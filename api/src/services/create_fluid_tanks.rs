@@ -1,4 +1,7 @@
 //! Declarative single-tank endpoints in Create's fluid pipe network.
+pub mod hatch;
+pub use hatch::Hatch;
+
 use crate::{
     InterfacePrefix, InterfaceUnavailable, abi,
     content::{ContentEvent, World},
@@ -17,6 +20,8 @@ pub struct Table {
     pub use_multiblock: abi::UseBlockFn,
     pub replaced_multiblock: abi::ContentReplaced,
     pub multiblock_events: abi::ContentTick,
+    pub use_hatch: abi::UseBlockFn,
+    pub replaced_hatch: abi::ContentReplaced,
 }
 
 /// Tests whether a fluid ID may enter the tank. The ID is borrowed for the call.
@@ -65,18 +70,52 @@ impl Tanks {
             })
     }
 
-    /// Forward a registered tank family's normal block use.
-    pub fn use_multiblock(self, context: &mut UseBlock<'_>) -> BlockUseResult {
-        let Some(table) = self.0.upto(std::mem::offset_of!(Table, use_multiblock)) else {
-            return BlockUseResult::Pass;
-        };
+    fn forward(context: &mut UseBlock<'_>, callback: abi::UseBlockFn) -> BlockUseResult {
         // SAFETY: forwarding the original block-use handles preserves their lifetime.
-        match unsafe { context.forward((&raw const (*table).use_multiblock).read()) } {
+        match unsafe { context.forward(callback) } {
             abi::USE_SUCCESS => BlockUseResult::Success,
             abi::USE_FAIL => BlockUseResult::Fail,
             abi::USE_CONSUME => BlockUseResult::Consume,
             abi::USE_TRY_EMPTY_HAND => BlockUseResult::TryEmptyHand,
             _ => BlockUseResult::Pass,
+        }
+    }
+
+    /// Forward a registered tank family's normal block use.
+    pub fn use_multiblock(self, context: &mut UseBlock<'_>) -> BlockUseResult {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, use_multiblock)) else {
+            return BlockUseResult::Pass;
+        };
+        // SAFETY: the checked provider field is present.
+        Self::forward(context, unsafe {
+            (&raw const (*table).use_multiblock).read()
+        })
+    }
+
+    pub fn require_hatch_callbacks(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, replaced_hatch))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:fluid_tanks.replaced_hatch",
+                version: VERSION,
+            })
+    }
+
+    /// Forward a fluid hatch click to Create's container and recipe handlers.
+    pub fn use_hatch(self, context: &mut UseBlock<'_>) -> BlockUseResult {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, use_hatch)) else {
+            return BlockUseResult::Pass;
+        };
+        // SAFETY: the checked provider field is present.
+        Self::forward(context, unsafe { (&raw const (*table).use_hatch).read() })
+    }
+
+    /// Release the installed filter before removing a fluid hatch.
+    pub fn replaced_hatch(self, world: World<'_>, event: &ContentEvent) {
+        if let Some(table) = self.0.upto(std::mem::offset_of!(Table, replaced_hatch)) {
+            // SAFETY: the checked provider borrows both handles for this call.
+            unsafe { ((&raw const (*table).replaced_hatch).read())(world.raw(), &raw const *event) }
         }
     }
 
