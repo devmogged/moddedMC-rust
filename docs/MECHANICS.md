@@ -213,7 +213,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Companion recipe chooser
 - [x] Conflict visibility and selected recipe outline across restart (#2932)
 - [x] [JEI server recipe transfers](../tests/client/jei-server-recipes.txt) for crafting and furnace inputs, including identical crafting results (#2697)
-- [ ] Remaining viewer integrations and station types (#2697, #63)
+- [x] Exact recipe transfers in the [player grid](../tests/scenarios/polymorph-recipe-transfer.txt), crafting table, [Crafter, smithing table, furnace, blast furnace and smoker](../tests/scenarios/polymorph-station-transfer.txt), including stale menu rejection and saved machine choices
+- [ ] Verify remaining optional viewer integrations and compatibility with third-party menus when installed (#2697, #63)
 
 ## Quark
 - [x] Spawner replacement, obsidian pressure plate and ambient discs

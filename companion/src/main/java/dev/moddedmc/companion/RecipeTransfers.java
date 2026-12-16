@@ -2,14 +2,13 @@ package dev.moddedmc.companion;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 public final class RecipeTransfers {
     private RecipeTransfers() {}
 
     public static void select(AbstractContainerMenu menu, RecipeHolder<?> recipe) {
-        if (recipe == null || !(menu instanceof AbstractCraftingMenu)) return;
+        if (recipe == null || menu == null || RecipeChoiceButton.resultSlot(menu) == null) return;
         var client = Minecraft.getInstance();
         var connection = client.getConnection();
         if (connection == null || client.player == null || client.player.containerMenu != menu) return;

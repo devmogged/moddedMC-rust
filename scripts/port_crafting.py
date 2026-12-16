@@ -81,18 +81,35 @@ def stonecut_result(value):
     return simple_result(value)
 
 
-def smithing_steps(cases):
+def select_recipe(recipe_id):
+    # Wait for a reply from the live menu before taking the result.
+    return [
+        f'bot menu-cmd polymorph transfer {{menu}} "{recipe_id}"',
+        "bot cmd polymorph list",
+        r"await-all 5 ^\[bot\] did: menu-cmd polymorph transfer "
+        rf"&& ^\[bot\] chat: .*\({re.escape(recipe_id)}\)$",
+    ]
+
+
+def smithing_steps(cases, polymorph=False):
     # Three input slots and one result precede the player's inventory.
-    for case in cases:
+    for index, case in enumerate(cases):
+        if index and polymorph:
+            yield "wait 2"
         yield from ["", f'# {case["path"]}', "cmd clear crafter",
                     "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
         for slot, stack in enumerate(case["inputs"]):
             yield f"cmd item replace entity crafter inventory.{slot} with {stack}"
+        if polymorph:
+            yield ('await-cmd 10 ^Test passed && execute if block 4 152 3 minecraft:smithing_table '
+                   'if entity @a[name=crafter,nbt={Inventory:[{Slot:8b,id:"minecraft:barrier"}]}]')
         yield "bot use 4 152 3 north"
         yield "bot expect inventory-within 10 slot 39 minecraft:barrier 1"
         for slot in range(3):
             yield f"bot inventory-click {slot + 4} left"
             yield f"bot inventory-click {slot} left"
+        if polymorph:
+            yield from select_recipe(case["recipe"])
         yield "bot inventory-click 3 left"
         yield "bot inventory-click 13 left"
         # Custom items look like their carriers on the wire. Ask the server for the real stack.
@@ -278,14 +295,7 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph):
     for slot in grid:
         steps.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
     if polymorph:
-        # A tag-based vanilla recipe can match the same grid. Wait for a
-        # server reply after the transfer before clicking the output.
-        steps.extend([
-            f'bot menu-cmd polymorph transfer {{menu}} "{recipe_id}"',
-            "bot cmd polymorph list",
-            r"await-all 5 ^\[bot\] did: menu-cmd polymorph transfer "
-            rf"&& ^\[bot\] chat: .*\({re.escape(recipe_id)}\)$",
-        ])
+        steps.extend(select_recipe(recipe_id))
     # A stock client sees a carrier for custom items. Query the real stack on
     # the server and require it in a slot that held none of the ingredients.
     steps.extend([
@@ -372,6 +382,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
             value = release.data[name][0]
             ns, _, path = name.split("/", 2)
             recipe_id = f"{ns}:{path.removesuffix('.json')}"
+            if args.polymorph and len(f'polymorph transfer 255 "{recipe_id}"') > 256:
+                raise ValueError("recipe ID is too long for the transfer command")
             if active:
                 if not any((active / ns / folder / path).is_file() for folder in ("recipe", "recipes")):
                     raise ValueError("absent from filtered pack")
@@ -409,12 +421,17 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     raise ValueError("choose a smithing transform")
                 inputs = [ingredient(value.get(k), tags) for k in ("template", "base", "addition")]
                 output, count = simple_result(value)
-                cases.append(dict(path=name, inputs=inputs, output=output, count=count))
+                case = dict(path=name, inputs=inputs, output=output, count=count)
+                if args.polymorph:
+                    case["recipe"] = recipe_id
+                cases.append(case)
                 continue
             if args.stonecut or args.cook:
                 case = {"path": name}
                 if args.cook:
                     block, ticks = station(value)
+                    if args.polymorph and block == "campfire":
+                        raise ValueError("campfires have no Polymorph menu")
                     case.update(recipe=recipe_id, station=block, ticks=ticks)
                     output, count = simple_result(value)
                 else:
@@ -427,8 +444,6 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 cases.append(case)
                 continue
             grids, output, count, serializer = crafting_cases(name, value, tags, loader)
-            if args.polymorph and len(f'polymorph transfer 255 "{recipe_id}"') > 256:
-                raise ValueError("recipe ID is too long for the transfer command")
         except ValueError as error:
             if not args.partial:
                 raise ValueError(f"{name}: {error}") from error
@@ -464,11 +479,11 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     if unused := aliases.keys() - used:
         raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
     if smith:
-        lines.extend(smithing_steps(cases))
+        lines.extend(smithing_steps(cases, args.polymorph))
     if args.stonecut:
         lines.extend(cutting_steps(cases))
     if args.cook:
-        lines.extend(cooking_steps(cases))
+        lines.extend(cooking_steps(cases, args.polymorph))
     if pot:
         lines.extend(port_pot.pot_steps(cases))
     if board:
