@@ -4932,7 +4932,7 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
     /// Ephemeral token for the player's active menu and recipe catalog revision. Zero if unavailable.
     pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
-    /// Pin an exact live recipe ID in the specified open 2x2 or 3x3 menu.
+    /// Pin an exact live recipe ID in the specified open crafting, Crafter, smithing or cooking menu.
     pub select_recipe_id: unsafe extern "C" fn(PlayerRef, u8, Str) -> bool,
     /// Register a native serializer that matches only when no regular recipe does.
     /// Hosts with this field also emit fixed crafting output IDs in the catalog.

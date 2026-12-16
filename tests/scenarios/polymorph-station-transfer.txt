@@ -1,0 +1,102 @@
+# A viewer's recipe key applies only to the active container and matching inputs.
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+cmd datapack enable "file/conflicts" last
+await 10 Loaded datapack 'conflicts'
+stop
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+bot physics manual
+cmd gamemode survival crafter
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 40 ^Test passed && execute if loaded 4 152 3
+cmd fill 1 151 1 8 151 6 minecraft:stone
+cmd fill 1 152 1 8 156 6 minecraft:air
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+
+# Pin a machine choice, reject a stale inventory ID and a mismatched grid.
+cmd setblock 4 152 3 minecraft:crafter[orientation=up_north]{Items:[{Slot:0b,id:"minecraft:stone",count:2}]}
+await-cmd 10 ^Test passed && execute if data block 4 152 3 {Items:[{Slot:0b,id:"minecraft:stone",count:2}]}
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:stone_button 1
+bot menu-cmd polymorph transfer {menu} "polymorph_test:02_emerald"
+bot expect inventory-within 10 slot 45 minecraft:emerald 1
+bot cmd polymorph transfer 0 "polymorph_test:01_diamond"
+bot menu-cmd polymorph transfer {menu} "polymorph_test:04_milk_iron"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed && execute if data block 4 152 3 {"moddedmc:selected_crafter_recipe":"polymorph_test:02_emerald",Items:[{Slot:0b,id:"minecraft:stone",count:2}]}
+cmd setblock 4 153 3 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if data block 4 152 3 {Items:[{Slot:0b,id:"minecraft:stone",count:1}]} if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1}}]
+cmd setblock 4 153 3 minecraft:air
+
+# Same three inputs, different results. Take the selected output in Survival.
+cmd setblock 4 152 3 minecraft:smithing_table
+cmd item replace entity crafter inventory.0 with minecraft:paper
+cmd item replace entity crafter inventory.1 with minecraft:copper_ingot
+cmd item replace entity crafter inventory.2 with minecraft:clay_ball
+await-cmd 10 ^Test passed && execute if block 4 152 3 minecraft:smithing_table if entity @a[name=crafter,nbt={Inventory:[{Slot:11b,id:"minecraft:clay_ball"}]}]
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 39 minecraft:barrier 1
+bot inventory-click 4 left
+bot inventory-click 0 left
+bot inventory-click 5 left
+bot inventory-click 1 left
+bot inventory-click 6 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 3 minecraft:brick 1
+bot menu-cmd polymorph transfer {menu} "polymorph_test:stamp_2"
+bot expect inventory-within 10 slot 3 minecraft:terracotta 1
+bot cmd polymorph transfer 0 "polymorph_test:stamp_1"
+bot inventory-click 3 left
+bot inventory-click 13 left
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:terracotta 0
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:air 0
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# Each furnace family uses its own recipe type. No fuel until after restart.
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 3 152 3 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:1}]}
+cmd setblock 4 152 3 minecraft:blast_furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1}]}
+cmd setblock 5 152 3 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:beef",count:1}]}
+await-cmd 10 ^Test passed && execute if block 3 152 3 minecraft:furnace if block 4 152 3 minecraft:blast_furnace if block 5 152 3 minecraft:smoker
+bot use 3 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot menu-cmd polymorph transfer {menu} "polymorph_test:smelting_2"
+await-cmd 10 ^Test passed && execute if data block 3 152 3 {"moddedmc:cooking_recipe":"polymorph_test:smelting_2"}
+bot cmd polymorph transfer 0 "polymorph_test:smelting_1"
+bot menu-cmd polymorph transfer {menu} "polymorph_test:blasting_1"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot menu-cmd polymorph transfer {menu} "polymorph_test:blasting_2"
+await-cmd 10 ^Test passed && execute if data block 4 152 3 {"moddedmc:cooking_recipe":"polymorph_test:blasting_2"}
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use 5 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot menu-cmd polymorph transfer {menu} "polymorph_test:smoking_2"
+await-cmd 10 ^Test passed && execute if data block 5 152 3 {"moddedmc:cooking_recipe":"polymorph_test:smoking_2"}
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+start
+cmd forceload add 4 3
+await-cmd 40 ^Test passed && execute if loaded 4 152 3
+cmd item replace block 3 152 3 container.1 with minecraft:coal
+cmd item replace block 4 152 3 container.1 with minecraft:coal
+cmd item replace block 5 152 3 container.1 with minecraft:coal
+await-cmd 15 ^Test passed && execute if data block 3 152 3 {Items:[{Slot:2b,id:"minecraft:emerald",count:1}],RecipesUsed:{"polymorph_test:smelting_2":1}} unless data block 3 152 3 Items[{Slot:0b}]
+await-cmd 15 ^Test passed && execute if data block 4 152 3 {Items:[{Slot:2b,id:"minecraft:emerald",count:1}],RecipesUsed:{"polymorph_test:blasting_2":1}} unless data block 4 152 3 Items[{Slot:0b}]
+await-cmd 15 ^Test passed && execute if data block 5 152 3 {Items:[{Slot:2b,id:"minecraft:emerald",count:1}],RecipesUsed:{"polymorph_test:smoking_2":1}} unless data block 5 152 3 Items[{Slot:0b}]
+reject-log (?i)panicked|trapped|\[bot\] error:
+stop

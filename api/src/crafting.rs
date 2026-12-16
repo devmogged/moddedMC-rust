@@ -1098,7 +1098,7 @@ impl Crafting {
             })
     }
 
-    /// Select a transferred crafting recipe by ID in the corresponding open menu.
+    /// Select a transferred recipe by ID in the corresponding open crafting, Crafter, smithing or cooking menu.
     pub fn select_recipe_id(self, player: Player<'_>, menu: u8, recipe: &str) -> bool {
         let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, select_recipe_id)) else {
             return false;

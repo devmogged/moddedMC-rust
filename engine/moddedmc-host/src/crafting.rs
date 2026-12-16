@@ -1055,16 +1055,15 @@ unsafe extern "C" fn select_recipe_id(player: PlayerRef, menu: u8, recipe: Str) 
         return false;
     }
     let screen_type = screen.as_any();
-    let changed = screen_type
-        .downcast_ref::<CraftingTableScreenHandler>()
-        .map_or_else(
-            || {
-                screen_type
-                    .downcast_ref::<PlayerScreenHandler>()
-                    .is_some_and(|inventory| inventory.select_crafting_recipe_by_id(recipe))
-            },
-            |table| table.select_crafting_recipe_by_id(recipe),
-        );
+    let changed = if let Some(table) = screen_type.downcast_ref::<CraftingTableScreenHandler>() {
+        table.select_crafting_recipe_by_id(recipe)
+    } else if let Some(inventory) = screen_type.downcast_ref::<PlayerScreenHandler>() {
+        inventory.select_crafting_recipe_by_id(recipe)
+    } else {
+        drop(screen);
+        drop(active);
+        return select_machine(player, MachineChoice::Transfer { menu, recipe });
+    };
     if changed {
         screen.send_content_updates();
     }
@@ -1108,7 +1107,6 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     emit_choices(&inventory, server.recipe_manager.as_ref(), limit, &out) | 0x4000
 }
 
-#[expect(clippy::too_many_lines, reason = "one validated transaction")]
 unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> bool {
     if index >= abi::MAX_CRAFTING_CHOICES {
         return false;
@@ -1117,7 +1115,27 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
-    if let Some(changed) = selection::select_other_machine(player, usize::from(index)) {
+    select_machine(player, MachineChoice::Index(usize::from(index)))
+}
+
+#[derive(Clone, Copy, Debug)]
+enum MachineChoice<'a> {
+    Index(usize),
+    Transfer { menu: u8, recipe: &'a str },
+}
+
+impl MachineChoice<'_> {
+    const fn accepts(self, current: u8) -> bool {
+        !matches!(self, Self::Transfer { menu, .. } if menu != current)
+    }
+}
+
+#[expect(clippy::too_many_lines, reason = "one validated transaction")]
+fn select_machine(
+    player: &pumpkin_core::entity::player::Player,
+    choice: MachineChoice<'_>,
+) -> bool {
+    if let Some(changed) = selection::select_other_machine(player, choice) {
         return changed;
     }
     let Some(container) = opened_machine(player) else {
@@ -1155,8 +1173,11 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
     // Keep the current menu fixed throughout validation and application.
     // A disconnect, switch to another Crafter, or menu replacement must not
     // make an old viewer's command mutate an unrelated machine.
-    let screen = crate::lock(&player.current_screen_handler).clone();
-    let mut screen = crate::lock(&screen);
+    let active = crate::lock(&player.current_screen_handler);
+    let mut screen = crate::lock(&active);
+    if !choice.accepts(screen.sync_id()) || player.is_spectator() {
+        return false;
+    }
     let Some(menu) = screen.as_any_mut().downcast_mut::<CrafterScreenHandler>() else {
         tracing::warn!("polymorph machine selection rejected: menu not Crafter");
         return false;
@@ -1194,8 +1215,12 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         &inventory,
         Some(server.recipe_manager.as_ref()),
         |definition, _| {
-            if ordinal == usize::from(index) {
-                chosen = crafting_recipe_identity(definition);
+            let id = crafting_recipe_identity(definition);
+            if match choice {
+                MachineChoice::Index(index) => ordinal == index,
+                MachineChoice::Transfer { recipe, .. } => id.as_deref() == Some(recipe),
+            } {
+                chosen = id;
                 return false;
             }
             ordinal += 1;
@@ -1210,7 +1235,7 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         .any(|(a, b)| a.item_count != b.item_count || !a.are_items_and_components_equal(b));
     if chosen.is_none() || revision_before != current_revision || input_changed {
         tracing::warn!(
-            ?index,
+            ?choice,
             ordinal,
             ?revision_before,
             ?current_revision,
