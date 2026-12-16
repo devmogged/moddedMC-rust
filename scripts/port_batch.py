@@ -218,6 +218,7 @@ def main(argv=None):
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--client-jar", type=Path, help="check stock resources for --verify-art against a local client")
+    parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     args = parser.parse_args(argv)
     if args.limit < 1:
@@ -251,6 +252,8 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.client_jar and not args.verify_art:
         parser.error("--client-jar requires --verify-art")
+    if args.art_baseline and not args.verify_art:
+        parser.error("--art-baseline requires --verify-art")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
     if args.port_dir and not ((args.plan or args.modules or args.verify_actions or args.verify_art)

@@ -283,6 +283,28 @@ Without a client JAR the checker trusts stock references. A present file still n
 
 The first boot records block and item models before substitution. The importer follows native item overrides, multipart branches, pane masks, wall arms and single and double chest materials. It appends only missing art to disposable copies. Registrations must stay the same across boots. Every boot disables fallback to local JARs. The result directory under `cache/port-trials/` contains the private ZIP additions, packages, reports, hashes and the actual served packs. Use `after/mods` with the isolated client. Never publish these artifacts without checking permissions.
 
+### Check animated displays
+
+`--verify-art` also reads the selected native package's `moddedmc/rigs` descriptors.
+For items and per-state block displays it checks the main and preview geometries, the exact
+default clip and every declared texture. A matching legacy `geo/` or `animations/` file can
+supply a missing GeckoLib 5 model or animation in the disposable copy. Descriptors come from
+the trusted port. The importer never invents a clip, a model binding or a transition.
+
+Look under `rigs.clients` in the trial report. Run the listed `client-rigs-*.txt` scenes with
+the matching `after/mods`, packaged assets only and `MODDEDMC_TESTKIT_RIGS=1`. Each check
+requires the companion to extract a real animated frame. Each capture shows up to four
+default poses in the listed order. Inspect the captures for alignment and textures, then
+exercise the real interaction and animation changes in a gameplay scenario.
+
+On an update, add `--art-baseline cache/port-trials/art-PREVIOUS/results.json` to
+`--verify-art`. Include at least the previous selection. The trial fails when a formerly
+verified ID is absent or unverified, a model becomes stock only, or any previously
+verified rig disappears. Check `baseline.regressions` for the affected package, ID and
+state models. A new registration cannot offset an unrelated loss. Review intentional
+removals before using the new report as a baseline. The first run cannot identify an
+omitted descriptor without a previous report.
+
 ### Check dynamic signs
 
 Select sign registrations with `--verify-art` and, for example, `--select "quark:*_sign"`.

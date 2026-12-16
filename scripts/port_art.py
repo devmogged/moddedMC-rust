@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import port_model_report
+import port_rig_art
 import port_screen_art
 import port_sign_art
 from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
@@ -358,6 +359,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
         if registered:
             digest = next(iter(hashes.values())) if served else None
             row, selected = port_model_report.selection(registered, select, digest)
+            catalog = port_rig_art.descriptors(package.namelist() if package is not None else
+                                               (p.relative_to(resources).as_posix()
+                                                for p in assets.glob("*/moddedmc/rigs/**/*.json")))
+            rigs = {}
             ready, review, vanilla = [], {}, []
             for key in selected:
                 counts = len(visited), len(files)
@@ -415,8 +420,13 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                                      for value in ids if value.startswith("moddedmc:") and value != "moddedmc:block/empty")
                     for root in names:
                         visit(root, key)
+                    if descriptors := catalog.get(key):
+                        for _, descriptor in descriptors:
+                            port_rig_art.check(descriptor, read, visit, served, files, client)
+                        rigs[key] = [model for model, _ in descriptors]
                     roots.update(dict.fromkeys(names, key))
-                    if not chest and ids and all(value.startswith("minecraft:") for value in ids) and key not in row["special"]:
+                    if (not chest and ids and all(value.startswith("minecraft:") for value in ids)
+                            and key not in row["special"] and key not in rigs):
                         vanilla.append(key)
                     ready.append(key)
                 except ValueError as error:
@@ -436,7 +446,7 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     if screens:
         report.update(screen_textures=len(screen_roots), composed=0 if served else len(recipes))
     if registered:
-        report.update(registered=len(selected), ready=ready, review=review, vanilla=vanilla,
+        report.update(registered=len(selected), ready=ready, review=review, vanilla=vanilla, rigs=rigs,
                       native_pack=row["pack_sha256"])
     return report, files
 

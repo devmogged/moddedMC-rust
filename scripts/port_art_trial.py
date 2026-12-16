@@ -11,10 +11,11 @@ from pathlib import Path
 import port_art
 import port_model_report
 import port_probe
+import port_rig_art
 import port_server
 import port_sign_art
 import port_trial
-from port_jar import identifier
+from port_jar import MAX_MEMBER, decode, identifier, safe_path
 
 
 def capture(directory, args, names, signs=()):
@@ -57,6 +58,9 @@ def extend(package, files):
             parts = path.split("/")
             if (len(parts) < 4 or parts[0] != "assets" or not all(identifier(part) for part in parts)
                     or not ((parts[2] in {"models", "blockstates"} and path.endswith(".json"))
+                            or (len(parts) >= 5 and parts[2:4] == ["geckolib", "models"] and path.endswith(".geo.json"))
+                            or (len(parts) >= 5 and parts[2:4] == ["geckolib", "animations"]
+                                and path.endswith(".animation.json"))
                             or (parts[2] == "textures" and path.endswith((".png", ".png.mcmeta"))))):
                 raise ValueError(f"unexpected staged path {path}")
             if path in archive.NameToInfo:
@@ -78,10 +82,61 @@ def check_served(port, snapshot, selected, package, client=None):
         return dict(error=str(error), ready=[], review={})
 
 
+def baseline(path):
+    """Keep only previously verified IDs and their confirmed presentation requirements."""
+    if safe_path(path).stat().st_size > MAX_MEMBER:
+        raise ValueError("oversized art baseline")
+    previous, digest = decode(path.read_bytes(), path)
+    releases = previous.get("releases") if isinstance(previous, dict) else None
+    if not isinstance(releases, dict) or not releases:
+        raise ValueError("expected a prior art trial's results.json")
+
+    def ids(values):
+        if not isinstance(values, list) or not all(map(port_model_report.valid_id, values)):
+            raise ValueError(f"invalid ID list in art baseline {path}")
+        return set(values)
+
+    required = {}
+    for name, row in releases.items():
+        if not identifier(name) or not isinstance(row, dict) or not isinstance(row.get("after"), dict):
+            raise ValueError(f"invalid package in art baseline {path}")
+        verified = ids(row.get("verified"))
+        vanilla = ids(row.get("vanilla_only"))
+        rigs = row["after"].get("rigs", {})
+        if not isinstance(rigs, dict) or not vanilla <= verified:
+            raise ValueError(f"invalid display data for {name} in art baseline")
+        required[name] = {key: (key in vanilla, ids(rigs.get(key, []))) for key in verified}
+    if not any(required.values()):
+        raise ValueError("art baseline contains no verified registrations")
+    return digest, required
+
+
+def regressions(required, results):
+    """A verified static fallback can conceal a missing rig, even for a single block state."""
+    losses = {}
+    for name, expected in sorted(required.items()):
+        row = results.get(name, {})
+        verified = set(row.get("verified", []))
+        vanilla = set(row.get("vanilla_only", []))
+        rigs = row.get("after", {}).get("rigs", {})
+        for key, (stock, models) in sorted(expected.items()):
+            if key not in verified:
+                reason = "no longer verified"
+            elif missing := models.difference(rigs.get(key, [])):
+                reason = "missing rigs: " + ", ".join(sorted(missing))
+            elif not stock and key in vanilla:
+                reason = "now stock only"
+            else:
+                continue
+            losses.setdefault(name, {})[key] = reason
+    return losses
+
+
 def verify(entries, args):
     if any("against" in entry for entry in entries):
         raise ValueError("--verify-art takes the current release only, omit against")
     client = port_art.ClientAssets(args.client_jar) if args.client_jar else None
+    reference = baseline(args.art_baseline) if args.art_baseline else None
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="art-", dir=parent))
@@ -176,17 +231,30 @@ def verify(entries, args):
                     print(f"  {message}")
     verified = {key for row in results.values() for key in row["verified"]}
     clients = port_sign_art.clients(root, final["special"], verified.intersection(signs, final["items"]))
+    rigs = {model for row in results.values() for key in row["verified"]
+            for model in row["after"]["rigs"].get(key, [])}
     report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results,
                   signs=dict(selected=len(signs), observed=len(after["appearances"]), clients=clients),
+                  rigs=dict(resolved=len(rigs), clients=port_rig_art.clients(root, rigs)),
                   packages=dict(before=before["packages"], after=after["packages"]))
     if client:
         report["client"] = client.identity
+    losses = {}
+    if reference:
+        digest, required = reference
+        losses = regressions(required, results)
+        report["baseline"] = dict(sha256=digest, checked=sum(map(len, required.values())), regressions=losses)
     (root / "results.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:
+        for name, changes in losses.items():
+            for key, reason in changes.items():
+                print(f"{name} {key}: {reason}")
+        if rigs:
+            print(f"{len(rigs)} rig definitions checked. Run client-rigs-*.txt with MODDEDMC_TESTKIT_RIGS=1.")
         print(f"{totals['verified']} verified ({totals['vanilla_only']} vanilla only), "
               f"{totals['unsupported']} unsupported, {totals['undelivered']} undelivered, "
               f"{totals['lost']} lost, {totals['errors']} errors. See {root / 'results.json'}")
     return int(not totals["registered"] or totals["verified"] != totals["registered"]
-               or totals["lost"] > 0 or totals["errors"] > 0)
+               or totals["lost"] > 0 or totals["errors"] > 0 or bool(losses))
