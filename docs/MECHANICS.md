@@ -134,7 +134,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wearing accessories in Curios slots
 - [ ] Curios screen and slot configuration. [Native pages](../tests/client/curios-pages.txt) use release bounds and [server overrides](../tests/fixtures/curios-paged.json). [Retired slots](../tests/scenarios/curios-pages.txt) are take-only. [Cosmetic slots](../tests/scenarios/curios-cosmetics.txt) survive restart and follow death rules. A [cosmetic backpack](../tests/client/curios-cosmetics.txt) never opens as a worn bag. Worn models, visibility toggles, slot art and the combined crafting and armor layout remain open.
 - [x] Service other ports use to read and swap worn accessories (#2900)
-- [ ] Accessory effects. [Worn bags](../tests/client/sophisticated-backpacks-curios.txt), [collector remotes](../tests/scenarios/storagenetwork-curios-remote.txt), [goggles](../tests/scenarios/create-goggles-curios.txt), [Corpse transfers](../tests/scenarios/corpse-curios.txt) and [Quark recovery](../tests/scenarios/quark-totem-curios.txt) have individual checks. See also the [joint release test](PORT-IMPORT.md#test-accessory-layouts-across-releases).
+- [x] [Worn attribute modifiers](../tests/scenarios/curios-attributes.txt) apply per slot and index. Removing an item or retiring its slot removes the bonus. Cosmetic copies stay inactive. [Worn bags](../tests/scenarios/sophisticated-backpacks-curios.txt), [collector remotes](../tests/scenarios/storagenetwork-curios-remote.txt), [goggles](../tests/scenarios/create-goggles-curios.txt), [Corpse transfers](../tests/scenarios/corpse-curios.txt) and [Quark recovery](../tests/scenarios/quark-totem-curios.txt) have separate server checks.
+- [ ] Accessory effects that change the number of slots, including the two Cataclysm belts. See the [joint release test](PORT-IMPORT.md#test-accessory-layouts-across-releases).
 
 ## Easy Villagers
 - [x] Villager pick-up and release

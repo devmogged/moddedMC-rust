@@ -1,0 +1,25 @@
+{
+  "top/theillusivec4/curios/common/CuriosCommonEvents.tick(Lnet/neoforged/neoforge/event/tick/EntityTickEvent$Post;)V": {
+    "rust": "src/attributes.rs",
+    "scenarios": [
+      "curios-attributes",
+      "curios-cosmetics",
+      "curios-pages",
+      "create-goggles-curios",
+      "sophisticated-backpacks-curios",
+      "storagenetwork-curios-remote"
+    ],
+    "review": "Check active player slots, transient attribute IDs, layer isolation and restoration. Consumer callbacks are owned by the respective native ports. Slot-count modifiers need separate review."
+  },
+  "top/theillusivec4/curios/common/CuriosCommonEvents.playerDrops(Lnet/neoforged/neoforge/event/entity/living/LivingDropsEvent;)V": {
+    "rust": "src/lib.rs",
+    "scenarios": [
+      "curios-slots",
+      "curios-pages",
+      "curios-cosmetics",
+      "corpse-curios",
+      "quark-totem-curios"
+    ],
+    "review": "Check both inventory layers, drop rules, keepCurios and integrations taking custody before ground publication."
+  }
+}
