@@ -19,6 +19,15 @@ const TANK_KEYS: [&str; 2] = ["OutputTanks", "InputTanks"];
 pub struct BasinTanks([[TankInventory; 2]; 2]);
 
 impl BasinTanks {
+    pub(super) fn hatch_inlet(&mut self, fluid: &FluidStack) -> Option<&mut TankInventory> {
+        let slot = self.fill_slot(fluid, INPUT)?;
+        Some(&mut self.0[INPUT][slot])
+    }
+
+    pub(super) fn hatch_outlets(&mut self) -> impl Iterator<Item = &mut TankInventory> {
+        self.0.iter_mut().flatten()
+    }
+
     /// Render input segments first, then output, as in BasinRenderer.
     pub(crate) fn rendered_fluids(&self) -> impl Iterator<Item = &FluidStack> {
         [INPUT, OUTPUT]

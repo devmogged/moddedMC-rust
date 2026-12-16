@@ -60,23 +60,7 @@ impl Hatch {
         }
     }
     fn shape(self) -> [ShapeBox; 4] {
-        // SDK shapes use integral sixteenths; release fractional depths 3.8/5.8/7.8
-        // are rounded outward by 0.2 of a sixteenth.
-        [
-            (1, 0, 15, 16, 2),
-            (2, 2, 14, 13, 4),
-            (2, 4, 14, 11, 6),
-            (2, 6, 14, 9, 8),
-        ]
-        .map(|(lo, y, hi, top, depth)| {
-            let (min, max) = match self.facing {
-                2 => ([lo, y, 0], [hi, top, depth]),
-                3 => ([lo, y, 16 - depth], [hi, top, 16]),
-                4 => ([0, y, lo], [depth, top, hi]),
-                _ => ([16 - depth, y, lo], [16, top, hi]),
-            };
-            ShapeBox { min, max }
-        })
+        moddedmc_api::services::create_fluid_tanks::hatch::shape(usize::from(self.facing - 2))
     }
     fn filter_center(self) -> [f32; 3] {
         let normal = FACES[self.facing as usize];
@@ -314,6 +298,45 @@ fn deposit_slots(
     }
     Some(inserted)
 }
+fn set_filter(context: &mut UseBlock<'_>, data: &mut Data, held: Option<&Value>) -> BlockUseResult {
+    let previous = data.filter.stack.take();
+    data.filter.stack = held.map(|item| with_count(item, 1));
+    if !data.save(context.world, context.position) {
+        return BlockUseResult::Fail;
+    }
+    if !context.creative && held.is_some_and(owned_filter) {
+        context.stack.shrink(1);
+    }
+    if let Some(previous) = previous.filter(owned_filter) {
+        return_stack(context, &previous, 1);
+    }
+    context.action_bar(&format!(
+        "Filter: {}",
+        held.and_then(item_id).unwrap_or("any item")
+    ));
+    BlockUseResult::Success
+}
+
+pub(crate) fn fluid_filter(
+    context: &mut UseBlock<'_>,
+    facing: u8,
+    held: Option<&Value>,
+) -> Result<Filter, BlockUseResult> {
+    let mut data = Data::load(context.world, context.position).ok_or(BlockUseResult::Fail)?;
+    let hatch = Hatch {
+        facing,
+        open: false,
+        wet: false,
+    };
+    if !context.sneaking
+        && hatch.filter_hit(context.hit)
+        && context.player.is_some_and(|p| p.may_build())
+    {
+        return Err(set_filter(context, &mut data, held));
+    }
+    Ok(data.filter)
+}
+
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     state: Hatch,
@@ -336,23 +359,11 @@ pub(crate) fn use_block(
         && state.filter_hit(context.hit)
         && context.player.is_some_and(|p| p.may_build())
     {
-        let previous = data.filter.stack.take();
-        data.filter.stack = held.as_ref().map(|item| with_count(item, 1));
-        if !data.save(world, pos) {
-            return BlockUseResult::Fail;
+        let result = set_filter(context, &mut data, held.as_ref());
+        if matches!(result, BlockUseResult::Success) {
+            active.dirty.insert(pos);
         }
-        if !context.creative && held.as_ref().is_some_and(owned_filter) {
-            context.stack.shrink(1);
-        }
-        if let Some(previous) = previous.filter(owned_filter) {
-            return_stack(context, &previous, 1);
-        }
-        active.dirty.insert(pos);
-        context.action_bar(&format!(
-            "Filter: {}",
-            held.as_ref().and_then(item_id).unwrap_or("any item")
-        ));
-        return BlockUseResult::Success;
+        return result;
     }
     let Some(target) = CONTAINERS
         .get()
@@ -510,7 +521,11 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    if let Some(data) = Data::load(world, event.position) {
-        data.filter.drop_item(world, event.position);
+    drop_filter(world, event.position);
+}
+
+pub(crate) fn drop_filter(world: World<'_>, pos: Pos) {
+    if let Some(data) = Data::load(world, pos) {
+        data.filter.drop_item(world, pos);
     }
 }

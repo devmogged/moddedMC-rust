@@ -37,7 +37,7 @@ impl Spec {
             && addon_tank_path::valid(&self.field)
     }
 
-    fn load(&self, data: &Tag) -> Option<TankInventory> {
+    pub(super) fn load(&self, data: &Tag) -> Option<TankInventory> {
         let mut tank = TankInventory::new(self.capacity, 1).ok()?;
         if let Some(content) = addon_tank_path::get(data, &self.field) {
             let Value::Compound(content_map) = content else {
@@ -53,7 +53,7 @@ impl Spec {
         Some(tank)
     }
 
-    fn store(&self, data: &mut Tag, tank: &TankInventory) -> Option<()> {
+    pub(super) fn store(&self, data: &mut Tag, tank: &TankInventory) -> Option<()> {
         if tank.capacity() != self.capacity {
             return None;
         }
@@ -90,7 +90,40 @@ static TABLE: Table = Table {
     use_multiblock,
     replaced_multiblock,
     multiblock_events,
+    use_hatch,
+    replaced_hatch,
 };
+
+unsafe extern "C" fn use_hatch(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseBlock,
+) -> i32 {
+    // SAFETY: the owning add-on forwards its live hatch use, including the staged hand.
+    unsafe {
+        moddedmc_api::interaction::dispatch_block_use(
+            world,
+            player,
+            stack,
+            context,
+            super::hatch::use_block,
+        )
+    }
+}
+
+unsafe extern "C" fn replaced_hatch(world: abi::WorldRef, event: *const abi::ContentEvent) {
+    let _ = catch_unwind(|| {
+        // SAFETY: the owning add-on lends the world and event for this callback.
+        unsafe {
+            if let Some(event) = event.as_ref() {
+                services::with_borrowed_world(world, |world| {
+                    crate::item_hatch::drop_filter(world, event.position)
+                });
+            }
+        }
+    });
+}
 
 unsafe extern "C" fn multiblock_events(
     world: abi::WorldRef,
@@ -243,6 +276,7 @@ pub(super) fn multiblocks() -> &'static HashMap<String, FluidFilter> {
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = HOST.set(services::require_host()?);
+    moddedmc_api::player_transactions::require()?.require_block_drop()?;
     Ok(())
 }
 

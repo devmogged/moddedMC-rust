@@ -5,15 +5,14 @@ use crate::experience::ExperienceError;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
+    content::{Content, EntitySnapshot, World, placement},
     interaction::{self, BlockUseResult, PlayerExperience, UseBlock},
-    services,
+    services::{self, create_fluid_tanks::Hatch},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-const ID: &str = "create_enchantment_industry:experience_hatch";
+const HATCH: Hatch = Hatch("create_enchantment_industry:experience_hatch");
 const XP: &str = "create_enchantment_industry:experience";
-const FACINGS: [&str; 4] = ["north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EXPERIENCE: OnceLock<PlayerExperience> = OnceLock::new();
 
@@ -25,6 +24,7 @@ struct Exchange {
 static EXCHANGE: OnceLock<&'static Exchange> = OnceLock::new();
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    placement::require()?;
     let _ = CONTENT.set(content);
     let _ = EXPERIENCE.set(interaction::require_player_experience()?);
     // SAFETY: the version identifies the immutable service table.
@@ -32,90 +32,16 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-fn properties(facing: usize, wet: bool) -> String {
-    format!("facing={},waterlogged={wet}", FACINGS[facing])
-}
-
-fn state(facing: usize, wet: bool) -> Option<u32> {
-    CONTENT
-        .get()?
-        .state(&format!("{ID}[{}]", properties(facing, wet)))
-}
-
-fn shape(facing: usize) -> [ShapeBox; 4] {
-    [
-        (1, 0, 15, 16, 2),
-        (2, 2, 14, 13, 4),
-        (2, 4, 14, 11, 6),
-        (2, 6, 14, 9, 8),
-    ]
-    .map(|(lo, y, hi, top, depth)| {
-        let (min, max) = match facing {
-            0 => ([lo, y, 0], [hi, top, depth]),
-            1 => ([lo, y, 16 - depth], [hi, top, 16]),
-            2 => ([0, y, lo], [depth, top, hi]),
-            _ => ([16 - depth, y, lo], [16, top, hi]),
-        };
-        ShapeBox { min, max }
-    })
+fn facing(state: u32) -> Option<usize> {
+    HATCH.facing(*CONTENT.get()?, state)
 }
 
 pub(crate) fn is_state(id: u32) -> bool {
-    (0..4).any(|facing| {
-        [false, true]
-            .into_iter()
-            .any(|wet| state(facing, wet) == Some(id))
-    })
-}
-
-pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
-    let facing = usize::from((args.face ^ 1).checked_sub(2)?);
-    if facing >= FACINGS.len() {
-        return None;
-    }
-    state(
-        facing,
-        args.world.fluid_id(args.position).as_deref() == Some("minecraft:water"),
-    )
+    facing(id).is_some()
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let rows: Vec<_> = (0..4)
-        .flat_map(|facing| {
-            [false, true].map(move |wet| {
-                (
-                    facing,
-                    properties(facing, wet),
-                    format!("minecraft:iron_chain[axis=y,waterlogged={wet}]"),
-                    shape(facing),
-                )
-            })
-        })
-        .collect();
-    let states: Vec<_> = rows
-        .iter()
-        .map(|(facing, properties, physical, shape)| State {
-            properties,
-            physical,
-            model: "create_enchantment_industry:block/experience_hatch",
-            rotating_model: "",
-            x: 0,
-            y: [0, 180, 270, 90][*facing],
-            orientation: [0., 0., 0., 1.],
-            shape,
-        })
-        .collect();
-    content.add_block(
-        registry,
-        &Block {
-            id: ID,
-            display_name: "Experience Hatch",
-            entity: ID,
-            item_model: "create_enchantment_industry:item/experience_hatch",
-            states: &states,
-        },
-        Some(crate::grindstone_machine::place),
-    )
+    HATCH.register(content, registry, "Experience Hatch")
 }
 
 fn attached(pos: Pos, facing: usize) -> Pos {
@@ -183,11 +109,7 @@ fn proposal(
 }
 
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some(facing) = (0..4).find(|&facing| {
-        [false, true]
-            .into_iter()
-            .any(|wet| state(facing, wet) == Some(ctx.state))
-    }) else {
+    let Some(facing) = facing(ctx.state) else {
         return BlockUseResult::Pass;
     };
     if let Some(result) = crate::hatch_controls::interact(ctx, facing) {

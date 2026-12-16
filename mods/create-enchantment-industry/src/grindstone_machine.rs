@@ -140,9 +140,6 @@ fn drain_facing(yaw: f32) -> usize {
 
 pub(crate) fn place(ctx: Placement<'_>) -> Option<u32> {
     let c = CONTENT.get()?;
-    if crate::experience_hatch::is_state(ctx.state) {
-        return crate::experience_hatch::place(ctx);
-    }
     if crate::experience_lantern::is_state(ctx.state) {
         return crate::experience_lantern::place(ctx);
     }

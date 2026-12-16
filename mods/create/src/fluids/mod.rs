@@ -16,6 +16,7 @@ pub(crate) mod cei_lantern;
 mod cei_printer;
 pub(crate) mod fittings;
 mod flow_runtime;
+mod hatch;
 pub(crate) mod hose_pulley;
 pub(crate) mod item_drain;
 mod item_fluid;
