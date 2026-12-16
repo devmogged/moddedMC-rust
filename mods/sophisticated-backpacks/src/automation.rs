@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{Str, WorldRef},
     block_output::ArchiveEdit,
     content::{EntitySnapshot, World},
-    item_input::{self, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
     services::{self, fluid_handlers},
 };
 use std::ffi::c_void;
@@ -17,9 +17,14 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let names = TIERS.map(|(name, ..)| format!("{NS}{name}_block"));
     let blocks = names.each_ref().map(String::as_str);
-    input.register(registry, &blocks, receive)?;
+    input.register(registry, &blocks, |offer| receive(offer, None))?;
+    input.register_hopper_transfer(registry, &blocks, |request| {
+        request.dispatch(receive, extract)
+    })?;
     // The sparse candidates and paged view expose the actual size, including Inception.
-    input.register_outputs(registry, blocks.map(|id| (id, 1)), extract)?;
+    input.register_outputs(registry, blocks.map(|id| (id, 1)), |take| {
+        extract(take, None)
+    })?;
     input.register_output_candidates(registry, &blocks, candidates)?;
     input.register_output_view(registry, &blocks, output_page, output_limit)?;
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -153,20 +158,40 @@ impl Backpack {
         Self::load(world, pos, None, inception::upgrades_enabled())
     }
 
-    fn commit(&self, world: World<'_>, pos: Pos) -> Option<()> {
+    fn commit(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        hopper: Option<&HopperTransfer<'_>>,
+    ) -> Option<()> {
         let bytes = self.store.encode()?;
-        world
-            .compare_entity_archive(
-                pos,
-                &self.cell,
-                &self.cell.nbt,
-                ArchiveEdit {
-                    key: self.key,
-                    expected: Some(&self.expected),
-                    replacement: &bytes,
-                },
+        let edit = ArchiveEdit {
+            key: self.key,
+            expected: Some(&self.expected),
+            replacement: &bytes,
+        };
+        if let Some(request) = hopper {
+            HOST.get()?.automation.compare_at(
+                world,
+                request.hopper,
+                moddedmc_api::containers::NO_FACE,
+                request.hopper_slot,
+                request.hopper_state,
+                request.expected,
+                request.item,
+                request.output_slot.is_some(),
+                (pos, &self.cell),
+                edit,
             )
-            .then_some(())
+        } else {
+            world.compare_entity_archive(pos, &self.cell, &self.cell.nbt, edit)
+        }
+        .then_some(())
+    }
+
+    fn commit_unchanged(&mut self, request: &HopperTransfer<'_>) -> Option<()> {
+        self.store.transfer_revision = self.store.transfer_revision.checked_add(1)?;
+        self.commit(request.world, request.position, Some(request))
     }
 
     fn slots(&self) -> impl Iterator<Item = (u64, usize, &Stack)> {
@@ -194,7 +219,7 @@ impl Backpack {
     }
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     let accept = || {
         let host = HOST.get()?;
         let item = host.stacks.info(offer.stack)?;
@@ -216,7 +241,10 @@ fn receive(offer: Offer<'_>) -> u32 {
                 processing::schedule_insert_compaction(&mut trial, &bag.items);
                 processing::automatic_compaction(offer.world, &mut trial);
                 pack.store.bags.insert(id, trial);
-                pack.commit(offer.world, offer.position)?;
+                pack.commit(offer.world, offer.position, hopper)?;
+            } else if let Some(request) = hopper {
+                // A void filter accepted the item without retaining it.
+                pack.commit_unchanged(request)?;
             }
             return Some(());
         }
@@ -225,7 +253,7 @@ fn receive(offer: Offer<'_>) -> u32 {
     u32::from(accept().is_some())
 }
 
-fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     let host = HOST.get()?;
     let _guard = STORE_LOCK.try_lock().ok()?;
     let mut pack = Backpack::items(take.world, take.position, take.state, take.face)?;
@@ -247,7 +275,9 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
             let mut trial = transfers::deposit_debit(bag, slot, 1)?;
             processing::schedule_extraction_compaction(take.world, &mut trial, &bag.items);
             pack.store.bags.insert(id, trial);
-            pack.commit(take.world, take.position)?;
+            pack.commit(take.world, take.position, hopper)?;
+        } else if let Some(request) = hopper {
+            pack.commit_unchanged(request)?;
         }
     }
     Some(item)
@@ -437,7 +467,7 @@ unsafe extern "C" fn transfer_fluid(
                     }
                 }
                 if !simulate && changed {
-                    pack.commit(world, pos)?;
+                    pack.commit(world, pos, None)?;
                 }
                 Some(requested - remaining)
             })

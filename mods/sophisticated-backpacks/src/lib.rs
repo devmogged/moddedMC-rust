@@ -522,9 +522,9 @@ impl Bag {
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Store {
     next: u64,
-    // Even an infinite source records a durable feed without changing its seed.
-    #[serde(default)]
-    food_revision: u64,
+    // A feed, infinite extraction or voided input can leave every seed unchanged.
+    #[serde(default, rename = "food_revision")]
+    transfer_revision: u64,
     bags: BTreeMap<u64, Bag>,
     // The durable placement adapter publishes this ledger with the physical
     // block/hand transition, never in a separate saved-data write.
@@ -1307,6 +1307,7 @@ struct Host {
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
     transfers: player_transactions::ArchiveTransfers,
+    automation: moddedmc_api::containers::GuardedArchiveTransfer,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -7328,6 +7329,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::ExplosionResistance)?;
         mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
+        moddedmc_api::item_input::require()?.require_hopper_transfer()?;
         items::require_defaults()?;
         player_actions::require()?;
         player_transactions::require()?.require_equipment()?;
@@ -7359,6 +7361,7 @@ impl Mod for Backpacks {
             tags,
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,
+            automation: moddedmc_api::containers::require_guarded_archive_transfer()?,
         });
         inception::configure();
         tier_config::configure();

@@ -187,20 +187,20 @@ fn feed(
                 let key = *KEY.get()?;
                 let expected = host.saved.read(&world, key)?;
                 let original = store.bags.get(&id)?.items.clone();
-                let revision = store.food_revision;
+                let revision = store.transfer_revision;
                 let next_revision = revision.checked_add(1)?;
                 let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
                     let bag = store.bags.get_mut(&id)?;
                     bag.items[slot].clone_from(&remaining);
                     let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
-                    store.food_revision = next_revision;
+                    store.transfer_revision = next_revision;
                     Some((store.encode()?, give))
                 });
                 if result == FoodArchiveResult::Applied {
                     return Some(true);
                 }
                 store.bags.get_mut(&id)?.items = original;
-                store.food_revision = revision;
+                store.transfer_revision = revision;
                 (result != FoodArchiveResult::SaveFailed).then_some(false)
             },
         );

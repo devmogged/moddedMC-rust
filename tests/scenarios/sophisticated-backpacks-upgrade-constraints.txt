@@ -49,6 +49,8 @@ bot inventory-click 49 left
 bot expect inventory-within 8 slot 45 minecraft:arrow 1
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 0 minecraft:air 0
+bot expect inventory-within 8 slot 83 minecraft:paper 1
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade"}] if data entity tester Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}]
 bot inventory-click 83 shift-left
 bot expect inventory-within 8 slot 0 minecraft:paper 1
 bot expect slot 1 minecraft:paper 1

@@ -146,6 +146,26 @@ python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --ou
 
 Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
 
+For a placed inventory that accepts items from above and exports below, use a
+`[hopper]` table. The generator checks a marked item entering the carrier and
+merging into an existing stack on exit. It starts the first recovery boot frozen,
+checks the decision before any retry, drains the inventory and checks the exact
+stack again after a second restart. This also works when the contents live in a
+separate archive. Use an item that stacks to at least three and a clear site with
+room above, below and to the east. The default placement uses `setblock`.
+[Backpacks](../tests/fixtures/sophisticated-backpacks-hopper.toml) supplies a
+Survival placement in `prepare` because a real carrier needs a saved identity.
+
+```toml
+name = "sophisticated-storage-hopper-probe"
+mods = ["sophisticated-storage"]
+[hopper]
+pos = [1025, 101, 1026]
+block = "sophisticatedstorage:copper_barrel"
+item = "minecraft:emerald"
+marker = 2091
+```
+
 For an integer resource stored in block entities, list the two to eight
 `[[balances]]` in the local fixture. Each entry needs a three-integer `pos`,
 an NBT `path`, `before` and `after`. Set `type = "long"` for an NBT long.

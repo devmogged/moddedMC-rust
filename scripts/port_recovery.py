@@ -48,8 +48,77 @@ def balance_checks(rows):
     return {phase: "\n".join(steps) for phase, steps in checks.items()}
 
 
-def render(row):
+def hopper_cases(row):
+    """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
+    if set(row) - {"name", "mods", "prepare", "hopper"} or not isinstance(row.get("name"), str):
+        raise ValueError("expected a hopper fixture name, packages and optional placement steps")
+    config = row["hopper"]
+    if not isinstance(config, dict) or config.keys() != {"pos", "block", "item", "marker"}:
+        raise ValueError("expected hopper position, block, item and marker")
+    pos, block, item, marker = (config[k] for k in ("pos", "block", "item", "marker"))
+    if (not isinstance(pos, list) or len(pos) != 3
+            or any(type(n) is not int or not -(2**31) + 2 <= n <= 2**31 - 3 for n in pos)
+            or type(marker) is not int or not -(2**31) <= marker < 2**31
+            or not all(isinstance(v, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", v)
+                       for v in (item, block))):
+        raise ValueError("invalid hopper position, block, item or marker")
+    x, y, z = pos
+    carrier = f"{x} {y} {z}"
+    top, bottom = f"{x} {y+1} {z}", f"{x} {y-1} {z}"
+    push, pull = f"{x+1} {y+1} {z}", f"{x+1} {y-1} {z}"
+    load = (f"cmd forceload add {x} {z} {x+1} {z}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {carrier} if loaded {push}")
+    place = row.get("prepare", f"cmd setblock {carrier} {block}")
+    if not isinstance(place, str) or not place.strip():
+        raise ValueError("missing hopper placement steps")
+    stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
+
+    def inventory(at, count):
+        if not count:
+            return f"unless data block {at} Items[0]"
+        match = (f'Slot:0b,id:"{item}",count:{count},components:'
+                 f'{{"minecraft:custom_data":{{Marker:{marker}}}}}')
+        return f"if data block {at} Items[{{{match}}}] unless data block {at} Items[1]"
+
+    def check(source, destination):
+        return (f"await-cmd 12 ^Test passed$ && execute if block {carrier} {block} "
+                f"if block {top} minecraft:hopper if block {bottom} minecraft:hopper "
+                f"{inventory(top, source)} {inventory(bottom, destination)}")
+
+    # Start with two marked items below so extraction has to merge a nonempty slot.
+    ready, inside, drained = check(1, 2), check(0, 2), check(0, 3)
+    setup = "\n".join([load, f"cmd setblock {x} {y-2} {z} minecraft:stone",
+                       f"cmd setblock {carrier} minecraft:air",
+                       f"cmd setblock {pull} minecraft:redstone_block",
+                       f"cmd setblock {bottom} minecraft:hopper[facing=down,enabled=false]", place,
+                       f"cmd setblock {push} minecraft:redstone_block",
+                       f"cmd setblock {top} minecraft:hopper[facing=down,enabled=false]",
+                       f"cmd item replace block {top} container.0 with {stack} 1",
+                       f"cmd item replace block {bottom} container.0 with {stack} 2", ready])
+    unlock = f"cmd setblock {push} minecraft:air"
+    drain = f"cmd setblock {pull} minecraft:air"
+
+    def recover(expected):
+        # Inspect the exact decision before a retry. Then drain the opaque inventory
+        # and allow enough ticks for a duplicated item to reach the lower hopper.
+        return "\n".join([load, expected, unlock, drain,
+                          "cmd tick unfreeze", drained, "wait 1", drained])
+
+    cases = {}
+    for name, prepare, trigger, before, after in (
+            ("push", setup, unlock, ready, inside),
+            ("pull", "\n".join([setup, unlock, inside]), drain, inside, drained)):
+        cases.update(render(dict(name=f"{row['name']}-{name}", mods=row.get("mods"), prepare=prepare,
+                                 trigger="\n".join([load, before, trigger]), success=after,
+                                 before=recover(before), after=recover(after)),
+                            settled="\n".join([load, "wait 1", drained])))
+    return cases
+
+
+def render(row, *, settled=None):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
+    if "hopper" in row:
+        return hopper_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
                     "names", "balances", "load", "resume"}
             or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
@@ -107,8 +176,9 @@ def render(row):
                           f"expect injected process termination at {point}"])
         outcome = blocks["before" if point == TRANSFER[0] else "after"]
         # The second boot detects a decision or ground output replayed after acknowledgement.
-        for _ in range(2):
-            steps.extend(["", "start"])
+        for boot in range(2):
+            # Auto-transfers may resume before the first console command.
+            steps.extend(["", "start frozen" if settled is not None and not boot else "start"])
             if resume:
                 # A powered-down machine can retry as soon as the chunk ticks.
                 # Observe the saved decision first, then require exactly one live result.
@@ -116,6 +186,8 @@ def render(row):
                 outcome = blocks["after"]
             else:
                 steps.append(outcome)
+                if settled is not None:
+                    outcome = settled
             steps.append("stop")
         steps.append(r"reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:|That position is not loaded")
         body = ("\n".join(steps) + "\n").encode()
