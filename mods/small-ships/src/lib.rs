@@ -758,7 +758,7 @@ fn actor_event(event: Event<'_>) -> bool {
         return false;
     };
     if matches!(event.phase, Phase::Tick) && ship.removal.is_some() {
-        damage::remove_hull(api, event.world, actor.entity, &ship);
+        damage::defer_removal(event.world, actor.entity);
         return true;
     }
     let Some(pr) = profile(ship.kind) else {
@@ -2104,6 +2104,7 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(api) = API.get() else {
         return;
     };
+    damage::finish_removals(api, world);
     // Vanilla boat acceleration is simulated by the driving companion.
     if time.is_multiple_of(8) && api.effects.require_boat_acceleration().is_ok() {
         let config = config::get();
