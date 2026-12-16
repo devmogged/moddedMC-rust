@@ -104,7 +104,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Experience fluids, hatch and basin
 - [x] Experience lantern
 - [x] Printer books, names, paper, capacity, fluid family, pipes and [client sound](../tests/client/cei-printer-sound.txt)
-- [ ] Printer schematics, dyes, sequenced assembly and remaining output conservation
+- [x] [Printer schematics on depots](../tests/scenarios/cei-printer-schematic-normal.txt), including template components, ink cost, a full buffer and [overflow recovery](../tests/scenarios/cei-printer-schematic-after-drop-entity-persist.txt)
+- [ ] Printer dyes, sequenced assembly and belt output conservation
 - [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes

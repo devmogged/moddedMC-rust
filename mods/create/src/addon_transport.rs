@@ -9,6 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
     content::World,
+    multi_entity_cas::{self, Participant},
     services::{self, create_transport::*},
 };
 
@@ -85,7 +86,7 @@ unsafe extern "C" fn declare_v2(selector: abi::Str, callback: CallbackV2) -> boo
 
 fn declare_processor(selector: abi::Str, callback: Processor) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
-        if selector.len > 1024 {
+        if selector.len > 1024 || multi_entity_cas::require_output().is_err() {
             return false;
         }
         // SAFETY: registration lends the exact selector.
@@ -327,6 +328,7 @@ pub(crate) fn process(
     kinetics: &Kinetics,
     pos: Pos,
     item: &TransportedItemStack,
+    settle: impl FnOnce(Participant<'_>, &ProcessingResult) -> bool,
 ) -> Option<ProcessingResult> {
     let callback = at(world, pos)?;
     let Some(snapshot) = world.entity_snapshot(pos) else {
@@ -390,7 +392,21 @@ pub(crate) fn process(
         return Some(ProcessingResult::Pass);
     };
     if let Some(entity) = out.entity {
-        if !world.compare_entity(pos, &snapshot, &entity) {
+        // Only conversions consume the input. Holds and in-place updates such
+        // as charging run every tick and must not force a chunk flush per pulse.
+        let committed = if matches!(result, ProcessingResult::Convert { .. }) {
+            settle(
+                Participant {
+                    position: pos,
+                    expected: &snapshot,
+                    replacement: &entity,
+                },
+                &result,
+            )
+        } else {
+            world.compare_entity(pos, &snapshot, &entity)
+        };
+        if !committed {
             return Some(if item.locked {
                 ProcessingResult::Hold
             } else {

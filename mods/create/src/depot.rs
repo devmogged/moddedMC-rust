@@ -9,6 +9,7 @@ use moddedmc_api::{
     effects::{SOUND_BLOCKS, SOUND_PLAYERS},
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas::{self, Participant},
 };
 use serde::{Deserialize, Serialize};
 
@@ -131,7 +132,9 @@ impl DepotBehaviour {
             output
         });
         for product in products {
-            self.insert_output(world, pos, product);
+            if let Some(extra) = self.insert_output(world, product) {
+                spill(world, pos, &extra);
+            }
         }
     }
 
@@ -779,12 +782,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             && let Ok(bytes) = depot.save()
             && world.set_entity(pos, &bytes)
         {
-            depot.dirty = false;
-            let signal = depot.get_analog_output_signal();
-            if signal != depot.saved_signal {
-                depot.saved_signal = signal;
-                world.update_comparator_output(pos);
-            }
+            depot.saved(world, pos);
         }
     }
     kinetics.depots = depots;
@@ -795,9 +793,18 @@ pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
 }
 
 impl DepotBehaviour {
+    fn saved(&mut self, world: World<'_>, pos: Pos) {
+        self.dirty = false;
+        let signal = self.get_analog_output_signal();
+        if signal != self.saved_signal {
+            self.saved_signal = signal;
+            world.update_comparator_output(pos);
+        }
+    }
+
     /// `DepotBehaviour.tick` receives a centered stack, then advances any held processing.
     fn process(&mut self, world: World<'_>, kinetics: &mut Kinetics, pos: Pos) {
-        let Some(item) = &mut self.held_item else {
+        let Some(item) = &self.held_item else {
             return;
         };
         if 0.5 - item.pos >= 1.0 / 16.0 {
@@ -809,7 +816,85 @@ impl DepotBehaviour {
         {
             return;
         }
-        match processing_recipes::process_transported(world, kinetics, pos, item) {
+        let mut settled = None;
+        let result = processing_recipes::process_with_settlement(
+            world,
+            kinetics,
+            pos,
+            item,
+            |machine, result| {
+                settled = self.settle_conversion(world, pos, machine, result);
+                settled.is_some()
+            },
+        );
+        if let Some(next) = settled {
+            std::mem::replace(self, next).remove(world, pos, false);
+            self.saved(world, pos);
+        } else {
+            self.apply(world, result, |extra| spill(world, pos, &extra));
+        }
+    }
+
+    fn settle_conversion(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        machine: Participant<'_>,
+        result: &ProcessingResult,
+    ) -> Option<Self> {
+        let output = multi_entity_cas::require_output().ok()?;
+        let snapshot = world.entity_snapshot(pos)?;
+        if !is_depot(crate::states()?, snapshot.state) {
+            return None;
+        }
+        // Plan on the saved inventory, detached from live displays. A pending
+        // insertion or extraction must reach the block before processing it.
+        let mut next = Self::decode(&snapshot.nbt)?;
+        if next.held_item.as_ref()?.item != self.held_item.as_ref()?.item
+            || !next.held_item.as_ref()?.locked
+            || next.processing_output_buffer.len() != self.processing_output_buffer.len()
+            || next.processing_output_buffer.iter().any(|(slot, stack)| {
+                self.processing_output_buffer
+                    .get(slot)
+                    .is_none_or(|live| live.item != stack.item)
+            })
+        {
+            return None;
+        }
+        let mut overflow = Vec::new();
+        next.apply(world, result.clone(), |extra| overflow.push(extra));
+        let stacks = overflow
+            .iter()
+            .map(fastnbt::to_bytes)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let drops = stacks.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        // World::set_entity normally supplies the block id and coordinates.
+        // The journal instead requires the complete replacement image.
+        let mut saved: HashMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        saved.remove("HeldItem");
+        saved.extend(next.capture_mounted()?);
+        let replacement = fastnbt::to_bytes(&saved).ok()?;
+        let depot = Participant {
+            position: pos,
+            expected: &snapshot,
+            replacement: &replacement,
+        };
+        output
+            .compare(world, &[machine, depot], &drops, center(pos, 1.0), [0.0; 3])
+            .then_some(next)
+    }
+
+    fn apply(
+        &mut self,
+        world: World<'_>,
+        result: ProcessingResult,
+        mut overflow: impl FnMut(Value),
+    ) {
+        let Some(item) = &mut self.held_item else {
+            return;
+        };
+        match result {
             ProcessingResult::Pass => {
                 self.dirty |= item.locked;
                 item.locked = false;
@@ -842,8 +927,8 @@ impl DepotBehaviour {
                         product.prev_pos = 0.5;
                         product.locked = true;
                         self.held_item = Some(product);
-                    } else {
-                        self.insert_output(world, pos, output);
+                    } else if let Some(extra) = self.insert_output(world, output) {
+                        overflow(extra);
                     }
                 }
                 self.dirty = true;
@@ -851,7 +936,7 @@ impl DepotBehaviour {
         }
     }
 
-    fn insert_output(&mut self, world: World<'_>, pos: Pos, output: Value) {
+    fn insert_output(&mut self, world: World<'_>, output: Value) -> Option<Value> {
         let mut remain = count(&output);
         let template = TransportedItemStack::new(output);
         let capacity = template.max_count();
@@ -880,13 +965,12 @@ impl DepotBehaviour {
                 remain -= inserted;
             }
         }
-        if remain > 0
-            && let (Some(&stacks), Ok(bytes)) = (
-                STACKS.get(),
-                fastnbt::to_bytes(&with_count(&template.item, remain)),
-            )
-        {
-            stacks.spawn(world, center(pos, 1.0), [0.0; 3], &bytes);
-        }
+        (remain > 0).then(|| with_count(&template.item, remain))
+    }
+}
+
+fn spill(world: World<'_>, pos: Pos, extra: &Value) {
+    if let (Some(&stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(extra)) {
+        stacks.spawn(world, center(pos, 1.0), [0.0; 3], &bytes);
     }
 }

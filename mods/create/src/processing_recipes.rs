@@ -4,7 +4,7 @@ use std::{
 };
 
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World, tags::Tags};
+use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -43,6 +43,7 @@ impl FillingResult<'_> {
     }
 }
 
+#[derive(Clone)]
 pub enum ProcessingResult {
     Pass,
     Hold,
@@ -70,6 +71,18 @@ pub fn process_transported(
     pos: Pos,
     item: &TransportedItemStack,
 ) -> ProcessingResult {
+    process_with_settlement(world, kinetics, pos, item, |edit, _| {
+        world.compare_entity(edit.position, edit.expected, edit.replacement)
+    })
+}
+
+pub(crate) fn process_with_settlement(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    item: &TransportedItemStack,
+    settle: impl FnOnce(Participant<'_>, &ProcessingResult) -> bool,
+) -> ProcessingResult {
     let above = crate::offset(pos, [0, 2, 0]);
     if let Some(spout) = kinetics.spouts.get_mut(&above) {
         return spout.process(world, above, item);
@@ -78,7 +91,7 @@ pub fn process_transported(
         return deployer::process(world, kinetics, above, item);
     }
     if !kinetics.get(above).is_some_and(|be| be.press.is_some())
-        && let Some(result) = crate::addon_transport::process(world, kinetics, above, item)
+        && let Some(result) = crate::addon_transport::process(world, kinetics, above, item, settle)
     {
         return result;
     }
