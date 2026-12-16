@@ -1,10 +1,7 @@
 //! Per-enchantment overrides. The legacy maps supply only fields omitted by the new rule.
 use crate::{data_maps, effective_enchantments as registry};
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::{collections::HashMap, sync::Arc};
 
 #[derive(Debug, Default, Clone)]
 pub struct Rule {
@@ -131,32 +128,11 @@ fn load(generation: u64) -> Option<Rules> {
     Some(rules)
 }
 
-static CACHE: Mutex<Option<(u64, Arc<Rules>)>> = Mutex::new(None);
+static CACHE: data_maps::Cache<Rules> = data_maps::Cache::new();
 
 pub fn current() -> Arc<Rules> {
-    let Some(generation) = data_maps::generation() else {
-        return Arc::default();
-    };
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((saved, rules)) = &*cache
-        && *saved == generation
-    {
-        return Arc::clone(rules);
-    }
-    let loaded = load(generation);
-    if data_maps::generation() != Some(generation) {
-        return cache
-            .as_ref()
-            .map(|(_, previous)| Arc::clone(previous))
-            .unwrap_or_default();
-    }
-    let rules = loaded.map(Arc::new).unwrap_or_else(|| {
-        moddedmc_api::warn("Cannot load Blaze processing rules, keeping the previous rules");
-        cache
-            .take()
-            .map(|(_, previous)| previous)
-            .unwrap_or_default()
-    });
-    *cache = Some((generation, Arc::clone(&rules)));
-    rules
+    CACHE.current(
+        load,
+        "Cannot load Blaze processing rules, keeping the previous rules",
+    )
 }

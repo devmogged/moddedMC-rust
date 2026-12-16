@@ -197,7 +197,7 @@ def delivery_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip()
                    for k in ("prepare", "trigger", "before", "after"))
             or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held"} != {"pos", "item", "count"}):
+            or row["delivery"].keys() - {"held", "modes"} != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
     pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
@@ -214,23 +214,26 @@ def delivery_cases(row):
             "botstart tester\nawait 30 \\[bot\\] joined as tester")
     capacity_count = 36 * 64
     prepare = row["prepare"].strip()
+    modes = row["delivery"].get("modes", ["inventory", "overflow"])
+    if (not isinstance(modes, list) or not modes
+            or not all(mode in ("hand", "inventory", "merge", "overflow") for mode in modes)
+            or len(modes) != len(set(modes)) or "hand" in modes and "held" not in row["delivery"]
+            or "merge" in modes and count == 99):
+        raise ValueError("invalid delivery modes")
+    held = None
     if "held" in row["delivery"]:
         held = row["delivery"]["held"]
         if (not isinstance(held, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", held)
                 or held in (item, "minecraft:cobblestone", "minecraft:air")):
             raise ValueError("invalid delivery hand input")
-        # Keep a second container in the hand so the payout needs its own slot.
         capacity_count -= 64
-        prepare += f"\ncmd item replace entity tester hotbar.0 with {held} 2"
         join += "\nbot hotbar 0"
 
-        def remaining(n):
-            return (f'\nawait-cmd 10 ^Test passed$ && execute if data entity tester '
-                    f'Inventory[{{Slot:0b,id:"{held}",count:{n}}}]'
-                    f'\nawait-cmd 10 ^Found {n} matching item && clear tester {held} 0')
+    def slot(index, key, n):
+        return (f'await-cmd 10 ^Test passed$ && execute if data entity tester '
+                f'Inventory[{{Slot:{index}b,id:"{key}",count:{n}}}]'
+                f'\nawait-cmd 10 ^Found {n} matching item && clear tester {key} 0')
 
-        before += remaining(2)
-        after += remaining(1)
     full = f"await-cmd 10 ^Found {capacity_count} matching item && clear tester minecraft:cobblestone 0"
     empty = f"await-cmd 10 No items were found on player tester && clear tester {item} 0"
     received = f"await-cmd 10 ^Found {count} matching item && clear tester {item} 0"
@@ -239,15 +242,31 @@ def delivery_cases(row):
     one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
     dropped = f'{one}@e[{near},nbt={{Item:{{id:"{item}",count:{count}}}}}]\n{one}@e[{near}]'
     cases = {}
-    for mode, overflow in (("inventory", False), ("overflow", True)):
+    for mode in modes:
+        overflow = mode == "overflow"
         setup = prepare
         capacity = ""
+        initial, final = before, after
+        prior, credit = empty, received
+        if held:
+            n = 1 if mode == "hand" else 2
+            setup += f"\ncmd item replace entity tester hotbar.0 with {held} {n}"
+            initial += "\n" + slot(0, held, n)
+            if mode == "hand":
+                final += f"\nawait-cmd 10 No items were found on player tester && clear tester {held} 0"
+                credit = slot(0, item, count)
+            else:
+                final += "\n" + slot(0, held, 1)
+        if mode == "merge":
+            # Leave earlier slots empty so a second stack cannot pass the check.
+            setup += f"\ncmd item replace entity tester hotbar.8 with {item} 1"
+            prior, credit = slot(8, item, 1), slot(8, item, count + 1)
         if overflow:
             setup += f"\ncmd give tester minecraft:cobblestone {capacity_count}"
             capacity = "\n" + full
-        ready = f"{before}\n{empty}\n{none}{capacity}"
-        payout = f"{empty}\n{dropped}" if overflow else f"{received}\n{none}"
-        done = f"{after}\n{payout}{capacity}\nbot quit"
+        ready = f"{initial}\n{prior}\n{none}{capacity}"
+        payout = f"{empty}\n{dropped}" if overflow else f"{credit}\n{none}"
+        done = f"{final}\n{payout}{capacity}\nbot quit"
         cases.update(render(dict(name=f"{row['name']}-{mode}", mods=row["mods"], drop=overflow,
                                  prepare=f"{setup}\n{ready}\nbot quit",
                                  trigger=f"{join}\n{ready}\n{row['trigger'].strip()}",

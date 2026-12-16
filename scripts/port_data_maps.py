@@ -23,19 +23,54 @@ def reviewed(port):
 
 
 def validate(schema):
-    if isinstance(schema, dict) and schema:
+    if isinstance(schema, list) and len(schema) >= 2:
+        for alternative in schema:
+            validate(alternative)
+    elif isinstance(schema, dict) and schema.keys() == {"$fabric_conditions"}:
+        validate(schema["$fabric_conditions"])
+    elif isinstance(schema, dict) and schema:
         for key, field in schema.items():
+            if key == "$required":
+                if (not isinstance(field, list) or not field
+                        or any(not isinstance(k, str) or k == key or k not in schema for k in field)):
+                    raise ValueError(f"{FILE}: expected required fields from this record")
+                continue
             if not re.fullmatch("[a-z0-9_]+", key):
                 raise ValueError(f"{FILE}: invalid map field {key}")
             validate(field)
-    elif schema not in ("nonnegative_int", "positive_int", "nonnegative_float", "positive_float"):
+    elif schema not in ("nonnegative_int", "positive_int", "nonnegative_float", "positive_float",
+                        "bool", "single_item"):
         raise ValueError(f"{FILE}: unknown map value schema {schema!r}")
 
 
 def matches(schema, value):
+    if isinstance(schema, list):
+        return any(matches(alternative, value) for alternative in schema)
     if isinstance(schema, dict):
-        return (isinstance(value, dict) and value.keys() <= schema.keys()
+        if "$fabric_conditions" in schema:
+            if isinstance(value, dict) and "fabric:load_conditions" in value:
+                from port_conditions import predicate
+                if (value.keys() != {"fabric:load_conditions", "replace", "value"}
+                        or value["replace"] is not False):
+                    return False
+                try:
+                    predicate(value)
+                except ValueError:
+                    return False
+                if any(row["condition"] != "fabric:all_mods_loaded" for row in value["fabric:load_conditions"]):
+                    return False
+                value = value["value"]
+            return matches(schema["$fabric_conditions"], value)
+        return (isinstance(value, dict) and value.keys() <= schema.keys() - {"$required"}
+                and all(key in value for key in schema.get("$required", []))
                 and all(matches(schema[key], raw) for key, raw in value.items()))
+    if schema == "bool":
+        return type(value) is bool
+    if schema == "single_item":
+        return (isinstance(value, dict) and value.keys() == {"id", "Count"}
+                and isinstance(value["id"], str) and not value["id"].startswith("#")
+                and ID.fullmatch(value["id"]) is not None
+                and type(value["Count"]) is int and value["Count"] == 1)
     if schema.endswith("_int"):
         valid = type(value) is int and 0 <= value <= 2**31 - 1
     else:

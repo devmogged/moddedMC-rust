@@ -1,0 +1,54 @@
+# A full ten mB must fit before the arm takes one bottle from a stacked source.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 2051 100 2013 {Seed:0L,EnchantingLevel:30,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3991}}},{TankContent:{}}]}
+wait 1
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2050 99 2012 up
+await-cmd 10 create:mechanical_arm.*Speed=-128 && kinetics 2050 100 2012
+cmd item replace entity tester hotbar.0 with minecraft:experience_bottle 2
+await-cmd 10 ^Found 2 matching item && clear tester minecraft:experience_bottle 0
+bot use 2049 100 2013 up
+await-cmd 10 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: 3991$ && data get block 2051 100 2013 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+cmd data merge block 2051 100 2013 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3990}}},{TankContent:{}}]}
+cmd tick unfreeze
+await-cmd 10 block data: 4000$ && data get block 2051 100 2013 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 ^Test passed$ && execute if data block 2049 100 2013 {HeldItem:{Item:{id:"minecraft:experience_bottle",count:1}}}
+await-cmd 5 ^Test passed$ && execute unless data block 2051 100 2013 HeldItem
+bot use 2050 100 2012 up
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found && clear tester minecraft:experience_bottle 0
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|Cannot load experience fuel maps|\[bot\] error:

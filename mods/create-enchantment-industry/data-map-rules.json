@@ -1,4 +1,18 @@
 {
+  "create_enchantment_industry/data_maps/item/experience_fuel.json": {
+    "$fabric_conditions": [
+      "positive_int",
+      {
+        "$required": ["experience"],
+        "experience": "positive_int",
+        "special": "bool",
+        "using_convert_to": "single_item"
+      }
+    ]
+  },
+  "create_enchantment_industry/data_maps/fluid/unit/experience.json": {
+    "$fabric_conditions": "positive_int"
+  },
   "create_enchantment_industry/data_maps/enchantment/enchantment_processing/rules.json": {
     "level_extension": {
       "blaze_enchanter": "nonnegative_int",

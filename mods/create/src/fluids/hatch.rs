@@ -6,7 +6,7 @@ use moddedmc_api::{
     Pos,
     content::EntitySnapshot,
     interaction::{BlockUseResult, UseBlock},
-    player_transactions::{self, BlockEntityEdit, SlotEdit},
+    player_transactions::{self, BlockEntityEdit},
 };
 
 use super::{
@@ -237,52 +237,22 @@ fn settle(
     result: &Value,
     block: Option<BlockEntityEdit<'_>>,
 ) -> Option<bool> {
-    let player = ctx.player?;
-    let selected = player.player_selected_slot()?;
-    let slot = if ctx.main_hand { selected } else { 40 };
     let tx = player_transactions::require().ok()?;
     let output = fastnbt::to_bytes(result).ok()?;
-    if count(hand) == 1 {
-        let edit = SlotEdit {
-            slot,
-            expected: before,
-            replacement: &output,
-        };
-        return Some(tx.compare(ctx.world, player, &[edit], block));
-    }
-    let remainder = fastnbt::to_bytes(&with_count(hand, count(hand) - 1)).ok()?;
-    let debit = SlotEdit {
-        slot,
-        expected: before,
-        replacement: &remainder,
+    let remaining = if count(hand) == 1 {
+        Vec::new()
+    } else {
+        fastnbt::to_bytes(&with_count(hand, count(hand) - 1)).ok()?
     };
     let limit = STACKS.get()?.info(&output)?.max_count as i32;
-    let destination = [selected, 40]
-        .into_iter()
-        .chain(0..36)
-        .filter(|&s| s != slot)
-        .find_map(|s| {
-            let bytes = player.player_inventory_stack(s)?;
-            let item: Value = fastnbt::from_bytes(&bytes).ok()?;
+    Some(
+        tx.exchange_held(ctx, before, &remaining, &output, block, |bytes| {
+            let item: Value = fastnbt::from_bytes(bytes).ok()?;
             let total = count(&item).checked_add(count(result))?;
             if total > limit || !filtering::same_item(&item, result, true) {
                 return None;
             }
-            Some((s, bytes, fastnbt::to_bytes(&with_count(&item, total)).ok()?))
-        })
-        .or_else(|| {
-            (0..36)
-                .find(|&s| s != slot && player.player_inventory_stack(s).is_none())
-                .map(|s| (s, Vec::new(), output.clone()))
-        });
-    if let Some((slot, expected, replacement)) = destination {
-        let credit = SlotEdit {
-            slot,
-            expected: &expected,
-            replacement: &replacement,
-        };
-        Some(tx.compare(ctx.world, player, &[debit, credit], block))
-    } else {
-        Some(tx.compare_block_drop(ctx.world, player, debit, block?, &output))
-    }
+            fastnbt::to_bytes(&with_count(&item, total)).ok()
+        }),
+    )
 }

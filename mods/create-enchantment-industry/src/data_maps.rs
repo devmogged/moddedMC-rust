@@ -6,7 +6,10 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
 
 static API: OnceLock<(Resources, Tags)> = OnceLock::new();
 
@@ -157,4 +160,41 @@ pub fn load<T: Clone>(
         }
     }
     Some(entries)
+}
+
+/// One consistent set of maps per reload, retaining the last valid generation.
+pub struct Cache<T>(Mutex<Option<(u64, Arc<T>)>>);
+
+impl<T: Default> Cache<T> {
+    pub const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    pub fn current(&self, load: fn(u64) -> Option<T>, message: &str) -> Arc<T> {
+        let Some(revision) = generation() else {
+            return Arc::default();
+        };
+        let mut cache = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((saved, rules)) = &*cache
+            && *saved == revision
+        {
+            return Arc::clone(rules);
+        }
+        let loaded = load(revision);
+        if generation() != Some(revision) {
+            return cache
+                .as_ref()
+                .map(|(_, previous)| Arc::clone(previous))
+                .unwrap_or_default();
+        }
+        let rules = loaded.map(Arc::new).unwrap_or_else(|| {
+            moddedmc_api::warn(message);
+            cache
+                .take()
+                .map(|(_, previous)| previous)
+                .unwrap_or_default()
+        });
+        *cache = Some((revision, Arc::clone(&rules)));
+        rules
+    }
 }
