@@ -207,6 +207,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           sparse-checkout: |
+            .agents/skills/moddedmc-port-importer
             .github
             scripts
             site

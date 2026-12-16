@@ -30,7 +30,7 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `book-rules.json`, `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `motion-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks each reviewed `<family>-rules.json` against the Rust output listed in [`port_modules.RUST`](../scripts/port_modules.py). It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
 Run the same plan after a Minecraft upgrade, even with unchanged mod JARs.
 It checks literal `minecraft:` IDs in native calls for game events, sounds,
@@ -85,7 +85,7 @@ python scripts/port_books.py cache/caves.jar --port mods/alexscaves --item alexs
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `book`, `maps`, `settings`, `layouts`, `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. [`port_modules.OUTPUTS`](../scripts/port_modules.py) maps each family to its owned path, including `models` for block states, `layouts` for menus and `colors` for the spawn egg palette. The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn

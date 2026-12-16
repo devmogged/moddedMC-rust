@@ -13,6 +13,8 @@ Minecraft Java 26.3 on a Rust server. A modded server requires the Fabric compan
 
 Read [Architecture](docs/ARCHITECTURE.md) and the [ABI reference](docs/MOD-ABI.md) before editing. See [Ports](docs/PORTS.md) for mod, host and engine work.
 
+For native mod ports, updates and parity checks, use the [project importer skill](.agents/skills/moddedmc-port-importer/SKILL.md).
+
 - Check the latest Modrinth or CurseForge release across all loaders and Minecraft versions. Use only that release’s behavior, data and permitted assets. Record its version in the crate description. Keep downloaded game files and restricted assets in ignored `cache/`.
 - Keep mechanics in drop-in `.mmc` mods independent of Pumpkin and the server build. Expose generic operations through named, versioned interfaces requested before worlds load.
 - The ABI is append-only. Preserve `origin/main` offsets when integrating concurrent changes. Append new fields at the end of `HostApi` or `ModApi`, update the ABI reference, rebuild consumers and build the integrated server before pushing.
