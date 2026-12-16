@@ -110,6 +110,10 @@ pub fn attach(player: &Player<'_>, kind: MenuKind, id: u64, query: &str) {
     native_screen::search_input(player, kind, id, 30, query, submit);
 }
 
+pub fn attach_number(player: &Player<'_>, kind: MenuKind, id: u64, digits: u16, value: &str) {
+    native_screen::search_input(player, kind, id, digits, value, submit);
+}
+
 fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
@@ -122,7 +126,6 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
         return craft::search(api, world, player, id, query);
     };
     if session.owner != player.name()
-        || session.filter_id.is_some()
         || world.dimension_id() != Some(session.dimension.as_str())
         || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
         || session
@@ -131,6 +134,9 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
             .is_some_and(|item| !item.present(player))
     {
         return;
+    }
+    if session.filter_id.is_some() {
+        return crate::filter_panel::edit(world, player, id, &session, query);
     }
     show_catalogue(
         player,

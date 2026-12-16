@@ -329,7 +329,7 @@ For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_P
 
 ## Generate menu dimensions and stage GUI art
 
-Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. Fixed screens must forward literal dimensions in their sole menu, inventory and title constructor. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
+Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. A fixed screen must forward literal dimensions or use the vanilla three-argument `AbstractContainerScreen` constructor without overriding its 176×166 dimensions. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
 
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native
@@ -347,6 +347,22 @@ changes to the menu, its nested classes, the screen or the background also
 require review. Slot permissions, item movement and tooltips need independent
 checks. See the [Cradle](../tests/client/storagenetwork-cradle.txt) and
 [Receiver](../tests/client/storagenetwork-receiver.txt) examples.
+
+Some screens draw sample grids outside the menu's real inventory. For these,
+name the sample widget class in `ghost` and the shared player-slot helper's
+owner in `inventory`. The reader evaluates the bounded sample loop with two
+window origins, checks index order and item counts, and verifies the draw
+loop and all 36 player slots. Use `widget` and a `buttons` map from field name
+to native control index for fixed, translated buttons. The emitted rectangles
+come from the screen and button constructors. Changes to those classes,
+the sample widget or inventory helper require review.
+
+The [filter panels](../tests/client/storagenetwork-filter-screens.txt) also
+use reviewed `fixed` triples of native index, x and y for the auxiliary
+upgrade slots and single operation sample. Those coordinates, the number
+field, icon choices and control actions still need source review. Include
+their helpers in `watch`. Exercise a real carried stack and verify its
+components and count after editing a sample.
 
 To regenerate control icons, set `sprites.owner` to the internal enum class name,
 `u` and `v` to its integer getters and `atlas` to the namespaced PNG path.

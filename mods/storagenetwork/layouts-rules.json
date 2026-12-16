@@ -43,6 +43,46 @@
     ]
   },
   "menus": {
+    "storagenetwork:link_filter": {
+      "menu": "com/lothrazar/storagenetwork/block/cable/linkfilter/ContainerCableFilter",
+      "screen": "com/lothrazar/storagenetwork/block/cable/linkfilter/ScreenCableFilter",
+      "inventory": "com/lothrazar/storagenetwork/block/cable/ContainerCable",
+      "ghost": "com/lothrazar/storagenetwork/gui/slot/ItemSlotNetwork",
+      "rows": 6,
+      "slots": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],
+      "widget": "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
+      "buttons": {"btnRedstone":51,"btnMinus":30,"btnPlus":29,"btnAllowIgn":45,"btnImport":52}
+    },
+    "storagenetwork:import_filter": {
+      "menu": "com/lothrazar/storagenetwork/block/cable/inputfilter/ContainerCableImportFilter",
+      "screen": "com/lothrazar/storagenetwork/block/cable/inputfilter/ScreenCableImportFilter",
+      "inventory": "com/lothrazar/storagenetwork/block/cable/ContainerCable",
+      "ghost": "com/lothrazar/storagenetwork/gui/slot/ItemSlotNetwork",
+      "rows": 6,
+      "slots": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],
+      "widget": "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
+      "buttons": {"btnRedstone":51,"btnMinus":30,"btnPlus":29,"btnAllowIgn":45,"btnImport":52,"btnOperationToggle":25},
+      "fixed": [[18,98,6],[19,116,6],[20,134,6],[21,152,6],[24,6,26]]
+    },
+    "storagenetwork:export_filter": {
+      "menu": "com/lothrazar/storagenetwork/block/cable/export/ContainerCableExportFilter",
+      "screen": "com/lothrazar/storagenetwork/block/cable/export/ScreenCableExportFilter",
+      "inventory": "com/lothrazar/storagenetwork/block/cable/ContainerCable",
+      "ghost": "com/lothrazar/storagenetwork/gui/slot/ItemSlotNetwork",
+      "rows": 6,
+      "slots": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],
+      "widget": "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
+      "buttons": {"btnRedstone":51,"btnMinus":30,"btnPlus":29,"btnImport":52,"btnOperationToggle":25},
+      "fixed": [[18,98,6],[19,116,6],[20,134,6],[21,152,6],[24,6,26]]
+    },
+    "storagenetwork:collection_filter": {
+      "menu": "com/lothrazar/storagenetwork/block/collection/ContainerCollectionFilter",
+      "screen": "com/lothrazar/storagenetwork/block/collection/ScreenCollectionFilter",
+      "inventory": "com/lothrazar/storagenetwork/block/cable/ContainerCable",
+      "ghost": "com/lothrazar/storagenetwork/gui/slot/ItemSlotNetwork",
+      "rows": 6,
+      "slots": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
+    },
     "storagenetwork:cradle": {
       "menu": "com/lothrazar/storagenetwork/block/cradle/ContainerCradle",
       "screen": "com/lothrazar/storagenetwork/block/cradle/ScreenCradle",
@@ -57,10 +97,13 @@
     }
   },
   "watch": [
+    "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+    "com/lothrazar/storagenetwork/api/capabilities/UpgradesItemStackHandler",
+    "com/lothrazar/storagenetwork/gui/components/TextboxInteger",
     "com/lothrazar/storagenetwork/api/DimPos",
     "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver",
     "com/lothrazar/storagenetwork/gui/DefaultNetworkWidget",
-    "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
+    "com/lothrazar/storagenetwork/gui/components/ButtonRequest$TextureEnum",
     "com/lothrazar/storagenetwork/gui/ContainerNetwork",
     "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
     "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote"

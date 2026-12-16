@@ -43,19 +43,22 @@ class Screen extends Base {
 RULES = dict(grid=dict(owner="demo/Grid", columns="cols", rows="rows", variants=["SMALL", "TALL", "WIDE"]),
              screens={"FRAME": ["demo/Screen"]}, watch=["demo/Base"])
 
-MENU = """
+MENU_IMPORTS = """
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.*;
-import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Inventory;"""
+PLAYER_SLOTS = """
+        for (int i = 0; i < 27; i++)
+            addSlot(new Slot(player, i + 9, 8 + 18 * (i % 9), 84 + 18 * (i / 9)));
+        for (int i = 0; i < 9; i++)
+            addSlot(new Slot(player, i, 8 + 18 * i, 142));"""
+MENU = MENU_IMPORTS + """
 class Box extends AbstractContainerMenu {
     Box(int windowId, Container inventory, Inventory player) {
         super(null, windowId);
         for (int i = 0; i < 9; i++)
             addSlot(new Slot(inventory, i, 61 + 18 * (i % 3), 17 + 18 * (i / 3)));
-        for (int i = 0; i < 27; i++)
-            addSlot(new Slot(player, i + 9, 8 + 18 * (i % 9), 84 + 18 * (i / 9)));
-        for (int i = 0; i < 9; i++)
-            addSlot(new Slot(player, i, 8 + 18 * i, 142));
+        """ + PLAYER_SLOTS + """
     }
 }"""
 
@@ -73,13 +76,8 @@ class LayoutTest(JavaFixture):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
 
-    def test_fixed_inventory_slots_and_refused_geometry(self):
-        screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
-        screen = screen.replace("class Screen extends Base {", """class Screen extends Base {
-            final net.minecraft.resources.Identifier texture =
-                net.minecraft.resources.Identifier.fromNamespaceAndPath("demo", "textures/gui/box.png");""")
-        classes = {
-            "demo/Base": SCREEN.split("class Screen extends")[0],
+    def menu_jar(self, classes):
+        self.compile_fixture({
             "net/minecraft/resources/Identifier": """public class Identifier {
                 public static Identifier fromNamespaceAndPath(String ns, String path) { return null; }
             }""",
@@ -94,14 +92,8 @@ class LayoutTest(JavaFixture):
             }""",
             "net/minecraft/world/entity/player/Inventory": "public class Inventory implements net.minecraft.world.Container {}",
             "net/minecraft/network/chat/Component": "public class Component {}",
-        }
-        panel = screen.split("class Base {")[0] + screen[screen.index("class Screen extends"):]
-        for name, menu in {"Box": MENU, "Shift": MENU.replace("61 +", "62 +"),
-                           "Dynamic": MENU.replace("61 +", "windowId +"),
-                           "Overlap": MENU.replace("61 +", "8 +").replace("17 +", "84 +")}.items():
-            classes[f"demo/{name}"] = menu.replace("Box", name)
-            classes[f"demo/{name}Screen"] = panel.replace("Box", name).replace("Screen", name + "Screen")
-        self.compile_fixture(classes)
+            **classes,
+        })
         archive = self.root / "slots.jar"
         with zipfile.ZipFile(archive, "w") as jar:
             jar.writestr("fabric.mod.json", '{"id":"demo"}')
@@ -109,6 +101,21 @@ class LayoutTest(JavaFixture):
                 jar.write(path, path.relative_to(self.root))
             jar.writestr("assets/demo/textures/gui/box.png",
                          b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 256, 256))
+        return archive
+
+    def test_fixed_inventory_slots_and_refused_geometry(self):
+        screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
+        screen = screen.replace("class Screen extends Base {", """class Screen extends Base {
+            final net.minecraft.resources.Identifier texture =
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("demo", "textures/gui/box.png");""")
+        classes = {"demo/Base": SCREEN.split("class Screen extends")[0]}
+        panel = screen.split("class Base {")[0] + screen[screen.index("class Screen extends"):]
+        for name, menu in {"Box": MENU, "Shift": MENU.replace("61 +", "62 +"),
+                           "Dynamic": MENU.replace("61 +", "windowId +"),
+                           "Overlap": MENU.replace("61 +", "8 +").replace("17 +", "84 +")}.items():
+            classes[f"demo/{name}"] = menu.replace("Box", name)
+            classes[f"demo/{name}Screen"] = panel.replace("Box", name).replace("Screen", name + "Screen")
+        archive = self.menu_jar(classes)
 
         def extract(name, count=9):
             menu = dict(menu=f"demo/{name}", screen=f"demo/{name}Screen", rows=1, slots=list(range(count)))
@@ -138,6 +145,120 @@ class LayoutTest(JavaFixture):
             extract("Dynamic")
         with self.assertRaisesRegex(ValueError, "overlapping"):
             extract("Overlap")
+
+    def test_screen_owned_samples_and_shared_inventory(self):
+        gui = "net/minecraft/client/gui/"
+        classes = {
+            "net/minecraft/network/chat/Component": """public class Component {
+                public static MutableComponent translatable(String key) { return null; }
+            }""",
+            "net/minecraft/network/chat/MutableComponent": "public class MutableComponent extends Component {}",
+            "net/minecraft/world/item/ItemStack": "public class ItemStack { public int getCount() { return 1; } }",
+            "com/google/common/collect/Lists": """public class Lists {
+                public static <T> java.util.ArrayList<T> newArrayList() { return null; }
+            }""",
+            gui + "Font": "public class Font {}",
+            gui + "GuiGraphicsExtractor": "public class GuiGraphicsExtractor {}",
+            gui + "components/events/GuiEventListener": "public interface GuiEventListener {}",
+            gui + "components/Button": """
+                import net.minecraft.client.gui.components.events.GuiEventListener;
+                public class Button implements GuiEventListener {
+                public interface OnPress { void onPress(Button b); }
+                public interface CreateNarration {}
+                public Button(int x, int y, int w, int h, net.minecraft.network.chat.Component c,
+                              OnPress p, CreateNarration n) {}
+            }""",
+            gui + "screens/inventory/AbstractContainerScreen": """
+                import net.minecraft.client.gui.components.events.GuiEventListener;
+                public class AbstractContainerScreen {
+                    protected int leftPos, topPos;
+                    protected net.minecraft.client.gui.Font font;
+                    public AbstractContainerScreen(net.minecraft.world.inventory.AbstractContainerMenu menu,
+                        net.minecraft.world.entity.player.Inventory inventory, net.minecraft.network.chat.Component title) {}
+                    protected <T extends GuiEventListener> T addRenderableWidget(T button) { return button; }
+                }""",
+            "demo/Base": MENU_IMPORTS + """
+                class Base extends AbstractContainerMenu {
+                    Base(int id) { super(null, id); }
+                    void bind(Inventory player) {""" + PLAYER_SLOTS + """
+                    }
+                }""",
+            "demo/Box": """
+                import net.minecraft.client.gui.*;
+                import net.minecraft.client.gui.components.Button;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.entity.player.Inventory;
+                class Box extends Base {
+                    Handler handler;
+                    Box(int id, Inventory player) { super(id); bind(player); }
+                }
+                class Handler { ItemStack getStackInSlot(int slot) { return null; } }
+                class Ghost {
+                    Ghost(Object parent, ItemStack item, int x, int y, int count, int left, int top, boolean shown) {}
+                    void drawSlot(GuiGraphicsExtractor g, Font font, int x, int y) {}
+                }
+                class Toggle extends Button {
+                    Toggle(int x, int y, String key, OnPress p, CreateNarration n) {
+                        super(x, y, 16, 16, Component.translatable(key), p, n);
+                    }
+                }""",
+        }
+        screen = """
+            import net.minecraft.client.gui.*;
+            import net.minecraft.client.gui.components.Button;
+            import net.minecraft.network.chat.Component;
+            import net.minecraft.world.entity.player.Inventory;
+            class GridView extends net.minecraft.client.gui.screens.inventory.AbstractContainerScreen {
+                final net.minecraft.resources.Identifier image =
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath("demo", "textures/gui/box.png");
+                static Button.CreateNarration DEFAULT_NARRATION;
+                Box box;
+                Toggle toggle;
+                java.util.List<Ghost> cells;
+                GridView(Box box, Inventory player, Component title) { super(box, player, title); this.box = box; }
+                void init() {
+                    toggle = addRenderableWidget(new Toggle(leftPos+9, topPos+5, "=", b -> {}, DEFAULT_NARRATION));
+                }
+                void extractBackground(GuiGraphicsExtractor g, int mx, int my, float f) {
+                    cells = com.google.common.collect.Lists.newArrayList();
+                    int index = 0;
+                    for (int y = 0; y < 2; y++) for (int x = 0; x < 9; x++) {
+                        var item = box.handler.getStackInSlot(index++);
+                        cells.add(new Ghost(this, item, leftPos+8+x*18, topPos+40+y*18,
+                                            item.getCount(), leftPos, topPos, true));
+                    }
+                    for (var cell : cells) cell.drawSlot(g, font, mx, my);
+                }
+            }"""
+        for name, source in {"GridView": screen, "Absolute": screen.replace("leftPos+8", "8"),
+                             "Repeated": screen.replace("index++", "x"),
+                             "Changed": screen.replace("leftPos+9", "leftPos+10"),
+                             "Invalid": screen.replace("item.getCount()", "1")}.items():
+            classes["demo/" + name] = source.replace("GridView", name)
+        jar = self.menu_jar(classes)
+
+        def read(name="GridView", **extra):
+            rule = dict(menu="demo/Box", inventory="demo/Base", screen="demo/" + name, ghost="demo/Ghost",
+                        rows=3, slots=list(range(18)), widget="demo/Toggle", buttons={"toggle": 19}, **extra)
+            return port_layouts.select(jar, {"menus": {"demo:box": rule}})
+
+        source = read()
+        panel = source["menus"]["demo:box"]
+        self.assertEqual(panel["slots"][-1], dict(index=17, x=152, y=58))
+        self.assertEqual(panel["inventory"], dict(x=8, y=84, hotbarY=142))
+        self.assertEqual(panel["buttons"], [dict(slot=19, x=9, y=5, width=16, height=16)])
+        for name in ("Toggle", "Base", "Ghost"):
+            self.assertIn(f"demo/{name}.class", source["watched"])
+        with self.assertRaisesRegex(ValueError, "changed release menu slots"):
+            port_layouts.check_update(source, read("Changed"))
+        for name in ("Absolute", "Repeated", "Invalid"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                read(name)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            read(fixed=[[19, 30, 5]])
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            read(fixed=[[20, 8, 40]])
 
     def test_reproduce_and_guard_bound_geometry(self):
         old = self.jar("old")

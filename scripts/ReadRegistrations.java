@@ -695,7 +695,7 @@ class ReadRegistrations {
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
-                        s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
+                        s.length() > 256 ? "?" : s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "TEXT";
                 default -> describe(op, true);
             });
             if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized table method");

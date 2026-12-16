@@ -1,0 +1,125 @@
+# Release filter grids share the player inventory but differ in sample height and controls.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:collector
+cmd setblock 0 150 1 minecraft:barrel
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":10}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","include_layout":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,35]}
+client assert_result {"pointer":"/slots/17/pos","equals":[152,53]}
+client assert_result {"pointer":"/slots/54/pos","equals":[8,89]}
+client assert_result {"pointer":"/slots/81/pos","equals":[8,147]}
+client screenshot {"name":"collection-filter"}
+client close_screen
+cmd setblock 0 150 0 storagenetwork:filter_kabel[south=inventory]
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={Marker:47}] 7
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/17/pos","equals":[152,53]}
+client assert_result {"pointer":"/labels/0/text","equals":"0"}
+client-step 12 screen_click {"dx":-20,"dy":-71}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/labels/0/text","equals":"1"}
+client-step 12 screen_click {"dx":72,"dy":-71}
+client-step 12 screen_click {"dx":-76,"dy":-71}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 screen_click {"dx":72,"dy":-22}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":7}
+client assert_result {"pointer":"/slots/17/count","equals":7}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 scroll {"amount":1,"screen_offset":[72,-22]}
+client read_screen
+client assert_result {"pointer":"/slots/17/count","equals":8}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+client screenshot {"name":"link-filter"}
+client close_screen
+cmd data get block 0 150 0 storagenetwork_filter.allowlist
+expect following block data: 1b$
+cmd data get block 0 150 0 storagenetwork_filter.needsRedstone
+expect following block data: 1b$
+cmd setblock 0 150 0 storagenetwork:export_kabel[south=inventory]
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,45]}
+client assert_result {"pointer":"/slots/17/pos","equals":[152,63]}
+client assert_result {"pointer":"/slots/18/pos","equals":[98,6]}
+client assert_result {"pointer":"/slots/21/pos","equals":[152,6]}
+client assert_result {"pointer":"/slots/24/active","equals":false}
+client-step 12 screen_click {"dx":-58,"dy":-71}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/labels/0/text","equals":"-1"}
+client screenshot {"name":"export-filter"}
+client close_screen
+cmd setblock 0 150 0 storagenetwork:import_filter_kabel[south=inventory]
+cmd item replace entity TestClient hotbar.0 with storagenetwork:operation_upgrade
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/17/pos","equals":[152,63]}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/24/active","equals":true}
+client assert_result {"pointer":"/slots/24/pos","equals":[6,26]}
+client-step 6 screen_click {"dx":-14,"dy":-49}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"0"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"x"}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"0"}
+client type_text {"text":"2386"}
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"2386"}
+client screenshot {"name":"import-filter-count"}
+client-step 12 screen_click {"dx":-51,"dy":-49}
+client close_screen
+cmd data get block 0 150 0 storagenetwork_filter.operation.limit
+expect following block data: 2386$
+cmd data get block 0 150 0 storagenetwork_filter.operation.compare
+expect following block data: "equal"$
+client-step 12 use {"ticks":1}
+client-step 6 screen_click {"dx":-14,"dy":-49}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"2386"}
+# A later write from a different viewer makes both the field and button stale.
+cmd data merge block 0 150 0 {storagenetwork_filter:{operation:{limit:120}}}
+cmd data get block 0 150 0 storagenetwork_filter.operation.limit
+expect following block data: 120$
+client screen_key {"key":"select_all"}
+client type_text {"text":"31"}
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"31"}
+client-step 12 screen_click {"dx":-51,"dy":-49}
+client close_screen
+cmd data get block 0 150 0 storagenetwork_filter.operation.limit
+expect following block data: 120$
+cmd data get block 0 150 0 storagenetwork_filter.operation.compare
+expect following block data: "equal"$
+cmd data get entity TestClient Inventory[{Slot:1b,count:7}].components."minecraft:custom_data".Marker
+expect following entity data: 47$
+client assert_no_render_errors
+client disconnect
+stop

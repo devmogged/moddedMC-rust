@@ -164,6 +164,15 @@ Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture o
 
 ### Native menu checks
 
+The Simple Storage Network 1.13.2 [filter trial](../tests/client/storagenetwork-filter-screens.txt)
+recovered 72 sample positions and 16 button rectangles from four screens.
+One inherited helper provided all four player inventories. Ten auxiliary
+positions and two number fields remain reviewed by hand. The [operation
+check](../tests/client/storagenetwork-operation-samples.txt) caught a managed
+menu reopening that returned the cursor on the first sample click. Keeping
+the view open preserves the marked stack across successive edits. These
+checks cover interaction and geometry. They do not establish pixel parity.
+
 [Layout extraction and GUI staging](PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art) read the Simple Storage Network 26.1.2-1.13.2 grid enum and confirmed a shared 176×256 size across four constructors. The importer now produces the Rust dimensions, guards layout updates and assembles the expanded background from seven local sprites. Slot coordinates, click policy and transaction bindings needed manual work.
 
 | BUJA release | Declared GUI textures resolved | Scope of verification |

@@ -14,6 +14,8 @@ from port_table import Table, Value
 OUTPUT = "src/release_layouts.rs"
 SUPER = ("(Lnet/minecraft/world/inventory/AbstractContainerMenu;"
          "Lnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/network/chat/Component;II)V")
+VANILLA = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen"
+DEFAULT = SUPER.removesuffix("II)V") + ")V"
 
 
 def screen(methods, owner):
@@ -21,8 +23,12 @@ def screen(methods, owner):
     parent = next((base for cls, name, base in methods if cls == owner and name == "<type>"), None)
     if len(constructors) == 1:
         code, = constructors
-        if (len(code) >= 8 and code[:5] == [("INSTANCE",)] + [("LOAD", str(i)) for i in range(4)]
-                and code[5][0] == code[6][0] == "INT"
+        prefix = [("INSTANCE",)] + [("LOAD", str(i)) for i in range(4)]
+        if (parent == VANILLA and code[:6] == prefix + [("INVOKESPECIAL", parent, "<init>", DEFAULT)]
+                and not any(op[0] == "PUTFIELD" and op[2] in ("imageWidth", "imageHeight")
+                            for (cls, _, _), body in methods.items() if cls == owner for op in body)):
+            return [176, 166]  # The three-argument AbstractContainerScreen constructor.
+        if (len(code) >= 8 and code[:5] == prefix and code[5][0] == code[6][0] == "INT"
                 and code[7] == ("INVOKESPECIAL", parent, "<init>", SUPER)):
             width, height = int(code[5][1]), int(code[6][1])
             if 176 <= width <= 512 and 100 <= height <= 640:
@@ -99,6 +105,10 @@ def select(jar, policy, expected=None):
     menus = port_menu_slots.rules(policy.get("menus", {}))
     for rule in menus.values():
         owners.extend((rule["menu"], rule["screen"]))
+        if "ghost" in rule:
+            owners.append(rule["inventory"])
+        if "widget" in rule:
+            owners.append(rule["widget"])
     nested = tuple(rule["menu"] + "$" for rule in menus.values())
     textures = {}
     names = list(fixed)
@@ -124,7 +134,8 @@ def select(jar, policy, expected=None):
         raise ValueError("expected internal class names")
     selected = {cls + ".class" for cls in owners}
     watched = {cls + ".class" for cls in watch}
-    watched.update(rule[role] + ".class" for rule in menus.values() for role in ("menu", "screen"))
+    watched.update(rule[role] + ".class" for rule in menus.values()
+                   for role in ("menu", "screen", "inventory", "ghost", "widget") if role in rule)
     reg = Registrations()
     reg.markers = (b"",)
 
