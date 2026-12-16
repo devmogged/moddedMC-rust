@@ -327,6 +327,15 @@ For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_P
 
 Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. Fixed screens must forward literal dimensions in their sole menu, inventory and title constructor. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
 
+To regenerate control icons, set `sprites.owner` to the internal enum class name,
+`u` and `v` to its integer getters and `atlas` to the namespaced PNG path.
+List every enum name in ordinal order under `variants`. In `regions`, give only
+the controls you reviewed and their `[width, height]` in pixels.
+The importer checks each rectangle against the release PNG header and emits
+`ICON_ATLAS` and `ICON_<name>` constants for the dimensions and `[u, v, width, height]`.
+An atlas change needs review even when its dimensions stay the same. The Rust
+file contains coordinates only. Stage and test the local art separately.
+
 ```powershell
 $jar = 'cache/port-jars/storagenetwork-26.1.2-1.13.2.jar'
 python scripts/port_layouts.py $jar --port mods/storagenetwork --check

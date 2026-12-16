@@ -1,6 +1,7 @@
 """Exercise shared switch targets and screen bindings against real class files."""
 
 import json
+import struct
 import zipfile
 
 import port_layouts
@@ -81,3 +82,32 @@ class LayoutTest(JavaFixture):
             port_layouts.select(jar, RULES)
         with self.assertRaisesRegex(ValueError, "literal width"):
             port_layouts.select(jar, dict(screens=RULES["screens"]))
+
+    def test_extract_reviewed_sprite_regions_and_guard_atlas_updates(self):
+        policy = dict(sprites=dict(owner="demo/Grid", u="cols", v="rows", atlas="demo:textures/gui/tabs.png",
+                                   variants=["SMALL", "TALL", "WIDE"], regions={"SMALL": [7, 9], "TALL": [7, 8]}))
+        jar = self.jar("icons")
+        with self.assertRaisesRegex(ValueError, "missing or oversized"):
+            port_layouts.select(jar, policy)
+        for name, width, depth in (("16", 16, 8), ("32", 32, 8), ("changed", 16, 16)):
+            path = self.root / f"icons-{name}.jar"
+            path.write_bytes((self.root / "icons.jar").read_bytes())
+            with zipfile.ZipFile(path, "a") as archive:
+                header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">IIB", width, 16, depth)
+                archive.writestr("assets/demo/textures/gui/tabs.png", header)
+        old = self.root / "icons-16.jar"
+        result = port_layouts.select(old, policy)
+        self.assertEqual(result["sizes"], dict(ICON_ATLAS=[16, 16], ICON_SMALL=[9, 3, 7, 9], ICON_TALL=[9, 8, 7, 8]))
+        self.assertIn(b"ICON_SMALL: [u16; 4] = [9, 3, 7, 9]", port_layouts.module(result))
+        with self.assertRaisesRegex(ValueError, "review layout"):
+            port_layouts.check_update(result, port_layouts.select(self.root / "icons-32.jar", policy))
+        changed = port_layouts.select(self.root / "icons-changed.jar", policy)
+        self.assertEqual(result["sizes"], changed["sizes"])
+        with self.assertRaisesRegex(ValueError, "tabs.png: review layout"):
+            port_layouts.check_update(result, changed)
+        policy["sprites"]["regions"]["TALL"] = [7, 9]
+        with self.assertRaisesRegex(ValueError, "outside atlas"):
+            port_layouts.select(old, policy)
+        policy["sprites"]["regions"] = {"REMOVED": [1, 1]}
+        with self.assertRaisesRegex(ValueError, "reviewed regions"):
+            port_layouts.select(old, policy)

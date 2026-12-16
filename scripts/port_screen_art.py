@@ -54,6 +54,12 @@ def pair(values, low):
     return values
 
 
+def png_size(name, raw):
+    if len(raw) < 24 or not raw.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"):
+        raise ValueError(f"invalid PNG {name}")
+    return struct.unpack_from(">II", raw, 16)
+
+
 def compose(target, recipe, read):
     # Decode only the selected, size-bounded sprites. No source atlas is shipped by implication.
     if not isinstance(recipe, dict) or recipe.keys() != {"size", "layers"}:
@@ -78,9 +84,7 @@ def compose(target, recipe, read):
         if type(rows) is not int or not 1 <= rows <= 64 or x + w > width or y + rows * h > height:
             raise ValueError(f"{name}: screen layer outside canvas")
         raw = read(name, stage=False)
-        if len(raw) < 24 or not raw.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"):
-            raise ValueError(f"invalid PNG {name}")
-        sw, sh = struct.unpack_from(">II", raw, 16)
+        sw, sh = png_size(name, raw)
         budget -= sw * sh + rows * w * h
         if not w <= sw <= 4096 or not h <= sh <= 4096 or budget < 0:
             raise ValueError(f"{name}: source size outside screen limits")

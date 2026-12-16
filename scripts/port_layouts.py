@@ -1,4 +1,4 @@
-"""Extract reviewed menu sizes and enum-backed item grids from JVM class files."""
+"""Extract reviewed menu sizes, item grids and atlas regions from JVM class files."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_screen_art import pair, png_size, texture
 from port_table import Table, Value
 
 OUTPUT = "src/release_layouts.rs"
@@ -28,7 +29,7 @@ def screen(methods, owner):
     raise ValueError(f"{owner}: expected a single screen constructor with literal width and height")
 
 
-def grids(methods, rule):
+def enum_entries(methods, rule):
     owner = rule["owner"]
     table = Table({key: body for key, body in methods.items() if key[0] == owner})
     desc = f"L{owner};"
@@ -39,28 +40,69 @@ def grids(methods, rule):
     values = table.method((owner, "values", f"()[{desc}"), [])
     names = rule["variants"]
     if not isinstance(values, list) or len(values) != len(names):
-        raise ValueError(f"{owner}: review new or retired screen sizes")
-    result = {}
+        raise ValueError(f"{owner}: review new or retired enum entries")
     for index, (name, value) in enumerate(zip(names, values, strict=True)):
         if (not isinstance(value, Value) or value.kind != owner or value.ordinal != index or value.data != name
                 or table.statics.get((owner, name, desc)) is not value):
             raise ValueError(f"{owner}.{name}: review enum binding or order")
-        dims = [table.method((owner, rule[key], "()I"), [value]) for key in ("columns", "rows")]
+        yield name, table, value
+
+
+def grids(methods, rule):
+    result = {}
+    for name, table, value in enum_entries(methods, rule):
+        dims = [table.method((value.kind, rule[key], "()I"), [value]) for key in ("columns", "rows")]
         if any(type(n) is not int or n < 1 for n in dims) or dims[0] > 28 or dims[1] > 35:
-            raise ValueError(f"{owner}.{name}: unsupported grid {dims}")
+            raise ValueError(f"{value.kind}.{name}: unsupported grid {dims}")
         result[name] = dims
     return result
 
 
+def sprite_atlas(rule):
+    if (not isinstance(rule, dict) or rule.keys() != {"owner", "u", "v", "atlas", "variants", "regions"}
+            or not all(isinstance(rule[k], str) for k in ("u", "v", "atlas"))
+            or not isinstance(rule["variants"], list) or not 1 <= len(rule["variants"]) <= 256
+            or not all(isinstance(n, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in rule["variants"])
+            or len(set(rule["variants"])) != len(rule["variants"])
+            or not isinstance(rule["regions"], dict) or not rule["regions"]
+            or not rule["regions"].keys() <= set(rule["variants"])):
+        raise ValueError("expected sprite enum, atlas, coordinate getters and reviewed regions")
+    namespace, _, path = rule["atlas"].partition(":")
+    return texture(namespace, path)
+
+
+def sprites(methods, rule, atlas):
+    if not atlas or not all(1 <= dim <= 4096 for dim in atlas):
+        raise ValueError(f"{rule['atlas']}: missing or oversized sprite atlas")
+    result = {}
+    for name, table, value in enum_entries(methods, rule):
+        if name not in rule["regions"]:
+            continue
+        size = pair(rule["regions"][name], 1)
+        uv = [table.method((value.kind, rule[key], "()I"), [value]) for key in ("u", "v")]
+        if any(type(n) is not int or n < 0 or n + extent > bound
+               for n, extent, bound in zip(uv, size, atlas, strict=True)):
+            raise ValueError(f"{value.kind}.{name}: sprite outside atlas")
+        result["ICON_" + name] = uv + size
+    return result
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "watch"}:
-        raise ValueError("expected a grid or fixed screens")
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch"}:
+        raise ValueError("expected a grid, sprites or fixed screens")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
             or any(not isinstance(group, list) or not group for group in fixed.values())):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
     names = list(fixed)
+    atlas = None
+    atlas_name = None
+    if "sprites" in policy:
+        rule = policy["sprites"]
+        atlas_name = sprite_atlas(rule)
+        owners.append(rule["owner"])
+        names.extend(["ICON_ATLAS", *("ICON_" + n for n in rule["regions"])])
     if "grid" in policy:
         rule = policy["grid"]
         if (not isinstance(rule, dict) or rule.keys() != {"owner", "columns", "rows", "variants"}
@@ -80,6 +122,9 @@ def select(jar, policy, expected=None):
     reg.markers = (b"",)
 
     def visit(kind, name, raw):
+        nonlocal atlas
+        if kind == "assets" and name == atlas_name:
+            atlas = png_size(name, raw)
         if kind != "class":
             return
         if name.startswith("META-INF/versions/") and name.split("/", 3)[-1] in selected | watched:
@@ -100,7 +145,12 @@ def select(jar, policy, expected=None):
         if any(pair != dims[0] for pair in dims):
             raise ValueError(f"{name}: review screens that no longer share their size")
         sizes[name] = dims[0]
-    return dict(sizes=sizes, watched={path: release.hashes["class", path] for path in sorted(watched)})
+    hashes = {path: release.hashes["class", path] for path in sorted(watched)}
+    if atlas_name:
+        sizes.update(sprites(methods, policy["sprites"], atlas))
+        sizes["ICON_ATLAS"] = list(atlas)
+        hashes[atlas_name] = release.hashes["assets", atlas_name]
+    return dict(sizes=sizes, watched=hashes)
 
 
 def check_update(old, new):
@@ -113,7 +163,7 @@ def check_update(old, new):
 def module(chosen):
     lines = ["// Generated by scripts/port_layouts.py from reviewed release screens."]
     for name, dims in sorted(chosen["sizes"].items()):
-        lines.append(f"pub(crate) const {name}: [u16; 2] = {dims};")
+        lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
     return ("\n".join(lines) + "\n").encode()
 
 
