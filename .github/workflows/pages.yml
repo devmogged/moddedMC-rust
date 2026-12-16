@@ -38,6 +38,7 @@ jobs:
             scripts/site-data.mjs
             scripts/site_perf.py
             scripts/site_perf_history.py
+            scripts/site-contributors.py
             scripts/site-benchmarks.mjs
             docs/BACKLOG.md
             docs/MECHANICS.md
@@ -76,6 +77,19 @@ jobs:
           path: cache/port-jars
           key: port-jars-${{ hashFiles('scripts/port-progress.py') }}
       - run: python3 scripts/port-progress.py site/progress.svg --js site/coverage.js
+      # Fetch only the selected public main history; the sparse checkout above is shallow.
+      # A bare repository avoids checking out old versions or downloading submodule histories.
+      - name: Compute independent contributor statistics
+        timeout-minutes: 4
+        continue-on-error: true
+        shell: bash
+        run: |
+          history="$RUNNER_TEMP/contributor-history.git"
+          revision="$(git rev-parse HEAD)"
+          git init --bare "$history"
+          git -C "$history" fetch --no-tags --no-recurse-submodules "https://github.com/$GITHUB_REPOSITORY.git" "$revision"
+          python3 scripts/site-contributors.py --repo "$history" --ref "$revision" --out site/contributors.json
+
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
