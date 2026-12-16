@@ -115,20 +115,9 @@
       <section id="performance" aria-labelledby="perf-h">
         <div class="heading">
           <h2 id="perf-h"><img src="assets/watch.png" alt="">Performance</h2>
-          <label id="run-picker" hidden>Run <select id="run"></select></label>
+          <label id="workload-picker" hidden>Workload <select id="workload"></select></label>
         </div>
         <p id="perf-status" role="status">Loading measurements. <a href="perf-latest.svg">View the benchmark summary</a></p>
-        <div id="perf-tools" hidden>
-          <div id="packs" role="group" aria-label="Mods on the Rust servers"></div>
-          <label>Metric <select id="metric"></select></label>
-          <label>Change in main
-            <select id="relative">
-              <option value="">Off</option>
-              <option value="java">vs Java</option>
-              <option value="previous">vs 10 perf merges ago</option>
-            </select>
-          </label>
-        </div>
         <div id="perf"></div>
       </section>
 

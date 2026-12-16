@@ -1,8 +1,42 @@
 # Performance status
 
-[Baseline procedure and evidence](BASELINE.md)
+[Compare Java, measured main and main ten performance merges ago](https://devmogged.github.io/moddedMC-rust/#performance) · [Test method and evidence](BASELINE.md)
 
-| Target | Starting point | Current | Vanilla 26.3 reference |
+## December 15–16, 2026 comparison
+
+The [three-way run](BASELINE.md#three-way-comparison) used one Windows machine. The older Rust build precedes ten merged PRs labelled `perf`. Java ran without mods throughout. Both Rust builds ran without mods except in the full-pack rows, where each loaded all 33 mods.
+
+| Workload and metric | Java 26.3 | Main `90d4029fe` | 10 perf merges ago `edf01b04e` | Change vs earlier main |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh start | 16.78 s | 99.99 ms | 84.70 ms | +18.1% |
+| Restart | 11.88 s | 43.64 ms | 54.85 ms | −20.4% |
+| 1 idle player · mean tick | 3.98 ms | 2.12 ms | 2.32 ms | −8.4% |
+| 1 idle player · steady memory | 927 MiB | 129 MiB | 134 MiB | −3.8% |
+| 1 idle player · traffic | 501 KiB/min | 194 KiB/min | 460 KiB/min | −57.9% |
+| 5 explorers · mean tick | 20.10 ms | 11.92 ms | 12.21 ms | −2.4% |
+| 5 explorers · p99 tick | 44.90 ms | 39.06 ms | 29.82 ms | +31% |
+| 10 explorers · mean tick | 29.65 ms | 24.43 ms | 24.37 ms | +0.3% |
+| 10 explorers · p99 tick | 54.00 ms | 62.79 ms | 54.75 ms | +14.7% |
+| 10 explorers · steady memory | 2,235 MiB | 455 MiB | 480 MiB | −5.4% |
+| 10 explorers · CPU use in cores | 5.10 | 2.95 | 2.84 | +3.8% |
+| 10 explorers · traffic per player | 3,148 KiB/min | 5,075 KiB/min | 5,101 KiB/min | −0.5% |
+| Full pack · fresh start | 16.78 s | 34.58 s | 29.20 s | +18.4% |
+| Full pack · restart | 11.88 s | 1.12 s | 1.54 s | −27.3% |
+| Full pack · 1 idle player · mean tick | 3.98 ms | 10.51 ms | 147.61 ms | −92.9% |
+| Full pack · 5 explorers · mean tick | 20.10 ms | 19.81 ms | 1,029.73 ms | −98.1% |
+| Full pack · 10 explorers · mean tick | 29.65 ms | 39.14 ms | 1,603.01 ms | −97.6% |
+| Full pack · 10 explorers · ticks per second | 20.00 | 19.55 | 0.60 | +3,159.9% |
+| Full pack · 10 explorers · steady memory | 2,235 MiB | 791 MiB | 6,520 MiB | −87.9% |
+
+Startup values are medians of five pairs. Changes use the readings before display rounding. Without mods, all three held 20 ticks per second with ten explorers. Main needed less memory and CPU than Java, but sent more data per player and had slower p99 ticks. The small difference in mean tick time between Rust builds needs repeat measurements.
+
+With the full pack, the earlier build fell well below 20 TPS. Only 83 individual ticks with five explorers and 54 with ten explorers qualified in its 90-second windows. The two builds advanced the world by different amounts. These measurements describe a fixed duration under load.
+
+## Earlier targets and experiments
+
+The targets below reflect individual experiments with different machines and workloads. The [measurement ledger](../perf.json) keeps their original setups and results.
+
+| Target | Starting point | Earlier result | Vanilla 26.3 reference |
 | --- | --- | --- | --- |
 | Server process to ready within 20 ms without mods and 30 ms with BUJA | 173.54 s for a fresh run with 32 BUJA archives and allocation diagnostics | Five empty-mod boot pairs had medians of 97.43 / 94.69 ms fresh / restart. With 32 archives the registry change took 25.32 / 9.63 s fresh / restart (three-pair medians), with 635 MB median peak working set across boot pairs. Three comparison pairs took 24.76 / 15.11 s and peaked at 901 MB. | Java five-pair medians 10.05 / 8.22 s. Upstream Pumpkin medians 57.89 / 104.68 ms. |
 | Full BUJA working set of 200–400 MB, one explorer for ten minutes at view distance 10 | 28 of 33 staged archives loaded. The route timed out after reaching 1.60 GB peak. | Wave 5: 32 archives with companion flags 4095 completed the route at 20.001 TPS; 357.4 MB idle, 671.3 MB steady, 683.7 MB peak RSS (326.0 / 611.3 MB idle / steady private), down from 446 / 850 / 906 MB RSS. | 732 MB idle, 1.69 GB steady, 1.70 GB peak over the full route |
@@ -17,12 +51,12 @@ The Wave 5 candidate results above are recorded with exact artifact hashes, run 
 
 ## 2026-12-15 full sweep
 
-On 2026-12-15, `main` was swept with no mods, each mod alone and all 33 mods: in the morning at `6c7abb448`, and again in the evening at `bc9d9b845` after the first Neon performance PRs (#3601, #3602, #3607, #3624 and engine [#428](https://github.com/devmogged/mmc-engine/pull/428), [#432](https://github.com/devmogged/mmc-engine/pull/432)). The tables are in [BASELINE.md](BASELINE.md#2026-12-15-full-sweep-no-mods-each-mod-alone-all-33-mods) and on the [performance page](https://devmogged.github.io/moddedMC-rust/#performance).
+On 2026-12-15, `main` was swept with no mods, each mod alone and all 33 mods: in the morning at `6c7abb448`, and again in the evening at `bc9d9b845` after the first Neon performance PRs (#3601, #3602, #3607, #3624 and engine [#428](https://github.com/devmogged/mmc-engine/pull/428), [#432](https://github.com/devmogged/mmc-engine/pull/432)). The tables are in [BASELINE.md](BASELINE.md#2026-12-15-full-sweep-no-mods-each-mod-alone-all-33-mods) and the [measurement ledger](../perf.json).
 
 - **All 33 mods, local i7-12700H:** restart boot 14.31 → **2.42 s**; boot WARN lines 179 → 11, and the `saintsdragons` jigsaw ERROR is gone. Fresh boot was 45.4 s in the morning and 56.9 s in the evening, a noisy single run. One idle player: 16.8 → 18.7 ms mean tick, 318 → 320 MB, 1.66 → 1.74 MB/min. Five explorers: 663 → 554 MB, wire 8.6 → 3.5 MB/min per player. Ten explorers: 9.15 TPS in the evening (107 ms mean tick, 794 MB peak).
 - **No mods, CI 4-vCPU, 2026-12-14 → 12-15:** tick mean down 5–29% in the idle-player, explore and lag scenarios, except item flood (+21%) and the idle server (flat). Ten explorers: 37.8 → 29.7 ms, 475 → 441 MB, exploring wire 5.3 → 3.3 MB/min. Stationary wire **rose 2–10x** (idle player 521 → 1,613 KiB/min, item flood 161 → 1,649) because chunks are resent to players who are not moving: [#3644](https://github.com/devmogged/moddedMC-rust/issues/3644).
 - **Each mod alone:** most mods' idle tick fell 15–47%. alexs-mobs rose from 11.25 to 27.95 ms ([#3646](https://github.com/devmogged/moddedMC-rust/issues/3646)), and alexscaves from 5.28 to 9.82 ms. Quark's restart boot fell from 4.22 to 0.86 s.
-- **CI all-mods results are missing** because Quark fails to register on Linux: [#3645](https://github.com/devmogged/moddedMC-rust/issues/3645).
+- The December 14–15 Linux runs excluded all six full-pack cases because [Quark failed to register](https://github.com/devmogged/moddedMC-rust/issues/3645). Only 32 of 33 archives loaded. [PR #3657](https://github.com/devmogged/moddedMC-rust/pull/3657) addressed registration on main.
 
 ## Lag-machine capacity baselines (#2508)
 

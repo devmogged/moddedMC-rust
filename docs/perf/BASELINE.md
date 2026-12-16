@@ -4,6 +4,103 @@ The starting source is `e86c4c71df4a662bcc0e4d115b03075a4f76456a` in moddedMC-ru
 
 ## Recent measurements on Pages
 
+The [Performance table](https://devmogged.github.io/moddedMC-rust/#performance) opens on one idle player without mods.
+Select a workload to see all its metrics in one table. Each row shows vanilla Java 26.3,
+the latest measured main, main just **before** the last ten merged PRs labelled `perf`,
+and the change between the two Rust builds. The [selector](../../scripts/perf_reference.py) follows the first parents of the measured
+commit, counts labelled PRs merged into main and takes the first parent of the tenth. It ignores
+the number of pushes, the PR titles and the number of benchmark runs. **How we measured this** links all ten PRs.
+
+Each run builds both revisions with their own pinned engine, SDK and mod archives. The same
+bot, scenarios, seed and view distances drive all three servers on one machine, one server at
+a time. A fresh start measures launch to ready in an empty directory. A restart repeats this in
+the same directory with the saved world and caches. Java gets a bundler warmup before timing.
+For modded workloads the Java column shows the same scenario without mods where possible.
+Vanilla cannot run Create machines. A dash marks missing or invalid measurements.
+An incomplete pack invalidates that workload even if the server reported ready.
+
+Change always uses `100 × (main − earlier main) / earlier main`. The smaller number underneath
+is the difference in the metric's own units. CPU use shows percentage points. If the earlier
+value is zero, only the absolute difference is shown. Each change uses the unrounded readings.
+A lower time or memory reading is better. The target is 20 ticks per second.
+
+Startup uses five fresh and restart pairs for the unmodded, Create and full-pack tests.
+The table shows their medians. **How we measured this** lists the individual timings.
+One invalid pair excludes that server's startup result. Each other mod has one pair.
+Each gameplay result comes from one trial, so small differences need repeats.
+
+Gameplay windows last the same number of real seconds on all three servers. When a server
+falls below 20 TPS, it advances fewer game ticks. Item merging, spawning and other game
+events can then leave different numbers of entities. Select **Item flood · 60 s** or
+**Mob farm** to check the final counts alongside TPS, CPU and memory. A tick-time ratio
+alone does not measure how long each server takes to finish the same amount of work.
+
+The [suite](../../.github/workflows/perf-suite.yml) writes the measured revisions, artifact
+digests, ten merges, Java version and workloads to [the history branch](https://github.com/devmogged/moddedMC-rust/blob/perf-history/history.jsonl).
+The `perf-suite-evidence` artifact keeps inputs, logs and samples for 14 days. Nightly runs
+include individual mods and their dependencies. Manual runs can opt in to those tests.
+Merged PRs labelled `perf` trigger the shared workloads. The table uses the newest matching run
+for each workload. The date and commits change with it. A job that omits individual mods
+leaves their last measured run available. Earlier single-build suites and [recorded experiments](../perf.json)
+keep their original settings. They cannot supply a missing Java or earlier-main value.
+
+### Three-way comparison
+
+The December 15, 2026 comparison started at 18:02 UTC on a Windows 11 machine with an
+Intel Core i7-12700H and 20 logical processors. It used the `pack` profile, seed `20261126`,
+view and simulation distance 10, and a single headless bot build. The Windows desktop was
+in use, so treat small changes with caution. The [measurement ledger](../perf.json) records
+the server, bot, Java jar, asset jar and mod archive hashes with the results.
+
+| Server | Source | Engine or runtime |
+| --- | --- | --- |
+| Vanilla Java | Minecraft 26.3, no mods | Temurin 25.0.5+8, 256 MiB initial heap and 4 GiB maximum |
+| Main | [90d4029fe](https://github.com/devmogged/moddedMC-rust/commit/90d4029fe56272dcebb22df09a29fe5ce053c8c1) | [bf43ed9fd](https://github.com/devmogged/mmc-engine/commit/bf43ed9fdafcd4ff56dd01f5180293bd9d977375) |
+| Ten perf merges earlier | [edf01b04e](https://github.com/devmogged/moddedMC-rust/commit/edf01b04e13c43eb2ce00e09a5bea5e7cea39ee8) | [4042d220e](https://github.com/devmogged/mmc-engine/commit/4042d220e41d80a66e8b476a6bc30579a95523b5) |
+
+The initial sweep began on December 15. Four more startup pairs per setup and two full-pack
+exploration workloads on the same machine followed on December 16. The [ledger](../perf.json)
+lists the date and the benchmark script revision for each pass.
+
+The ten qualifying merges were #3647, #3577, #3559, #3401, #3400, #3399, #3398, #3397,
+#3396 and #3395. The Rust builds each had 33 native mods. Java supplies unmodded context
+for startup, idle and exploration. It has no results for the Create machines.
+
+Mean tick time averages the reported sample means. The percentile columns use the median
+of the reported percentiles across samples. A 50 ms tick is the budget for 20 TPS.
+Steady memory is the median resident memory of the final 60 samples. Peak memory includes
+startup. CPU use counts 100% per fully occupied core. Traffic is averaged across players.
+The workload menu includes startup, idle, exploration, stress tests, Create machines and individual mods.
+
+Each server started the 60-second item flood with 10,000 items and 1,000 XP orbs.
+Java averaged 5.40 TPS and ended with 8,750 items. Both Rust servers averaged about
+20 TPS and ended with 6,250 items. The original probe parser read one form of the count
+reply as a single success. The ledger uses the actual counts in the original server logs.
+The comparison is a fixed-time stress test. It cannot establish an equal-work speedup.
+
+The first full-pack test with five explorers produced only 66 ticks in 90 seconds on
+`edf01b04e`. Its only 100-tick report overlapped warmup. With ten explorers the same
+server timed out during shutdown. The [ledger](../perf.json) preserves both attempts under
+**Full pack, first multi-player tests**. For both multiplayer pack tests we collect
+individual Rust tick timings, skip the tick that may overlap warmup and use groups of
+100 ticks. If there is no full group we use the available ticks and report their count.
+The 60-second shutdown check still applies. Both Rust builds missed a ten-second bot
+acknowledgement during a later ten-player setup. We excluded those attempts, switched
+the benchmark to drain each bot's output directly and repeated the test with the same
+checks, server binaries, bot and mod archives.
+
+The earlier Linux runs [49545091048](https://github.com/devmogged/moddedMC-rust/actions/runs/49545091048)
+and [49406960988](https://github.com/devmogged/moddedMC-rust/actions/runs/49406960988)
+excluded all six full-pack workloads for one reason. [Quark registration failed](https://github.com/devmogged/moddedMC-rust/issues/3645),
+leaving 32 of 33 mods loaded. Those timings cannot represent the full pack.
+The older SDK compared callback addresses across code generation units.
+The [Linux diagnostic](https://github.com/devmogged/moddedMC-rust/actions/runs/49631958475)
+reproduced the failure and confirmed registration with one code generation unit.
+CI builds both sets of mods that way so it can test older revisions. Both servers
+keep their original `pack` profiles.
+
+### Pull request checks
+
 The [performance gate](../../.github/workflows/perf-gate.yml) publishes the final
 medians from successful A/B runs of [the CI item flood](../../tests/bench/ci-perf-gate.txt).
 Each comparison uses two or four interleaved pairs on one runner, with no mods.
@@ -17,7 +114,8 @@ Each record links to its run. `sha` is the tested merge candidate, `base_sha`
 is its first parent and `merged_sha` is the commit that landed on main.
 The feed skips same-build noise checks, fork submissions, unmerged changes
 and outdated PR revisions. A missing feed or empty list means no recent
-verified sample was available. Recorded Java comparisons remain separate.
+verified sample was available. The raw feed remains linked under **How we measured this**.
+These two-build checks never supply the Java or ten-merge columns.
 
 ## Run a case
 

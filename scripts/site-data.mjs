@@ -104,7 +104,7 @@ try {
 
 // Keep the recorded suites available when the optional Actions feeds cannot be read.
 const perfPath = resolve(arg("--perf", join(root, "docs/perf.json")));
-const perf = existsSync(perfPath) ? JSON.parse(readFileSync(perfPath, "utf8")) : { benchmarks: [] };
+const perf = existsSync(perfPath) ? JSON.parse(readFileSync(perfPath, "utf8")) : {};
 
 async function gh(path) {
   if (!token) return null;
@@ -214,7 +214,6 @@ const data = {
   mergedWeek: github.merged.map((p) => ({ title: p.title, merged: p.merged })),
   closedIssues: github.closedIssues.slice(0, 30),
   activity,
-  perf: perf.benchmarks ?? [],
   perfSuites: perf.suites ?? [],
 };
 writeFileSync(out, `window.PROGRESS = ${JSON.stringify(data)};\n`);
