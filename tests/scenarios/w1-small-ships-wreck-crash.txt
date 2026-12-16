@@ -60,8 +60,8 @@ await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot inventory-click 81 shift-left
 await-cmd 15 No items were found on player captain && clear captain minecraft:diamond 0
 bot inventory-close
-# Sink the ship first. A reload restarts the released 200-tick wreck grace period.
-cmd damage @e[type=minecraft:interaction,tag=wreck_probe,limit=1] 100 minecraft:generic
+# Exceed the galley's 200 health. Reload restarts the 200-tick wreck grace period.
+cmd damage @e[type=minecraft:interaction,tag=wreck_probe,limit=1] 201 minecraft:generic
 cmd tick sprint 750t
 await 90 \[bot\].*commands.tick.sprint.report
 bot quit

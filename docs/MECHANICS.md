@@ -288,12 +288,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Small Ships
 - [x] Helm and zoom
-- [x] Hull breakthrough and destruction
+- [x] Hull breakthrough and destruction, including [wreck cargo recovery](../tests/scenarios/w1-small-ships-wreck-crash.txt). Seven marked diamonds survive three forced stops and another restart as one stack, without a duplicate hull.
 - [x] Ground carriage physics
 - [x] Ammunition selection
 - [x] Dockyard discovery, seating, water and terrain, cargo transfer recovery, and mooring through restart ([#198](https://github.com/devmogged/moddedMC-rust/issues/198))
 - [x] Isolated 26.3 client checks for the oak cog hull and sail, patterned banner, fence interaction and wind
-- [ ] Remaining integrated runtime checks, including cargo recovery after wreck removal
+- [ ] Remaining integrated runtime checks for dockyard service, launch and multi-hull passenger cleanup
 - [ ] Remaining client checks across hull types and animation transitions
 
 ## Sophisticated Backpacks

@@ -17,7 +17,10 @@ use moddedmc_api::{
     native_entity::{DamageEvent, PayloadEdit},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex},
+};
 
 // Sailable.java:104-110: applying the current dye is a no-op.
 pub(crate) fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
@@ -774,12 +777,34 @@ pub(crate) enum Removal {
     CreativeDiscard,
 }
 
-pub(crate) fn remove_hull(
-    api: &Interfaces,
-    world: World<'_>,
-    actor: Entity<'_>,
-    ship: &Ship,
-) -> bool {
+// Root checkpoints and persistent dismounts require the serial content tick.
+// The saved removal flag requeues interrupted or busy checkpoints on actor ticks.
+static PENDING_HULLS: LazyLock<Mutex<HashMap<usize, HashSet<i32>>>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn defer_removal(world: World<'_>, actor: Entity<'_>) {
+    PENDING_HULLS
+        .lock()
+        .unwrap()
+        .entry(world.id())
+        .or_default()
+        .insert(actor.id());
+}
+
+pub(crate) fn finish_removals(api: &Interfaces, world: World<'_>) {
+    let Some(pending) = PENDING_HULLS.lock().unwrap().remove(&world.id()) else {
+        return;
+    };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    for id in pending {
+        api.entities.with_entity(world, id, |actor| {
+            if let Some(ship) = saved_ship(api, actor) {
+                remove_hull(api, world, actor, &ship);
+            }
+        });
+    }
+}
+
+fn remove_hull(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &Ship) -> bool {
     let Some(removal) = ship.removal else {
         return false;
     };
@@ -1391,7 +1416,7 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
         if expired(ticks, config::get().ship_general_despawn_time_sunken) {
             ship.removal = Some(Removal::Wreck);
             if save(api, actor, ship) {
-                let _ = remove_hull(api, world, actor, ship);
+                defer_removal(world, actor);
             }
             return false;
         }
