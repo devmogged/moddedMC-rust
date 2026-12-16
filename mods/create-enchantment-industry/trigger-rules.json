@@ -1,0 +1,32 @@
+{
+  "BLAZING_ENCHANTMENT": "create_enchantment_industry:blazing_enchantment",
+  "SIGIL_FORGING": "create_enchantment_industry:sigil_forging",
+  "PROBABILITY_SPIKE": "create_enchantment_industry:probability_spike",
+  "OSHA_VIOLATION": "create_enchantment_industry:osha_violation",
+  "BLAZING_FUSION": "create_enchantment_industry:blazing_fusion",
+  "SIGIL_CASTING": "create_enchantment_industry:sigil_casting",
+  "MAGIC_UNBINDING": "create_enchantment_industry:magic_unbinding",
+  "TRANSCENDENT_OVERCLOCK": "create_enchantment_industry:transcendent_overclock",
+  "PARADOX_FUSION": "create_enchantment_industry:paradox_fusion",
+  "ENCHANT": {
+    "advancement": "create_enchantment_industry:thousand_runes",
+    "trigger": "create_dragons_plus:stat",
+    "stat": "create_enchantment_industry:enchant"
+  },
+  "CLASSIC_ENCHANT": {
+    "advancement": "create_enchantment_industry:thousandfold_everchant",
+    "feature": "create_enchantment_industry:processing/classic_blaze_enchanter",
+    "trigger": "create_dragons_plus:stat",
+    "stat": "create_enchantment_industry:classic_enchant"
+  },
+  "FORGE": {
+    "advancement": "create_enchantment_industry:blazing_centurion",
+    "trigger": "create_dragons_plus:stat",
+    "stat": "create_enchantment_industry:forge"
+  },
+  "SUPER_ENCHANT": {
+    "advancement": "create_enchantment_industry:omni_enchanter",
+    "trigger": "create_dragons_plus:stat",
+    "stat": "create_enchantment_industry:super_enchant"
+  }
+}

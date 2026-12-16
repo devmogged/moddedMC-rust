@@ -132,6 +132,7 @@ impl Mod for EnchantmentIndustry {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         let _ = INTERACTION.set(interaction);
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
@@ -234,6 +235,11 @@ impl Mod for EnchantmentIndustry {
             mobs.register_criterion_trigger(registry, trigger)?;
         }
         mobs.register_custom_stat(registry, GRINDSTONE_XP)?;
+        crate::release_triggers::register(registry, mobs)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_player_placed(registry, crate::blaze_progress::placed)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

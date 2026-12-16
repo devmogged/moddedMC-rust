@@ -1,0 +1,39 @@
+{
+  "parent": "create_enchantment_industry:magic_unbinding",
+  "criteria": {
+    "0": {
+      "conditions": {
+        "type": "minecraft:custom",
+        "bounds": {
+          "min": 1000
+        },
+        "value": "create_enchantment_industry:forge"
+      },
+      "trigger": "create_enchantment_industry:forge"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create_enchantment_industry.blazing_centurion.desc",
+      "fallback": "Use a Blaze Forger 1,000 times"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "id": "create_enchantment_industry:blaze_forger"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.create_enchantment_industry.blazing_centurion",
+      "fallback": "Blazing Centurion"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

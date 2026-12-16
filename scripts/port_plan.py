@@ -25,6 +25,7 @@ import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_triggers
 from port_jar import Release, changed_files, decode, safe_path
 
 
@@ -72,7 +73,12 @@ def generated(entry, goals, *, products=None, peers=None):
         resources = {}
         try:
             safe_path(rules)
-            if name == "fluids":
+            if name == "trigger":
+                files = port_triggers.generate(entry["jar"], port, digest=entry["sha256"], peers=peers)
+                expected = files.pop(output)
+                resources = {path.relative_to(port).as_posix(): data for path, data in files.items()}
+                row.update(advancements=len(resources))
+            elif name == "fluids":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_fluids.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_fluids.module(chosen)

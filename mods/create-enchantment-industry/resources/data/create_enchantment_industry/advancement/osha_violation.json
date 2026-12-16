@@ -1,0 +1,32 @@
+{
+  "parent": "create_enchantment_industry:lightning_catalysis",
+  "criteria": {
+    "0": {
+      "trigger": "create_enchantment_industry:osha_violation"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create_enchantment_industry.osha_violation.desc",
+      "fallback": "You should NOT have let this happen!!!\n§7(Hidden Advancement)"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "id": "minecraft:barrier"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.create_enchantment_industry.osha_violation",
+      "fallback": "OSHA Violation"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

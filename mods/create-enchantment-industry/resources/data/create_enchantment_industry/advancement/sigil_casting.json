@@ -1,0 +1,32 @@
+{
+  "parent": "create_enchantment_industry:blazing_fusion",
+  "criteria": {
+    "0": {
+      "trigger": "create_enchantment_industry:sigil_casting"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create_enchantment_industry.sigil_casting.desc",
+      "fallback": "Apply an Enchanting Template using a Blaze Forger"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "id": "create_enchantment_industry:enchanting_template"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.create_enchantment_industry.sigil_casting",
+      "fallback": "Sigil Casting"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

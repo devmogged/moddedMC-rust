@@ -14,6 +14,7 @@ import port_probe
 import port_settings
 import port_state_models
 import port_sync
+import port_triggers
 from port_egg_bindings import COLORS
 from port_jar import decode, safe_path, write_files
 from port_trial import ROOT
@@ -21,7 +22,7 @@ from port_trial import ROOT
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
-            settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT,
+            settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
             models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
@@ -32,6 +33,8 @@ def policies(port, name):
         yield port / f"{name}-rules.json"
     if name == "goal":
         yield port / port_goal_bindings.ADAPTERS
+    if name == "trigger":
+        yield port / "feature-rules.json"
     if name == "egg":
         # Entity registration can own immunity or the egg itself.
         yield port / "entity-rules.json"

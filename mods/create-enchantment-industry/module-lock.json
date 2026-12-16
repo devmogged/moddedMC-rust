@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "mods": [
+    "create_enchantment_industry"
+  ],
+  "modules": {
+    "trigger": {
+      "path": "src/release_triggers.rs",
+      "resources": {
+        "resources/data/create_enchantment_industry/advancement/blazing_centurion.json": "e06613e021612fc12a54a9a3eb41a353f7a7d9eb359b406eea11252e55fa5b8b",
+        "resources/data/create_enchantment_industry/advancement/blazing_enchantment.json": "87b9d151d14085af68e9e6b61f2fb8749ca57a7fdaf7936e58d715a35c74d7fa",
+        "resources/data/create_enchantment_industry/advancement/blazing_fusion.json": "b32bbedb5373868f45974cb86b998761ecf190eb6654a5aaa56bc0d86b48e38c",
+        "resources/data/create_enchantment_industry/advancement/magic_unbinding.json": "af7b8d8c2ca8f872e23a69e6add6af5ceac3eef3f328a83cfc423227b8faf8ae",
+        "resources/data/create_enchantment_industry/advancement/omni_enchanter.json": "921d724b3b1ec3fc07da9cb2e1de6688b511aedd459bad4552f0dbb55227c9b7",
+        "resources/data/create_enchantment_industry/advancement/osha_violation.json": "4a552068c6e4b659e99e41aab79bf8fe5dd72f7b5301b9a8f8e49eaf3863eb11",
+        "resources/data/create_enchantment_industry/advancement/paradox_fusion.json": "a34015e9cc8a76d7b9350947769d22852ed46b8dafae5afe0cb7ba2d2af10d8f",
+        "resources/data/create_enchantment_industry/advancement/probability_spike.json": "cc3183210cc4ff0e6016803f9640b1d7a473a0e6fc4b6336de6eed3639518dc0",
+        "resources/data/create_enchantment_industry/advancement/sigil_casting.json": "048a6c121219cc7273af97e9ff8ea06f180367600ae1ea05919567b3ada9f8cd",
+        "resources/data/create_enchantment_industry/advancement/sigil_forging.json": "8c4c4dd25c4b5a00ac7d3a99c2434d6702ae29f6a76ad8b257f11c7e93ea1bdb",
+        "resources/data/create_enchantment_industry/advancement/thousand_runes.json": "1d7df4a11e52c50d22626e3f3ba39267929c9af85c5e1a37ab93abce6202f750",
+        "resources/data/create_enchantment_industry/advancement/thousandfold_everchant.json": "43ee55cf396d692531ff8193399c6d7fc17a4f26285c43f0f3a59d45da718a71",
+        "resources/data/create_enchantment_industry/advancement/transcendent_overclock.json": "9bc26e6c1b7bb25b83e7b9b6a0c6470f95b6bb16bf19ec1be261ff317037e100"
+      },
+      "rules": {
+        "feature-rules.json": "16f5a845acc3dd2b0d04fe8611fc4fda7a39b8a7b97cd1d20e95a8d090c7b937",
+        "trigger-rules.json": "598c673dc9010aeb7dee061df5a07ca595c4f34164a8f1b25471a4584c0c8246"
+      },
+      "sha256": "5eaaf3ac4fc134f43f1fa9abd23ac3729cc1de50a4c6a6e0e6ed2437482e991d"
+    }
+  },
+  "package": "create-enchantment-industry",
+  "sha256": "25aaa3df7677ce69229b3bd44d7a5c31816fc8ee0b65d25071e3a25983a03ea4"
+}

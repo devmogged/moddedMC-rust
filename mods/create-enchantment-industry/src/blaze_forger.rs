@@ -38,6 +38,8 @@ pub(super) struct Result {
     pub primary: Tag,
     pub secondary: Option<Tag>,
     pub cost: i32,
+    conflicting: bool,
+    over_cap: bool,
 }
 
 fn id(stack: &Tag) -> Option<&str> {
@@ -212,6 +214,8 @@ fn calculate_with_registry(
     let mut primary = first.clone();
     let mut secondary = None;
     let mut levels = 0i32;
+    let mut conflicting = false;
+    let mut over_cap = false;
     let multiplier = |id: &str| settings.forger_multiplier(id, special, mode);
     match mode {
         Mode::Extract => {
@@ -301,6 +305,7 @@ fn calculate_with_registry(
                 if conflicts > 0 && !(special && settings.ignore_compatibility) {
                     continue;
                 }
+                conflicting |= conflicts > 0;
                 let old = int(left.get(enchant)).unwrap_or(0);
                 let extension = if special {
                     settings.extension(enchant, true).min((255 - cap).max(0))
@@ -320,6 +325,7 @@ fn calculate_with_registry(
                 if proposed <= old {
                     continue;
                 }
+                over_cap |= !book && proposed > cap;
                 left.insert(enchant.clone(), Value::Int(proposed));
                 changed = true;
                 levels = levels
@@ -340,6 +346,8 @@ fn calculate_with_registry(
         primary,
         secondary,
         cost,
+        conflicting,
+        over_cap,
     })
 }
 
@@ -576,6 +584,12 @@ pub(super) fn tick(
         (SLOTS[1].into(), Value::Compound(second.clone())),
         (SLOTS[2].into(), Value::Compound(result.primary)),
         ("Cost".into(), Value::Int(result.cost)),
+        ("Operation".into(), Value::Int(mode as i32)),
+        (
+            "Conflicting".into(),
+            Value::Byte(i8::from(result.conflicting)),
+        ),
+        ("OverCap".into(), Value::Byte(i8::from(result.over_cap))),
         ("Special".into(), Value::Byte(i8::from(special))),
         (
             "StrikeLightning".into(),
