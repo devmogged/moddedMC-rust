@@ -1,0 +1,21 @@
+{
+  "features": [
+    "alexscaves:underweed",
+    "alexscaves:forlorn_hollows_brown_mushroom",
+    "alexscaves:flytrap"
+  ],
+  "supports": {
+    "alexscaves:underweed": "sturdy_up",
+    "minecraft:brown_mushroom": "native",
+    "alexscaves:flytrap[open=true]": "bush",
+    "alexscaves:flytrap[open=false]": "bush"
+  },
+  "replaceable": [
+    "alexscaves:ambersol_light"
+  ],
+  "watch": {
+    "com/github/alexmodguy/alexscaves/server/block/ACBlockRegistry.class": "9776346b7b89ad3582d07e9386031794cf717bc0addf1a4906c5c2f76369ecec",
+    "com/github/alexmodguy/alexscaves/server/block/CavePlantBlock.class": "a202cd324a64236a5b776b09652f3954245ef313d720f47a6ae7e917c6015b99",
+    "com/github/alexmodguy/alexscaves/server/block/FlytrapBlock.class": "341181368eb48b4fae33095671a3bd10933e08da369e3fd74346a25774517d95"
+  }
+}

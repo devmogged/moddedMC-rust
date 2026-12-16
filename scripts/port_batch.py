@@ -11,6 +11,7 @@ from pathlib import Path
 
 import port_classfile
 import port_ores
+import port_patches
 import port_structures
 from port_jar import Release, decode, local_data, plan, reason
 
@@ -56,10 +57,13 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
             status = release.issues.get(name) or reason(name, release.data[name][0], allowed) or "add"
             rows.append({"path": name, "status": status})
     ores, _ = port_ores.compare(release, before, port)
+    patches = port_patches.audit(release, port, before)
     # Configured features ship in the engine's feature directory. Don't
     # report a missing legacy path when the corresponding native file matches.
     matched = {source for ore in ores for target, source in ore.get("paths", {}).items()
                if ore.get("status", {}).get(target) == "match"}
+    if patches and patches["status"] == "matches":
+        matched.update(source for row in patches["features"] for source in row["paths"].values())
     candidates = []
     for row in rows:
         if row["status"] in {"match", "absent"} or row["path"] in matched:
@@ -69,7 +73,8 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
         candidates.append(dict(row, family=family(name, value)))
     report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
                   entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores,
-                  structures=port_structures.inventory(release))
+                  structures=port_structures.inventory(release), patches=port_patches.inventory(release),
+                  patch_check=patches)
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report

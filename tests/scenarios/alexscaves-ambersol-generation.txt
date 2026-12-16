@@ -2,6 +2,9 @@
 mods target/mods/alexscaves.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
+# Generate the first column before requesting the rest of the cave across the chunk boundary.
+cmd forceload add 6160 -4416 6175 -4401
+await-cmd 90 Test passed && execute if loaded 6163 -8 -4414
 cmd forceload add 6160 -4464 6271 -4401
 await-cmd 90 Test passed && execute if loaded 6163 -8 -4414 if loaded 6271 47 -4452
 await-cmd 15 Test passed && execute if biome 6236 -32 -4432 alexscaves:primordial_caves

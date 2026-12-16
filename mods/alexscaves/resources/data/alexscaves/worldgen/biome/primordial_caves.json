@@ -70,10 +70,13 @@
       "alexscaves:ambersol",
       "alexscaves:packed_mud_replace_dirt",
       "alexscaves:moss_replace_grass",
-      "alexscaves:cycad"
+      "alexscaves:cycad",
+      "alexscaves:flytrap"
     ],
     [],
-    ["alexscaves:amber_monolith"],
+    [
+      "alexscaves:amber_monolith"
+    ],
     [
       "minecraft:glow_lichen",
       "minecraft:patch_tall_grass_2",

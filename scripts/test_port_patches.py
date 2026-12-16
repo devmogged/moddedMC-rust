@@ -1,0 +1,147 @@
+"""Exercise release patches, site ordering and updates against a real ZIP and a separate native biome."""
+
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import port_batch
+import port_patches
+from port_jar import Release
+
+
+BIOME = "demo/worldgen/biome/garden.json"
+PLACED = "demo/worldgen/placed_feature/flowers.json"
+SOURCE = "demo/worldgen/configured_feature/patch.json"
+TARGET = "demo/worldgen/feature/patch.json"
+
+
+class PatchImportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.port = Path(tmp.name).resolve()
+        (self.port / "Cargo.toml").touch()
+        self.data = self.port / "resources/data"
+        self.biome = self.data / BIOME
+        self.biome.parent.mkdir(parents=True)
+        self.biome.write_text('{"temperature":0.7,"features":[[],["minecraft:stone","minecraft:grass"]]}')
+        self.policy = dict(features=["demo:flowers"], replaceable=[], watch={},
+                           supports={"demo:herb": "sturdy_up", "demo:flower[open=true]": "bush"})
+        self.rules = self.port / "patch-rules.json"
+        self.rules.write_text(json.dumps(self.policy))
+        self.entries = [dict(weight=3, data=dict(Name="demo:herb")),
+                        dict(weight=1, data=dict(Name="demo:flower", Properties=dict(open="true")))]
+        self.config = dict(to_place=dict(type="minecraft:weighted_state_provider", entries=self.entries))
+        air = dict(type="minecraft:matching_blocks", blocks="minecraft:air")
+        inner = dict(feature=dict(type="minecraft:simple_block", config=self.config),
+                     placement=[dict(type="minecraft:block_predicate_filter", predicate=air)])
+        self.patch = dict(type="minecraft:random_patch", config=dict(tries=20, feature=inner))
+        count = dict(type="minecraft:uniform", value=dict(min_inclusive=1, max_inclusive=4))
+        self.steps = [dict(type="minecraft:count", count=count), dict(type="minecraft:in_square"),
+                      dict(type="minecraft:heightmap", heightmap="WORLD_SURFACE_WG"), dict(type="minecraft:biome")]
+        self.source = {SOURCE: self.patch, PLACED: dict(feature="demo:patch", placement=self.steps),
+                       BIOME: '{"effects":{"music":1,"music":2},"features":[[],["demo:flowers","minecraft:grass","minecraft:stone"]]}'}
+
+    def jar(self, name="release.jar"):
+        path = self.port / name
+        with zipfile.ZipFile(path, "w") as jar:
+            for key, data in self.source.items():
+                jar.writestr("data/" + key, json.dumps(data) if isinstance(data, dict) else data)
+        return path
+
+    def run_import(self, *options, status=0):
+        with redirect_stdout(io.StringIO()) as out:
+            actual = port_patches.main([str(self.jar()), "--port", str(self.port), *options])
+        self.assertEqual(actual, status)
+        return json.loads(out.getvalue())
+
+    def test_draw_precedes_survival_and_only_selected_biome_membership_changes(self):
+        self.assertEqual(len(self.run_import("--check", status=1)["pending"]), 3)
+        self.assertFalse((self.data / TARGET).exists())
+        self.run_import("--write")
+        self.assertEqual(json.loads(self.biome.read_text()),
+                         dict(temperature=0.7, features=[[], ["demo:flowers", "minecraft:stone", "minecraft:grass"]]))
+        root = json.loads((self.data / PLACED).read_text())
+        self.assertEqual(root["placement"][0]["count"],
+                         dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=4))
+        inner = json.loads((self.data / TARGET).read_text())["config"]["feature"]
+        self.assertEqual(inner["placement"][0]["predicate"]["blocks"], "minecraft:air")
+        self.assertEqual(inner["feature"]["type"], "minecraft:weighted_random_selector")
+        a, b = inner["feature"]["config"]["features"]
+        self.assertEqual((a["weight"], b["weight"]), (3, 1))
+        self.assertEqual(a["data"]["placement"][0]["predicate"],
+                         dict(type="minecraft:has_sturdy_face", offset=[0, -1, 0], direction="up"))
+        self.assertEqual(b["data"]["placement"][0]["predicate"]["predicates"][0]["tag"], "minecraft:dirt")
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        report = port_batch.inspect(dict(jar=str(self.jar()), port=str(self.port)), set())
+        self.assertEqual(report["patch_check"]["status"], "matches")
+        self.assertEqual([r["path"] for r in report["candidates"]], [BIOME])
+
+    def test_previous_release_required_for_updates_and_edits_block_the_batch(self):
+        old = self.jar("old.jar")
+        self.run_import("--write")
+        self.patch["config"]["tries"] = 22
+        self.steps[0]["count"]["value"]["max_inclusive"] = 5
+        with self.assertRaisesRegex(ValueError, "local edit"):
+            port_patches.compare(Release(self.jar()), self.port)
+        self.run_import("--against", str(old), "--write")
+        self.assertEqual(json.loads((self.data / TARGET).read_text())["config"]["tries"], 22)
+        previous = self.jar("previous.jar")
+        self.patch["config"]["tries"] = 24
+        (self.data / PLACED).write_text("{}")
+        report = port_patches.audit(Release(self.jar()), self.port, Release(previous))
+        self.assertIn("local edit", report["reason"])
+        self.assertEqual(json.loads((self.data / TARGET).read_text())["config"]["tries"], 22)
+
+    def test_reject_ambiguous_or_moved_attachments_and_changed_helpers(self):
+        old = Release(self.jar("old.jar"))
+        self.source[BIOME] = '{"features":[],"features":[["demo:flowers"]]}'
+        with self.assertRaisesRegex(ValueError, "one biome feature list"):
+            port_patches.compare(Release(self.jar()), self.port)
+        self.source[BIOME] = dict(features=[["demo:flowers"], []])
+        with self.assertRaisesRegex(ValueError, "biome memberships"):
+            port_patches.compare(Release(self.jar()), self.port, old)
+        self.source[BIOME] = dict(features=[[], ["minecraft:grass", "demo:flowers", "minecraft:stone"]])
+        with self.assertRaisesRegex(ValueError, "ambiguous placement"):
+            port_patches.compare(Release(self.jar()), self.port)
+        self.policy["watch"]["demo/Bush.class"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "support class"):
+            port_patches.generate(old, self.policy)
+
+    def test_unreviewed_states_and_custom_or_multiblock_children_stay_manual(self):
+        self.entries[0]["data"]["Name"] = "demo:new"
+        with self.assertRaisesRegex(ValueError, "survival of demo:new"):
+            port_patches.compare(Release(self.jar()), self.port)
+        self.entries[0]["data"]["Properties"] = dict(half="lower")
+        self.assertIn("multi-block", port_patches.inventory(Release(self.jar()))[0]["review"])
+        self.patch["config"]["feature"]["feature"]["type"] = "demo:custom"
+        self.assertIn("custom patch child", port_patches.inventory(Release(self.jar()))[0]["review"])
+
+    def test_single_state_needs_no_random_selector_and_keeps_its_filter(self):
+        self.config["to_place"] = dict(type="minecraft:simple_state_provider", state=dict(Name="demo:herb"))
+        data, _, _ = port_patches.translate(self.patch, self.policy["supports"])
+        child = data["config"]["feature"]
+        self.assertEqual(child["feature"]["type"], "minecraft:simple_block")
+        self.assertEqual([step["predicate"]["type"] for step in child["placement"]],
+                         ["minecraft:matching_blocks", "minecraft:has_sturdy_face"])
+        self.patch["config"]["tries"] = 256
+        with self.assertRaisesRegex(ValueError, "1..255"):
+            port_patches.translate(self.patch)
+
+    def test_draft_lists_review_decisions_without_granting_ownership(self):
+        path = self.jar()
+        with zipfile.ZipFile(path, "a") as jar:
+            jar.writestr("demo/Plant.class", b"first release")
+        release = Release(path)
+        draft = port_patches.draft(release, ["demo:flowers"], ["demo/Plant.class"])
+        self.assertEqual(draft["supports"], {"demo:flower[open=true]": None, "demo:herb": None})
+        with self.assertRaisesRegex(ValueError, "support rule"):
+            port_patches.generate(release, draft)
+        draft["supports"] = self.policy["supports"]
+        self.assertIn(TARGET, port_patches.generate(release, draft)[0])
+        with self.assertRaisesRegex(ValueError, "support class"):
+            port_patches.generate(Release(self.jar("without.jar")), draft)
