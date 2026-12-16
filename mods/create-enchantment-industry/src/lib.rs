@@ -7,6 +7,7 @@ mod blaze_fuel;
 mod classic_enchanting;
 mod content;
 mod crusher_experience;
+mod data_maps;
 mod disenchant;
 mod drain_processing;
 mod effective_enchantments;
@@ -27,6 +28,7 @@ mod modern_registry;
 mod printer;
 mod printer_recipes;
 mod processing_config;
+mod processing_rules;
 mod recipe_data;
 mod release_conditions;
 

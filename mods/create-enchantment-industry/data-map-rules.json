@@ -1,0 +1,26 @@
+{
+  "create_enchantment_industry/data_maps/enchantment/enchantment_processing/rules.json": {
+    "level_extension": {
+      "blaze_enchanter": "nonnegative_int",
+      "blaze_forger": "nonnegative_int"
+    },
+    "cost_multiplier": {
+      "blaze_enchanter": {
+        "normal": "nonnegative_float",
+        "super": "nonnegative_float",
+        "direct": "nonnegative_float",
+        "template": "nonnegative_float"
+      },
+      "blaze_forger": {
+        "normal": "nonnegative_float",
+        "super": "nonnegative_float",
+        "merge": "nonnegative_float",
+        "apply": "nonnegative_float",
+        "extract": "nonnegative_float"
+      }
+    }
+  },
+  "create_enchantment_industry/data_maps/enchantment/forging/cost_multiplier.json": "positive_float",
+  "create_enchantment_industry/data_maps/enchantment/forging/split_enchantment_cost_multiplier.json": "positive_float",
+  "create_enchantment_industry/data_maps/enchantment/super_enchanting/custom_level_extension.json": "nonnegative_int"
+}

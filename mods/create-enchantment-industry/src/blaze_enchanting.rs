@@ -132,8 +132,8 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool, blocked: bool) -> O
     if selected.is_empty() {
         return None;
     }
-    let cost = enchanting::experience_cost(level, &candidates, &selected, |_| {
-        settings.enchanter_multiplier(special, template)
+    let cost = enchanting::experience_cost(level, &candidates, &selected, |id| {
+        settings.enchanter_multiplier(id, special, template)
     });
     if cost <= 0 {
         return None;

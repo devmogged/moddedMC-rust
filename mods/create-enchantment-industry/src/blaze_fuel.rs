@@ -585,7 +585,7 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             displays.clear(world);
             return false;
         };
-        let Some((machine, _, current)) = kind(old.state) else {
+        let Some((machine, _, stored_heat)) = kind(old.state) else {
             displays.clear(world);
             return false;
         };
@@ -596,6 +596,12 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             && let Some(mut amounts) = amounts(&data, capacity(machine))
         {
             let is_creative = creative(&data);
+            // BlazeBlockEntity.tick refreshes fuel heat before admitting a job.
+            let current = if is_creative {
+                stored_heat
+            } else {
+                heat(amounts, capacity(machine))
+            };
             // Use effective dimension flags and the loaded motion-blocking heightmap.
             let needs_lightning = current == 3
                 && (if machine == Machine::Forger {
@@ -643,7 +649,7 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
-            let committed = if outcome.changed() || next != current {
+            let committed = if outcome.changed() || next != stored_heat {
                 if store(&mut data, amounts).is_none() {
                     false
                 } else if outcome == blaze_cues::TickOutcome::Strike {

@@ -1,0 +1,14 @@
+{
+  "values": {
+    "minecraft:efficiency": {
+      "cost_multiplier": {"blaze_enchanter": {"direct": 9}}
+    },
+    "#create_enchantment_industry:blaze_enchanter/enchanting": {
+      "level_extension": {"blaze_enchanter": 0, "blaze_forger": 0},
+      "cost_multiplier": {
+        "blaze_enchanter": {"normal": 1.5, "super": 0.5, "direct": 2},
+        "blaze_forger": {"normal": 1.5, "apply": 2}
+      }
+    }
+  }
+}

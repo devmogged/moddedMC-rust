@@ -108,6 +108,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Printer dyes](../tests/scenarios/cei-printer-dye.txt) from the 16 Dragons Plus mixing pairs, colored names, single-layer banner templates and restart
 - [x] BUJA [belt output conservation](../tests/scenarios/cei-printer-belt-normal.txt) and [crash recovery](../tests/scenarios/cei-printer-belt-after-transfer-commit.txt). The printer commits the ink cost, copied schematic and remaining blank together. All four sequenced assemblies in Fabric 2.5.4 require Zenith and its adventure or enchantment module. BUJA has neither. Optional Zenith support remains open.
 - [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
+- [x] [Blaze processing maps](../tests/scenarios/cei-blaze-processing-maps.txt) apply per-enchantment prices and super level caps. Tag order, legacy fallback, same-tick heat, reload and restart retain the admitted result and price.
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight.

@@ -111,6 +111,7 @@ impl Mod for EnchantmentIndustry {
             .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
         crate::effective_enchantments::require()?;
         crate::modern_registry::require()?;
+        crate::data_maps::require()?;
         crate::processing_config::load();
         crate::release_conditions::start()?;
         crate::disenchant::require()?;

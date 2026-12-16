@@ -15,6 +15,7 @@ from pathlib import Path
 
 import port_board
 import port_classfile
+import port_data_maps
 from port_crafting import CRAFT_MENUS
 import port_mechanical
 from port_basin import BASIN_TYPES, normalize as normalize_basin
@@ -68,6 +69,9 @@ def decode(raw, path, pairs=unique):
         value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=pairs)
         # Keep booleans distinct from integers and reject NaN/Infinity.
         normalized = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        # A tag and a direct ID may apply to the same member. The later entry wins.
+        if "/data_maps/" in str(path) and isinstance(value, dict) and isinstance(value.get("values"), dict):
+            normalized += json.dumps(list(value["values"]))
         return value, hashlib.sha256(normalized.encode()).hexdigest()
     except (ValueError, RecursionError) as error:
         raise ValueError(f"{path}: {error}") from error
@@ -328,8 +332,10 @@ def extend_tag(path, source, local, previous=None):
     return additions
 
 
-def reason(name, value, recipe_types):
+def reason(name, value, recipe_types, maps=None):
     kind = name.split("/")[1]
+    if kind == "data_maps":
+        return port_data_maps.reason(value, (maps or {}).get(name))
     if kind == "advancement":
         import port_unlocks
         if not port_unlocks.recipe_unlock(name, value):
@@ -413,6 +419,7 @@ def safe_path(path, *, directory=False):
 def plan(release, before, port, selected, recipe_types):
     import port_unlocks
     local = local_data(port) if port else {}
+    maps = port_data_maps.reviewed(port)
     selected = list(selected)
     selected_paths = set(selected)
     for name in selected:
@@ -427,15 +434,15 @@ def plan(release, before, port, selected, recipe_types):
         elif not new:
             state = "retired" if current else "absent"
         elif current == new:
-            state = "match"
+            state = (port_data_maps.reason(release.data[name][0], maps[name]) if name in maps else None) or "match"
         elif current and current == original and name in release.converted:
-            state = reason(name, release.data[name][0], recipe_types) or "update"
+            state = reason(name, release.data[name][0], recipe_types, maps) or "update"
         elif current and current != old:
             state = "local edit"
         elif old and not current:
             state = "local omission"
         else:
-            state = reason(name, release.data[name][0], recipe_types) or ("update" if current else "add")
+            state = reason(name, release.data[name][0], recipe_types, maps) or ("update" if current else "add")
         if state in ("add", "update", "match") and port_unlocks.recipe_unlock(name, release.data[name][0]):
             keys = port_unlocks.reward_paths(release.data[name][0])
             if any(key not in local and key not in selected_paths for key in keys):
@@ -562,6 +569,10 @@ def run(args):
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
+    if args.reviewed_maps:
+        args.select = list(port_data_maps.reviewed(args.port))
+        if not args.select:
+            raise ValueError(f"expected {port_data_maps.FILE} in {args.port}")
     for pattern in args.select or ["*"]:
         found = fnmatch.filter(data, pattern)
         if args.select and not found and not (before and fnmatch.filter(after.data, pattern)):
@@ -687,6 +698,8 @@ def main(argv=None):
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
     parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
                         help="select missing Forge tags backed by the current release and --verify-tags")
+    parser.add_argument("--reviewed-maps", action="store_true",
+                        help="select the registry maps declared in the port's data-map-rules.json")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
                         help="reviewed source units per bucket for separate fluid_ingredients")
@@ -741,7 +754,10 @@ def main(argv=None):
         parser.error("--wear needs complete accessory declarations, omit --against")
     if (args.write or args.check or scenario or args.wear) and not args.port:
         parser.error("writes, checks and scenarios require --port")
-    if (args.write or scenario or args.wear) and not args.select:
+    if args.reviewed_maps and (not args.port or args.select or args.init or args.compat_tags
+                               or args.extend_tags or scenario or args.wear):
+        parser.error("--reviewed-maps needs an existing --port without other selection modes")
+    if (args.write or scenario or args.wear) and not (args.select or args.reviewed_maps):
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")

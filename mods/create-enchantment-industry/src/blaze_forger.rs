@@ -212,7 +212,7 @@ fn calculate_with_registry(
     let mut primary = first.clone();
     let mut secondary = None;
     let mut levels = 0i32;
-    let multiplier = settings.forger_multiplier(special, mode);
+    let multiplier = |id: &str| settings.forger_multiplier(id, special, mode);
     match mode {
         Mode::Extract => {
             if !template(b) || !right.is_empty() {
@@ -237,7 +237,7 @@ fn calculate_with_registry(
             } else {
                 level.min(cap.saturating_add(extended).min(255))
             };
-            levels = level_cost(anvil, level, multiplier);
+            levels = level_cost(anvil, level, multiplier(&chosen));
             if a == ENCHANTED_BOOK && left.is_empty() {
                 primary = HashMap::from([
                     ("id".into(), Value::String(BOOK.into())),
@@ -324,7 +324,7 @@ fn calculate_with_registry(
                 changed = true;
                 levels = levels
                     .wrapping_add(conflicts.wrapping_mul(settings.conflict_cost))
-                    .wrapping_add(level_cost(anvil, proposed, multiplier));
+                    .wrapping_add(level_cost(anvil, proposed, multiplier(enchant)));
             }
             if !changed {
                 return None;

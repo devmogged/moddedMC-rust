@@ -43,6 +43,58 @@ class ImportTest(unittest.TestCase):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
 
+    def test_reviewed_data_map_update_keeps_tag_priority_and_protects_local_changes(self):
+        name = "demo/data_maps/item/prices.json"
+        values = {"demo:fruit": {"cost": {"buy": 3}}, "#other:food": {"cost": {"buy": 1.5}}}
+        old = self.jar({RECIPE: SHAPED, "data/" + name: dict(values=values)}, "old.jar")
+        self.init(old)
+        args = ["--port", self.crate, "--select", "demo/data_maps/*", "--write"]
+        row, = self.invoke(old, *args, status=1)["data"]
+        self.assertEqual(row["status"], "review data_maps")
+        policy = {name: {"cost": {"buy": "nonnegative_float", "limit": "nonnegative_int"}}}
+        (self.crate / "data-map-rules.json").write_text(json.dumps(policy))
+        args = ["--port", self.crate, "--reviewed-maps", "--write"]
+        self.invoke(old, *args)
+        path = self.crate / "resources/data" / name
+        reversed_values = dict(reversed(list(values.items())))
+        new = self.jar({"data/" + name: dict(values=reversed_values),
+                        "data/demo/data_maps/item/unreviewed.json": dict(values={"demo:fruit": 8})})
+        row, = self.invoke(new, *args, "--against", old)["data"]
+        self.assertEqual(row["status"], "update")
+        self.assertEqual(list(json.loads(path.read_bytes())["values"]), list(reversed_values))
+        self.assertFalse(path.with_name("unreviewed.json").exists())
+        self.invoke(new, "--port", self.crate, "--reviewed-maps", "--check")
+        edit = dict(replace=True, values=values, remove=["demo:fruit"])
+        path.write_text(json.dumps(edit))
+        row, = self.invoke(old, *args, "--against", new, status=1)["data"]
+        self.assertEqual(row["status"], "local edit")
+        self.assertEqual(json.loads(path.read_bytes()), edit)
+
+    def test_data_map_schema_is_per_file_and_refuses_unhandled_values_before_writing(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        name = "demo/data_maps/item/prices.json"
+        other = "demo/data_maps/item/limits.json"
+        rules = self.crate / "data-map-rules.json"
+        args = ["--port", self.crate, "--select", "demo/data_maps/*", "--write"]
+        rules.write_text(json.dumps({name: {"count": "nonnegative_int"}, other: "positive_float"}))
+        for bad in ({"count": True}, {"count": -1}, {"count": 2**31}, {"count": 1.5},
+                    {"future_field": 1}, {"neoforge:conditions": []}, 1):
+            with self.subTest(bad=bad):
+                jar = self.jar({"data/" + name: dict(values={"demo:x": bad}),
+                                "data/" + other: dict(replace=True, values={"#demo:y": 3})})
+                rows = self.invoke(jar, *args, status=1)["data"]
+                self.assertEqual({r["path"]: r["status"] for r in rows},
+                                 {other: "add", name: "review data map value for demo:x"})
+                self.assertFalse((self.crate / "resources/data" / other).exists())
+        for bad in (dict(remove=["a:"]), dict(remove=[{}]), dict(replace=1), dict(conditions=[]),
+                    dict(values={"demo:x": 0}), dict(values={"demo:x": 1e-50})):
+            jar = self.jar({"data/" + other: bad})
+            self.invoke(jar, *args, status=1)
+        rules.write_text(json.dumps({name: {"count": "unknown"}}))
+        self.assertIn("unknown map value schema", self.invoke(jar, *args, status=2))
+        rules.write_text(json.dumps({"demo/data_maps/item/*.json": "positive_int"}))
+        self.assertIn("invalid data path", self.invoke(jar, *args, status=2))
+
     def test_compatibility_selects_only_required_missing_tags_with_proven_current_members(self):
         files = {"fabric.mod.json": {"id": "demo"}}
         paths = ["item/crops/rice", "block/crops/rice", "item/crops/oat"]

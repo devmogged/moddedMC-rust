@@ -1,0 +1,56 @@
+# A later tag overrides the direct assignment. Modern per-mode prices outrank legacy data.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+datapack tests/fixtures/cei-processing-maps cei-processing-maps
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1035 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1031 100 1026
+cmd fill 1026 99 1024 1034 99 1032 minecraft:stone
+cmd fill 1026 100 1024 1034 105 1032 minecraft:air
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd setblock 1031 100 1028 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {Seed:0L,EnchantingLevel:30,HeldItem:{id:"minecraft:diamond_pickaxe",count:1},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}},{TankContent:{}}]}
+cmd data merge block 1031 100 1028 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4}}},Input1:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
+await-cmd 10 block data: 963$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 10 block data: 315$ && data get block 1031 100 1028 ActiveForging.Cost
+cmd tick freeze
+cmd datapack disable "file/cei-processing-maps"
+await 15 Disabling data pack
+cmd save-all flush
+await 30 Saved the game
+stop
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1031 100 1026
+await-cmd 10 block data: 963$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 10 block data: 315$ && data get block 1031 100 1028 ActiveForging.Cost
+cmd tick unfreeze
+await-cmd 25 block data: 37$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 block data: 5$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 minecraft:efficiency: 5 && data get block 1031 100 1028 Output0.components
+
+# A new operation uses the release defaults again. The next one sees a live reload.
+cmd setblock 1031 100 1030 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1030 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4}}},Input1:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
+await-cmd 10 block data: 55$ && data get block 1031 100 1030 ActiveForging.Cost
+cmd datapack enable "file/cei-processing-maps" last
+await 15 Enabling data pack
+cmd setblock 1031 100 1032 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1032 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4}}},Input1:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
+await-cmd 10 block data: 315$ && data get block 1031 100 1032 ActiveForging.Cost
+# With no matching modern override, Unbreaking II costs six levels (72 mB).
+cmd setblock 1029 100 1030 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1029 100 1030 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:unbreaking":1}}},Input1:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+await-cmd 10 block data: 72$ && data get block 1029 100 1030 ActiveForging.Cost
+# Same covered level-60 roll as cei-blaze-super-covered. Its normal level VI
+# is capped at V by the tag's zero extension, without losing the penalty curse.
+cmd setblock 1029 104 1026 minecraft:stone
+cmd setblock 1029 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 1029 100 1026 {Seed:7L,EnchantingLevel:60,HeldItem:{id:"minecraft:diamond_pickaxe",count:1},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2400}}}]}
+await-cmd 10 minecraft:efficiency: 5 && data get block 1029 100 1026 ActiveEnchanting.Result.components
+await-cmd 10 minecraft:vanishing_curse: 1 && data get block 1029 100 1026 ActiveEnchanting.Result.components
+await-cmd 25 block data: 265$ && data get block 1031 100 1030 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 block data: 5$ && data get block 1031 100 1032 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 block data: 28$ && data get block 1029 100 1030 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 minecraft:unbreaking: 2 && data get block 1029 100 1030 Output0.components
+stop
+reject-log (?i)panicked|\btrapped\b|cannot load blaze processing rules|failed to register
