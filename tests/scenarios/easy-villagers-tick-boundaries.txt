@@ -1,10 +1,9 @@
-# Set MODDEDMC_HARNESS_START_FROZEN=1 and stage the adjacent fixture JSON
-# as config/easy-villagers/easy-villagers.json in a new scenario RunDir.
 # Seed saved station records while frozen so inputs arrive at known game times.
 # Auto Trader has two emeralds and one offer (one emerald for one bread).
 # The adult Breeder has seven bread. The second Breeder starts with one adult.
 mods target\mods\easy-villagers.mmc
-start
+config-file easy-villagers-tick-boundaries-fixtures/easy-villagers.json easy-villagers/easy-villagers.json
+start frozen
 expect moddedmc: loaded easy-villagers
 await-cmd 15 The game time is 0 tick\(s\)$ && time query gametime
 cmd forceload add 1024 1024

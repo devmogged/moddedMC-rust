@@ -7,7 +7,7 @@
 #                           a same-name .mmc from -ModsDirectory takes precedence
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   config-file <path> <dest> copy a fixture under tests/ into config/ before the first start
-#   start                    start the server and wait until it is ready
+#   start [frozen]           start the server, optionally freezing pack-dev before its first tick
 #   start-crash <boundary>   start with an opt-in host crash injection point
 #   recover-crash <boundary> start and require a crash during startup recovery
 #   await-crash [seconds]    require the injected process to exit unsuccessfully (default 15s)
@@ -368,7 +368,7 @@ public sealed class ScenarioBootObserver {
 '@
 }
 
-function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
+function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
     foreach ($archive in Get-StagedModFiles) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
         $entry = "[mods] SHA256 $hash $($archive.Name)"
@@ -382,6 +382,9 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    if ($Frozen) {
+        $psi.EnvironmentVariables['MODDEDMC_HARNESS_START_FROZEN'] = '1'
+    }
     if ($CrashBoundary) {
         $psi.EnvironmentVariables['MODDEDMC_CRASH_AT'] = $CrashBoundary
     } else {
@@ -444,6 +447,11 @@ public static class ScenarioCrashErrorMode {
                 return
             }
         }
+    }
+    # Preserve the server's own diagnostic in the importer's first failed step.
+    $boot = @(Get-NewLines)
+    foreach ($reply in $boot | Where-Object { $_ -match '\b(ERROR|FATAL)\b|panicked at|Failed to bind' } | Select-Object -Last 3) {
+        Write-Host "  observed: $($reply.Substring(0, [Math]::Min(240, $reply.Length)))"
     }
     throw "server did not start"
 }
@@ -562,7 +570,12 @@ try {
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
             }
-            'start' { $script:started = $true; Start-Server }
+            'start' {
+                if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }
+                if ($Vanilla -and $arg) { throw 'start frozen requires pack-dev' }
+                $script:started = $true
+                Start-Server -Frozen:($arg -eq 'frozen')
+            }
             { $_ -in 'start-crash', 'recover-crash' } {
                 if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement|host_before_transfer_commit|host_after_transfer_commit|host_before_transfer_retirement|host_after_passenger_dismount_source)$') {
                     throw "unknown crash boundary: $arg"

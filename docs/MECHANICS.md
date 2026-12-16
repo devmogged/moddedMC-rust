@@ -83,7 +83,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Create: New Age
 - [x] Energiser, motors and generators (36 blocks, 18 items, 55 recipes)
 - [x] Open and play [all eight Ponder families](../tests/client/ponder-create-new-age-all.txt) and check the energiser beam, filter slot, reactor flaps, scene effects and stressometers
-- [ ] Remaining machine checks
+- [x] [Street-light charge and restart](../tests/scenarios/create-new-age-street-light.txt), [stationary routing](../tests/scenarios/create-new-age-composite-energy.txt), [foreign extraction](../tests/scenarios/create-new-age-foreign-pull.txt) and [mounted power](../tests/scenarios/create-new-age-mounted-energy.txt)
+- [ ] Forced-crash conservation between energy owners and moving stores ([#577](https://github.com/devmogged/moddedMC-rust/issues/577))
 - [ ] Presentation and controls
 - [ ] Remaining real-client checks. [Motor and energiser models](../tests/client/create-new-age-machine-models.txt), [street lighting](../tests/client/create-new-age-live-street-light.txt) and [generator coils](../tests/client/create-new-age-initial-display-light.txt) passed in the isolated 26.3 client.
 

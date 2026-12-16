@@ -1,45 +1,47 @@
 # Isolate the consumer by seeding energy through ordinary NBT commands.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
-start
+start frozen
 expect registered content block create_new_age:street_light \(32 states\)
-botstart tester
-wait 3
-expect \[bot\] joined as tester
-cmd gamemode creative tester
-cmd tp tester 2380.5 104 2380.5
-wait 2
+await-cmd 15 The game time is 0 tick\(s\)$ && time query gametime
+cmd forceload add 2380 2382
+await-cmd 30 ^Test passed$ && execute if loaded 2380 100 2382
 cmd fill 2378 99 2378 2388 99 2388 minecraft:stone
 cmd fill 2378 100 2378 2388 104 2388 minecraft:air
 cmd setblock 2380 100 2382 create_new_age:street_light
-wait 0.5
-cmd execute if block 2380 100 2382 create_new_age:street_light
-wait 0.5
-expect Test passed
+cmd tick step 1
+await-cmd 10 The game time is 1 tick\(s\)$ && time query gametime
 # Exact server property, independent of carrier allocation.
-cmd new_age_state 2380 100 2382
-wait 0.5
-expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=0(?:,|\])
+await-cmd 10 new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=0(?:,|\]) && new_age_state 2380 100 2382
 cmd data merge block 2380 100 2382 {energy:10000L,ScrollValue:15}
-wait 1
-cmd new_age_state 2380 100 2382
-wait 0.5
-expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\])
+cmd tick step 19
+await-cmd 10 The game time is 20 tick\(s\)$ && time query gametime
+await-cmd 10 new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\]) && new_age_state 2380 100 2382
+await-cmd 10 block data: 9715L$ && data get block 2380 100 2382 energy
 cmd save-all flush
 stop
-start
-botstart tester
-wait 3
-expect \[bot\] joined as tester
-cmd new_age_state 2380 100 2382
-wait 0.5
-expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\])
+start frozen
+await-cmd 15 The game time is 20 tick\(s\)$ && time query gametime
+cmd forceload add 2380 2382
+await-cmd 30 ^Test passed$ && execute if loaded 2380 100 2382
+await-cmd 10 new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\]) && new_age_state 2380 100 2382
+await-cmd 10 block data: 9715L$ && data get block 2380 100 2382 energy
+# Exhausting the last partial charge on tick 22 leaves the light on for that tick only.
 cmd data merge block 2380 100 2382 {energy:25L,ScrollValue:15}
-wait 1
-cmd new_age_state 2380 100 2382
-wait 0.5
-expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=0(?:,|\])
-cmd data get block 2380 100 2382 energy
-wait 0.5
-expect block data: 0L$
-reject (?i)panicked|trapped|ERROR
+cmd tick step 2
+await-cmd 10 The game time is 22 tick\(s\)$ && time query gametime
+await-cmd 10 block data: 0L$ && data get block 2380 100 2382 energy
+await-cmd 10 ^Test passed$ && execute if block 2380 100 2382 create_new_age:street_light[light_level=15]
+cmd tick step 1
+await-cmd 10 The game time is 23 tick\(s\)$ && time query gametime
+await-cmd 10 ^Test passed$ && execute if block 2380 100 2382 create_new_age:street_light[light_level=0]
+# The release caches the post-extraction value at tick 40. The equal-energy
+# early return on tick 41 preserves the last lit state until the energy changes.
+cmd tick step 15
+await-cmd 10 The game time is 38 tick\(s\)$ && time query gametime
+cmd data merge block 2380 100 2382 {energy:25L,ScrollValue:15}
+cmd tick step 3
+await-cmd 10 The game time is 41 tick\(s\)$ && time query gametime
+await-cmd 10 block data: 0L$ && data get block 2380 100 2382 energy
+await-cmd 10 ^Test passed$ && execute if block 2380 100 2382 create_new_age:street_light[light_level=15]
+reject-log (?i)panicked|trapped|\bERROR\b
 stop
