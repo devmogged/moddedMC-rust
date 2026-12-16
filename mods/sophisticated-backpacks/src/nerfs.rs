@@ -14,10 +14,11 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            too_many_backpacks_slowness: false,
-            max_number_of_backpacks: 3,
+            too_many_backpacks_slowness: crate::release_settings::TOO_MANY_BACKPACKS_SLOWNESS,
+            max_number_of_backpacks: crate::release_settings::MAX_NUMBER_OF_BACKPACKS,
             slowness_levels_per_additional_backpack: 1.0,
-            only_worn_backpack_triggers_upgrades: false,
+            only_worn_backpack_triggers_upgrades:
+                crate::release_settings::ONLY_WORN_BACKPACK_TRIGGERS_UPGRADES,
             nerf_effect: "minecraft:slowness".into(),
         }
     }

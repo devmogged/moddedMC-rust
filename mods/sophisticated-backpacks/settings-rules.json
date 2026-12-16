@@ -1,5 +1,50 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server",
+  "values": {
+    "itemFluidHandlerEnabled": ["bool"],
+    "canBePlacedInContainerItems": ["bool"]
+  },
+  "additional_values": {
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Common": {
+      "chestLootEnabled": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$DisallowedItems": {
+      "containerItemsDisallowed": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$EntityBackpackAdditionsConfig": {
+      "addLoot": ["bool"],
+      "buffHealth": ["bool"],
+      "buffWithPotionEffects": ["bool"],
+      "equipWithArmor": ["bool"],
+      "playJukebox": ["bool"],
+      "leatherWeight": ["u32", 0, 9999],
+      "copperWeight": ["u32", 0, 9999],
+      "ironWeight": ["u32", 0, 9999],
+      "goldWeight": ["u32", 0, 9999],
+      "diamondWeight": ["u32", 0, 9999],
+      "netheriteWeight": ["u32", 0, 9999],
+      "minBackpackTierMidDifficulty": ["usize", 0, 6],
+      "minBackpackTierHighDifficulty": ["usize", 0, 6],
+      "localDifficultyEffectsBackpackSpawns": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$InceptionUpgradeConfig": {
+      "upgradesUseInventoriesOfBackpacksInBackpack": ["bool"],
+      "upgradesInContainedBackpacksAreFunctional": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$NerfsConfig": {
+      "tooManyBackpacksSlowness": ["bool"],
+      "maxNumberOfBackpacks": ["usize", 1, 27],
+      "onlyWornBackpackTriggersUpgrades": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$NoConnectionBlocks": {
+      "allBlockConnectionsDisallowed": ["bool"]
+    },
+    "net/p3pp3rf1y/sophisticatedbackpacks/upgrades/mobcatcher/MobCatcherUpgradeConfig": {
+      "basicMaxSlotCost": ["usize", 1, 120],
+      "advancedMaxSlotCost": ["usize", 1, 120],
+      "disallowInventoryEntities": ["bool"]
+    }
+  },
   "groups": {
     "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$BackpackConfig": [
       ["inventorySlotCount", "usize", 1, 144],

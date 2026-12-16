@@ -40,18 +40,31 @@ pub(crate) const COLORS: &[&str] = &[
 pub(crate) const CONVERSION_SUFFIX: &str = "_shulker_box_to_sophisticated";
 const COLOR: &str = "color";
 
-#[derive(Default)]
 struct Admission {
     disallowed: HashSet<String>,
+    container_items_disallowed: bool,
+}
+
+impl Default for Admission {
+    fn default() -> Self {
+        Self {
+            disallowed: HashSet::new(),
+            container_items_disallowed: crate::release_settings::CONTAINER_ITEMS_DISALLOWED,
+        }
+    }
 }
 
 impl Admission {
     fn parse(bytes: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-        let Some(entries) = json.as_object()?.get("disallowedItems") else {
-            return Some(Self::default());
+        let mut rules = Self::default();
+        let object = json.as_object()?;
+        if let Some(value) = object.get("containerItemsDisallowed") {
+            rules.container_items_disallowed = value.as_bool()?;
+        }
+        let Some(entries) = object.get("disallowedItems") else {
+            return Some(rules);
         };
-        let mut disallowed = HashSet::new();
         for entry in entries.as_array()? {
             let id = entry.as_str()?;
             let (namespace, path) = id.split_once(':')?;
@@ -63,13 +76,20 @@ impl Admission {
             {
                 return None;
             }
-            disallowed.insert(id.to_owned());
+            rules.disallowed.insert(id.to_owned());
         }
-        Some(Self { disallowed })
+        Some(rules)
     }
 
-    fn accepts(&self, id: &str) -> bool {
-        !is_shulker_id(id) && !self.disallowed.contains(id)
+    fn accepts(&self, id: &str, stack: &[u8]) -> bool {
+        !is_shulker_id(id)
+            && !self.disallowed.contains(id)
+            && !(self.container_items_disallowed
+                && API.get().is_some_and(|api| {
+                    api.stacks
+                        .in_tag(stack, "moddedmc:non_nestable_container_items")
+                        == Some(true)
+                }))
     }
 }
 
@@ -272,8 +292,8 @@ pub(crate) fn allows_contents(kind: crate::upgrade_limits::Kind, stack: &[u8]) -
 }
 
 fn is_regular_stack(stack: &[u8]) -> bool {
-    fastnbt::from_bytes::<Compound>(stack).ok().is_some_and(|stack| {
-        matches!(stack.get("id"), Some(Value::String(id)) if ADMISSION.get_or_init(Admission::default).accepts(id))
+    fastnbt::from_bytes::<Compound>(stack).ok().is_some_and(|fields| {
+        matches!(fields.get("id"), Some(Value::String(id)) if ADMISSION.get_or_init(Admission::default).accepts(id, stack))
     })
 }
 

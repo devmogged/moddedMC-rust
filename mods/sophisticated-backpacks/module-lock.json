@@ -7,9 +7,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "557f43d577949e341eb2674d95bed12547a3e76bb25809fc57c2d69ec00f2f7e"
+        "settings-rules.json": "c5a6197b612f0a25ba4c80a51f31b4b87a7062fec0e22538c3f95de81d73a6cd"
       },
-      "sha256": "af136bd39ddbb019c506b5c08c86fb139413cb075b660ef7323bc58c194792bc"
+      "sha256": "6fc0d14c408be4d6c1a59ceddfac11a0bf1151351b7c2f34976cec1aac5a1acb"
     }
   },
   "package": "sophisticated-backpacks",

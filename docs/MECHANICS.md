@@ -310,6 +310,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Anvil, void, compacting and infinity upgrades
 - [x] The [Crafting Upgrade](../tests/scenarios/sophisticated-backpacks-crafting-results.txt) delivers normal clicks to the cursor and shift-clicks to the selected destination. [Ordinary modded inputs and outputs](../tests/scenarios/sophisticated-backpacks-crafting-choice.txt) work alongside recipe choice and returned buckets. The grid refuses modded stacks carrying custom data.
 - [x] Installed [stonecutter and smithing upgrades](../tests/scenarios/sophisticated-backpacks-workstation-results.txt) keep the cursor and consume their inputs when the result is taken.
+- [x] A backpack accepts shulkers [by default](../tests/scenarios/sophisticated-storage-nesting-defaults.txt). The [restricted configuration](../tests/scenarios/sophisticated-backpacks-upgrade-constraints.txt) rejects them without losing the stack. The importer reads the release defaults for nesting, Inception, carry limits, mob loot and catcher costs.
 - [x] Loot and dye
 - [ ] Remaining upgrades
 - [ ] Client parity
@@ -317,6 +318,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Sophisticated Storage
 - [x] Magnet upgrade
 - [x] Barrels, chests and shulker boxes in all tiers
+- [x] Shulker boxes always reject other shulkers. Setting [`containerItemsDisallowed`](../tests/scenarios/sophisticated-storage-nesting-restricted.txt) in `sophisticated-storage/shulker.json` also rejects backpacks unless [`canBePlacedInContainerItems`](../tests/scenarios/sophisticated-storage-nesting-override.txt) is enabled in `sophisticated-backpacks/storage.json`.
 - [x] Limited Barrels
 - [x] Controllers and storage I/O
 - [x] Packing Tape and Storage Tool

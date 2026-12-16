@@ -7293,7 +7293,7 @@ impl Mod for Backpacks {
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
         moddedmc_api::commands::require()?;
-        moddedmc_api::resources::require()?;
+        moddedmc_api::resources::require()?.require_pack_resource_filter()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let crafting = crafting::require()?;
         crafting.require_selected_placement()?;
@@ -7380,6 +7380,7 @@ impl Mod for Backpacks {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
         recovery::register(reg)?;
+        storage_config::register(reg)?;
         if let Ok(lifecycle) =
             moddedmc_api::lifecycle::require().and_then(|hooks| hooks.require_config_reload())
         {

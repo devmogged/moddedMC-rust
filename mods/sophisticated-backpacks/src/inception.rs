@@ -14,8 +14,10 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            upgrades_use_inventories_of_backpacks_in_backpack: true,
-            upgrades_in_contained_backpacks_are_functional: true,
+            upgrades_use_inventories_of_backpacks_in_backpack:
+                crate::release_settings::UPGRADES_USE_INVENTORIES_OF_BACKPACKS_IN_BACKPACK,
+            upgrades_in_contained_backpacks_are_functional:
+                crate::release_settings::UPGRADES_IN_CONTAINED_BACKPACKS_ARE_FUNCTIONAL,
         }
     }
 }

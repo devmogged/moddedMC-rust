@@ -55,6 +55,29 @@ class SettingsTest(JavaFixture):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
 
+    def test_settings_from_other_builders_keep_owners_and_bounds_separate(self):
+        other = """
+class Extra {
+    final BooleanValue active;
+    final IntValue radius;
+    Extra(Builder b) {
+        active = b.define("active", false);
+        radius = b.defineInRange("radius", 12, 1, 30);
+    }
+}"""
+        report = port_settings.scan(self.jar("multi", SERVER + other))
+        extra = {"demo/Extra": {"active": ["bool"]}}
+        selected = port_settings.select(report, dict(RULES, additional_values=extra))
+        self.assertIn(b"const ACTIVE: bool = false;", port_settings.module(selected))
+        self.assertEqual(selected["crate"]["block"], "demo:oak_crate")
+        for bad in ({"demo/Missing": extra["demo/Extra"]},
+                    {"demo/Extra": {"radius": ["u8", 1, 30]}},
+                    {"demo/Extra": {"enabled": ["bool"]}},
+                    {"demo/Extra": {"active": ["u8"]}},
+                    {"demo/Extra": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(report, dict(RULES, additional_values=bad))
+
     def test_release_update_replays_profiles_and_never_shrinks_a_saved_capacity(self):
         old = self.jar("old")
         fields = port_settings.select(port_settings.scan(old), RULES)
