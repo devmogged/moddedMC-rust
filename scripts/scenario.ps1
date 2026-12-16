@@ -584,9 +584,15 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-                Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-                Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+                if ($Benchmark) {
+                    # Drain each bot's output on the reader threads, even while PowerShell is
+                    # handling another bot. A backed-up pipe can delay a flight acknowledgement.
+                    $null = [ScenarioBootObserver]::new($script:bot, $script:log)
+                } else {
+                    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
+                    Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
+                    Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+                }
                 $script:bot.Start() | Out-Null
                 $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
                 $bots[$arg] = $script:bot
@@ -659,7 +665,7 @@ try {
                 do {
                     $new = @(Get-NewLines)
                     for ($i = 0; $i -lt $new.Count -and $null -eq $value; $i++) {
-                        if ($new[$i] -match 'Test passed, count: (\d+)') { $value = [long]$Matches[1] }
+                        if ($new[$i] -match 'Test passed[.,]\s*count:\s*(\d+)') { $value = [long]$Matches[1] }
                         elseif ($new[$i] -match 'Test passed') { $value = 1 }
                         elseif ($new[$i] -match 'Test failed') { $value = 0 }
                         if ($null -ne $value) { $script:cursor += $i + 1 }
@@ -767,7 +773,12 @@ try {
                 $script:p.Refresh()
                 Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
-                if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
+                if (-not $script:p.WaitForExit(60000)) {
+                    $script:log.Enqueue('[scenario] Server did not stop within 60 seconds.')
+                    $script:p.Kill()
+                    Write-Host '  FAIL: did not stop' -ForegroundColor Red
+                    $failures++
+                }
                 elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
                 Start-Sleep -Milliseconds 300
                 Get-NewLines | Out-Null

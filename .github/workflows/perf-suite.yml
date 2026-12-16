@@ -1,34 +1,23 @@
 name: Perf Suite
 
-# Runs the published benchmark suite (scripts/perf-suite.ps1) on main: without mods, with Create alone
-# and with every mod, from boot and idle to 10 exploring players and the lag machines. Each run appends
-# one record to history.jsonl on the perf-history branch, and the Progress site charts it.
-# Runs after a merged pull request labelled perf, nightly and on demand. One run at a time; a burst of
-# merges queues a single follow-up run.
+# Run Java, main and main before ten labelled merges on one machine with one bot.
+# Each main run appends one record to history.jsonl on the perf-history branch.
+# Nightly runs also measure every mod with its dependencies. A burst of labelled merges
+# queues a single follow-up run for the shared workloads.
 on:
   push:
     branches: [main]
-    paths:
-      - engine/**
-      - api/**
-      - mods/**
-      - Cargo.lock
-      - rust-toolchain.toml
-      - tests/bench/**
-      - scripts/perf.ps1
-      - scripts/perf-suite.ps1
-      - scripts/scenario.ps1
-      - scripts/pack-mod.ps1
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      individual_mods:
+        description: Include each mod with its required dependencies
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: perf-suite
-  cancel-in-progress: false
 
 jobs:
   decide:
@@ -49,7 +38,7 @@ jobs:
         run: |
           if [[ "$EVENT" != push ]]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
           labelled=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null) | .labels[].name] | index("perf") != null')
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main") | .labels[].name] | index("perf") != null')
           echo "run=$labelled" >> "$GITHUB_OUTPUT"
           echo "Merged pull request labelled perf: $labelled"
 
@@ -58,14 +47,41 @@ jobs:
     needs: decide
     if: needs.decide.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    # Unlabelled pushes must not displace a queued labelled comparison.
+    concurrency:
+      group: perf-suite-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
           submodules: recursive
+      - name: Resolve the ten most recent perf merges on this main history
+        id: reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/perf_reference.py > reference.json
+          echo "sha=$(jq -er .commit reference.json)" >> "$GITHUB_OUTPUT"
+          cat reference.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ steps.reference.outputs.sha }}
+          path: cache/previous
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
       - name: Resolve pumpkin submodule revision
         id: pumpkin
         run: echo "sha=$(git -C engine/pumpkin rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
@@ -109,45 +125,52 @@ jobs:
       - name: Build the server and bot
         working-directory: engine
         run: cargo build --profile pack -p pack-dev -p moddedmc-bot
-      - name: Pack every mod
+      - name: Build the earlier server with its pinned engine
+        working-directory: cache/previous/engine
+        run: cargo build --profile pack -p pack-dev
+      - name: Pack each revision's mods
+        # Older SDKs compare function addresses when registering Quark (#3645).
+        # Use the same single codegen unit for both mod packs, leaving server builds alone.
+        env:
+          CARGO_PROFILE_PACK_CODEGEN_UNITS: '1'
         shell: pwsh
         run: |
-          # Every native mod except the counter example, selected like pr-build.yml does.
-          $out = Join-Path $env:RUNNER_TEMP 'mods'
-          $metadata = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
-          if ($LASTEXITCODE -or !$metadata) { throw 'Cannot resolve workspace mods' }
-          $mods = @($metadata.packages | Where-Object {
-            (Split-Path (Split-Path $_.manifest_path -Parent) -Parent) -eq (Join-Path $env:GITHUB_WORKSPACE 'mods') -and
-            $_.name -ne 'counter' -and ($_.targets | Where-Object { $_.crate_types -contains 'cdylib' })
-          })
-          if (!$mods.Count) { throw 'No native mods found' }
-          foreach ($mod in $mods) { ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir $out }
-          "Packed $((Get-ChildItem $out -Filter *.mmc).Count) mods"
-      - name: Run the suite
+          ./scripts/perf-pack.ps1 -Checkout . -OutDir (Join-Path $env:RUNNER_TEMP 'mods')
+          ./scripts/perf-pack.ps1 -Checkout cache/previous -OutDir (Join-Path $env:RUNNER_TEMP 'previous-mods')
+      - name: Run the comparison
         shell: pwsh
+        env:
+          INDIVIDUAL: ${{ github.event_name == 'schedule' || inputs.individual_mods }}
         run: |
           ./scripts/perf-suite.ps1 -Server engine/target/pack/pack-dev -BotExe engine/target/pack/moddedmc-bot `
             -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:GITHUB_SHA `
+            -Reference reference.json -PreviousServer cache/previous/engine/target/pack/pack-dev `
+            -PreviousModsDirectory (Join-Path $env:RUNNER_TEMP 'previous-mods') `
+            -JavaExe (Join-Path $env:JAVA_HOME 'bin/java') -VanillaJar $env:PUMPKIN_MINECRAFT_SERVER_JAR `
+            -BootPairs 5 -IndividualMods:($env:INDIVIDUAL -eq 'true') `
             -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: perf-suite-record
           path: record.json
           retention-days: 90
-      - name: Keep the run folders of failed scenarios
+      - name: Keep the logs, inputs and samples for every comparison
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: perf-suite-failures
+          name: perf-suite-evidence
           path: |
             run/perf/*/scenario.log
             run/perf/*/inputs.json
+            run/perf/*/measurements.jsonl
+            run/perf/*/summary.json
           if-no-files-found: ignore
           retention-days: 14
 
   publish:
     name: Append to history
     needs: suite
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

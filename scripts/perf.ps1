@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Subject')] [string]$ServerCommit,
     [Parameter(ParameterSetName = 'Subject')] [ValidateSet('moddedmc','pumpkin')] [string]$ServerName = 'moddedmc',
     [Parameter(ParameterSetName = 'Subject')] [string]$ModsDirectory,
+    [Parameter(ParameterSetName = 'Subject')] [switch]$PerTick,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$JavaExe,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$VanillaJar,
     [Parameter(ParameterSetName = 'Vanilla')] [string]$JavaHeap = '4G',
@@ -80,18 +81,39 @@ function Get-TickWindows($lines, [bool]$vanilla) {
     $window = 0
     $active = $false
     $firstRustWindow = $false
+    $durations = [Collections.Generic.List[double]]::new()
     foreach ($line in $lines) {
-        if ($line -eq '[perf] window start') { $window++; $active = $true; $firstRustWindow = $true }
-        if ($line -eq '[perf] window end') { $active = $false }
+        if ($line -eq '[perf] window start') { $window++; $active = $true; $firstRustWindow = $true; $javaMean = $null }
+        if ($line -eq '[perf] window end') {
+            $active = $false
+            # Single-tick reports let an overloaded server finish fewer than 100 ticks.
+            # Match the host's sorted 100-tick windows, using a short sample only if
+            # there is no complete window. The first report can overlap warmup.
+            $size = [Math]::Min(100, $durations.Count)
+            for ($i = 0; $size -and $i + $size -le $durations.Count; $i += $size) {
+                $group = $durations.GetRange($i, $size).ToArray()
+                [Array]::Sort($group)
+                @{
+                    window = $window; ticks = $size; mean_ms = ($group | Measure-Object -Average).Average
+                    p50_ms = $group[[Math]::Floor($size * 0.50)]; p95_ms = $group[[Math]::Floor($size * 0.95)]
+                    p99_ms = $group[[Math]::Floor($size * 0.99)]; max_ms = $group[-1]
+                }
+            }
+            $durations.Clear()
+        }
         if (-not $active) { continue }
         if ((-not $vanilla) -and $line -match 'tick-stats ticks=(\d+) mean_ms=([\d.]+) p50_ms=([\d.]+) p95_ms=([\d.]+) p99_ms=([\d.]+) max_ms=([\d.]+)') {
             if ($firstRustWindow) { $firstRustWindow = $false; continue }
+            if ($Matches[1] -eq '1') { $durations.Add([double]$Matches[2]); continue }
             @{ window = $window; ticks = [int]$Matches[1]; mean_ms = [double]$Matches[2]; p50_ms = [double]$Matches[3]; p95_ms = [double]$Matches[4]; p99_ms = [double]$Matches[5]; max_ms = [double]$Matches[6] }
+        } elseif ($vanilla -and $line -match 'Average time per tick: ([\d.]+)ms') {
+            $javaMean = [double]$Matches[1]
         } elseif ($vanilla -and $line -match 'Percentiles: P50: ([\d.]+)ms P95: ([\d.]+)ms P99: ([\d.]+)ms\. Sample: (\d+)') {
             $p99 = [double]$Matches[3]
             $ticks = [int]$Matches[4]
             # Vanilla indexes sorted samples at floor(0.99 * n), which is the last sample when n <= 100.
-            @{ window = $window; ticks = $ticks; p50_ms = [double]$Matches[1]; p95_ms = [double]$Matches[2]; p99_ms = $p99; max_ms = $(if ($ticks -le 100) { $p99 }) }
+            @{ window = $window; ticks = $ticks; mean_ms = $javaMean; p50_ms = [double]$Matches[1]; p95_ms = [double]$Matches[2]; p99_ms = $p99; max_ms = $(if ($ticks -le 100) { $p99 }) }
+            $javaMean = $null
         }
     }
 }
@@ -188,7 +210,8 @@ $oldTickStats = $env:MODDEDMC_TICK_STATS
 $oldBotBench = $env:MODDEDMC_BOT_BENCH
 $oldBotFlags = $env:MODDEDMC_BOT_COMPANION_FLAGS
 try {
-    $env:MODDEDMC_TICK_STATS = '100'
+    $env:MODDEDMC_TICK_STATS = if ($PerTick) { '1' } else { '100' }
+    if (-not $vanilla) { $manifest.tick_report_interval = [int]$env:MODDEDMC_TICK_STATS }
     $env:MODDEDMC_BOT_BENCH = '1'
     if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '127' }
     if ($BotExe) {
@@ -197,7 +220,14 @@ try {
         } else { 1 }
     }
     & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
-    if ($LASTEXITCODE -ne 0) { throw "Scenario failed. See $directory" }
+    if ($LASTEXITCODE -ne 0) {
+        $log = Join-Path $directory 'scenario.log'
+        if ((Test-Path -LiteralPath $log) -and
+                (Select-String -LiteralPath $log -Pattern '^\[scenario\] Server did not stop within 60 seconds\.$' -Quiet)) {
+            throw "The server did not stop within 60 seconds. See $directory"
+        }
+        throw "Scenario failed. See $directory"
+    }
 } finally {
     $env:MODDEDMC_TICK_STATS = $oldTickStats
     $env:MODDEDMC_BOT_BENCH = $oldBotBench
@@ -210,11 +240,15 @@ try {
 
 $lines = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
 if ($lines -match '^\[bot\] error:') { throw "A bot reported an error. See $directory" }
-$loadedMods = @($lines | ForEach-Object { if ($_ -match 'moddedmc: loaded (\d+) mods in ') { [int]$Matches[1] } })
-if ($manifest.mods.Count -gt 0 -and (-not $loadedMods -or ($loadedMods | Where-Object { $_ -ne $manifest.mods.Count }))) {
-    throw "Expected every staged mod to load ($($manifest.mods.Count) archives, reports: $($loadedMods -join ', ')). See $directory"
-}
 $samples = @(Get-Content -LiteralPath (Join-Path $directory 'measurements.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+$boots = @($samples | Where-Object event -eq 'ready')
+$loadedMods = @($lines | ForEach-Object { if ($_ -match 'moddedmc: loaded (\d+) mods in ') { [int]$Matches[1] } })
+if ($manifest.mods.Count -gt 0 -and (!$boots.Count -or $loadedMods.Count -ne $boots.Count -or
+        @($loadedMods | Where-Object { $_ -ne $manifest.mods.Count }).Count)) {
+    $failed = @($lines | ForEach-Object { if ($_ -match 'moddedmc: ([a-z0-9_.-]+) failed to register') { $Matches[1] } } | Sort-Object -Unique)
+    $reason = if ($failed) { " Registration failed for $($failed -join ', ')." }
+    throw "Expected every staged mod to load ($($manifest.mods.Count) archives, reports: $($loadedMods -join ', ')).$reason See $directory"
+}
 $clock = @($lines | ForEach-Object { if ($_ -match 'The game time is (\d+) tick') { [long]$Matches[1] } })
 $joins = @($lines | ForEach-Object { if ($_ -match '^\[bot\] join (\{.*\})$') { $Matches[1] | ConvertFrom-Json } })
 $packetNames = @{}
@@ -235,7 +269,7 @@ if ($HarnessExe) {
     $storage.region_inspection = $inspection | ConvertFrom-Json
 }
 $summary = [ordered]@{
-    inputs = $manifest; boots = @($samples | Where-Object event -eq 'ready'); joins = $joins
+    inputs = $manifest; boots = $boots; joins = $joins
     loaded_mod_counts = $loadedMods
     peak_rss_bytes = ($samples | Where-Object { $null -ne $_.peak_rss_bytes } | Measure-Object peak_rss_bytes -Maximum).Maximum
     timers = @($samples | Where-Object event -eq 'timer' | ForEach-Object {

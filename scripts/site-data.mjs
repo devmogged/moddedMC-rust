@@ -102,9 +102,9 @@ try {
   commit ||= execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 } catch {}
 
-// Benchmarks: docs/perf.json holds every recorded run; the page shows the latest per id.
+// Keep the recorded suites available when the optional Actions feeds cannot be read.
 const perfPath = resolve(arg("--perf", join(root, "docs/perf.json")));
-const perf = existsSync(perfPath) ? JSON.parse(readFileSync(perfPath, "utf8")) : { benchmarks: [] };
+const perf = existsSync(perfPath) ? JSON.parse(readFileSync(perfPath, "utf8")) : {};
 
 async function gh(path) {
   if (!token) return null;
@@ -214,7 +214,7 @@ const data = {
   mergedWeek: github.merged.map((p) => ({ title: p.title, merged: p.merged })),
   closedIssues: github.closedIssues.slice(0, 30),
   activity,
-  perf: perf.benchmarks ?? [],
+  perfSuites: perf.suites ?? [],
 };
 writeFileSync(out, `window.PROGRESS = ${JSON.stringify(data)};\n`);
 console.log(`wrote ${out}: ${ports.length} ports, ${data.totals.areas.total} areas, ${github.openPrs.length} open PRs`);

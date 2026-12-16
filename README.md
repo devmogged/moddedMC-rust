@@ -31,13 +31,13 @@ A vanilla client can join only if the server has no mods loaded.
 
 ## Performance
 
-On the same Windows PC, **moddedMC started in 97 ms versus 10.05 s for vanilla Java 26.3**. Those are [median fresh starts over five runs](docs/perf/BASELINE.md#unmodified-reference-binaries) with no mods. With 32 mod archives, a [separate memory optimization](docs/perf/BASELINE.md#process-startup) cut median peak memory during startup from **901 MB to 635 MB**.
+The [performance table](https://devmogged.github.io/moddedMC-rust/#performance) compares **vanilla Java 26.3**, **the latest measured main** and **main before the last ten merged PRs labelled `perf`**. The last column shows how much each metric changed over those ten merges. Each comparison uses one machine, one bot build and the same workload.
 
-[![Latest paired CI benchmark comparing the base and candidate builds](https://devmogged.github.io/moddedMC-rust/perf-latest.svg)](https://devmogged.github.io/moddedMC-rust/#performance)
+[![Java, latest measured main and main ten performance merges ago, with the change in each metric](https://devmogged.github.io/moddedMC-rust/perf-latest.svg)](https://devmogged.github.io/moddedMC-rust/#performance)
 
-With all 33 ported mods, a restart reached ready in 2.4 s on 2026-12-15, down from 14.3 s that morning. The [full sweep](docs/perf/STATUS.md#2026-12-15-full-sweep) has every scenario, each mod alone and the open regressions.
+With ten explorers and no mods, all three servers held 20 TPS on the [December 15 Windows run](docs/perf/BASELINE.md#three-way-comparison). Mean ticks took **29.65 ms on Java, 24.43 ms on main and 24.37 ms ten performance merges earlier**. Main used 455 MiB of steady memory, but had the highest 99th-percentile tick time at 62.79 ms.
 
-[CI drops 10,000 items and 1,000 XP orbs](tests/bench/ci-perf-gate.txt) to compare two server builds. [Explore runs and hardware](https://devmogged.github.io/moddedMC-rust/#performance) or see [modded exploration and factory results](docs/perf/BASELINE.md#post-join-network-and-ram-32-buja-archives-companion-flags-4095).
+Select a workload for memory, CPU, traffic and tick percentiles. Choose **Create**, **Full pack** or **Individual mods** for moddedMC results. Java always runs without mods. [Test method and earlier measurements](docs/perf/BASELINE.md#recent-measurements-on-pages) · [Known performance issues](docs/perf/STATUS.md)
 
 ## Build from source
 
