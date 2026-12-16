@@ -572,9 +572,15 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-                Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-                Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+                if ($Benchmark) {
+                    # Drain each bot's output on the reader threads, even while PowerShell is
+                    # handling another bot. A backed-up pipe can delay a flight acknowledgement.
+                    $null = [ScenarioBootObserver]::new($script:bot, $script:log)
+                } else {
+                    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
+                    Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
+                    Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+                }
                 $script:bot.Start() | Out-Null
                 $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
                 $bots[$arg] = $script:bot
