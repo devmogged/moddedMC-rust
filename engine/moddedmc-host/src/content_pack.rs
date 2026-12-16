@@ -671,6 +671,33 @@ fn visit_item_definition<'a>(
     Some(())
 }
 
+#[test]
+fn block_entity_fraction_requires_a_bounded_numeric_source() {
+    let mut item = json!({"model": {
+        "type": "minecraft:range_dispatch", "property": "moddedmc:block_entity_fraction",
+        "scale": 1.0, "key": "energy", "capacity_index": 0, "empty": 1.0,
+        "entries": [{"threshold": 0.5, "model": {"type": "minecraft:model", "model": "example:block/on"}}],
+        "fallback": {"type": "minecraft:model", "model": "example:block/off"}
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:block/on", "example:block/off"])
+    );
+    for (key, invalid) in [
+        ("key", json!("")),
+        ("key", json!("a".repeat(129))),
+        ("capacity_index", json!(64)),
+        ("capacity_index", json!(-1)),
+        ("empty", json!(1.1)),
+        ("scale", json!(0)),
+        ("property", json!("minecraft:use_duration")),
+    ] {
+        let valid = std::mem::replace(&mut item["model"][key], invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+        item["model"][key] = valid;
+    }
+}
+
 fn visit_item_definition_range<'a>(
     object: &'a serde_json::Map<String, Value>,
     namespace: &str,
@@ -681,19 +708,25 @@ fn visit_item_definition_range<'a>(
     let property = object.get("property")?.as_str()?;
     let scale = object.get("scale")?.as_f64()?;
     let compass = property == "minecraft:compass";
-    if object.len() != 5
-        || if compass {
-            scale != 32.0 || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
-        } else {
-            !scale.is_sign_positive()
-                || !matches!(
-                    property,
-                    "minecraft:use_duration"
-                        | "minecraft:crossbow/pull"
-                        | "moddedmc:configured_draw"
-                )
+    let valid = match property {
+        "moddedmc:block_entity_fraction" => {
+            object.len() == 8
+                && scale == 1.0
+                && (1..=128).contains(&object.get("key")?.as_str()?.len())
+                && object.get("capacity_index")?.as_u64()? < 64
+                && (0.0..=1.0).contains(&object.get("empty")?.as_f64()?)
         }
-    {
+        "minecraft:compass" => {
+            object.len() == 5
+                && scale == 32.0
+                && matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
+        }
+        "minecraft:use_duration" | "minecraft:crossbow/pull" | "moddedmc:configured_draw" => {
+            object.len() == 5 && scale.is_sign_positive()
+        }
+        _ => false,
+    };
+    if !valid {
         return None;
     }
     let entries = object.get("entries")?.as_array()?;

@@ -1526,6 +1526,7 @@ public final class Testkit implements FabricClientGameTest {
             }
             try {
                 return Wire.object("layers", RenderProbes.itemLayerCount(state), "gui_layers", RenderProbes.itemLayerCount(gui),
+                        "gui_sprites", RenderProbes.itemSprites(gui),
                         "body_rotation", RenderProbes.bodyRotation(state), "attachment_center_px", RenderProbes.attachmentCenter(state),
                         "bar_visible", stack.isBarVisible(), "bar_width", width, "bar_color", stack.getBarColor());
             } catch (ReflectiveOperationException error) {

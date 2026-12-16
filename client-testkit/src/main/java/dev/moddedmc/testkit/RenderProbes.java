@@ -42,6 +42,18 @@ final class RenderProbes {
         return (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
     }
 
+    static Set<String> itemSprites(ItemStackRenderState state) throws ReflectiveOperationException {
+        var sprites = new TreeSet<String>();
+        var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
+        int count = itemLayerCount(state);
+        for (int i = 0; i < count; i++) {
+            var quads = (ItemQuads) field(ItemStackRenderState.LayerRenderState.class, layers[i], "quads");
+            if (quads == null) continue;
+            for (var quad : quads.all()) sprites.add(quad.materialInfo().sprite().contents().name().toString());
+        }
+        return sprites;
+    }
+
     static List<Integer> bodyRotation(ItemStackRenderState state) throws ReflectiveOperationException {
         if (itemLayerCount(state) == 0) return List.of();
         var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");

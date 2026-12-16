@@ -893,6 +893,15 @@ A `.mmc` is a zip with
 
 `scripts/pack-mod.ps1` writes the manifest and the build for the current machine. Builds for other platforms (from CI or cross-compiling) go into the same zip under their names.
 
+In a shipped `assets/<namespace>/moddedmc/item_definitions/<path>.json`, a
+`minecraft:range_dispatch` can use `property` = `moddedmc:block_entity_fraction`
+with `scale` = 1. The companion reads the integer named by `key` (1–128 bytes)
+from the native block entity payload on the item. It divides that amount by the
+server's `minecraft:custom_model_data` float at `capacity_index` (0–63) and
+caps the result at 1. Set `empty` between 0 and 1 for zero or missing amounts
+and unusable capacities. Supply ordered `entries` and a `fallback` model.
+The property only selects artwork. The mod owns charge and placement.
+
 `assets/<namespace>/moddedmc/pillar_glass.json` maps a block path to its base texture ID. Use it with cutout glass rendering and `axis=x/y/z` states. The companion joins matching states along their pillar axis using the two-by-two `_connected` sprite and culls internal faces between matching states.
 
 `assets/<namespace>/moddedmc/oversized_models.json` lists model directory prefixes ending in `/`. The host halves oversized cuboids in those directories about the model center so Java 26.3 can load their coordinates. Provide explicit face UVs. Native block models that inherit the adjusted geometry use a static item display. The Fixed item display context restores the original size when a mod spawns a display for the same model.
