@@ -115,6 +115,16 @@ Select the owner in `settings-rules.json`. For scalar fields, specify a native t
 
 Use `additional_values` when the release splits final settings across several builder classes. Map each exact JVM class name to the same field rules used in `values`. Check which builder the live configuration actually uses before adding an owner. The importer reads each selected field only from that class in the same release. An absent constructor, duplicate field, computed default or change to the reviewed bounds stops generation. For Backpacks this keeps tier sizes, Inception, mob loot, container rules and carry limits in one generated module.
 
+For an upgrade configured through a shared library, inspect `forwarded` in
+the scan. It records the constructor, any local factory, the label and the
+literal arguments supplied by the mod. The path must match the final field
+name. A static factory must pass the builder, label, path and one to three
+integer arguments to a new instance in order. Review the actual parameter
+names and bounds in the library, then select the exact fields and ordered
+`parameters` under the constructor's class in `forwarded`. The scan proves
+the arguments at the call site only. Recheck the library when it changes.
+Updates stop for changed factory routes, renamed fields or smaller values.
+
 This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.

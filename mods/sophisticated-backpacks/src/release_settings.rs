@@ -34,3 +34,37 @@ pub(crate) const GOLD_BACKPACK: (usize, usize) = (81, 3);
 pub(crate) const IRON_BACKPACK: (usize, usize) = (54, 2);
 pub(crate) const LEATHER_BACKPACK: (usize, usize) = (27, 1);
 pub(crate) const NETHERITE_BACKPACK: (usize, usize) = (120, 7);
+
+// filterSlots, slotsInRow
+pub(crate) const ADVANCED_COMPACTING_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_DEPOSIT_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_FEEDING_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_FILTER_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_PICKUP_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_REFILL_UPGRADE: (usize, usize) = (12, 4);
+pub(crate) const ADVANCED_RESTOCK_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const DEPOSIT_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const FEEDING_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const FILTER_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const PICKUP_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const REFILL_UPGRADE: (usize, usize) = (6, 3);
+pub(crate) const RESTOCK_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const TOOL_SWAPPER_UPGRADE: (usize, usize) = (8, 4);
+
+// filterSlots
+pub(crate) const ADVANCED_ALCHEMY_UPGRADE: usize = 8;
+pub(crate) const ALCHEMY_UPGRADE: usize = 4;
+
+// filterSlots, slotsInRow
+pub(crate) const COMPACTING_UPGRADE: (usize, usize) = (9, 3);
+
+// size
+pub(crate) const ADVANCED_JUKEBOX_UPGRADE: usize = 12;
+
+// filterSlots, slotsInRow, magnetRange
+pub(crate) const ADVANCED_MAGNET_UPGRADE: (usize, usize, u8) = (16, 4, 5);
+pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
+
+// filterSlots, slotsInRow
+pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const VOID_UPGRADE: (usize, usize) = (9, 3);

@@ -1,54 +1,61 @@
 //! Filter policy traced to SophisticatedCore FilterLogic, ContentsFilterLogic,
 //! FilterUpgradeWrapper and FilteredItemHandler in the pinned release.
-use super::{Stack, Value, custom_data, item_id, single_item_id, stack_fields};
+use super::{
+    Stack, Value, custom_data, item_id, release_settings as release, single_item_id, stack_fields,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const KEY: &str = "moddedmc:backpack_filter";
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct FilterSlotConfig {
-    filter_slots: usize,
-    advanced_filter_slots: usize,
-    slots_in_row: usize,
-    advanced_slots_in_row: usize,
+// Missing values inherit the particular upgrade's defaults. An explicit
+// null is still invalid, as it was for a required numeric field.
+fn supplied<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
+    usize::deserialize(d).map(Some)
 }
 
-impl Default for FilterSlotConfig {
-    fn default() -> Self {
-        Self {
-            filter_slots: 9,
-            advanced_filter_slots: 16,
-            slots_in_row: 3,
-            advanced_slots_in_row: 4,
-        }
-    }
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct FilterSlotConfig {
+    #[serde(deserialize_with = "supplied")]
+    filter_slots: Option<usize>,
+    #[serde(deserialize_with = "supplied")]
+    advanced_filter_slots: Option<usize>,
+    #[serde(deserialize_with = "supplied")]
+    slots_in_row: Option<usize>,
+    #[serde(deserialize_with = "supplied")]
+    advanced_slots_in_row: Option<usize>,
 }
 
 impl FilterSlotConfig {
-    // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:169–176.
     fn valid(&self) -> bool {
-        (1..=20).contains(&self.filter_slots)
-            && (1..=20).contains(&self.advanced_filter_slots)
-            && (1..=6).contains(&self.slots_in_row)
-            && (1..=6).contains(&self.advanced_slots_in_row)
+        [self.filter_slots, self.advanced_filter_slots]
+            .into_iter()
+            .flatten()
+            .all(|n| (1..=20).contains(&n))
+            && [self.slots_in_row, self.advanced_slots_in_row]
+                .into_iter()
+                .flatten()
+                .all(|n| (1..=6).contains(&n))
     }
 
-    fn slots(&self, advanced: bool) -> usize {
+    fn layout(
+        self,
+        advanced: bool,
+        basic: (usize, usize),
+        upgraded: (usize, usize),
+    ) -> (usize, usize) {
         if advanced {
-            self.advanced_filter_slots
+            (
+                self.advanced_filter_slots.unwrap_or(upgraded.0),
+                self.advanced_slots_in_row.unwrap_or(upgraded.1),
+            )
         } else {
-            self.filter_slots
-        }
-    }
-
-    fn row_width(self, advanced: bool) -> usize {
-        if advanced {
-            self.advanced_slots_in_row
-        } else {
-            self.slots_in_row
+            (
+                self.filter_slots.unwrap_or(basic.0),
+                self.slots_in_row.unwrap_or(basic.1),
+            )
         }
     }
 }
@@ -60,7 +67,7 @@ static DEPOSIT_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static RESTOCK_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static COMPACTING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static VOID_CONFIG: OnceLock<VoidConfig> = OnceLock::new();
-static REFILL_CONFIG: OnceLock<RefillConfig> = OnceLock::new();
+static REFILL_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static TOOL_SWAPPER_CONFIG: OnceLock<ToolSwapperConfig> = OnceLock::new();
 static ALCHEMY_CONFIG: OnceLock<AlchemyConfig> = OnceLock::new();
 
@@ -74,39 +81,8 @@ struct AlchemyConfig {
 impl Default for AlchemyConfig {
     fn default() -> Self {
         Self {
-            filter_slots: 4,
-            advanced_filter_slots: 8,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct RefillConfig {
-    filter_slots: usize,
-    advanced_filter_slots: usize,
-    slots_in_row: usize,
-    advanced_slots_in_row: usize,
-}
-
-impl Default for RefillConfig {
-    fn default() -> Self {
-        Self {
-            filter_slots: 6,
-            advanced_filter_slots: 12,
-            slots_in_row: 3,
-            advanced_slots_in_row: 4,
-        }
-    }
-}
-
-impl RefillConfig {
-    fn slots(self) -> FilterSlotConfig {
-        FilterSlotConfig {
-            filter_slots: self.filter_slots,
-            advanced_filter_slots: self.advanced_filter_slots,
-            slots_in_row: self.slots_in_row,
-            advanced_slots_in_row: self.advanced_slots_in_row,
+            filter_slots: release::ALCHEMY_UPGRADE,
+            advanced_filter_slots: release::ADVANCED_ALCHEMY_UPGRADE,
         }
     }
 }
@@ -121,8 +97,8 @@ struct ToolSwapperConfig {
 impl Default for ToolSwapperConfig {
     fn default() -> Self {
         Self {
-            filter_slots: 8,
-            slots_in_row: 4,
+            filter_slots: release::TOOL_SWAPPER_UPGRADE.0,
+            slots_in_row: release::TOOL_SWAPPER_UPGRADE.1,
         }
     }
 }
@@ -164,7 +140,7 @@ pub(super) fn configure() {
     RESTOCK_CONFIG.get_or_init(|| load_slot_config("restock.json"));
     COMPACTING_CONFIG.get_or_init(|| load_slot_config("compacting.json"));
     VOID_CONFIG.get_or_init(|| load_config("void.json", |c: &VoidConfig| c.slots.valid()));
-    REFILL_CONFIG.get_or_init(|| load_config("refill.json", |c: &RefillConfig| c.slots().valid()));
+    REFILL_CONFIG.get_or_init(|| load_slot_config("refill.json"));
     TOOL_SWAPPER_CONFIG.get_or_init(|| {
         load_config("tool_swapper.json", |c: &ToolSwapperConfig| {
             (1..=20).contains(&c.filter_slots) && (1..=6).contains(&c.slots_in_row)
@@ -351,93 +327,75 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "alchemy_upgrade" => Kind::Alchemy,
         _ => return None,
     };
-    let slots = match (kind, advanced) {
-        (Kind::Io, _) => IO_CONFIG.get().copied().unwrap_or_default().slots(advanced),
-        (Kind::Pickup, _) => PICKUP_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots(advanced),
-        (Kind::Feeding, _) => FEEDING_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots(advanced),
-        (Kind::Magnet, _) => super::magnet::filter_slots(advanced),
-        (Kind::Deposit, _) => DEPOSIT_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots(advanced),
-        (Kind::Restock, _) => RESTOCK_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots(advanced),
-        (Kind::Compacting, _) => COMPACTING_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots(advanced),
-        (Kind::Void, _) => VOID_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots
-            .slots(advanced),
-        (Kind::Refill, _) => REFILL_CONFIG
-            .get()
-            .copied()
-            .unwrap_or_default()
-            .slots()
-            .slots(advanced),
-        (Kind::ToolSwapper, _) => {
-            TOOL_SWAPPER_CONFIG
-                .get()
-                .copied()
-                .unwrap_or_default()
-                .filter_slots
+    Some((kind, advanced, configured_layout(kind, advanced).0))
+}
+
+fn configured_layout(kind: Kind, advanced: bool) -> (usize, usize) {
+    let (config, basic, upgraded) = match kind {
+        Kind::Io => (
+            IO_CONFIG.get(),
+            release::FILTER_UPGRADE,
+            release::ADVANCED_FILTER_UPGRADE,
+        ),
+        Kind::Pickup => (
+            PICKUP_CONFIG.get(),
+            release::PICKUP_UPGRADE,
+            release::ADVANCED_PICKUP_UPGRADE,
+        ),
+        Kind::Feeding => (
+            FEEDING_CONFIG.get(),
+            release::FEEDING_UPGRADE,
+            release::ADVANCED_FEEDING_UPGRADE,
+        ),
+        Kind::Deposit => (
+            DEPOSIT_CONFIG.get(),
+            release::DEPOSIT_UPGRADE,
+            release::ADVANCED_DEPOSIT_UPGRADE,
+        ),
+        Kind::Restock => (
+            RESTOCK_CONFIG.get(),
+            release::RESTOCK_UPGRADE,
+            release::ADVANCED_RESTOCK_UPGRADE,
+        ),
+        Kind::Compacting => (
+            COMPACTING_CONFIG.get(),
+            release::COMPACTING_UPGRADE,
+            release::ADVANCED_COMPACTING_UPGRADE,
+        ),
+        Kind::Void => (
+            VOID_CONFIG.get().map(|c| &c.slots),
+            release::VOID_UPGRADE,
+            release::ADVANCED_VOID_UPGRADE,
+        ),
+        Kind::Refill => (
+            REFILL_CONFIG.get(),
+            release::REFILL_UPGRADE,
+            release::ADVANCED_REFILL_UPGRADE,
+        ),
+        Kind::ToolSwapper => {
+            let config = TOOL_SWAPPER_CONFIG.get().copied().unwrap_or_default();
+            return (config.filter_slots, config.slots_in_row);
         }
-        (Kind::Alchemy, _) => {
+        Kind::Magnet => {
+            return (
+                super::magnet::filter_slots(advanced),
+                super::magnet::filter_row_width(advanced),
+            );
+        }
+        Kind::Alchemy => {
             let config = ALCHEMY_CONFIG.get().copied().unwrap_or_default();
-            if advanced {
+            let count = if advanced {
                 config.advanced_filter_slots
             } else {
                 config.filter_slots
-            }
+            };
+            return (count, super::alchemy::PAGE_SLOTS);
         }
     };
-    Some((kind, advanced, slots))
-}
-
-fn configured_row_width(kind: Kind, advanced: bool) -> usize {
-    let config = match kind {
-        Kind::Io => IO_CONFIG.get(),
-        Kind::Pickup => PICKUP_CONFIG.get(),
-        Kind::Feeding => FEEDING_CONFIG.get(),
-        Kind::Deposit => DEPOSIT_CONFIG.get(),
-        Kind::Restock => RESTOCK_CONFIG.get(),
-        Kind::Compacting => COMPACTING_CONFIG.get(),
-        Kind::Void => VOID_CONFIG.get().map(|config| &config.slots),
-        Kind::Refill => {
-            return REFILL_CONFIG
-                .get()
-                .copied()
-                .unwrap_or_default()
-                .slots()
-                .row_width(advanced);
-        }
-        Kind::ToolSwapper => {
-            return TOOL_SWAPPER_CONFIG
-                .get()
-                .copied()
-                .unwrap_or_default()
-                .slots_in_row;
-        }
-        Kind::Magnet => return super::magnet::filter_row_width(advanced),
-        Kind::Alchemy => return 8,
-    };
-    config.copied().unwrap_or_default().row_width(advanced)
+    config
+        .copied()
+        .unwrap_or_default()
+        .layout(advanced, basic, upgraded)
 }
 
 fn layout_slot(count: usize, width: usize, index: usize, paired: bool, target: bool) -> usize {
@@ -459,7 +417,7 @@ pub(super) fn menu_slot(
     }
     layout_slot(
         count,
-        configured_row_width(kind, advanced),
+        configured_layout(kind, advanced).1,
         index,
         kind == Kind::Refill && advanced,
         target,
@@ -884,5 +842,26 @@ pub(super) fn io_allowed(
         results.into_iter().all(|m| m)
     } else {
         results.into_iter().any(|m| m)
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::FilterSlotConfig;
+
+    #[test]
+    fn overrides_inherit_missing_counts_and_widths_for_each_tier() {
+        let config: FilterSlotConfig =
+            serde_json::from_str(r#"{"slotsInRow":2,"advancedFilterSlots":17}"#).unwrap();
+        assert!(config.valid());
+        assert_eq!(config.layout(false, (6, 3), (12, 4)), (6, 2));
+        assert_eq!(config.layout(true, (6, 3), (12, 4)), (17, 4));
+        assert_eq!(config.layout(false, (9, 3), (16, 5)), (9, 2));
+        assert!(serde_json::from_str::<FilterSlotConfig>(r#"{"filterSlots":null}"#).is_err());
+        assert!(
+            !serde_json::from_str::<FilterSlotConfig>(r#"{"advancedSlotsInRow":7}"#)
+                .unwrap()
+                .valid()
+        );
     }
 }

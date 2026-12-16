@@ -1,5 +1,31 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server",
+  "forwarded": {
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
+      "fields": ["compactingUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
+      "fields": ["advancedCompactingUpgrade", "depositUpgrade", "advancedDepositUpgrade", "feedingUpgrade", "advancedFeedingUpgrade", "filterUpgrade", "advancedFilterUpgrade", "pickupUpgrade", "advancedPickupUpgrade", "refillUpgrade", "advancedRefillUpgrade", "restockUpgrade", "advancedRestockUpgrade", "toolSwapperUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig": {
+      "fields": ["magnetUpgrade", "advancedMagnetUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6], ["magnetRange", "u8", 1, 20]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig": {
+      "fields": ["voidUpgrade", "advancedVoidUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig": {
+      "fields": ["advancedJukeboxUpgrade"],
+      "parameters": [["size", "usize", 1, 16]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/alchemy/AlchemyUpgradeConfig": {
+      "fields": ["alchemyUpgrade", "advancedAlchemyUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20]]
+    }
+  },
   "values": {
     "itemFluidHandlerEnabled": ["bool"],
     "canBePlacedInContainerItems": ["bool"]
