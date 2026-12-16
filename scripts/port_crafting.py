@@ -295,7 +295,13 @@ class CraftMenu(NamedTuple):
 # Install a fresh upgrade for each case so a bucket or tool left in a saved
 # matrix cannot change the next recipe.
 TABLE = CraftMenu(10, tuple(range(1, 10)), 0, ("bot use 4 152 3 north",))
+FEEDER = CraftMenu(54, (0, 1, 2, 9, 10, 11, 18, 19, 20), 13, (
+    "bot hotbar 7", "bot use 4 152 3 north",
+    "bot expect inventory-within 10 slot 47 minecraft:crafting_table 1",
+    "bot inventory-click 47 left", "bot expect inventory-within 10 slot 47 minecraft:lime_dye 1",
+))
 CRAFT_MENUS = {
+    "storagenetwork-crafter": FEEDER,
     "sophisticated-storage": CraftMenu(54, (10, 11, 12, 19, 20, 21, 28, 29, 30), 14, (
         "cmd setblock 4 152 3 minecraft:air",
         "cmd setblock 4 152 3 sophisticatedstorage:barrel[facing=north]",
@@ -322,11 +328,54 @@ CRAFT_MENUS = {
 }
 
 
+def feeder_steps(grid, output, count, menu):
+    """Keep the player's examples and spend an independent copy from network storage."""
+    steps = [
+        "cmd setblock 4 152 5 minecraft:air",
+        "cmd setblock 4 152 3 minecraft:air",
+        "cmd setblock 4 152 4 minecraft:air",
+        "cmd setblock 4 153 4 minecraft:barrel",
+        "cmd setblock 4 152 4 minecraft:crafter[orientation=up_north]",
+        "cmd setblock 4 152 3 storagenetwork:process_kabel[south=inventory,east=cable]",
+    ]
+    for slot, stack in grid.items():
+        steps.append(f"cmd item replace block 7 152 3 container.{slot} with {stack}")
+    steps.append("await-cmd 10 ^Test passed$ && execute if block 4 152 3 storagenetwork:process_kabel "
+                 "if block 4 152 4 minecraft:crafter if data block 7 152 3 Items[0]")
+    steps.extend([*menu.open, f"bot expect inventory-within 10 slot {menu.player + 35} minecraft:barrier 1"])
+    for slot, stack in grid.items():
+        source, cell = menu.player + slot, menu.cells[slot]
+        steps.extend([f"bot inventory-click {source} left", f"bot inventory-click {cell} left",
+                      f"bot expect inventory-within 10 slot {cell} {stack} 1",
+                      f"bot expect cursor {stack} 1", f"bot inventory-click {source} left",
+                      f"bot expect inventory-within 10 slot {source} {stack} 1"])
+    steps.extend([f"bot expect inventory-within 10 slot {menu.result} {output} {count}",
+                  "bot inventory-click 41 left", "bot inventory-close", r"await 15 \[bot\] did: inventory-close",
+                  r"await-cmd 20 following block data: \[\]$ && data get block 7 152 3 Items"])
+    for slot in range(9):
+        if slot in grid:
+            match = f'Slot:{slot}b,id:"{grid[slot]}",count:1'
+            test = f'if data block 4 152 4 Items[{{{match}}}] if data entity crafter Inventory[{{Slot:{slot+9}b,id:"{grid[slot]}",count:1}}]'
+        else:
+            test = f'unless data block 4 152 4 Items[{{Slot:{slot}b}}]'
+        steps.append(f"await-cmd 10 ^Test passed$ && execute {test}")
+    steps.extend([
+        "await-cmd 10 ^Test passed$ && execute unless data block 4 153 4 Items[0]",
+        "cmd setblock 4 152 5 minecraft:redstone_block",
+        f'await-cmd 10 ^Test passed$ && execute if data block 4 153 4 Items[{{Slot:0b,id:"{output}",count:{count}}}]',
+        "await-cmd 10 following block data: 0$ && data get block 4 152 3 storagenetwork_filter.process.pending",
+        "cmd item replace block 4 153 4 container.0 with minecraft:air",
+    ])
+    return steps
+
+
 def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE):
     steps = ["", f"# {name}", "cmd clear crafter",
              "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
     for slot, stack in grid.items():
         steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
+    if menu is FEEDER:
+        return steps + feeder_steps(grid, output, count, menu)
     steps.extend(menu.open)
     steps.append(f"bot expect inventory-within 10 slot {menu.player + 35} minecraft:barrier 1")
     for slot in grid:
@@ -362,8 +411,9 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     target = getattr(args, "craft_at", None)
     menu = CRAFT_MENUS[target] if target else TABLE
-    if target and target not in mods:
-        mods.insert(0, target)
+    package = "storagenetwork" if menu is FEEDER else target
+    if package and package not in mods:
+        mods.insert(0, package)
     pot = getattr(args, "pot", False)
     board = getattr(args, "board", False)
     if pot:
@@ -421,7 +471,12 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if target == "storagenetwork":
+    if menu is FEEDER:
+        lines.extend(["cmd fill 4 152 3 7 154 5 minecraft:air",
+                      "cmd setblock 7 152 3 minecraft:barrel",
+                      "cmd setblock 6 152 3 storagenetwork:storage_kabel[east=inventory,west=cable]",
+                      "cmd setblock 5 152 3 storagenetwork:master"])
+    elif target == "storagenetwork":
         lines.extend(["cmd setblock 4 152 3 storagenetwork:request",
                       "cmd setblock 5 152 3 storagenetwork:master",
                       "await-cmd 10 ^Test passed$ && execute if block 5 152 3 storagenetwork:master"])

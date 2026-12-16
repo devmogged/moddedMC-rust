@@ -329,6 +329,25 @@ impl ProcessPlan {
         self.phase == ProcessPhase::Exporting && self.index == 0 && self.progress == 0
     }
 
+    /// Both entry points record one exact ingredient and leave the original alone.
+    pub fn set_crafting_cell(&mut self, index: usize, held: Option<&Stack>) -> bool {
+        let Some(cell) = self.crafting_grid.get_mut(index) else {
+            return false;
+        };
+        if let Some(held) = held {
+            let Some(sample) = held.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+                return false;
+            };
+            *cell = Some(sample);
+            self.crafting_cursor = (index + 1) as u8;
+        } else if cell.take().is_some() {
+            self.crafting_cursor = index as u8;
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub fn same_crafting_config(&self, other: &Self) -> bool {
         self.input_face == other.input_face
             && self.output_face == other.output_face

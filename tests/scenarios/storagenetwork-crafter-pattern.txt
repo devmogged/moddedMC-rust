@@ -1,0 +1,89 @@
+# Real ingredient samples stay in the player's inventory. Changing a queued or
+# staged pattern must not redirect the network's separate ingredients.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 4 2 7 5
+await-cmd 30 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 7 151 5 minecraft:stone
+cmd fill 3 152 1 7 155 5 minecraft:air
+cmd setblock 7 152 3 minecraft:barrel
+cmd setblock 6 152 3 storagenetwork:storage_kabel[east=inventory,west=cable]
+cmd setblock 5 152 3 storagenetwork:master
+cmd setblock 4 152 4 minecraft:crafter[orientation=up_north]
+cmd setblock 4 153 4 minecraft:barrel
+cmd setblock 4 152 3 storagenetwork:process_kabel[south=inventory,east=cable]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 4.5 152 2.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks[minecraft:custom_data={Marker:47}] 5
+cmd item replace entity tester hotbar.1 with minecraft:dirt 2
+await-cmd 8 Found 2 matching item && clear tester minecraft:dirt 0
+bot hotbar 8
+bot use 4 152 3 north
+bot expect inventory-within 5 slot 47 minecraft:crafting_table 1
+bot inventory-click 47 left
+bot expect inventory-within 5 slot 47 minecraft:lime_dye 1
+bot inventory-click 82 left
+bot inventory-click 10 left
+bot expect inventory-within 5 slot 10 minecraft:dirt 1
+bot expect cursor minecraft:dirt 2
+bot inventory-click 82 left
+bot expect inventory-within 5 slot 82 minecraft:dirt 2
+bot inventory-click 81 left
+bot inventory-click 10 left
+bot expect inventory-within 5 slot 10 minecraft:oak_planks 1
+bot inventory-click 1 left
+bot expect inventory-within 5 slot 13 minecraft:stick 4
+bot expect cursor minecraft:oak_planks 5
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 minecraft:oak_planks 5
+# The preview is not a result slot. An empty cursor clears one ghost.
+bot inventory-click 13 left
+bot inventory-click 1 left
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect slot 13 minecraft:oak_button 1
+bot expect cursor minecraft:air 0
+bot inventory-click 81 left
+bot inventory-click 1 left
+bot expect inventory-within 5 slot 13 minecraft:stick 4
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 minecraft:oak_planks 5
+bot inventory-click 41 left
+await-cmd 10 following block data: 1$ && data get block 4 152 3 storagenetwork_filter.process.pending
+bot inventory-click 10 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 10 following block data: 47$ && data get block 4 152 3 storagenetwork_filter.process.craftingGrid[4].components."minecraft:custom_data".Marker
+await-cmd 8 Found 5 matching item && clear tester minecraft:oak_planks[minecraft:custom_data={Marker:47}] 0
+cmd item replace block 7 152 3 container.0 with minecraft:oak_planks[minecraft:custom_data={Marker:47}] 2
+await-cmd 15 ^Test passed$ && execute if data block 4 152 4 Items[{Slot:4b,count:1,components:{"minecraft:custom_data":{Marker:47}}}] unless data block 7 152 3 Items[0]
+bot quit
+stop
+
+start
+cmd forceload add 4 2 7 5
+await-cmd 30 ^Test passed$ && execute if loaded 4 152 3
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 4.5 152 2.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 4 152 3 north
+bot expect inventory-within 5 slot 13 minecraft:stick 4
+bot inventory-click 82 left
+bot inventory-click 1 left
+bot inventory-click 82 left
+bot expect inventory-within 5 slot 82 minecraft:dirt 2
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 8 following block data: "minecraft:oak_planks"$ && data get block 4 152 3 storagenetwork_filter.process.craftingGrid[1].id
+cmd setblock 4 152 5 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if data block 4 153 4 Items[{Slot:0b,id:"minecraft:stick",count:4}] unless data block 4 153 4 Items[1]
+await-cmd 10 following block data: 0$ && data get block 4 152 3 storagenetwork_filter.process.pending
+await-cmd 8 Found 5 matching item && clear tester minecraft:oak_planks[minecraft:custom_data={Marker:47}] 0
+await-cmd 8 No items were found on player tester && clear tester minecraft:stick 0
+bot quit
+stop
