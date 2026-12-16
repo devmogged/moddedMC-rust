@@ -9,6 +9,7 @@ import port_breeding
 import port_diets
 import port_egg_bindings
 import port_entity_bindings
+import port_factories
 import port_features
 import port_filters
 import port_fluids
@@ -73,7 +74,13 @@ def generated(entry, goals, *, products=None, peers=None):
         resources = {}
         try:
             safe_path(rules)
-            if name == "trigger":
+            if name == "factory":
+                selected, remaining, sources = port_factories.select(entry["jar"], port, digest=entry["sha256"])
+                expected = port_factories.module(selected)
+                changed = {k: entry["methods"][path] for k, path in sources.items()
+                           if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
+                row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "trigger":
                 files = port_triggers.generate(entry["jar"], port, digest=entry["sha256"], peers=peers)
                 expected = files.pop(output)
                 resources = {path.relative_to(port).as_posix(): data for path, data in files.items()}

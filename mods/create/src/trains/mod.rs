@@ -28,6 +28,7 @@ mod save;
 pub(super) mod schedule;
 pub(crate) mod schedule_conditions;
 pub(crate) mod schedule_mail;
+mod schedule_wait;
 mod sections;
 pub(crate) mod signal;
 pub(crate) mod station;

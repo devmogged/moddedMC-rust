@@ -1091,8 +1091,13 @@ impl TrainRuntime {
                         .and_then(|destination| docks.get(destination))
                         .is_none_or(|&id| id == train.id);
                     let fuel_before = train.fuel_ticks;
-                    let (changed, travelled) =
-                        runner.tick(world, content, time, network, signals, train, available);
+                    let station = before
+                        .as_ref()
+                        .and_then(|dock| self.stations.get(dock))
+                        .copied();
+                    let (changed, travelled) = runner.tick(
+                        world, content, time, network, signals, train, available, station,
+                    );
                     if train.fuel_ticks > fuel_before {
                         changed_blocks.push(train.id);
                     }

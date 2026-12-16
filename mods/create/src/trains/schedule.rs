@@ -810,6 +810,7 @@ impl ScheduleRunner {
         signals: &SignalPlan<'_>,
         train: &mut Train,
         available: bool,
+        station: Option<Pos>,
     ) -> (bool, bool) {
         // Take the wait state temporarily to lend the authoritative carriage
         // bodies immutably. Persist completion before attempting departure.
@@ -820,7 +821,7 @@ impl ScheduleRunner {
             .then(|| schedule.condition.take())
             .flatten()
         }) {
-            let changed = condition.tick(world, train);
+            let changed = condition.tick(world, content, train, station);
             train.schedule.as_mut().expect("active schedule").condition = Some(condition);
             return (changed, false);
         }

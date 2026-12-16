@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import port_books
+import port_factories
 import port_fluids
 import port_goal_bindings
 import port_goals
@@ -23,6 +24,7 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
+            factory=port_factories.OUTPUT,
             models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)

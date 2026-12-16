@@ -100,6 +100,19 @@ For a shared generator change, keep each port on its recorded release with uncha
 
 Local edits, missing files and changed rules still require review. To approve a revised policy, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
 
+## Trace a named Java factory
+
+```sh
+python scripts/port_factories.py cache/releases.json
+python scripts/port_factories.py cache/release.jar --json
+python scripts/port_factories.py cache/release.jar --port mods/demo --write
+python scripts/port_batch.py cache/release.jar --port-dir mods/demo --modules --adopt factory --write
+```
+
+Start with the first two commands when an item, machine or entity is missing from the normal registry reader. Each row links a literal path to the caller, registration method, factory and, when resolved, a constructor and descriptor. A nested constructor belongs to a surrounding builder. Review that builder before using it. An ambiguous or conditional call never qualifies for generation. The inventory includes ordinary methods that accept a name and a factory, so check which registry the call actually writes.
+
+The last two commands bootstrap and lock a reviewed set of IDs and English names. [Create's policy](../mods/create/factory-rules.json) selects direct zero-argument constructor references passed to a static `(String, Supplier)` registration method in the same class initializer. The label, expected owner, constructor and namespace must agree with the release. Bring the generated `release_factories` module into the crate. Keep the handler implementation separate. On updates, `--plan --against` lists changed implementation methods in the factory row and reports the unbound paths. Check the server behavior before refreshing with `--modules`.
+
 ## Import a related group of fluids and buckets
 
 Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.

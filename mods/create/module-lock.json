@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "create"
+  ],
+  "modules": {
+    "factory": {
+      "path": "src/release_factories.rs",
+      "rules": {
+        "factory-rules.json": "41c5bc64c55d1009053ac452e29e8aa1c108b46013719d8c660784d336929166"
+      },
+      "sha256": "7b095bc62facb2ee7b5a171dea5c4b370f36e933dbdcab53ce1341a6c000e948"
+    }
+  },
+  "package": "create",
+  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+}
