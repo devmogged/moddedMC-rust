@@ -37,12 +37,21 @@ alone does not measure how long each server takes to finish the same amount of w
 
 The [suite](../../.github/workflows/perf-suite.yml) writes the measured revisions, artifact
 digests, ten merges, Java version and workloads to [the history branch](https://github.com/devmogged/moddedMC-rust/blob/perf-history/history.jsonl).
-The `perf-suite-evidence` artifact keeps inputs, logs and samples for 14 days. Nightly runs
-include individual mods and their dependencies. Manual runs can opt in to those tests.
-Merged PRs labelled `perf` trigger the shared workloads. The table uses the newest matching run
+The `perf-suite-evidence` artifact keeps inputs, logs and samples for 14 days. The suite is
+scheduled daily at 3 PM India time (09:30 UTC) and includes individual mods with their
+dependencies. Manual runs can opt in to those tests. Merging a PR labelled `perf` changes
+which builds the next suite compares without starting a run. The table uses the newest matching run
 for each workload. The date and commits change with it. A job that omits individual mods
 leaves their last measured run available. Earlier single-build suites and [recorded experiments](../perf.json)
 keep their original settings. They cannot supply a missing Java or earlier-main value.
+
+The suite prefers a 16-vCPU Ubuntu 24.04 x64 runner on Blacksmith. Set the organization's
+[GitHub Actions spend limit](https://docs.blacksmith.sh/blacksmith-administration/spend-limits)
+to **$0** with **Block new work** to stay within the free allowance. If Blacksmith rejects
+the availability check, the comparison runs on GitHub's standard Ubuntu runner. Once a
+benchmark starts, its failures are reported on that machine. Publishing and PR checks stay
+on GitHub. To use GitHub directly, clear the Blacksmith option in
+[Run workflow](https://github.com/devmogged/moddedMC-rust/actions/workflows/perf-suite.yml).
 
 ### Three-way comparison
 
