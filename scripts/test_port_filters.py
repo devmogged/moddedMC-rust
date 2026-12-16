@@ -111,6 +111,44 @@ class FilterTest(unittest.TestCase):
         port_filter_probe.apply_results("  ok: port_filters 0 YN\n", queries)
         self.assertEqual([c["status"] for c in reports[0]["checks"]], ["unexpected recipe", "missing recipe"])
 
+    def test_stage_and_update_a_switch_and_its_recipe_as_one_selection(self):
+        name = "demo/recipe/paper.json"
+        old = self.archive(self.root / "old.jar", {"data/" + name: recipe(ADDON)})
+        new = self.archive(self.root / "new.jar", {"data/" + name: dict(recipe(DEMO), ingredients=["feather"])})
+        args = ["--port", str(self.root), "--include", name]
+        data = self.root / "resources/data" / name
+        rust = self.root / port_filters.OUTPUT
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_filters.main([str(old), *args, "--include", "demo/recipe/no.json", "--write"]), 2)
+            self.assertFalse(data.exists() or rust.exists())
+            self.assertEqual(port_filters.main([str(old), *args, "--write"]), 0)
+            self.assertEqual(json.loads(data.read_bytes())["ingredients"], ["minecraft:stick"])
+            self.assertIn('present("addon")', rust.read_text())
+            previous = data.read_bytes()
+            data.write_bytes(previous + b" ")
+            update = [str(new), *args, "--against", str(old), "--write"]
+            self.assertEqual(port_filters.main(update), 2)
+            self.assertIn('present("addon")', rust.read_text())
+            data.write_bytes(previous)
+            self.assertEqual(port_filters.main(update), 0)
+            self.assertIn('present("demo")', rust.read_text())
+            self.assertEqual(json.loads(data.read_bytes())["ingredients"], ["minecraft:feather"])
+            self.assertEqual(port_filters.main([str(new), *args, "--check"]), 0)
+
+    def test_scenario_needs_an_active_condition_and_does_not_install_a_specialized_recipe(self):
+        (self.root / "Cargo.toml").touch()
+        name = "demo/recipe/paper.json"
+        jar = self.archive(self.root / "demo.jar", {"data/" + name: recipe(ADDON)})
+        out = self.root / "craft.txt"
+        args = [str(jar), "--port", str(self.root), "--select", name, "--craft", str(out)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            for extra in ([], ["--loaded-mods", "minecraft"]):
+                self.assertEqual(port_jar.main([*args, *extra]), 2)
+                self.assertFalse(out.exists())
+            self.assertEqual(port_jar.main([*args, "--loaded-mods", "minecraft,addon"]), 0)
+        self.assertIn("minecraft:paper", out.read_text())
+        self.assertFalse((self.root / "resources").exists())
+
     def test_staged_gates_require_matching_source_and_protect_edits(self):
         path = "data/demo/recipe/paper.json"
         other = "data/demo/recipe/absent.json"

@@ -28,5 +28,6 @@ mod printer;
 mod printer_recipes;
 mod processing_config;
 mod recipe_data;
+mod release_conditions;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

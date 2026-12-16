@@ -13,6 +13,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+import port_board
 import port_classfile
 import port_mechanical
 from port_basin import BASIN_TYPES, normalize as normalize_basin
@@ -170,6 +171,8 @@ def target_recipe(value, basin_bucket=None):
         return normalize_basin(value, basin_bucket)
     if kind == port_mechanical.TYPE and not value.keys() & CONDITIONS:
         return port_mechanical.normalize(value)
+    if kind == port_board.TYPE and not value.keys() & CONDITIONS:
+        return port_board.normalize(value)
     if isinstance(kind, str) and kind in DEPOT_TYPES and not value.keys() & CONDITIONS:
         return normalize_depot(value)
     if isinstance(kind, str) and kind in GRIND_TYPES | FAN_TYPES and not value.keys() & CONDITIONS:
@@ -619,6 +622,15 @@ def run(args):
         from port_crafting import scenario
         if destination.exists() or destination.suffix != ".txt":
             raise ValueError("scenario needs a new .txt file")
+        if args.loaded_mods is not None:
+            from port_conditions import mod_list
+            from port_recipes import resolve_conditions
+            mods = mod_list(args.loaded_mods)
+            decisions = resolve_conditions(after, selected, mods, args.basin_bucket)
+            report.update(loaded_mods=sorted(mods), conditions=decisions)
+            for name, decision in decisions.items():
+                if not decision["active"]:
+                    after.issues[name] = "inactive recipe for selected mods"
         loader = Release(args.ingredient_tags) if args.ingredient_tags else None
         if loader is not None:
             report["ingredient_tags_sha256"] = loader.sha256
@@ -693,6 +705,7 @@ def main(argv=None):
     parser.add_argument("--wear-with", nargs=2, type=Path, action="append", default=[],
                         metavar=("PORT", "JAR"), help="include another release-matched add-on in --wear")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
+    parser.add_argument("--loaded-mods", help="evaluate known recipe conditions for a scenario using Java mod IDs")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
     parser.add_argument("--partial", action="store_true", help="report and skip unsupported recipe checks")
@@ -722,6 +735,8 @@ def main(argv=None):
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
+    if args.loaded_mods is not None and (not scenario or args.filtered_pack):
+        parser.error("--loaded-mods requires a recipe scenario without --filtered-pack")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
         parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot or --mechanical")
     if not args.craft and (args.polymorph or args.retry_failed or args.ingredient_tags):

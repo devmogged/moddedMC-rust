@@ -104,6 +104,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Printer
 - [ ] Blaze Enchanter and hyper-enchanting
 - [ ] Recipes
+  - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight. Classic and library-dependent recipes still need review.
 - [ ] Client parity
 
 ## Create Recycle Everything

@@ -356,6 +356,23 @@ python scripts/port_batch.py cache/addon.json --verify-filters target/mods --wit
 
 Declare `mod release_conditions;` and call its `start()` and `register(registry)` from the corresponding mod callbacks. The generator checks the staged predicates against the release and reports unstaged resources. Updating an existing file needs `--against` and a matching previous module. Compare with `--plan` for drift. The suite's saved projects use their own release lock instead.
 
+To stage a conditional recipe and its switch together, repeat `--include` with exact
+canonical paths under `data/`. Allow a reviewed non-vanilla serializer explicitly.
+For example, the Fabric 2.5.4 Enchantment Industry integration uses these commands.
+
+```sh
+python scripts/port_filters.py cache/cei.jar --port mods/create-enchantment-industry --include create_enchantment_industry/recipe/cutting/farmersdelight/experience_cake_slice.json --recipe-type farmersdelight:cutting --write
+python scripts/port_jar.py cache/cei.jar --port mods/create-enchantment-industry --select create_enchantment_industry/recipe/cutting/farmersdelight/experience_cake_slice.json --mod create --loaded-mods minecraft,create,create_enchantment_industry,farmersdelight --ingredient c:tools/knives=farmersdelight:iron_knife --board cache/slice.txt
+```
+
+Use the same selection with `--check` to compare both files. Pass the prior JAR
+with `--against` to refresh unchanged generated files. Edits to either output
+block the write. Omitting `--include` checks only the predicates and generated Rust.
+The normal data importer still refuses to install a conditional recipe on its own.
+For a scenario, `--loaded-mods` evaluates known predicates in memory and records
+the decision in `--json`. Give the Java IDs separately from the native packages
+passed to `--mod`. Unknown predicates and inactive recipes cannot produce a case.
+
 Run the final command with each trusted native package set and its corresponding explicit Java ID list. It compares the server's active resource paths with the release conditions. A missing file in a package is a review item. Use unique paths for the checks, since world overrides and other packs can supply the same path. Also test the recipes themselves at their workstations.
 
 ## Replay generated checks on a shipping port
@@ -471,6 +488,14 @@ python scripts/port_jar.py cache/FarmersDelight.jar --port mods/farmersdelight -
 ```
 
 The bot deposits one item, tries a wrong tool, checks that the board kept its input, then uses the selected tool. It checks wear, the emptied board and each collected item count. The reader accepts a single tool ingredient or alternatives. An ability alone cannot supply a tool. A separately declared tag or item can. Chance results and unsupported ingredients stay in review. A board stores no recipe ID, so the suites also report matching input and tool examples from dependencies and leave those paths out. Overlap through untested tag members is still possible.
+
+The board converter moves legacy flat item IDs and counts into the stack and
+keeps any chance on the result. Mixed formats and legacy NBT need review.
+The native board skips resources carrying NeoForge conditions, so the switch
+generator refuses to stage those board recipes. The Fabric 1.20.1 provider
+(Farmer's Delight Refabricated 2.5.8) supplies the five members of
+`c:tools/knives` used by the [cake check](../tests/scenarios/cei-cutting-board.txt).
+The newer provider uses `c:tools/knife`. Check the source tag when updating either.
 
 For an existing port, generate just the grinding scenario with the regular importer.
 

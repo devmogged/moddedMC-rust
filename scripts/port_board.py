@@ -6,6 +6,27 @@ from port_pot import example
 TYPE = "farmersdelight:cutting"
 
 
+def normalize(value):
+    """Legacy ChanceResult puts the count next to the item ID, outside the stack."""
+    rows = value.get("result")
+    if not isinstance(rows, list) or not any(isinstance(r, dict) and isinstance(r.get("item"), str) for r in rows):
+        return value
+    results = []
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("item"), str)
+                or row.keys() - {"item", "count", "chance"}):
+            raise ValueError("mixed or extended legacy cutting result")
+        chance = row.get("chance", 1)
+        if type(chance) not in (int, float) or not 0 <= chance <= 1:
+            raise ValueError("invalid cutting chance")
+        key, count = simple_result({"result": {k: v for k, v in row.items() if k != "chance"}})
+        result = {"item": {"id": key, "count": count}}
+        if "chance" in row:
+            result["chance"] = chance
+        results.append(result)
+    return dict(value, result=results)
+
+
 def tool_stack(spec, tags):
     # The native board cannot evaluate a Java ability. An independently
     # declared tag or item in the same alternatives can still be exercised.
