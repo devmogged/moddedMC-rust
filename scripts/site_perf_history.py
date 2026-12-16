@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ METRICS = (
     "tick_mean_ms", "tick_p50_ms", "tick_p95_ms", "tick_p99_ms", "tick_max_ms",
     "steady_rss_mb", "steady_private_mb", "peak_rss_mb", "wire_kib_per_min_per_player",
     "loaded_chunks", "storage_mb", "stored_chunks", "bytes_per_chunk", "warn_lines", "error_lines",
+    "end_items", "end_xp_orbs", "end_perf_mobs", "timed_ticks",
 )
 
 
@@ -91,8 +93,16 @@ def record(raw):
         if result.get("mods"):
             entry["mods"] = [m for m in result["mods"] if re.fullmatch("[a-z0-9_.-]+", m)]
         if entry["ok"]:
-            entry["metrics"] = {key: number(value) for key, value in result.get("metrics", {}).items()
-                                if key in METRICS and value is not None}
+            samples = [result.get("metrics", {}), *result.get("repeats", [])]
+            values = [{k: number(v) for k, v in sample.items() if k in METRICS and v is not None}
+                      for sample in samples]
+            if len(values) > 1:
+                if result["scenario"] != "perf-boot" or len(values) > 5:
+                    raise ValueError("unexpected repeated measurements")
+                entry["boot_pairs"] = [{k: sample[k] for k in ("boot_fresh_s", "boot_restart_s")}
+                                       for sample in values]
+            entry["metrics"] = {k: statistics.median(s[k] for s in values)
+                                for k in values[0] if all(k in s for s in values)}
             entry["notes"] = [str(note)[:200] for note in result.get("log_notes", [])[:8]]
         else:
             entry["error"] = str(result.get("error", "")).split(" See ")[0][:300]

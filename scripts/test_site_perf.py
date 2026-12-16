@@ -105,6 +105,19 @@ class PerformanceComparison(unittest.TestCase):
         self.assertNotIn("reference", run)
         self.assertEqual(run["results"][0]["subject"], "main")
 
+    def test_startup_medians_include_the_first_launch_and_keep_every_pair(self):
+        raw = self.fixture()
+        sample = raw["results"][1]
+        sample["metrics"].update(boot_fresh_s=0.77, boot_restart_s=0.04, peak_rss_mb=40)
+        sample["repeats"] = [dict(boot_fresh_s=0.06, boot_restart_s=0.03),
+                             dict(boot_fresh_s=0.08, boot_restart_s=0.05)]
+        row = site_perf_history.record(raw)["results"][1]
+        self.assertEqual(row["metrics"], dict(boot_fresh_s=0.08, boot_restart_s=0.04))
+        self.assertEqual([p["boot_fresh_s"] for p in row["boot_pairs"]], [0.77, 0.06, 0.08])
+        sample["scenario"] = "perf-idle"
+        with self.assertRaises(ValueError):
+            site_perf_history.record(raw)
+
     def test_archive_hashes_belong_to_each_pack_and_times_keep_submillisecond_resolution(self):
         raw = self.fixture()
         raw["archives"] = {role: {f"mod{i}": f"{i:064x}" for i in range(n)}

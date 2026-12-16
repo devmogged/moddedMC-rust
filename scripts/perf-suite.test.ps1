@@ -16,6 +16,8 @@ try {
     Copy-Item "$PSScriptRoot/perf.ps1", "$PSScriptRoot/perf-suite.ps1" -Destination $dir
     New-Item -ItemType Directory -Path "$fixture/tests/bench", "$fixture/mods" -Force | Out-Null
     Set-Content "$fixture/tests/bench/perf-boot.txt" 'start'
+    New-Item -ItemType Directory -Path "$fixture/tests/bench/suite" | Out-Null
+    Set-Content "$fixture/tests/bench/suite/explore-5.txt" 'start'
     Write-TestArchive 'mods/create.mmc' 'mod.json' '{"id":"create"}'
     Write-TestArchive 'mods/addon.mmc' 'mod.json' '{"id":"addon","dependencies":["create"]}'
     Write-TestArchive 'mods/createaddition.mmc' 'mod.json' '{"id":"createaddition"}'
@@ -44,13 +46,25 @@ if ($Vanilla) {
     [Text.Encoding]::ASCII.GetBytes('PUMP').CopyTo($header, 0)
     $header[7] = 3; $header[32] = 3; $header[159] = 128
     [IO.File]::WriteAllBytes("$directory/world/region/r.0.0.pump", $header)
-    $lines += 'tick-stats ticks=100 mean_ms=99 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
-    $lines += 'tick-stats ticks=100 mean_ms=2 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
+    if ($env:MODDEDMC_TICK_STATS -eq '1') {
+        $ticks = if ($Port -eq 30002) { @(9999) + (1..201) } else { 9999, 10, 30, 20 }
+        foreach ($ms in $ticks) {
+            $lines += "tick-stats ticks=1 mean_ms=$ms p50_ms=$ms p95_ms=$ms p99_ms=$ms max_ms=$ms"
+        }
+    } else {
+        $lines += 'tick-stats ticks=100 mean_ms=99 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
+        $lines += 'tick-stats ticks=100 mean_ms=2 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
+    }
     $count = @(Get-ChildItem "$directory/mods" -Filter '*.mmc').Count
-    if ($Port -eq 30010) { $lines += 'moddedmc: addon failed to register (code 1)'; $count-- }
+    if ($Port -eq 30022) { $lines += 'moddedmc: addon failed to register (code 1)'; $count-- }
     $lines += "moddedmc: loaded $count mods in 1s"
+    if ($Port -ne 31002) {
+        if ($Port -eq 31008) { $count = 0 }
+        $lines += "moddedmc: loaded $count mods in 1s"
+    }
+    $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
 }
-$lines += '[perf] window end', 'The game time is 210 ticks'
+$lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
 $lines | Set-Content "$directory/scenario.log"
 @('{"event":"ready","seconds":1}', '{"event":"ready","seconds":0.5}',
   '{"event":"memory","rss_bytes":1000,"private_bytes":900,"peak_rss_bytes":1200}',
@@ -61,12 +75,15 @@ $lines | Set-Content "$directory/scenario.log"
         Server = $exe; BotExe = $exe; ServerCommit = $sha; ModsDirectory = "$fixture/mods"
         Out = "$fixture/results.json"; Reference = "$fixture/ref.json"; PreviousServer = $exe
         PreviousModsDirectory = "$fixture/mods"; JavaExe = $exe; VanillaJar = $exe
-        Only = @('none/perf-boot', 'mod/*/perf-boot'); PortBase = 30000; IndividualMods = $true
+        Only = @('none/perf-boot', 'mod/*/perf-boot'); PortBase = 30000; IndividualMods = $true; BootPairs = 3
     }
     & "$dir/perf-suite.ps1" @params
     $data = Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json
     $rows = $data.results
     if ($rows.Count -ne 7 -or ($rows.subject -join ',') -ne 'java,main,previous,main,previous,main,previous') { throw 'wrong comparison matrix' }
+    if ($rows[0].repeats.Count -ne 2 -or $rows[2].repeats[1].boot_restart_s -ne 0.5 -or $rows[3].repeats) {
+        throw 'wrong startup trial counts'
+    }
     if ($data.archives.main.create -ne (Get-FileHash "$fixture/mods/create.mmc").Hash -or
         $data.archives.previous.addon -ne (Get-FileHash "$fixture/mods/addon.mmc").Hash) { throw 'wrong archive hashes' }
     if ($rows[0].metrics.tick_mean_ms -ne 1.25 -or $rows[0].metrics.tick_p99_ms -ne 6.5) { throw 'wrong Java statistics' }
@@ -75,8 +92,23 @@ $lines | Set-Content "$directory/scenario.log"
     if ($rows[4].ok -or $rows[4].metrics -or $rows[4].error -notmatch 'Registration failed for addon') { throw 'accepted incomplete pack' }
     if (($rows[5].mods -join ',') -ne 'createaddition,create' -or !$rows[6].ok) { throw 'missing Create interface provider' }
     if ($rows[1].metrics.cpu_seconds -ne 0.2 -or $rows[1].metrics.cpu_pct_of_core -ne 2) { throw 'wrong CPU units' }
+    if ($rows[1].metrics.warn_lines -ne 1 -or $rows[1].metrics.error_lines -ne 1) { throw 'wrong log level counts' }
+    if ($rows[0].metrics.end_items -ne 8750 -or $rows[0].metrics.end_xp_orbs -ne 0) { throw 'wrong end counts' }
     if ($rows[0].metrics.stored_chunks -ne 2 -or $rows[0].metrics.bytes_per_chunk -ne 8192 -or
         $rows[1].metrics.stored_chunks -ne 3) { throw 'wrong terrain chunk count or bytes' }
+    $params.Only = @('full/suite/explore-5')
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].metrics.timed_ticks -ne 200 -or $rows[0].metrics.tick_mean_ms -ne 100.5 -or
+        $rows[0].metrics.tick_p99_ms -ne 150 -or $rows[0].metrics.tick_max_ms -ne 200) { throw 'wrong full windows' }
+    if ($rows[1].metrics.timed_ticks -ne 3 -or $rows[1].metrics.tick_mean_ms -ne 20 -or
+        $rows[1].metrics.tick_p50_ms -ne 20 -or $rows[1].metrics.tick_p99_ms -ne 30) { throw 'wrong short sample' }
+    $params.Only = @('full/perf-boot')
+    $params.PortBase = 31000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or @($rows | Where-Object { $_.ok -or $_.metrics -or $_.repeats -or
+            $_.error -notmatch 'Expected every staged mod' }).Count) { throw 'accepted missing or zero load report' }
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {
