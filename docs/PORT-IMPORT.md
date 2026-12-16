@@ -583,9 +583,13 @@ The TSV mode uses the recompiler's frozen manifest and an existing cache. It che
 
 ### Run the server checks linked to a change
 
-Package the shipping mods and their dependencies first. Supply trusted native packages in one directory. With a release pair the default selection follows method, field and handler changes to the reviewed scenarios in `hook-checks.json`. With one release it considers every local binding. An explicit hook selector runs matching cases even if their Java methods did not change. Use an explicit scenario for mechanics outside the hook index.
+For a local port, put the release manifest or JAR first and omit the package directory after `--verify-actions` or `--verify-client`. The runner uses `scripts/pack-mod.ps1` to build each required workspace mod once in a fresh trial directory. It only builds packages from the matching `mods/<name>` directories in this checkout. Use a trusted checkout and build the server and bot first. Client runs also need the harness. Pass a directory of trusted packages to test a particular build or a port outside the workspace.
+
+With a release pair the default selection follows method, field and handler changes to the reviewed scenarios in `hook-checks.json`. With one release it considers every local binding. An explicit hook selector runs matching cases even if their Java methods did not change. Use an explicit scenario for mechanics outside the hook index.
 
 ```sh
+python scripts/port_batch.py cache/releases.json --verify-actions --scenario "*" --list-scenarios --json
+python scripts/port_batch.py cache/releases.json --verify-actions --scenario central-kitchen-recipe-config --scenario easy-villagers-config
 python scripts/port_batch.py cache/changed.json --verify-actions target/mods
 python scripts/port_batch.py cache/quark.jar --port-dir mods/quark --verify-actions target/mods --select "*EnhancedLaddersModule.onInteract*"
 python scripts/port_batch.py cache/alexsmobs.jar --port-dir mods/alexs-mobs --verify-actions target/mods --scenario alexs-mobs-skreecher-bounds --no-cache
@@ -594,6 +598,8 @@ python scripts/port_batch.py cache/ships.jar --port-dir mods/small-ships --verif
 python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --list-scenarios --json
 python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --with-package curios --no-cache
 ```
+
+Both modes check dependencies for each selected package set. The source build reads `scripts/mod-dependencies.json` and checks the packaged manifests again before launch. The listing runs without Cargo or a server. Missing providers and failed builds block only the server cases using them. The report records which packages built, their hashes and the command to repeat the selection. To rerun the exact packages from a source build, give `--verify-actions` the trial's `mods` directory. Build logs sit beside `results.json`.
 
 Use `--pack-boot` on current releases to test the selected packages together. It loads only the named
 ports and explicit `--with-package` additions. A neighboring archive never grants permission to run it.
@@ -638,6 +644,7 @@ Use the same release manifest and trusted native packages as the server checks.
 List the selection before spending time on client launches.
 
 ```sh
+python scripts/port_batch.py cache/create.json --verify-client --scenario cei-machines --release-art
 python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario "cei-*" --scenario "*create-new-age*" --list-scenarios
 python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario cei-machines --scenario ponder-create-new-age-all --release-art --port-number 27960
 python scripts/port_batch.py --results cache/port-trials/client-EXAMPLE/results.json

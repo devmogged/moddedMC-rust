@@ -71,7 +71,8 @@ def run_script(shell, script, params, log, env):
         result = subprocess.run(cmd, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT)
     if result.returncode:
         with log.open(encoding="utf-8", errors="replace") as output:
-            first = next((line.strip() for line in output if "FAIL:" in line or "error:" in line), "")
+            first = next((line.strip() for line in output if "FAIL:" in line or "error:" in line
+                          or line.startswith("error[E")), "")
         raise RuntimeError(f"{script} exited with {result.returncode}. {first[:240]} See {log}")
 
 
@@ -91,6 +92,23 @@ def binaries(args):
         if not binary.is_file():
             raise ValueError(f"missing {binary}, use --bin-dir or build the server and bot first")
     return server, bot
+
+
+def build_workspace_mods(directory, names):
+    """Build each selected workspace crate once into a new trial, using normal pack defaults."""
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        raise ValueError("building native packages requires PowerShell")
+    mods = directory / "mods"
+    mods.mkdir()
+    failures = {}
+    for name in sorted(names):
+        try:
+            run_script(shell, "pack-mod.ps1", ["-Crate", name, "-OutDir", mods],
+                       directory / f"{name}.log", os.environ.copy())
+        except RuntimeError as error:
+            failures[name] = str(error)
+    return failures
 
 
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,

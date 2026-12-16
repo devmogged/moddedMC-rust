@@ -66,7 +66,8 @@ def select(entries, args):
     if not names or not all(map(port_checks.valid_package, names)):
         raise ValueError("expected named native packages")
     cases = scenes(args.scenario, namespaces - {"minecraft", "moddedmc", "c", "forge", "neoforge"})
-    dependencies = port_checks.boot_dependencies(args.verify_client, names)
+    dependencies = (port_checks.workspace_dependencies(entries, names) if args.verify_client is None
+                    else port_checks.boot_dependencies(args.verify_client, names))
     return dict(kind="client", releases=releases, dependencies=dependencies, client=[], cases=cases,
                 packaged_only=not args.release_art, status="listed")
 
@@ -126,11 +127,17 @@ def verify(entries, args):
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
-    (root / "mods").mkdir()
     files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1"]
-    for name in report["dependencies"]:
-        port_probe.stage_package(name, root, args.verify_client, None)
-        files.append(root / "mods" / f"{name}.mmc")
+    if args.verify_client is None:
+        failures = port_trial.build_workspace_mods(root, report["dependencies"])
+        if failures:
+            raise RuntimeError("; ".join(f"{n}: {why}" for n, why in failures.items()))
+        report["built"] = sorted(report["dependencies"])
+    else:
+        (root / "mods").mkdir()
+        for name in report["dependencies"]:
+            port_probe.stage_package(name, root, args.verify_client, None)
+    files.extend(root / "mods" / f"{name}.mmc" for name in report["dependencies"])
     if port_checks.boot_dependencies(root / "mods", report["dependencies"]) != report["dependencies"]:
         raise ValueError("client package dependencies changed after preflight")
     report["inputs"] = {p.name: port_server.digest(p) for p in files}
