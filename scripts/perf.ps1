@@ -1,4 +1,4 @@
-# Run one benchmark with the scenario runner and keep its inputs, samples and summary.
+# Run one benchmark with the scenario runner and keep its inputs, samples and summary (-Keep also keeps the world).
 [CmdletBinding(DefaultParameterSetName = 'Subject')]
 param(
     [Parameter(Mandatory)] [string]$Scenario,
@@ -18,9 +18,21 @@ param(
     [ValidateRange(3, 32)] [int]$SimulationDistance = 10,
     [ValidateRange(1, 1024)] [int]$MaxPlayers = 100,
     [switch]$Companion,
-    [switch]$Uncompressed
+    [switch]$Uncompressed,
+    # Keep the world and staged mods. By default only inputs, samples, the log and summary.json stay.
+    [switch]$Keep
 )
 $ErrorActionPreference = 'Stop'
+$directory = $null
+function Remove-RunWorld {
+    if ($Keep -or -not $directory) { return }
+    foreach ($name in 'world', 'mods') {
+        $path = Join-Path $directory $name
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+    }
+}
+# Failed runs drop their world too; the log is enough to diagnose, and -Keep reruns keep everything.
+trap { Remove-RunWorld; break }
 $root = Split-Path $PSScriptRoot -Parent
 $vanilla = $PSCmdlet.ParameterSetName -eq 'Vanilla'
 $Scenario = (Resolve-Path -LiteralPath $Scenario).Path
@@ -297,4 +309,5 @@ $summary = [ordered]@{
 }
 foreach ($line in $lines) { if ($line -match '^\[probe\] ([\w-]+)=(\d+)$') { $summary.probes[$Matches[1]] = [long]$Matches[2] } }
 Save-Json (Join-Path $directory 'summary.json') $summary
+Remove-RunWorld
 Write-Output (Join-Path $directory 'summary.json')
