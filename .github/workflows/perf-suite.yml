@@ -2,15 +2,17 @@ name: Perf Suite
 
 # Run Java, main and main before ten labelled merges on one machine with one bot.
 # Each main run appends one record to history.jsonl on the perf-history branch.
-# Nightly runs also measure every mod with its dependencies. A burst of labelled merges
-# queues a single follow-up run for the shared workloads.
+# The daily run includes each mod with its dependencies. The perf label selects
+# the historical build without triggering another run.
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '30 9 * * *' # 15:00 India Standard Time (UTC+05:30)
   workflow_dispatch:
     inputs:
+      blacksmith:
+        description: Prefer the Blacksmith 16-vCPU Ubuntu runner when available
+        type: boolean
+        default: true
       individual_mods:
         description: Include each mod with its required dependencies
         type: boolean
@@ -19,48 +21,67 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: perf-suite-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  decide:
-    name: Decide
+  main:
+    name: Check main
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
-      pull-requests: read
     outputs:
-      run: ${{ steps.check.outputs.run }}
+      commit: ${{ steps.green.outputs.commit }}
     steps:
-      - name: Run only for merged perf pull requests, the nightly schedule and manual runs
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT" != push ]]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          labelled=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null and .base.ref == "main") | .labels[].name] | index("perf") != null')
-          echo "run=$labelled" >> "$GITHUB_OUTPUT"
-          echo "Merged pull request labelled perf: $labelled"
+      # A resumed run retains its original GITHUB_SHA. Resolve the current tip and
+      # require the CI push for that exact revision before allocating a runner.
+      - name: Find a passing main revision
+        id: green
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const main = async () => (await github.rest.git.getRef({ ...context.repo, ref: "heads/main" })).data.object.sha;
+            const tip = await main();
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo, workflow_id: "ci.yml", event: "push", branch: "main", head_sha: tip, per_page: 1 });
+            const ci = data.workflow_runs[0];
+            if (ci?.head_sha === tip && ci.status === "completed" && ci.conclusion === "success" && await main() === tip) {
+              core.setOutput("commit", tip);
+            }
+      - name: Defer until main passes CI
+        if: steps.green.outputs.commit == ''
+        run: echo "Waiting for CI on the current main commit. The next passing main push will retry this request." >> "$GITHUB_STEP_SUMMARY"
 
-  suite:
-    name: Benchmark suite
-    needs: decide
-    if: needs.decide.outputs.run == 'true'
-    runs-on: ubuntu-24.04
-    # Unlabelled pushes must not displace a queued labelled comparison.
-    concurrency:
-      group: perf-suite-${{ github.ref }}
-      cancel-in-progress: false
+  blacksmith:
+    name: Benchmark suite (Blacksmith)
+    needs: main
+    if: needs.main.outputs.commit != '' && (github.event_name == 'schedule' || inputs.blacksmith)
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 350
-    permissions:
+    # At its blocking spend limit Blacksmith rejects the job before step one.
+    # Allow fallback in that case. The publish job requires success after admission.
+    continue-on-error: true
+    outputs:
+      started: ${{ steps.started.outputs.ok }}
+      completed: ${{ steps.completed.outputs.ok }}
+    permissions: &benchmark-permissions
       contents: read
       pull-requests: read
-    env:
+    env: &benchmark-env
+      MEASURED_SHA: ${{ needs.main.outputs.commit }}
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
-    steps:
+    steps: &benchmark-steps
+      - name: Record runner admission
+        id: started
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ needs.main.outputs.commit }}
           persist-credentials: false
           fetch-depth: 0
           submodules: recursive
@@ -100,7 +121,7 @@ jobs:
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: target/pack/build
-          key: cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ env.MEASURED_SHA }}
           restore-keys: |
             cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             cargo-v1-perf-suite-mods-${{ runner.os }}-
@@ -143,7 +164,7 @@ jobs:
           INDIVIDUAL: ${{ github.event_name == 'schedule' || inputs.individual_mods }}
         run: |
           ./scripts/perf-suite.ps1 -Server engine/target/pack/pack-dev -BotExe engine/target/pack/moddedmc-bot `
-            -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:GITHUB_SHA `
+            -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:MEASURED_SHA `
             -Reference reference.json -PreviousServer cache/previous/engine/target/pack/pack-dev `
             -PreviousModsDirectory (Join-Path $env:RUNNER_TEMP 'previous-mods') `
             -JavaExe (Join-Path $env:JAVA_HOME 'bin/java') -VanillaJar $env:PUMPKIN_MINECRAFT_SERVER_JAR `
@@ -166,16 +187,41 @@ jobs:
             run/perf/*/summary.json
           if-no-files-found: ignore
           retention-days: 14
+      - name: Confirm measurement and artifact uploads succeeded
+        id: completed
+        if: success()
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: Benchmark suite (GitHub)
+    needs: [main, blacksmith]
+    if: >-
+      !cancelled() && needs.main.result == 'success' && needs.main.outputs.commit != '' &&
+      needs.blacksmith.outputs.started != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions: *benchmark-permissions
+    env: *benchmark-env
+    steps: *benchmark-steps
 
   publish:
     name: Append to history
-    needs: suite
-    if: github.ref == 'refs/heads/main'
+    needs: [main, blacksmith, suite]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.main.result == 'success' &&
+      needs.main.outputs.commit != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - name: Require a successful benchmark before publishing
+        if: >-
+          (needs.blacksmith.outputs.started == 'true' && needs.blacksmith.outputs.completed != 'true') ||
+          (needs.blacksmith.outputs.started != 'true' && needs.suite.result != 'success')
+        run: |
+          echo '::error::The admitted benchmark job did not finish successfully. History is unchanged.'
+          exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: perf-suite-record
@@ -195,5 +241,6 @@ jobs:
           fi
           jq -c . ../record.json >> history.jsonl
           git add README.md history.jsonl
-          git commit -q -m "perf: suite record for ${GITHUB_SHA::12}"
+          measured=$(jq -er '.commit' ../record.json)
+          git commit -q -m "perf: suite record for ${measured::12}"
           git push -q origin perf-history
