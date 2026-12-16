@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:smithing_transform",
+  "template": "minecraft:paper",
+  "base": "minecraft:copper_ingot",
+  "addition": "minecraft:clay_ball",
+  "result": {"id": "minecraft:brick"}
+}

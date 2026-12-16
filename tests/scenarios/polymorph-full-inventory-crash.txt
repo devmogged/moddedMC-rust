@@ -22,7 +22,11 @@ bot use 1025 100 1025 north
 wait 1
 bot inventory-click 37 left
 bot inventory-click 1 left
+# Console commands can overtake the grid click, leaving the hotbar slot empty.
+bot expect inventory-within 10 slot 1 minecraft:honey_bottle 2
+await 10 \[bot\] expect inventory ok slot 1 honey_bottle 2
 cmd give alice minecraft:dirt 2304
+await-cmd 10 ^Found 2304 matching item && clear alice minecraft:dirt 0
 bot cmd polymorph recipes
 wait 1
 bot click-label minecraft:iron_ingot (polymorph_test:honey_iron)

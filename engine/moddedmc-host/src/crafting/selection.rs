@@ -9,7 +9,7 @@ use pumpkin_inventory::{
     smithing_table_screen_handler::SmithingTableScreenHandler,
 };
 
-use super::saved_stack;
+use super::{MachineChoice, saved_stack};
 
 pub static RECIPE_SELECTION: abi::RecipeSelectionV1 = abi::RecipeSelectionV1 {
     size: size_of::<abi::RecipeSelectionV1>(),
@@ -165,15 +165,21 @@ pub(super) fn other_machine_choices(
 
 pub(super) fn select_other_machine(
     player: &pumpkin_core::entity::player::Player,
-    ordinal: usize,
+    choice: MachineChoice<'_>,
 ) -> Option<bool> {
     if player.is_spectator() {
         return Some(false);
     }
-    let handle = crate::lock(&player.current_screen_handler).clone();
+    let handle = crate::lock(&player.current_screen_handler);
     let mut screen = crate::lock(&handle);
+    if !choice.accepts(screen.sync_id()) {
+        return Some(false);
+    }
     if let Some(smith) = screen.as_any().downcast_ref::<SmithingTableScreenHandler>() {
-        let changed = smith.select_recipe(ordinal);
+        let changed = match choice {
+            MachineChoice::Index(index) => smith.select_recipe(index),
+            MachineChoice::Transfer { recipe, .. } => smith.select_recipe_by_id(recipe),
+        };
         if changed {
             screen.send_content_updates();
         }
@@ -194,5 +200,10 @@ pub(super) fn select_other_machine(
     ) {
         return Some(false);
     }
-    Some(furnace.select_cooking_recipe(&server, ordinal))
+    Some(match choice {
+        MachineChoice::Index(index) => furnace.select_cooking_recipe(&server, index),
+        MachineChoice::Transfer { recipe, .. } => {
+            furnace.select_cooking_recipe_by_id(&server, recipe)
+        }
+    })
 }
