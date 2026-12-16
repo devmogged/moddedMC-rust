@@ -468,13 +468,18 @@ def show_case(row):
         print(f"{row['scenario']} blocked ({row['reason']})")
         return
     count = f" ({len(examples)} species)" if (examples := examples_for(row)) else ""
+    if "total_steps" in row:
+        count = f" ({row['steps']}/{row['total_steps']} client steps passed)"
+    elif "steps" in row:
+        count = f" ({row['steps']} client steps)"
     totals = Counter(r["status"] for r in row.get("observations", ()))
     detail = ", ".join(f"{n} {k}" for k, n in sorted(totals.items()))
     suffix = f", actions: {detail}" if detail else ""
     print(f"{row['scenario']}{count} {row['status']} ({row.get('seconds', 0)}s){suffix}", flush=True)
     if failure := row.get("first"):
         if line := failure.get("line"):
-            print(f"  {row['directory']} line {line}  {failure['phase']}  {failure.get('action', 'shared')}")
+            action = "" if failure["phase"] == "client" else "  " + failure.get("action", "shared")
+            print(f"  {row['directory']} line {line}  {failure['phase']}{action}")
         if kind := failure.get("species"):
             print(f"  {kind} (isolate with --select {kind})")
         print(f"  {failure['step']}   {failure['reason']}", flush=True)
@@ -489,6 +494,11 @@ def inspect(path, limit, as_json):
         status = report["status"]
         if status == "server checks passed":
             status = outcome(report)
+        elif status == "client checks passed" and (
+                report.get("kind") != "client" or not report["cases"] or report.get("reason")
+                or any(r["status"] != "passed" or not r.get("steps") or r["steps"] != r.get("total_steps")
+                       for r in report["cases"])):
+            status = "review"
         if as_json:
             print(json.dumps(dict(report, assessment=status), indent=2, sort_keys=True))
         else:
@@ -510,7 +520,7 @@ def inspect(path, limit, as_json):
                 print("Fresh replay arguments:", json.dumps(report["replay"]))
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"{path}: expected action results") from error
-    return int(status != "server checks passed")
+    return int(status not in {"server checks passed", "client checks passed"})
 
 
 def outcome(report):

@@ -118,6 +118,8 @@ Checking the [target client JAR](PORT-IMPORT.md#discover-models-from-installed-p
 
 The [animated display trial](PORT-IMPORT.md#check-animated-displays) resolved 14 Small Ships and 32 Saint's Dragons rig models. Two generated 26.3 client scenarios passed 97 and 49 steps. They checked that the companion extracted animated frames for every listed model. A separate negative control with GeckoLib disabled failed on the first hull. This checks the default frames. Movement, timing and contact with the ground still need gameplay checks.
 
+The [client batch runner](PORT-IMPORT.md#run-a-batch-on-the-real-client) selected 39 fixtures for Create Enchantment Industry and Create New Age with Create installed. A two-case pilot with local release art caught a stale printer model assertion, continued with the other add-on and passed all 445 [New Age Ponder steps](../tests/client/ponder-create-new-age-all.txt). The checks cover the selected interactions. A step count includes setup and says nothing about untested features.
+
 Comparing those builds with an earlier local trial caught ten missing block state rigs despite three more verified registrations. The rebuild lacked the Nucleus and Crucible animation sources and retained static models in their place. Both registrations failed the baseline check. The two missing stock textures also remain open. Keep prior reports when rebuilding packages or changing Minecraft versions.
 
 ### Joint startup and gameplay selection
