@@ -296,13 +296,23 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
     compare_player_output: crate::player_transactions::compare_player_output,
 };
 
-pub static MULTI_ENTITY_CAS_V4: abi::MultiEntityCasV4 = abi::MultiEntityCasV4 {
-    base: abi::MultiEntityCasV3 {
-        base: multi_entity_cas_v2(size_of::<abi::MultiEntityCasV4>()),
-        compare_player_output: crate::player_transactions::compare_player_output,
-    },
-    compare_player_cells: crate::player_transactions::compare_player_cells,
+pub static MULTI_ENTITY_CAS_V4: abi::MultiEntityCasV4 =
+    multi_entity_cas_v4(size_of::<abi::MultiEntityCasV4>());
+
+pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 = abi::MultiEntityCasV5 {
+    base: multi_entity_cas_v4(size_of::<abi::MultiEntityCasV5>()),
+    compare_menu: crate::player_transactions::menu_cells::compare_menu,
 };
+
+const fn multi_entity_cas_v4(size: usize) -> abi::MultiEntityCasV4 {
+    abi::MultiEntityCasV4 {
+        base: abi::MultiEntityCasV3 {
+            base: multi_entity_cas_v2(size),
+            compare_player_output: crate::player_transactions::compare_player_output,
+        },
+        compare_player_cells: crate::player_transactions::compare_player_cells,
+    }
+}
 
 pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::AdmittedCellPlacementV1 {
     size: size_of::<abi::AdmittedCellPlacementV1>(),
@@ -754,7 +764,7 @@ fn settle_content_entities_with_archive(
     cells: &[ContentEntitySettlement],
     archive: Option<Edit>,
 ) -> Result<(), ReplayError> {
-    settle_content_entities_with(world, cells, archive, None, || {})
+    settle_content_entities_with(world, cells, archive, None, Settlement::Normal, || {})
 }
 
 pub fn settle_content_entities_with_player(
@@ -765,19 +775,45 @@ pub fn settle_content_entities_with_player(
     checkpoint: crate::saved_data::ExternalCheckpoint,
     publish: impl FnOnce(),
 ) -> Result<(), ReplayError> {
-    settle_content_entities_with(world, cells, archive, Some((player, checkpoint)), publish)
+    settle_content_entities_with(
+        world,
+        cells,
+        archive,
+        Some((player, checkpoint)),
+        Settlement::Normal,
+        publish,
+    )
+}
+
+pub fn settle_menu_result(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    outputs: Vec<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<(), ReplayError> {
+    settle_content_entities_with(
+        world,
+        cells,
+        outputs,
+        Some((player, checkpoint)),
+        Settlement::MenuResult,
+        publish,
+    )
 }
 
 fn settle_content_entities_with(
     world: &World,
     cells: &[ContentEntitySettlement],
-    archive: Option<Edit>,
+    outputs: impl IntoIterator<Item = Edit>,
     direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    mode: Settlement<'_>,
     publish: impl FnOnce(),
 ) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
-    edits.extend(archive);
+    edits.extend(outputs);
     let cells = cells
         .iter()
         .map(|cell| CellSettlement {
@@ -790,14 +826,7 @@ fn settle_content_entities_with(
         })
         .collect::<Vec<_>>();
     let changes = settle_cells(
-        world,
-        &dimension,
-        &cells,
-        edits,
-        true,
-        direct,
-        Settlement::Normal,
-        publish,
+        world, &dimension, &cells, edits, true, direct, mode, publish,
     )?;
     debug_assert!(changes.is_empty());
     Ok(())
@@ -1202,6 +1231,7 @@ fn append_placement(
 enum Settlement<'a> {
     Normal,
     BreakOutput,
+    MenuResult,
     Placement(&'a [(BlockPos, BlockStateId)]),
 }
 
@@ -1371,7 +1401,7 @@ fn settle_cells(
                 dimension,
                 cells,
             };
-            let outcome = if matches!(mode, Settlement::BreakOutput) {
+            let outcome = if matches!(mode, Settlement::BreakOutput | Settlement::MenuResult) {
                 // Like single-cell block output, an absent archive preimage
                 // may be created as part of this decision. The publication
                 // adapter still verifies every prospective entity UUID.

@@ -6329,6 +6329,31 @@ pub struct MultiEntityCasV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
 }
 
+pub const MAX_MENU_CELL_DROPS: usize = 64;
+
+/// One registered result view, exact physical inputs and optional overflow.
+#[repr(C)]
+pub struct MenuCellEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub cursor: StackCompare,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub archive: *const OutputArchiveEdit,
+    pub drops: *const Str,
+    pub drop_count: usize,
+    pub selected: u8,
+}
+
+/// Adds atomic result delivery from loaded content block entities.
+#[repr(C)]
+pub struct MultiEntityCasV5 {
+    pub base: MultiEntityCasV4,
+    pub compare_menu: unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6340,6 +6365,14 @@ const _: () = {
     assert!(
         std::mem::offset_of!(MultiEntityCasV4, compare_player_cells)
             == size_of::<MultiEntityCasV3>()
+    );
+    assert!(std::mem::offset_of!(MultiEntityCasV5, base) == 0);
+    assert!(std::mem::offset_of!(MultiEntityCasV5, compare_menu) == size_of::<MultiEntityCasV4>());
+    assert!(size_of::<MultiEntityCasV5>() == size_of::<MultiEntityCasV4>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MenuCellEdit, cursor) == 2 * size_of::<u64>());
+    assert!(
+        std::mem::offset_of!(MenuCellEdit, selected)
+            == 2 * size_of::<u64>() + size_of::<StackCompare>() + 7 * size_of::<usize>()
     );
 };
 
