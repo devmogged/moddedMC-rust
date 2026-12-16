@@ -144,6 +144,22 @@ python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --ou
 
 Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
 
+For an integer resource stored in block entities, list the two to eight
+`[[balances]]` in the local fixture. Each entry needs a three-integer `pos`,
+an NBT `path`, `before` and `after`. Set `type = "long"` for an NBT long.
+The generator rejects duplicate locations, out-of-range amounts, a zero move
+and unequal debit and credit totals. It checks exact fields on both sides of
+the trigger and on both recovery boots. Use a separate fixture for each
+resource. Only use a list selector such as `BlockList[]` if exactly one
+element has the requested field.
+
+Use [the stationary transfer](../tests/fixtures/create-new-age-stationary-transfer.toml)
+for a manually triggered operation. For [automatic machines](../tests/fixtures/create-new-age-mounted-transfer.toml)
+set `resume = true` and use `load` to bring the area into range after ticking
+is frozen. Avoid persistent force-loaded chunks for this case. The first
+recovery observes the decision before the machine can retry. Resuming must
+then reach the final balance, which must survive a second restart.
+
 ## Generate and test a batch of native projects
 
 ```sh

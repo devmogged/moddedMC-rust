@@ -162,6 +162,8 @@ The [external fluid scene](../tests/client/refinedstorage/external-fluid-storage
 
 Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture or crash commands. One [overflow fixture](../tests/fixtures/storagenetwork-overflow.toml) now generates all seven. The [Refined Storage fixture](../tests/fixtures/refinedstorage-grid-external.toml) uses the same generator for four cases with an inventory destination. All eleven passed on a native server. A marked diamond crossed a chunk boundary into a single ground drop in one setup. Seven marked diamonds moved from a barrel into a player slot in the other. Both setups check rollback before the decision and the committed result on two cold starts. Selecting the action and its expected outcomes still needs review.
 
+For energy and other integer stores, list each block position, NBT path, numeric type and expected balances once. The [stationary](../tests/fixtures/create-new-age-stationary-transfer.toml) and [moving](../tests/fixtures/create-new-age-mounted-transfer.toml) fixtures generate eight cases. The generator rejects a nonconserving example. For an automatic retry it freezes ticks before loading the participants, checks the saved decision, resumes the transfer, then checks the result again after a second restart.
+
 ### Native menu checks
 
 The Simple Storage Network 1.13.2 [filter trial](../tests/client/storagenetwork-filter-screens.txt)

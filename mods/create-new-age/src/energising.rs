@@ -311,7 +311,7 @@ pub(crate) fn transfer_energy(
     pos: Pos,
     amount: i64,
     receive: bool,
-    simulate: bool,
+    write: crate::stationary::Write<'_>,
 ) -> i64 {
     let Some(s) = world.entity_snapshot(pos) else {
         return 0;
@@ -331,18 +331,13 @@ pub(crate) fn transfer_energy(
             stored
         },
     );
-    if n == 0 || simulate {
-        return n;
-    }
-    tag.insert(
-        "Energy".into(),
-        Value::Long(if receive { stored + n } else { stored - n }),
-    );
-    if fastnbt::to_bytes(&tag).is_ok_and(|b| world.compare_entity(pos, &s, &b)) {
-        n
-    } else {
-        0
-    }
+    write.apply(world, pos, &s, n, || {
+        tag.insert(
+            "Energy".into(),
+            Value::Long(if receive { stored + n } else { stored - n }),
+        );
+        fastnbt::to_bytes(&tag).ok()
+    })
 }
 // Source converts the configured strength to int before multiplying truncated RPM/10.
 fn rate(tier: usize, rpm: f32, multiplier: f64) -> i64 {

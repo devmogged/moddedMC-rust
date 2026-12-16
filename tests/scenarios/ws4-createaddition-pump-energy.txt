@@ -1,5 +1,5 @@
 # Native counterpart of the exact 1.7.2 pump FE oracle.
-# Pre-stage Create, Additions and the independent motor-energy fixture (generic stationary FE).
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/createaddition_motor_energy_fixture.mmc
 start
 cmd forceload add 0 0 15 15
 await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2

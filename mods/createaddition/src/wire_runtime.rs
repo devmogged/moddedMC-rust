@@ -7,6 +7,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_output::ArchiveEdit,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
@@ -18,12 +19,14 @@ use moddedmc_api::{
         UseOnBlock, UseResult,
     },
     items::{self, Item},
+    multi_entity_cas::Participant,
     player_transactions::{self, SlotEdit, Transactions},
     private_mesh::{self, Mesh, PrivateMeshes},
     saved_data::{self, Key, SavedData},
     services::{
         create_contraption,
         create_wrench::{self, Wrench},
+        stationary_energy::settlement,
     },
     stacks::{self, ItemStacks},
 };
@@ -623,6 +626,7 @@ struct Runtime {
     graph: WireGraph,
     loaded: BTreeMap<BlockPos, Spec>,
     saved: Vec<u8>,
+    pending_flush: bool,
     healthy: bool,
     previews: HashMap<i32, bool>,
 }
@@ -758,6 +762,7 @@ impl Runtime {
                 .write(&world, *KEY.get().unwrap(), &data)
         {
             self.saved = bytes;
+            self.pending_flush = true;
             self.graph.mark_saved();
             true
         } else {
@@ -822,6 +827,136 @@ pub(crate) fn passive_quote(
         i64::from(available.max(0)),
     ))
 }
+pub(crate) fn settle(
+    world: World<'_>,
+    request: settlement::Request,
+    decision: settlement::Decision<'_>,
+) {
+    settle_networks(world, &[request], |guards, archive| {
+        decision.commit(guards, Some(archive))
+    });
+}
+
+pub(crate) struct Networks;
+impl settlement::group::Provider for Networks {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        settle_networks(world, &[from, to], |guards, archive| {
+            decision.commit(guards, Some(archive))
+        });
+    }
+}
+
+fn settle_networks(
+    world: World<'_>,
+    requests: &[settlement::Request],
+    commit: impl FnOnce(&[Participant<'_>], ArchiveEdit<'_>) -> bool,
+) -> Option<()> {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    let mut worlds = WORLDS.try_lock().ok()?;
+    let r = worlds.as_mut()?.get_mut(&world.id())?;
+    let mut proposals = Vec::with_capacity(requests.len());
+    let mut ports = Vec::with_capacity(requests.len());
+    for request in requests {
+        let p = bp(request.port);
+        let ep = endpoint(world, p)?;
+        if passive_access(world, request.port, request.face)?
+            != if request.receive { RECEIVE } else { EXTRACT }
+        {
+            return None;
+        }
+        let cached = r.graph.vertex(p)?;
+        if !r.healthy
+            || r.loaded.get(&p) != Some(&ep.spec)
+            || cached.kind != ep.vertex.kind
+            || cached.slots != ep.vertex.slots
+        {
+            return None;
+        }
+        let port = Port(p, 0);
+        let (owner, net) = r.graph.inspect_network(port)?;
+        let amount = i32::try_from(request.amount).ok()?;
+        if request.store.pos != pos(owner.0)
+            || request.store.slot != u32::from(owner.1) + 1
+            || amount > ep.spec.limit(request.receive)
+        {
+            return None;
+        }
+        let mut next = net.clone();
+        let moved = if request.receive {
+            next.push(amount, false)
+        } else {
+            next.pull(amount, false)
+        };
+        if moved != amount || proposals.iter().any(|(key, _)| *key == owner) {
+            return None;
+        }
+        proposals.push((owner, next));
+        ports.push((request.port, ep.snapshot));
+    }
+    // A graph tick can swap buffers before the next ordinary world save.
+    // The journal requires the *current* preimage to be durable. All writes
+    // to this dimension map are serialized by WORLDS.
+    if !r.persist_checked(world) {
+        return None;
+    }
+    // The graph key covers all dimensions. Preserve the other worlds and
+    // refuse a stale local graph even if its port cell has not changed.
+    let dim = world.dimension_id()?;
+    let key = *KEY.get()?;
+    let before = DATA.get()?.read(&world, key);
+    let mut all: Dimensions = match before.as_deref() {
+        Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
+        None => BTreeMap::new(),
+    };
+    if !all
+        .get(dim)
+        .into_iter()
+        .flat_map(|a| a.iter())
+        .map(|&b| b as u8)
+        .eq(r.saved.iter().copied())
+    {
+        return None;
+    }
+    if r.pending_flush {
+        if !DATA.get()?.commit(&world, key, before.as_deref()?)? {
+            return None;
+        }
+        r.pending_flush = false;
+    }
+    let bytes = r.graph.encode(&proposals).ok()?;
+    all.insert(
+        dim.into(),
+        ByteArray::new(bytes.iter().map(|&b| b as i8).collect()),
+    );
+    let replacement = fastnbt::to_bytes(&all).ok()?;
+    let guards: Vec<_> = ports
+        .iter()
+        .map(|(position, snapshot)| Participant {
+            position: *position,
+            expected: snapshot,
+            replacement: &snapshot.nbt,
+        })
+        .collect();
+    let archive = ArchiveEdit {
+        key,
+        expected: before.as_deref(),
+        replacement: &replacement,
+    };
+    if commit(&guards, archive) {
+        for (owner, next) in proposals {
+            *r.graph.network(owner).expect("validated locked network") = next;
+        }
+        r.saved = bytes;
+        r.graph.mark_saved();
+    }
+    Some(())
+}
+
 pub(crate) fn passive_transfer(
     world: World<'_>,
     p: Pos,

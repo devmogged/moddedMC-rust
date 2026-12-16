@@ -9,6 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+fastnbt = "2.6.3"
 moddedmc-api = { path = "../../../api" }
 
 [workspace]

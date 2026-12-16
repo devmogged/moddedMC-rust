@@ -306,7 +306,7 @@ pub(crate) fn receive_energy(
     world: World<'_>,
     pos: Pos,
     amount: i64,
-    simulate: bool,
+    write: crate::stationary::Write<'_>,
 ) -> i64 {
     let Some(snapshot) = world.entity_snapshot(pos) else {
         return 0;
@@ -321,15 +321,10 @@ pub(crate) fn receive_energy(
     let cap = crate::config::get().motor_capacity[motor.tier] + extra;
     let stored = energy(&tag).clamp(0, cap);
     let accepted = amount.clamp(0, cap - stored);
-    if accepted == 0 || simulate {
-        return accepted;
-    }
-    tag.insert("energy".into(), Value::Long(stored + accepted));
-    if fastnbt::to_bytes(&tag).is_ok_and(|nbt| world.compare_entity(pos, &snapshot, &nbt)) {
-        accepted
-    } else {
-        0
-    }
+    write.apply(world, pos, &snapshot, accepted, || {
+        tag.insert("energy".into(), Value::Long(stored + accepted));
+        fastnbt::to_bytes(&tag).ok()
+    })
 }
 
 pub fn wrench(content: Content, world: World<'_>, pos: Pos) -> bool {

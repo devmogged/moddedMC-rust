@@ -18,7 +18,7 @@ use moddedmc_api::{
     },
     inventory_menu::{Action, Control},
     player_transactions::{BlockEntityEdit, SlotEdit},
-    services::stationary_energy::{RECEIVE, StoreQuote},
+    services::stationary_energy::{RECEIVE, StoreQuote, settlement},
 };
 
 use crate::{
@@ -815,13 +815,13 @@ pub(crate) fn charged(
     site: Pos,
     face: u8,
     requested: i64,
-    receive: bool,
     simulate: bool,
+    decision: Option<settlement::Decision<'_>>,
 ) -> i64 {
     let transfer = || {
         let api = RUNTIME.get().copied()?;
         let saved = world.entity_snapshot(site)?;
-        if face >= 6 || !receive || requested <= 0 || block_id(api, saved.state) != Some(NORMAL) {
+        if face >= 6 || requested <= 0 || block_id(api, saved.state) != Some(NORMAL) {
             return None;
         }
         let mut root = fastnbt::from_bytes(&saved.nbt).ok()?;
@@ -832,9 +832,12 @@ pub(crate) fn charged(
         }
         state.energy += accepted;
         state.write(&mut root)?;
-        world
-            .compare_entity(site, &saved, &fastnbt::to_bytes(&root).ok()?)
-            .then_some(())?;
+        let bytes = fastnbt::to_bytes(&root).ok()?;
+        match decision {
+            Some(decision) => accepted == requested && decision.commit_port(&saved, &bytes),
+            None => world.compare_entity(site, &saved, &bytes),
+        }
+        .then_some(())?;
         refresh(api, world, site, &saved, &state);
         Some(accepted)
     };

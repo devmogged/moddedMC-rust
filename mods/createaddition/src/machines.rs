@@ -12,10 +12,11 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Pos, RegistrationError, Registry,
     commands::{self, Argument, Commands, Node},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    multi_entity_cas::{self, Participant},
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
     services::stationary_energy::{
-        self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote,
+        self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote, settlement,
     },
 };
 
@@ -395,10 +396,10 @@ struct Machines {
 }
 
 impl Machines {
-    fn output(&mut self, from: Pos, face: u8, deferred: &mut Vec<(Pos, u8)>) {
+    fn output(&mut self, world: World<'_>, from: Pos, face: u8, deferred: &mut Vec<(Pos, u8)>) {
         let to = offset(from, face);
         if self.by_pos.contains_key(&to) {
-            self.transfer(from, to);
+            self.transfer(world, from, to);
             return;
         }
         // Foreign owners may use other mod services. Do not call them with
@@ -408,7 +409,7 @@ impl Machines {
 
     /// NeoForge alternator simulation followed by extraction and insertion;
     /// creative sources supply an unbounded request without stored FE debit.
-    fn transfer(&mut self, from: Pos, to: Pos) -> i32 {
+    fn transfer(&mut self, world: World<'_>, from: Pos, to: Pos) -> i32 {
         if from == to {
             return 0;
         }
@@ -428,18 +429,54 @@ impl Machines {
             return 0;
         }
         let source = self.by_pos.get_mut(&from).expect("existing source");
-        let sent = if matches!(source.kind, Kind::Creative) {
-            accepted
+        if source.kind == Kind::Creative {
+            let sink = self.by_pos.get_mut(&to).expect("existing sink");
+            let received = sink.energy.receive(accepted, false);
+            sink.dirty |= received != 0;
+            return received;
+        }
+        let sent = source.energy.extract(accepted, true);
+        if sent == 0
+            || !flush_checked(world, from, source)
+            || !flush_checked(world, to, self.by_pos.get_mut(&to).expect("existing sink"))
+        {
+            return 0;
+        }
+        if self.settle_pair(world, from, to, sent, |cells| {
+            multi_entity_cas::require().is_ok_and(|cas| cas.compare(world, cells))
+        }) {
+            sent
         } else {
-            let extracted = source.energy.extract(accepted, false);
-            source.dirty |= extracted != 0;
-            extracted
+            0
+        }
+    }
+
+    fn settle_pair(
+        &mut self,
+        world: World<'_>,
+        from: Pos,
+        to: Pos,
+        amount: i32,
+        commit: impl FnOnce(&[Participant<'_>]) -> bool,
+    ) -> bool {
+        if from == to {
+            return false;
+        }
+        let [Some(source), Some(target)] = self.by_pos.get_disjoint_mut([&from, &to]) else {
+            return false;
         };
-        let sink = self.by_pos.get_mut(&to).expect("existing sink");
-        let received = sink.energy.receive(sent, false);
-        sink.dirty |= received != 0;
-        debug_assert_eq!(sent, received);
-        received
+        let Some(debit) = MachineEdit::prepare(world, source, from, amount, false) else {
+            return false;
+        };
+        let Some(credit) = MachineEdit::prepare(world, target, to, amount, true) else {
+            return false;
+        };
+        if !commit(&[debit.cell(), credit.cell()]) {
+            return false;
+        }
+        source.energy = debit.next;
+        target.energy = credit.next;
+        true
     }
 }
 
@@ -1044,7 +1081,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             energy_access,
             energy_transfer,
             energy_quote,
-        ) {
+        ) || (block != CREATIVE && !settlement::declare::<EnergyOwner>(block))
+        {
             return Err(RegistrationError::InvalidDefinition);
         }
         if matches!(
@@ -1063,6 +1101,18 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         {
             return Err(RegistrationError::InvalidDefinition);
         }
+    }
+    if !settlement::group::declare::<EnergyOwner>(&[MOTOR, ALTERNATOR, PUMP, SERVO])
+        || !settlement::group::declare::<crate::portable_energy::Docks>(&[
+            "createaddition:portable_energy_interface",
+        ])
+        || !settlement::group::declare::<crate::wire_runtime::Networks>(&[
+            "createaddition:connector",
+            "createaddition:small_light_connector",
+            "createaddition:large_connector",
+        ])
+    {
+        return Err(RegistrationError::InvalidDefinition);
     }
     content.on_tick(registry, tick)?;
     COMMANDS
@@ -1510,7 +1560,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                     });
                     crate::ambient::update(world, pos, &mut machine.ambient, source);
                     for face in 0..6 {
-                        machines.output(pos, face, &mut deferred);
+                        machines.output(world, pos, face, &mut deferred);
                     }
                 }
                 Kind::Servo {
@@ -1584,7 +1634,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                 }
                 Kind::Creative => {
                     for face in 0..6 {
-                        machines.output(pos, face, &mut deferred);
+                        machines.output(world, pos, face, &mut deferred);
                     }
                 }
             }
@@ -1607,50 +1657,17 @@ fn output_external(world: World<'_>, source: Pos, face: u8) {
     if STATIONARY.get().unwrap().access(world, target, face ^ 1) & RECEIVE == 0 {
         return;
     }
-    let demand = endpoint_transfer(
-        world,
-        target,
-        face ^ 1,
-        crate::config::get().generator_max_output,
-        true,
-        true,
-    );
-    let Some((available, creative)) = with_world(world, |machines| {
+    let Some(amount) = with_world(world, |machines| {
         let machine = machines.by_pos.get_mut(&source)?;
         match machine.kind {
-            Kind::Creative => Some((i32::MAX, true)),
-            Kind::Alternator { .. } => Some((machine.energy.extract(demand, true), false)),
+            Kind::Creative => Some(i32::MAX),
+            Kind::Alternator { .. } => Some(machine.energy.max_extract),
             _ => None,
         }
     }) else {
         return;
     };
-    if creative {
-        // The released creative source offers Integer.MAX_VALUE, not the
-        // alternator's 5,000 FE limit.
-        endpoint_transfer(world, target, face ^ 1, available, true, false);
-        return;
-    }
-    if available <= 0 {
-        return;
-    }
-    let reserved = transfer_machine(world, source, available, false, false);
-    let accepted = endpoint_transfer(world, target, face ^ 1, reserved, true, false);
-    if accepted < reserved {
-        // The alternator cannot receive FE through its public capability.
-        // Refund the unaccepted reservation to its own store instead.
-        with_world(world, |machines| {
-            if let Some(machine) = machines.by_pos.get_mut(&source) {
-                let returned = machine.energy.produce_internal(reserved - accepted);
-                machine.dirty |= returned > 0;
-                if returned != reserved - accepted || !flush_checked(world, source, machine) {
-                    moddedmc_api::error(
-                        "createaddition stationary energy reservation refund failed",
-                    );
-                }
-            }
-        });
-    }
+    move_energy(world, source, face, target, face ^ 1, amount);
 }
 
 // All six faces expose the released leaf-machine energy capability.
@@ -1731,6 +1748,132 @@ fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<S
         slot: 0,
         available,
     })
+}
+
+struct EnergyOwner;
+impl settlement::Provider for EnergyOwner {
+    fn plan(world: World<'_>, request: settlement::Request, decision: settlement::Decision<'_>) {
+        let pos = request.port;
+        let needed = if request.receive { RECEIVE } else { EXTRACT };
+        if energy_access(world, pos, request.face) & needed == 0 {
+            return;
+        }
+        let Ok(amount) = i32::try_from(request.amount) else {
+            return;
+        };
+        if crate::wire_runtime::passive_access(world, pos, request.face).is_some() {
+            crate::wire_runtime::settle(world, request, decision);
+        } else if crate::accumulator::is_accumulator(world, pos) {
+            crate::accumulator::settle(world, request, decision);
+        } else if crate::portable_energy::is_interface(world, pos) {
+            crate::portable_energy::settle(request, decision);
+        } else if request.store.pos == pos && request.store.slot == 0 {
+            if request.receive && crate::tesla::is_coil(world, pos) {
+                crate::tesla::settle(world, pos, amount, decision);
+            } else {
+                settle_machine(world, pos, amount, request.receive, decision);
+            }
+        }
+    }
+}
+
+struct MachineEdit {
+    pos: Pos,
+    before: content::EntitySnapshot,
+    bytes: Vec<u8>,
+    next: EnergyStore,
+}
+
+impl MachineEdit {
+    fn prepare(
+        world: World<'_>,
+        machine: &Machine,
+        pos: Pos,
+        amount: i32,
+        receive: bool,
+    ) -> Option<Self> {
+        let before = world.entity_snapshot(pos)?;
+        if machine.dirty
+            || machine.kind == Kind::Creative
+            || before.incarnation != machine.incarnation
+            || !states().get(&before.state)?.same_block(machine.kind)
+        {
+            return None;
+        }
+        let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        if data.get("energy") != Some(&Value::Int(machine.energy.energy)) {
+            return None;
+        }
+        let mut next = machine.energy;
+        let moved = if receive {
+            next.receive(amount, false)
+        } else {
+            next.extract(amount, false)
+        };
+        if moved != amount {
+            return None;
+        }
+        data.insert("energy".into(), Value::Int(next.energy));
+        let bytes = fastnbt::to_bytes(&data).ok()?;
+        Some(Self {
+            pos,
+            before,
+            bytes,
+            next,
+        })
+    }
+
+    fn cell(&self) -> Participant<'_> {
+        Participant {
+            position: self.pos,
+            expected: &self.before,
+            replacement: &self.bytes,
+        }
+    }
+}
+
+fn settle_machine(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    receive: bool,
+    decision: settlement::Decision<'_>,
+) -> Option<()> {
+    let mut worlds = WORLDS.try_lock().ok()?;
+    let machine = worlds
+        .as_mut()?
+        .get_mut(&world.id())?
+        .by_pos
+        .get_mut(&pos)?;
+    let change = MachineEdit::prepare(world, machine, pos, amount, receive)?;
+    if decision.commit(&[change.cell()], None) {
+        machine.energy = change.next;
+    }
+    Some(())
+}
+
+impl settlement::group::Provider for EnergyOwner {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        if [from, to]
+            .iter()
+            .any(|r| r.port != r.store.pos || r.store.slot != 0)
+        {
+            return;
+        }
+        if let Ok(amount) = i32::try_from(from.amount)
+            && let Ok(mut lock) = WORLDS.try_lock()
+            && let Some(machines) = lock.as_mut().and_then(|worlds| worlds.get_mut(&world.id()))
+        {
+            machines.settle_pair(world, from.port, to.port, amount, |cells| {
+                decision.commit(cells, None)
+            });
+        }
+    }
 }
 
 fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {

@@ -936,6 +936,14 @@ impl WireGraph {
 
     pub fn save(&mut self) -> Result<Vec<u8>, fastnbt::error::Error> {
         self.rebuild();
+        self.encode(&[])
+    }
+
+    /// Serialize proposed buffers without exposing them to the live graph.
+    pub(crate) fn encode(
+        &self,
+        proposals: &[(Port, EnergyNetwork)],
+    ) -> Result<Vec<u8>, fastnbt::error::Error> {
         let vertices = self
             .vertices
             .iter()
@@ -964,6 +972,15 @@ impl WireGraph {
         let buffers = self
             .networks
             .iter()
+            .map(|(key, net)| {
+                (
+                    key,
+                    proposals
+                        .iter()
+                        .find(|(owner, _)| owner == key)
+                        .map_or(net, |(_, next)| next),
+                )
+            })
             .filter(|(_, n)| n.input > 0 || n.output > 0)
             .map(|(&key, n)| SavedBuffer {
                 pos: key.0.packed(),

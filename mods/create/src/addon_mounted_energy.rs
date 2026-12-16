@@ -12,7 +12,7 @@ use moddedmc_api::{
     services::{
         self,
         create_mounted_energy::*,
-        stationary_energy::{SinkCallback, StoreQuote, checked_amount},
+        stationary_energy::{SinkCallback, StoreQuote, checked_amount, settlement},
     },
 };
 
@@ -23,15 +23,21 @@ use crate::{
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: IdentifiedTable = IdentifiedTable {
-    base: Table {
-        size: size_of::<IdentifiedTable>(),
-        declare_storage,
-        declare_interface,
-        transfer,
+static TABLE: GroupTable = GroupTable {
+    base: SettlementTable {
+        base: IdentifiedTable {
+            base: Table {
+                size: size_of::<GroupTable>(),
+                declare_storage,
+                declare_interface,
+                transfer,
+            },
+            quote,
+            extract_to,
+        },
+        settle,
     },
-    quote,
-    extract_to,
+    settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
 static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -446,6 +452,16 @@ unsafe extern "C" fn quote(
         unsafe { out.write(value) };
         true
     })
+}
+
+unsafe extern "C" fn settle(
+    raw: abi::WorldRef,
+    request: settlement::Request,
+    submit: settlement::Submit,
+    context: *mut std::ffi::c_void,
+) {
+    // SAFETY: the portable interface forwards the original synchronous decision.
+    unsafe { settlement::provide(crate::addon_bearings::settle, raw, request, submit, context) }
 }
 
 unsafe extern "C" fn extract_to(

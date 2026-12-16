@@ -19,6 +19,13 @@ struct Endpoint {
     composite: bool,
     quote: Option<QuoteCallback>,
     extractor: Option<ExtractCallback>,
+    settler: Option<settlement::Callback>,
+    group: Option<Group>,
+}
+#[derive(Clone, Copy)]
+struct Group {
+    id: usize,
+    callback: settlement::group::Callback,
 }
 impl Endpoint {
     fn same(self, other: Self) -> bool {
@@ -36,6 +43,7 @@ impl Endpoint {
 struct Endpoints {
     declared: HashMap<String, Endpoint>,
     states: HashMap<u32, Option<Endpoint>>,
+    groups: usize,
 }
 impl Endpoints {
     fn declare(&mut self, block: &str, endpoint: Endpoint) -> bool {
@@ -106,12 +114,21 @@ impl SimulationLedger {
     }
 }
 const MAX_ROUTE_DEPTH: usize = 32;
+#[derive(Clone, Copy)]
+struct Delivery {
+    source: settlement::Callback,
+    group: Option<Group>,
+    request: settlement::Request,
+    committed: i64,
+}
+
 struct Frame {
     world: usize,
     pos: Pos,
     simulate: bool,
     owner: usize,
     excluded: Option<PhysicalKey>,
+    delivery: Option<Delivery>,
     // None means this callback cannot enter another endpoint. Some(true)
     // allows only simulation; Some(false) also permits real transfers.
     nested: Option<bool>,
@@ -145,6 +162,7 @@ impl Guard {
                 simulate,
                 owner: 0,
                 excluded: None,
+                delivery: None,
                 nested: None,
             });
             Some(Self)
@@ -171,6 +189,44 @@ impl Guard {
         ACTIVE.with(|active| active.borrow_mut().last_mut().unwrap().excluded = Some(key));
     }
 
+    fn begin_delivery(
+        &self,
+        source: settlement::Callback,
+        group: Option<Group>,
+        request: settlement::Request,
+    ) {
+        ACTIVE.with(|active| {
+            active.borrow_mut()[0].delivery = Some(Delivery {
+                source,
+                group,
+                request,
+                committed: 0,
+            });
+        });
+    }
+
+    fn delivery(&self) -> Option<Delivery> {
+        ACTIVE.with(|active| active.borrow()[0].delivery)
+    }
+
+    fn admit(&self, demand: i64) -> bool {
+        ACTIVE.with(|active| {
+            if let Some(delivery) = active.borrow_mut()[0].delivery.as_mut() {
+                delivery.request.amount = demand;
+                return true;
+            }
+            false
+        })
+    }
+
+    fn record(&self, amount: i64) {
+        ACTIVE.with(|active| {
+            if let Some(delivery) = active.borrow_mut()[0].delivery.as_mut() {
+                delivery.committed += amount;
+            }
+        });
+    }
+
     fn is_excluded(key: PhysicalKey) -> bool {
         ACTIVE.with(|active| {
             active
@@ -192,23 +248,29 @@ impl Drop for Guard {
         });
     }
 }
-static TABLE: ExtractionTable = ExtractionTable {
-    base: IdentifiedTable {
-        base: RoutingTable {
-            base: Table {
-                size: size_of::<ExtractionTable>(),
-                declare,
-                access,
-                transfer,
+static TABLE: settlement::group::Table = settlement::group::Table {
+    base: SettlementTable {
+        base: ExtractionTable {
+            base: IdentifiedTable {
+                base: RoutingTable {
+                    base: Table {
+                        size: size_of::<settlement::group::Table>(),
+                        declare,
+                        access,
+                        transfer,
+                    },
+                    declare_composite,
+                },
+                declare_identified,
+                reserve_simulated,
+                refund_simulated,
             },
-            declare_composite,
+            declare_extractor,
+            move_to,
         },
-        declare_identified,
-        reserve_simulated,
-        refund_simulated,
+        declare_settler,
     },
-    declare_extractor,
-    move_to,
+    declare_group,
 };
 
 fn simulated_owner() -> Option<usize> {
@@ -344,6 +406,8 @@ fn register(
                     composite,
                     quote,
                     extractor: None,
+                    settler: None,
+                    group: None,
                 },
             )
     }))
@@ -374,6 +438,69 @@ unsafe extern "C" fn declare_extractor(block: abi::Str, callback: ExtractCallbac
     .unwrap_or(false)
 }
 
+unsafe extern "C" fn declare_settler(block: abi::Str, callback: settlement::Callback) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if block.len > 256 {
+            return false;
+        }
+        // SAFETY: registration lends the block identifier synchronously.
+        let block = unsafe { block.str() };
+        let mut registry = ENDPOINTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(endpoint) = registry.declared.get_mut(block) else {
+            return false;
+        };
+        if endpoint.composite || endpoint.quote.is_none() || endpoint.settler.is_some() {
+            return false;
+        }
+        endpoint.settler = Some(callback);
+        registry.states.clear();
+        true
+    }))
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_group(
+    names: *const abi::Str,
+    count: usize,
+    callback: settlement::group::Callback,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let mut registry = ENDPOINTS.lock().unwrap_or_else(PoisonError::into_inner);
+        if names.is_null() || count == 0 || count > registry.declared.len() {
+            return false;
+        }
+        // SAFETY: registration borrows this array of names synchronously.
+        let names = unsafe { std::slice::from_raw_parts(names, count) };
+        let mut members = std::collections::HashSet::with_capacity(count);
+        for name in names {
+            if name.len > 256 {
+                return false;
+            }
+            // SAFETY: the caller supplies valid borrowed strings.
+            let name = unsafe { name.str() };
+            if !members.insert(name)
+                || registry
+                    .declared
+                    .get(name)
+                    .is_none_or(|leaf| leaf.settler.is_none() || leaf.group.is_some())
+            {
+                return false;
+            }
+        }
+        registry.groups += 1;
+        let group = Group {
+            id: registry.groups,
+            callback,
+        };
+        for name in members {
+            registry.declared.get_mut(name).unwrap().group = Some(group);
+        }
+        registry.states.clear();
+        true
+    }))
+    .unwrap_or(false)
+}
+
 unsafe extern "C" fn move_to(
     raw: abi::WorldRef,
     source: Pos,
@@ -398,7 +525,7 @@ unsafe extern "C" fn move_to(
                 let Some(e) = endpoint(world, source) else {
                     return 0;
                 };
-                let (Some(quote_callback), Some(extractor)) = (e.quote, e.extractor) else {
+                let Some(quote_callback) = e.quote else {
                     return 0;
                 };
                 if invoke_access(e.access, world, source, source_face) & EXTRACT == 0 {
@@ -422,10 +549,30 @@ unsafe extern "C" fn move_to(
                 }
                 guard.exclude((quote_callback as usize, quote.pos, quote.slot));
                 guard.allow_nested(false);
+                if let Some(planner) = e.settler {
+                    guard.begin_delivery(
+                        planner,
+                        e.group,
+                        settlement::Request {
+                            port: source,
+                            face: source_face,
+                            receive: false,
+                            store: quote,
+                            amount: available,
+                        },
+                    );
+                }
                 let demand = transfer(raw, target, target_face, available, true, true);
                 if demand <= 0 {
                     return 0;
                 }
+                if guard.admit(demand) {
+                    transfer(raw, target, target_face, demand, true, false);
+                    return guard.delivery().map_or(0, |d| d.committed);
+                }
+                let Some(extractor) = e.extractor else {
+                    return 0;
+                };
                 let mut delivered = 0;
                 let settled =
                     invoke_extractor(extractor, world, source, source_face, demand, |reserved| {
@@ -515,6 +662,50 @@ unsafe extern "C" fn transfer(
                 };
                 if Guard::is_excluded((callback as usize, quote.pos, quote.slot)) {
                     return 0;
+                }
+                // One root delivery may branch through several composites.
+                // Only successful leaf decisions consume its shared budget.
+                if let Some(delivery) = guard.delivery() {
+                    let Some(receiver) = e.settler else {
+                        return 0;
+                    };
+                    if !receive {
+                        return 0;
+                    }
+                    if !simulate {
+                        let mut source = delivery.request;
+                        let offered = amount
+                            .min(quote.available)
+                            .min(source.amount - delivery.committed);
+                        let accepted =
+                            invoke_transfer(e.transfer, world, pos, face, offered, true, true);
+                        if accepted <= 0 {
+                            return 0;
+                        }
+                        source.amount = accepted;
+                        let target = settlement::Request {
+                            port: pos,
+                            face,
+                            receive: true,
+                            store: quote,
+                            amount: accepted,
+                        };
+                        let committed = match (delivery.group, e.group) {
+                            (Some(a), Some(b)) if a.id == b.id => {
+                                settlement::group::settle(world, a.callback, source, target)
+                            }
+                            _ => settlement::pair(
+                                world,
+                                (delivery.source, source),
+                                (receiver, target),
+                            ),
+                        };
+                        if committed {
+                            guard.record(accepted);
+                            return accepted;
+                        }
+                        return 0;
+                    }
                 }
                 // A composite simulation shares remaining physical capacity
                 // across sibling routes and aliases, without changing storage.
