@@ -2353,6 +2353,7 @@ impl RuntimeBlock {
     const FLAG_FALLING: u16 = 1 << 7;
     const FLAG_WEATHERING: u16 = 1 << 8;
     const FLAG_ALLOWS_SNEAK_USE: u16 = 1 << 9;
+    const FLAG_SCHEDULED_TICK: u16 = 1 << 10;
 
     fn from_registration(owner: usize, block: &mut Registration) -> Self {
         let mut flags = 0u16;
@@ -2385,6 +2386,9 @@ impl RuntimeBlock {
         }
         if block.allows_sneak_use {
             flags |= Self::FLAG_ALLOWS_SNEAK_USE;
+        }
+        if block.scheduled_tick.is_some() {
+            flags |= Self::FLAG_SCHEDULED_TICK;
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
@@ -2462,6 +2466,13 @@ impl RuntimeBlock {
     #[inline]
     const fn registered_door(&self) -> bool {
         (self.flags & Self::FLAG_REGISTERED_DOOR) != 0
+    }
+
+    #[inline]
+    const fn needs_chunk_observe(&self, block_entity_type: u16, owner_ticks: bool) -> bool {
+        self.registered_door()
+            || (owner_ticks
+                && (block_entity_type != u16::MAX || (self.flags & Self::FLAG_SCHEDULED_TICK) != 0))
     }
 
     #[inline]
@@ -10329,9 +10340,11 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             );
         }
         let needs_observe = |state: BlockStateId| {
-            if state.is_vanilla()
-                || state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE
-            {
+            if state.is_vanilla() {
+                return false;
+            }
+            let block_entity_type = state.to_state().block_entity_type;
+            if block_entity_type == content::CUSTOM_ENTITY_TYPE {
                 return false;
             }
             runtime.overlays.contains_key(state.as_u32())
@@ -10339,7 +10352,10 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                     .blocks
                     .get(state.to_block().id.as_u16())
                     .is_some_and(|block| {
-                        block.registered_door() || runtime.ticks.contains_key(&block.owner())
+                        block.needs_chunk_observe(
+                            block_entity_type,
+                            runtime.ticks.contains_key(&block.owner()),
+                        )
                     })
         };
         let sections = chunk
@@ -14370,5 +14386,32 @@ mod carrier_tests {
         chunk.mark_dirty(false);
         assert_eq!(super::prune_stale_pending_block_entities(&chunk), 0);
         assert!(!chunk.is_dirty());
+    }
+
+    #[test]
+    fn entityless_inert_blocks_skip_chunk_observe() {
+        let mut block = super::RuntimeBlock {
+            slab: None,
+            callbacks: None,
+            owner_plus_one: std::num::NonZeroU16::MIN,
+            flags: 0,
+        };
+        // Inert entityless worldgen block needs no chunk-load observation even if owner ticks.
+        assert!(!block.needs_chunk_observe(u16::MAX, true));
+        assert!(!block.needs_chunk_observe(u16::MAX, false));
+
+        // Vanilla block entities (e.g. custom signs/chests) still need observation when owner ticks.
+        assert!(block.needs_chunk_observe(0, true));
+        assert!(!block.needs_chunk_observe(0, false));
+
+        // Registered doors always need observation for door motion tracking.
+        block.flags = super::RuntimeBlock::FLAG_REGISTERED_DOOR;
+        assert!(block.needs_chunk_observe(u16::MAX, false));
+        assert!(block.needs_chunk_observe(u16::MAX, true));
+
+        // Entityless blocks with scheduled ticks (e.g. quark stools) still need observation when owner ticks.
+        block.flags = super::RuntimeBlock::FLAG_SCHEDULED_TICK;
+        assert!(block.needs_chunk_observe(u16::MAX, true));
+        assert!(!block.needs_chunk_observe(u16::MAX, false));
     }
 }
