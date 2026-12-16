@@ -24,6 +24,34 @@ use crate::{attributes::Values, controls::yaw_sin_cos, terrain::WireState};
 #[derive(Default)]
 pub struct Entities {
     tracked: BTreeMap<i32, Tracked>,
+    links: BTreeMap<i32, i32>,
+}
+
+struct Nearby {
+    kind: &'static EntityType,
+    position: Vector3<f64>,
+    radius: f64,
+}
+
+impl Nearby {
+    fn parse(args: &[&str]) -> Result<Self, String> {
+        let [name, "near", x, y, z, "within", radius] = args else {
+            return Err("expect entity requires type near x y z within distance".into());
+        };
+        let kind =
+            EntityType::from_name(name).ok_or_else(|| format!("unknown entity type {name}"))?;
+        let [x, y, z, radius] = [x, y, z, radius].map(|s| s.parse::<f64>().unwrap_or(f64::NAN));
+        if ![x, y, z, radius].into_iter().all(f64::is_finite) || radius < 0.0 {
+            return Err(
+                "expect entity requires finite coordinates and a nonnegative radius".into(),
+            );
+        }
+        Ok(Self {
+            kind,
+            position: Vector3::new(x, y, z),
+            radius,
+        })
+    }
 }
 
 pub struct Tracked {
@@ -223,10 +251,23 @@ impl Entities {
             }
             p::REMOVE_ENTITIES => {
                 for _ in 0..count(&mut bytes, 1)? {
-                    self.tracked.remove(&bytes.get_var_int()?.0);
+                    let id = bytes.get_var_int()?.0;
+                    self.tracked.remove(&id);
+                    self.links
+                        .retain(|&source, holder| source != id && *holder != id);
                 }
             }
-            p::RESPAWN => self.tracked.clear(),
+            p::RESPAWN => {
+                self.tracked.clear();
+                self.links.clear();
+            }
+            p::SET_ENTITY_LINK => {
+                let source = bytes.get_i32_be()?;
+                let holder = bytes.get_i32_be()?;
+                if self.tracked.contains_key(&source) {
+                    self.links.insert(source, holder);
+                }
+            }
             p::SET_EQUIPMENT => {
                 let mut header = bytes;
                 let id = header.get_var_int()?.0;
@@ -267,44 +308,65 @@ impl Entities {
         self.tracked.get(&id)
     }
 
-    pub fn check(&self, args: &str) -> Result<usize, String> {
-        let args = args.split_whitespace().collect::<Vec<_>>();
-        let usage =
-            "expect entity requires type near x y z within distance [state block] [count n]";
-        let (prefix, count) = match args.as_slice() {
-            [prefix @ .., "count", count] => {
-                (prefix, Some(count.parse::<usize>().map_err(|_| usage)?))
-            }
+    pub fn check(&self, args: &str, player: i32) -> Result<usize, String> {
+        enum Filter<'a> {
+            Any,
+            State(WireState<'a>),
+            Detached,
+            HeldByPlayer,
+            Linked(Nearby),
+        }
+        let words = args.split_whitespace().collect::<Vec<_>>();
+        let (prefix, count) = match words.as_slice() {
+            [prefix @ .., "count", count] => (
+                prefix,
+                Some(count.parse::<usize>().map_err(|_| "invalid entity count")?),
+            ),
             prefix => (prefix, None),
         };
-        let (prefix, state) = match prefix {
-            [prefix @ .., "state", state] => (prefix, Some(WireState::parse(state)?)),
-            _ => (prefix, None),
+        let (source, filter) = prefix
+            .split_at_checked(7)
+            .ok_or("missing entity location")?;
+        let Nearby {
+            kind,
+            position,
+            radius,
+        } = Nearby::parse(source)?;
+        let filter = match filter {
+            [] => Filter::Any,
+            ["state", state] => Filter::State(WireState::parse(state)?),
+            ["detached"] => Filter::Detached,
+            ["linked-to", "self"] => Filter::HeldByPlayer,
+            ["linked-to", target @ ..] => Filter::Linked(Nearby::parse(target)?),
+            _ => return Err("expected state, detached or linked-to after entity location".into()),
         };
-        let [name, "near", x, y, z, "within", radius] = prefix else {
-            return Err(usage.into());
-        };
-        let kind =
-            EntityType::from_name(name).ok_or_else(|| format!("unknown entity type {name}"))?;
-        let [x, y, z, radius] = [x, y, z, radius].map(|s| s.parse::<f64>().unwrap_or(f64::NAN));
-        if ![x, y, z, radius].into_iter().all(f64::is_finite) || radius < 0.0 {
-            return Err(
-                "expect entity requires finite coordinates and a nonnegative radius".into(),
-            );
-        }
-        let position = Vector3::new(x, y, z);
         let mut nearest: Option<(f64, Vector3<f64>)> = None;
         let mut found = 0;
-        for entity in self.tracked.values().filter(|entity| {
-            entity.kind.id == kind.id
-                && state.as_ref().is_none_or(|state| {
-                    entity
-                        .block_display_state
-                        .is_some_and(|actual| state.matches(actual))
-                })
-        }) {
+        for (id, entity) in self
+            .tracked
+            .iter()
+            .filter(|(_, entity)| entity.kind.id == kind.id)
+        {
             let distance = (entity.position - position).length_squared();
-            if distance <= radius * radius {
+            let matches = match &filter {
+                Filter::Any => true,
+                Filter::State(state) => entity
+                    .block_display_state
+                    .is_some_and(|actual| state.matches(actual)),
+                // No packet is different from an explicit detach (0 or -1).
+                Filter::Detached => matches!(self.links.get(id), Some(0 | -1)),
+                Filter::HeldByPlayer => self.links.get(id) == Some(&player),
+                Filter::Linked(target) => self
+                    .links
+                    .get(id)
+                    .and_then(|id| self.get(*id))
+                    .is_some_and(|actual| {
+                        actual.kind.id == target.kind.id
+                            && (actual.position - target.position).length_squared()
+                                <= target.radius * target.radius
+                    }),
+            };
+            if matches && distance <= radius * radius {
                 found += 1;
             }
             if nearest.is_none_or(|(best, _)| distance < best) {
@@ -314,10 +376,9 @@ impl Entities {
         if count.map_or(found > 0, |count| found == count) {
             return Ok(found);
         }
-        let expected = count.map_or_else(|| "at least one".to_owned(), |count| count.to_string());
         let nearest = nearest.map(|(_, position)| position);
         Err(format!(
-            "expected {expected} visible {name} near {position:?} within {radius}, saw {found} (nearest {nearest:?})"
+            "expected {args}, saw {found} (nearest {nearest:?})"
         ))
     }
 

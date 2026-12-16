@@ -262,7 +262,7 @@ async fn main() -> Result<(), String> {
             }
             "expect" if let Some(assertion) = rest.strip_prefix("entity-within ") => {
                 expect_within(assertion, "entity", async |check| {
-                    player.lock().await.entities.check(check)
+                    player.lock().await.check_entity(check)
                 })
                 .await
                 .map(|(entity, count)| {
@@ -304,8 +304,7 @@ async fn main() -> Result<(), String> {
             "expect" if let Some(entity) = rest.strip_prefix("entity ") => player
                 .lock()
                 .await
-                .entities
-                .check(entity)
+                .check_entity(entity)
                 .map(|count| println!("[bot] expect entity ok {entity} ({count} visible)")),
             "expect" if let Some(assertion) = rest.strip_prefix("block-within ") => {
                 expect_within(assertion, "block", async |check| {
