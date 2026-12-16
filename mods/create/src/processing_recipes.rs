@@ -354,6 +354,7 @@ pub fn current() -> Option<Arc<RecipeBook>> {
 fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
+    let mut crushing_tags = Vec::new();
     let mut tags = HashMap::<String, Vec<String>>::new();
     let tag_api = *TAGS.get()?;
     let mut values = |tag: &str| {
@@ -397,8 +398,14 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
                 book.assemblies
                     .extend(Assembly::parse(&path, &bytes, &mut values, tag_api));
             }
+            // BUJA combines releases from different loaders. An exact crushing
+            // recipe must stay reachable when a recycling tag also covers it.
+            "create:crushing" if raw.is_tag_input() => crushing_tags.push(raw),
             _ => book.add(raw, &mut values),
         }
+    }
+    for raw in crushing_tags {
+        book.add(raw, &mut values);
     }
     let builtin_deploying = book.deploying.len();
     for bytes in conversions {
@@ -417,6 +424,22 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     Some(book)
 }
 
+impl RawRecipe {
+    fn is_tag_input(&self) -> bool {
+        self.single_input().is_some_and(|input| {
+            input.as_str().is_some_and(|id| id.starts_with('#')) || input.get("tag").is_some()
+        })
+    }
+
+    fn single_input(&self) -> Option<&Json> {
+        match self.ingredients.as_slice() {
+            [one] => Some(one),
+            [] => self.ingredient.as_ref(),
+            _ => None,
+        }
+    }
+}
+
 impl RecipeBook {
     pub(crate) fn mechanical_craft(&self, grid: &[Vec<Option<&str>>]) -> Option<&Value> {
         self.mechanical
@@ -428,10 +451,8 @@ impl RecipeBook {
         let Some(kind) = Process::from_type(&raw.recipe_type) else {
             return;
         };
-        let ingredient = match raw.ingredients.as_slice() {
-            [one] => one,
-            [] if let Some(one) = &raw.ingredient => one,
-            _ => return,
+        let Some(ingredient) = raw.single_input() else {
+            return;
         };
         let mut items = HashSet::new();
         read_ingredient(ingredient, &mut tag_values, &mut items);

@@ -30,12 +30,15 @@ def normalize(value):
         if "processing_time" in fields:
             raise ValueError("ambiguous processing time")
         fields["processing_time"] = fields.pop("processingTime")
-    ticks = fields.get("processing_time")
+    # ProcessingRecipeParams defaults to zero. Wheels apply a recipe below
+    # 20 ticks, but a millstone only finishes a running (positive) timer.
+    minimum = 0 if fields["type"] == "create:crushing" else 1
+    ticks = fields.get("processing_time", 0)
     if fields["type"] in FAN_TYPES:
         if "processing_time" in fields:
             raise ValueError("unexpected fan processing time")
-    elif type(ticks) is not int or not 1 <= ticks <= 2**31 - 1:
-        raise ValueError("expected a positive processing time")
+    elif type(ticks) is not int or not minimum <= ticks <= 2**31 - 1:
+        raise ValueError("invalid processing time")
     inputs = [fields["ingredient"]] if "ingredient" in fields else fields.get("ingredients")
     if (fields.keys() - {"type", "processing_time", "results", "ingredient", "ingredients"}
             or "ingredients" in fields and "ingredient" in fields

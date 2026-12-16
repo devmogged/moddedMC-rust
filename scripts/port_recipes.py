@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from port_basin import BASIN_TYPES
+from port_bottling import TYPES as BOTTLING_TYPES
 from port_cooking import STATIONS
 from port_conditions import bind, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
@@ -26,7 +27,7 @@ from port_trial import build_and_run, new_workspace
 FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
     "smith": {"minecraft:smithing_transform"},
-    "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
+    "basin": BASIN_TYPES, "bottling": BOTTLING_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
     "mechanical": {MECHANICAL}, "pot": {POT}, "board": {BOARD},
 }
 
@@ -76,7 +77,8 @@ def resolve_conditions(release, selected, mods, basin_bucket, *, aliases=None):
             active = evaluate(bind(node, aliases) if aliases is not None else node, mods)
             decisions[name] = {"active": active, "conditions": {k: value[k] for k in sorted(value.keys() & CONDITIONS)}}
             if active:
-                target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS}, basin_bucket)
+                target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS}, basin_bucket,
+                                       inline_bucket=release.inline_bucket)
                 raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
                 _, release.converted[name] = decode(raw, name)
                 release.data[name] = target, raw
@@ -135,7 +137,7 @@ def generate(args, release, directory, dependencies):
             groups[by_type[value["type"]]].append(name)
         else:
             skipped.append({"path": name, "reason": "no recipe check"})
-    if groups.keys() & {"basin", "grind", "fan", "depot", "mechanical"} and "create" not in dependencies:
+    if groups.keys() & {"basin", "bottling", "grind", "fan", "depot", "mechanical"} and "create" not in dependencies:
         raise ValueError("Create recipes require --dependency <path>/create.mmc")
     # Write tags first so generated checks can choose examples from the new release.
     data = port / "resources/data"

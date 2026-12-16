@@ -46,6 +46,8 @@ def convert_fluid(stack, output=False, bucket=1000):
     if "railways:amount" in fields:
         amount = millibuckets(fields.pop("railways:amount"), fields.pop("railways:amount:unit", None))
     else:
+        if bucket is None:
+            raise ValueError("confirm Fabric fluid units with --basin-bucket")
         amount = millibuckets(fields.pop("amount", None), bucket)
     kind = fields.pop("type", None)
     if "fluidTag" in fields:
@@ -148,6 +150,17 @@ def normalize(value, basin_bucket=None, *, inline_bucket=1000):
     return dict(fields, ingredients=target, results=[convert_result(stack, bucket=inline_bucket) for stack in results])
 
 
+def example_fluid(entry, tags):
+    if "fluid" in entry:
+        return entry["fluid"]
+    tag = entry["tag"]
+    if tag in tags:
+        return ingredient("#" + tag, tags)
+    if tag in ("minecraft:water", "minecraft:lava"):
+        return tag
+    raise ValueError(f"supply --fluid {tag}=<fluid>")
+
+
 def case_for(value, tags, fluid_tags, block_tags):
     recipe = normalize(value)
     heat = recipe.get("heat_requirement", "none")
@@ -182,17 +195,9 @@ def case_for(value, tags, fluid_tags, block_tags):
         if not isinstance(entry, dict) or "amount" not in entry:
             items[ingredient(entry, tags)] += 1
             continue
-        if "fluid" in entry:
-            fluid = entry["fluid"]
-        elif entry["tag"] in fluid_tags:
-            fluid = ingredient("#" + entry["tag"], fluid_tags)
-        elif entry["tag"] in ("minecraft:water", "minecraft:lava"):
-            fluid = entry["tag"]
-        else:
-            raise ValueError(f"supply --fluid {entry['tag']}=<fluid>")
-        stack = {"id": fluid, "amount": entry["amount"]}
+        stack = {"id": example_fluid(entry, fluid_tags), "amount": entry["amount"]}
         if "components" in entry:
-            stack["components"] = paint(entry["components"], fluid)
+            stack["components"] = paint(entry["components"], stack["id"])
         fluids.append(stack)
     if len(items) > 9:
         raise ValueError("example needs more than nine basin item slots")

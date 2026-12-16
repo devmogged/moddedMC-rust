@@ -764,6 +764,76 @@ class ImportTest(unittest.TestCase):
         self.assertIn("if score #hit0_0 port_basin matches 1..", script)
         self.assertIn("if score #hit2_0 port_basin matches 1..", script)
 
+    def test_fabric_transfer_units_and_conditional_bottling_on_real_recipe_paths(self):
+        fill = {"type": "create:filling", "ingredients": [{"item": "minecraft:glass_bottle"},
+                {"fluid": "demo:juice", "nbt": {}, "amount": 810}], "results": [{"item": "demo:bottle"}]}
+        drain = {"type": "create:emptying", "ingredients": [{"item": "demo:bottle"}],
+                 "results": [{"fluid": "demo:juice", "amount": 810}, {"item": "minecraft:glass_bottle"}]}
+        basin = dict(fill, type="create:mixing")
+        mod = {"fabric.mod.json": {"id": "demo"}}
+        jar = self.jar({**mod, RECIPE: fill, "data/demo/recipe/drain.json": drain,
+                        "data/demo/recipe/mix.json": basin})
+        args = ["--port", self.crate, "--select", "*", "--write", "--init", "--recipe-type", "create:filling",
+                "--recipe-type", "create:emptying", "--recipe-type", "create:mixing"]
+        rows = self.invoke(jar, *args, status=1)["data"]
+        self.assertTrue(all("--basin-bucket" in row["status"] for row in rows))
+        self.assertFalse(self.crate.exists())
+        self.invoke(jar, *args, "--basin-bucket", "81000")
+        root = self.crate / "resources/data/demo/recipe"
+        for name in ("widget", "mix"):
+            fluid = json.loads((root / f"{name}.json").read_bytes())["ingredients"][1]
+            self.assertEqual(fluid, {"type": "fluid_stack", "fluid": "demo:juice", "amount": 10})
+        self.assertEqual(json.loads((root / "drain.json").read_bytes())["results"][0],
+                         {"id": "demo:juice", "amount": 10})
+        gated = dict(fill, **{"fabric:load_conditions": [{"condition": "fabric:all_mods_loaded",
+                                                          "values": ["base"]}]})
+        jar = self.jar({**mod, RECIPE: gated, "data/demo/recipe/drain.json": drain})
+        path = self.root / "bottling.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--loaded-mods", "base",
+                             "--basin-bucket", "81000", "--bottling", path)
+        self.assertEqual([(c["input"], c["output"], c["amount"]) for c in report["transfers"]],
+                         [("demo:bottle", "minecraft:glass_bottle", 10),
+                          ("minecraft:glass_bottle", "demo:bottle", 10)])
+        text = path.read_text()
+        self.assertIn("Tank\\(demo:juice 10/1500 mB", text)
+        self.assertIn('id:"demo:juice",amount:9', text)
+        self.assertIn("unless data block 4 154 4 Tanks[0].TankContent.Fluid", text)
+        self.assertNotIn("data merge block 4 152 4", text)
+
+    def test_bottling_requires_exact_single_transfers_and_supports_tag_examples(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        stack = {"type": "neoforge:tag", "amount": 250, "tag": "c:syrup"}
+        fill = {"type": "create:filling", "ingredients": ["demo:apple", stack], "results": [{"id": "demo:pie"}]}
+        drain = {"type": "create:emptying", "ingredients": ["demo:bottle"],
+                 "results": [{"id": "demo:cup"}, {"id": "demo:juice", "amount": 10}]}
+        bad = [dict(fill, ingredients=["demo:apple", dict(stack, amount=1001)]),
+               dict(fill, ingredients=["demo:apple", dict(stack, components={"color": 1})]),
+               dict(fill, results=[{"id": "demo:pie", "chance": 0.5}]),
+               dict(fill, results=[{"id": "demo:pie", "count": 2}]),
+               dict(drain, results=[{"id": "demo:cup"}] * 2),
+               dict(drain, results=[{"id": "demo:cup"}, {"id": "demo:juice", "amount": 1501}]),
+               dict(drain, ingredients=["demo:cup"]), dict(drain, future=True)]
+        jar = self.jar({f"data/demo/recipe/{i}.json": row for i, row in enumerate([fill, *bad])})
+        out = self.root / "spouts.txt"
+        args = ["--port", self.crate, "--select", "*", "--bottling", out]
+        self.invoke(jar, *args, status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(jar, *args, "--fluid", "c:syrup=demo:syrup", "--partial")
+        self.assertEqual(len(report["skipped"]), len(bad))
+        self.assertEqual(report["transfers"][0]["fluid"], "demo:syrup")
+
+    def test_default_crushing_duration_does_not_enable_a_stalled_millstone(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        recipe = {"type": "create:crushing", "ingredients": [{"item": "demo:ore"}],
+                  "results": [{"item": "demo:dust"}]}
+        cases = [recipe, dict(recipe, processingTime=0), dict(recipe, processing_time=-1),
+                 dict(recipe, processingTime=None), dict(recipe, type="create:milling")]
+        jar = self.jar({f"data/demo/recipe/{n}.json": row for n, row in enumerate(cases)})
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--partial",
+                             "--grind", self.root / "crushing.txt")
+        self.assertEqual([case["ticks"] for case in report["grinds"]], [0, 0])
+        self.assertEqual(len(report["skipped"]), 3)
+
     def test_grinding_splits_random_rolls_and_checks_bonus_above_the_base_count(self):
         self.init(self.jar({RECIPE: SHAPED}))
         recipe = {"type": "create:crushing", "ingredient": "demo:rock", "processingTime": 350,

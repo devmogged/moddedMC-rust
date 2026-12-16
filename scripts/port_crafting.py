@@ -424,11 +424,14 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         if body_only:
             raise ValueError("Farmer's Delight recipes require farmersdelight.mmc")
         mods.insert(0, "farmersdelight")
+    bottling = getattr(args, "bottling", False)
+    if bottling:
+        import port_bottling
     apply_block = getattr(args, "apply_block", False)
     depot = getattr(args, "depot", False) or apply_block
     mechanical = getattr(args, "mechanical", False)
     smith = getattr(args, "smith", False)
-    if (args.basin or args.grind or args.fan or depot or mechanical) and "create" not in mods:
+    if (args.basin or bottling or args.grind or args.fan or depot or mechanical) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
@@ -446,7 +449,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         import port_mechanical
     if args.grind or args.fan:
         from port_processing import case_for as processing_case
-    if args.basin:
+    if args.basin or bottling:
         from port_basin import basin_steps, case_for
         fluid_tags = tag_examples(args.port, "fluid", dependencies=dependencies)
         block_tags = tag_examples(args.port, "block", dependencies=dependencies)
@@ -481,7 +484,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(["cmd setblock 4 152 3 storagenetwork:request",
                       "cmd setblock 5 152 3 storagenetwork:master",
                       "await-cmd 10 ^Test passed$ && execute if block 5 152 3 storagenetwork:master"])
-    elif not (target or args.cook or args.basin or args.grind or args.fan or depot or mechanical or pot or board):
+    elif not (target or args.cook or args.basin or bottling or args.grind or args.fan or depot or mechanical or pot or board):
         table = "smithing_table" if smith else "stonecutter" if args.stonecut else "crafting_table"
         lines.append("cmd setblock 4 152 3 minecraft:" + table)
     lines.append("cmd gamemode survival crafter")
@@ -503,7 +506,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
-            if board or pot or args.basin or depot or mechanical or args.grind or args.fan:
+            if board or pot or args.basin or bottling or depot or mechanical or args.grind or args.fan:
                 if board:
                     case = port_board.case_for(value, tags, competing)
                 elif pot:
@@ -511,6 +514,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     case["recipe"] = item(recipe_id)
                 elif args.basin:
                     case = case_for(value, tags, fluid_tags, block_tags)
+                elif bottling:
+                    case = port_bottling.case_for(value, tags, fluid_tags)
                 elif depot:
                     case = port_depot.case_for(value, tags)
                     if apply_block and case["machine"] != "create:item_application":
@@ -608,6 +613,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(port_board.board_steps(cases))
     if args.basin:
         lines.extend(basin_steps(cases))
+    if bottling:
+        lines.extend(port_bottling.steps(cases))
     if apply_block:
         lines.extend(port_depot.application_steps(cases, args.shared_state))
     elif depot:

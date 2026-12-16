@@ -14,6 +14,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_board
+import port_bottling
 import port_classfile
 import port_data_maps
 from port_crafting import CRAFT_MENUS
@@ -135,7 +136,7 @@ def target_tag(value):
     return dict(value, values=[rename(entry) for entry in value["values"]])
 
 
-def target_recipe(value, basin_bucket=None):
+def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
     def convert(ingredient):
         if isinstance(ingredient, str):
             tag = ingredient.startswith("#")
@@ -173,7 +174,9 @@ def target_recipe(value, basin_bucket=None):
             value = {key: convert(v) if key in {"template", "base", "addition"} else v
                      for key, v in value.items()}
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
-        return normalize_basin(value, basin_bucket)
+        return normalize_basin(value, basin_bucket, inline_bucket=inline_bucket)
+    if isinstance(kind, str) and kind in port_bottling.TYPES and not value.keys() & CONDITIONS:
+        return port_bottling.normalize(value, inline_bucket)
     if kind == port_mechanical.TYPE and not value.keys() & CONDITIONS:
         return port_mechanical.normalize(value)
     if kind == port_board.TYPE and not value.keys() & CONDITIONS:
@@ -232,6 +235,8 @@ class Release:
             entries = jar.infolist()
             if len(entries) > MAX_ENTRIES or sum(e.file_size for e in entries) > MAX_TOTAL:
                 raise ValueError(f"{path}: archive exceeds import limits")
+            # Legacy Create Fabric also writes droplets inside ingredients and results.
+            self.inline_bucket = basin_bucket if "fabric.mod.json" in jar.namelist() else 1000
             seen = set()
             for entry in entries:
                 if entry.is_dir():
@@ -267,7 +272,7 @@ class Release:
                                 import port_unlocks
                                 target = port_unlocks.target(name, value) if port_unlocks.recipe_unlock(name, value) else value
                             elif kind_path[0] == "recipe":
-                                target = target_recipe(value, basin_bucket)
+                                target = target_recipe(value, basin_bucket, inline_bucket=self.inline_bucket)
                             else:
                                 target = target_tag(value)
                         except ValueError as error:
@@ -550,7 +555,7 @@ def summary(report):
     for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
         print(f"{row['status']}: {row['path']}")
     for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking"),
-                       ("basins", "Basin"), ("grinds", "Grinding"), ("fans", "Fan"), ("depots", "Depot"),
+                       ("basins", "Basin"), ("transfers", "Bottling"), ("grinds", "Grinding"), ("fans", "Fan"), ("depots", "Depot"),
                        ("mechanical", "Mechanical crafting"), ("pots", "Cooking pot"), ("boards", "Cutting board"),
                        ("smiths", "Smithing")]:
         if key not in report:
@@ -628,7 +633,7 @@ def run(args):
         elif row["status"] not in ("match", "absent"):
             blocked = True
     for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin),
-                             ("grinds", args.grind), ("fans", args.fan), ("depots", args.depot),
+                             ("transfers", args.bottling), ("grinds", args.grind), ("fans", args.fan), ("depots", args.depot),
                              ("applications", args.apply_block), ("mechanical", args.mechanical),
                              ("pots", args.pot), ("boards", args.board),
                              ("smiths", args.smith), ("crafts", args.craft)):
@@ -702,7 +707,7 @@ def main(argv=None):
                         help="select the registry maps declared in the port's data-map-rules.json")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
-                        help="reviewed source units per bucket for separate fluid_ingredients")
+                        help="reviewed units per bucket for separate fluid_ingredients and inline Fabric fluids")
     parser.add_argument("--json", action="store_true", help="print every entry instead of a summary")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="require selected data to match the port")
@@ -714,6 +719,7 @@ def main(argv=None):
     action.add_argument("--pot", type=Path, help="check cooking time, consumption and output in Farmer's Delight pots")
     action.add_argument("--board", type=Path, help="check cutting board tools, ingredient debit, wear and outputs")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
+    action.add_argument("--bottling", type=Path, help="check Create spout and item drain transfers")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
     action.add_argument("--fan", type=Path, help="check powered Create haunting and splashing")
     action.add_argument("--mechanical", type=Path, help="check powered Create mechanical crafting grids")
@@ -741,7 +747,7 @@ def main(argv=None):
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
-                or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
+                or args.bottling or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
     if args.shared_state is not None and not args.apply_block:
         parser.error("--shared-state requires --apply-block")
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
@@ -764,7 +770,7 @@ def main(argv=None):
     if args.loaded_mods is not None and (not scenario or args.filtered_pack):
         parser.error("--loaded-mods requires a recipe scenario without --filtered-pack")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
-        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot, --apply-block or --mechanical")
+        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --bottling, --grind, --fan, --depot, --apply-block or --mechanical")
     if args.polymorph and not (args.craft or args.smith or args.cook):
         parser.error("--polymorph requires --craft, --smith or --cook")
     if args.craft_at and (not args.craft or args.polymorph or args.retry_failed):
@@ -773,8 +779,8 @@ def main(argv=None):
         parser.error("--retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
         parser.error("--item-alias requires --stonecut or --cook")
-    if args.fluid and not args.basin:
-        parser.error("--fluid requires --basin")
+    if args.fluid and not (args.basin or args.bottling):
+        parser.error("--fluid requires --basin or --bottling")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:

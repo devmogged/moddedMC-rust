@@ -25,6 +25,7 @@ Use the short reports first. Save large JSON reports locally and select only the
 
 - Try [generated projects](../../../docs/PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects) for new data, recipe, item or block ports. Keep `release-lock.json` for wholly generated projects.
 - In a handwritten port, [preview reviewed modules](../../../docs/PORT-IMPORT.md#update-generated-modules-inside-a-handwritten-port). Reproduce the recorded release first. Resolve edits and changed rules before writing. Keep custom Rust outside `module-lock.json` ownership. Wire generated code into actual gameplay. See [menu slots](../../../docs/PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art) and [state models](../../../docs/PORT-IMPORT.md#generate-block-models-from-release-states).
+- Use [reviewed data maps](../../../docs/PORT-IMPORT.md#update-registry-data-maps) for registry overrides. For Create add-ons, [generate machine checks](../../../docs/PORT-IMPORT.md#test-spouts-and-item-drains) with the release's fluid units and rerun with all pack recipes loaded to catch overlaps.
 - For a refusal, trace the exact release method and helpers. Record the trigger, inputs, state changes, side effects, rejection case and missing capability. Reuse or extend a shared adapter when the semantics match. Keep uncovered behavior explicit. [Bind reviewed handlers](../../../docs/PORT-IMPORT.md#find-checks-affected-by-an-update) to Rust and scenarios so updates can select checks.
 
 ## Verify the shipped behavior

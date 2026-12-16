@@ -117,7 +117,8 @@ def recipes(release, port, names, recipe_types):
     files = {}
     for name in sorted(names):
         value = release.data[name][0]
-        target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS})
+        target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS}, release.basin_bucket,
+                               inline_bucket=release.inline_bucket)
         if error := reason(name, target, recipe_types):
             raise ValueError(f"{name}: {error}")
         if target["type"] == port_board.TYPE and "neoforge:conditions" in value:
@@ -136,20 +137,22 @@ def main(argv=None):
     parser.add_argument("--include", action="append", default=[], metavar="PATH",
                         help="stage this exact conditional recipe with its native switch (repeatable)")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer for --include")
+    parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
+                        help="reviewed units per bucket for separate fluid inputs and inline Fabric fluids")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
     try:
         path = args.port / OUTPUT
-        release = Release(args.jar, normalize=False)
+        release = Release(args.jar, normalize=False, basin_bucket=args.basin_bucket)
         include, types = set(args.include), set(args.recipe_type)
         selected, missing = staged(release, args.port, include=include)
         files = {path: module(selected)}
         files.update(recipes(release, args.port, include, types))
         previous = {}
         if args.against:
-            before = Release(args.against, normalize=False)
+            before = Release(args.against, normalize=False, basin_bucket=args.basin_bucket)
             old, _ = staged(before, args.port, baseline=True)
             if old:
                 previous[path] = module(old)
