@@ -293,7 +293,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Ammunition selection
 - [x] Dockyard discovery, seating, water and terrain, cargo transfer recovery, and mooring through restart ([#198](https://github.com/devmogged/moddedMC-rust/issues/198))
 - [x] Isolated 26.3 client checks for the oak cog hull and sail, patterned banner, fence interaction and wind
-- [ ] Remaining integrated runtime checks for dockyard service, launch and multi-hull passenger cleanup
+- [x] [Dockyard service and launch](../tests/scenarios/w1-small-ships-launch.txt) with a driver seat hit, [cargo](../tests/scenarios/w1-small-ships-cargo.txt) and [passenger cleanup across six hulls](../tests/scenarios/w1-small-ships-hulls.txt)
 - [ ] Remaining client checks across hull types and animation transitions
 
 ## Sophisticated Backpacks

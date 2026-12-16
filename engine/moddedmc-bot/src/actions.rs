@@ -230,8 +230,13 @@ pub async fn perform(
             let entity_id = VarInt(parent.0.wrapping_add(part));
             send(writer, &SAttack { entity_id }).await
         }
-        ("interact" | "use-entity", [name, x, y, z, hand]) => {
+        ("interact" | "use-entity", [name, x, y, z, hand, hit @ ..]) => {
             let anchor = vector(&[x, y, z])?;
+            let offset = if hit.is_empty() {
+                Vector3::default()
+            } else {
+                vector(hit)?
+            };
             use_entity(
                 player,
                 writer,
@@ -239,6 +244,7 @@ pub async fn perform(
                 anchor,
                 crate::hand(hand)?,
                 verb == "use-entity",
+                offset,
             )
             .await
         }
@@ -337,6 +343,7 @@ async fn use_entity(
     anchor: Vector3<f64>,
     hand: VarInt,
     nearby: bool,
+    offset: Vector3<f64>,
 ) -> Result<(), String> {
     let (entity_id, sneaking) = {
         let player = player.lock().await;
@@ -352,7 +359,7 @@ async fn use_entity(
         &SInteract {
             entity_id,
             r#type: VarInt(ActionType::InteractAt as i32),
-            target_position: Some(Vector3::default()),
+            target_position: Some(offset),
             hand: Some(hand),
             sneaking,
         },
