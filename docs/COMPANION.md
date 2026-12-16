@@ -336,6 +336,19 @@ contains `[1, 13]`, the i32 mount ID, 16-byte UUID, two network-order f32
 deltas bounded to ?1024, and an i8 wheel direction from ?1 to 1. The host
 requires a matching lease sent within 500 ms and rate-limits input.
 
+### Block state indicators without optional artwork
+
+A port can supply `assets/<namespace>/moddedmc/block_model_fallbacks.json`
+in its resources. Map model paths within that namespace to vanilla block
+model IDs, for example `{"block/lamp/lit": "minecraft:block/glowstone"}`.
+The pack builder applies this to block states, their display bodies and the
+default block item. It uses the fallback only when the port ships no matching
+model and the namespace has no local asset JAR. A broken installed release
+stays visible to the normal missing-art checks.
+
+Keep the map to at most 4,096 entries and both strings to 256 bytes each.
+Verify the packaged port alone and again with its local release art.
+
 ## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation

@@ -38,19 +38,6 @@ A new mechanic may need a server release that adds a generic engine hook and a n
 
 The server's `pack` profile is optimized and incremental for local work. Use `release` with fat LTO for deployment. Each mod builds independently of the server.
 
-## Keep block states readable without optional artwork
-
-A port can supply `assets/<namespace>/moddedmc/block_model_fallbacks.json`
-in its resources. Map model paths within that namespace to vanilla block
-model IDs, for example `{"block/lamp/lit": "minecraft:block/glowstone"}`.
-The pack builder applies this to block states, their display bodies and the
-default block item. It uses the fallback only when the port ships no matching
-model and the namespace has no local asset JAR. A broken installed release
-stays visible to the normal missing-art checks.
-
-Keep the map to at most 4,096 entries and both strings to 256 bytes each.
-Verify the packaged port alone and again with its local release art.
-
 ## Measure against the original
 
 Use the Java mod with the same seed and settings. Record throughput, MSPT and peak RSS where they apply. Ports should aim for several times the throughput and a fraction of the RAM, with outcomes checked against the original mod. Run `scripts/pregen-bench.ps1 -Radius 1000 -Runs 3` for Chunky. Results are in [BACKLOG.md](BACKLOG.md).
