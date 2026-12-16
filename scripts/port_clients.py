@@ -8,15 +8,65 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
+from collections import Counter
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_art
 import port_checks
 import port_jar
 import port_probe
 import port_server
 import port_trial
+
+SHARED = {"minecraft", "moddedmc", "c", "forge", "neoforge"}
+SETUP = re.compile(
+    r"^cmd\s+(?:setblock(?:\s+\S+){3}|fill(?:\s+\S+){6}|give\s+\S+|summon|"
+    r"item\s+replace\s+(?:entity\s+\S+|block(?:\s+\S+){3})\s+\S+\s+with)"
+    r"\s+([a-z0-9_.-]+):([a-z0-9_./-]+)(?=[\s\[{]|$)")
+
+
+def setup_resources(lines):
+    """Find direct commands that depend on another package before starting the client."""
+    needed = {}
+    for number, line in enumerate(lines, 1):
+        match = SETUP.match(line.strip())
+        if match and match[1] not in SHARED:
+            needed.setdefault(match[1], dict(line=number, resource=f"{match[1]}:{match[2]}"))
+    return needed
+
+
+def preflight(cases, selected, directory):
+    """Only identify unambiguous workspace owners. Never enable a package on a fixture's behalf."""
+    wanted = {ns for row in cases for ns in row["setup"]}
+    if directory is not None:
+        for name in selected:
+            with zipfile.ZipFile(port_jar.safe_path(directory / f"{name}.mmc")) as archive:
+                wanted.difference_update(port_art.namespaces(archive))
+    if not wanted:
+        return
+    owners = {ns: set() for ns in wanted}
+    for assets in (port_trial.ROOT / "mods").glob("*/resources/assets"):
+        port = assets.parent.parent
+        if not port_checks.valid_package(port.name) or not (port / "Cargo.toml").is_file():
+            continue
+        for folder in assets.iterdir():
+            if folder.name in wanted and folder.is_dir():
+                owners[folder.name].add(port.name)
+    for row in cases:
+        missing = {}
+        for ns, evidence in row["setup"].items():
+            if ns not in owners or len(owners[ns]) != 1:
+                continue
+            name, = owners[ns]
+            if name not in selected and re.sub("[-_]", "", name) == re.sub("[-_]", "", ns):
+                missing[name] = evidence
+        if missing:
+            reason = "; ".join(f"line {m['line']} uses {m['resource']}, add --with-package {name}"
+                               for name, m in sorted(missing.items()))
+            row.update(status="blocked", reason=reason, missing=missing)
 
 
 def fixtures(patterns):
@@ -40,8 +90,8 @@ def scenes(patterns, namespaces):
     cases, matched = [], set()
     for name, path, hits in fixtures(patterns):
         raw = port_jar.safe_path(path).read_bytes()
-        commands = "\n".join(line for line in raw.decode("utf-8-sig").splitlines()
-                             if not line.lstrip().startswith("#"))
+        lines = raw.decode("utf-8-sig").splitlines()
+        commands = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
         used = namespaces.intersection(re.findall(r"(?<![\w.-])([a-z0-9_.-]+):[a-z0-9_./-]+", commands))
         if not used:
             if name not in patterns:
@@ -51,6 +101,7 @@ def scenes(patterns, namespaces):
             continue
         matched.update(hits)
         cases.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
+                          setup=setup_resources(lines),
                           rigs=bool(re.search(r'"rig"\s*:\s*true\b', commands)), status="pending"))
     if missing := set(patterns) - matched:
         raise ValueError(f"no subject client scenario matches {sorted(missing)}")
@@ -74,7 +125,7 @@ def select(entries, args):
     names = sorted({r["package"] for r in releases} | set(args.with_package))
     if not names or not all(map(port_checks.valid_package, names)):
         raise ValueError("expected named native packages")
-    cases = scenes(args.scenario, namespaces - {"minecraft", "moddedmc", "c", "forge", "neoforge"})
+    cases = scenes(args.scenario, namespaces - SHARED)
     dependencies = (port_checks.workspace_dependencies(entries, names) if args.verify_client is None
                     else port_checks.boot_dependencies(args.verify_client, names))
     return dict(kind="client", releases=releases, dependencies=dependencies, client=[], cases=cases,
@@ -125,21 +176,39 @@ def run(row, root, server, bot, harness, env, port):
 def verify(entries, args):
     report = select(entries, args)
     port_checks.retry_cases(report, getattr(args, "retry_from", None))
+    preflight(report["cases"], report["dependencies"], args.verify_client)
     if not args.json:
         port_checks.retry_scope(report)
     if args.list_scenarios:
+        counts = Counter(r["status"] for r in report["cases"])
+        report["counts"] = dict(counts)
         if args.json:
             print(json.dumps(report, sort_keys=True))
         else:
             for row in report["cases"]:
-                print(row["scenario"], ", ".join(row["namespaces"]) or "explicit")
-            print(f"{len(report['cases'])} client scenarios with {', '.join(report['dependencies'])}")
-        return 0
-    server, bot = port_trial.binaries(args)
-    harness = server.with_name("moddedmc-harness" + server.suffix)
+                print(row["scenario"], row.get("reason") or ", ".join(row["namespaces"]) or "explicit")
+            print(f"{counts['pending']} available, {counts['blocked']} blocked with {', '.join(report['dependencies'])}")
+        return int(bool(counts["blocked"]))
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
+    path = root / "results.json"
+
+    def save():
+        path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+
+    print(f"Client results: {path}", flush=True, file=sys.stderr if args.json else sys.stdout)
+    if all(row["status"] == "blocked" for row in report["cases"]):
+        report["status"] = "failed"
+        save()
+        if args.json:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            for row in report["cases"]:
+                port_checks.show_case(row)
+        return 1
+    server, bot = port_trial.binaries(args)
+    harness = server.with_name("moddedmc-harness" + server.suffix)
     files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1"]
     if args.verify_client is None:
         failures = port_trial.build_workspace_mods(root, report["dependencies"])
@@ -158,16 +227,11 @@ def verify(entries, args):
     assets = [r["jar"] for r in report["releases"]] if args.release_art else []
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
-    path = root / "results.json"
-    print(f"Client results: {path}", flush=True, file=sys.stderr if args.json else sys.stdout)
-
-    def save():
-        path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-
     save()
     for row in report["cases"]:
-        run(row, root, server, bot, harness, env, args.port_number)
-        save()
+        if row["status"] != "blocked":
+            run(row, root, server, bot, harness, env, args.port_number)
+            save()
         if not args.json:
             port_checks.show_case(row)
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)

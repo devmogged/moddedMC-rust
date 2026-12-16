@@ -13,6 +13,7 @@ from unittest.mock import patch
 import port_actions
 import port_checks
 import port_clients
+import port_trial
 
 
 class ClientTrials(unittest.TestCase):
@@ -123,6 +124,45 @@ class ClientTrials(unittest.TestCase):
             self.skipTest(f"directory symlinks unavailable: {error}")
         with self.assertRaisesRegex(ValueError, "linked or indirect"):
             port_clients.scenes(["linked/*"], {"garden"})
+
+    def test_missing_setup_provider_blocks_only_the_dependent_scene_before_launch(self):
+        self.package("garden-addon", [])
+        self.package("rain-tanks", [])
+        self.enterContext(patch.object(port_trial, "ROOT", self.root))
+        tank = self.root / "mods/rain-tanks"
+        (tank / "resources/assets/raintanks").mkdir(parents=True)
+        (tank / "Cargo.toml").write_text('[package]\nname = "rain-tanks"\n')
+        (self.tests / "tank.txt").write_text(
+            "# Set up both ports\ncmd give @a garden:leaf\ncmd setblock 2 150 0 raintanks:tank[facing=south]\n"
+            "client join\ncmd give @a raintanks:bucket 2\n")
+        (self.tests / "leaf.txt").write_text(
+            "# cmd setblock 1 2 3 raintanks:tank\nclient join\ncmd give @a garden:leaf\n"
+            "cmd execute if block 2 150 0 raintanks:tank run say optional\n")
+        self.args.list_scenarios = self.args.json = True
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["counts"], {"pending": 1, "blocked": 1})
+        blocked = report["cases"][1]
+        self.assertEqual(blocked["missing"], {"rain-tanks": {"line": 3, "resource": "raintanks:tank"}})
+        self.assertIn("--with-package rain-tanks", blocked["reason"])
+        self.assertNotIn("rain-tanks", report["dependencies"])
+        self.args.list_scenarios = False
+        self.args.scenario = ["tank"]
+        with patch.object(port_trial, "binaries") as binaries, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+            binaries.assert_not_called()
+        self.args.retry_from, = (self.root / "cache/port-trials").glob("client-*/results.json")
+        self.args.list_scenarios = True
+        self.args.with_package = ["rain-tanks"]
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
+        self.assertEqual(json.loads(log.getvalue())["cases"][0]["retry_of"]["status"], "blocked")
+        self.args.with_package = []
+        with zipfile.ZipFile(self.root / "garden-addon.mmc", "a") as bundle:
+            bundle.writestr("assets/raintanks/items/tank.json", "{}")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
 
     def test_only_client_bindings_can_name_local_subdirectories(self):
         (self.tests / "doors").mkdir()
