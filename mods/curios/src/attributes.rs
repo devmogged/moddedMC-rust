@@ -8,19 +8,22 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     content::{ContentEvent, World},
-    entities::{self, Entities},
+    entities::{self, Entities, Entity},
     mobs::{self, AttributeModifiers, AttributeOperation},
+    player_transactions::{self, DurableOverflowGive},
 };
 use serde::Deserialize;
 
 use super::{
-    Archive, Layer, RUNTIME, SlotType, UUID_BYTES, archive, bytes_u8, player_slots, slots,
+    Archive, Layer, RUNTIME, Runtime, SlotType, UUID_BYTES, archive, bytes_u8, hex, menu,
+    player_slots, slots,
 };
 
 #[derive(Clone, Copy)]
 pub(super) struct Effects {
     entities: Entities,
     attributes: AttributeModifiers,
+    returns: DurableOverflowGive,
 }
 
 impl Effects {
@@ -28,12 +31,14 @@ impl Effects {
         Ok(Self {
             entities: entities::require()?,
             attributes: mobs::require_attribute_modifiers()?,
+            returns: player_transactions::require_durable_overflow_give()?,
         })
     }
 }
 
 type Compound = HashMap<String, Value>;
 type Key = (String, String);
+type Modifiers = BTreeMap<Key, (f64, AttributeOperation)>;
 type Applied = BTreeMap<i32, BTreeSet<Key>>;
 static APPLIED: Mutex<BTreeMap<usize, Applied>> = Mutex::new(BTreeMap::new());
 
@@ -92,6 +97,7 @@ fn matches(predicate: &Value, slot: &SlotType) -> bool {
 }
 
 const COMPONENT: &str = "curios:attribute_modifiers";
+const MAX_GRANT_PASSES: usize = 64;
 
 fn entries(raw: &[u8]) -> Option<Vec<Entry>> {
     let stack: Compound = fastnbt::from_bytes(raw).ok()?;
@@ -115,14 +121,15 @@ fn entries(raw: &[u8]) -> Option<Vec<Entry>> {
 fn modifiers(
     current: &Archive,
     player: &[u8; UUID_BYTES],
-    slots: &[SlotType],
-) -> BTreeMap<Key, (f64, AttributeOperation)> {
+    base: &[SlotType],
+    active: &[SlotType],
+) -> Modifiers {
     let mut result = BTreeMap::new();
-    for slot in slots {
+    for (slot, live) in base.iter().zip(active) {
         let Some(stacks) = current.stacks(player, &slot.id, Layer::Equipped) else {
             continue;
         };
-        for (index, raw) in stacks.iter().take(slot.size as usize).enumerate() {
+        for (index, raw) in stacks.iter().take(live.size as usize).enumerate() {
             if raw.is_empty() {
                 continue;
             }
@@ -155,6 +162,116 @@ fn modifiers(
     result
 }
 
+// CurioStacksHandler.update uses the original base for multiplied-base and
+// multiplies by the raw factor for multiplied-total, unlike entity attributes.
+fn resized(base: u32, changes: &[(f64, AttributeOperation)]) -> u32 {
+    let mut size = f64::from(base);
+    for &(amount, op) in changes {
+        if op == AttributeOperation::AddValue {
+            size += amount;
+        }
+    }
+    for &(amount, op) in changes {
+        if op == AttributeOperation::AddMultipliedBase {
+            size += f64::from(base) * amount;
+        }
+    }
+    for &(amount, op) in changes {
+        if op == AttributeOperation::AddMultipliedTotal {
+            size *= amount;
+        }
+    }
+    (size as i32).max(0) as u32
+}
+
+#[test]
+fn slot_multipliers_use_the_unmodified_base_and_raw_total_factor() {
+    use AttributeOperation::{AddMultipliedBase, AddMultipliedTotal, AddValue};
+    // (4 + 2 + 4 * 0.5) * 1.25 = 10. The regular attribute formula gives 20.25.
+    assert_eq!(
+        resized(
+            4,
+            &[
+                (1.25, AddMultipliedTotal),
+                (0.5, AddMultipliedBase),
+                (2.0, AddValue)
+            ]
+        ),
+        10
+    );
+    assert_eq!(resized(1, &[(-2.0, AddValue)]), 0);
+}
+
+pub(super) struct Worn {
+    pub slots: Vec<SlotType>,
+    effects: Modifiers,
+}
+
+pub(super) fn worn(current: &Archive, player: &[u8; UUID_BYTES], base: &[SlotType]) -> Worn {
+    let mut slots = base.to_vec();
+    // A granted cell can itself supply modifiers. Rebuild from the permanent
+    // slots so an unrooted chain cannot hold itself open after its provider leaves.
+    for _ in 0..MAX_GRANT_PASSES {
+        let mut effects = modifiers(current, player, base, &slots);
+        let mut changes = BTreeMap::<String, Vec<_>>::new();
+        effects.retain(|(name, _), value| {
+            if let Some(id) = name.strip_prefix("curios:") {
+                changes.entry(id.to_owned()).or_default().push(*value);
+                return false;
+            }
+            true
+        });
+        let mut changed = false;
+        for (slot, original) in slots.iter_mut().zip(base) {
+            let size = changes
+                .get(&slot.id)
+                .map_or(original.size, |mods| resized(original.size, mods));
+            changed |= slot.size != size;
+            slot.size = size;
+        }
+        if !changed {
+            return Worn { slots, effects };
+        }
+    }
+    // Refuse cyclic or excessively deep grants without losing stored items.
+    let mut effects = modifiers(current, player, base, base);
+    effects.retain(|(name, _), _| !name.starts_with("curios:"));
+    Worn {
+        slots: base.to_vec(),
+        effects,
+    }
+}
+
+fn return_stacks(
+    runtime: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    owner: &str,
+) -> Option<()> {
+    let mut expected = runtime.saved.read(&world, runtime.key)?;
+    let mut current: Archive = fastnbt::from_bytes(&expected).ok()?;
+    while let Some(queue) = current.returns.get_mut(owner) {
+        let raw = queue.pop()?;
+        if queue.is_empty() {
+            current.returns.remove(owner);
+        }
+        let after = fastnbt::to_bytes(&current).ok()?;
+        if !runtime.attributes.returns.give_archive(
+            world,
+            entity,
+            &bytes_u8(&raw),
+            runtime.key,
+            &expected,
+            &after,
+        ) {
+            // An intervening menu edit or busy player leaves this stack queued.
+            return None;
+        }
+        expected = after;
+    }
+    Some(())
+}
+
 pub(super) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let Some(runtime) = RUNTIME.get().copied() else {
         return;
@@ -162,6 +279,7 @@ pub(super) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let Effects {
         entities,
         attributes,
+        ..
     } = runtime.attributes;
     let players = entities.players(world);
     let mut previous = APPLIED
@@ -188,7 +306,12 @@ pub(super) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some(uuid) = runtime.mobs.uuid(player) else {
                 return;
             };
-            let desired = modifiers(&current, &uuid, &slots);
+            let desired = worn(&current, &uuid, &slots).effects;
+            let owner = hex(&uuid);
+            if current.returns.contains_key(&owner) {
+                return_stacks(runtime, world, player, &owner);
+            }
+            menu::refresh(runtime, world, player, uuid);
             for key in &applied {
                 if !desired.contains_key(key) {
                     attributes.remove(player, &key.0, &key.1);

@@ -668,8 +668,25 @@ remote keybind.
 For a native stack, store the release's `curios:attribute_modifiers` payload
 inside `minecraft:custom_data`. The [server scenario](../tests/scenarios/curios-attributes.txt)
 shows the list and compound forms, all three arithmetic operations and slot
-predicates. Only ordinary player attributes use this route. Slot count changes
-and custom callbacks need separate handling.
+predicates. A type such as `curios:charm` changes the player's slot count. The
+predicate sees the configured size. When a provider leaves, the same archive
+edit queues displaced stacks for return to inventory or as durable ground drops.
+Custom callbacks still belong to the item port.
+
+For an item factory that calls a reviewed additive slot helper, read its
+literal arguments and generate an isolated capacity check with stand-ins.
+The output file must be new. Add `--overflow` for a full inventory, a crash
+during ground delivery and two recovery boots.
+
+```sh
+python scripts/port_curios.py cache/release.jar --add-slots example/items/Accessory.withSlotModifier --probe example:belt cache/grant.txt
+```
+
+Review the helper implementation first. The report records the release digest,
+supplier, setter descriptor, direct item tag and modifier fragment. It does
+not infer semantics from a method name. The probe uses a diamond and marked
+emeralds for one to seven grants from a zero-size slot. Run a separate scenario
+with the actual items after wiring the modifier into the native package.
 
 For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal.
 

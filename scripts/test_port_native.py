@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import port_batch
+import port_curios
 import port_effects
 import port_native
 import port_trial
@@ -156,6 +157,38 @@ SOURCES = {
 
 
 class NativeTest(JavaFixture):
+    def test_reviewed_slot_setter_keeps_literal_arguments_and_refuses_dynamic_counts(self):
+        self.compile_fixture({**SOURCES, "test/Pouch": """
+            import net.minecraft.world.item.Item;
+            import net.neoforged.neoforge.registries.DeferredRegister;
+            import net.minecraft.core.registries.Registries;
+            public class Pouch extends Item {
+                static final DeferredRegister ITEMS = DeferredRegister.create(Registries.ITEM, "other");
+                static int dynamic = 1;
+                static {
+                    ITEMS.register("pouch", () -> new Pouch(new Properties().stacksTo(1)).grant("pin", 3));
+                    ITEMS.register("unknown", () -> new Pouch(new Properties()).grant("pin", dynamic));
+                    ITEMS.register("double", () -> new Pouch(new Properties()).grant("pin", 2).grant("pin", 4));
+                }
+                Pouch(Properties props) { super(props); }
+                Pouch grant(String slot, int size) { throw new AssertionError(); }
+            }
+        """})
+        jar = self.root / "other.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.write(self.root / "test/Pouch.class", "test/Pouch.class")
+            release.writestr("data/curios/tags/item/back.json", '{"values":["other:pouch"]}')
+            release.writestr("data/curios/tags/item/pin.json", '{"values":["other:badge"]}')
+        report = port_curios.grants(jar, "test/Pouch.grant")
+        self.assertEqual(set(report["grants"]), {"other:pouch"})
+        self.assertEqual(set(report["skipped"]), {"other:unknown", "other:double"})
+        row = report["grants"]["other:pouch"]
+        self.assertEqual(row["source"], "back")
+        self.assertEqual(row["modifier"], dict(type="curios:pin", id="other:pouch", amount=3, operation="add_value"))
+        probe = port_curios.grant_probe(3, port_curios.ROOT / "tests/scenarios/probe.txt", True)
+        self.assertIn("slot 3 minecraft:emerald 1", probe)
+        self.assertIn("Count: 3$", probe)
+
     def test_real_classfile_recognizes_only_proven_factories(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"

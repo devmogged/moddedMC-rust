@@ -3,13 +3,15 @@
     "rust": "src/attributes.rs",
     "scenarios": [
       "curios-attributes",
+      "curios-slot-grants",
+      "curios-slot-grants-crash",
       "curios-cosmetics",
       "curios-pages",
       "create-goggles-curios",
       "sophisticated-backpacks-curios",
       "storagenetwork-curios-remote"
     ],
-    "review": "Check active player slots, transient attribute IDs, layer isolation and restoration. Consumer callbacks are owned by the respective native ports. Slot-count modifiers need separate review."
+    "review": "Check per-player slot counts, transient attribute IDs, cosmetic isolation, shrink returns and recovery. Consumer callbacks are owned by the respective native ports."
   },
   "top/theillusivec4/curios/common/CuriosCommonEvents.playerDrops(Lnet/neoforged/neoforge/event/entity/living/LivingDropsEvent;)V": {
     "rust": "src/lib.rs",
