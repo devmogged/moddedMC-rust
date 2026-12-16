@@ -3,8 +3,7 @@ mods target/mods/create.mmc target/mods/railways.mmc
 start
 expect registered content block create:track_station
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 25 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd tp tester 2451.5 102 2447.5 90 35

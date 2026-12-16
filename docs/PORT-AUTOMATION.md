@@ -63,6 +63,8 @@ Omit `--fetch` for a cached replay. Compare against the same command with `--ass
 | MoAnimals | Spawn a duck from the egg, check motion and reload | No generated package | Still open |
 | Storage Drawers | Craft and place oak drawer, store ten stone, reject another kind, restart and retrieve all ten | No generated package | Still open |
 
+The factory scan on the same lock traced 124 direct supplier constructions in Veggies Delight, 69 in Storage Drawers and six in MoAnimals. It found nine further nested constructors in MoAnimals, including Duck. The broccoli crate resolves to a Block and a BlockItem, and the framed controller to BlockFramedController. The reader leaves the builder, properties and stateful gameplay for review. These are source locations only. Replay with `python scripts/port_factories.py cache/four/manifest.json --json`.
+
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
 ### Structure transfer check

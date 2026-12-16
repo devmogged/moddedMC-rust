@@ -1,0 +1,11 @@
+{
+  "owner": "com.simibubi.create.content.trains.schedule.Schedule",
+  "method": "registerCondition",
+  "namespace": "create",
+  "labels": "create.schedule.condition",
+  "bindings": {
+    "delay": "com.simibubi.create.content.trains.schedule.condition.ScheduledDelay",
+    "powered": "com.simibubi.create.content.trains.schedule.condition.StationPoweredCondition",
+    "time_of_day": "com.simibubi.create.content.trains.schedule.condition.TimeOfDayCondition"
+  }
+}

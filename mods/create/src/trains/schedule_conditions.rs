@@ -1,7 +1,7 @@
 //! Registered schedule wait conditions, independent of any particular add-on.
 use moddedmc_api::{
-    RegistrationError, Registry, abi,
-    content::World,
+    Pos, RegistrationError, Registry, abi,
+    content::{Content, World},
     services::{self, create_schedule_conditions::*},
 };
 use serde::{Deserialize, Serialize};
@@ -11,18 +11,54 @@ use std::{
     sync::{LazyLock, Mutex, PoisonError},
 };
 
-use super::{carriage::Train, targeting::state_at};
+use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
+use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY};
+
+#[derive(Clone, Copy)]
+enum Handler {
+    Native,
+    Addon {
+        validate: Validate,
+        evaluate: Evaluate,
+    },
+}
 
 #[derive(Clone)]
 pub(super) struct Definition {
     pub(super) label: String,
     pub(super) icon: String,
     pub(super) defaults: String,
-    validate: Validate,
-    evaluate: Evaluate,
+    handler: Handler,
 }
 
-static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::new(Mutex::default);
+impl Definition {
+    pub(super) fn accepts_text(&self) -> bool {
+        matches!(self.handler, Handler::Addon { .. }) || !self.defaults.is_empty()
+    }
+}
+
+static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::new(|| {
+    Mutex::new(
+        [
+            (DELAY, "minecraft:repeater", "5s"),
+            (TIME_OF_DAY, "minecraft:clock", "08:00 2h"),
+            (POWERED, "minecraft:redstone_torch", ""),
+        ]
+        .into_iter()
+        .map(|((id, label), icon, defaults)| {
+            (
+                id.into(),
+                Definition {
+                    label: label.into(),
+                    icon: icon.into(),
+                    defaults: defaults.into(),
+                    handler: Handler::Native,
+                },
+            )
+        })
+        .collect(),
+    )
+});
 static TABLE: Table = Table {
     size: std::mem::size_of::<Table>(),
     register,
@@ -97,8 +133,7 @@ unsafe extern "C" fn register(
                     label: label.into(),
                     icon: icon.into(),
                     defaults: defaults.into(),
-                    validate,
-                    evaluate,
+                    handler: Handler::Addon { validate, evaluate },
                 });
                 true
             }
@@ -135,9 +170,12 @@ impl Settings {
     pub(super) fn valid(&self) -> bool {
         resource_id(&self.id)
             && bounded(&self.value, MAX_SETTINGS_BYTES)
-            && definition(&self.id).is_some_and(|def| {
-                // SAFETY: the validator receives the live settings borrow.
-                unsafe { (def.validate)(self.value.as_str().into()) }
+            && definition(&self.id).is_some_and(|def| match def.handler {
+                Handler::Native => Wait::parse(self).is_some(),
+                Handler::Addon { validate, .. } => {
+                    // SAFETY: the validator receives the live settings borrow.
+                    unsafe { validate(self.value.as_str().into()) }
+                }
             })
     }
 }
@@ -146,7 +184,7 @@ impl Settings {
 pub(super) struct Progress {
     pub(super) settings: Settings,
     #[serde(default)]
-    saved: String,
+    pub(super) saved: String,
     #[serde(default)]
     pub(super) status: String,
     #[serde(default)]
@@ -169,7 +207,34 @@ impl Progress {
         self.ready = false;
     }
 
-    pub(super) fn tick(&mut self, world: World<'_>, train: &Train) -> bool {
+    pub(super) fn tick(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        train: &Train,
+        station: Option<Pos>,
+    ) -> bool {
+        if self.ready {
+            return false;
+        }
+        let Some(def) = definition(&self.settings.id) else {
+            return self.set_error("Schedule condition unavailable");
+        };
+        if !bounded(&self.settings.value, MAX_SETTINGS_BYTES)
+            || !bounded(&self.saved, MAX_CONTEXT_BYTES)
+        {
+            return self.set_error("Invalid schedule condition");
+        }
+        let Handler::Addon { validate, evaluate } = def.handler else {
+            return match Wait::parse(&self.settings) {
+                Some(wait) => wait.tick(world, content, station, self),
+                None => self.set_error("Invalid schedule condition"),
+            };
+        };
+        // SAFETY: the registered validator receives a synchronous settings borrow.
+        if !unsafe { validate(self.settings.value.as_str().into()) } {
+            return self.set_error("Invalid schedule condition");
+        }
         // The same loaded-body criterion used by carriage presentation.
         // Each carriage owns exactly one Blocks, irrespective of visual entities.
         let energy = train
@@ -184,7 +249,7 @@ impl Progress {
         let Some(energy) = energy else {
             return self.set_error("Mounted energy unavailable");
         };
-        self.evaluate(&energy)
+        self.evaluate(evaluate, &energy)
     }
 
     fn set_error(&mut self, text: &str) -> bool {
@@ -195,16 +260,7 @@ impl Progress {
         true
     }
 
-    fn evaluate(&mut self, energy: &[i64]) -> bool {
-        if self.ready {
-            return false;
-        }
-        let Some(def) = definition(&self.settings.id) else {
-            return self.set_error("Schedule condition unavailable");
-        };
-        if !self.settings.valid() || !bounded(&self.saved, MAX_CONTEXT_BYTES) {
-            return self.set_error("Invalid schedule condition");
-        }
+    fn evaluate(&mut self, evaluate: Evaluate, energy: &[i64]) -> bool {
         let context = Context {
             size: std::mem::size_of::<Context>(),
             settings: self.settings.value.as_str().into(),
@@ -214,7 +270,7 @@ impl Progress {
         };
         let mut result = Output::default();
         // SAFETY: context, energy slice and output receiver remain live until callback returns.
-        let state = unsafe { (def.evaluate)(&context, result.sink()) };
+        let state = unsafe { evaluate(&context, result.sink()) };
         if result.invalid || !matches!(state, WAITING | READY) {
             return self.set_error("Invalid schedule condition result");
         }

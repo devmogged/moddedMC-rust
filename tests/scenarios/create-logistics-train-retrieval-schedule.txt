@@ -3,8 +3,7 @@ mods target\mods\create.mmc
 start
 expect registered content item create:schedule
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 25 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd tp tester 2455.5 102 2438.5 90 35

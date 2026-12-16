@@ -195,7 +195,11 @@ fn show(player: &Player<'_>, data: &ItemData) {
             .iter()
             .find(|(id, _)| id == &condition.id)
             .map_or(condition.id.as_str(), |(_, def)| def.label.as_str());
-        current = format!("{label}: {}", condition.value);
+        current = if condition.value.is_empty() {
+            label.to_owned()
+        } else {
+            format!("{label}: {}", condition.value)
+        };
         let clear = action("clear_condition");
         actions.insert(clear.clone(), false);
         rows.push(serde_json::json!({"label":"Clear wait condition","action":clear,"close":true}));
@@ -207,6 +211,16 @@ fn show(player: &Player<'_>, data: &ItemData) {
     }
     for (index, (_, def)) in definitions.iter().enumerate() {
         let plain = action(&format!("condition/{index}"));
+        if !def.accepts_text() {
+            actions.insert(plain.clone(), false);
+            rows.push(serde_json::json!({"label": def.label, "icon": def.icon, "action": plain, "close": true}));
+            buttons.push(MenuButton {
+                label: def.label.clone(),
+                tooltip: String::new(),
+                action: plain,
+            });
+            continue;
+        }
         let typed = action(&format!("condition_value/{index}"));
         actions.insert(plain.clone(), false);
         actions.insert(typed.clone(), true);
