@@ -9,6 +9,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_art
+import port_item_ranges
 from port_jar import Release, changed_files, decode, safe_path, write_files
 from port_model_report import valid_id
 
@@ -52,7 +53,7 @@ def selectors(value):
     return dict(sorted(result.items()))
 
 
-def scan(jar, patterns, expected=None):
+def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
     """Suggest compact rules for uniform families. Keep refusals tied to their block IDs."""
     if not patterns or len(patterns) > 256:
         raise ValueError("select between 1 and 256 block families")
@@ -62,9 +63,15 @@ def scan(jar, patterns, expected=None):
                 or "*" in pattern.split(":")[0] or pattern.count("*") > 1 or pattern in families):
             raise ValueError(f"invalid or repeated block pattern {pattern!r}")
         families[pattern] = []
-    blocks, review = {}, {}
+    blocks, review, items = {}, {}, {}
+    watch = families if suggest_range else ranges
 
     def visit(kind, name, raw):
+        if watch and kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/items/(.+)\.json", name)):
+            key = f"{m[1]}:{m[2]}"
+            if any(fnmatchcase(key, pattern) for pattern in watch):
+                items[key] = raw
+            return
         if kind != "assets" or not (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", name)):
             return
         key = f"{m[1]}:{m[2]}"
@@ -91,19 +98,51 @@ def scan(jar, patterns, expected=None):
             rules[pattern] = list(next(iter(shapes)))
         else:
             rules.update((key, list(blocks[key])) for key in sorted(ids) if key in blocks)
-    return dict(sha256=release.sha256, blocks=dict(sorted(blocks.items())), rules=rules, review=review)
+    result = dict(sha256=release.sha256, blocks=dict(sorted(blocks.items())), rules=rules, review=review)
+    if watch:
+        definitions = {}
+        if unknown := items.keys() - blocks.keys() - review.keys():
+            raise ValueError(f"{min(unknown)}: item range has no matching blockstate")
+        for pattern in watch:
+            if pattern not in rules:
+                raise ValueError(f"{pattern}: review item range state selectors")
+            first = min(families[pattern])
+            if suggest_range:
+                model, order = port_item_ranges.inspect(first, items.get(first), blocks[first])
+                candidate = port_item_ranges.suggest(suggest_range, release, model, order)
+                keys, rule = candidate["states"], candidate["item_range"]
+            else:
+                keys, rule = ranges[pattern]
+            if sorted(keys) != rules[pattern]:
+                raise ValueError(f"{pattern}: review item range state selectors")
+            native = port_item_ranges.binding(rule, release)
+            for key in sorted(families[pattern]):
+                model, order = port_item_ranges.inspect(key, items.get(key), blocks[key])
+                definitions[port_item_ranges.path(key)] = port_item_ranges.definition(
+                    key, model, order, keys, rule, native)
+            if suggest_range:
+                rules[pattern] = candidate
+        result["definitions"] = definitions
+    return result
 
 
 def select(jar, policy, *, expected=None):
     if not isinstance(policy, dict):
         raise ValueError("expected block patterns and reviewed state keys")
-    chosen = scan(jar, policy, expected)
+    patterns, ranges = {}, {}
+    for pattern, value in policy.items():
+        if isinstance(value, dict) and value.keys() == {"states", "item_range"}:
+            ranges[pattern] = (value["states"], value["item_range"])
+            value = value["states"]
+        if not isinstance(value, list) or not all(isinstance(k, str) for k in value):
+            raise ValueError(f"{pattern}: expected reviewed state selectors")
+        patterns[pattern] = value
+    chosen = scan(jar, patterns, expected, ranges=ranges)
     if chosen["review"]:
         key = min(chosen["review"])
         raise ValueError(f"{key}: {chosen['review'][key]}")
-    for pattern, keys in policy.items():
-        if (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)
-                or sorted(keys) != chosen["rules"].get(pattern)):
+    for pattern, keys in patterns.items():
+        if sorted(keys) != chosen["rules"].get(pattern):
             raise ValueError(f"{pattern}: review changed or inconsistent state selectors")
     models = {model for states in chosen["blocks"].values() for model in states.values()}
     # Validate the release itself. Shipped native placeholders cannot satisfy missing source art.
@@ -154,8 +193,11 @@ def compare(expected, registered):
 
 
 def summary(chosen):
-    return dict(blocks=len(chosen["blocks"]), states=sum(map(len, chosen["blocks"].values())),
-                assets=len(chosen.get("assets", [])))
+    result = dict(blocks=len(chosen["blocks"]), states=sum(map(len, chosen["blocks"].values())),
+                  assets=len(chosen.get("assets", [])))
+    if "definitions" in chosen:
+        result["item_ranges"] = len(chosen["definitions"])
+    return result
 
 
 def module(chosen):
@@ -181,22 +223,33 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--select", action="append", help="inspect a block ID or family, e.g. 'demo:*lamp'")
     target.add_argument("--port", type=Path, help=f"existing port with {RULES}")
+    parser.add_argument("--item-range", nargs=3, metavar=("KEY", "CAPACITY_INDEX", "EMPTY"),
+                        help="suggest item rules for a reviewed saved-amount property")
+    parser.add_argument("--range-class", action="append", help="reviewed Java binary name, repeat for helpers")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a reviewed module without overwriting edits")
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:
+        spec = None
+        if args.item_range or args.range_class:
+            if not (args.select and args.item_range and args.range_class):
+                parser.error("use --select, --item-range and --range-class together")
+            key, index, empty = args.item_range
+            spec = key, int(index), float(empty), args.range_class
         if args.select:
             if args.write or args.check:
                 parser.error("--select only inspects blockstates, use --port to write or check")
-            result = scan(args.jar, args.select)
+            result = scan(args.jar, args.select, suggest_range=spec)
             print(json.dumps(dict(sha256=result["sha256"], rules=result["rules"], review=result["review"],
                                   blocks=len(result["blocks"]), states=sum(map(len, result["blocks"].values()))),
                              sort_keys=True))
             return int(bool(result["review"]))
         rules = safe_path(args.port / RULES)
         chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
-        changes = changed_files({args.port / OUTPUT: module(chosen)}, {}, args.write)
+        files = {args.port / OUTPUT: module(chosen)}
+        files.update((args.port / name, raw) for name, raw in chosen.get("definitions", {}).items())
+        changes = changed_files(files, {}, args.write)
         if args.write:
             write_files(changes)
         print(json.dumps(dict(summary(chosen), sha256=chosen["sha256"], changed=bool(changes)), sort_keys=True))

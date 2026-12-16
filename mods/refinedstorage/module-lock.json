@@ -6,8 +6,42 @@
   "modules": {
     "models": {
       "path": "src/release_models.rs",
+      "resources": {
+        "resources/assets/refinedstorage/moddedmc/item_definitions/black_controller.json": "92e423d2f041c6059477dda4c912b8ae28bd8309f25286df3a92d5488af4b6ee",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/black_creative_controller.json": "92e423d2f041c6059477dda4c912b8ae28bd8309f25286df3a92d5488af4b6ee",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/blue_controller.json": "68c8d7cdf51dc98ec3f20cce4e22c85ef6bd3e3e7218d3bbfff4c65401d18498",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/blue_creative_controller.json": "68c8d7cdf51dc98ec3f20cce4e22c85ef6bd3e3e7218d3bbfff4c65401d18498",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/brown_controller.json": "9d4a9cda6266771f3dad5e7fbde24b5b4ebf13624a3fe8141c34762125d2a7c5",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/brown_creative_controller.json": "9d4a9cda6266771f3dad5e7fbde24b5b4ebf13624a3fe8141c34762125d2a7c5",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/controller.json": "bcaf2bae0136019e2d9c0e78f3a1812e601ba89f60c809716338019bab47f010",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/creative_controller.json": "bcaf2bae0136019e2d9c0e78f3a1812e601ba89f60c809716338019bab47f010",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/cyan_controller.json": "7c3a1cc8011b084e39387245bdc55e906d5439c49f54f95b5f3c0ab3b6eb223e",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/cyan_creative_controller.json": "7c3a1cc8011b084e39387245bdc55e906d5439c49f54f95b5f3c0ab3b6eb223e",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/gray_controller.json": "1c1b0fdb8fa8fffcd4c74fcb6624e539ec6e066ebfaa0d19e788446bebf19d8d",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/gray_creative_controller.json": "1c1b0fdb8fa8fffcd4c74fcb6624e539ec6e066ebfaa0d19e788446bebf19d8d",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/green_controller.json": "78e1b7019f1a7f567536507a97495a8895544625a1f3124d2097f99d46e0e582",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/green_creative_controller.json": "78e1b7019f1a7f567536507a97495a8895544625a1f3124d2097f99d46e0e582",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/light_gray_controller.json": "d4970cb67628a50522d2b94c2cd95689f2bfc97320795c7f02bd40823a9a5c66",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/light_gray_creative_controller.json": "d4970cb67628a50522d2b94c2cd95689f2bfc97320795c7f02bd40823a9a5c66",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/lime_controller.json": "e6fef238814caeb0a506b33de70987f8b35f612e566b51f1f1ec51bf49f3a69c",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/lime_creative_controller.json": "e6fef238814caeb0a506b33de70987f8b35f612e566b51f1f1ec51bf49f3a69c",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/magenta_controller.json": "9b515816250ef483158efcfce93da8f140791a8fc3a49c7a686043c7c04898fc",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/magenta_creative_controller.json": "9b515816250ef483158efcfce93da8f140791a8fc3a49c7a686043c7c04898fc",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/orange_controller.json": "cd197ad473e0abd1bb345a49781b4a4f2f41a5a9ccd7ccbd1bc75f0e0d377478",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/orange_creative_controller.json": "cd197ad473e0abd1bb345a49781b4a4f2f41a5a9ccd7ccbd1bc75f0e0d377478",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/pink_controller.json": "d704ca4e78ce1d3bd90ffba4413caa79574bae762bbbc2d28a3c50dd100489a2",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/pink_creative_controller.json": "d704ca4e78ce1d3bd90ffba4413caa79574bae762bbbc2d28a3c50dd100489a2",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/purple_controller.json": "49895803e01cc116a24fad23925e48e230ef3785c083617f49edec2c39b6e394",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/purple_creative_controller.json": "49895803e01cc116a24fad23925e48e230ef3785c083617f49edec2c39b6e394",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/red_controller.json": "4b1ef606629827bbb415cc2dc75ea85bf161823d1272b8cc84e66023b5e7995c",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/red_creative_controller.json": "4b1ef606629827bbb415cc2dc75ea85bf161823d1272b8cc84e66023b5e7995c",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/white_controller.json": "0fcae842f4fe8dd6a97c3f04ea55103d2b0575dabeaf1ac087f2330341745122",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/white_creative_controller.json": "0fcae842f4fe8dd6a97c3f04ea55103d2b0575dabeaf1ac087f2330341745122",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/yellow_controller.json": "ead4e58c3461fe981f0419365a126d679fa89c339cff54008a9b90c5efd581fb",
+        "resources/assets/refinedstorage/moddedmc/item_definitions/yellow_creative_controller.json": "ead4e58c3461fe981f0419365a126d679fa89c339cff54008a9b90c5efd581fb"
+      },
       "rules": {
-        "models-rules.json": "ad2161914e4d34c97d2ed768b0eebb65d30d97a01d8d30fe5bbca5e98c62f440"
+        "models-rules.json": "6537740a92992403bc2d19cea5cb4275dff61a301777b3d2d2d54096520d5daf"
       },
       "sha256": "0775f50219dd59e148b39240c02a01e87e19e1583120bac62885eda479231c5e"
     }

@@ -113,9 +113,11 @@ The [joint test](PORT-IMPORT.md#test-accessory-layouts-across-releases) replaces
 
 ### Native display checks
 
-The [block state model importer](PORT-IMPORT.md) now supplies three shipping ports. A live check of Refined Storage, Create New Age and Create Crafts & Additions matched 211 release selectors to 227 native states across 52 blocks. Another 288 states are legacy facings outside the release rules. A temporary fixture that swapped the two middle controller models failed both comparisons. Replaying Refined Storage 2.0.9 to 3.2.1 kept all 176 model bindings and changed only the release lock.
+The [block state model importer](PORT-IMPORT.md) now supplies three shipping ports. A live check of Refined Storage, Create New Age and Create Crafts & Additions matched 211 release selectors to 227 native states across 52 blocks. Another 288 states are legacy facings outside the release rules. A temporary fixture that swapped the two middle controller models failed both comparisons. With the original block-only rules, replaying Refined Storage 2.0.9 to 3.2.1 kept all 176 model bindings and changed only the release lock.
 
-Real client checks covered controller charge boundaries, a dyed transmitter across restart, heaters, lighting and cake slices. A second run without the local Refined Storage JAR checked the controller's vanilla indicators. The partially charged inventory icon is still open.
+One [reviewed controller rule](../mods/refinedstorage/models-rules.json) also generates 32 inventory definitions in the shipping port. All 32 were served with local 3.2.1 art. The client checked the [face textures](../tests/client/refinedstorage/controller-inventory.txt) on both sides of each threshold at twice the normal capacity. This exposed a missing dyed item that server inventory checks had missed. A threshold-only fixture updated one definition and the receipt without touching Rust. The same 3.2.1 rule on 2.0.9 stops for review of the changed energy storage class.
+
+Real client checks covered controller charge boundaries, a dyed transmitter across restart, heaters, lighting and cake slices. A second run without the local Refined Storage JAR checked the controller's vanilla indicators.
 
 The [asset reader](PORT-IMPORT.md#stage-and-check-native-display-models) replaced hand-selected files for local checks. It rejected the initial Quark server pack, where a fallback cube replaced the Totem of Holding. The [client scenario](../tests/client/quark-totem-curios.txt) now checks the spinning totem, recovery of the tagged charm into its slot and removal of the display. The [server scenario](../tests/scenarios/quark-totem-curios.txt) also covers a crash after the transfer commits and an occupied slot.
 

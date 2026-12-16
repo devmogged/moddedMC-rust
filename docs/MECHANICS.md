@@ -254,7 +254,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
-- [ ] Client parity. Placed controllers and transmitters use [release state models](../mods/refinedstorage/models-rules.json). The controller item still needs the partially charged inventory variants.
+- [x] [Controller inventory models](../tests/client/refinedstorage/controller-inventory.txt) for empty, partially charged, dyed and creative items, including a changed capacity and [charge recovery](../tests/client/refinedstorage/controller-charge-item.txt) after mining
+- [ ] Remaining client parity, including the original Grid screen artwork, controls and history display tracked in [#46](https://github.com/devmogged/moddedMC-rust/issues/46)
 
 ## Siege Weapons
 - [x] Projectiles and ignition

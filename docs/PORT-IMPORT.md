@@ -399,8 +399,29 @@ be omitted from the lookup when it has no bearing on the release model.
 For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
 
-After review, adopt the generated file with `--modules --adopt models --write`.
-The normal two-release refresh checks the original file, reviewed rules and
+For portable blocks with a saved integer amount, first check the release's
+item property and its helpers. If the property divides the amount by capacity,
+use `--item-range KEY CAPACITY_INDEX EMPTY`. Supply the Java binary name of
+each reviewed class. The importer matches each item branch to a block state
+and records the class hashes for future updates.
+
+```powershell
+python scripts/port_state_models.py $jar --select 'refinedstorage:*controller' --item-range stored 0 1 --range-class com.refinedmods.refinedstorage.common.controller.ControllerEnergyLevelItemModelProperty --range-class com.refinedmods.refinedstorage.common.controller.ControllerBlockItem --range-class com.refinedmods.refinedstorage.common.controller.CreativeControllerBlockItem --range-class com.refinedmods.refinedstorage.common.support.energy.ItemBlockEnergyStorage --range-class com.refinedmods.refinedstorage.api.network.impl.energy.EnergyStorageImpl
+```
+
+Review the suggested [rules](../mods/refinedstorage/models-rules.json).
+`states` starts with the fallback, followed by one state per increasing threshold.
+The block item supplies its capacity as a custom model data float at the selected
+index. The companion uses `EMPTY` for a missing or zero amount. Refined Storage
+previews empty controllers at full charge. The [client check](../tests/client/refinedstorage/controller-inventory.txt)
+uses a nondefault capacity and compares the textures on the inventory model's faces.
+
+Run the same `--port` command to create the native item definitions alongside
+the Rust module. After review, adopt the generated files with `--modules --adopt models --write`.
+The updater tracks each definition separately. Threshold changes can regenerate
+automatically. A changed property class, reordered branch or local edit stops the update.
+
+The normal two-release refresh checks the original files, reviewed rules and
 selected block IDs before replacing a binding. A new or retired wildcard match
 needs review. Run the relevant client scenes with `--release-art` to check what
 players see. The source scan alone cannot prove which state the server selects.
