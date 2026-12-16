@@ -2335,6 +2335,15 @@ pub struct BlockWorldV1 {
     pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
     /// Ring an exact loaded native bell in a horizontal direction.
     pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
+    /// Whether the chunk is both loaded and active for entity simulation. Does not load chunks.
+    pub entity_ticking: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+}
+
+#[test]
+fn block_world_entity_ticking_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
+    assert_eq!(offset_of!(BlockWorldV1, entity_ticking), 848);
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;

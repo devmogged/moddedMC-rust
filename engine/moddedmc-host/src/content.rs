@@ -318,6 +318,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     replace_for_entity,
     snowing_at,
     ring_bell,
+    entity_ticking,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1873,6 +1874,17 @@ unsafe extern "C" fn snowing_at(raw: WorldRef, pos: Pos) -> i32 {
         return -1;
     }
     i32::from(world.has_precipitation_at(&position) && !world.is_raining_at(&position))
+}
+
+unsafe extern "C" fn entity_ticking(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the caller lends the world for this synchronous query.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let (chunk, _) = block_pos(pos).chunk_and_chunk_relative_position();
+    // Match the active/loaded intersection used by the entity tick.
+    let active = crate::read(&world.active_chunks).contains(&chunk);
+    active && world.level.is_chunk_loaded(&chunk)
 }
 
 unsafe extern "C" fn ring_bell(raw: WorldRef, pos: Pos, expected: u32, direction: u8) -> bool {
