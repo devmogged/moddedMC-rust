@@ -4675,6 +4675,7 @@ impl Pack {
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
         let mut liquids = Vec::new();
+        let mut dark_carriers = BTreeSet::new();
         for (block, assets) in blocks
             .iter()
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
@@ -4683,6 +4684,15 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
+                // LightCoordsUtil clamps rendered light to the stock state's emission.
+                // A shared carrier must allow darkness. Brighter states still receive
+                // the server's block-light data. Never change an unreserved vanilla state.
+                if state.luminance == 0
+                    && entry.carrier.to_state().luminance != 0
+                    && entry.carrier.vanilla_view() != entry.carrier
+                {
+                    dark_carriers.insert(entry.carrier.as_u16());
+                }
                 if assets.wall.is_some() {
                     hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
                 }
@@ -4729,11 +4739,6 @@ impl Pack {
                 }
             }
         }
-        let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
-            .into_iter()
-            .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
-            .collect();
-        let shapes = shapes.finish();
         if !logical_states.is_empty() || !hidden_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
@@ -4744,6 +4749,29 @@ impl Pack {
                 }),
             )?;
         }
+        self.write_carrier_shapes(shapes)?;
+        if !dark_carriers.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/dark_carriers.json",
+                &serde_json::to_value(dark_carriers)?,
+            )?;
+        }
+        if !liquids.is_empty() {
+            liquids.sort_unstable();
+            self.json(
+                "assets/moddedmc/moddedmc/liquid_carriers.json",
+                &serde_json::to_value(liquids)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn write_carrier_shapes(&mut self, mut shapes: CarrierShapeCatalog) -> io::Result<()> {
+        let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
+            .into_iter()
+            .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
+            .collect();
+        let shapes = shapes.finish();
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
@@ -4754,13 +4782,6 @@ impl Pack {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_explicit_shapes.json",
                 &serde_json::to_value(explicit)?,
-            )?;
-        }
-        if !liquids.is_empty() {
-            liquids.sort_unstable();
-            self.json(
-                "assets/moddedmc/moddedmc/liquid_carriers.json",
-                &serde_json::to_value(liquids)?,
             )?;
         }
         Ok(())
