@@ -46,6 +46,20 @@ class DepotTest(unittest.TestCase):
             dict(saw, path="alternate", output="minecraft:stripped_oak_log")]}}
         self.assertEqual(set(port_pack.machine_conflicts(reports)), {"one", "two"})
 
+    def test_in_world_application_checks_shared_properties_and_cost(self):
+        value = dict(TOOL, type="create:item_application")
+        case = dict(path="one", **port_depot.case_for(value, {"demo:tools": "minecraft:honeycomb"}))
+        props = "facing=west,waterlogged=true"
+        lines = "\n".join(port_depot.application_steps([case], props))
+        self.assertIn(f'{case["input"]}[{props}]', lines)
+        self.assertIn(f'if block 4 152 4 {case["output"]}[{props}]', lines)
+        self.assertIn("clear crafter minecraft:honeycomb 0", lines)
+        self.assertIn("unless data entity crafter Inventory[{Slot:0b}]",
+                      "\n".join(port_depot.application_steps([dict(case, keep=False)], None)))
+        for bad in ("facing=north,facing=east", "axis=y]\nstop", ""):
+            with self.assertRaisesRegex(ValueError, "unique shared"):
+                list(port_depot.application_steps([case], bad))
+
     def test_uncertain_or_ambiguous_recipes_are_not_simplified(self):
         for recipe in (dict(TOOL, keep_held_item=False), dict(TOOL, keepHeldItem=1), dict(TOOL, wear_held_item=True),
                        dict(SAW, processing_time=30), dict(SAW, processingTime=-1), dict(SAW, ingredients=[]),

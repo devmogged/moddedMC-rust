@@ -204,12 +204,12 @@ def main():
                 raise ValueError("missing feature bindings")
             if args.scenario:
                 node = nodes.get(args.feature)
-                if not node or args.enable_with and node[0] != "config":
+                if args.feature not in nodes or args.enable_with and (not node or node[0] != "config"):
                     raise ValueError("select a bound switch, --enable-with only applies to a native config")
                 if safe_path(args.scenario).exists():
                     raise ValueError("choose a new scenario path")
                 mods = [*args.mod, args.check.name]
-                active = node[1] in mods if node[0] == "mod" else bool(args.enable_with)
+                active = node is None or (node[1] in mods if node[0] == "mod" else bool(args.enable_with))
                 test = scenario(release, args.check, args.feature, mods, active, args.enable_with)
                 write_files({args.scenario: test})
             print(json.dumps(nodes, sort_keys=True))

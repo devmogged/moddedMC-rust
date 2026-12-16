@@ -1,5 +1,7 @@
 """Keep recipe switches tied to declarations and the matching Fabric pack."""
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -37,21 +39,25 @@ class Features(unittest.TestCase):
             with self.assertRaises(ValueError):
                 features.declarations({self.entry: code})
 
+    def write_mask(self, port, jar):
+        name = "demo/recipe/mask.json"
+        value = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stick"],
+                 "result": {"id": "demo:mask"}, "fabric:load_conditions": [
+                     {"condition": features.FEATURE, "feature": self.key}]}
+        file = port / "resources/data" / name
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps(value))
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            z.writestr(f"data/{name}", file.read_bytes())
+        return name, value, file
+
     def test_filter_requires_exact_override_and_staged_gate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             port, addon = root / "demo", root / "peer"
             jar, peer = root / "demo.jar", root / "addon.jar"
-            name = "demo/recipe/mask.json"
-            value = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stick"],
-                     "result": {"id": "demo:mask"}, "fabric:load_conditions": [
-                         {"condition": features.FEATURE, "feature": self.key}]}
-            file = port / "resources/data" / name
-            file.parent.mkdir(parents=True)
-            file.write_text(json.dumps(value))
-            with zipfile.ZipFile(jar, "w") as z:
-                z.writestr("fabric.mod.json", '{"id":"demo"}')
-                z.writestr(f"data/{name}", file.read_bytes())
+            name, value, file = self.write_mask(port, jar)
             with zipfile.ZipFile(peer, "w") as z:
                 z.writestr("fabric.mod.json", json.dumps(dict(id="other", custom={self.key: True})))
             rule = dict(field="demo/Settings#masks", default=False, enabled_by="peer")
@@ -76,6 +82,21 @@ class Features(unittest.TestCase):
                 file.write_text(json.dumps(value))
                 with self.assertRaisesRegex(ValueError, "staged conditions differ"):
                     port_filters.staged(release, port)
+
+    def test_enabled_default_generates_a_positive_scenario(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            port, jar, out = root / "demo", root / "demo.jar", root / "play.txt"
+            self.write_mask(port, jar)
+            rule = dict(field="demo/Settings#masks", default=True)
+            (port / features.RULES).write_text(json.dumps({self.key: rule}))
+            args = ["port_features", str(jar), "--check", str(port), "--scenario", str(out),
+                    "--feature", self.key]
+            with patch.object(features, "inspect", return_value={self.key: rule}), \
+                    patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
+                features.main()
+            self.assertIn(b"minecraft:crafting_table", out.read_bytes())
+            self.assertNotIn(b"Unknown recipe", out.read_bytes())
 
     def test_unreviewed_and_compound_conditions_still_refused(self):
         value = {"fabric:load_conditions": [{"condition": features.FEATURE, "feature": self.key}]}

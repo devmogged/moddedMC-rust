@@ -193,6 +193,15 @@ count and position within six blocks of the expected drop. The generator runs
 the same action with space and with a full inventory, checks for duplicate
 items in both places and repeats the observations after two restarts.
 
+For a transfer that also consumes one item in hand, set `delivery.held` to
+the stackable input ID as in the [Fluid Hatch fixture](../tests/fixtures/create-fluid-hatch.toml).
+The generator starts with two inputs in slot zero and fills the other 35 slots
+for overflow. It checks the hand and total input count on both recovery boots.
+
+```sh
+python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
+```
+
 For an automatic machine, start with the [schematic printer fixture](../tests/fixtures/cei-printer-schematic.toml).
 Leave the blocks force-loaded and finish setup with the next operation armed
 while ticks are frozen. Supply resources for exactly one operation. The
@@ -1743,6 +1752,16 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 ```
 
 Run the scenario in a disposable world with Create and the add-on. The importer understands `pressing`, `cutting`, `deploying`, `item_application` and `sandpaper_polishing` with a single guaranteed stack. It translates legacy result, time and retention fields. It feeds actual depots, powers the machines, sets the saw filter through a player and supplies Deployer tools through chutes. It checks output counts and whether the held item stays or is consumed. Polishing also requires one point of sandpaper damage. Applying an item by hand, other tool damage, timing and random or multiple outputs need separate checks.
+
+For a hand application on a placed block, select only `create:item_application` recipes.
+Supply shared properties when the conversion must retain them. The generated
+Survival check verifies the destination state and whether the held item was
+consumed or kept. Placement and the resulting block entity's behavior need
+separate checks, as in the [hatch scenario](../tests/scenarios/cei-fluid-hatch.txt).
+
+```sh
+python scripts/port_jar.py cache/cei.jar --port mods/create-enchantment-industry --select "create_enchantment_industry/recipe/item_application/*" --mod create-dragons-plus --shared-state facing=west,waterlogged=true --apply-block cache/hatch.txt
+```
 
 The suite also checks the selected machine inputs and outputs against available registrations. In a joint trial, different Deployer tools and different saw filter outputs can select distinct recipes. When stonecutting and Create cutting share a tested input and filter, the saw cycles through both. The trial checks each delivery on a fresh depot without resetting the saw. Competing Create recipes for the same selection go to review.
 

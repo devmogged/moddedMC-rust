@@ -424,7 +424,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         if body_only:
             raise ValueError("Farmer's Delight recipes require farmersdelight.mmc")
         mods.insert(0, "farmersdelight")
-    depot = getattr(args, "depot", False)
+    apply_block = getattr(args, "apply_block", False)
+    depot = getattr(args, "depot", False) or apply_block
     mechanical = getattr(args, "mechanical", False)
     smith = getattr(args, "smith", False)
     if (args.basin or args.grind or args.fan or depot or mechanical) and "create" not in mods:
@@ -512,6 +513,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     case = case_for(value, tags, fluid_tags, block_tags)
                 elif depot:
                     case = port_depot.case_for(value, tags)
+                    if apply_block and case["machine"] != "create:item_application":
+                        raise ValueError("expected a Create item application")
                 elif mechanical:
                     case = port_mechanical.case_for(value, tags)
                 else:
@@ -605,7 +608,9 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(port_board.board_steps(cases))
     if args.basin:
         lines.extend(basin_steps(cases))
-    if depot:
+    if apply_block:
+        lines.extend(port_depot.application_steps(cases, args.shared_state))
+    elif depot:
         lines.extend(port_depot.depot_steps(cases))
     if mechanical:
         lines.extend(port_mechanical.mechanical_steps(cases))

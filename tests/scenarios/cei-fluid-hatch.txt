@@ -1,0 +1,108 @@
+# Dragons Plus Fabric 1.11.9 to CEI 2.5.4. Use the crafted hatch and the tank behind it.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc target/mods/create-dragons-plus.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd setblock 4 152 3 minecraft:crafting_table
+
+# create_dragons_plus/recipe/crafting/fluid_hatch.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:copper_ingot
+cmd item replace entity crafter inventory.1 with create:item_drain
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"create_dragons_plus:fluid_hatch"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter create_dragons_plus:fluid_hatch 0
+bot inventory-click 19 swap-0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity crafter Inventory[{Slot:0b,id:"create_dragons_plus:fluid_hatch",count:1}]
+cmd setblock 4 152 3 minecraft:air
+cmd setblock 4 152 4 create:fluid_tank
+await-cmd 10 ^Test passed$ && execute if block 4 152 4 create:fluid_tank
+bot use 4 152 4 up
+# Wait for the server to handle the click before accepting an unchanged hand.
+bot hotbar 1
+await-cmd 5 ^Test passed$ && execute if data entity crafter {SelectedItemSlot:1} if block 4 153 4 minecraft:air if data entity crafter Inventory[{Slot:0b,id:"create_dragons_plus:fluid_hatch",count:1}]
+bot hotbar 0
+bot use 4 152 4 north
+await-cmd 10 ^Test passed$ && execute if block 4 152 3 create_dragons_plus:fluid_hatch[facing=south,waterlogged=false]
+await-cmd 5 No items were found on player crafter && clear crafter create_dragons_plus:fluid_hatch 0
+
+# Ghost sample refuses a different fluid and survives reload without taking the sample.
+cmd item replace entity crafter weapon.mainhand with create_enchantment_industry:experience_bucket
+await 5 Replaced a slot on crafter
+bot use 4 152 3 north main 0.5 0.197 0.594
+await-cmd 10 ^Test passed$ && execute if data block 4 152 3 {Filter:{id:"create_enchantment_industry:experience_bucket"}}
+await-cmd 5 ^Found 1 matching item && clear crafter create_enchantment_industry:experience_bucket 0
+cmd item replace entity crafter weapon.mainhand with minecraft:water_bucket
+await 5 Replaced a slot on crafter
+bot use 4 152 3 north
+bot hotbar 1
+await-cmd 5 ^Test passed$ && execute if data entity crafter {SelectedItemSlot:1} unless data block 4 152 4 TankContent.Fluid if data entity crafter Inventory[{Slot:0b,id:"minecraft:water_bucket"}]
+cmd item replace entity crafter hotbar.0 with create_enchantment_industry:experience_bucket
+await 5 Replaced a slot on crafter
+bot hotbar 0
+bot use 4 152 3 north
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:bucket 0
+await-cmd 10 ^Test passed$ && execute if data block 4 152 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}
+bot quit
+stop
+
+start
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 4
+await-cmd 10 ^Test passed$ && execute if data block 4 152 3 {Filter:{id:"create_enchantment_industry:experience_bucket"}}
+await-cmd 10 ^Test passed$ && execute if data block 4 152 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}
+
+# CEI's filling and emptying recipes each cost 10 mB. Keep the other bottle in hand.
+cmd item replace entity crafter weapon.mainhand with minecraft:glass_bottle 2
+await 5 Replaced a slot on crafter
+bot use 4 152 3 north
+await-cmd 10 ^Test passed$ && execute if data block 4 152 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:990}}}
+await-cmd 10 ^Test passed$ && execute if data entity crafter Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1}]
+await-cmd 5 ^Found 1 matching item && clear crafter minecraft:experience_bottle 0
+bot hotbar 1
+bot use 4 152 3 north
+await-cmd 10 ^Test passed$ && execute if data block 4 152 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}
+await-cmd 5 ^Found 2 matching item && clear crafter minecraft:glass_bottle 0
+await-cmd 5 No items were found on player crafter && clear crafter minecraft:experience_bottle 0
+
+# The experience block upgrades the hatch in place. The new hatch must reach the same tank.
+bot hotbar 0
+cmd item replace entity crafter hotbar.0 with create:experience_block 2
+await 5 Replaced a slot on crafter
+bot use 4 152 3 north
+await-cmd 10 ^Test passed$ && execute if block 4 152 3 create_enchantment_industry:experience_hatch[facing=south,waterlogged=false]
+await-cmd 5 ^Found 1 matching item && clear crafter create:experience_block 0
+cmd clear crafter
+cmd experience set crafter 0 levels
+cmd experience set crafter 0 points
+cmd experience add crafter 7 points
+await-cmd 5 crafter has 1 experience levels && experience query crafter levels
+bot use 4 152 3 north
+await-cmd 10 ^Test passed$ && execute if data block 4 152 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1007}}}
+await-cmd 5 crafter has 0 experience levels && experience query crafter levels
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:

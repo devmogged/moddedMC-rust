@@ -101,6 +101,32 @@ def saw_cycles(cases, recipes):
                 case["stonecutting"] = dict(sorted(choices.items()))
 
 
+def application_steps(cases, shared_state):
+    """Apply the held ingredient in the world and check the destination state and hand."""
+    suffix = ""
+    if shared_state is not None:
+        pairs = shared_state.split(",")
+        if (not all(re.fullmatch(r"[a-z0-9_]+=[a-z0-9_]+", pair) for pair in pairs)
+                or len({p.split("=")[0] for p in pairs}) != len(pairs)):
+            raise ValueError("expected unique shared block properties")
+        suffix = f"[{shared_state}]"
+    for case in cases:
+        yield "# " + case["path"]
+        yield "cmd clear crafter"
+        yield "bot hotbar 0"
+        yield f'cmd setblock 4 152 4 {case["input"]}{suffix}'
+        yield f'await-cmd 10 ^Test passed$ && execute if block 4 152 4 {case["input"]}{suffix}'
+        yield f'cmd item replace entity crafter weapon.mainhand with {case["tool"]}'
+        yield "await 5 Replaced a slot on crafter"
+        yield "bot use 4 152 4 north"
+        yield f'await-cmd 10 ^Test passed$ && execute if block 4 152 4 {case["output"]}{suffix}'
+        if case["keep"]:
+            yield f'await-cmd 5 ^Found 1 matching item && clear crafter {case["tool"]} 0'
+        else:
+            yield "await-cmd 5 ^Test passed$ && execute unless data entity crafter Inventory[{Slot:0b}]"
+            yield f'await-cmd 5 No items were found on player crafter && clear crafter {case["tool"]} 0'
+
+
 def depot_steps(cases):
     # Leave a full block between lanes and never run two jobs on one depot.
     positions = [(x, z) for z in (5, 8, 11, 14) for x in (2, 5, 8, 11, 14)]
