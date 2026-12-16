@@ -1,7 +1,6 @@
 # Run the published benchmark suite and write one JSON record for the performance history.
 #   pwsh scripts/perf-suite.ps1 -Server <pack-dev> -BotExe <moddedmc-bot> -ModsDirectory <all .mmc> -Out record.json
-# The same matrix runs without mods, with Create alone and with every mod, so a regression that only
-# shows up in a full pack (#3544) is visible. One failed scenario is recorded and the rest still run.
+# Pass the manifest from perf_reference.py and the other two servers to compare each workload in turn.
 param(
     [Parameter(Mandatory)] [string]$Server,
     [Parameter(Mandatory)] [string]$BotExe,
@@ -9,6 +8,15 @@ param(
     [Parameter(Mandatory)] [string]$Out,
     [string]$ServerCommit = $(git rev-parse HEAD),
     [string]$RunUrl = '',
+    [string]$Reference,
+    [string]$PreviousServer,
+    [string]$PreviousModsDirectory,
+    [string]$JavaExe,
+    [string]$VanillaJar,
+    [switch]$IndividualMods,
+    [switch]$KeepRuns,
+    [ValidateRange(1, 5)] [int]$BootPairs = 1,
+    [ValidateRange(1024, 65000)] [int]$PortBase = 25600,
     [string[]]$Only = @()  # set/scenario filters for local runs, e.g. none/perf-idle
 )
 $ErrorActionPreference = 'Stop'
@@ -23,21 +31,59 @@ $matrix = @(
     @('full', (@('perf-boot', 'perf-idle') + $players))
 )
 
-$allMods = @(Get-ChildItem -LiteralPath $ModsDirectory -Filter '*.mmc' -File | Sort-Object Name)
-if (-not $allMods) { throw "No .mmc archives in $ModsDirectory" }
-$create = $allMods | Where-Object Name -eq 'create.mmc'
-$sets = @{ none = @(); create = @($create); full = $allMods }
+function Get-Archives($directory) {
+    $files = @(Get-ChildItem -LiteralPath $directory -Filter '*.mmc' -File | Sort-Object Name)
+    if (!$files) { throw "No .mmc archives in $directory" }
+    if ($Reference -and 'create.mmc' -notin $files.Name) { throw "Missing Create in $directory" }
+    $files
+}
 
-function Get-PumpChunks($world) {
-    # Pump v3 keeps a 1024-bit presence bitmap after its 32-byte header; older versions report null.
+$archives = @{ main = @(Get-Archives $ModsDirectory) }
+$subjects = [ordered]@{ main = @{ Server = $Server; ServerCommit = $ServerCommit } }
+if ($Reference) {
+    $ref = Get-Content -Raw -LiteralPath $Reference | ConvertFrom-Json
+    if ($ref.main -cne $ServerCommit -or $ref.commit -cnotmatch '^[a-f0-9]{40}$' -or $ref.merges.Count -ne 10) {
+        throw 'The performance reference must describe ten merges ending at the measured main'
+    }
+    $archives.previous = @(Get-Archives $PreviousModsDirectory)
+    $subjects = [ordered]@{
+        java = @{ JavaExe = $JavaExe; VanillaJar = $VanillaJar }
+        main = $subjects.main
+        previous = @{ Server = $PreviousServer; ServerCommit = $ref.commit }
+    }
+    $matrix[0][1] += 'ci-perf-gate'
+    $matrix[1][1] += 'p1-create-factory-304', 'p1-create-train-10', 'p1-create-windmill-1000', 'p1-create-shafts'
+}
+if ($IndividualMods) {
+    foreach ($id in $archives.main.BaseName | Where-Object { $_ -ne 'create' }) {
+        $matrix += ,@("mod/$id", @('perf-boot', 'suite/idle-player'))
+    }
+}
+
+function Get-StoredChunks($world) {
     $chunks = 0
-    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*.pump' -ErrorAction SilentlyContinue) {
+    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*' -ErrorAction SilentlyContinue) {
         if ($file.Directory.Name -ne 'region') { continue }
+        if ($file.Extension -notin '.mca', '.pump') { return $null }
+        $anvil = $file.Extension -eq '.mca'
         $stream = [IO.File]::OpenRead($file.FullName)
         try {
-            $head = [byte[]]::new(160)
-            if ($stream.Read($head, 0, 160) -ne 160) { continue }
+            $head = [byte[]]::new($(if ($anvil) { 4096 } else { 160 }))
+            if ($stream.Read($head, 0, $head.Length) -ne $head.Length) { return $null }
         } finally { $stream.Dispose() }
+        if ($anvil) {
+            # The first Anvil sector has 1,024 big-endian sector offsets and lengths.
+            if ($file.Length -lt 8192) { return $null }
+            for ($i = 0; $i -lt 4096; $i += 4) {
+                $offset = 65536L * $head[$i] + 256 * $head[$i + 1] + $head[$i + 2]
+                $length = $head[$i + 3]
+                if (!$offset -and !$length) { continue }
+                if ($offset -lt 2 -or !$length -or ($offset + $length) * 4096 -gt $file.Length) { return $null }
+                $chunks++
+            }
+            continue
+        }
+        # Pump v3 keeps a 1024-bit presence bitmap after its 32-byte header.
         if ([Text.Encoding]::ASCII.GetString($head, 0, 4) -ne 'PUMP' -or $head[7] -ne 3) { return $null }
         for ($i = 32; $i -lt 160; $i++) { for ($b = $head[$i]; $b; $b = $b -band ($b - 1)) { $chunks++ } }
     }
@@ -46,7 +92,7 @@ function Get-PumpChunks($world) {
 
 function Get-Median($values) {
     $sorted = @($values | Where-Object { $null -ne $_ } | Sort-Object)
-    if (-not $sorted) { return $null }
+    if (!$sorted.Count) { return $null }
     $mid = [int][Math]::Floor($sorted.Count / 2)
     if ($sorted.Count % 2) { $sorted[$mid] } else { ($sorted[$mid - 1] + $sorted[$mid]) / 2 }
 }
@@ -61,15 +107,19 @@ function Get-Metrics($summaryPath, $directory) {
     if ($joins) { $m.join_s = Get-Median ($joins | ForEach-Object seconds); $m.join_bytes = Get-Median ($joins | ForEach-Object tcp_bytes) }
     $window = @($s.windows) | Select-Object -Last 1
     if ($window) {
-        $m.tps = $window.tps
+        if ($null -ne $window.tps) { $m.tps = $window.tps }
+        $m.cpu_seconds = $window.cpu_seconds
         $m.cpu_pct_of_core = 100 * $window.cpu_seconds / $window.seconds
         $m.steady_rss_mb = $window.steady_rss_bytes / 1MB
         if ($window.steady_private_bytes) { $m.steady_private_mb = $window.steady_private_bytes / 1MB }
-        # Only the tick windows inside the measured period: at the measured TPS, one window is 100 ticks.
-        $count = [Math]::Max(1, [int][Math]::Round($window.tps * $window.seconds / 100))
-        $ticks = @($s.tick_windows) | Select-Object -Last $count
+        # Both engines report samples explicitly tagged with their measurement window.
+        $ticks = @($s.tick_windows | Where-Object window -eq $window.window)
         if ($ticks) {
-            $m.tick_mean_ms = ($ticks | Measure-Object mean_ms -Average).Average
+            if ($s.inputs.tick_report_interval -eq 1) {
+                $m.timed_ticks = ($ticks | Measure-Object ticks -Sum).Sum
+            }
+            $means = @($ticks | Where-Object { $null -ne $_.mean_ms })
+            if ($means.Count) { $m.tick_mean_ms = ($means | Measure-Object mean_ms -Average).Average }
             $m.tick_p50_ms = Get-Median ($ticks | ForEach-Object p50_ms)
             $m.tick_p95_ms = Get-Median ($ticks | ForEach-Object p95_ms)
             $m.tick_p99_ms = Get-Median ($ticks | ForEach-Object p99_ms)
@@ -77,16 +127,20 @@ function Get-Metrics($summaryPath, $directory) {
         }
     }
     if ($s.peak_rss_bytes) { $m.peak_rss_mb = $s.peak_rss_bytes / 1MB }
+    foreach ($probe in 'items', 'xp_orbs', 'perf_mobs') {
+        if ($null -ne $s.probes.$probe) { $m["end_$probe"] = $s.probes.$probe }
+    }
     $traffic = @($s.traffic)
     if ($traffic) { $m.wire_kib_per_min_per_player = ($traffic | Measure-Object bytes_per_minute -Average).Average / 1KB }
     $chunks = @($s.loaded_chunk_samples) | Select-Object -Last 1
     if ($null -ne $chunks) { $m.loaded_chunks = $chunks }
     $m.storage_mb = $s.storage.bytes / 1MB
-    $stored = Get-PumpChunks (Join-Path $directory 'world')
+    $stored = Get-StoredChunks (Join-Path $directory 'world')
     if ($stored) { $m.stored_chunks = $stored; $m.bytes_per_chunk = $s.storage.bytes_by_file_kind.chunks / $stored }
     $log = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
-    $warn = @($log | Where-Object { $_ -match '\bWARN\b' })
-    $err = @($log | Where-Object { $_ -match '\bERROR\b' })
+    # Only count log levels. A bot disconnect after stop can mention an "os error".
+    $warn = @($log | Where-Object { $_ -cmatch '\bWARN\b' })
+    $err = @($log | Where-Object { $_ -cmatch '\bERROR\b' })
     $m.warn_lines = $warn.Count
     $m.error_lines = $err.Count
     # Distinct messages with numbers masked, so a new boot warning is visible on the page.
@@ -96,59 +150,149 @@ function Get-Metrics($summaryPath, $directory) {
     [ordered]@{ metrics = $m; log_notes = $notes }
 }
 
+function Get-FileDigest($path) {
+    (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# Stage only the selected mod and its declared dependencies. Each invocation owns its temp folder.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Get-ModFiles($files, $id) {
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $pending.Enqueue($id)
+    $seen = @{}
+    while ($pending.Count) {
+        $name = $pending.Dequeue()
+        if ($seen[$name]) { continue }
+        $seen[$name] = $true
+        $file = $files | Where-Object BaseName -eq $name
+        if (!$file) { throw "Missing mod $name" }
+        $file
+        $zip = [IO.Compression.ZipFile]::OpenRead($file.FullName)
+        try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('mod.json').Open())
+            try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            foreach ($dep in $manifest.dependencies) { $pending.Enqueue($dep) }
+            # Older Create Crafts & Additions archives require create:kinetics at startup
+            # without declaring the provider in mod.json.
+            if ($name -eq 'createaddition') { $pending.Enqueue('create') }
+        } finally { $zip.Dispose() }
+    }
+}
+
 $cpu = if ($IsLinux -and (Test-Path /proc/cpuinfo)) {
     (Select-String -LiteralPath /proc/cpuinfo -Pattern '^model name\s*:\s*(.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value.Trim()
-} else { $env:PROCESSOR_IDENTIFIER }
+} elseif ($env:OS -eq 'Windows_NT') { (Get-CimInstance Win32_Processor).Name } else { $env:PROCESSOR_IDENTIFIER }
 $record = [ordered]@{
-    schema = 1
+    schema = $(if ($Reference) { 2 } else { 1 })
     commit = $ServerCommit
     date = [DateTime]::UtcNow.ToString('o')
     run_url = $RunUrl
     runner = [ordered]@{ cpu = $cpu; logical_processors = [Environment]::ProcessorCount; os = [Environment]::OSVersion.VersionString }
     settings = [ordered]@{ seed = 20261126; view_distance = 10; simulation_distance = 10 }
-    mod_sets = [ordered]@{ none = 0; create = $sets.create.Count; full = $sets.full.Count }
+    mod_sets = [ordered]@{ none = 0; create = @($archives.main | Where-Object BaseName -eq 'create').Count; full = $archives.main.Count }
     results = [Collections.Generic.List[object]]::new()
 }
 
-$port = 25600
+$staging = Join-Path $root "run/perf/archives-$([Guid]::NewGuid())"
+$port = $PortBase
+if ($Reference) {
+    $record.reference = $ref
+    $record.previous_mod_count = $archives.previous.Count
+    $record.artifacts = [ordered]@{
+        java = Get-FileDigest $VanillaJar
+        main = Get-FileDigest $Server
+        previous = Get-FileDigest $PreviousServer
+        bot = Get-FileDigest $BotExe
+    }
+    $record.archives = [ordered]@{ main = [ordered]@{}; previous = [ordered]@{} }
+    foreach ($role in 'main', 'previous') {
+        foreach ($mod in $archives[$role]) {
+            $record.archives[$role][$mod.BaseName] = Get-FileDigest $mod.FullName
+        }
+    }
+    $jar = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $VanillaJar).Path)
+    try {
+        $reader = [IO.StreamReader]::new($jar.GetEntry('version.json').Open())
+        try { $record.java_version = ($reader.ReadToEnd() | ConvertFrom-Json).id } finally { $reader.Dispose() }
+    } finally { $jar.Dispose() }
+    Write-Host 'Warming up the Java bundler before timing new worlds'
+    $warm = & (Join-Path $PSScriptRoot 'perf.ps1') -JavaExe $JavaExe -VanillaJar $VanillaJar -Port $port -Scenario (Join-Path $bench 'perf-boot.txt') | Select-Object -Last 1
+}
+
+function Remove-BenchmarkWorld($summary) {
+    # Preserve the inputs, samples, scenario log and summary for diagnosis.
+    if ($KeepRuns) { return }
+    $world = Join-Path (Split-Path $summary -Parent) 'world'
+    if (!(Test-Path -LiteralPath $world)) { return }
+    $resolved = (Resolve-Path -LiteralPath $world).Path
+    $parent = (Resolve-Path -LiteralPath (Join-Path $root 'run/perf')).Path
+    if ((Split-Path (Split-Path $resolved -Parent) -Parent) -ne $parent) { throw "Unexpected world path $resolved" }
+    Remove-Item -LiteralPath $resolved -Recurse -Force
+}
+
 foreach ($entry in $matrix) {
     $set, $scenarios = $entry
-    $staged = $null
-    if ($sets[$set].Count) {
-        $staged = Join-Path ([IO.Path]::GetTempPath()) "perf-suite-mods-$set"
-        Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Path $staged | Out-Null
-        $sets[$set] | Copy-Item -Destination $staged
-    }
     foreach ($scenario in $scenarios) {
         $id = "$set/$scenario"
         if ($Only -and -not ($Only | Where-Object { $id -like $_ })) { continue }
-        $port++
-        $started = [Diagnostics.Stopwatch]::StartNew()
-        $result = [ordered]@{ set = $set; scenario = $scenario; ok = $false }
-        Write-Host "== $id"
-        try {
-            $perf = @{
-                Scenario = Join-Path $bench "$scenario.txt"; Port = $port; Server = $Server; ServerCommit = $ServerCommit
-                BotExe = $BotExe
+        # Interleave servers for repeated fresh/restart pairs. Each pair gets its own directory.
+        $rounds = if ($scenario -eq 'perf-boot' -and $set -notlike 'mod/*') { $BootPairs } else { 1 }
+        $bySubject = @{}
+        foreach ($subject in (@($subjects.Keys) * $rounds)) {
+            if ($subject -eq 'java' -and $set -ne 'none') { continue }
+            $result = $bySubject[$subject]
+            if ($result -and !$result.ok) { continue }
+            if (!$result) {
+                $result = [ordered]@{ set = $set; scenario = $scenario; ok = $false }
+                if ($Reference) { $result.subject = $subject }
+                $bySubject[$subject] = $result
+                $record.results.Add($result)
             }
-            if ($staged) { $perf.ModsDirectory = $staged }
-            $summary = & (Join-Path $PSScriptRoot 'perf.ps1') @perf | Select-Object -Last 1
-            $measured = Get-Metrics $summary (Split-Path $summary -Parent)
-            $result.metrics = $measured.metrics
-            $result.log_notes = $measured.log_notes
-            $result.ok = $true
-        } catch {
-            $result.error = ($_.Exception.Message -split "`n")[0]
-            Write-Host "   failed: $($result.error)"
+            $port += 2
+            $started = [Diagnostics.Stopwatch]::StartNew()
+            Write-Host "== $subject $id"
+            try {
+                $perf = @{ Scenario = Join-Path $bench "$scenario.txt"; Port = $port; BotExe = $BotExe } + $subjects[$subject]
+                if ($set -eq 'full') {
+                    $perf.ModsDirectory = $archives[$subject][0].DirectoryName
+                    # The older pack can complete fewer than 100 ticks in 90 seconds.
+                    $perf.PerTick = $scenario -in 'suite/explore-5', 'suite/explore-10'
+                } elseif ($set -ne 'none') {
+                    $files = @(Get-ModFiles $archives[$subject] ($set -replace '^mod/', ''))
+                    $result.mods = @($files.BaseName)
+                    $staged = Join-Path $staging "$subject-$($files[0].BaseName)"
+                    if (!(Test-Path -LiteralPath $staged)) {
+                        New-Item -ItemType Directory -Force -Path $staged | Out-Null
+                        $files | Copy-Item -Destination $staged
+                    }
+                    $perf.ModsDirectory = $staged
+                }
+                $summary = & (Join-Path $PSScriptRoot 'perf.ps1') @perf | Select-Object -Last 1
+                $measured = Get-Metrics $summary (Split-Path $summary -Parent)
+                if ($scenario -eq 'perf-boot' -and ($null -eq $measured.metrics.boot_fresh_s -or
+                        $null -eq $measured.metrics.boot_restart_s)) { throw 'Missing fresh or restart timing' }
+                if ($result.ok) {
+                    $result.repeats += ,$measured.metrics
+                } else {
+                    $result.metrics = $measured.metrics
+                    if ($rounds -gt 1) { $result.repeats = @() }
+                }
+                $result.log_notes = @(@($result.log_notes) + $measured.log_notes | Where-Object { $_ } | Select-Object -Unique -First 8)
+                $result.ok = $true
+                Write-Host "   saved $summary"
+            } catch {
+                $result.ok = $false
+                $result.Remove('metrics')
+                $result.Remove('repeats')
+                $result.error = ($_.Exception.Message -split "\r?\n")[0]
+                Write-Host "   failed: $($result.error)"
+            }
+            $result.seconds = [Math]::Round([double]$result.seconds + $started.Elapsed.TotalSeconds, 1)
+            [IO.File]::WriteAllText($Out, ($record | ConvertTo-Json -Depth 8 -Compress))
+            if ($result.ok) { Remove-BenchmarkWorld $summary }
         }
-        $result.seconds = [Math]::Round($started.Elapsed.TotalSeconds, 1)
-        $record.results.Add($result)
-        # Each run keeps its world under run/perf; drop it so a long suite doesn't fill the runner's disk.
-        if ($result.ok) { Remove-Item -LiteralPath (Split-Path $summary -Parent) -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
-
-[IO.File]::WriteAllText($Out, ($record | ConvertTo-Json -Depth 8 -Compress))
+if (!$record.results.Count) { throw 'No selected benchmarks' }
 $failed = @($record.results | Where-Object { -not $_.ok }).Count
-Write-Host "Wrote ${Out}: $($record.results.Count) scenarios, $failed failed"
+Write-Host "Wrote $Out with $($record.results.Count) scenarios, $failed failed"
