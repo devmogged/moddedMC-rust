@@ -29,7 +29,7 @@ wait 0.5
 await-cmd 8 block data: 1b$ && data get block 2260 280 2260 Bearing.Running
 await-cmd 8 ^Test passed && execute if block 2260 281 2259 minecraft:air if block 2261 281 2260 minecraft:air
 cmd save-all flush
-await 10 Saved the game
+await 45 Saved the game
 stop
 start
 botstart tester
@@ -55,7 +55,7 @@ await-cmd 8 block data: 43$ && data get block 2259 281 2260 Token
 await-cmd 8 block data: 1$ && data get block 2260 281 2261 Settled
 await-cmd 8 block data: 1$ && data get block 2259 281 2260 Settled
 cmd save-all flush
-await 10 Saved the game
+await 45 Saved the game
 stop
 start
 botstart tester

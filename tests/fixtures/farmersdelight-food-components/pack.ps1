@@ -1,9 +1,9 @@
 # Pack the fixture DLL from the assigned build cache; compilation uses the team build gate.
-param([Parameter(Mandatory=$true)][string]$Library)
+param([Parameter(Mandatory=$true)][string]$Library, [string]$OutDir)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $libraryPath = (Resolve-Path -LiteralPath $Library).Path
-$outDir = Join-Path $root 'target\mods'
+if (!$OutDir) { $OutDir = Join-Path $root 'target\mods' }
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir 'farmersdelight-food-components-fixture.mmc'
 Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue

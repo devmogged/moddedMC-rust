@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import port_actions
 import port_batch
+import port_check_fixtures
 import port_check_steps
 import port_checks
 import port_motion_checks
@@ -58,6 +59,47 @@ class GameplayChecks(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as log:
             self.assertEqual(port_batch.main(command), 1)
         self.assertEqual(json.loads(log.getvalue())["cases"], [broken, ready])
+
+    def test_only_local_scenarios_can_request_a_reviewed_fixture_build(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        subject = self.root / "mods/create"
+        subject.mkdir(parents=True)
+        (subject / "Cargo.toml").write_text('[package]\nname = "create"\n')
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text("{}")
+        helper = self.root / "tests/fixtures/abi-block-tooltips"
+        (helper / "src").mkdir(parents=True)
+        for name in ("pack.ps1", "Cargo.toml", "Cargo.lock", "src/lib.rs"):
+            (helper / name).touch()
+        (helper.parent / "pack-profile.toml").touch()
+        self.fixture.write_text("mods target/mods/create.mmc target/mods/abi_tooltip.mmc\n")
+        (self.fixture.parent / "ordinary.txt").write_text("mods target/mods/create.mmc\n")
+        entries = [dict(port=str(subject), jar=str(self.jar))]
+        args = SimpleNamespace(scenario=["place", "ordinary"], with_package=["abi_tooltip"])
+        rows = port_checks.select(entries, args)["cases"]
+        port_checks.preflight(entries, None, rows)
+        blocked, ready = rows
+        self.assertIn("missing workspace package abi_tooltip", blocked["reason"])
+        self.assertEqual(ready["fixtures"], ["abi_tooltip"])
+        self.assertEqual(ready["dependencies"], {"abi_tooltip": ["create"], "create": []})
+        with self.assertRaisesRegex(ValueError, "missing native dependencies"):
+            port_checks.workspace_dependencies(entries, ["abi_tooltip"], ready["fixtures"])
+        (helper / "Cargo.lock").unlink()
+        with self.assertRaisesRegex(ValueError, "missing fixture input"):
+            port_checks.workspace_dependencies(entries, ready["packages"], ready["fixtures"])
+
+    def test_fixture_uses_the_dll_reported_for_its_own_manifest(self):
+        manifest, log = self.root / "Cargo.toml", self.root / "build.log"
+        dll = self.root / "probe.dll"
+        dll.touch()
+        artifact = dict(reason="compiler-artifact", manifest_path=str(manifest), fresh=True,
+                        target=dict(kind=["cdylib"]), filenames=[str(dll), str(dll) + ".lib"])
+        wrong = dict(artifact, manifest_path=str(self.root / "other/Cargo.toml"))
+        log.write_text("  Finished\n" + json.dumps(wrong) + "\n" + json.dumps(artifact) + "\n")
+        self.assertEqual(port_check_fixtures.artifact_path(manifest, log), dll)
+        log.write_text(json.dumps(wrong))
+        with self.assertRaisesRegex(ValueError, "expected one fixture library"):
+            port_check_fixtures.artifact_path(manifest, log)
 
     def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
         self.package("demo", dependencies=["storage"])

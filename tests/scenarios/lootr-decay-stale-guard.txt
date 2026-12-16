@@ -1,6 +1,6 @@
 # Build tests/fixtures/abi-content-replacement/pack.ps1 under the gate.
 # Use default Lootr lifecycle; fixture directly exercises the shared CAS.
-mods target\mods\lootr.mmc target\mods\abi-content-replacement.mmc
+mods target\mods\lootr.mmc target\mods\abi_content_replacement.mmc
 start
 expect moddedmc: loaded 2 mods
 botstart alice

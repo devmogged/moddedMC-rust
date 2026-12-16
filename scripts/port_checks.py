@@ -13,6 +13,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_check_fixtures
 import port_check_steps
 import port_hooks
 import port_jar
@@ -57,17 +58,20 @@ def packages(path):
     return names
 
 
-def workspace_dependencies(entries, names):
-    """Only build checked-out mods. A release manifest cannot supply a Cargo workspace."""
+def workspace_dependencies(entries, names, helpers=()):
+    """Only local scenarios can select reviewed test helpers alongside workspace mods."""
     root = port_trial.ROOT / "mods"
     for entry in entries:
         port = Path(entry["port"])
         name = port_probe.package_name(port)
-        if name in names and port.absolute() != root / name:
+        if name in names and (name in helpers or port.absolute() != root / name):
             raise ValueError(f"expected workspace port {root / name}, got {port}")
     for name in names:
         if not valid_package(name):
             raise ValueError(f"invalid workspace package {name!r}")
+        if name in helpers:
+            port_check_fixtures.source(name)
+            continue
         path = port_jar.safe_path(root / name / "Cargo.toml")
         if not path.is_file() or port_probe.package_name(path.parent) != name:
             raise ValueError(f"missing workspace package {name} at {path}")
@@ -75,7 +79,8 @@ def workspace_dependencies(entries, names):
     deps = port_jar.decode(path.read_bytes(), path)[0]
     if not isinstance(deps, dict):
         raise ValueError(f"expected a native dependency map in {path}")
-    return check_dependencies({name: deps.get(name, []) for name in names})
+    return check_dependencies({name: port_check_fixtures.HELPERS[name][1] if name in helpers
+                               else deps.get(name, []) for name in names})
 
 
 def boot_dependencies(directory, names):
@@ -302,8 +307,11 @@ def select(entries, args):
             continue
         if not owners <= required or not required & references:
             raise ValueError(f"{name}: scenario does not load its subject package")
-        cases.append(dict(scenario=name, sha256=port_server.digest(path),
-                          packages=sorted(required | set(args.with_package)), status="pending"))
+        case = dict(scenario=name, sha256=port_server.digest(path),
+                    packages=sorted(required | set(args.with_package)), status="pending")
+        if helpers := required & port_check_fixtures.HELPERS.keys():
+            case["fixtures"] = sorted(helpers)
+        cases.append(case)
     return dict(releases=releases, cases=cases, client=sorted(clients))
 
 
@@ -478,19 +486,21 @@ def preflight(entries, directory, rows):
         if row["status"] == "blocked":
             continue
         names = tuple(row["packages"])
-        if names not in checked:
+        helpers = tuple(row.get("fixtures", ()))
+        key = (names, helpers)
+        if key not in checked:
             try:
                 if directory is None:
-                    graph = workspace_dependencies(entries, names)
+                    graph = workspace_dependencies(entries, names, helpers)
                 else:
                     missing = [n for n in names if not (directory / f"{n}.mmc").is_file()]
                     if missing:
                         raise ValueError("missing packages: " + ", ".join(missing))
                     graph = boot_dependencies(directory, names)
-                checked[names] = dict(dependencies=graph)
+                checked[key] = dict(dependencies=graph)
             except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
-                checked[names] = dict(status="blocked", reason=str(error))
-        row.update(checked[names])
+                checked[key] = dict(status="blocked", reason=str(error))
+        row.update(checked[key])
 
 
 def verify(entries, args):
@@ -518,11 +528,15 @@ def verify(entries, args):
     path = root / "results.json"
     replay_args = replay(args, report)
     if args.verify_actions is None:
-        names = {n for row in report["cases"] if row["status"] != "blocked" for n in row["packages"]}
+        ready = [row for row in report["cases"] if row["status"] != "blocked"]
+        names = {n for row in ready for n in row["packages"]}
         if names:
             port_trial.binaries(args)
             print(f"Building {', '.join(sorted(names))} in {root}", flush=True)
-            failures = port_trial.build_workspace_mods(root, names)
+            helpers = {n for row in ready for n in row.get("fixtures", ())}
+            failures = port_trial.build_workspace_mods(root, names - helpers)
+            if helpers:
+                failures.update(port_check_fixtures.build(root, helpers))
             for row in report["cases"]:
                 if failed := [n for n in row["packages"] if n in failures]:
                     row.update(status="blocked", reason="; ".join(f"{n}: {failures[n]}" for n in failed))

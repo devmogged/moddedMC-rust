@@ -1,10 +1,15 @@
 # Builds independently linked Create and fixture DLLs into the caller's isolated
 # target; outputs scenario packages in this worktree only.
-param([string]$CreateAssets, [string]$AdditionsAssets, [ValidateSet('pack','dev')][string]$Profile = 'pack', [switch]$SkipBuild, [switch]$FixtureOnly, [switch]$WithAdditions)
+param([string]$CreateAssets, [string]$AdditionsAssets, [ValidateSet('pack','dev')][string]$Profile = 'pack', [switch]$SkipBuild, [switch]$FixtureOnly, [switch]$WithAdditions,
+    [string]$Library, [string]$OutDir)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-if (!$env:CARGO_TARGET_DIR) { throw 'Set the isolated CARGO_TARGET_DIR before building' }
-$profileConfig = Join-Path $PSScriptRoot 'pack-profile.toml'
+if ($Library) {
+    if ($WithAdditions) { throw 'A supplied library packages only the fixture' }
+    $SkipBuild = $true
+    $FixtureOnly = $true
+} elseif (!$env:CARGO_TARGET_DIR) { throw 'Set the isolated CARGO_TARGET_DIR before building' }
+$profileConfig = Join-Path $PSScriptRoot '../pack-profile.toml'
 if (!$SkipBuild) {
     Push-Location $root
     try {
@@ -23,7 +28,7 @@ if (!$SkipBuild) {
 $profileDir = if ($Profile -eq 'dev') { 'debug' } else { 'pack' }
 
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
-$dir = Join-Path $root 'target\mods'
+$dir = if ($OutDir) { $OutDir } else { Join-Path $root 'target\mods' }
 New-Item -ItemType Directory -Force $dir | Out-Null
 $ids = @('kinetic_fixture')
 if (!$FixtureOnly) { $ids = @('create') + $ids }
@@ -40,8 +45,8 @@ foreach ($id in $ids) {
         $bytes = [Text.Encoding]::UTF8.GetBytes($json)
         $entry.Write($bytes, 0, $bytes.Length)
         $entry.Dispose()
-        $library = Join-Path $env:CARGO_TARGET_DIR "$profileDir\$id.dll"
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, 'windows-x86_64.dll') | Out-Null
+        $dll = if ($Library) { $Library } else { Join-Path $env:CARGO_TARGET_DIR "$profileDir\$id.dll" }
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $dll, 'windows-x86_64.dll') | Out-Null
         if ($id -in @('create','createaddition')) {
             $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             foreach ($folder in 'data', 'assets') {
