@@ -53,6 +53,18 @@ client read_screen
 client assert_result {"pointer":"/slots/17/count","equals":0}
 client assert_result {"pointer":"/slots/24/count","equals":0}
 client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace block 0 150 1 container.26 with minecraft:diamond 11
+cmd data get block 0 150 1 Items[0].count
+expect following block data: 11$
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd data get block 0 150 1 Items[0].count
+expect following block data: 11$
 client close_screen
 cmd data get block 0 150 0 storagenetwork_filter.operation.compare
 expect following block data: "equal"$
