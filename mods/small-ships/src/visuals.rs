@@ -146,13 +146,14 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
         },
     )?;
     if cfg!(feature = "original-rigs") {
+        let sail = crate::item_model("smallships:cotton_sails", "paper");
         for kind in TYPES {
-            for (part, carrier) in [("hull", "oak_boat"), ("sail", "white_banner")] {
+            for (part, model) in [("hull", "minecraft:item/oak_boat"), ("sail", sail.as_str())] {
                 items.add_item(
                     registry,
                     &Item {
                         id: &format!("smallships:rig_{kind}_{part}"),
-                        model: &format!("minecraft:item/{carrier}"),
+                        model,
                         carrier: "minecraft:paper",
                         display_name: "Ship presentation",
                     },

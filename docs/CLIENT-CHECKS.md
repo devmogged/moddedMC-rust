@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Small Ships 2.0.2
+
+- **[review]** Use the local release package with the optional renderer enabled. The [oak cog check](../tests/client/small-ships-release-art.txt) observed animated frames for both hull and sail and captured a patterned banner. Compare the waterline, sail attachment and banner motion with the original while turning and changing sail state. Repeat for the other hulls. The generated checks cover the 14 default hull and sail models, but cannot judge motion or alignment.
+
 ### Farmer's Delight cutting board
 
 - **[review]** Put two raw beef on a cutting board and restart. Check that the board still shows the beef, then cut once with a flint knife. One beef should remain, with a knife sound and food particles. The [client check](../tests/client/farmersdelight-cutting-board.txt) timed out waiting for terrain before the board interaction. The [server check](../tests/scenarios/farmersdelight-cutting-board.txt) passed, including tool wear and restart.
