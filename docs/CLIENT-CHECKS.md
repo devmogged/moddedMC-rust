@@ -2169,6 +2169,8 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 
 ### Sophisticated Storage barrel upgrade row (#2091)
 
+- **[review]** Install a Crafting Upgrade in a barrel, open its upgrade menu and place two planks vertically in the right column. Take four sticks onto the cursor. Enable refill and repeat with spare planks in the barrel, then shift-click the result into storage. Check that each click updates the visible grid and that the sticks stay in the chosen destination after reconnecting. The [server check](../tests/scenarios/sophisticated-storage-crafting.txt) covers both transfers and crash recovery.
+
 - **[review]** Put a Filter Upgrade in a barrel and use the Storage Tool in Upgrades Display mode on the front. Verify that the installed upgrade appears along the bottom edge, persists after restart, and disappears after toggling it off. The survival scenario verified the saved setting and display entity after restart. Both Java runs stopped in the installation setup before reaching the toggle. The client fixture now starts with an installed upgrade so the readout can be checked independently.
 
 ## Polymorph selected recipe (issue #63)

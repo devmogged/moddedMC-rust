@@ -30,7 +30,6 @@ mod release_settings;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
-mod stonecutter;
 mod storage_io;
 mod storage_tool;
 mod tanks;
@@ -42,6 +41,7 @@ mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
 mod wood;
+mod workstation;
 mod xp_pump;
 
 use std::sync::OnceLock;
@@ -134,7 +134,7 @@ impl Mod for SophisticatedStorage {
         magnets::require()?;
         feeding::require()?;
         cooking::require()?;
-        stonecutter::require()?;
+        workstation::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
@@ -171,7 +171,7 @@ impl Mod for SophisticatedStorage {
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
         filters::register(registry)?;
-        stonecutter::register(registry)?;
+        workstation::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
             names::placed(event);
             wood::placed(event);
@@ -206,12 +206,12 @@ impl Mod for SophisticatedStorage {
             pages::action,
             valid_menu,
             |context, slot, stack| {
-                stonecutter::accepts(context, slot)
+                workstation::accepts(context, slot, stack)
                     .or_else(|| cooking_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
-                stonecutter::route(context)
+                workstation::route(context)
                     .or_else(|| cooking_menu::route(context, stack))
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
@@ -230,7 +230,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     feeding::tick(world, time, events);
     cooking::tick(world, time, events);
     cooking_menu::tick(world, time);
-    stonecutter::tick(world, time);
+    workstation::tick(world, time);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -482,8 +482,8 @@ fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
-    if stonecutter::is_editor(event.inventory) {
-        return stonecutter::valid(&event);
+    if workstation::is_editor(event.inventory) {
+        return workstation::valid(&event);
     }
     if cooking_menu::is_editor(event.inventory) {
         return cooking_menu::valid(&event);
@@ -509,8 +509,8 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
-    if stonecutter::is_editor(event.change.inventory) {
-        stonecutter::change(event);
+    if workstation::is_editor(event.change.inventory) {
+        workstation::change(event);
         return;
     }
     if cooking_menu::is_editor(event.change.inventory) {

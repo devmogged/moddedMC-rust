@@ -263,8 +263,12 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
             crate::stack_upgrades::accepts(stack)
         }
     } else {
-        view.kind != crate::upgrade_limits::Kind::Shulker || is_regular_stack(stack)
+        allows_contents(view.kind, stack)
     }
+}
+
+pub(crate) fn allows_contents(kind: crate::upgrade_limits::Kind, stack: &[u8]) -> bool {
+    kind != crate::upgrade_limits::Kind::Shulker || is_regular_stack(stack)
 }
 
 fn is_regular_stack(stack: &[u8]) -> bool {
