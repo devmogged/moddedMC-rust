@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import com.mojang.serialization.MapCodec;
+import dev.moddedmc.companion.BlockEntityFraction;
 import dev.moddedmc.companion.EquipmentOverlays;
 import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties;
 import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty;
@@ -19,7 +20,8 @@ public abstract class RangeSelectItemModelPropertiesMixin {
     private static ExtraCodecs.LateBoundIdMapper<Identifier, MapCodec<? extends RangeSelectItemModelProperty>> ID_MAPPER;
 
     @Inject(method = "bootstrap", at = @At("TAIL"))
-    private static void moddedmc$registerDrawProgress(CallbackInfo ci) {
+    private static void moddedmc$registerProperties(CallbackInfo ci) {
+        ID_MAPPER.put(Identifier.fromNamespaceAndPath("moddedmc", "block_entity_fraction"), BlockEntityFraction.CODEC);
         ID_MAPPER.put(Identifier.fromNamespaceAndPath("moddedmc", "configured_draw"), EquipmentOverlays.ConfiguredDraw.CODEC);
     }
 }
