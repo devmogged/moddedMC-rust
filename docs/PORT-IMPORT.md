@@ -152,6 +152,15 @@ hotbar index and `path` to the block entity's list. The generator exercises
 insert and take independently. It checks the marked stack and both owners
 after each restart. Supply `prepare` when the block needs a neighbor or state.
 
+For a workstation that shift-crafts into an empty saved stack list, start from
+the [Crafting Upgrade fixture](../tests/fixtures/sophisticated-storage-crafting-overflow.toml).
+Supply placement and input steps in `prepare` and a read-only route back to the
+menu in `open`. In `[result]`, list the input and preview slots before and after
+the click as `[slot, item, count]`. Set `product` to the total stored output and
+`overflow` to the dropped stack. The generator fills the player's inventory,
+checks the saved list, grid and single nearby item, then repeats the checks
+after two restarts. Use an isolated site and an output list with just one stack.
+
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
 merging into an existing stack on exit. It starts the first recovery boot frozen,
