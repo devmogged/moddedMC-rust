@@ -36,6 +36,50 @@ pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
 #[derive(Clone, Copy)]
 pub struct MenuCellSettlement(&'static abi::MultiEntityCasV5);
 
+#[derive(Clone, Copy)]
+pub struct CellOutput(&'static abi::MultiEntityCasV6);
+
+pub fn require_output() -> Result<CellOutput, InterfaceUnavailable> {
+    // SAFETY: this is the complete v6 table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 6) }.map(CellOutput)
+}
+
+impl CellOutput {
+    /// Commit exact block-entity edits and queue complete stacks at a loaded position.
+    /// An empty output list uses the v1 comparison. The caller accounts for opaque contents.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        participants: &[Participant<'_>],
+        drops: &[&[u8]],
+        position: [f64; 3],
+        motion: [f64; 3],
+    ) -> bool {
+        if drops.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let Some(edits) = encode_participants(participants) else {
+            return false;
+        };
+        let drops = drops
+            .iter()
+            .map(|stack| abi::Str::new(stack))
+            .collect::<Vec<_>>();
+        // SAFETY: descriptors and stack payloads live until the synchronous call returns.
+        unsafe {
+            (self.0.compare_output)(
+                world.raw(),
+                edits.as_ptr(),
+                edits.len(),
+                drops.as_ptr(),
+                drops.len(),
+                abi::Vec3(position),
+                abi::Vec3(motion),
+            )
+        }
+    }
+}
+
 pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v5 appends the registered menu settlement operation.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 5) }.map(MenuCellSettlement)

@@ -1,0 +1,65 @@
+# Package tests/fixtures/host-player-transaction using pack.ps1.
+mods target/mods/abi_player_tx.mmc
+start
+cmd forceload add 3004 3004
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+cmd fill 3001 299 3001 3007 299 3007 minecraft:stone
+cmd setblock 3003 300 3004 abi_player_tx:ledger
+cmd setblock 3005 300 3004 abi_player_tx:ledger
+cmd data merge block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}}
+await-cmd 10 ^Test passed$ && execute if data block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}} unless data block 3005 300 3004 Paid
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+await-cmd 10 ^Test passed$ && execute if data block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}} unless data block 3005 300 3004 Paid
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd abi_cell_output
+await-crash 40
+expect abi cell output refusals preserved both ledgers
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+await-cmd 10 ^Test passed$ && execute if data block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}} unless data block 3005 300 3004 Paid
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd abi_cell_output
+await-crash 40
+expect abi cell output refusals preserved both ledgers
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 40
+expect injected process termination at host_before_transfer_retirement
+start-crash host_after_drop_entity_persist
+await-crash 40
+expect injected process termination at host_after_drop_entity_persist
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+await-cmd 10 ^Test passed$ && execute unless data block 3003 300 3004 Input if data block 3005 300 3004 {Paid:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:77}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+await-cmd 10 ^Test passed$ && execute unless data block 3003 300 3004 Input if data block 3005 300 3004 {Paid:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:77}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd kill @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd data remove block 3005 300 3004 Paid
+cmd data merge block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}}
+await-cmd 10 ^Test passed$ && execute if data block 3003 300 3004 {Input:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:77}}}} unless data block 3005 300 3004 Paid
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+cmd abi_cell_output
+await 10 abi cell output passed=true
+await-cmd 10 ^Test passed$ && execute unless data block 3003 300 3004 Input if data block 3005 300 3004 {Paid:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:77}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Marker:77}}}}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=3004,y=300,z=3004,distance=..4]
+stop
