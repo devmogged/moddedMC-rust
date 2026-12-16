@@ -636,6 +636,23 @@ species and action. A shared setup failure blocks dependent checks. An interrupt
 cannot certify even the actions it reached. Reproduce one species with `--select`, then run
 the full selection fresh using the recorded `replay` arguments and the same artifacts.
 
+For a named or wildcard scenario batch, add `--retry-from` to the original selection to
+recheck failed, blocked and pending cases. This works with both verification modes.
+
+```sh
+python scripts/port_batch.py cache/releases.json --verify-actions --scenario "*" --retry-from cache/port-trials/actions-EXAMPLE/results.json
+python scripts/port_batch.py cache/releases.json --verify-client --release-art --scenario "create-new-age-*" --retry-from cache/port-trials/client-EXAMPLE/results.json
+```
+
+Use `--list-scenarios` to inspect the subset first. The report only filters the fixtures
+you selected locally. It cannot supply commands, paths, packages or support dependencies.
+The selection must include every unresolved name and match the original subject packages
+and mode. The runner checks current dependencies and reruns the subset fresh. It saves
+the previous report digest, each prior status and whether the fixture changed. Earlier
+passes do not count toward the new result. Rerun the full selection without the filter
+for acceptance after changing the runtime, packages or harness. Server failures include
+the matching fixture line, preceding command and recent responses when available.
+
 The runner honors a fixture’s `# ... -Seed 20261120` comment and otherwise uses seed 12345. A direct `scenario.ps1 -Seed` overrides both. Its cache key includes the resolved seed, runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
 
 ## Run a batch on the real client
