@@ -330,7 +330,7 @@ def machine_cases(row):
         if role != "drop":
             fields.add("path")
         if role == "inputs":
-            fields.add("consume")
+            fields.update(("consume", "remainder_path"))
         pos, item, n = (entry.get(k) for k in ("pos", "id", quantity))
         consume, components = entry.get("consume", n), entry.get("components")
         if (entry.keys() - fields or not isinstance(pos, list) or len(pos) != 3
@@ -349,6 +349,12 @@ def machine_cases(row):
 
         return tuple(pos), match(n), match(n - consume)
 
+    def location(pos, path):
+        if not isinstance(path, str) or not re.fullmatch(r"\w+(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)*", path, re.ASCII):
+            raise ValueError("invalid machine stack path")
+        site = loaded.setdefault(pos, " ".join(map(str, pos)))
+        return f"block {site} {path}"
+
     before, after, loaded = {}, {}, {}
     for role in ("inputs", "catalysts", "outputs"):
         entries = machine.get(role, [])
@@ -356,16 +362,17 @@ def machine_cases(row):
             raise ValueError("expected a list of machine stacks")
         for entry in entries:
             pos, full, left = stack(entry, role)
-            path = entry.get("path")
-            if not isinstance(path, str) or not re.fullmatch(r"\w+(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)*", path, re.ASCII):
-                raise ValueError("invalid machine stack path")
-            site = loaded.setdefault(pos, " ".join(map(str, pos)))
-            key = f"block {site} {path}"
-            # A fully consumed input may be replaced in place.
+            key = location(pos, entry.get("path"))
+            # An output may reuse an input location once the remainder has moved.
             if (key in before and role != "outputs") or key in after:
                 raise ValueError("overlapping machine stacks")
             if role != "outputs":
                 before[key] = full
+            if "remainder_path" in entry:
+                # A belt inserts the leading product ahead of the reserved remainder.
+                key = location(pos, entry["remainder_path"])
+                if not left or key in before or key in after:
+                    raise ValueError("expected a distinct destination for a partial input")
             if role != "inputs" or left:
                 after[key] = left if role == "inputs" else full
     if before == after:

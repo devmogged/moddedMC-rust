@@ -180,6 +180,25 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(done.count("PrintingTemplate{"), 2)
         self.assertEqual(done.count('nbt={Item:{id:"create:schematic",count:1,components:'), 2)
 
+    def test_belt_keeps_remainder_separate_from_the_leading_product(self):
+        spec = TESTS / "fixtures/cei-printer-belt.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        body = cases["cei-printer-belt-before-transfer-commit.txt"].decode()
+        frozen, done = body.split("start frozen\n")[1].split("cmd tick unfreeze\n")
+        self.assertIn('Inventory.Items[0].Item{id:"create:empty_schematic",count:2}', frozen)
+        self.assertIn("unless data block 1025 100 1024 Inventory.Items[1].Item", frozen)
+        self.assertEqual(done.count('Inventory.Items[1].Item{id:"create:empty_schematic",count:1}'), 2)
+        self.assertEqual(done.count('Inventory.Items[0].Item{id:"create:schematic",count:1,'), 2)
+        source = row["machine"]["inputs"][0]
+        for change in (dict(consume=2), dict(remainder_path=source["path"]),
+                       dict(remainder_path="Items[1]\nstop"), dict(remainder_path=None)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                machine = row["machine"] | {"inputs": [source | change]}
+                port_recovery.render(row | {"machine": machine})
+
     def test_machine_allows_in_place_results_but_refuses_ambiguous_destinations(self):
         source = {"pos": [1, 50, 1], "path": "Stack", "id": "minecraft:sand", "count": 1}
         product = source | {"id": "minecraft:glass"}
