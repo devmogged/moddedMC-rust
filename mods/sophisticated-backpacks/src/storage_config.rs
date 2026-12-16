@@ -7,6 +7,7 @@ use std::collections::HashSet;
 struct Input {
     disallowed_items: HashSet<String>,
     container_items_disallowed: bool,
+    can_be_placed_in_container_items: bool,
     max_upgrades_per_storage: Vec<String>,
 }
 
@@ -14,7 +15,8 @@ impl Default for Input {
     fn default() -> Self {
         Self {
             disallowed_items: HashSet::new(),
-            container_items_disallowed: false,
+            container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
+            can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             max_upgrades_per_storage: vec![
                 "stack_upgrades|3".into(),
                 "furnace_upgrades|1".into(),
@@ -27,6 +29,7 @@ impl Default for Input {
 struct Config {
     disallowed_items: HashSet<String>,
     container_items_disallowed: bool,
+    can_be_placed_in_container_items: bool,
     limits: HashMap<String, usize>,
 }
 
@@ -34,7 +37,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             disallowed_items: HashSet::new(),
-            container_items_disallowed: false,
+            container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
+            can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             limits: HashMap::from([
                 ("stack_upgrades".into(), 3),
                 ("furnace_upgrades".into(), 1),
@@ -82,6 +86,7 @@ impl Config {
         Some(Self {
             disallowed_items: input.disallowed_items,
             container_items_disallowed: input.container_items_disallowed,
+            can_be_placed_in_container_items: input.can_be_placed_in_container_items,
             limits,
         })
     }
@@ -143,6 +148,15 @@ pub(super) fn configure() {
 
 fn config() -> &'static Config {
     CONFIG.get_or_init(Config::default)
+}
+
+pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if config().can_be_placed_in_container_items {
+        moddedmc_api::resources::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .disable_pack_resource(reg, "moddedmc:tags/item/non_nestable_container_items.json")?;
+    }
+    Ok(())
 }
 
 pub(super) fn allows(id: &str, raw: &[u8]) -> bool {

@@ -173,14 +173,20 @@ def native_type(param, rule):
 
 
 def select(report, policy):
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "groups", "values", "initializers", "blocks"}
+    maps = ("groups", "values", "initializers", "additional_values")
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", *maps}
             or not isinstance(policy.get("owner"), str)
-            or not all(isinstance(policy.get(k, {}), dict) for k in ("groups", "values", "initializers"))):
+            or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
+
+    def builder(name):
+        row = report["owners"].get(name)
+        if not row or name in row["review"]:
+            raise ValueError(f"{name}: missing or unsupported settings constructor")
+        return row
+
     owner = policy["owner"]
-    row = report["owners"].get(owner)
-    if not row or owner in row["review"]:
-        raise ValueError(f"{owner}: missing or unsupported settings constructor")
+    row = builder(owner)
     chosen = {}
     for child, schema in policy.get("groups", {}).items():
         for error in row["review"].values():
@@ -197,12 +203,20 @@ def select(report, policy):
             types.append(native_type(param, rule[1:]))
         for name, entry in group["fields"].items():
             chosen[name] = dict(group=child, keys=keys, types=types, **entry)
-    for source in ("values", "initializers"):
-        for name, rule in policy.get(source, {}).items():
-            if name in chosen or name not in row[source]:
-                reason = row["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
-                raise ValueError(f"{name}: {reason}")
-            value = row[source][name]
+    sources = [(owner, kind, policy.get(kind, {})) for kind in ("values", "initializers")]
+    for child, fields in policy.get("additional_values", {}).items():
+        if child == owner or not isinstance(fields, dict) or not fields:
+            raise ValueError(f"{child}: expected final fields from a separate settings owner")
+        sources.append((child, "values", fields))
+    for declaring, source, fields in sources:
+        config = builder(declaring)
+        for name, rule in fields.items():
+            if name in chosen:
+                raise ValueError(f"{declaring}.{name}: duplicate settings field")
+            if name not in config[source]:
+                reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
+                raise ValueError(f"{declaring}.{name}: {reason}")
+            value = config[source][name]
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
     if not chosen:
         raise ValueError("select at least one settings field")

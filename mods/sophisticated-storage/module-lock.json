@@ -7,9 +7,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "1eaef4b0bb6fd51e01bf3758f336c11adcf15108c538d2b88fe28f86ed52ad3e"
+        "settings-rules.json": "a2d171e99e96d25e0e71e16261a5f70c2b92a130acfea33e6ff78eabf14de466"
       },
-      "sha256": "933f44d04683672a4f8b079a12c4ba24c5dae4f043608f66f573ba7893d1a94a"
+      "sha256": "398f7bdd7615d193ec7e0f99b84480a401a19d021ed30611a002f34fe7404141"
     }
   },
   "package": "sophisticated-storage",

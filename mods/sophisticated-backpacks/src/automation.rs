@@ -34,11 +34,20 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Connections {
     all_block_connections_disallowed: bool,
     no_connection_blocks: Vec<String>,
+}
+
+impl Default for Connections {
+    fn default() -> Self {
+        Self {
+            all_block_connections_disallowed: release_settings::ALL_BLOCK_CONNECTIONS_DISALLOWED,
+            no_connection_blocks: Vec::new(),
+        }
+    }
 }
 
 static CONNECTIONS: OnceLock<Connections> = OnceLock::new();

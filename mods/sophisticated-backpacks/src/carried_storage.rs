@@ -45,7 +45,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            item_fluid_handler_enabled: true,
+            item_fluid_handler_enabled: crate::release_settings::ITEM_FLUID_HANDLER_ENABLED,
         }
     }
 }

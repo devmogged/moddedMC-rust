@@ -86,22 +86,25 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             chance: 0.01,
-            add_loot: true,
-            buff_health: true,
-            buff_with_potion_effects: true,
-            equip_with_armor: true,
-            play_jukebox: true,
+            add_loot: crate::release_settings::ADD_LOOT,
+            buff_health: crate::release_settings::BUFF_HEALTH,
+            buff_with_potion_effects: crate::release_settings::BUFF_WITH_POTION_EFFECTS,
+            equip_with_armor: crate::release_settings::EQUIP_WITH_ARMOR,
+            play_jukebox: crate::release_settings::PLAY_JUKEBOX,
             backpack_drop_chance: 0.5,
             looting_chance_increase_per_level: 0.15,
-            leather_weight: 625,
-            copper_weight: 250,
-            iron_weight: 125,
-            gold_weight: 25,
-            diamond_weight: 5,
-            netherite_weight: 1,
-            min_backpack_tier_mid_difficulty: 1,
-            min_backpack_tier_high_difficulty: 2,
-            local_difficulty_effects_backpack_spawns: true,
+            leather_weight: crate::release_settings::LEATHER_WEIGHT,
+            copper_weight: crate::release_settings::COPPER_WEIGHT,
+            iron_weight: crate::release_settings::IRON_WEIGHT,
+            gold_weight: crate::release_settings::GOLD_WEIGHT,
+            diamond_weight: crate::release_settings::DIAMOND_WEIGHT,
+            netherite_weight: crate::release_settings::NETHERITE_WEIGHT,
+            min_backpack_tier_mid_difficulty:
+                crate::release_settings::MIN_BACKPACK_TIER_MID_DIFFICULTY,
+            min_backpack_tier_high_difficulty:
+                crate::release_settings::MIN_BACKPACK_TIER_HIGH_DIFFICULTY,
+            local_difficulty_effects_backpack_spawns:
+                crate::release_settings::LOCAL_DIFFICULTY_EFFECTS_BACKPACK_SPAWNS,
         }
     }
 }

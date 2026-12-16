@@ -24,7 +24,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            chest_loot_enabled: true,
+            chest_loot_enabled: crate::release_settings::CHEST_LOOT_ENABLED,
         }
     }
 }

@@ -39,14 +39,14 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            basic_max_slot_cost: 18,
-            advanced_max_slot_cost: 72,
+            basic_max_slot_cost: crate::release_settings::BASIC_MAX_SLOT_COST,
+            advanced_max_slot_cost: crate::release_settings::ADVANCED_MAX_SLOT_COST,
             animal_multiplier: 1.0,
             hostile_multiplier: 2.0,
             entity_block_list: Vec::new(),
             hostile_overrides: Vec::new(),
             passive_overrides: Vec::new(),
-            _disallow_inventory_entities: false,
+            _disallow_inventory_entities: crate::release_settings::DISALLOW_INVENTORY_ENTITIES,
         }
     }
 }

@@ -1,5 +1,10 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server",
+  "additional_values": {
+    "net/p3pp3rf1y/sophisticatedstorage/Config$Server$ShulkerBoxDisallowedItems": {
+      "containerItemsDisallowed": ["bool"]
+    }
+  },
   "values": {
     "controllerRange": ["u32", 4, 64],
     "tooManyItemEntityDrops": ["u64", 0, 1000],
