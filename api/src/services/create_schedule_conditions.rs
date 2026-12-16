@@ -22,6 +22,31 @@ pub struct Context {
     pub carriage_count: usize,
 }
 
+/// Optional v1 suffix. The station and train can be in different chunks.
+#[repr(C)]
+pub struct StationContext {
+    pub base: Context,
+    /// -1 for no station or unavailable world, 0 for inactive, 1 for ticking.
+    pub ticking: i8,
+}
+
+/// Read the station observation from a borrowed evaluation context.
+///
+/// # Safety
+/// The pointer must be null or a valid context of the advertised size for this call.
+pub unsafe fn station_ticking(context: *const Context) -> Option<bool> {
+    // SAFETY: the caller guarantees a live prefix. Check its size before reading the suffix.
+    if unsafe { context.as_ref() }?.size < std::mem::size_of::<StationContext>() {
+        return None;
+    }
+    // SAFETY: the advertised prefix extends through the station activity byte.
+    match unsafe { (*context.cast::<StationContext>()).ticking } {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 pub type Validate = unsafe extern "C" fn(abi::Str) -> bool;
 /// Return INVALID, WAITING or READY. Emit replacement context (key 0) and
 /// human-readable waiting status (key 1). Both are UTF-8, copied immediately.
@@ -36,12 +61,32 @@ pub struct Table {
         unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, abi::Str, Validate, Evaluate) -> bool,
 }
 
+/// Providers advertising this suffix also supply the station context on evaluation.
+#[repr(C)]
+pub struct StationTable {
+    pub base: Table,
+    pub context_size: usize,
+}
+
 #[derive(Clone, Copy)]
 pub struct Conditions(&'static Table);
 
 pub fn require() -> Result<Conditions, InterfaceUnavailable> {
     // SAFETY: NAME and VERSION identify the immutable C table.
     unsafe { services::require(NAME, VERSION) }.map(Conditions)
+}
+
+/// Require station activity observations before registering a dependent condition.
+pub fn require_station() -> Result<Conditions, InterfaceUnavailable> {
+    // SAFETY: the size-prefixed extension shares the original v1 registration prefix.
+    let table = unsafe { services::require::<StationTable>(NAME, VERSION)? };
+    if table.context_size < std::mem::size_of::<StationContext>() {
+        return Err(InterfaceUnavailable {
+            name: NAME,
+            version: VERSION,
+        });
+    }
+    Ok(Conditions(&table.base))
 }
 
 impl Conditions {
@@ -67,5 +112,36 @@ impl Conditions {
                 evaluate,
             )
         }
+    }
+}
+
+#[test]
+fn station_suffix_preserves_old_context_and_distinguishes_inactive() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(size_of::<Table>(), 16);
+    assert_eq!(offset_of!(StationTable, context_size), 16);
+    assert_eq!(size_of::<StationTable>(), 24);
+    assert_eq!(size_of::<Context>(), 56);
+    assert_eq!(offset_of!(StationContext, ticking), 56);
+    assert_eq!(size_of::<StationContext>(), 64);
+    let mut ctx = StationContext {
+        base: Context {
+            size: size_of::<Context>(),
+            settings: "".into(),
+            saved: "".into(),
+            energy: std::ptr::NonNull::dangling().as_ptr(),
+            carriage_count: 0,
+        },
+        ticking: 1,
+    };
+    // SAFETY: each pointer borrows the whole fixture, with a prefix no larger than its allocation.
+    unsafe {
+        assert_eq!(station_ticking((&raw const ctx).cast()), None);
+        ctx.base.size = size_of::<StationContext>();
+        assert_eq!(station_ticking((&raw const ctx).cast()), Some(true));
+        ctx.ticking = 0;
+        assert_eq!(station_ticking((&raw const ctx).cast()), Some(false));
+        ctx.ticking = -1;
+        assert_eq!(station_ticking((&raw const ctx).cast()), None);
     }
 }

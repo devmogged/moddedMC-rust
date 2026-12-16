@@ -225,6 +225,7 @@ pub enum WorldExtension {
     GenerationSeed,
     LocalSnow,
     RingBell,
+    EntityTicking,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -470,6 +471,10 @@ impl WorldExtension {
             Self::LocalSnow => (
                 std::mem::offset_of!(abi::BlockWorldV1, snowing_at),
                 "moddedmc:block_world.snowing_at",
+            ),
+            Self::EntityTicking => (
+                std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
+                "moddedmc:block_world.entity_ticking",
             ),
             Self::RingBell => (
                 std::mem::offset_of!(abi::BlockWorldV1, ring_bell),
@@ -3484,6 +3489,16 @@ impl World<'_> {
         };
         // SAFETY: the field is size-checked and the world is borrowed for the call.
         unsafe { ((&raw const (*table).ring_bell).read())(self.raw, pos, expected, direction) }
+    }
+
+    /// Whether entities at this position can tick, without loading the chunk.
+    /// A host that lacks the query returns None, distinct from an inactive chunk.
+    pub fn entity_ticking(self, pos: Pos) -> Option<bool> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, entity_ticking))?;
+        // SAFETY: the field is size-checked and the world is borrowed for this call.
+        Some(unsafe { ((&raw const (*table).entity_ticking).read())(self.raw, pos) })
     }
 
     pub fn id(self) -> usize {
