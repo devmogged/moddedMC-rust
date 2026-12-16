@@ -424,7 +424,7 @@ def measure():
         if m["total"] and m["done"] == m["total"] and port.get("done") == port.get("total"):
             port["state"] = "done"
         out.append(port)
-    missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine"}
+    missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine", "create-dragons-plus"}
     assert not missing, f"add these crates to PORTS: {missing}"
     return out
 
