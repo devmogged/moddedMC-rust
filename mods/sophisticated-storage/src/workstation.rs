@@ -18,7 +18,7 @@ use moddedmc_api::{
     entities::Entity,
     inventory_menu::{self, Access, Control, ManagedChange, ManagedSlots, Validity},
     mobs, multi_entity_cas,
-    player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit, StackEdit},
+    player_transactions::{self, SlotEdit, StackEdit},
     saved_data::{self, Key},
 };
 
@@ -99,9 +99,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     crafting::require()?.require_selected_placement()?;
     inventory_menu::require_result_actions()?;
     player_transactions::require_archive_transfers()?;
-    player_transactions::require_archive_cell_transfers()?;
-    multi_entity_cas::require_player()?;
-    multi_entity_cas::require_archive()?;
+    multi_entity_cas::require_menu()?;
     saved_data::require()?;
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     effects::require()?;
@@ -659,11 +657,23 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let _ = apply();
 }
 
-fn player_insert(slots: &mut [Vec<u8>], result: &Compound, limit: u32) -> Option<()> {
+// Quick moves scan in reverse menu order. Crafting remainders use
+// Inventory.add, which tries matching hands before other main slots.
+fn player_insert(
+    slots: &mut [Vec<u8>],
+    result: &Compound,
+    limit: u32,
+    selected: Option<u8>,
+) -> Option<u32> {
     let mut remaining = count(result)?;
-    // Vanilla player quick moves fill matching stacks, then empty slots.
     for empty in [false, true] {
-        for raw in slots.iter_mut().rev() {
+        let hands = selected
+            .filter(|_| !empty)
+            .into_iter()
+            .flat_map(|slot| [usize::from(slot), 40]);
+        let main = (0..36).map(|i| if selected.is_some() { i } else { 35 - i });
+        for index in hands.chain(main) {
+            let raw = slots.get_mut(index)?;
             if raw.is_empty() != empty {
                 continue;
             }
@@ -683,11 +693,11 @@ fn player_insert(slots: &mut [Vec<u8>], result: &Compound, limit: u32) -> Option
             *raw = bytes(&amount(result, existing + moved)?)?;
             remaining -= moved;
             if remaining == 0 {
-                return Some(());
+                return Some(0);
             }
         }
     }
-    None
+    Some(remaining)
 }
 
 fn storage_insert(
@@ -711,21 +721,6 @@ fn storage_insert(
     inventory.insert(result, limit)?;
     crate::compacting::on_insert(world, container.storage, inventory, result, true);
     Some(())
-}
-
-fn secondary_unchanged(container: &Container, before: &Inventory, after: &Inventory) -> bool {
-    if container.other.is_none() {
-        return true;
-    }
-    let range = container.primary_slots()..container.slots();
-    before
-        .page_stacks(range.clone())
-        .zip(after.page_stacks(range))
-        .is_some_and(|(a, b)| {
-            a.iter().zip(b).all(|(a, b)| {
-                a.as_deref().and_then(decode_stack) == b.as_deref().and_then(decode_stack)
-            })
-        })
 }
 
 fn take(
@@ -761,7 +756,8 @@ fn take(
     }
     let mut player_after = snapshot.slots.clone();
     let mut cursor_after = cursor.clone();
-    let mut updated = inventory.clone();
+    let mut updated = inventory;
+    let mut drops = Vec::new();
     let mut crafts = 0;
     let attempts = if !quick {
         1
@@ -774,13 +770,16 @@ fn take(
         let mut candidate = updated.clone();
         let mut next_state = state.clone();
         let mut next_player = player_after.clone();
+        let mut next_drops = drops.clone();
         let consumed = match s.editor.kind {
             Kind::Stonecutter => next_state.consume(&mut candidate),
             Kind::Crafting => s.recipes.consume(
                 world,
                 &mut next_state,
                 &mut candidate,
-                &mut next_player[..36],
+                &mut next_player,
+                snapshot.selected,
+                &mut next_drops,
             ),
         };
         if consumed.is_none() {
@@ -798,7 +797,7 @@ fn take(
                         candidate = trial;
                     } else {
                         let mut trial = next_player.clone();
-                        if player_insert(&mut trial[..36], &result, native).is_none() {
+                        if player_insert(&mut trial, &result, native, None) != Some(0) {
                             return false;
                         }
                         next_player = trial;
@@ -828,15 +827,10 @@ fn take(
         updated = candidate;
         state = next_state;
         player_after = next_player;
+        drops = next_drops;
         crafts += 1;
     }
     if crafts == 0 {
-        return None;
-    }
-    // The one-cell cursor transaction cannot debit a secondary cell. Refuse
-    // that case rather than splitting an otherwise atomic recipe/refill.
-    if !quick && !secondary_unchanged(container, &inventory, &updated) {
-        player.action_bar("This result needs a paired-chest refill transaction.");
         return None;
     }
     save(&mut updated, upgrades, s.editor, &state)?;
@@ -859,68 +853,31 @@ fn take(
             replacement: after,
         })
         .collect();
+    let outputs = drops.iter().map(bytes).collect::<Option<Vec<_>>>()?;
+    let outputs = outputs.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let menu = (*MENU.get()?, s.editor.id);
+    let cas = multi_entity_cas::require_menu().ok()?;
     let committed = container.commit_with(updated, |participants| {
-        if quick && participants.len() > 1 {
-            if snapshot.slots == player_after {
-                return multi_entity_cas::require_archive().is_ok_and(|cas| {
-                    cas.compare_archive(
-                        world,
-                        participants,
-                        moddedmc_api::block_output::ArchiveEdit {
-                            key,
-                            expected: expected.as_deref(),
-                            replacement: &replacement,
-                        },
-                    )
-                });
-            }
-            return multi_entity_cas::require_player().is_ok_and(|cas| {
-                cas.compare_player(
-                    world,
-                    entity,
-                    &edits,
-                    participants,
-                    Some(moddedmc_api::block_output::ArchiveEdit {
-                        key,
-                        expected: expected.as_deref(),
-                        replacement: &replacement,
-                    }),
-                )
-            });
-        }
-        let Some(primary) = participants.first() else {
-            return false;
-        };
-        if !container.unchanged(world) {
-            return false;
-        }
-        player_transactions::require_archive_cell_transfers().is_ok_and(|cas| {
-            cas.compare(
-                world,
-                entity,
-                ArchiveEdit {
+        cas.compare(
+            world,
+            entity,
+            multi_entity_cas::MenuEdit {
+                menu,
+                selected: snapshot.selected,
+                cursor: StackEdit {
+                    expected: &cursor,
+                    replacement: &cursor_after,
+                },
+                slots: &edits,
+                cells: participants,
+                archive: Some(moddedmc_api::block_output::ArchiveEdit {
                     key,
                     expected: expected.as_deref(),
                     replacement: &replacement,
-                    slots: &edits,
-                    selected: Some(snapshot.selected),
-                    selected_after: None,
-                    cursor: Some(StackEdit {
-                        expected: &cursor,
-                        replacement: &cursor_after,
-                    }),
-                    item: None,
-                },
-                CellEdit {
-                    position: primary.position,
-                    state: primary.expected.state,
-                    incarnation: primary.expected.incarnation,
-                    expected: Some(&primary.expected.nbt),
-                    replacement_state: primary.expected.state,
-                    replacement: Some(primary.replacement),
-                },
-            )
-        })
+                }),
+                drops: &outputs,
+            },
+        )
     });
     committed.then_some(())?;
     let pos = player.position();

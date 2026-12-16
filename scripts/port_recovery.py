@@ -66,6 +66,15 @@ def transfer_fixture(row, kind, *extra):
     return pos, block, item, marker
 
 
+def menu_session(x, y, z):
+    site = f"{x} {y} {z}"
+    load = (f"cmd forceload add {x} {z-2} {x} {z}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {site} if loaded {x} {y} {z-2}")
+    join = ("botstart tester\nawait 30 \\[bot\\] joined as tester\ncmd gamemode survival tester\n"
+            f"cmd tp tester {x + 0.5} {y} {z - 1.5}\nawait 10 \\[bot\\] teleported to")
+    return load, join
+
+
 def menu_cases(row):
     """Shift one marked item between the player and an empty persisted slot list."""
     (x, y, z), block, item, marker = transfer_fixture(row, "menu", "slot", "hotbar", "path")
@@ -74,10 +83,7 @@ def menu_cases(row):
             or not isinstance(path, str) or len(path) > 256 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)):
         raise ValueError("expected menu slot, first hotbar index and saved stack list path")
     site = f"{x} {y} {z}"
-    load = (f"cmd forceload add {x} {z-2} {x} {z}\n"
-            f"await-cmd 30 ^Test passed$ && execute if loaded {site} if loaded {x} {y} {z-2}")
-    join = ("botstart tester\nawait 30 \\[bot\\] joined as tester\ncmd gamemode survival tester\n"
-            f"cmd tp tester {x + 0.5} {y} {z - 1.5}\nawait 10 \\[bot\\] teleported to")
+    load, join = menu_session(x, y, z)
     stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
     exact = f'id:"{item}",count:1,components:{{"minecraft:custom_data":{{Marker:{marker}}}}}'
     check = f"await-cmd 10 ^Test passed$ && execute if block {site} {block} "
@@ -105,6 +111,83 @@ def menu_cases(row):
                                  prepare=prepare + "\nbot quit", trigger="\n".join([load, join, before, move(index)]),
                                  success=after + "\nbot quit", before=observe(before), after=observe(after))))
     return cases
+
+
+def result_cases(row):
+    """Shift a result to an empty saved list while a full inventory forces a world output."""
+    fields = {"name", "mods", "prepare", "open", "result"}
+    if (set(row) != fields or not isinstance(row["result"], dict)
+            or any(not isinstance(row[k], str) or not row[k].strip() for k in ("prepare", "open"))):
+        raise ValueError("expected placement, menu opening and a result fixture")
+    spec = row["result"]
+    if spec.keys() != {"pos", "path", "slot", "ready", "settled", "product", "overflow"}:
+        raise ValueError("invalid result fixture fields")
+    pos, path, slot = spec["pos"], spec["path"], spec["slot"]
+    if (not isinstance(pos, list) or len(pos) != 3
+            or any(type(v) is not int or not -(2**31) + 4 <= v <= 2**31 - 4 for v in pos)
+            or type(slot) is not int or not 0 <= slot < 54
+            or not isinstance(path, str) or len(path) > 256 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)):
+        raise ValueError("expected result position, slot and saved stack list path")
+
+    def stack(value, allow_empty=False):
+        if (not isinstance(value, list) or len(value) != 2 or not isinstance(value[0], str)
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", value[0])
+                or type(value[1]) is not int or not 0 <= value[1] <= 99
+                or (value[0] == "minecraft:air") != (value[1] == 0)
+                or (not allow_empty and not value[1])):
+            raise ValueError("expected result item and count")
+        return value
+
+    def menu(rows):
+        checks = {}
+        if not isinstance(rows, list):
+            raise ValueError("expected result menu observations")
+        for entry in rows:
+            if (not isinstance(entry, list) or len(entry) != 3 or type(entry[0]) is not int
+                    or not 0 <= entry[0] < 54 or entry[0] in checks):
+                raise ValueError("expected distinct result menu slots")
+            checks[entry[0]] = stack(entry[1:], True)
+        return checks
+
+    ready, settled = menu(spec["ready"]), menu(spec["settled"])
+    if (slot not in ready or not ready[slot][1] or ready.keys() != settled.keys()
+            or not any(ready[i] != settled[i] for i in ready if i != slot)):
+        raise ValueError("expected preview and changed input on matching menu slots")
+    product, count = stack(spec["product"])
+    drop, amount = stack(spec["overflow"])
+    if ready[slot][0] != product or count % ready[slot][1]:
+        raise ValueError("expected whole preview batches in destination")
+    x, y, z = pos
+    site = f"{x} {y} {z}"
+    load, join = menu_session(x, y, z)
+    full = "await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0"
+    setup = "\n".join([load, "cmd difficulty peaceful",
+                       f"cmd fill {x-3} {y-1} {z-4} {x+3} {y-1} {z+3} minecraft:stone",
+                       f"cmd fill {x-3} {y} {z-4} {x+3} {y+3} {z+3} minecraft:air",
+                       join, row["prepare"].strip(), "cmd give tester minecraft:cobblestone 2304", full, "bot quit"])
+    nearby = f"type=minecraft:item,x={x},y={y},z={z},distance=..6"
+    one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
+    empty = (f"await-cmd 15 ^Test passed$ && execute unless data block {site} {path}[0] "
+             f"unless entity @e[{nearby}]")
+    paid = (f'await-cmd 15 ^Test passed$ && execute if data block {site} {path}[{{id:"{product}",count:{count}}}] '
+            f'unless data block {site} {path}[1]\n'
+            f'{one}@e[{nearby},nbt={{Item:{{id:"{drop}",count:{amount}}}}}]\n{one}@e[{nearby}]')
+
+    def observe(checks):
+        steps = [f"bot expect inventory-within 10 slot {i} {item} {n}" for i, (item, n) in checks.items()]
+        # World queries can finish before the bot has even opened the screen.
+        last = next(reversed(checks))
+        item, n = checks[last]
+        steps.append(f"await 15 did: expect inventory-within 10 slot {last} {re.escape(item)} {n}$")
+        return "\n".join(steps)
+
+    view = "\n".join([load, join, full, row["open"].strip()])
+    before = "\n".join([view, observe(ready), empty])
+    after = "\n".join([observe(settled), paid, full])
+    close = "bot inventory-close\nbot quit"
+    return render(dict(name=row["name"], mods=row["mods"], prepare=setup, drop=True,
+                       trigger=f"{before}\nbot inventory-click {slot} shift-left",
+                       success=f"{after}\n{close}", before=f"{before}\n{close}", after=f"{view}\n{after}\n{close}"))
 
 
 def hopper_cases(row):
@@ -165,6 +248,8 @@ def render(row, *, settled=None):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
     if "menu" in row:
         return menu_cases(row)
+    if "result" in row:
+        return result_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",

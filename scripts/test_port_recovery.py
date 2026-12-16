@@ -41,6 +41,36 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_result_recovery_accounts_for_grid_destination_and_world(self):
+        spec = TESTS / "fixtures/sophisticated-storage-crafting-overflow.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 7)
+        for path, body in cases.items():
+            trigger, *boots = body.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(trigger.count("bot inventory-click 14 shift-left"), 1)
+            for boot in boots:
+                self.assertNotIn("bot inventory-click 14", boot)
+                if path.endswith("-before-transfer-commit.txt"):
+                    self.assertIn("slot 10 minecraft:honey_bottle 2", boot)
+                    self.assertIn("unless entity @e[type=minecraft:item,", boot)
+                    self.assertIn("unless data block 1025 100 1025 Items[0]", boot)
+                else:
+                    self.assertIn("slot 10 minecraft:glass_bottle 1", boot)
+                    self.assertIn('Items[{id:"minecraft:sugar",count:6}]', boot)
+                    self.assertIn('nbt={Item:{id:"minecraft:glass_bottle",count:1}}', boot)
+                    self.assertIn(r"^Test passed\. Count: 1$", boot)
+        result = row["result"]
+        for change in (dict(product=["minecraft:sugar", 5]), dict(path="Items\nstop"),
+                       dict(overflow=["minecraft:glass_bottle", 0]), dict(slot=True),
+                       dict(ready=result["ready"] * 2), dict(settled=result["ready"]),
+                       dict(settled=[[14, "minecraft:air", 0]])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"result": result | change})
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"open": "cmd say hello\nstart-crash host_after_transfer_commit"})
+
     def test_menu_recovery_reverses_ownership_on_take(self):
         spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

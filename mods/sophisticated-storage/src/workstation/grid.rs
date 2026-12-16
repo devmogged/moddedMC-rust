@@ -78,6 +78,8 @@ impl Recipes {
         state: &mut State,
         inventory: &mut Inventory,
         player: &mut [Vec<u8>],
+        selected_slot: u8,
+        drops: &mut Vec<Compound>,
     ) -> Option<()> {
         let selected = self.selected()?;
         let grid = images(state)?;
@@ -94,7 +96,10 @@ impl Recipes {
         };
         for (cell, placed) in state.inputs.iter_mut().zip(placement.cells) {
             let Some(input) = cell.as_ref() else { continue };
-            if state.refill && placed.remainder.is_none() && refill(inventory, player, input)? {
+            if state.refill
+                && placed.remainder.is_none()
+                && refill(inventory, &mut player[..36], input)?
+            {
                 continue;
             }
             let n = count(input)?;
@@ -114,12 +119,47 @@ impl Recipes {
                     {
                         *left = amount(left, count(left)? + count(&returned)?)?;
                     }
-                    _ => player_insert(player, &returned, limit)?,
+                    _ => {
+                        let left = player_insert(player, &returned, limit, Some(selected_slot))?;
+                        overflow(drops, &returned, left, limit)?;
+                    }
                 }
             }
         }
         Some(())
     }
+}
+
+fn overflow(
+    drops: &mut Vec<Compound>,
+    returned: &Compound,
+    mut left: u32,
+    limit: u32,
+) -> Option<()> {
+    if left == 0 {
+        return Some(());
+    }
+    if limit == 0 {
+        return None;
+    }
+    for drop in drops.iter_mut().filter(|item| same_item(item, returned)) {
+        let existing = count(drop)?;
+        let added = left.min(limit.checked_sub(existing)?);
+        *drop = amount(drop, existing + added)?;
+        left -= added;
+        if left == 0 {
+            return Some(());
+        }
+    }
+    while left != 0 {
+        if drops.len() == moddedmc_api::abi::MAX_MENU_CELL_DROPS {
+            return None;
+        }
+        let added = left.min(limit);
+        drops.push(amount(returned, added)?);
+        left -= added;
+    }
+    Some(())
 }
 
 fn refill(inventory: &mut Inventory, player: &mut [Vec<u8>], input: &Compound) -> Option<bool> {
@@ -139,4 +179,30 @@ fn refill(inventory: &mut Inventory, player: &mut [Vec<u8>], input: &Compound) -
         }
     }
     Some(false)
+}
+
+#[test]
+fn returns_merge_into_hands_before_using_a_main_slot_and_spill_only_the_excess() {
+    use fastnbt::Value;
+
+    let bottles = |n| {
+        Compound::from([
+            ("id".into(), Value::String("minecraft:glass_bottle".into())),
+            ("count".into(), Value::Int(n)),
+        ])
+    };
+    let mut slots = vec![bytes(&bottles(64)).unwrap(); 41];
+    for i in [0, 5, 40] {
+        slots[i] = bytes(&bottles(63)).unwrap();
+    }
+    assert_eq!(player_insert(&mut slots, &bottles(2), 64, Some(5)), Some(0));
+    assert_eq!(decode_stack(&slots[0]), Some(bottles(63)));
+    for i in [5, 40] {
+        assert_eq!(decode_stack(&slots[i]), Some(bottles(64)));
+    }
+    let left = player_insert(&mut slots, &bottles(4), 64, Some(5)).unwrap();
+    assert_eq!(left, 3);
+    let mut drops = vec![bottles(63)];
+    overflow(&mut drops, &bottles(4), left, 64).unwrap();
+    assert_eq!(drops, [bottles(64), bottles(2)]);
 }

@@ -2,9 +2,7 @@
 
 import gzip
 import json
-import shutil
 import struct
-import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -13,6 +11,7 @@ from unittest.mock import patch
 
 import port_structures as structures
 from port_jar import Release
+from port_test_fixture import require_jdk
 
 
 def name(value):
@@ -66,11 +65,7 @@ def data():
 
 class TestStructures(unittest.TestCase):
     def setUp(self):
-        if not shutil.which("javac") or not shutil.which("java"):
-            self.skipTest("JDK 25 not installed")
-        version = subprocess.check_output(["javac", "-version"], text=True).strip()
-        if int(version.split()[1].split(".")[0].split("-")[0]) < 25:
-            self.skipTest("requires JDK 25")
+        require_jdk()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
