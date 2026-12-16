@@ -851,6 +851,9 @@ fn write_model_report(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
 ) -> io::Result<()> {
+    let selected = std::env::var("MODDEDMC_HARNESS_MODEL_STATES").unwrap_or_default();
+    let requested: HashSet<_> = selected.split_terminator(',').collect();
+    let mut states = BTreeMap::new();
     let mut models = BTreeMap::new();
     let mut special = BTreeMap::new();
     let mut chests = BTreeMap::new();
@@ -858,6 +861,26 @@ fn write_model_report(
     for block in blocks {
         let mut roots = BTreeSet::new();
         if let Some(registered) = Block::from_name(&block.id) {
+            if requested.contains(block.id.as_str()) {
+                if registered.states.len() != block.states.len() {
+                    return Err(io::Error::other("block model report state count mismatch"));
+                }
+                let mut variants = Vec::with_capacity(block.states.len());
+                for (state, visual) in registered.states.iter().zip(&block.states) {
+                    // The vanilla property enum cannot express every native key.
+                    let entry = pumpkin_data::content::state(state.id.as_u32())
+                        .ok_or_else(|| io::Error::other("unknown native model state"))?;
+                    let body = if !visual.model.is_empty() {
+                        &visual.model
+                    } else if visual.bounded {
+                        &visual.rotating_model
+                    } else {
+                        &visual.overflow_body
+                    };
+                    variants.push((&*entry.properties, body));
+                }
+                states.insert(&block.id, variants);
+            }
             if let Some(kind) = crate::content::sign_kind(registered) {
                 special.insert(&block.id, kind);
             } else if pumpkin_core::block::blocks::chests::registered_chest_template(registered)
@@ -903,7 +926,7 @@ fn write_model_report(
     for item in items {
         defaults.insert(&item.id, &item.model);
     }
-    let report = json!({
+    let mut report = json!({
         "version": 1,
         "pack_sha256": hex(resource_hash),
         "packaged_only": packaged_assets_only(),
@@ -912,6 +935,10 @@ fn write_model_report(
         "special": special,
         "chests": chests,
     });
+    if !requested.is_empty() {
+        report["version"] = json!(2);
+        report["states"] = json!(states);
+    }
     fs::write(
         cache.join("native-models.json"),
         serde_json::to_vec(&report)?,
@@ -2189,7 +2216,7 @@ struct LocalAssets {
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
     jars: HashMap<String, Option<AssetJar>>,
-    jar_namespaces: HashMap<PathBuf, HashSet<String>>,
+    jar_namespaces: JarNamespaces,
     missing: bool,
     missing_optional_assets: BTreeMap<String, usize>,
     visited: HashSet<String>,
@@ -2681,7 +2708,7 @@ impl Pack {
             let Some(file) = shipped_asset(&path) else {
                 continue;
             };
-            if self.has_jar(namespace) {
+            if self.has_jar(namespace) || damaged_jar(namespace, &self.jar_namespaces) {
                 continue;
             }
             let Some(entries) = read_shipped_asset(&file)
@@ -5487,16 +5514,37 @@ fn packaged_assets_only() -> bool {
     std::env::var_os("MODDEDMC_PACKAGED_ASSETS_ONLY").is_some_and(|value| value == "1")
 }
 
-fn open_jar(
-    namespace: &str,
-    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
-) -> Option<AssetJar> {
+// None means the archive itself could not be read, as distinct from a
+// readable archive with no resources for this namespace.
+type JarNamespaces = HashMap<PathBuf, Option<HashSet<String>>>;
+
+fn named_jar(path: &FilePath, namespace: &str, hyphenated: &str) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            [namespace, hyphenated].into_iter().any(|prefix| {
+                name.starts_with(prefix) && name.as_bytes().get(prefix.len()) == Some(&b'-')
+            }) && path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("jar"))
+        })
+}
+
+fn damaged_jar(namespace: &str, namespaces: &JarNamespaces) -> bool {
+    let hyphenated = namespace.replace('_', "-");
+    namespaces
+        .iter()
+        .any(|(path, known)| known.is_none() && named_jar(path, namespace, &hyphenated))
+}
+
+fn open_jar(namespace: &str, namespaces: &mut JarNamespaces) -> Option<AssetJar> {
     if packaged_assets_only() {
         return None;
     }
     let mut candidates: Vec<PathBuf> = std::env::var_os("MODDEDMC_ASSET_JARS")
         .into_iter()
         .flat_map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
+        .filter(|path| !path.as_os_str().is_empty())
         .collect();
     let directories = std::env::current_dir().map_or_else(
         |_| Vec::new(),
@@ -5513,18 +5561,7 @@ fn open_jar(
             .flatten()
             .flatten()
             .map(|file| file.path())
-            .filter(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| {
-                        [namespace, hyphenated.as_str()].into_iter().any(|prefix| {
-                            name.starts_with(prefix)
-                                && name.as_bytes().get(prefix.len()) == Some(&b'-')
-                        }) && path
-                            .extension()
-                            .is_some_and(|ext| ext.eq_ignore_ascii_case("jar"))
-                    })
-            })
+            .filter(|path| named_jar(path, namespace, &hyphenated))
             .collect();
         jars.sort();
         candidates.extend(jars.into_iter().rev());
@@ -5535,29 +5572,36 @@ fn open_jar(
 fn select_jar(
     namespace: &str,
     candidates: Vec<PathBuf>,
-    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
+    namespaces: &mut JarNamespaces,
 ) -> Option<AssetJar> {
     for path in candidates {
-        if namespaces
-            .get(&path)
-            .is_some_and(|known| !known.contains(namespace))
-        {
+        if namespaces.get(&path).is_some_and(|known| {
+            known
+                .as_ref()
+                .is_none_or(|names| !names.contains(namespace))
+        }) {
             continue;
         }
         let Some(mut zip) = open_asset_jar(&path) else {
+            tracing::warn!("moddedmc: cannot read local asset JAR {}", path.display());
+            namespaces.insert(path, None);
             continue;
         };
-        let known = namespaces.entry(path.clone()).or_insert_with(|| {
-            let mut known = HashSet::new();
-            for name in zip.file_names().flatten() {
-                if let Some((ns, _)) = name.strip_prefix("assets/").and_then(|p| p.split_once('/'))
-                    && !known.contains(ns)
-                {
-                    known.insert(ns.to_owned());
+        let known = namespaces
+            .entry(path.clone())
+            .or_default()
+            .get_or_insert_with(|| {
+                let mut known = HashSet::new();
+                for name in zip.file_names().flatten() {
+                    if let Some((ns, _)) =
+                        name.strip_prefix("assets/").and_then(|p| p.split_once('/'))
+                        && !known.contains(ns)
+                    {
+                        known.insert(ns.to_owned());
+                    }
                 }
-            }
-            known
-        });
+                known
+            });
         if known.contains(namespace)
             && (namespace != "minecraft" || matching_client_assets(&mut zip))
         {
@@ -5566,6 +5610,23 @@ fn select_jar(
         }
     }
     None
+}
+
+#[test]
+fn damaged_named_jar_is_distinct_from_absent_artwork() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("test-mod-1.jar");
+    fs::write(&path, b"not a zip")?;
+    let mut seen = JarNamespaces::new();
+    assert!(!damaged_jar("test_mod", &seen));
+    assert!(select_jar("other", vec![path], &mut seen).is_none());
+    assert!(damaged_jar("test_mod", &seen));
+    assert!(!damaged_jar("other", &seen));
+    let empty = dir.path().join("other-1.jar");
+    ZipWriter::new(File::create(&empty)?).finish()?;
+    assert!(select_jar("other", vec![empty], &mut seen).is_none());
+    assert!(!damaged_jar("other", &seen));
+    Ok(())
 }
 
 fn matching_client_assets(zip: &mut AssetJar) -> bool {

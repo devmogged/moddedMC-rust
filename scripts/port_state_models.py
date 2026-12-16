@@ -124,6 +124,35 @@ def check_update(old, new):
         raise ValueError(f"{min(changed)}: review changed native block membership")
 
 
+def compare(expected, registered):
+    """Check each release selector on every native state that carries its axis."""
+    missing, wrong, extra, failed = [], [], [], set()
+    total = matched = 0
+    for block, selectors in sorted(expected.items()):
+        prop = next(iter(selectors)).partition("=")[0]
+        unseen = set(selectors)
+        total += len(selectors)
+        for properties, model in registered.get(block, []):
+            label = ",".join(f"{k}={v}" for k, v in sorted(properties.items()))
+            state = f"{block}[{label}]"
+            if prop and prop not in properties:
+                # Older saves may still use an independent native selector.
+                extra.append(state)
+                continue
+            selector = f"{prop}={properties[prop]}" if prop else ""
+            unseen.discard(selector)
+            if model != selectors.get(selector):
+                failed.add(block)
+                wrong.append(dict(state=state, expected=selectors.get(selector), actual=model))
+            else:
+                matched += 1
+        if unseen:
+            failed.add(block)
+            missing.extend(f"{block}[{key}]" for key in sorted(unseen))
+    return dict(selectors=total, matched_states=matched, missing=missing, mismatched=wrong,
+                unbound_states=extra, failed_blocks=sorted(failed))
+
+
 def summary(chosen):
     return dict(blocks=len(chosen["blocks"]), states=sum(map(len, chosen["blocks"].values())),
                 assets=len(chosen.get("assets", [])))

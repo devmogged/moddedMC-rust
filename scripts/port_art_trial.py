@@ -6,6 +6,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_art
@@ -14,11 +15,12 @@ import port_probe
 import port_rig_art
 import port_server
 import port_sign_art
+import port_state_models
 import port_trial
 from port_jar import MAX_MEMBER, decode, identifier, safe_path
 
 
-def capture(directory, args, names, signs=()):
+def capture(directory, args, names, signs=(), *, states=()):
     """Demand a fresh native boot, and keep its pack and model report together."""
     recipe = directory / "models.txt"
     loaded = " && ".join(rf"moddedmc: loaded {name}\s" for name in sorted(names))
@@ -41,7 +43,8 @@ def capture(directory, args, names, signs=()):
             (directory / "appearances.json").write_text(json.dumps(appearances, sort_keys=True, indent=2) + "\n",
                                                         encoding="utf-8")
 
-    port_trial.build_and_run(directory, [], recipe, args, [], capture=save, fail_fast=True, packaged_art=True)
+    port_trial.build_and_run(directory, [], recipe, args, [], capture=save, fail_fast=True, packaged_art=True,
+                             model_states=states)
     played = port_server.played(directory / "scenario.log")
     if played != {name: port_server.digest(directory / "mods" / f"{name}.mmc") for name in names}:
         raise ValueError(f"{directory}: native package hashes differ from the server log")
@@ -73,10 +76,11 @@ def extend(package, files):
     return added
 
 
-def check_served(port, snapshot, selected, package, client=None):
+def check_served(port, snapshot, selected, package, client=None, *, only_registered=False):
     try:
         return port_art.stage(port, [snapshot["pack"]], registered=snapshot["report"], select=selected,
-                              served=True, available=True, packaged=package, signs=snapshot["appearances"], client=client)[0]
+                              served=True, available=True, packaged=package, signs=snapshot["appearances"],
+                              client=client, only_registered=only_registered)[0]
     except ValueError as error:
         # An absent native display definition can prevent checking every item in that port.
         return dict(error=str(error), ready=[], review={})
@@ -132,6 +136,24 @@ def regressions(required, results):
     return losses
 
 
+def state_expectations(ports, patterns):
+    expected = {}
+    for port, jars in ports.values():
+        path = port / port_state_models.RULES
+        if not path.is_file():
+            continue
+        if len(jars) != 1:
+            raise ValueError(f"{port}: select one release for reviewed block states")
+        policy = decode(safe_path(path).read_bytes(), path)[0]
+        blocks = port_state_models.select(jars[0], policy)["blocks"]
+        for key, states in blocks.items():
+            if not patterns or any(fnmatchcase(key, pattern) for pattern in patterns):
+                if key in expected:
+                    raise ValueError(f"{key}: multiple ports claim block states")
+                expected[key] = states
+    return expected
+
+
 def verify(entries, args):
     if any("against" in entry for entry in entries):
         raise ValueError("--verify-art takes the current release only, omit against")
@@ -159,7 +181,9 @@ def verify(entries, args):
         names.add(name)
     server = port_trial.binaries(args)[0]
     binary = port_server.digest(server)
-    before = capture(first, args, names)
+    targeted = bool(args.select)
+    states = state_expectations(ports, args.select)
+    before = capture(first, args, names, states=states)
     shutil.copytree(first / "mods", last / "mods")
     selections, ownership = {}, {}
     for name, (port, _) in ports.items():
@@ -173,7 +197,7 @@ def verify(entries, args):
     if signs:
         # Discover IDs before issuing commands. Use the same trusted packages in a fresh world.
         initial = before
-        before = capture(first, args, names, signs)
+        before = capture(first, args, names, signs, states=states)
         if (before["packages"] != initial["packages"]
                 or port_model_report.selection(before["report"], patterns, before["sha256"])[0] != original):
             raise ValueError("native sign discovery inputs changed between boots")
@@ -185,11 +209,12 @@ def verify(entries, args):
     for name, selected in selections.items():
         port, sources = ports[name]
         result = results[name] = dict(registered=len(selected))
-        result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc", client)
+        result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc", client,
+                                        only_registered=targeted)
         try:
             stage, files = port_art.stage(port, sources, registered=before["report"], select=selected,
                                           available=True, packaged=first / "mods" / f"{name}.mmc",
-                                          signs=before["appearances"], client=client)
+                                          signs=before["appearances"], client=client, only_registered=targeted)
             result["release"] = stage
             added = extend(last / "mods" / f"{name}.mmc", files)
             result["added"] = len(added)
@@ -197,27 +222,32 @@ def verify(entries, args):
                 port_art.write_pack(root / f"{name}.zip", added)
         except ValueError as error:
             result["error"] = str(error)
-    after = capture(last, args, names, signs)
+    after = capture(last, args, names, signs, states=states)
     if port_server.digest(server) != binary:
         raise ValueError("server changed during the art trial")
     final, _ = port_model_report.selection(after["report"], patterns, after["sha256"])
     if not original["packaged_only"] or not final["packaged_only"]:
         raise ValueError("expected server boots with release JAR fallbacks disabled")
-    if any(original[k] != final[k] for k in ("items", "blocks", "special", "chests")):
+    if states and ("states" not in original or "states" not in final):
+        raise ValueError("rebuild the host to verify individual block model states")
+    if any(original.get(k) != final.get(k) for k in ("items", "blocks", "special", "chests", "states")):
         raise ValueError("native registrations changed between boots")
+    bindings = port_state_models.compare(states, final.get("states", {}))
     if before["appearances"] != after["appearances"]:
         raise ValueError("native sign appearances changed between boots")
     totals = Counter()
     for name, selected in selections.items():
         result = results[name]
-        served = result["after"] = check_served(ports[name][0], after, selected, last / "mods" / f"{name}.mmc", client)
+        served = result["after"] = check_served(ports[name][0], after, selected, last / "mods" / f"{name}.mmc",
+                                                 client, only_registered=targeted)
         seen = set(result["before"]["ready"])
         resolved = set(result.get("release", {}).get("ready", []))
         delivered = set(served["ready"])
         result["lost"] = sorted(seen - delivered)
         result["unsupported"] = sorted(set(selected) - resolved)
         result["undelivered"] = sorted(resolved - delivered)
-        result["verified"] = [] if "error" in result else sorted(resolved & delivered)
+        result["verified"] = [] if "error" in result else sorted(
+            (resolved & delivered).difference(bindings["failed_blocks"]))
         result["vanilla_only"] = sorted(set(result["verified"]).intersection(served.get("vanilla", [])))
         totals.update(registered=len(selected), added=result.get("added", 0), before=len(seen), after=len(delivered),
                       errors=sum("error" in stage for stage in [result, result["before"], served]),
@@ -225,7 +255,7 @@ def verify(entries, args):
         if not args.json:
             start = "unknown" if "error" in result["before"] else str(len(seen))
             print(f"{name}: {start} served before, {len(delivered)} after, "
-                  f"{len(result['verified'])}/{len(selected)} resolved and served.")
+                  f"{len(result['verified'])}/{len(selected)} verified.")
             for message in [result["before"].get("error"), result.get("error"), served.get("error")]:
                 if message:
                     print(f"  {message}")
@@ -233,7 +263,8 @@ def verify(entries, args):
     clients = port_sign_art.clients(root, final["special"], verified.intersection(signs, final["items"]))
     rigs = {model for row in results.values() for key in row["verified"]
             for model in row["after"]["rigs"].get(key, [])}
-    report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results,
+    report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results, models=bindings,
+                  selection=args.select or [],
                   signs=dict(selected=len(signs), observed=len(after["appearances"]), clients=clients),
                   rigs=dict(resolved=len(rigs), clients=port_rig_art.clients(root, rigs)),
                   packages=dict(before=before["packages"], after=after["packages"]))
@@ -248,6 +279,14 @@ def verify(entries, args):
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:
+        if states:
+            print(f"{bindings['selectors']} release selectors, {bindings['matched_states']} matching native states, "
+                  f"{len(bindings['unbound_states'])} without the release property, "
+                  f"{len(bindings['missing'])} missing, {len(bindings['mismatched'])} mismatched.")
+            for key in bindings["missing"][:5]:
+                print(f"Missing block state {key}")
+            for row in bindings["mismatched"][:5]:
+                print(f"{row['state']}: expected {row['expected']}, registered {row['actual']}")
         for name, changes in losses.items():
             for key, reason in changes.items():
                 print(f"{name} {key}: {reason}")
@@ -255,6 +294,8 @@ def verify(entries, args):
             print(f"{len(rigs)} rig definitions checked. Run client-rigs-*.txt with MODDEDMC_TESTKIT_RIGS=1.")
         print(f"{totals['verified']} verified ({totals['vanilla_only']} vanilla only), "
               f"{totals['unsupported']} unsupported, {totals['undelivered']} undelivered, "
-              f"{totals['lost']} lost, {totals['errors']} errors. See {root / 'results.json'}")
+              f"{totals['lost']} lost, {len(bindings['failed_blocks'])} failed state checks, "
+              f"{totals['errors']} asset errors. See {root / 'results.json'}")
     return int(not totals["registered"] or totals["verified"] != totals["registered"]
-               or totals["lost"] > 0 or totals["errors"] > 0 or bool(losses))
+               or totals["lost"] > 0 or totals["errors"] > 0 or bool(losses)
+               or bool(bindings["failed_blocks"]))

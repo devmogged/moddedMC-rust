@@ -112,7 +112,7 @@ def build_workspace_mods(directory, names):
 
 
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,
-                  capture=None, reuse=False, fail_fast=False, packaged_art=False):
+                  capture=None, reuse=False, fail_fast=False, packaged_art=False, model_states=()):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -139,6 +139,10 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     if packaged_art:
         env["MODDEDMC_HARNESS_MODEL_REPORT"] = "1"
         env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
+        keys = ",".join(sorted(model_states))
+        if len(keys) > 24_000:
+            raise ValueError("too many block models for one report, narrow --select")
+        env["MODDEDMC_HARNESS_MODEL_STATES"] = keys
     run = ROOT / "run" / directory.name
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")

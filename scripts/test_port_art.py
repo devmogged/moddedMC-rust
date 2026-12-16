@@ -55,6 +55,23 @@ class ArtTest(unittest.TestCase):
                                         blocks=blocks or {}, items=items or {}, special=special or {}, chests=chests or {})))
         return path
 
+    def test_targeted_trial_still_requires_each_selected_parent(self):
+        self.native("moddedmc/display_parts.json", {"unrelated": "other:missing"})
+        self.native("models/unused.json", {"parent": "other:missing"})
+        self.native("models/lamp.json", {"parent": "demo:body"})
+        self.release({"assets/demo/models/body.json": {"textures": {"all": "demo:lit"}},
+                      "assets/demo/textures/lit.png": PIXEL})
+        path = self.registered(blocks={"demo:lamp": ["demo:lamp"]})
+        args = dict(registered=path, select=["demo:lamp"])
+        with self.assertRaisesRegex(ValueError, "missing assets/other/models/missing"):
+            port_art.stage(self.port, [self.jar], **args)
+        report, files = port_art.stage(self.port, [self.jar], only_registered=True, **args)
+        self.assertEqual(report["ready"], ["demo:lamp"])
+        self.assertEqual(set(files), {"assets/demo/models/body.json", "assets/demo/textures/lit.png"})
+        self.release({})
+        with self.assertRaisesRegex(ValueError, "missing assets/demo/models/body"):
+            port_art.stage(self.port, [self.jar], only_registered=True, **args)
+
     def test_report_selects_only_matching_registrations_and_exact_served_archive(self):
         self.release({"assets/demo/items/red.json": {
             "model": {"type": "minecraft:model", "model": "minecraft:item/red_dye"}}})

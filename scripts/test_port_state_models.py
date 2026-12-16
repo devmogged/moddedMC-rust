@@ -6,6 +6,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import port_art_trial
+import port_model_report
 import port_modules
 import port_state_models as models
 
@@ -88,6 +90,40 @@ class StateModels(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 models.selectors(value)
         self.assertEqual(models.selectors({"variants": {"": model}}), {"": "demo:block/test"})
+
+    def test_native_report_checks_each_binding_even_with_identical_model_roots(self):
+        (self.root / models.RULES).write_text(json.dumps(self.rules))
+        expected = port_art_trial.state_expectations({"demo": (self.root, [self.jar()])}, ["demo:lamp"])
+        self.assertEqual(set(expected), {"demo:lamp"})
+        off, on = "minecraft:block/stone", "demo:block/red"
+        path = self.root / "native-models.json"
+        entries = [[{"lit": "false", "mode": "auto"}, off],
+                   [{"lit": "true", "mode": "auto"}, on],
+                   [{"lit": "true", "mode": "manual"}, off],
+                   [{"facing": "south"}, off]]
+
+        def report():
+            path.write_text(json.dumps(dict(version=2, pack_sha256="1" * 64, packaged_only=True,
+                                            blocks={"demo:lamp": [on, off]}, states={"demo:lamp": entries},
+                                            special={}, items={}, chests={})))
+            return port_model_report.selection(path, ["demo:lamp"], "1" * 64)[0]["states"]
+
+        checks = models.compare(expected, report())
+        self.assertEqual(checks["mismatched"], [
+            dict(state="demo:lamp[lit=true,mode=manual]", expected=on, actual=off)])
+        self.assertEqual(checks["unbound_states"], ["demo:lamp[facing=south]"])
+        self.assertEqual(checks["failed_blocks"], ["demo:lamp"])
+        entries[2][1] = on
+        self.assertEqual(models.compare(expected, report())["matched_states"], 3)
+        self.assertEqual(models.compare(expected, report())["failed_blocks"], [])
+        entries.pop(0)
+        self.assertEqual(models.compare(expected, report())["missing"], ["demo:lamp[lit=false]"])
+        entries.append([{"mode": "manual", "lit": "true"}, on])
+        with self.assertRaisesRegex(ValueError, "duplicate native model state"):
+            report()
+        entries[-1] = [{"lit": "false"}, "demo:block/unregistered"]
+        with self.assertRaisesRegex(ValueError, "invalid native model state"):
+            report()
 
 
 if __name__ == "__main__":
