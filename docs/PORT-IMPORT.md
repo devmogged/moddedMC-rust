@@ -641,6 +641,21 @@ Build the changed packages and run the emitted scenario through `scripts/scenari
 
 For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
 
+## Import custom advancements and machine statistics
+
+For a single argument-free event or an inclusive custom-stat threshold, bind the advancement ID, trigger and optional stat in [trigger-rules.json](../mods/create-enchantment-industry/trigger-rules.json). A string means the advancement and event have the same ID. For a gated criterion, pin the feature too and bind it to a native config in `feature-rules.json`.
+
+```sh
+python scripts/port_triggers.py cache/release.jar --port mods/demo --write
+python scripts/port_batch.py cache/release.jar --port-dir mods/demo --modules --adopt trigger --write
+python scripts/port_batch.py cache/update.jar --port-dir mods/demo --plan
+python scripts/port_batch.py cache/update.jar --port-dir mods/demo --modules --against cache/release.jar
+```
+
+Review the first output before adoption. The lock covers the Rust registrations, rules and advancement resources. The importer translates legacy icons and supplies English fallbacks. It refuses extra criteria, rewards, changed triggers, invalid bounds, unknown parents and unreviewed gates. Rerun the last command with `--write` to apply a clean update. The standalone generator accepts `--check` or an exact `--against` baseline for an unlocked port.
+
+Call `release_triggers::register` during registration. The stat ID doubles as its local trigger ID. The port still decides when to call `fire_criterion_trigger` or increment and fire a stat. [Blaze progression](../mods/create-enchantment-industry/src/blaze_progress.rs) credits the placer after the machine commits. Test the boundary [before completion and after restart](../tests/scenarios/cei-blaze-owner.txt) and distinguish [failed work](../tests/scenarios/cei-machine-lightning-failure.txt) from success.
+
 ## Keep a verified project across releases
 
 ```sh

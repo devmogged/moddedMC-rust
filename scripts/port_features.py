@@ -129,12 +129,13 @@ def bindings(release, port, peers=None):
 def condition(value, nodes):
     if not value.keys() & CONDITIONS:
         return None
-    rules = value.get("fabric:load_conditions")
-    if (value.keys() & CONDITIONS == {"fabric:load_conditions"} and isinstance(rules, list)
-            and len(rules) == 1 and isinstance(rules[0], dict) and rules[0].keys() == {"condition", "feature"}
-            and rules[0]["condition"] == FEATURE and isinstance(rules[0]["feature"], str)
-            and rules[0]["feature"] in nodes):
-        return nodes[rules[0]["feature"]]
+    for root, kind in (("fabric:load_conditions", "condition"), ("conditions", "type")):
+        rules = value.get(root)
+        if (value.keys() & CONDITIONS == {root} and isinstance(rules, list)
+                and len(rules) == 1 and isinstance(rules[0], dict) and rules[0].keys() == {kind, "feature"}
+                and rules[0][kind] == FEATURE and isinstance(rules[0]["feature"], str)
+                and rules[0]["feature"] in nodes):
+            return nodes[rules[0]["feature"]]
     return predicate(value)
 
 

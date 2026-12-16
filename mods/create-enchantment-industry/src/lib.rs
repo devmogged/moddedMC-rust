@@ -4,6 +4,7 @@ mod blaze_display;
 mod blaze_enchanting;
 mod blaze_forger;
 mod blaze_fuel;
+mod blaze_progress;
 mod classic_enchanting;
 mod content;
 mod crusher_experience;
@@ -32,5 +33,6 @@ mod processing_config;
 mod processing_rules;
 mod recipe_data;
 mod release_conditions;
+mod release_triggers;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

@@ -4,13 +4,17 @@ start
 cmd difficulty peaceful
 botstart tester
 wait 4
-cmd tp tester 1029.5 100 1026.5 90 0
+cmd tp tester 1029.5 100 1026.5 -90 0
 wait 3
 cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
 cmd fill 1021 100 1021 1034 106 1032 minecraft:air
 cmd gamemode survival tester
 cmd clear tester
-cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:blaze_enchanter
+await-cmd 10 ^Found 1 matching item && clear tester create_enchantment_industry:blaze_enchanter 0
+bot hotbar 0
+bot use 1031 99 1026 up
+await-cmd 10 ^Test passed$ && execute if data block 1031 100 1026 Owner
 cmd data merge block 1031 100 1026 {Seed:0L,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
 await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=fading,facing=west]
 bot use 1031 100 1026 west main 0.15625 0.5 0.5
@@ -49,6 +53,7 @@ cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_encha
 await-cmd 20 block data: 79$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 HeldItem.components
 await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1031 100 1026 ActiveEnchanting
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_enchantment=true,create_enchantment_industry:sigil_forging=false}]
 bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
 await-cmd 5 Found no elements matching HeldItem && data get block 1031 100 1026 HeldItem
@@ -66,6 +71,7 @@ await-cmd 5 block data: 321$ && data get block 1031 100 1026 ActiveEnchanting.Co
 await-cmd 20 block data: 79$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 HeldItem.components
 await-cmd 5 block data: "minecraft:diamond_pickaxe" && data get block 1031 100 1026 EnchantingTemplate.id
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:sigil_forging=true}]
 bot quit
 stop
 start

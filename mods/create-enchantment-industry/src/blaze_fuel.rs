@@ -731,6 +731,12 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
+            let completed = matches!(outcome, blaze_cues::TickOutcome::Completed | blaze_cues::TickOutcome::Strike);
+            let credit = if completed {
+                crate::blaze_progress::stage(world, machine, &old, &mut data)
+            } else {
+                None
+            };
             let pending = data.remove("PendingCreativeHeat").is_some();
             let committed = if outcome.changed() || next != stored_heat || pending {
                 if store(&mut data, amounts).is_none() {
@@ -749,6 +755,9 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                                 committed
                             } else {
                                 if abort_without_rod(world, pos, &old, machine) {
+                                    if let Some(owner) = credit && machine != Machine::Classic {
+                                        owner.failed_strike(world);
+                                    }
                                     if !crate::lightning_charge::spawn(world, target) {
                                         moddedmc_api::warn("CEI committed special processing but the lightning target became unavailable");
                                     }
@@ -770,9 +779,10 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             } else {
                 true
             };
-            if committed
-                && matches!(outcome, blaze_cues::TickOutcome::Completed | blaze_cues::TickOutcome::Strike)
-            {
+            if committed && completed {
+                if let Some(owner) = credit {
+                    owner.completed(world);
+                }
                 blaze_cues::completed(world, pos, machine);
             }
             if viewers && committed {

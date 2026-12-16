@@ -1,0 +1,39 @@
+{
+  "parent": "create_enchantment_industry:sigil_forging",
+  "criteria": {
+    "0": {
+      "conditions": {
+        "type": "minecraft:custom",
+        "bounds": {
+          "min": 1000
+        },
+        "value": "create_enchantment_industry:enchant"
+      },
+      "trigger": "create_enchantment_industry:enchant"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create_enchantment_industry.thousand_runes.desc",
+      "fallback": "Use a Blaze Enchanter 1,000 times"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "id": "create_enchantment_industry:blaze_enchanter"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.create_enchantment_industry.thousand_runes",
+      "fallback": "Thousand Runes"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
