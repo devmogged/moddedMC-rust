@@ -118,9 +118,12 @@ def build_probe(directory, probe, name, rows, dependencies=b""):
     write_files(files)
 
 
+def loaded_packages(packages):
+    return " && ".join(rf"moddedmc: loaded {p}\s" for p in dict.fromkeys(packages))
+
+
 def scenario(name, reports, count, support=(), *, steps=None):
-    packages = dict.fromkeys(r["package"] for r in reports)
-    loaded = " && ".join(rf"moddedmc: loaded {p}\s" for p in (*packages, *support))
+    loaded = loaded_packages([r["package"] for r in reports] + list(support))
     # The console can accept commands before all of the mods have registered theirs.
     ready = rf"moddedmc: registered command /port_check_{name}\s"
     lines = ["start", f"await-all 30 {loaded} && {ready}", *(steps or commands(name, count)), "stop"]

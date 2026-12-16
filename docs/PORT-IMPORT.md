@@ -535,7 +535,24 @@ Package the shipping mods and their dependencies first. Supply trusted native pa
 python scripts/port_batch.py cache/changed.json --verify-actions target/mods
 python scripts/port_batch.py cache/quark.jar --port-dir mods/quark --verify-actions target/mods --select "*EnhancedLaddersModule.onInteract*"
 python scripts/port_batch.py cache/alexsmobs.jar --port-dir mods/alexs-mobs --verify-actions target/mods --scenario alexs-mobs-skreecher-bounds --no-cache
+python scripts/port_batch.py cache/releases.json --verify-actions target/mods --scenario "*" --list-scenarios --json
+python scripts/port_batch.py cache/ships.jar --port-dir mods/small-ships --verify-actions target/mods --scenario "*-cargo*"
+python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --list-scenarios --json
+python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --with-package curios --no-cache
 ```
+
+Use `--pack-boot` on current releases to test the selected packages together. It loads only the named
+ports and explicit `--with-package` additions. A neighboring archive never grants permission to run it.
+Use `--list-scenarios --json` first to read package IDs and dependencies without launching anything.
+Missing providers, duplicate declarations, self-dependencies and cycles block the run. Supply missing
+providers explicitly and inspect the reported graph before running trusted native code.
+
+The generated scenario requires every package to load on each of two boots. The same player joins
+both times. Three marked emeralds must survive the stop and restart, with their data intact on the
+server and the correct count in the client's hotbar. A pass checks startup and player persistence.
+Run the individual mechanics and client checks separately.
+
+Quote a wildcard to discover scenarios by the packages they actually load. A shared fixture runs once, even when several subjects or patterns match. `--list-scenarios` checks the fixture declarations and package availability without starting a server. A missing package or an old cache path leaves that discovered case blocked and returns a nonzero status. Other runnable cases still run when the listing flag is removed. An exact name must be a valid native fixture, and each pattern must match a subject. Use a current release manifest without `against` for scenario selection.
 
 Each distinct scenario runs once, with the named packages from its `mods` line and any explicit `--with-package` additions. The runner stops a failed scenario at its first failed step and continues the batch. Inspect `cache/port-trials/actions-*/results.json` for the inputs, tested package hashes, fresh or cached outcome, first failure, nearby replies and client checks still to run. An empty selection, an affected handler without a linked server check or a failed scenario returns a nonzero exit. Review the source warnings and nested archives separately. A server pass makes no claim about client presentation.
 

@@ -20,7 +20,7 @@ from port_processing import FAN_TYPES, GRIND_TYPES
 from port_mechanical import TYPE as MECHANICAL
 from port_pot import TYPE as POT
 from port_board import TYPE as BOARD
-from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
+from port_jar import CONDITIONS, Release, decode, native_manifest, plan, scaffold, target_recipe, write_files
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
@@ -43,12 +43,7 @@ def stage_dependencies(paths, directory, package):
         staged = mods / path.name
         shutil.copyfile(path, staged)
         dependency = Release(staged)
-        with zipfile.ZipFile(staged) as archive:
-            if "mod.json" not in archive.namelist():
-                raise ValueError(f"missing mod.json in {path}")
-            metadata, _ = decode(archive.read("mod.json"), path)
-        if not isinstance(metadata, dict) or metadata.get("id") != name:
-            raise ValueError(f"{path} must be named after its package ID")
+        native_manifest(staged)
         dependencies[name] = dependency
     return dependencies
 
