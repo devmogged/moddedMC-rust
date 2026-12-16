@@ -2,8 +2,7 @@
 # -Seed 576 in a fresh world, with no placed test ores.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:magnetite_block
-expect registered content block create_new_age:thorium_ore
+expect-all registered content block create_new_age:magnetite_block && registered content block create_new_age:thorium_ore
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode creative tester
