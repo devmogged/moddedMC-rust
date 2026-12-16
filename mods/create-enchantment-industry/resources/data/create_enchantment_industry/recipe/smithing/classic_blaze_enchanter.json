@@ -1,0 +1,21 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "create_dragons_plus:config_feature",
+      "feature": "create_enchantment_industry:processing/classic_blaze_enchanter"
+    }
+  ],
+  "type": "minecraft:smithing_transform",
+  "addition": {
+    "item": "create_enchantment_industry:blazes_enchanting_handbook"
+  },
+  "base": {
+    "item": "create:blaze_burner"
+  },
+  "result": {
+    "item": "create_enchantment_industry:classic_blaze_enchanter"
+  },
+  "template": {
+    "item": "create_dragons_plus:blaze_upgrade_smithing_template"
+  }
+}

@@ -1,0 +1,23 @@
+# Without an enabling pack, neither the template loot nor its copy recipe is active.
+mods target/mods/create.mmc target/mods/create-dragons-plus.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd clear crafter
+cmd loot give crafter loot minecraft:chests/bastion_treasure
+await-cmd 5 following entity data: "minecraft: && data get entity crafter Inventory[0].id
+await-cmd 5 No items were found && clear crafter create_dragons_plus:blaze_upgrade_smithing_template 0
+# create_dragons_plus/recipe/crafting/blaze_upgrade_smithing_template.json
+cmd recipe give crafter create_dragons_plus:crafting/blaze_upgrade_smithing_template
+await 5 Unknown recipe
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

@@ -9,6 +9,7 @@ import port_breeding
 import port_diets
 import port_egg_bindings
 import port_entity_bindings
+import port_features
 import port_filters
 import port_fluids
 import port_goal_bindings
@@ -27,7 +28,7 @@ import port_state_models
 from port_jar import Release, changed_files, decode, safe_path
 
 
-def generated(entry, goals, *, products=None):
+def generated(entry, goals, *, products=None, peers=None):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
@@ -53,7 +54,7 @@ def generated(entry, goals, *, products=None):
             release = Release(entry["jar"], normalize=False)
             if release.sha256 != entry["sha256"]:
                 raise ValueError("release changed during filter analysis")
-            selected, missing = port_filters.staged(release, port)
+            selected, missing = port_filters.staged(release, port, peers=peers)
             changes = changed_files({filters: port_filters.module(selected)}, {}, False)
             row.update(status="differs" if changes else "matches", recipes=len(selected), absent=missing)
         except (ValueError, OSError) as error:
@@ -247,6 +248,7 @@ def build(data, native, entries):
     hooks = port_hooks.report(entries, comparisons=data["releases"])
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
+    peers = port_features.peers(data["releases"])
     for entry, declarations, ai, events in zip(data["releases"], native["releases"], goals["releases"],
                                                 hooks["releases"], strict=True):
         for result in (declarations, ai, events):
@@ -254,7 +256,7 @@ def build(data, native, entries):
             if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
-        outputs = list(generated(entry, ai))
+        outputs = list(generated(entry, ai, peers=peers))
         if check := entry.get("patch_check"):
             outputs.append(check)
         if audit := port_modules.audit(entry, outputs):

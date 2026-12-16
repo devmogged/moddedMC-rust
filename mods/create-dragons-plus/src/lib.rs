@@ -1,4 +1,4 @@
-//! Native port of the dye fluids in Create: Dragons Plus by DragonsPlus.
+//! Native dye fluids and Blaze upgrade template from Create: Dragons Plus by DragonsPlus.
 //! The recipes and tags come from Fabric 1.11.9 (Modrinth dvnIbsev), LGPL-3.0-or-later.
 //! The importer converts Fabric droplets to mB and selects the enabled vanilla colors.
 //! Upstream source: <https://github.com/DragonsPlusMinecraft/CreateDragonsPlus>.
@@ -13,12 +13,16 @@ use moddedmc_api::{
     items::{self, Item},
 };
 
+mod release_conditions;
 mod release_fluids;
+mod template;
 
-struct Dyes;
+struct DragonsPlus;
 
-impl Mod for Dyes {
+impl Mod for DragonsPlus {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        release_conditions::start()?;
+        moddedmc_api::container_loot::require()?;
         fluid_world::require()?;
         fluid_world::require_placement()?;
         fluid_world::require_bucket_vaporize()?;
@@ -28,6 +32,8 @@ impl Mod for Dyes {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        release_conditions::register(registry)?;
+        template::register(registry)?;
         let missing = |_| RegistrationError::InvalidDefinition;
         let fluids = fluid_world::require_placement().map_err(missing)?;
         let vaporize = fluid_world::require_bucket_vaporize().map_err(missing)?;
@@ -82,10 +88,10 @@ impl Mod for Dyes {
     }
 }
 
-impl VaporizeBucket for Dyes {
+impl VaporizeBucket for DragonsPlus {
     fn vaporize(world: World<'_>, pos: Pos) -> bool {
         fluid_world::require().is_ok_and(|fluids| fluids.water_evaporates(world, pos))
     }
 }
 
-moddedmc_api::export_mod!(Dyes);
+moddedmc_api::export_mod!(DragonsPlus);

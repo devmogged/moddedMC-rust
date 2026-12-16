@@ -110,7 +110,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes
-  - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight. Classic and library-dependent recipes still need review.
+  - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight.
+  - [Blaze smithing](../tests/scenarios/cei-blaze-smithing.txt) covers the bastion template, duplication, Enchanter and Forger. [Classic](../tests/scenarios/cei-classic-smithing.txt) requires its config for the handbook and smithing recipe. The [dependency alone](../tests/scenarios/create-dragons-plus-template-disabled.txt) leaves template loot and copying disabled.
+  - The Experience Hatch needs the underlying fluid hatch and its item application. The four release assembly recipes all require Zenith, absent from BUJA.
 - [ ] Client parity. [Static machine bodies](../tests/client/cei-overflow-lighting.txt) retained their baked models and responded to room lighting with New Age installed.
 
 ## Create Recycle Everything

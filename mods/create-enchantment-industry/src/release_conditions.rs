@@ -17,6 +17,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         resources.packaged_mod_present(id).ok_or(RegistrationError::InvalidDefinition)
     };
+    if !crate::classic_enchanting::enabled() {
+        for path in [
+            "create_enchantment_industry:recipe/crafting/blazes_enchanting_handbook.json",
+            "create_enchantment_industry:recipe/smithing/classic_blaze_enchanter.json",
+        ] {
+            resources.disable_pack_resource(registry, path)?;
+        }
+    }
     if !present("farmersdelight")? {
         resources.disable_pack_resource(registry, "create_enchantment_industry:recipe/cutting/farmersdelight/experience_cake_slice.json")?;
     }
