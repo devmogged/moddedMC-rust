@@ -993,6 +993,80 @@ pub struct BlockEntityEdit<'a> {
 }
 
 impl Transactions {
+    /// Consume one held input and return a product in the same transaction.
+    /// Pass empty bytes for an exhausted hand or absent product. For stacked
+    /// inputs, merge must return a complete stack only if the entire product
+    /// fits and item identity and components match. Overflow needs a block edit
+    /// and require_block_drop. The caller handles creative mode separately.
+    pub fn exchange_held(
+        self,
+        ctx: &crate::interaction::UseBlock<'_>,
+        before: &[u8],
+        remaining: &[u8],
+        product: &[u8],
+        block: Option<BlockEntityEdit<'_>>,
+        merge: impl Fn(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        let Some(player) = ctx.player else {
+            return false;
+        };
+        let Some(selected) = player.player_selected_slot() else {
+            return false;
+        };
+        let count = ctx.stack.count();
+        if count == 0 || before.is_empty() || (count == 1) != remaining.is_empty() {
+            return false;
+        }
+        let slot = if ctx.main_hand { selected } else { 40 };
+        let debit = SlotEdit {
+            slot,
+            expected: before,
+            replacement: if remaining.is_empty() {
+                product
+            } else {
+                remaining
+            },
+        };
+        if remaining.is_empty() || product.is_empty() {
+            return self.compare(ctx.world, player, &[debit], block);
+        }
+        let mut empty = None;
+        for other in [selected, 40]
+            .into_iter()
+            .chain((0..36).filter(|&s| s != selected))
+        {
+            if other == slot {
+                continue;
+            }
+            let Some(bytes) = player.player_inventory_stack(other) else {
+                if other < 36 && empty.is_none_or(|s| other < s) {
+                    empty = Some(other);
+                }
+                continue;
+            };
+            if let Some(total) = merge(&bytes).filter(|v| !v.is_empty()) {
+                let credit = SlotEdit {
+                    slot: other,
+                    expected: &bytes,
+                    replacement: &total,
+                };
+                return self.compare(ctx.world, player, &[debit, credit], block);
+            }
+        }
+        if let Some(slot) = empty {
+            let credit = SlotEdit {
+                slot,
+                expected: &[],
+                replacement: product,
+            };
+            self.compare(ctx.world, player, &[debit, credit], block)
+        } else {
+            block.is_some_and(|edit| {
+                self.compare_block_drop(ctx.world, player, debit, edit, product)
+            })
+        }
+    }
+
     /// Compare and replace all slots and the optional block entity together.
     /// Duplicate slots, invalid stacks, mismatches, contention and unavailable
     /// participants fail without mutation. The mod must account for item

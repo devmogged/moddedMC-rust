@@ -1277,6 +1277,7 @@ the effective value when a recipe needs it.
 | `moddedmc:player_item_transaction` v1 appended | `compare_archive(world, player, slots, count, archive)` | Durable exact compare of 1–37 main/offhand slots and a registered saved-data archive's old/new bytes, using the archive transfer journal. Require `Transactions::require_archive_compare()`. Slot-only compare functions retain their live behavior. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_item_use(world, player, slots, count)` | Live compare at offset 32. During one staged item-use callback, atomically validate and replace up to 37 distinct main/offhand slots. At least one edit must change a borrowed hand, which is mirrored to prevent later callback writeback. Stale inventory, selection or staged hands fail without committing. Require `Transactions::require_item_use()`. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_block_drop(world, player, slot, entity, drop)` | Journal one exact main/offhand slot edit, one exact custom block entity replacement at the same state and a single output stack at the player. The caller accounts for the output, and the host uses the durable publication queue to recover the same entity UUID. The exact slot, staged hand, full block NBT and output stack must validate before committing. Require `Transactions::require_block_drop()`. |
+| Rust SDK | `Transactions::exchange_held` | Consume one held item with an optional block entity edit. Supply the exact hand before use, the remaining input and the product. Empty bytes mean no stack. An exhausted hand receives the product. For stacked inputs, a caller-supplied merge checks item, components and capacity, then the SDK tries a free inventory slot and finally a journaled drop. Overflow without a block edit fails. Handle Creative use separately. |
 | `moddedmc:equipped_archive_transaction` v1 | `compare(world, player, edit)` | Durable exact-preimage exchange between a registered saved-data archive and 1–41 distinct player slots, including armor and offhand. Uses `ArchiveItemEdit` with an optional selected-slot guard; selection changes, cursor edits and dropped-item edits are not supported. The archive replacement and complete player image share one journal decision, and recovery finishes an interrupted decision exactly once. Changed armor must satisfy the native equipment rules. A supported staged hand must match its expected stack and is mirrored after commit. Reject invalid or stale inputs, contention and unsupported callbacks before committing; a pending committed decision requires recovery. The caller owns item accounting in the opaque archive and must not separately write the replacement. Use the SDK's equipped archive transaction extension; the existing live compare operations are unchanged. |
 | | `compare_item_use(world, player, edit)` | Appended at byte 16. Opt in during a legacy content item-use or phased start/finish/release callback. The staged hand copies must match the live inventory, and at least one changed slot must be a borrowed hand (either hand in a phased callback). The same archive and player journal commits both owners; committed hands are mirrored and ordinary callback writeback is suppressed. Only one decision per callback; do not mutate the borrowed stacks before the compare or write the archive separately. A committed decision consumes the callback even if it returns pass. Selection changes, cursor edits, dropped items and nested callbacks are unsupported. Require `EquippedArchiveTransactions::require_item_use()`; older hosts keep the original compare prefix. Direct legacy stack writes and independent mod inventory writes remain live-only. |
 | `moddedmc:atomic_give` v1 | `give(world, player, stack)` | Insert an entire nonempty saved stack into a live player's inventory, or return false without changing any slots or dropping overflow, regardless of game mode. Merge matching item and components in selected-slot, offhand, then main-slot order, then fill empty main slots up to native limits. Reject contention, invalid input, wrong world and staged held-stack callbacks. Use `player_transactions::require_atomic_give()`. The caller must handle source debit separately; this is not a cross-file durable transfer. |
@@ -8447,6 +8448,18 @@ The resolver returns `-1` for an unrecognized state, `0` for a cold source or
 `1` for a hot source. Farmer's Delight consults the resolver only for blocks
 in its heat-source tag, either directly below cookware or below a conductor.
 The registered callback is borrowed for the lifetime of the process.
+
+### Create item emptying
+
+`create:item_emptying` v1 is a read-only query for a single unit of a saved item
+stack. `simulate(stack, sink)` checks portable fluid storage, the active drain
+recipes and built-in containers in the same order as Create's item drain.
+Zero means no exchange. A positive result is the amount in mB. Sink keys are
+0 for the namespaced fluid ID (up to 1024 UTF-8 bytes), 1 for its optional
+component patch, and 2 for the complete replacement item stack. The latter
+two fields use saved NBT bounded by `MAX_STACK_BYTES`. All borrows end with
+the call. The consumer must commit the held debit, remainder and fluid credit
+together. The query itself consumes nothing.
 
 ### Create processing recipe conversion
 
