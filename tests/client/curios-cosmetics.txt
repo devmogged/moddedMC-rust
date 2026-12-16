@@ -1,0 +1,57 @@
+# The back cosmetic must never satisfy the backpack key, even when the real slot is empty.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/curios-cosmetic.json curios/curios.json
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:iron_backpack
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":8}
+client assert_result {"pointer":"/title","equals":"Curios"}
+client assert_result {"pointer":"/slots/8/tooltip/0","equals":"Toggle Cosmetics"}
+client-step 8 slot_click {"slot":8,"button":0}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Curios (Cosmetic)"}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Iron Backpack"}
+client screenshot {"name":"curios-cosmetic-back"}
+client-step 8 close_screen
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":null}
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:copper_backpack
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Copper Backpack"}
+client-step 8 close_screen
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Copper Backpack (1/1)"}
+client-step 8 close_screen
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Iron Backpack"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Copper Backpack"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd clear TestClient sophisticatedbackpacks:iron_backpack 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:copper_backpack 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:ink_sac 0
+expect No items were found
+client assert_no_render_errors
+stop
