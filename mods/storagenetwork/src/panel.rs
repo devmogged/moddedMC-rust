@@ -1,6 +1,9 @@
 //! NetworkScreenSize determines the visible stock. Only the crafting inputs,
 //! result and buttons use real positions on the six-row inventory.
-use crate::{craft, release_layouts as sizes, stack::Request};
+use crate::{
+    Listing, craft, release_layouts as sizes,
+    stack::{Request, Sort},
+};
 use moddedmc_api::{
     Player,
     catalogue_panel::{self, Page, Panels},
@@ -10,6 +13,79 @@ use moddedmc_api::{
 use std::sync::OnceLock;
 
 static SERVICE: OnceLock<Panels> = OnceLock::new();
+
+pub(super) enum Button {
+    Action,
+    Focus(bool),
+    Viewer(bool),
+}
+
+/// ButtonRequest draws a background and then an icon from the same atlas.
+/// The item remains usable in the ordinary chest if no panel is available.
+pub(super) fn button(id: &str, label: &str, icon: [u16; 4], button: Button) -> Option<Vec<u8>> {
+    let (kind, selected, offset) = match button {
+        Button::Action => ("action", false, 0),
+        Button::Focus(on) => ("focus", on, 8),
+        Button::Viewer(on) => ("viewer", on, 0),
+    };
+    let [u, v, w, h] = icon.map(i32::from);
+    let [aw, ah] = sizes::ICON_ATLAS.map(i32::from);
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": id,
+        "count": 1i32,
+        "components": {
+            "minecraft:custom_name": label,
+            "minecraft:custom_data": {
+                "moddedmc:catalogue_button": {
+                    "kind": kind, "selected": (i8::from(selected)), "offset_x": offset,
+                    "texture": "storagenetwork:textures/gui/cable.png",
+                    "atlas_width": aw, "atlas_height": ah,
+                    "u": u, "v": v, "width": w, "height": h,
+                    "background_u": 176, "background_v": 52, "hover_u": 192
+                }
+            }
+        }
+    }))
+    .ok()
+}
+
+impl Listing {
+    pub fn controls(self, slots: &mut [Option<Vec<u8>>], search_controls: bool) {
+        let sort = match self.mode {
+            Sort::Amount => sizes::ICON_SORT_AMT,
+            Sort::Mod => sizes::ICON_SORT_MOD,
+            Sort::Name => sizes::ICON_SORT_NAME,
+        };
+        slots[craft::SORT_SLOT] = button(
+            "minecraft:clock",
+            &format!("Sort by {}", self.mode.label()),
+            sort,
+            Button::Action,
+        );
+        let (label, icon) = if self.descending {
+            ("Descending", sizes::ICON_SORT_DOWN)
+        } else {
+            ("Ascending", sizes::ICON_SORT_UP)
+        };
+        slots[craft::DIRECTION_SLOT] = button("minecraft:comparator", label, icon, Button::Action);
+        if search_controls {
+            let (label, icon) = if self.focus {
+                ("Auto-focus search on", sizes::ICON_RED)
+            } else {
+                ("Auto-focus search off", sizes::ICON_GREY)
+            };
+            slots[craft::FOCUS_SLOT] =
+                button("minecraft:spyglass", label, icon, Button::Focus(self.focus));
+            let (label, icon) = if self.sync {
+                ("Sync JEI search on", sizes::ICON_JEI_GREEN)
+            } else {
+                ("Sync JEI search off", sizes::ICON_JEI_RED)
+            };
+            slots[craft::SYNC_SLOT] =
+                button("minecraft:book", label, icon, Button::Viewer(self.sync));
+        }
+    }
+}
 
 pub fn start() {
     if let Ok(panels) = catalogue_panel::require() {
@@ -84,6 +160,15 @@ impl Shape {
         };
         place(craft::DIRECTION_SLOT, Role::Control, x, y);
         place(craft::SORT_SLOT, Role::Control, x + 16, y);
+        place(craft::SYNC_SLOT, Role::Control, x + 32, y);
+        // Keep the 16-pixel fallback slot inside the frame. The six-pixel
+        // sprite starts eight pixels into the slot, just past the edit box.
+        place(
+            craft::FOCUS_SLOT,
+            Role::Control,
+            search[0] + search[2] - 6,
+            search[1] - 2,
+        );
         if !matches!(self, Self::Large) {
             let top = if expanded { 395 } else { 110 };
             for (i, index) in craft::MATRIX.into_iter().enumerate() {

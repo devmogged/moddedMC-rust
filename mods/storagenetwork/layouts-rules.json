@@ -9,6 +9,31 @@
       "EXPANDED"
     ]
   },
+  "sprites": {
+    "owner": "com/lothrazar/storagenetwork/gui/components/ButtonRequest$TextureEnum",
+    "u": "getX",
+    "v": "getY",
+    "atlas": "storagenetwork:textures/gui/cable.png",
+    "variants": [
+      "ALLOWLIST", "IGNORELIST", "SORT_AMT", "SORT_MOD", "SORT_NAME", "SORT_UP", "SORT_DOWN",
+      "JEI_RED", "JEI_GREEN", "IMPORT", "PLUS", "MINUS", "REDSTONETRUE", "REDSTONEFALSE",
+      "RED", "GREY", "CRAFTCLEAR", "SHIFT_DEFAULT", "SHIFT_SINGLE"
+    ],
+    "regions": {
+      "SORT_AMT": [16, 16],
+      "SORT_MOD": [16, 16],
+      "SORT_NAME": [16, 16],
+      "SORT_UP": [16, 16],
+      "SORT_DOWN": [16, 16],
+      "JEI_RED": [16, 16],
+      "JEI_GREEN": [16, 16],
+      "RED": [6, 11],
+      "GREY": [6, 11],
+      "CRAFTCLEAR": [7, 7],
+      "SHIFT_DEFAULT": [16, 16],
+      "SHIFT_SINGLE": [16, 16]
+    }
+  },
   "screens": {
     "STANDARD_SIZE": [
       "com/lothrazar/storagenetwork/block/inventory/ScreenNetworkInventory",
@@ -19,6 +44,7 @@
   },
   "watch": [
     "com/lothrazar/storagenetwork/gui/DefaultNetworkWidget",
+    "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
     "com/lothrazar/storagenetwork/gui/ContainerNetwork",
     "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
     "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote"

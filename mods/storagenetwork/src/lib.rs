@@ -16,6 +16,7 @@ mod holder_menu;
 mod inventory;
 mod panel;
 mod picker;
+mod preferences;
 mod process;
 mod receiver;
 mod release_layouts;
@@ -44,6 +45,7 @@ use moddedmc_api::{
     tags::{self, Tags},
     text_localization::{self, StackText},
 };
+use preferences::{Listing, Owner, Setting};
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -127,30 +129,6 @@ static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static OPERATIONS: Mutex<()> = Mutex::new(());
-static SORT_SETTINGS: LazyLock<Mutex<HashMap<String, Listing>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-#[derive(Clone, Copy)]
-struct Listing {
-    mode: stack::Sort,
-    descending: bool,
-}
-impl Default for Listing {
-    fn default() -> Self {
-        Self {
-            mode: stack::Sort::Name,
-            descending: false,
-        }
-    }
-}
-
-fn listing(player: &str) -> Listing {
-    SORT_SETTINGS
-        .lock()
-        .ok()
-        .and_then(|prefs| prefs.get(player).copied())
-        .unwrap_or_default()
-}
 
 #[derive(Clone)]
 struct Session {
@@ -574,9 +552,10 @@ fn show_catalogue(
     else {
         return false;
     };
-    let sorting = remote
-        .as_ref()
-        .map_or_else(|| listing(player.name()), |item| item.listing);
+    let sorting = remote.as_ref().map_or_else(
+        || Listing::block(world, site, Owner::Inventory),
+        |item| item.listing,
+    );
     if refresh.is_none() {
         page.shape = panel::Shape::Large.enabled(player);
     }
@@ -588,7 +567,7 @@ fn show_catalogue(
         return false;
     };
     let controls: Vec<_> = (0..VISIBLE)
-        .chain([45, 49, 50, 53])
+        .chain([45, 49, 50, craft::FOCUS_SLOT, craft::SYNC_SLOT, 53])
         .map(|slot| Control {
             slot: slot as u8,
             tag: slot as u64,
@@ -605,8 +584,7 @@ fn show_catalogue(
     if page.index + 1 < pages {
         slots[53] = indicator("minecraft:arrow");
     }
-    slots[49] = indicator("minecraft:clock");
-    slots[50] = indicator("minecraft:comparator");
+    sorting.controls(&mut slots, true);
     let session = Session {
         site,
         dimension: dimension.into(),
@@ -1781,6 +1759,8 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             45 => PREVIOUS,
             49 => SORT_NEXT,
             50 => SORT_DOWN,
+            craft::FOCUS_SLOT => preferences::FOCUS_TAG,
+            craft::SYNC_SLOT => preferences::SYNC_TAG,
             53 => NEXT,
             n if n < VISIBLE
                 || (ctx.player_slot.is_some() && ctx.kind == GhostClickKind::QuickMove) =>
@@ -2347,28 +2327,14 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
         );
         return;
     }
-    if ctx.tag == SORT_NEXT || ctx.tag == SORT_DOWN {
+    if let Some(setting) = Setting::from_tag(ctx.tag) {
         if let Some(item) = &session.remote {
-            let setting = if ctx.tag == SORT_NEXT {
-                remote::Setting::Sort
-            } else {
-                remote::Setting::Direction
-            };
             let Some(updated) = item.change(&ctx.player, setting) else {
                 return;
             };
             session.remote = Some(updated);
-        } else if let Ok(mut settings) = SORT_SETTINGS.lock() {
-            if settings.len() > 512 {
-                settings.clear();
-            }
-            let listing = settings.entry(session.owner.clone()).or_default();
-            if ctx.tag == SORT_NEXT {
-                listing.mode = listing.mode.next();
-            }
-            if ctx.tag == SORT_DOWN {
-                listing.descending = !listing.descending;
-            }
+        } else if !setting.change_block(ctx.world, session.site, identity, Owner::Inventory) {
+            return;
         }
         session.page.index = 0;
         let _ = show_catalogue(

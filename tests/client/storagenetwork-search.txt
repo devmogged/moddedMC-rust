@@ -66,7 +66,8 @@ client look_at {"pos":[0.5,150.5,0.5]}
 live 120000
 client use {"ticks":1}
 client wait_ticks {"ticks":12}
-client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/26/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
@@ -165,7 +166,7 @@ cmd data get entity TestClient Inventory[{id:"minecraft:iron_ingot"}].count
 expect following entity data: 6
 cmd data get entity TestClient Inventory[{id:"minecraft:oak_log"}].count
 expect following entity data: 1
-# A regular network terminal gets a fresh query and preserves it through an in-place sort.
+# The new terminal starts in name order regardless of the table's last sort.
 cmd setblock 0 150 0 storagenetwork:inventory
 client hotbar_select {"slot":7}
 client wait_ticks {"ticks":6}
@@ -173,8 +174,10 @@ client look_at {"pos":[0.5,150.5,0.5]}
 client use {"ticks":1}
 client wait_ticks {"ticks":12}
 client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/28/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/36/count","equals":6}
 client screen_click {"dx":30,"dy":36}
 client type_text {"text":"@storagenetwork"}
 client wait_ticks {"ticks":10}

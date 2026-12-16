@@ -480,6 +480,15 @@ public final class Testkit implements FabricClientGameTest {
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
             }
+            if (bool(a, "include_focused_edit", false)) {
+                info.addProperty("focused_edit",
+                    screen != null && screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox box
+                            && box.isFocused() ? box.getValue() : null);
+            }
+            if (bool(a, "include_jei_filter", false)) {
+                if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
+                info.addProperty("jei_filter", JeiScreen.filter());
+            }
             if (a.has("jei_recipe")) {
                 if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
                 info.add("jei", JeiScreen.read(screen, Wire.string(a, "jei_recipe")));
@@ -2097,6 +2106,7 @@ public final class Testkit implements FabricClientGameTest {
                     int button = integer(a, "button", 0, 1, 0) == 0
                         ? InputConstants.MOUSE_BUTTON_LEFT : InputConstants.MOUSE_BUTTON_RIGHT;
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
+                    if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
                     boolean accepted = screen.mouseClicked(event, false);
                     screen.mouseReleased(event);

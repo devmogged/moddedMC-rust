@@ -49,6 +49,11 @@ await 8 expect inventory ok slot 43 crafting_table 1
 await-cmd 8 following entity data: 0b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".fullstack
 bot inventory-click 49 left
 await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".sort
+bot inventory-click 51 left
+await-cmd 8 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".autoFocus
+bot inventory-click 52 left
+await-cmd 8 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".storagenetworkjei
+await-cmd 8 Found no elements matching && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".autoFocus
 bot inventory-click 83 left
 bot expect inventory-within 6 cursor minecraft:oak_log 1
 bot inventory-click 28 left

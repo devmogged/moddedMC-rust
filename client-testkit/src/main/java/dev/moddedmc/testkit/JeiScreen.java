@@ -26,6 +26,11 @@ public final class JeiScreen implements IModPlugin {
     @Override public void onRuntimeAvailable(IJeiRuntime jei) { runtime = jei; }
     @Override public void onRuntimeUnavailable() { runtime = null; }
 
+    static String filter() {
+        if (runtime == null) throw new IllegalStateException("JEI runtime is unavailable");
+        return runtime.getGuiRuntime().getIngredientFilter().getFilterText();
+    }
+
     private static IRecipeLayoutDrawable<?> recipe(Screen screen, String key) {
         if (!(screen instanceof IRecipesGui gui)) throw new IllegalStateException("Expected the JEI recipes screen");
         var id = Identifier.parse(key);

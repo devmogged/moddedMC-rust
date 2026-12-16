@@ -43,10 +43,12 @@ client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
 client wait_position {"pos":[4.5,150,4.5],"tolerance":0.2}
 client-step 10 hotbar_select {"slot":0}
 client-step 12 use {"ticks":1}
-client read_screen
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":null}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
 client assert_result {"pointer":"/slots/0/count","equals":8}
-client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+# The expanded remote scales its 472 by 538 panel to the 360-unit viewport.
+client-step 12 screen_click {"dx":-146,"dy":-168,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":4}
 client assert_result {"pointer":"/slots/0/count","equals":4}
@@ -62,10 +64,13 @@ client-step 12 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Crafting Remote"}
 client assert_result {"pointer":"/slots/43/item","equals":"minecraft:chest"}
-client-step 12 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client-step 12 screen_click {"dx":44,"dy":8}
 client read_screen
 client assert_result {"pointer":"/slots/43/item","equals":"minecraft:crafting_table"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"throw"}
+client-step 12 screen_click {"dx":-72,"dy":-110,"control":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 12 slot_click {"slot":28,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
@@ -74,7 +79,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":6}
 client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
 client screenshot {"name":"nether-remote-refill"}
-client-step 12 slot_click {"slot":27,"button":0,"mode":"pickup"}
+client-step 12 screen_click {"dx":-23,"dy":-16}
 client close_screen
 client-step 10 wait_ticks {"ticks":8}
 cmd clear TestClient minecraft:oak_planks 0

@@ -167,6 +167,7 @@ public final class Companion implements ClientModInitializer {
         capabilities = 0;
         CustomEffects.clear();
         RecipeKeys.clear();
+        CatalogueSearch.shareViewerText(false);
         DisplayVisibility.clear();
         MeasurementTools.clear();
         LogicalBlockModels.clear();

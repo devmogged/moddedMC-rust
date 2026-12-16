@@ -36,7 +36,39 @@ client hotbar_select {"slot":8}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
 client look_at {"pos":[0.5,150.5,0.5]}
 client-step 16 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+# A table focuses the field on open but does not change JEI until linked.
+client-step 8 type_text {"text":"iron"}
+client read_screen {"include_focused_edit":true,"include_jei_filter":true}
+client assert_result {"pointer":"/focused_edit","equals":"iron"}
+client assert_result {"pointer":"/jei_filter","equals":""}
+client-step 8 screen_click {"dx":30,"dy":-28,"button":1}
+client-step 10 screen_click {"dx":-42,"dy":-28}
+cmd data get block 0 150 0 storagenetworkjei
+expect following block data: 1b
+client screen_click {"dx":30,"dy":-28}
+client-step 8 type_text {"text":"gold"}
+client read_screen {"include_focused_edit":true,"include_jei_filter":true}
+client assert_result {"pointer":"/focused_edit","equals":"gold"}
+client assert_result {"pointer":"/jei_filter","equals":"gold"}
+client close_screen
+client-step 10 wait_ticks {"ticks":6}
+client-step 16 use {"ticks":1}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"gold"}
+client-step 8 screen_click {"dx":30,"dy":-28,"button":1}
+client read_screen {"include_jei_filter":true}
+client assert_result {"pointer":"/jei_filter","equals":""}
+# Click the six-pixel focus button. The change takes effect on the next open.
+client-step 10 screen_click {"dx":83,"dy":-29}
+cmd data get block 0 150 0 autoFocus
+expect following block data: 0b
+client close_screen
+client-step 10 wait_ticks {"ticks":6}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":null}
 # One stone is taken from the player first. Explicitly choose the non-default recipe.
 client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
 client read_screen {"jei_recipe":"polymorph_test:02_echo_shard"}
@@ -85,6 +117,7 @@ client-step 16 use {"ticks":1}
 # At 640x360 GUI units the entire 472x538 panel scales to fit. Hover the drawn
 # fifth hotbar slot rather than the raw, unscaled position below the window.
 client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client screen_click {"dx":64,"dy":117}
 client screen_move {"dx":-99,"dy":167,"rendered":true}
 client wait_ticks {"ticks":4}
 client screenshot {"name":"expanded-table-recipe"}
@@ -97,7 +130,8 @@ client assert_result {"pointer":"/slots/29/item","equals":"minecraft:oak_planks"
 client assert_result {"pointer":"/slots/37/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:crafting_table"}
-client-step 12 slot_click {"slot":27,"button":0}
+# Use the scaled seven-pixel clear control, not a raw inventory slot click.
+client-step 12 screen_click {"dx":-114,"dy":86}
 client read_screen
 client assert_result {"pointer":"/slots/28/count","equals":0}
 client assert_result {"pointer":"/slots/41/count","equals":0}
