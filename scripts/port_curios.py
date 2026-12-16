@@ -10,15 +10,18 @@ PRESETS = Path(__file__).resolve().parents[1] / "mods/curios/resources/data/curi
 
 
 def addition(name, value):
-    """Only unconditional size additions to a known, tag-validated preset."""
+    """Only unconditional size additions or cosmetics on a known preset."""
     parts = name.split("/")
     if (len(parts) != 4 or parts[1:3] != ["curios", "slots"]
             or not (PRESETS / parts[-1]).is_file()
-            or value.keys() - {"operation", "size", "render_toggle"}
-            or type(value.get("size")) is not int or not 1 <= value["size"] < 48
+            or value.keys() - {"operation", "size", "render_toggle", "add_cosmetic"}
+            or type(value.get("add_cosmetic", False)) is not bool
             or type(value.get("render_toggle", False)) is not bool):
         return False
-    return isinstance(value.get("operation"), str) and value["operation"].lower() == "add"
+    if "operation" not in value and "size" not in value:
+        return value.get("add_cosmetic") is True
+    return (isinstance(value.get("operation"), str) and value["operation"].lower() == "add"
+            and type(value.get("size")) is int and 1 <= value["size"] < 48)
 
 
 def preset(slot):
@@ -35,6 +38,7 @@ def preset(slot):
 def layout(sources):
     groups = defaultdict(list)
     sizes = defaultdict(lambda: 1)
+    cosmetics = set()
     defined = set()
     assignments = {}
     for package, release, names in sources:
@@ -54,7 +58,9 @@ def layout(sources):
             if slot not in slots or not addition(name, value) or name in defined:
                 raise ValueError(f"review Curios slot addition {name}")
             defined.add(name)
-            sizes[slot] += value["size"]
+            sizes[slot] += value.get("size", 0)
+            if value.get("add_cosmetic"):
+                cosmetics.add(slot)
         for slot in sorted(slots):
             values = release.data[f"curios/tags/item/{slot}.json"][0]["values"]
             if not values:
@@ -74,11 +80,21 @@ def layout(sources):
     for slot in sorted(groups, key=lambda key: (preset(key), key)):
         for index, name in enumerate(groups[slot]):
             batch, position = divmod(index, sizes[slot])
-            rounds[batch].append({"slot": slot, "item": name, "index": offset + position})
+            case = {"slot": slot, "item": name, "index": offset + position}
+            rounds[batch].append(case)
+            if slot in cosmetics:
+                rounds[batch].append(dict(case, cosmetic=True))
         offset += sizes[slot]
     if offset > 48:
         raise ValueError("multiple Curios pages require a reviewed scenario")
-    return ((offset + 8) // 9) * 9, list(rounds.values())
+    return ((offset + bool(cosmetics) + 8) // 9) * 9, list(rounds.values())
+
+
+def batches(cases):
+    for cosmetic in (False, True):
+        layer = [case for case in cases if case.get("cosmetic", False) == cosmetic]
+        for first in range(0, len(layer), 27):
+            yield cosmetic, layer[first:first + 27]
 
 
 def scenario(package, release, names, extra=()):
@@ -92,17 +108,24 @@ def scenario(package, release, names, extra=()):
     show = ["bot action curios:open_curios pressed",
             f"bot expect inventory-within 5 menu {menu + 36}",
             f"await 6 expect inventory ok menu {menu + 36}$"]
+    switch = [f"bot expect inventory-within 5 slot {menu - 1} minecraft:ink_sac 1",
+              f"await 6 expect inventory ok slot {menu - 1} ink_sac 1",
+              f"bot inventory-click {menu - 1} left",
+              f"bot expect inventory-within 5 slot {menu - 1} minecraft:glow_ink_sac 1",
+              f"await 6 expect inventory ok slot {menu - 1} glow_ink_sac 1"]
     for number, cases in enumerate(rounds):
         # Stage distinct IDs together. A return from the wrong physical slot must
         # fail its own ID check, even if every stack uses the same vanilla carrier.
-        for first in range(0, len(cases), 27):
-            batch = cases[first:first + 27]
+        for cosmetic, batch in batches(cases):
+            marker = "[minecraft:custom_data={cosmetic:1b}]" if cosmetic else ""
             for i, case in enumerate(batch):
                 name = case["item"]
                 lines.extend([f"# {case['slot']} {name}",
-                              f"cmd item replace entity crafter inventory.{i} with {name}",
+                              f"cmd item replace entity crafter inventory.{i} with {name}{marker}",
                               f"await-cmd 5 Found 1 matching item && clear crafter {name} 0"])
             lines.extend(show)
+            if cosmetic:
+                lines.extend(switch)
             for i, case in enumerate(batch):
                 lines.extend([f"bot inventory-click {menu + i} shift-left",
                               f"await-cmd 5 No items were found on player crafter && clear crafter {case['item']} 0"])
@@ -111,11 +134,16 @@ def scenario(package, release, names, extra=()):
             lines.extend(["bot quit", "stop", *start[1:]])
             for case in cases:
                 lines.append(f"await-cmd 5 No items were found on player crafter && clear crafter {case['item']} 0")
-        for first in range(0, len(cases), 27):
+        for cosmetic, batch in batches(cases):
             lines.extend(show)
-            for case in cases[first:first + 27]:
+            if cosmetic:
+                lines.extend(switch)
+            for case in batch:
                 lines.extend([f"bot inventory-click {case['index']} shift-left",
                               f"await-cmd 5 Found 1 matching item && clear crafter {case['item']} 0"])
+                if cosmetic:
+                    lines.append('await-cmd 5 ^Test passed && execute if data entity crafter Inventory'
+                                 '[{id:"' + case["item"] + '",components:{"minecraft:custom_data":{cosmetic:1b}}}]')
             lines.extend(["bot inventory-close", "cmd clear crafter"])
     lines.extend(["bot quit", "stop", r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"])
     return "\n".join(lines) + "\n", [case for cases in rounds for case in cases]

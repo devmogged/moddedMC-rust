@@ -1,0 +1,72 @@
+# Switching views replaces only slots with add_cosmetic. Both inventories must survive restart.
+mods target/mods/curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+datapack tests/fixtures/curios-cosmetic-charm curios-cosmetic-charm
+start
+expect moddedmc: loaded curios
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1025 299 1025
+cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+await 10 \[bot\] teleported to Vector3 .*x: 1025\.5, y: 300\.0, z: 1025\.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={worn:1b}]
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={style:1b}]
+await-cmd 10 Found 2 matching item && clear tester minecraft:emerald 0
+bot action curios:open_curios pressed
+bot expect inventory-within 5 slot 8 minecraft:ink_sac 1
+await 6 expect inventory ok slot 8 ink_sac 1
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+await 6 expect inventory ok slot 1 emerald 1
+bot inventory-click 8 left
+bot expect inventory-within 5 slot 8 minecraft:glow_ink_sac 1
+await 6 expect inventory ok slot 8 glow_ink_sac 1
+bot expect inventory-within 5 slot 0 minecraft:diamond 1
+await 6 expect inventory ok slot 0 diamond 1
+bot expect inventory-within 5 slot 1 minecraft:air 0
+await 6 expect inventory ok slot 1 air 0
+bot inventory-click 38 shift-left
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+await 6 expect inventory ok slot 1 emerald 1
+bot inventory-close
+await-cmd 10 No items were found && clear tester minecraft:emerald 0
+bot quit
+stop
+start
+expect moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+bot action curios:open_curios pressed
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+await 6 expect inventory ok slot 1 emerald 1
+bot inventory-click 1 shift-left
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{worn:1b}}}]
+bot inventory-click 8 left
+bot expect inventory-within 5 slot 8 minecraft:glow_ink_sac 1
+await 6 expect inventory ok slot 8 glow_ink_sac 1
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+await 6 expect inventory ok slot 1 emerald 1
+bot inventory-close
+cmd clear tester minecraft:emerald
+cmd gamerule minecraft:keep_inventory false
+cmd kill tester
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{style:1b}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+bot respawn
+await 30 \[bot\] teleported to Vector3
+bot action curios:open_curios pressed
+bot expect inventory-within 5 slot 8 minecraft:ink_sac 1
+await 6 expect inventory ok slot 8 ink_sac 1
+bot inventory-click 8 left
+bot expect inventory-within 5 slot 8 minecraft:glow_ink_sac 1
+await 6 expect inventory ok slot 8 glow_ink_sac 1
+bot expect inventory-within 5 slot 1 minecraft:air 0
+await 6 expect inventory ok slot 1 air 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

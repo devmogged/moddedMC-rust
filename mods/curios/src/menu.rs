@@ -1,11 +1,11 @@
-//! Page through immutable (slot type, index) addresses. Only occupied retired
+//! Page through immutable (slot type, index, layer) addresses. Only occupied retired
 //! addresses are shown after a slot shrink, and they can only be emptied.
 use std::{
     collections::BTreeMap,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use fastnbt::{ByteArray, Value};
+use fastnbt::Value;
 use moddedmc_api::{
     Player,
     block_output::ArchiveEdit,
@@ -16,8 +16,8 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ARCHIVE_LOCK, Archive, RUNTIME, Runtime, SlotType, UUID_BYTES, archive, bytes_u8, config, hex,
-    item_id, player_slots, same_stack, slots,
+    ARCHIVE_LOCK, Archive, LAYERS, Layer, RUNTIME, Runtime, SlotType, UUID_BYTES, archive,
+    bytes_u8, config, hex, item_id, player_slots, same_stack, slots,
 };
 
 const STOCK_COLUMNS: usize = 9;
@@ -27,15 +27,17 @@ const INVENTORY_GAP: u16 = 13;
 const HOTBAR_OFFSET: u16 = 58;
 const SCREEN_WIDTH: u16 = 176;
 const SCREEN_BOTTOM: u16 = 83;
+const TOGGLE_COSMETICS: u64 = u64::MAX;
 static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
 
-type Cell = (String, usize);
+type Cell = (String, usize, Layer);
 
 #[derive(Serialize, Deserialize)]
 struct View {
     owner: [u8; UUID_BYTES],
     generation: u64,
     page: usize,
+    cosmetics: bool,
     cells: Vec<Cell>,
 }
 
@@ -44,32 +46,41 @@ fn current(runtime: Runtime, context: &[u8]) -> Option<View> {
     (view.generation == runtime.resources.generation()).then_some(view)
 }
 
-fn active<'a>(slots: &'a [SlotType], (id, index): &Cell) -> Option<&'a SlotType> {
-    slots
-        .iter()
-        .find(|slot| slot.id == *id && slot.use_native_gui && *index < slot.size as usize)
+fn active<'a>(slots: &'a [SlotType], (id, index, layer): &Cell) -> Option<&'a SlotType> {
+    slots.iter().find(|slot| {
+        slot.id == *id
+            && slot.use_native_gui
+            && *index < slot.size as usize
+            && (*layer == Layer::Equipped || slot.add_cosmetic)
+    })
 }
 
 fn page(
     slots: &[SlotType],
-    saved: Option<&BTreeMap<String, Vec<ByteArray>>>,
+    saved: &Archive,
+    owner: &[u8; UUID_BYTES],
     requested: usize,
     limit: usize,
+    cosmetics: bool,
 ) -> Option<(usize, usize, Vec<Cell>)> {
     let visible = slots.iter().filter(|slot| slot.use_native_gui);
     let count = visible
         .clone()
         .try_fold(0usize, |count, slot| count.checked_add(slot.size as usize))?;
     let mut retired = Vec::new();
-    for (id, stacks) in saved.into_iter().flatten() {
-        // A hidden slot is still equipped and belongs to its custom menu.
-        let size = slots
-            .iter()
-            .find(|slot| slot.id == *id)
-            .map_or(0, |slot| slot.size as usize);
-        for (index, stack) in stacks.iter().enumerate().skip(size) {
-            if !stack.is_empty() {
-                retired.push((id.clone(), index));
+    let key = hex(owner);
+    for layer in LAYERS {
+        for (id, stacks) in saved.inventories(layer).get(&key).into_iter().flatten() {
+            // Hidden slots still belong to their custom menu. Disabling cosmetics
+            // retires only the cosmetic layer, even when the slot count is unchanged.
+            let size = slots
+                .iter()
+                .find(|slot| slot.id == *id && (layer == Layer::Equipped || slot.add_cosmetic))
+                .map_or(0, |slot| slot.size as usize);
+            for (index, stack) in stacks.iter().enumerate().skip(size) {
+                if !stack.is_empty() {
+                    retired.push((id.clone(), index, layer));
+                }
             }
         }
     }
@@ -81,7 +92,12 @@ fn page(
         let size = slot.size as usize;
         if skip < size {
             let take = (size - skip).min(limit - cells.len());
-            cells.extend((skip..skip + take).map(|index| (slot.id.clone(), index)));
+            let layer = if cosmetics && slot.add_cosmetic {
+                Layer::Cosmetic
+            } else {
+                Layer::Equipped
+            };
+            cells.extend((skip..skip + take).map(|index| (slot.id.clone(), index, layer)));
         }
         skip = skip.saturating_sub(size);
         if cells.len() == limit {
@@ -92,9 +108,9 @@ fn page(
     Some((page, pages, cells))
 }
 
-fn arrow(label: &str) -> Option<Vec<u8>> {
+fn button(item: &str, label: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&BTreeMap::from([
-        ("id", Value::String("minecraft:arrow".into())),
+        ("id", Value::String(item.into())),
         ("count", Value::Int(1)),
         (
             "components",
@@ -104,18 +120,65 @@ fn arrow(label: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
+#[test]
+fn removing_cosmetics_retires_the_correct_layer_without_exposing_hidden_equipment() {
+    let owner = [1; UUID_BYTES];
+    let mut saved = Archive::default();
+    saved.set(&owner, "back", 0, Layer::Equipped, Some(&[1]));
+    saved.set(&owner, "back", 0, Layer::Cosmetic, Some(&[2]));
+    saved.set(&owner, "back", 1, Layer::Cosmetic, Some(&[3]));
+    let mut files = vec![
+        (
+            "first".into(),
+            "slots/back".into(),
+            br#"{"size":2,"entities":["player"],"add_cosmetic":true}"#.to_vec(),
+        ),
+        (
+            "second".into(),
+            "slots/back".into(),
+            br#"{"add_cosmetic":false}"#.to_vec(),
+        ),
+    ];
+    let slots = slots::player_slots(&files, &config::Config::default(), |_| true);
+    let cell = |index, layer| ("back".to_owned(), index, layer);
+    assert_eq!(
+        page(&slots, &saved, &owner, 1, 1, true),
+        Some((1, 2, vec![cell(1, Layer::Cosmetic)]))
+    );
+    files.push((
+        "third".into(),
+        "slots/back".into(),
+        br#"{"replace":true,"size":1,"use_native_gui":false,"add_cosmetic":false}"#.to_vec(),
+    ));
+    let slots = slots::player_slots(&files, &config::Config::default(), |_| true);
+    let retired = vec![cell(0, Layer::Cosmetic), cell(1, Layer::Cosmetic)];
+    assert!(retired.iter().all(|cell| active(&slots, cell).is_none()));
+    assert_eq!(
+        page(&slots, &saved, &owner, 0, 48, false),
+        Some((0, 1, retired))
+    );
+    assert_eq!(page(&slots, &saved, &[2; UUID_BYTES], 0, 48, false), None);
+}
+
 fn legend(cells: &[Cell], access: &[Access]) -> String {
     let mut groups = Vec::new();
     let mut start = 0;
-    while let Some((id, _)) = cells.get(start) {
+    while let Some((id, _, layer)) = cells.get(start) {
         let insert = access[start].insert;
         let mut end = start + 1;
-        while end < cells.len() && cells[end].0 == *id && access[end].insert == insert {
+        while end < cells.len()
+            && cells[end].0 == *id
+            && cells[end].2 == *layer
+            && access[end].insert == insert
+        {
             end += 1;
         }
         let mut name = id.replace('_', " ");
         if let Some(first) = name.get_mut(..1) {
             first.make_ascii_uppercase();
+        }
+        if *layer == Layer::Cosmetic {
+            name.push_str(" (Cosmetic)");
         }
         if end - start > 1 {
             name.push_str(&format!(" ×{}", end - start));
@@ -138,25 +201,34 @@ pub(super) fn open(
     player: &Player<'_>,
     owner: [u8; UUID_BYTES],
     requested: usize,
+    cosmetics: bool,
 ) -> Option<()> {
     let generation = runtime.resources.generation();
     let slots = player_slots(runtime);
+    let toggle = slots
+        .iter()
+        .any(|slot| slot.use_native_gui && slot.add_cosmetic && slot.size != 0);
+    let cosmetics = toggle && cosmetics;
     let (page, pages, cells) = archive(runtime, world, |current| {
         page(
             &slots,
-            current.players.get(&hex(&owner)),
+            current,
+            &owner,
             requested,
             config::get().menu.max_slots_per_page,
+            cosmetics,
         )
     })??;
     let view = View {
         owner,
         generation,
         page,
+        cosmetics,
         cells,
     };
     let count = view.cells.len();
-    let length = (count + if pages > 1 { 2 } else { 0 }).next_multiple_of(STOCK_COLUMNS);
+    let arrows = if pages > 1 { 2 } else { 0 };
+    let length = (count + arrows + usize::from(toggle)).next_multiple_of(STOCK_COLUMNS);
     let mut access = vec![
         Access {
             take: false,
@@ -169,6 +241,12 @@ pub(super) fn open(
         permission.insert = active(&slots, cell).is_some();
     }
     let mut controls = Vec::new();
+    if toggle {
+        controls.push(Control {
+            slot: (length - arrows - 1) as u8,
+            tag: TOGGLE_COSMETICS,
+        });
+    }
     if page > 0 {
         controls.push(Control {
             slot: (length - 2) as u8,
@@ -181,10 +259,15 @@ pub(super) fn open(
             tag: (page + 1) as u64,
         });
     }
-    let title = if pages == 1 {
-        "Curios".into()
+    let title = if cosmetics {
+        "Curios (Cosmetic)"
     } else {
-        format!("Curios ({}/{pages})", page + 1)
+        "Curios"
+    };
+    let title = if pages == 1 {
+        title.into()
+    } else {
+        format!("{title} ({}/{pages})", page + 1)
     };
     let inventory = NEXT_VIEW.fetch_add(1, Ordering::Relaxed);
     let opened = runtime.menus.open(
@@ -202,9 +285,9 @@ pub(super) fn open(
             let mut stacks = archive(runtime, world, |current| {
                 view.cells
                     .iter()
-                    .map(|(id, index)| {
+                    .map(|(id, index, layer)| {
                         current
-                            .stacks(&owner, id)
+                            .stacks(&owner, id, *layer)
                             .and_then(|stacks| stacks.get(*index))
                             .filter(|stack| !stack.is_empty())
                             .map(bytes_u8)
@@ -213,12 +296,19 @@ pub(super) fn open(
             })?;
             stacks.resize(length, None);
             for control in &controls {
-                let label = if control.tag < page as u64 {
-                    "Previous Page"
+                let icon = if control.tag == TOGGLE_COSMETICS {
+                    let item = if cosmetics {
+                        "minecraft:glow_ink_sac"
+                    } else {
+                        "minecraft:ink_sac"
+                    };
+                    button(item, "Toggle Cosmetics")
+                } else if control.tag < page as u64 {
+                    button("minecraft:arrow", "Previous Page")
                 } else {
-                    "Next Page"
+                    button("minecraft:arrow", "Next Page")
                 };
-                stacks[usize::from(control.slot)] = Some(arrow(label)?);
+                stacks[usize::from(control.slot)] = Some(icon?);
             }
             Some(stacks)
         },
@@ -241,14 +331,16 @@ pub(super) fn open(
                 index: control.slot,
                 role: Role::Control,
                 x: SCREEN_WIDTH - 24,
-                y: if control.tag < page as u64 {
+                y: if control.tag == TOGGLE_COSMETICS {
+                    TOP + arrows as u16 * SLOT_SIZE
+                } else if control.tag < page as u64 {
                     TOP
                 } else {
                     TOP + SLOT_SIZE
                 },
             });
         }
-        let rows = count.div_ceil(columns).max(if pages > 1 { 2 } else { 1 });
+        let rows = count.div_ceil(columns).max(arrows + usize::from(toggle));
         let inventory_y = TOP + rows as u16 * SLOT_SIZE + INVENTORY_GAP;
         screens.show(
             player,
@@ -288,12 +380,19 @@ pub(super) fn action(event: Action<'_>) {
     let Some(view) = current(runtime, &context) else {
         return;
     };
-    let Ok(next) = usize::try_from(event.tag) else {
-        return;
+    let (page, cosmetics) = match event.tag {
+        TOGGLE_COSMETICS => (view.page, !view.cosmetics),
+        next if next.abs_diff(view.page as u64) == 1 => (next as usize, view.cosmetics),
+        _ => return,
     };
-    if next.abs_diff(view.page) == 1 {
-        open(runtime, event.world, &event.player, view.owner, next);
-    }
+    open(
+        runtime,
+        event.world,
+        &event.player,
+        view.owner,
+        page,
+        cosmetics,
+    );
 }
 
 pub(super) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
@@ -358,7 +457,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         None => Archive::default(),
     };
     for (position, (previous, next)) in before.zip(proposed).enumerate() {
-        let Some(cell @ (id, index)) = view.cells.get(position) else {
+        let Some(cell @ (id, index, layer)) = view.cells.get(position) else {
             // Page controls and stock padding are immutable.
             if !same_stack(previous, next) {
                 return;
@@ -366,7 +465,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
             continue;
         };
         let saved = current
-            .stacks(&view.owner, id)
+            .stacks(&view.owner, id, *layer)
             .and_then(|stacks| stacks.get(*index))
             .filter(|stack| !stack.is_empty())
             .map(bytes_u8);
@@ -387,7 +486,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
                 return;
             }
         }
-        current.set(&view.owner, id, *index, next);
+        current.set(&view.owner, id, *index, *layer, next);
     }
     if let Ok(record) = fastnbt::to_bytes(&current) {
         let _ = event.change.commit_checked(

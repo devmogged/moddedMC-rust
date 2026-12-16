@@ -25,6 +25,7 @@ pub struct SlotType {
     pub order: i32,
     pub size: u32,
     pub use_native_gui: bool,
+    pub add_cosmetic: bool,
     pub drop_rule: DropRule,
     pub validators: BTreeSet<String>,
 }
@@ -38,6 +39,7 @@ pub(crate) struct SlotEntry {
     size: Option<i32>,
     operation: Option<String>,
     use_native_gui: Option<bool>,
+    add_cosmetic: Option<bool>,
     drop_rule: Option<String>,
     validators: Option<Vec<String>>,
     entities: Option<Vec<String>>,
@@ -68,13 +70,14 @@ impl SlotEntry {
             use_native_gui: fields
                 .remove("use_native_gui")
                 .map(|value| value.eq_ignore_ascii_case("true")),
+            add_cosmetic: fields
+                .remove("add_cosmetic")
+                .map(|value| value.eq_ignore_ascii_case("true")),
             drop_rule: rule.map(str::to_owned),
             ..Self::default()
         };
         if !fields.is_empty() {
-            moddedmc_api::warn(
-                "Curios: unsupported slot options in curios.json, only gameplay fields apply",
-            );
+            moddedmc_api::warn("Curios: skipping unsupported slot options in curios.json");
         }
         Some((id.to_owned(), entry))
     }
@@ -96,6 +99,7 @@ struct Builder {
     size: Option<i32>,
     size_mod: i32,
     use_native_gui: Option<bool>,
+    add_cosmetic: bool,
     drop_rule: Option<DropRule>,
     validators: Option<BTreeSet<String>>,
 }
@@ -145,6 +149,9 @@ impl Builder {
         if let Some(visible) = entry.use_native_gui {
             self.use_native_gui = Some(visible && (replace || self.use_native_gui.unwrap_or(true)));
         }
+        if let Some(cosmetic) = entry.add_cosmetic {
+            self.add_cosmetic = cosmetic || (!replace && self.add_cosmetic);
+        }
         if let Some(rule) = entry.drop_rule.as_deref().and_then(drop_rule) {
             self.drop_rule = Some(rule);
         }
@@ -170,6 +177,7 @@ impl Builder {
             order: self.order.unwrap_or(DEFAULT_ORDER),
             size: u32::try_from(size).unwrap_or(0),
             use_native_gui: self.use_native_gui.unwrap_or(true),
+            add_cosmetic: self.add_cosmetic,
             drop_rule: self.drop_rule.unwrap_or_default(),
             validators: self
                 .validators

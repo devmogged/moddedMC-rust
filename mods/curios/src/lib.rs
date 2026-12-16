@@ -66,20 +66,55 @@ static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 static SLOT_CACHE: Mutex<Option<(u64, Vec<SlotType>)>> = Mutex::new(None);
 
-/// Worn stacks per player (hex UUID), slot type and index. Empty bytes are empty slots.
+type Inventories = BTreeMap<String, BTreeMap<String, Vec<ByteArray>>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Layer {
+    Equipped,
+    Cosmetic,
+}
+
+const LAYERS: [Layer; 2] = [Layer::Equipped, Layer::Cosmetic];
+
+/// Stacks per player (hex UUID), slot type and index. Empty bytes are empty slots.
 #[derive(Default, Serialize, Deserialize)]
 struct Archive {
     #[serde(default)]
-    players: BTreeMap<String, BTreeMap<String, Vec<ByteArray>>>,
+    players: Inventories,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    cosmetics: Inventories,
 }
 
 impl Archive {
-    fn stacks(&self, player: &[u8; UUID_BYTES], slot: &str) -> Option<&Vec<ByteArray>> {
-        self.players.get(&hex(player))?.get(slot)
+    fn inventories(&self, layer: Layer) -> &Inventories {
+        match layer {
+            Layer::Equipped => &self.players,
+            Layer::Cosmetic => &self.cosmetics,
+        }
     }
 
-    fn set(&mut self, player: &[u8; UUID_BYTES], slot: &str, index: usize, stack: Option<&[u8]>) {
-        let slots = self.players.entry(hex(player)).or_default();
+    fn stacks(
+        &self,
+        player: &[u8; UUID_BYTES],
+        slot: &str,
+        layer: Layer,
+    ) -> Option<&Vec<ByteArray>> {
+        self.inventories(layer).get(&hex(player))?.get(slot)
+    }
+
+    fn set(
+        &mut self,
+        player: &[u8; UUID_BYTES],
+        slot: &str,
+        index: usize,
+        layer: Layer,
+        stack: Option<&[u8]>,
+    ) {
+        let inventories = match layer {
+            Layer::Equipped => &mut self.players,
+            Layer::Cosmetic => &mut self.cosmetics,
+        };
+        let slots = inventories.entry(hex(player)).or_default();
         let stacks = slots.entry(slot.to_owned()).or_default();
         if stacks.len() <= index {
             stacks.resize_with(index + 1, || ByteArray::new(Vec::new()));
@@ -89,7 +124,7 @@ impl Archive {
             slots.remove(slot);
         }
         if slots.is_empty() {
-            self.players.remove(&hex(player));
+            inventories.remove(&hex(player));
         }
     }
 }
@@ -217,7 +252,7 @@ fn open_key(world: World<'_>, entity: Entity<'_>, action: &str, phase: u8) {
         return;
     };
     if let Some(uuid) = runtime.mobs.uuid(entity) {
-        menu::open(runtime, world, &player, uuid, 0);
+        menu::open(runtime, world, &player, uuid, 0, false);
     }
 }
 
@@ -298,7 +333,7 @@ impl DeathInventory for WornInventory {
         let slots = player_slots(*RUNTIME.get()?);
         let mut drops = Vec::new();
         for worn in death_items(&current, &player, &slots, false) {
-            current.set(&player, worn.slot, worn.index, None);
+            current.set(&player, worn.slot, worn.index, worn.layer, None);
             if !worn.destroy {
                 drops.push(worn.stack);
             }
@@ -324,6 +359,7 @@ fn died_keeping_inventory(death: DeathWithKeptInventory<'_>) {
 struct WornItem<'a> {
     slot: &'a str,
     index: usize,
+    layer: Layer,
     stack: Vec<u8>,
     destroy: bool,
 }
@@ -343,17 +379,20 @@ fn death_items<'a>(
         {
             continue;
         }
-        let Some(stacks) = current.stacks(uuid, &slot.id) else {
-            continue;
-        };
-        for (index, bytes) in stacks.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
-            let stack = bytes_u8(bytes);
-            items.push(WornItem {
-                slot: &slot.id,
-                index,
-                destroy: slot.drop_rule == DropRule::Destroy || prevents_drop(&stack),
-                stack,
-            });
+        for layer in LAYERS {
+            let Some(stacks) = current.stacks(uuid, &slot.id, layer) else {
+                continue;
+            };
+            for (index, bytes) in stacks.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
+                let stack = bytes_u8(bytes);
+                items.push(WornItem {
+                    slot: &slot.id,
+                    index,
+                    layer,
+                    destroy: slot.drop_rule == DropRule::Destroy || prevents_drop(&stack),
+                    stack,
+                });
+            }
         }
     }
     items
@@ -377,7 +416,7 @@ fn drop_worn(world: World<'_>, uuid: [u8; UUID_BYTES], position: [f64; 3], keep_
         return;
     };
     for worn in death_items(&current, &uuid, &slots, keep_inventory) {
-        current.set(&uuid, worn.slot, worn.index, None);
+        current.set(&uuid, worn.slot, worn.index, worn.layer, None);
         let Ok(after) = fastnbt::to_bytes(&current) else {
             return;
         };
@@ -428,7 +467,7 @@ fn equipped(
         .size;
     archive(runtime, world, |current| {
         current
-            .stacks(player, slot)
+            .stacks(player, slot, Layer::Equipped)
             .map(|stacks| {
                 stacks
                     .iter()
@@ -475,13 +514,20 @@ fn foreign_clear(
     let Ok(current) = fastnbt::from_bytes::<Archive>(&image) else {
         return false;
     };
-    current.players.iter().all(|(owner, slots)| {
-        Some(owner) == except.as_ref()
-            || slots
+    // The caller accounts for its own equipped bags. Cosmetics are never
+    // exposed by equipped(), so even the caller's cosmetic bags must be checked.
+    current
+        .players
+        .iter()
+        .filter(|(owner, _)| Some(*owner) != except.as_ref())
+        .map(|(_, slots)| slots)
+        .chain(current.cosmetics.values())
+        .all(|slots| {
+            slots
                 .values()
                 .flatten()
                 .all(|raw| raw.is_empty() || !conflicts(&bytes_u8(raw)))
-    })
+        })
 }
 
 fn exchange(world: World<'_>, edit: services::curios::storage::Exchange<'_>) -> bool {
@@ -555,7 +601,7 @@ fn replace_checked(
         return false;
     };
     let held = current
-        .stacks(player, slot)
+        .stacks(player, slot, Layer::Equipped)
         .and_then(|stacks| stacks.get(index));
     if held.map(bytes_u8).as_deref().unwrap_or_default() != expected {
         return false;
@@ -564,6 +610,7 @@ fn replace_checked(
         player,
         slot,
         index,
+        Layer::Equipped,
         (!replacement.is_empty()).then_some(replacement),
     );
     fastnbt::to_bytes(&current).is_ok_and(|record| {

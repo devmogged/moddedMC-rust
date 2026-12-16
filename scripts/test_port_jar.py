@@ -167,6 +167,27 @@ class ImportTest(unittest.TestCase):
         self.assertIn("review demo", self.invoke(jar, *args, status=2))
         self.assertFalse(scenario.exists())
 
+    def test_wear_keeps_the_cosmetic_copy_in_its_own_layer_across_restart(self):
+        jar = self.jar({
+            "data/demo/curios/entities/player.json": {"entities": ["player"], "slots": ["back", "charm"]},
+            "data/curios/tags/item/back.json": {"values": ["demo:bag"]},
+            "data/curios/tags/item/charm.json": {"values": ["demo:amulet"]},
+            "data/demo/curios/slots/back.json": {"add_cosmetic": True},
+            "data/demo/curios/slots/charm.json": {"operation": "ADD", "size": 7},
+        })
+        scenario = self.root / "wear.txt"
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write")
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--wear", scenario)
+        self.assertEqual([(c["index"], c.get("cosmetic", False)) for c in report["accessories"]],
+                         [(0, False), (0, True), (1, False)])
+        before, after = scenario.read_text().split("stop\nstart")
+        self.assertIn("menu 54", before)
+        self.assertIn("demo:bag[minecraft:custom_data={cosmetic:1b}]", before)
+        self.assertNotIn("demo:amulet[", before)
+        self.assertIn("bot inventory-click 17 left", before)
+        self.assertIn("bot inventory-click 17 left", after)
+        self.assertIn('Inventory[{id:"demo:bag",components:{"minecraft:custom_data":{cosmetic:1b}}}]', after)
+
     def test_wear_refuses_ambiguous_tags_and_unsafe_slot_operations(self):
         self.init(self.jar({RECIPE: SHAPED}))
         files = {
@@ -179,6 +200,7 @@ class ImportTest(unittest.TestCase):
         self.assertIn("ambiguous", self.invoke(self.jar(files), *args, status=2))
         files["data/curios/tags/item/charm.json"] = {"values": ["demo:amulet"]}
         for definition in ({"operation": "remove", "size": 1}, {"operation": "ADD", "size": True},
+                           {"add_cosmetic": "true"}, {"add_cosmetic": True, "size": 8},
                            {"operation": "ADD", "size": 2, "validators": ["demo:any"]}):
             files["data/demo/curios/slots/charm.json"] = definition
             self.invoke(self.jar(files), *args, status=2)
