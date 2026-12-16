@@ -2,10 +2,10 @@
 //! PermafrostModule and CorundumModule.
 use std::sync::OnceLock;
 
-use moddedmc_api::{worldgen_features::MAX_RADIUS, worldgen_sampling::Sampling};
+use moddedmc_api::worldgen_features::MAX_RADIUS;
 use serde_json::Value;
 
-use super::{Cluster, Kind, styles::Crystals};
+use super::{Cluster, Kind, shape::OctaveSimplex, styles::Crystals};
 use crate::world_generation::{self, Biomes, read, strings};
 
 #[derive(Clone, Copy)]
@@ -49,7 +49,6 @@ pub(super) fn hash(name: &str) -> i64 {
 }
 
 fn settings(
-    sampling: Sampling,
     kind: Kind,
     config: &Value,
     defaults: Defaults,
@@ -107,12 +106,12 @@ fn settings(
         size,
         variation,
         salt,
-        noise: sampling.simplex(salt, -4..=4)?,
+        noise: OctaveSimplex::new(salt),
         blocks: OnceLock::new(),
     })
 }
 
-pub(super) fn load(sampling: Sampling) -> (Vec<Cluster>, Crystals) {
+pub(super) fn load() -> (Vec<Cluster>, Crystals) {
     let stones = read("big-stone-clusters.json");
     let vanilla = read("vanilla-stone-clusters.json");
     let enabled = crate::stone_palette::new_stone_options();
@@ -196,9 +195,7 @@ pub(super) fn load(sampling: Sampling) -> (Vec<Cluster>, Crystals) {
                     })
                     .collect(),
             };
-            if let Some(mut cluster) =
-                settings(sampling, mode, overrides, defaults, filters, dimension)
-            {
+            if let Some(mut cluster) = settings(mode, overrides, defaults, filters, dimension) {
                 cluster.id = world_generation::feature_id(&cluster.id, index);
                 entries.push(cluster);
             }
@@ -224,8 +221,7 @@ pub(super) fn load(sampling: Sampling) -> (Vec<Cluster>, Crystals) {
             } else {
                 Kind::Corundum
             };
-            if let Some(mut cluster) = settings(sampling, kind, config, defaults, biomes, dimension)
-            {
+            if let Some(mut cluster) = settings(kind, config, defaults, biomes, dimension) {
                 cluster.id = world_generation::feature_id(&cluster.id, index);
                 entries.push(cluster);
             }

@@ -6,7 +6,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     tags::{self, Tags},
     worldgen_features::{self, Feature, Features, Placement, Region, Source, Step},
-    worldgen_sampling::{self, Sampling, Simplex},
+    worldgen_sampling::{self, Sampling, TerrainState},
 };
 
 use crate::{
@@ -52,7 +52,7 @@ pub(crate) struct Cluster {
     size: [i32; 2],
     variation: [i32; 2],
     salt: i64,
-    noise: Simplex,
+    noise: shape::OctaveSimplex,
     blocks: OnceLock<Blocks>,
 }
 
@@ -65,7 +65,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let sampling = worldgen_sampling::require()?;
     let features = worldgen_features::require()?;
     features.require_generator_biomes()?;
-    let (clusters, crystals) = config::load(sampling);
+    let (clusters, crystals) = config::load();
     let _ = HOST.set(Host {
         features,
         sampling,
@@ -198,57 +198,145 @@ impl Cluster {
             self.blocks.get_or_init(|| blocks)
         };
         let shape = shape::Shape::around(self, center);
+        let seed = chunk_seeds(src.world_seed as i64, self.salt);
+        let mut stream =
+            styles::Stream::for_target(placement, seed(placement.chunk_x, placement.chunk_z));
+        let mut style = styles::Style::new(host, &self.kind, blocks, center, &mut stream.random);
+        self.fill_chunk(
+            host,
+            region,
+            placement,
+            blocks,
+            &shape,
+            underground,
+            &mut style,
+        );
+        if underground {
+            stream.finish();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fill_chunk(
+        &self,
+        host: &Host,
+        region: &mut Region<'_>,
+        placement: Placement,
+        blocks: &Blocks,
+        shape: &shape::Shape<'_>,
+        underground: bool,
+        style: &mut styles::Style<'_>,
+    ) {
+        let src = placement.source;
+        let center = placement.anchor;
         let [rx, ry, rz] = shape.radius;
         let (cx, cz) = (placement.chunk_x * CHUNK, placement.chunk_z * CHUNK);
         let min_y = (center.y - ry).max(src.bottom_y + 1);
         let max_y = (center.y + ry).min(src.top_y - 1);
         let min_z = (center.z - rz).max(cz);
         let max_z = (center.z + rz).min(cz + CHUNK - 1);
-        let seed = chunk_seeds(src.world_seed as i64, self.salt);
-        let mut stream =
-            styles::Stream::for_target(placement, seed(placement.chunk_x, placement.chunk_z));
-        let mut style = styles::Style::new(host, &self.kind, blocks, center, &mut stream.random);
+        let (rx_f, ry_f, rz_f) = (f64::from(rx), f64::from(ry), f64::from(rz));
+        let mut dzs = [0.0_f64; CHUNK as usize];
+        let mut dz2s = [0.0_f64; CHUNK as usize];
+        for z in min_z..=max_z {
+            let zi = (z - cz) as usize;
+            let dz = f64::from(z - center.z) / rz_f;
+            dzs[zi] = dz;
+            dz2s[zi] = dz * dz;
+        }
+        let mut state_cache = [(u32::MAX, Option::<TerrainState>::None); 8];
         // Zeta iterates X, then Y, then Z. Crystal growth consumes this stream in that order.
         for x in (center.x - rx).max(cx)..=(center.x + rx).min(cx + CHUNK - 1) {
-            let mut tops = [src.top_y; CHUNK as usize];
-            if underground {
-                for z in min_z..=max_z {
-                    tops[(z - cz) as usize] = region.surface_height(x, z).unwrap_or(src.bottom_y);
+            let dx = f64::from(x - center.x) / rx_f;
+            let dx2 = dx * dx;
+            if dx2 > 1.0 {
+                continue;
+            }
+            let mut phis = [0.0_f64; CHUNK as usize];
+            let mut z_in_disk = [false; CHUNK as usize];
+            let mut any_z = false;
+            for z in min_z..=max_z {
+                let zi = (z - cz) as usize;
+                if dx2 + dz2s[zi] <= 1.0 {
+                    phis[zi] = dzs[zi].atan2(dx);
+                    z_in_disk[zi] = true;
+                    any_z = true;
                 }
             }
-            for y in min_y..max_y {
+            if !any_z {
+                continue;
+            }
+            let mut tops = [src.top_y; CHUNK as usize];
+            let mut max_top = max_y;
+            if underground {
+                let mut highest = src.bottom_y;
                 for z in min_z..=max_z {
-                    if y >= tops[(z - cz) as usize] {
+                    let zi = (z - cz) as usize;
+                    if z_in_disk[zi] {
+                        let top = region.surface_height(x, z).unwrap_or(src.bottom_y);
+                        tops[zi] = top;
+                        highest = highest.max(top);
+                    }
+                }
+                max_top = max_y.min(highest);
+            }
+            for y in min_y..max_top {
+                let dy = f64::from(y - center.y) / ry_f;
+                let dxy2 = dx2 + dy * dy;
+                if dxy2 > 1.0 {
+                    continue;
+                }
+                for z in min_z..=max_z {
+                    let zi = (z - cz) as usize;
+                    if !z_in_disk[zi] || y >= tops[zi] {
+                        continue;
+                    }
+                    let distance_sq = dxy2 + dz2s[zi];
+                    if distance_sq > 1.0 || !shape.contains_unit(dy, distance_sq, phis[zi]) {
                         continue;
                     }
                     let pos = Pos { x, y, z };
                     let Some(old) = region.read(pos) else {
                         continue;
                     };
-                    let Some(state) = host.sampling.terrain_state(old) else {
+                    let slot = &mut state_cache[(old as usize) & 7];
+                    if slot.0 != old {
+                        slot.0 = old;
+                        slot.1 = host.sampling.terrain_state(old);
+                    }
+                    let Some(state) = slot.1 else {
                         continue;
                     };
-                    if let Kind::Stone { in_air, .. } = self.kind {
-                        let valid = if in_air {
-                            state.air
-                        } else {
-                            blocks.replace.contains(&state.default_state)
-                        };
-                        if valid && shape.contains(pos) {
-                            region.replace(pos, old, blocks.output);
-                        }
-                    } else if !state.unbreakable
-                        && (blocks.replace.contains(&state.default_state)
-                            || (state.replaceable && state.solid_render))
-                        && shape.contains(pos)
-                    {
-                        style.fill(region, pos, old, state);
-                    }
+                    self.apply_block(region, pos, old, state, blocks, style);
                 }
             }
         }
-        if underground {
-            stream.finish();
+    }
+
+    #[inline]
+    fn apply_block(
+        &self,
+        region: &mut Region<'_>,
+        pos: Pos,
+        old: u32,
+        state: TerrainState,
+        blocks: &Blocks,
+        style: &mut styles::Style<'_>,
+    ) {
+        if let Kind::Stone { in_air, .. } = self.kind {
+            let valid = if in_air {
+                state.air
+            } else {
+                blocks.replace.contains(&state.default_state)
+            };
+            if valid {
+                region.replace(pos, old, blocks.output);
+            }
+        } else if !state.unbreakable
+            && (blocks.replace.contains(&state.default_state)
+                || (state.replaceable && state.solid_render))
+        {
+            style.fill(region, pos, old, state);
         }
     }
 }
