@@ -5,7 +5,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, CollisionContext},
     block_displays::{self, BlockDisplay, BlockDisplays},
-    block_physics::{self, BlockPhysics},
+    block_physics::{self, BlockPhysics, StatePredicates},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
@@ -148,7 +148,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ASSEMBLIES.set(create_assembly::require()?);
     let _ = EFFECTS.set(effects::require()?);
     let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
-    let _ = PHYSICS.set(block_physics::require()?);
+    let physics = block_physics::require()?;
+    physics.require_state_predicates()?;
+    let _ = PHYSICS.set(physics);
     moddedmc_api::resources::require()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -217,6 +219,18 @@ pub fn register(
         physics.set(registry, &id, 2.5, 1.0, true, "minecraft:iron_block")?;
         for face in 2..6 {
             let selector = Kind { tier, face }.selector();
+            // CNABlocks applies noOcclusion to all three tiers. The shaft through
+            // the processor shape also lets skylight through on initial chunk load.
+            physics.set_state_predicates(
+                registry,
+                &selector,
+                StatePredicates {
+                    opacity: Some(0),
+                    solid_render: Some(false),
+                    can_occlude: Some(false),
+                    ..StatePredicates::default()
+                },
+            )?;
             content.set_state_shapes(
                 registry,
                 &selector,

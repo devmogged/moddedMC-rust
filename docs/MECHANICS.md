@@ -85,7 +85,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Open and play [all eight Ponder families](../tests/client/ponder-create-new-age-all.txt) and check the energiser beam, filter slot, reactor flaps, scene effects and stressometers
 - [ ] Remaining machine checks
 - [ ] Presentation and controls
-- [ ] Real-client checks
+- [ ] Remaining real-client checks. [Motor and energiser models](../tests/client/create-new-age-machine-models.txt), [street lighting](../tests/client/create-new-age-live-street-light.txt) and [generator coils](../tests/client/create-new-age-initial-display-light.txt) passed in the isolated 26.3 client.
 
 ## Create: Central Kitchen
 - [x] Cooking Pot package planning and delivery; Mechanical Arm transfers and food portions
@@ -108,7 +108,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight. Classic and library-dependent recipes still need review.
-- [ ] Client parity
+- [ ] Client parity. [Static machine bodies](../tests/client/cei-overflow-lighting.txt) retained their baked models and responded to room lighting with New Age installed.
 
 ## Create Recycle Everything
 - [x] 162 crushing recipes and source tags

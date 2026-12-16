@@ -53,7 +53,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
-        "assert_display_cycle",
+        "assert_display_cycle", "assert_block_part",
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
@@ -747,15 +747,49 @@ public final class Testkit implements FabricClientGameTest {
             throw fail("ASSERTION", "RGB " + color + " count " + total + " outside [" + min + "," + max + "]: " + counts);
         return Wire.object("rgb", color, "count", total, "frames", counts);
     }
-    private JsonObject model(JsonObject a) {
-        requireConnected();
+
+    private static BlockPos blockPosition(JsonObject a) {
         Vec3 v = position(a);
         if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
             throw new IllegalArgumentException("Block coordinates must be integers");
-        BlockPos pos = BlockPos.containing(v);
+        return BlockPos.containing(v);
+    }
+
+    // A static body can move to a display when another mod consumes its block carrier.
+    // Keep rotating parts on the stricter display-only probes.
+    private JsonObject blockPart(JsonObject a) {
+        requireConnected();
+        BlockPos pos = blockPosition(a);
+        String expected = Identifier.parse(Wire.string(a, "expected")).toString();
+        String display = Identifier.parse(Wire.string(a, "display")).toString();
+        int min = integer(a, "min_sky_light", 0, 15, 0);
+        int max = integer(a, "max_sky_light", min, 15, 15);
+        var lights = ctx.computeOnClient(mc -> {
+            if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            return RenderProbes.displayLights(mc, pos, 0, display);
+        });
+        if (lights.size() > 1) throw fail("ASSERTION", "Duplicate displays for " + display);
+        JsonObject result;
+        int sky;
+        if (lights.isEmpty()) {
+            result = model(Wire.object("pos", a.get("pos"), "expected", expected, "lighting", true), true);
+            sky = result.get("particle_min_sky_light").getAsInt();
+        } else {
+            sky = lights.getFirst();
+            result = Wire.object("display", display);
+        }
+        if (sky < min || sky > max)
+            throw fail("ASSERTION", "Expected surface skylight " + min + ".." + max + " for " + expected + ", observed " + sky);
+        result.addProperty("surface_sky_light", sky);
+        return result;
+    }
+
+    private JsonObject model(JsonObject a, boolean terrainOnly) {
+        requireConnected();
+        BlockPos pos = blockPosition(a);
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            if (a.has("expected")) {
+            if (!terrainOnly && a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
                 boolean edges = bool(a, "display_edges", false);
                 int radius = displayRadius(a);
@@ -770,6 +804,15 @@ public final class Testkit implements FabricClientGameTest {
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();
             var model = set.get(state);
+            if (a.has("expected") && !bool(a, "expect_no_quads", false)
+                    && FabricLoader.getInstance().isModLoaded("moddedmc-companion")) {
+                try {
+                    var logical = RenderProbes.logicalModel(mc, pos, state);
+                    if (logical != null) model = logical;
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Logical block model lookup unavailable: " + error);
+                }
+            }
             String block = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
             String particle = model.particleMaterial().sprite().contents().name().toString();
             if (state.isAir() || model == set.missingModel() || particle.equals("minecraft:missingno"))
@@ -1034,10 +1077,7 @@ public final class Testkit implements FabricClientGameTest {
     private JsonObject assertDisplayMesh(Wire.Request r) {
         requireConnected();
         var a = r.args();
-        Vec3 v = position(a);
-        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
-            throw new IllegalArgumentException("Block coordinates must be integers");
-        BlockPos pos = BlockPos.containing(v);
+        BlockPos pos = blockPosition(a);
         Identifier model = Identifier.parse(Wire.string(a, "model"));
         Identifier carrierModel = a.has("carrier_model") ? Identifier.parse(Wire.string(a, "carrier_model")) : model;
         int displayRadius = integer(a, "display_radius", 0, 8, 0);
@@ -1626,10 +1666,7 @@ public final class Testkit implements FabricClientGameTest {
     }
     private JsonObject assertRenderStateChanges(Wire.Request r) {
         requireConnected();
-        Vec3 v = position(r.args());
-        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
-            throw new IllegalArgumentException("Block coordinates must be integers");
-        BlockPos pos = BlockPos.containing(v);
+        BlockPos pos = blockPosition(r.args());
         if (!Wire.string(r.args(), "property").equals("rotation"))
             throw blocked("UNSUPPORTED", "Only extracted display rotation is exposed");
         int ticks = Wire.integer(r.args(), "ticks", 1, 100000);
@@ -2090,7 +2127,8 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "screenshot" -> screenshot(r);
             case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
-            case "assert_model" -> model(a);
+            case "assert_model" -> model(a, false);
+            case "assert_block_part" -> blockPart(a);
             case "assert_break_stage" -> assertBreakStage(r);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_display_cycle" -> assertDisplayCycle(r);

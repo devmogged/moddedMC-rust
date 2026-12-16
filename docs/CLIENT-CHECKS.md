@@ -1065,7 +1065,8 @@ the current port still uses the documented server-menu fallback in
 
 - **[auto]** The [full Ponder run](../tests/client/ponder-create-new-age-all.txt) passed 445 steps covering eight scene families. The focused energiser beam, filter slot, reactor flaps, scene effects and stressometer checks also passed. These runs used local release assets on 26.3 with server `6d812d18d7`, Create `befd10ca8b`, New Age `785f456844` and Enchantment Industry `e141a4a456` (SHA-256 prefixes).
 - **[auto]** The [machine goggles check](../tests/client/create-new-age-goggles-machines.txt) passed all 117 steps on 26.3 after fixing a recursive client lookup for logical block shapes. The run used companion `15a925d6d8`, server `b917a0487a`, Create `9de3b36995`, New Age `6cf3a9e175` and Enchantment Industry `fb90a2b7eb` with local release assets.
-- **[review]** The wider run found two display and lighting assertion failures and a street light that showed its lit model but reported zero block light. Keep these separate from playback acceptance.
+- **[auto]** The [street light](../tests/client/create-new-age-live-street-light.txt) now lights the neighboring glass across a chunk edge and goes dark when switched off. The [generator coils](../tests/client/create-new-age-initial-display-light.txt) return to full daylight after enclosure and restart. Both isolated 26.3 runs passed all 54 and 71 steps respectively.
+- **[auto]** The [machine scene](../tests/client/create-new-age-machine-models.txt) passed all 280 steps with local release art. It checks motor tiers, extensions, energisers and Stirling axes across initial daylight, darkness, reopening and restart. It sampled 32 baked bodies and 20 display bodies. Moving parts still require their own display.
 
 - **[auto]** [Clipboard copy and paste](../tests/client/create-new-age-clipboard-paste.txt)
   passed 98 checks on the 26.3 companion. It checks signed motor speed,
@@ -1700,6 +1701,8 @@ check the seething transition. Compare with Additions 1.7.2, restart, and inspec
 the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createaddition-arm-burner.txt)
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
+
+- **[auto]** The [machine lighting check](../tests/client/cei-overflow-lighting.txt) passed all 47 steps with Create, New Age and Enchantment Industry together on 26.3. It checks static machine bodies on the render path assigned by this pack.
 
 - **[review]** Strike a Create experience block directly, then one supporting a vertical or horizontal lightning rod. Verify the super-experience block's appearance, natural thunder and the released random-walk conversion sparks. Headless direct/rod charging and restart passed; the exact client level-event particle distribution remains unverified. [Scenario](../tests/scenarios/cei-lightning-charge.txt).
 - **[review]** All five unconditional recipes passed in the actual crafting table, with exact output names/counts and ingredient depletion, including a repeat after restart ([client scenario](../tests/client/cei-ordinary-crafting.txt), 224/224). The graphical harness disables player persistence; the [headless crafting scenario](../tests/scenarios/cei-ordinary-crafting.txt) verifies saved outputs. Recipe book presentation remains unchecked; XP-block inventory models showed brown fallback cubes. Use the super-XP block and nugget as Attribute Filter samples, build a level-one beacon on nine super-XP blocks and blow a 64 RPM fan through each Blaze machine; filter selection, beacon level, smoking counts and persistence passed headlessly, but the actual filter UI and airflow need graphical checks. [Tags](../tests/scenarios/cei-release-tags.txt).

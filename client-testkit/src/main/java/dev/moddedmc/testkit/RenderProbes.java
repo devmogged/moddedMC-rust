@@ -2,6 +2,8 @@ package dev.moddedmc.testkit;
 
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
 import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
 import net.minecraft.client.renderer.item.MissingItemModel;
@@ -14,11 +16,21 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.*;
 
 /** Queries the real renderer's extracted state. No companion changes or server NBT reads. */
 final class RenderProbes {
     private RenderProbes() {}
+
+    // ConnectedTexturesMixin selects this model at tessellation time. The shared
+    // vanilla carrier alone cannot identify the block at the sampled position.
+    static BlockStateModel logicalModel(Minecraft mc, BlockPos pos, BlockState state)
+            throws ReflectiveOperationException {
+        var catalog = Class.forName("dev.moddedmc.companion.LogicalBlockModels");
+        return (BlockStateModel) catalog.getMethod("model", BlockAndTintGetter.class, BlockPos.class, BlockState.class)
+            .invoke(null, mc.level, pos, state);
+    }
 
     private static Object field(Class<?> type, Object owner, String name) throws ReflectiveOperationException {
         var field = type.getDeclaredField(name);
