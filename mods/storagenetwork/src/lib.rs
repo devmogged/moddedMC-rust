@@ -88,7 +88,9 @@ const PROCESS_DEQUEUE: u64 = 2020;
 const PROCESS_IMPORT: u64 = 2021;
 const PROCESS_RESET: u64 = 2022;
 const FILTER_IMPORT: u64 = 2023;
-const PROCESS_CRAFT_CELL_REMOVE: u64 = 2400;
+const PROCESS_CRAFT_CELL: u64 = 2400;
+const CRAFTER_CELLS: [usize; 9] = [0, 1, 2, 9, 10, 11, 18, 19, 20];
+const CRAFTER_PREVIEW: usize = 13;
 /// Java `ScreenCableProcess.handleGridClick`: an empty ingredient or output ghost slot
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
@@ -718,19 +720,23 @@ fn show_filter(
     let crafting_mode =
         block == "storagenetwork:process_kabel" && !policy.process.crafting_grid.is_empty();
     if crafting_mode {
-        for (i, cell) in policy.process.crafting_grid.iter().enumerate() {
+        for (i, (&slot, cell)) in CRAFTER_CELLS
+            .iter()
+            .zip(&policy.process.crafting_grid)
+            .enumerate()
+        {
             if let Some(pattern) = cell {
-                slots[i] = pattern.with_count(1);
-                controls.push(Control {
-                    slot: i as u8,
-                    tag: PROCESS_CRAFT_CELL_REMOVE + i as u64,
-                });
+                slots[slot] = pattern.with_count(1);
             }
+            controls.push(Control {
+                slot: slot as u8,
+                tag: PROCESS_CRAFT_CELL + i as u64,
+            });
         }
         if let Some(grid) = process::recipe_grid(&policy.process.crafting_grid)
             && let Some(recipe) = api.crafting.match_recipe(world, 3, 3, &grid)
         {
-            slots[9] = stack::Stack::parse(&recipe.result)
+            slots[CRAFTER_PREVIEW] = stack::Stack::parse(&recipe.result)
                 .and_then(|result| result.with_count(result.count));
         }
     } else if block != "storagenetwork:process_kabel" {
@@ -745,10 +751,15 @@ fn show_filter(
         }
     }
     if filter_panel::has_rack(block) {
+        let start = if crafting_mode {
+            PROCESS_OUTPUT_SLOT
+        } else {
+            18
+        };
         for i in 0..release_layouts::CABLE_UPGRADE_SLOTS {
-            slots[18 + i] = policy.upgrade(i).map(|stack| stack.raw.clone());
+            slots[start + i] = policy.upgrade(i).map(|stack| stack.raw.clone());
             controls.push(Control {
-                slot: (18 + i) as u8,
+                slot: (start + i) as u8,
                 tag: UPGRADE_SLOT + i as u64,
             });
         }
@@ -1006,8 +1017,8 @@ fn show_filter(
     drop(sessions);
     let title = if block == "storagenetwork:process_kabel" && crafting_mode {
         format!(
-            "Crafter pattern {}/9 pending {} | right-click items; arrow skips",
-            policy.process.crafting_cursor, policy.process.pending
+            "Crafter pattern ({} queued) | Click with item to set, empty to clear",
+            policy.process.pending
         )
     } else if block == "storagenetwork:process_kabel" {
         let phase = match policy.process.phase {
@@ -1496,9 +1507,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             }
             let crafting_mode = filter::load(ctx.world, ctx.position, def.id)
                 .is_some_and(|policy| !policy.process.crafting_grid.is_empty());
-            let crafting_ghost = item
-                .with_count(1)
-                .and_then(|bytes| stack::Stack::parse(&bytes));
             let updated = filter::update(ctx.world, ctx.position, def.id, |policy| {
                 if item.count > 64
                     || !process_can_reconfigure(api, ctx.world, ctx.position, &policy.process)
@@ -1507,15 +1515,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 }
                 if !policy.process.crafting_grid.is_empty() {
                     let index = usize::from(policy.process.crafting_cursor);
-                    let Some(ghost) = crafting_ghost.as_ref() else {
-                        return false;
-                    };
                     if index >= 9 || policy.process.crafting_grid[index].is_some() {
                         return false;
                     }
-                    policy.process.crafting_grid[index] = Some(ghost.clone());
-                    policy.process.crafting_cursor = (index + 1) as u8;
-                    true
+                    policy.process.set_crafting_cell(index, Some(&item))
                 } else {
                     let nbt = policy.nbt;
                     let (layout, samples) = policy.samples_mut(ctx.sneaking);
@@ -2170,22 +2173,23 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 true
             })
         } else if block == "storagenetwork:process_kabel"
-            && (PROCESS_CRAFT_CELL_REMOVE..PROCESS_CRAFT_CELL_REMOVE + 9).contains(&ctx.tag)
+            && (PROCESS_CRAFT_CELL..PROCESS_CRAFT_CELL + 9).contains(&ctx.tag)
         {
+            let Some(click) = click else { return };
+            let held = match click.cursor {
+                Some(raw) => {
+                    let Some(item) = stack::Stack::parse(raw) else {
+                        return;
+                    };
+                    Some(item)
+                }
+                None => None,
+            };
             filter::update(ctx.world, session.site, block, |policy| {
-                if policy.process.crafting_grid.len() != 9
-                    || !process_can_reconfigure(api, ctx.world, session.site, &policy.process)
-                {
-                    return false;
-                }
-                let index =
-                    usize::try_from(ctx.tag - PROCESS_CRAFT_CELL_REMOVE).unwrap_or(usize::MAX);
-                if index >= 9 || policy.process.crafting_grid[index].is_none() {
-                    return false;
-                }
-                policy.process.crafting_grid[index] = None;
-                policy.process.crafting_cursor = index as u8;
-                true
+                process_can_reconfigure(api, ctx.world, session.site, &policy.process)
+                    && policy
+                        .process
+                        .set_crafting_cell((ctx.tag - PROCESS_CRAFT_CELL) as usize, held.as_ref())
             })
         } else if block == "storagenetwork:process_kabel"
             && (PROCESS_INPUT_SET..PROCESS_OUTPUT_SET + PROCESS_GHOSTS as u64).contains(&ctx.tag)

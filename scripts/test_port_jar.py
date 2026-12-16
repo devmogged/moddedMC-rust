@@ -316,6 +316,26 @@ class ImportTest(unittest.TestCase):
                 port_jar.main(list(map(str, [*args, *options])))
             self.assertEqual(exc.exception.code, 2)
 
+    def test_network_pattern_preserves_samples_and_checks_real_crafter_output(self):
+        jar = self.jar({RECIPE: SHAPED})
+        self.init(jar)
+        out = self.root / "feeder.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--craft-at",
+                             "storagenetwork-crafter", "--craft", out)
+        self.assertEqual(report["crafts"][0]["menu"], "storagenetwork-crafter")
+        script = out.read_text()
+        self.assertIn("mods target/mods/storagenetwork.mmc target/mods/demo.mmc", script)
+        self.assertIn("bot inventory-click 57 left\nbot inventory-click 9 left", script)
+        self.assertIn("bot expect cursor minecraft:stick 1\nbot inventory-click 57 left", script)
+        self.assertIn("slot 13 demo:widget 3\nbot inventory-click 41 left", script)
+        self.assertNotIn("bot inventory-click 13 left", script)
+        before, after = script.split("cmd setblock 4 152 5 minecraft:redstone_block")
+        self.assertIn("unless data block 4 152 4 Items[{Slot:0b}]", before)
+        self.assertIn('if data block 4 152 4 Items[{Slot:3b,id:"minecraft:stick",count:1}]', before)
+        self.assertIn('if data entity crafter Inventory[{Slot:12b,id:"minecraft:stick",count:1}]', before)
+        self.assertIn('if data block 4 153 4 Items[{Slot:0b,id:"demo:widget",count:3}]', after)
+        self.assertIn("storagenetwork_filter.process.pending", after)
+
     def test_crafting_variants_share_repeated_slots_and_use_nested_loader_tags(self):
         self.init(self.jar({RECIPE: SHAPED}))
         loader = self.jar({

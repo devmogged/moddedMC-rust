@@ -609,6 +609,13 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 
 Use `--craft-at sophisticated-backpacks`, `--craft-at sophisticated-storage` or `--craft-at storagenetwork` with `--craft`. The generated Survival scenario opens the chosen menu, installs a fresh Crafting Upgrade where needed and gives the player one item per occupied cell. It checks the preview, cursor, cleared result slot, destination slot and server-side output count. Build both native packages and any other dependencies first. The report records the menu on each generated case.
 
+Use `--craft-at storagenetwork-crafter` to load the same patterns into a processing cable.
+The bot copies samples into the cable and keeps every original. A separate
+barrel supplies the network. The scenario checks all nine Crafter positions,
+including holes, and requires an empty output before power, the release result
+after a redstone pulse and a settled queue. Check container remainders and
+custom components separately.
+
 Use this for single crafts with an empty refill source. A recipe that can still craft from its remainders needs a separate check. These menus cannot use the vanilla table's `--polymorph` selection or `--retry-failed` transcript. Cover competing outputs, saved ingredients, custom components and refill separately. For example, the [backpack choice scenario](../tests/scenarios/sophisticated-backpacks-crafting-choice.txt) selects a second recipe and verifies the bucket after a restart.
 
 ## Check a Curios accessory
