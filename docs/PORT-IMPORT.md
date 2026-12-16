@@ -681,6 +681,14 @@ Include every dependency in the manifest or add it with `--with-package`.
 Only the selected native packages run. A missing dependency or cycle stops the batch
 before the first launch.
 
+The preflight also checks direct `cmd setblock`, `fill`, `give`, `summon` and `item replace`
+setup steps for cross-mod dependencies. A unique workspace asset namespace matching
+the package name after removing hyphens and underscores identifies the likely owner.
+If it is missing, that scene is blocked with its source line and a suggested
+`--with-package` argument. Repeat with `--retry-from` to run just the unresolved scenes.
+Conditional commands, shared namespaces and ambiguous owners still need a live check.
+No extra libraries are enabled automatically.
+
 Each case gets a fresh world and an isolated 26.3 client through the harness.
 Run from the build gate with the client prerequisites in [Client harness](CLIENT-HARNESS.md).
 Checks use packaged art by default. Use `--release-art` for local inspection with

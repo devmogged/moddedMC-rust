@@ -134,6 +134,8 @@ The [retry filter](PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) redu
 
 The [client selector](PORT-IMPORT.md#run-a-batch-on-the-real-client) previously missed every scene in a named subdirectory. Selecting `refinedstorage/*` found all 22 in that suite with one package. A two-scene pilot built the workspace mod once and passed 137 grid search steps and 51 interface steps in separate 26.3 clients. Discovery does not establish that the other scenes pass. Exact names keep the suite prefix in retry reports and hook bindings.
 
+The [external fluid scene](../tests/client/refinedstorage/external-fluid-storage.txt) failed at line 12 on a live server with only Refined Storage installed. The setup check now finds that same missing tank before building. Listing the suite reported 21 available scenes and one blocked. Adding `--with-package sophisticated-storage` made all 22 available. This check identifies direct setup references with a unique owner. A live run still has to prove the interaction.
+
 ### Transfer recovery checks
 
 Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture or crash commands. One [overflow fixture](../tests/fixtures/storagenetwork-overflow.toml) now generates all seven. The [Refined Storage fixture](../tests/fixtures/refinedstorage-grid-external.toml) uses the same generator for four cases with an inventory destination. All eleven passed on a native server. A marked diamond crossed a chunk boundary into a single ground drop in one setup. Seven marked diamonds moved from a barrel into a player slot in the other. Both setups check rollback before the decision and the committed result on two cold starts. Selecting the action and its expected outcomes still needs review.
