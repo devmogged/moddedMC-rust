@@ -1,0 +1,180 @@
+"""Bind exact release blockstate selectors to models in a reviewed native port."""
+
+import argparse
+import json
+import re
+import zipfile
+from collections import defaultdict
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import port_art
+from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_model_report import valid_id
+
+OUTPUT = "src/release_models.rs"
+RULES = "models-rules.json"
+
+
+def selectors(value):
+    """One complete, unrotated model per state. Never choose one layer of a multipart."""
+    if not isinstance(value, dict):
+        raise ValueError("expected a blockstate object")
+    if value.keys() == {"variants"} and isinstance(value["variants"], dict):
+        pairs = value["variants"].items()
+    elif value.keys() == {"multipart"} and isinstance(value["multipart"], list):
+        pairs = []
+        for part in value["multipart"]:
+            if (not isinstance(part, dict) or part.keys() != {"when", "apply"}
+                    or not isinstance(part["when"], dict) or len(part["when"]) != 1):
+                raise ValueError("expected a single condition on every multipart layer")
+            (key, choice), = part["when"].items()
+            if not isinstance(choice, str):
+                raise ValueError("unsupported multipart condition")
+            pairs.append((f"{key}={choice}", part["apply"]))
+    else:
+        raise ValueError("expected variants or conditional multipart")
+    result = {}
+    for key, model in pairs:
+        if key and not re.fullmatch(r"[a-z0-9_]+=[a-z0-9_-]+", key):
+            raise ValueError(f"unsupported selector {key!r}")
+        if key in result:
+            raise ValueError(f"overlapping layers at {key}")
+        if isinstance(model, list) and len(model) == 1:
+            model, = model
+        if not isinstance(model, dict) or model.keys() != {"model"}:
+            raise ValueError(f"{key!r}: expected one unrotated model without weights")
+        if not valid_id(model["model"]) or model["model"].startswith("moddedmc:"):
+            raise ValueError(f"{key!r}: invalid release model")
+        result[key] = model["model"]
+    if not result or len({k.split("=")[0] for k in result}) != 1:
+        raise ValueError("expected one property shared by all states")
+    return dict(sorted(result.items()))
+
+
+def scan(jar, patterns, expected=None):
+    """Suggest compact rules for uniform families. Keep refusals tied to their block IDs."""
+    if not patterns or len(patterns) > 256:
+        raise ValueError("select between 1 and 256 block families")
+    families = {}
+    for pattern in patterns:
+        if (not isinstance(pattern, str) or not valid_id(pattern.replace("*", "x"))
+                or "*" in pattern.split(":")[0] or pattern.count("*") > 1 or pattern in families):
+            raise ValueError(f"invalid or repeated block pattern {pattern!r}")
+        families[pattern] = []
+    blocks, review = {}, {}
+
+    def visit(kind, name, raw):
+        if kind != "assets" or not (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", name)):
+            return
+        key = f"{m[1]}:{m[2]}"
+        matches = [p for p in families if fnmatchcase(key, p)]
+        if not matches:
+            return
+        if not valid_id(key) or len(matches) != 1 or key in blocks:
+            raise ValueError(f"{name}: invalid or multiply selected block")
+        families[matches[0]].append(key)
+        try:
+            blocks[key] = selectors(decode(raw, name)[0])
+        except ValueError as error:
+            review[key] = str(error)
+
+    release = Release(jar, visit, normalize=False)
+    if expected and release.sha256 != expected:
+        raise ValueError("release changed during block model analysis")
+    rules = {}
+    for pattern, ids in sorted(families.items()):
+        if not ids:
+            raise ValueError(f"no blockstates match {pattern}")
+        shapes = {tuple(blocks[key]) for key in ids if key in blocks}
+        if len(shapes) == 1 and review.keys().isdisjoint(ids):
+            rules[pattern] = list(next(iter(shapes)))
+        else:
+            rules.update((key, list(blocks[key])) for key in sorted(ids) if key in blocks)
+    return dict(sha256=release.sha256, blocks=dict(sorted(blocks.items())), rules=rules, review=review)
+
+
+def select(jar, policy, *, expected=None):
+    if not isinstance(policy, dict):
+        raise ValueError("expected block patterns and reviewed state keys")
+    chosen = scan(jar, policy, expected)
+    if chosen["review"]:
+        key = min(chosen["review"])
+        raise ValueError(f"{key}: {chosen['review'][key]}")
+    for pattern, keys in policy.items():
+        if (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)
+                or sorted(keys) != chosen["rules"].get(pattern)):
+            raise ValueError(f"{pattern}: review changed or inconsistent state selectors")
+    models = {model for states in chosen["blocks"].values() for model in states.values()}
+    # Validate the release itself. Shipped native placeholders cannot satisfy missing source art.
+    roots = sorted(model for model in models if not model.startswith("minecraft:"))
+    if roots:
+        report, files = port_art.stage(None, [jar], roots)
+        if report["sources"][str(jar)] != chosen["sha256"]:
+            raise ValueError("release changed during model dependency analysis")
+        chosen["assets"] = sorted(files)
+    else:
+        chosen["assets"] = []
+    return chosen
+
+
+def check_update(old, new):
+    changed = old["blocks"].keys() ^ new["blocks"].keys()
+    if changed:
+        raise ValueError(f"{min(changed)}: review changed native block membership")
+
+
+def summary(chosen):
+    return dict(blocks=len(chosen["blocks"]), states=sum(map(len, chosen["blocks"].values())),
+                assets=len(chosen.get("assets", [])))
+
+
+def module(chosen):
+    grouped = defaultdict(list)
+    for block, states in chosen["blocks"].items():
+        grouped[tuple(states.items())].append(block)
+    lines = ["// Generated by scripts/port_state_models.py from reviewed blockstates.",
+             "#[rustfmt::skip]",
+             "pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {",
+             "    Some(match id {"]
+    for states, ids in grouped.items():
+        keys = " |\n        ".join(f'"{key}"' for key in ids)
+        lines.append(f"        {keys} => match properties {{")
+        lines.extend(f'            "{key}" => "{model}",' for key, model in states)
+        lines.extend(["            _ => return None,", "        },"])
+    lines.extend(["        _ => return None,", "    })", "}"])
+    return ("\n".join(lines) + "\n").encode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--select", action="append", help="inspect a block ID or family, e.g. 'demo:*lamp'")
+    target.add_argument("--port", type=Path, help=f"existing port with {RULES}")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="create a reviewed module without overwriting edits")
+    mode.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.select:
+            if args.write or args.check:
+                parser.error("--select only inspects blockstates, use --port to write or check")
+            result = scan(args.jar, args.select)
+            print(json.dumps(dict(sha256=result["sha256"], rules=result["rules"], review=result["review"],
+                                  blocks=len(result["blocks"]), states=sum(map(len, result["blocks"].values()))),
+                             sort_keys=True))
+            return int(bool(result["review"]))
+        rules = safe_path(args.port / RULES)
+        chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
+        changes = changed_files({args.port / OUTPUT: module(chosen)}, {}, args.write)
+        if args.write:
+            write_files(changes)
+        print(json.dumps(dict(summary(chosen), sha256=chosen["sha256"], changed=bool(changes)), sort_keys=True))
+        return int(args.check and bool(changes))
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

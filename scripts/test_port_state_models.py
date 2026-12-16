@@ -1,0 +1,94 @@
+"""Inspect and regenerate real release blockstates without running a mod."""
+
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import port_modules
+import port_state_models as models
+
+
+class StateModels(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.rules = {"demo:*lamp": ["lit=false", "lit=true"]}
+
+    def jar(self, name="before", *, color="red", extra=True, art=True):
+        jar = self.root / (name + ".jar")
+        with zipfile.ZipFile(jar, "w") as z:
+            def add(path, data):
+                z.writestr(f"assets/demo/{path}.json", json.dumps(data))
+
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            off, on = {"model": "minecraft:block/stone"}, {"model": f"demo:block/{color}"}
+            add("blockstates/lamp", {"variants": {"lit=false": off, "lit=true": on}})
+            if extra:
+                add("blockstates/wall_lamp", {"multipart": [
+                    {"when": {"lit": "true"}, "apply": on},
+                    {"when": {"lit": "false"}, "apply": off},
+                ]})
+            add("models/block/" + color, {"parent": "demo:block/base"})
+            add("models/block/base", {"parent": "minecraft:block/cube_all", "textures": {"all": "demo:block/glass"}})
+            if art:
+                z.writestr("assets/demo/textures/block/glass.png", b"\x89PNG\r\n\x1a\n")
+        return str(jar)
+
+    def test_release_update_only_replaces_reviewed_rust(self):
+        before = self.jar()
+        source = models.scan(before, ["demo:*lamp"])
+        self.assertEqual(source["rules"], self.rules)
+        chosen = models.select(before, self.rules)
+        self.assertEqual(models.summary(chosen), {"blocks": 2, "states": 4, "assets": 3})
+        port = self.root / "port"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        (port / models.RULES).write_text(json.dumps(self.rules))
+        rust = port / models.OUTPUT
+        rust.write_bytes(models.module(chosen))
+        hand = port / "src/lib.rs"
+        hand.write_text("mod release_models;\n")
+        row = dict(port=str(port), jar=before)
+        port_modules.refresh([row], ["models"], explicit=True, write=True)
+        with self.assertRaisesRegex(ValueError, "block membership"):
+            port_modules.refresh([dict(row, jar=self.jar("retired", extra=False), against=before)],
+                                 explicit=True, write=True)
+        self.assertIn("demo:block/red", rust.read_text())
+        port_modules.refresh([dict(row, jar=self.jar("after", color="blue"), against=before)],
+                             explicit=True, write=True)
+        self.assertIn('"lit=true" => "demo:block/blue"', rust.read_text())
+        self.assertNotIn("demo:block/red", rust.read_text())
+        self.assertEqual(hand.read_text(), "mod release_models;\n")
+
+    def test_incomplete_art_policy_and_source_drift_fail(self):
+        jar = self.jar()
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            models.select(jar, self.rules, expected="0" * 64)
+        with self.assertRaisesRegex(ValueError, "state selectors"):
+            models.select(jar, {"demo:lamp": ["lit=true"]})
+        with self.assertRaisesRegex(ValueError, "multiply selected"):
+            models.select(jar, dict(self.rules, **{"demo:lamp": ["lit=false", "lit=true"]}))
+        with self.assertRaisesRegex(ValueError, "missing assets/demo/textures/block/glass.png"):
+            models.select(self.jar("missing", art=False), self.rules)
+
+    def test_ambiguous_layers_and_nontrivial_geometry_need_review(self):
+        model = {"model": "demo:block/test"}
+        part = {"when": {"lit": "true"}, "apply": model}
+        for value in [
+            {"multipart": [part, part]},
+            {"multipart": [part, {"apply": model}]},
+            {"multipart": [part, dict(part, when={"armed": "true"})]},
+            {"multipart": [dict(part, when={"lit": "true|false"})]},
+            {"variants": {"lit=true": [model, model]}},
+            {"variants": {"lit=true": dict(model, x=90)}},
+            {"variants": {"lit=true": {"model": "demo:block/../test"}}},
+            {"variants": {"lit=true": model, "": model}},
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                models.selectors(value)
+        self.assertEqual(models.selectors({"variants": {"": model}}), {"": "demo:block/test"})
+
+
+if __name__ == "__main__":
+    unittest.main()

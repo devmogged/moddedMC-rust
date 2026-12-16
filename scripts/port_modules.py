@@ -11,6 +11,7 @@ import port_item_maps
 import port_layouts
 import port_probe
 import port_settings
+import port_state_models
 import port_sync
 from port_egg_bindings import COLORS
 from port_jar import decode, safe_path, write_files
@@ -20,6 +21,7 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT,
+            models=port_state_models.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
@@ -132,6 +134,8 @@ def prepare(port, current, previous, adopt, regenerate=()):
                 port_settings.check_update(before["settings_fields"], products["settings_fields"])
             if "layouts" in names:
                 port_layouts.check_update(before["layouts_source"], products["layouts_source"])
+            if "models" in names:
+                port_state_models.check_update(before["models_source"], products["models_source"])
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:

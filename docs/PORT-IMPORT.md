@@ -349,6 +349,39 @@ For a new binding use `port_layouts.py --write` to create the file, review its c
 
 `--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.
 
+## Generate block models from release states
+
+Inspect the release for a block or a family first. The command reports the exact
+state keys shared by the selected blocks and the reason for each refusal.
+
+```powershell
+$jar = 'cache/port-jars/refinedstorage-fabric-3.2.1.jar'
+python scripts/port_state_models.py $jar --select 'refinedstorage:*controller' --select 'refinedstorage:*network_transmitter'
+python scripts/port_state_models.py $jar --port mods/refinedstorage --check
+python scripts/port_batch.py $jar --port-dir mods/refinedstorage --modules
+```
+
+For a new binding, compare the suggested `rules` with the states the port
+registers. Put the reviewed entries in the port's `models-rules.json`.
+Each key is a block ID with at most one `*` in its path. Its value lists all
+selectors for one property, or `[""]` for a fixed model. A release may specify
+direct variants or mutually exclusive multipart conditions. Rotations, weights,
+multiple axes and overlapping layers require a separate implementation.
+
+Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
+also traces model parents and textures in the release alone. No release art
+is copied. Call `release_models::model(id, properties)` when registering states.
+Handle missing matches explicitly. A property used only by the native port can
+be omitted from the lookup when it has no bearing on the release model.
+For example, a New Age street light uses its light level in both wiring modes.
+The port still owns the interaction, state transitions, physical shape and drops.
+
+After review, adopt the generated file with `--modules --adopt models --write`.
+The normal two-release refresh checks the original file, reviewed rules and
+selected block IDs before replacing a binding. A new or retired wildcard match
+needs review. Run the relevant client scenes with `--release-art` to check what
+players see. The source scan alone cannot prove which state the server selects.
+
 ## Switch recipes when optional mods change
 
 The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
