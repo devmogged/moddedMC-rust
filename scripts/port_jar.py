@@ -15,6 +15,7 @@ from pathlib import Path
 
 import port_board
 import port_classfile
+from port_crafting import CRAFT_MENUS
 import port_mechanical
 from port_basin import BASIN_TYPES, normalize as normalize_basin
 from port_cooking import STATIONS, station
@@ -709,6 +710,8 @@ def main(argv=None):
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--loaded-mods", help="evaluate known recipe conditions for a scenario using Java mod IDs")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
+    parser.add_argument("--craft-at", choices=sorted(CRAFT_MENUS),
+                        help="exercise --craft recipes through a native mod's 3x3 menu")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
     parser.add_argument("--partial", action="store_true", help="report and skip unsupported recipe checks")
     parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
@@ -743,6 +746,8 @@ def main(argv=None):
         parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot or --mechanical")
     if args.polymorph and not (args.craft or args.smith or args.cook):
         parser.error("--polymorph requires --craft, --smith or --cook")
+    if args.craft_at and (not args.craft or args.polymorph or args.retry_failed):
+        parser.error("--craft-at requires --craft without --polymorph or --retry-failed")
     if not args.craft and (args.retry_failed or args.ingredient_tags):
         parser.error("--retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):

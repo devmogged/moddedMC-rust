@@ -287,6 +287,35 @@ class ImportTest(unittest.TestCase):
         self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
         self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
 
+    def test_native_crafting_menus_keep_holes_and_check_player_output(self):
+        jar = self.jar({RECIPE: SHAPED})
+        self.init(jar)
+        for menu, first, second, result in (("sophisticated-storage", 11, 19, 14),
+                                            ("sophisticated-backpacks", 1, 9, 13),
+                                            ("storagenetwork", 29, 37, 41)):
+            out = self.root / f"{menu}.txt"
+            args = [jar, "--port", self.crate, "--select", "*", "--craft-at", menu]
+            report = self.invoke(*args, "--craft", out)
+            self.assertEqual(report["crafts"][0]["menu"], menu)
+            script = out.read_text()
+            self.assertIn(f"mods target/mods/{menu}.mmc target/mods/demo.mmc", script)
+            self.assertNotIn("cmd setblock 4 152 3 minecraft:crafting_table", script)
+            if menu == "sophisticated-backpacks":
+                self.assertIn("slot 10 minecraft:crafting_table 1\nbot inventory-click 10 left", script)
+            self.assertIn(f"bot inventory-click 55 left\nbot inventory-click {first} left", script)
+            self.assertIn(f"bot inventory-click 57 left\nbot inventory-click {second} left", script)
+            self.assertIn(f"slot {result} demo:widget 3\nbot inventory-click {result} left\n"
+                          "bot expect inventory-within 10 cursor demo:widget 3\n"
+                          f"bot expect inventory-within 10 slot {result} minecraft:air 0", script)
+            self.assertIn("bot inventory-click 63 left\nbot expect inventory-within 10 slot 63 demo:widget 3", script)
+            self.assertIn('Slot:18b,id:"demo:widget"', script)
+            self.assertIn("Found 3 matching item && clear crafter demo:widget 0", script)
+        for options in (("--craft", out, "--polymorph"), ("--stonecut", out),
+                        ("--craft", out, "--retry-failed", out)):
+            with self.assertRaises(SystemExit) as exc, redirect_stderr(io.StringIO()):
+                port_jar.main(list(map(str, [*args, *options])))
+            self.assertEqual(exc.exception.code, 2)
+
     def test_crafting_variants_share_repeated_slots_and_use_nested_loader_tags(self):
         self.init(self.jar({RECIPE: SHAPED}))
         loader = self.jar({

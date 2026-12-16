@@ -2349,7 +2349,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     }
     if processing::craft_index(ctx.page).is_some() {
         return processing::GRID_SLOTS.contains(&usize::from(slot))
-            && processing::safe_stack(stack);
+            && processing::grid_stack(stack);
     }
     if ctx.jukebox_slot().is_some() {
         return ctx.link.is_none()
@@ -3200,10 +3200,6 @@ fn open(
                     )?;
                     sources.apply(&mut store);
                     let needs_save = delivery.commit(world, entity, &store)?;
-                    ACTIVE
-                        .lock()
-                        .map_err(|_| "Backpack menu is unavailable.")?
-                        .remove(&root_id);
                     Ok((
                         context.bag,
                         context.carrier_tier(),
@@ -3247,10 +3243,6 @@ fn open(
                         &preview,
                     )?;
                     let needs_save = delivery.commit(world, entity, &store)?;
-                    ACTIVE
-                        .lock()
-                        .map_err(|_| "Backpack menu is unavailable.")?
-                        .remove(&root_id);
                     Ok((
                         context.bag,
                         context.carrier_tier(),
@@ -3314,10 +3306,6 @@ fn open(
                     )?;
                     sources.apply(&mut store);
                     let needs_save = delivery.commit(world, entity, &store)?;
-                    ACTIVE
-                        .lock()
-                        .map_err(|_| "Backpack menu is unavailable.")?
-                        .remove(&root_id);
                     Ok((
                         context.bag,
                         context.carrier_tier(),
@@ -3380,10 +3368,6 @@ fn open(
                     delivery
                         .settle(world, entity, &store, Some(preview.levels))
                         .map_err(|_| "Anvil failed: levels, carrier, or destination changed.")?;
-                    ACTIVE
-                        .lock()
-                        .map_err(|_| "Backpack menu is unavailable.")?
-                        .remove(&root_id);
                     Ok((
                         context.bag,
                         context.carrier_tier(),
@@ -4383,20 +4367,20 @@ fn open(
                 tag: processing::STONE_REFILL,
             });
         }
-        for (index, (slot, choice)) in (3..45).chain(46..49).zip(choices).enumerate() {
-            stacks[slot] = Some(choice.result.clone());
+        // A managed menu keeps its controls until it closes. Reserve result
+        // and selection slots even while the corresponding preview is empty.
+        for (index, slot) in (3..45).chain(46..49).enumerate() {
+            stacks[slot] = choices.get(index).map(|choice| choice.result.clone());
             controls.push(Control {
                 slot: slot as u8,
                 tag: processing::STONE_SELECT + index as u64,
             });
         }
-        if let Some(preview) = stone_preview {
-            stacks[2] = Some(preview.result.clone());
-            controls.push(Control {
-                slot: 2,
-                tag: processing::STONE_TAKE,
-            });
-        }
+        stacks[2] = stone_preview.map(|preview| preview.result.clone());
+        controls.push(Control {
+            slot: 2,
+            tag: processing::STONE_TAKE,
+        });
     }
     if let Some(state) = &craft_state {
         stacks[14] = processing::icon(
@@ -4415,9 +4399,7 @@ fn open(
             slot: 14,
             tag: processing::CRAFT_REFILL,
         });
-    }
-    if let Some(preview) = &craft_preview {
-        stacks[13] = Some(preview.result.clone());
+        stacks[13] = craft_preview.as_ref().map(|preview| preview.result.clone());
         controls.push(Control {
             slot: 13,
             tag: processing::CRAFT_TAKE,
@@ -4427,32 +4409,28 @@ fn open(
             .is_some_and(|choices| choices.len() > 1)
         {
             stacks[15] = processing::icon("minecraft:arrow", "Next crafting result");
-            controls.push(Control {
-                slot: 15,
-                tag: processing::CRAFT_NEXT,
-            });
         }
+        controls.push(Control {
+            slot: 15,
+            tag: processing::CRAFT_NEXT,
+        });
     }
     if smith_slot.is_some() {
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
             stacks[slot] = processing::icon("minecraft:paper", label);
         }
-        if let Some(preview) = &smith_preview {
-            stacks[4] = Some(preview.result.clone());
-            controls.push(Control {
-                slot: 4,
-                tag: processing::SMITH_TAKE,
-            });
-        }
+        stacks[4] = smith_preview.as_ref().map(|preview| preview.result.clone());
+        controls.push(Control {
+            slot: 4,
+            tag: processing::SMITH_TAKE,
+        });
     }
     if let Some(state) = &anvil_state {
-        if let Some(preview) = &anvil_preview {
-            stacks[2] = Some(preview.result.clone());
-            controls.push(Control {
-                slot: 2,
-                tag: processing::ANVIL_TAKE,
-            });
-        }
+        stacks[2] = anvil_preview.as_ref().map(|preview| preview.result.clone());
+        controls.push(Control {
+            slot: 2,
+            tag: processing::ANVIL_TAKE,
+        });
         stacks[4] = processing::icon(
             "minecraft:name_tag",
             &format!(
@@ -4737,39 +4715,77 @@ fn open(
             },
         );
     }
+    let mut next = ActiveView {
+        context: ctx,
+        screen: None,
+        processing_slots: (page == processing::PAGE || choice_page).then(|| contents.to_vec()),
+        choices: choices
+            .or(stone_choices)
+            .or_else(|| craft_preview.map(|preview| vec![preview]))
+            .or_else(|| smith_preview.map(|preview| vec![preview])),
+        anvil_preview,
+        projection: stacks.clone(),
+        // The visible controls stand in for saved upgrades or nested bags.
+        selector: if let Some((raw, _, _)) = &filter {
+            Some(vec![Some(raw.to_vec())])
+        } else if let Some(slot) = xp_slot.or(pump_slot) {
+            Some(vec![bag.upgrades[slot].clone()])
+        } else if let Some(slot) = anvil_slot.or(craft_slot).or(stone_slot).or(smith_slot) {
+            Some(vec![bag.upgrades[slot].clone()])
+        } else {
+            selector.then(|| {
+                contents
+                    .iter()
+                    .zip(&stacks)
+                    .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
+                    .collect()
+            })
+        },
+        bag: Some(bag.clone()),
+    };
+    // Reopening a workstation would return the just-crafted cursor stack
+    // to the first free player slot. Reuse its original admission and menu.
+    if let OpenRequest::From {
+        context: previous, ..
+    } = request
+        && previous.page == page
+        && let Some(index) = processing::recipe_index(page)
+    {
+        next.context.menu = previous.menu;
+        if next.context != previous {
+            return false;
+        }
+        drop(store_lock);
+        return host
+            .menus
+            .mutate(world, kind, previous.menu, &access, &stacks, || {
+                let Ok(_lock) = STORE_LOCK.lock() else {
+                    return false;
+                };
+                if with_cached_store(world, |live| {
+                    live.valid_context(previous)
+                        && live
+                            .bags
+                            .get(&live.canonical(bag_id))
+                            .and_then(|bag| bag.upgrades.get(index))
+                            .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
+                }) != Some(true)
+                {
+                    return false;
+                }
+                let Ok(mut views) = ACTIVE.lock() else {
+                    return false;
+                };
+                let Some(view) = views.get_mut(&root_id).filter(|v| v.context == previous) else {
+                    return false;
+                };
+                next.screen = view.screen;
+                *view = next;
+                true
+            });
+    }
     if let Ok(mut active) = ACTIVE.lock() {
-        active.insert(
-            root_id,
-            ActiveView {
-                context: ctx,
-                screen: None,
-                processing_slots: (page == processing::PAGE || choice_page)
-                    .then(|| contents.to_vec()),
-                choices: choices
-                    .or(stone_choices)
-                    .or_else(|| craft_preview.map(|preview| vec![preview]))
-                    .or_else(|| smith_preview.map(|preview| vec![preview])),
-                anvil_preview,
-                projection: stacks.clone(),
-                // The visible controls stand in for saved upgrades or nested bags.
-                selector: if let Some((raw, _, _)) = &filter {
-                    Some(vec![Some(raw.to_vec())])
-                } else if let Some(slot) = xp_slot.or(pump_slot) {
-                    Some(vec![bag.upgrades[slot].clone()])
-                } else if let Some(slot) = anvil_slot.or(craft_slot).or(stone_slot).or(smith_slot) {
-                    Some(vec![bag.upgrades[slot].clone()])
-                } else {
-                    selector.then(|| {
-                        contents
-                            .iter()
-                            .zip(&stacks)
-                            .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
-                            .collect()
-                    })
-                },
-                bag: Some(bag.clone()),
-            },
-        );
+        active.insert(root_id, next);
     } else {
         return false;
     }
@@ -7280,6 +7296,7 @@ impl Mod for Backpacks {
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let crafting = crafting::require()?;
+        crafting.require_selected_placement()?;
         crafting.require_anvil()?;
         crafting.require_cooking()?;
         crafting.require_smithing_menu_ingredient()?;

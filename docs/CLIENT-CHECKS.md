@@ -2167,6 +2167,10 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 - **[auto]** `tests/client/refinedstorage/interface.txt` checks both active states and the Machine Casing model, cursor samples, a stock withdrawal and automatic refill in Survival.
 - **[review]** The six-row menu uses standard slots and quantity buttons. Compare request amounts, fluid controls and transfer feedback with the Fabric 3.2.1 screen. Its custom quantity editor and per-slot status indicators still need a visual match.
 
+### Sophisticated Backpacks workstation results
+
+- **[review]** With Simple Storage Network installed, craft an Inventory Remote in the backpack's Crafting Upgrade. The result should follow the pointer until placed in the chosen player slot. Take two pairs of slabs with the Stonecutter Upgrade and check that they stack on the cursor. The [crafting](../tests/scenarios/sophisticated-backpacks-crafting-choice.txt) and [workstation](../tests/scenarios/sophisticated-backpacks-workstation-results.txt) server checks verify the transfers. Client prediction and the visible cursor still need checking.
+
 ### Sophisticated Storage barrel upgrade row (#2091)
 
 - **[review]** Install a Crafting Upgrade in a barrel, open its upgrade menu and place two planks vertically in the right column. Take four sticks onto the cursor. Enable refill and repeat with spare planks in the barrel, then shift-click the result into storage. Check that each click updates the visible grid and that the sticks stay in the chosen destination after reconnecting. The [server check](../tests/scenarios/sophisticated-storage-crafting.txt) covers both transfers and crash recovery.

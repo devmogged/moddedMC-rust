@@ -38,9 +38,11 @@ bot expect slot 0 minecraft:iron_pickaxe 1
 await 8 expect inventory ok slot 0 iron_pickaxe 1
 cmd experience set tester 5 levels
 bot inventory-click 2 left
-wait 1
+bot expect inventory-within 8 cursor minecraft:iron_pickaxe 1
+await 10 expect inventory ok cursor iron_pickaxe 1
 bot inventory-click 83 left
-wait 1
+bot expect inventory-within 8 slot 83 minecraft:iron_pickaxe 1
+await 10 expect inventory ok slot 83 iron_pickaxe 1
 await-cmd 8 Found 1 matching item && clear tester minecraft:iron_pickaxe 0
 await-cmd 8 tester has 4 experience levels && experience query tester levels
 bot expect slot 0 minecraft:air 0
@@ -55,8 +57,10 @@ expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 tester has 4 experience levels && experience query tester levels
-bot expect slot 37 minecraft:iron_pickaxe 1
-await 8 expect inventory ok slot 37 iron_pickaxe 1
+# Menu slot 83 is hotbar.2. Reopening the menu used to dump it in hotbar.1.
+bot expect inventory-within 8 slot 38 minecraft:iron_pickaxe 1
+await 10 expect inventory ok slot 38 iron_pickaxe 1
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_pickaxe",count:1}] unless data entity tester Inventory[{Slot:1b}]
 cmd data get entity tester Inventory
 await 8 has the following entity data:.*minecraft:iron_pickaxe
 reject (?i)panicked|failed to register|\[bot\] error

@@ -308,6 +308,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Linked storage and [tier upgrades with contents](../tests/scenarios/sophisticated-backpacks-tier.txt). The six tier defaults come from [the release](../mods/sophisticated-backpacks/settings-rules.json).
 - [x] Cooking upgrades
 - [x] Anvil, void, compacting and infinity upgrades
+- [x] The [Crafting Upgrade](../tests/scenarios/sophisticated-backpacks-crafting-results.txt) delivers normal clicks to the cursor and shift-clicks to the selected destination. [Ordinary modded inputs and outputs](../tests/scenarios/sophisticated-backpacks-crafting-choice.txt) work alongside recipe choice and returned buckets. The grid refuses modded stacks carrying custom data.
+- [x] Installed [stonecutter and smithing upgrades](../tests/scenarios/sophisticated-backpacks-workstation-results.txt) keep the cursor and consume their inputs when the result is taken.
 - [x] Loot and dye
 - [ ] Remaining upgrades
 - [ ] Client parity

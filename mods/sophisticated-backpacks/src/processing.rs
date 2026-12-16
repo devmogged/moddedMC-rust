@@ -150,6 +150,30 @@ pub struct CraftGrid {
     selected: Option<Choice>,
 }
 
+// Only the interactive matrix resolves the exact selected recipe, including
+// its finisher and per-cell remainders. Other processors stay vanilla-only.
+pub(super) fn grid_stack(raw: &[u8]) -> bool {
+    let Some(fields) = stack_fields(raw) else {
+        return false;
+    };
+    let Some(Value::String(id)) = fields.get("id") else {
+        return false;
+    };
+    if id.starts_with("minecraft:") {
+        return safe_stack(raw);
+    }
+    id.contains(':')
+        && tier(id).is_none()
+        && !id.ends_with("shulker_box")
+        && !id.ends_with("bundle")
+        && fields
+            .keys()
+            .all(|k| matches!(k.as_str(), "id" | "count" | "components"))
+        && fields
+            .get("components")
+            .is_none_or(|patch| matches!(patch, Value::Compound(p) if p.is_empty()))
+}
+
 impl CraftGrid {
     pub fn decode(raw: &[u8]) -> Option<Self> {
         if single_item_id(raw).as_deref() != Some("sophisticatedbackpacks:crafting_upgrade") {
@@ -166,7 +190,7 @@ impl CraftGrid {
             .slots
             .iter()
             .flatten()
-            .all(|raw| safe_stack(raw) && amount(raw).is_some())
+            .all(|raw| grid_stack(raw) && amount(raw).is_some())
             .then_some(state)
     }
 
@@ -194,7 +218,7 @@ impl CraftGrid {
             || slots
                 .iter()
                 .flatten()
-                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+                .any(|raw| !grid_stack(raw) || amount(raw).is_none())
         {
             return false;
         }
@@ -202,21 +226,24 @@ impl CraftGrid {
         true
     }
 
-    pub(super) fn previews(&self, world: World<'_>) -> Option<Vec<Choice>> {
-        let grid = self
-            .slots
+    fn images(&self) -> Option<Vec<Vec<u8>>> {
+        self.slots
             .iter()
             .map(|slot| match slot {
                 Some(raw) => with_amount(raw, 1),
                 None => Some(Vec::new()),
             })
-            .collect::<Option<Vec<_>>>()?;
+            .collect()
+    }
+
+    pub(super) fn previews(&self, world: World<'_>) -> Option<Vec<Choice>> {
+        let grid = self.images()?;
         let recipes = crafting::require()
             .ok()?
             .enumerate_recipes(world, 3, 3, &grid, 45)?
             .matches
             .into_iter()
-            .filter(ordinary_recipe);
+            .filter(|recipe| ordinary_serializer(recipe) && grid_stack(&recipe.result));
         Some(
             recipes
                 .map(|recipe| Choice {
@@ -260,35 +287,37 @@ impl CraftGrid {
     fn apply_inputs(
         &self,
         items: &[Stack],
-        remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+        cells: &[crafting::PlacementCell],
         max: &impl Fn(&[u8]) -> Option<u32>,
-        storage: RecipeStorage,
-        mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
+        player: &mut [Stack],
+        mut refill: impl FnMut(&mut [Stack], &mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
-        if self.slots.iter().all(Option::is_none) {
+        if cells.len() != self.slots.len() || self.slots.iter().all(Option::is_none) {
             return None;
         }
-        for slot in &mut next.slots {
+        for (slot, cell) in next.slots.iter_mut().zip(cells) {
             let Some(raw) = slot.as_deref() else { continue };
-            let rest = remainder(&with_amount(raw, 1)?).filter(|raw| !raw.is_empty());
-            if self.refill && rest.is_none() && refill(&mut items, raw)? {
+            if self.refill && cell.remainder.is_none() && refill(&mut items, player, raw)? {
                 continue;
             }
             debit(slot, 1)?;
-            if let Some(rest) = rest {
-                if slot.is_none() && safe_stack(&rest) && amount(&rest)? <= max(&rest)? {
-                    *slot = Some(rest);
-                } else if let Some(raw) = slot.as_deref().filter(|raw| same_item(raw, &rest)) {
-                    let total = amount(raw)?.checked_add(amount(&rest)?)?;
+            if let Some(rest) = &cell.remainder {
+                if !grid_stack(rest) {
+                    return None;
+                }
+                if slot.is_none() && amount(rest)? <= max(rest)? {
+                    *slot = Some(rest.clone());
+                } else if let Some(raw) = slot.as_deref().filter(|raw| same_item(raw, rest)) {
+                    let total = amount(raw)?.checked_add(amount(rest)?)?;
                     if total <= max(raw)? {
                         *slot = Some(with_amount(raw, total)?);
                     } else {
-                        storage.insert(&mut items, &rest, same_item, max)?;
+                        insert_result(player, rest, same_item, max)?;
                     }
                 } else {
-                    storage.insert(&mut items, &rest, same_item, max)?;
+                    insert_result(player, rest, same_item, max)?;
                 }
             }
         }
@@ -365,9 +394,9 @@ impl RecipeOutput<'_> {
         match self.target {
             OutputTarget::Backpack => storage.insert(items, result, matches, &max),
             OutputTarget::Cursor => {
-                insert_matching(std::slice::from_mut(self.cursor), result, matches, max)
+                insert_result(std::slice::from_mut(self.cursor), result, matches, max)
             }
-            OutputTarget::Inventory => insert_matching(self.inventory, result, matches, max),
+            OutputTarget::Inventory => insert_result(self.inventory, result, matches, max),
             OutputTarget::Shift { storage_first } => split_shift_result(
                 storage,
                 items,
@@ -451,7 +480,10 @@ impl RecipeStorage {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: &impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<u32> {
-        if (self.infinity == 2 && !self.admin) || !storage_allows(raw) {
+        if (self.infinity == 2 && !self.admin)
+            || (self.infinity != 0 && !safe_stack(raw))
+            || !storage_allows(raw)
+        {
             return amount(raw);
         }
         // Occupied infinity slots are immutable seeds. Only an authorized
@@ -551,7 +583,7 @@ fn take_grid_ingredient(
     let id = item_id(raw)?;
     let Some(source) = items.iter_mut().find(|source| {
         source.as_deref().is_some_and(|candidate| {
-            safe_stack(candidate)
+            grid_stack(candidate)
                 && item_id(candidate).as_ref() == Some(&id)
                 && amount(candidate).is_some()
                 && matches(candidate, raw)
@@ -616,18 +648,41 @@ pub fn execute_grid(
     }
     let storage = RecipeStorage::for_bag(bag, admin);
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
+    let placement = (|| {
+        let grid = state.images()?;
+        if current.id.is_some() {
+            craft.match_selected_placement(
+                world,
+                3,
+                3,
+                &grid,
+                &crafting::RecipeMatch {
+                    id: current.id.clone(),
+                    serializer: current.serializer.clone(),
+                    result: current.result.clone(),
+                },
+            )
+        } else {
+            let first = craft.match_placement(world, 3, 3, &grid)?;
+            (first.recipe.id.is_none()
+                && first.recipe.serializer == current.serializer
+                && first.recipe.result == current.result)
+                .then_some(first)
+        }
+    })()
+    .ok_or("Crafting recipe changed. Reopen the backpack.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, mut items) = state
         .apply_inputs(
             &bag.items,
-            |raw| craft.remainder(raw),
+            &placement.cells,
             &|raw| stacks.info(raw).map(|i| i.max_count),
-            storage,
-            |items, raw| {
+            output.inventory,
+            |items, player, raw| {
                 if sources.take(items, raw, storage, &stacks)? {
                     return Some(true);
                 }
-                take_grid_ingredient(output.inventory, raw, &|a, b| {
+                take_grid_ingredient(player, raw, &|a, b| {
                     stacks.matches_components(a, b, true, true) == Some(true)
                 })
             },
@@ -2350,6 +2405,18 @@ fn insert_matching(
     matches: impl Fn(&[u8], &[u8]) -> bool,
     max: impl Fn(&[u8]) -> Option<u32>,
 ) -> Option<()> {
+    if !safe_stack(raw) {
+        return None;
+    }
+    insert_result(slots, raw, matches, max)
+}
+
+fn insert_result(
+    slots: &mut [Stack],
+    raw: &[u8],
+    matches: impl Fn(&[u8], &[u8]) -> bool,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<()> {
     (insert_matching_remaining(slots, raw, matches, max)? == 0).then_some(())
 }
 
@@ -2359,7 +2426,7 @@ fn insert_matching_remaining(
     matches: impl Fn(&[u8], &[u8]) -> bool,
     max: impl Fn(&[u8]) -> Option<u32>,
 ) -> Option<u32> {
-    if !safe_stack(raw) {
+    if !grid_stack(raw) {
         return None;
     }
     let limit = max(raw)?;
@@ -2431,10 +2498,14 @@ impl Plan {
 }
 
 fn ordinary_recipe(recipe: &crafting::RecipeMatch) -> bool {
+    ordinary_serializer(recipe) && safe_stack(&recipe.result)
+}
+
+fn ordinary_serializer(recipe: &crafting::RecipeMatch) -> bool {
     matches!(
         recipe.serializer.as_str(),
         "minecraft:crafting_shaped" | "minecraft:crafting_shapeless"
-    ) && safe_stack(&recipe.result)
+    )
 }
 
 fn compacting_definition(
