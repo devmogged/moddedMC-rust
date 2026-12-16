@@ -448,8 +448,7 @@ pub fn register(
                         crate::release_models::model(def.id, "state=active")
                             .ok_or(RegistrationError::InvalidDefinition)?
                     }
-                    // ControllerEnergyLevelItemModelProperty reports 1.0 for
-                    // an empty stack or an item without a charge capability.
+                    // The fallback for a pack without the optional release artwork.
                     Role::Controller => crate::release_models::model(def.id, "energy_type=on")
                         .ok_or(RegistrationError::InvalidDefinition)?,
                     Role::Interface => def.model,

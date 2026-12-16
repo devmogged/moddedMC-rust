@@ -1,4 +1,19 @@
 {
-  "refinedstorage:*controller": ["energy_type=off", "energy_type=nearly_off", "energy_type=nearly_on", "energy_type=on"],
+  "refinedstorage:*controller": {
+    "states": ["energy_type=off", "energy_type=nearly_off", "energy_type=nearly_on", "energy_type=on"],
+    "item_range": {
+      "property": "refinedstorage:controller_energy_level",
+      "key": "stored",
+      "capacity_index": 0,
+      "empty": 1,
+      "classes": {
+        "com/refinedmods/refinedstorage/api/network/impl/energy/EnergyStorageImpl.class": "86c5eb037dc87790007610b20b08b1e3298ea7ed737f26d42797d7098f1a834d",
+        "com/refinedmods/refinedstorage/common/controller/ControllerBlockItem.class": "2ae3c283db0f489b49754ff77e3e562e1323a510d7c9b65ae477ca592effac55",
+        "com/refinedmods/refinedstorage/common/controller/ControllerEnergyLevelItemModelProperty.class": "1035d53d8e911c9fb9346ce9767fda9faaafbd3c8f68ec07535ec8557625d1dc",
+        "com/refinedmods/refinedstorage/common/controller/CreativeControllerBlockItem.class": "46d5332dc62dcd65d568169804c5583ccfe08912771537d531f6c0a4d1ff9b80",
+        "com/refinedmods/refinedstorage/common/support/energy/ItemBlockEnergyStorage.class": "ff03fbec8f08251514ef56c2725f0cbf7eff10e9330224fabf0c86273ae307e8"
+      }
+    }
+  },
   "refinedstorage:*network_transmitter": ["state=inactive", "state=error", "state=active"]
 }

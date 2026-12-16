@@ -1,5 +1,6 @@
 """Inspect and regenerate real release blockstates without running a mod."""
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 import port_art_trial
+import port_jar
 import port_model_report
 import port_modules
 import port_state_models as models
@@ -73,6 +75,71 @@ class StateModels(unittest.TestCase):
             models.select(jar, dict(self.rules, **{"demo:lamp": ["lit=false", "lit=true"]}))
         with self.assertRaisesRegex(ValueError, "missing assets/demo/textures/block/glass.png"):
             models.select(self.jar("missing", art=False), self.rules)
+
+    def lamp_range(self, name, *, threshold=0.25, implementation=b"reviewed", branch="demo:block/red"):
+        jar = self.jar(name, extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("demo/Meter.class", implementation)
+            z.writestr("assets/demo/items/lamp.json", json.dumps({"model": {
+                "type": "minecraft:range_dispatch", "property": "demo:charge",
+                "entries": [{"threshold": threshold, "model": {"type": "minecraft:model", "model": branch}}],
+                "fallback": {"type": "minecraft:model", "model": "minecraft:block/stone"}}}))
+        return jar
+
+    def lamp_rules(self):
+        return {"demo:*lamp": {"states": self.rules["demo:*lamp"], "item_range": {
+            "property": "demo:charge", "key": "charge", "empty": 0, "capacity_index": 1,
+            "classes": {"demo/Meter.class": hashlib.sha256(b"reviewed").hexdigest()}}}}
+
+    def test_item_ranges_require_reviewed_code_and_ordered_state_models(self):
+        rules = self.lamp_rules()
+        suggested = models.scan(self.lamp_range("suggest"), ["demo:*lamp"],
+                                suggest_range=("charge", 1, 0, ["demo.Meter"]))
+        self.assertEqual(suggested["rules"], rules)
+        with self.assertRaisesRegex(ValueError, "missing item property class"):
+            models.scan(self.lamp_range("missing_class"), ["demo:*lamp"],
+                        suggest_range=("charge", 1, 0, ["demo.Other"]))
+        for reason, args in [
+            ("property class", {"implementation": b"different getter"}),
+            ("branch model", {"branch": "minecraft:block/stone"}),
+            ("threshold", {"threshold": True}),
+            ("threshold", {"threshold": 1e-60}),
+        ]:
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, reason):
+                models.select(self.lamp_range("invalid", **args), rules)
+        jar = self.jar("no_range", extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("demo/Meter.class", b"reviewed")
+        with self.assertRaisesRegex(ValueError, "missing release item"):
+            models.select(jar, rules)
+
+    def test_refresh_updates_item_thresholds_but_refuses_local_resource_edits(self):
+        port = self.root / "demo"
+        port.mkdir()
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        (port / models.RULES).write_text(json.dumps(self.lamp_rules()))
+
+        def entry(jar):
+            return dict(port=str(port), jar=jar, sha256=hashlib.sha256(Path(jar).read_bytes()).hexdigest())
+
+        before = entry(self.lamp_range("old"))
+        after = entry(self.lamp_range("new", threshold=0.75))
+        chosen = models.select(before["jar"], self.lamp_rules())
+        path = port / "resources/assets/demo/moddedmc/item_definitions/lamp.json"
+        definition = chosen["definitions"][path.relative_to(port).as_posix()]
+        port_jar.write_files({port / models.OUTPUT: models.module(chosen), path: definition})
+        _, receipt, _ = port_modules.prepare(port, before, None, {"models"})
+        port_jar.write_files(receipt)
+        _, refresh, _ = port_modules.prepare(port, after, before, set())
+        self.assertEqual(set(refresh), {path, port / port_modules.LOCK})
+        model = json.loads(refresh[path])["model"]
+        self.assertEqual(model["property"], "moddedmc:block_entity_fraction")
+        self.assertEqual(model["capacity_index"], 1)
+        self.assertEqual(model["entries"][0]["threshold"], 0.75)
+        path.write_text("manual edit")
+        with self.assertRaisesRegex(ValueError, "locally edited"):
+            port_modules.prepare(port, after, before, set())
+        self.assertEqual(path.read_text(), "manual edit")
 
     def test_ambiguous_layers_and_nontrivial_geometry_need_review(self):
         model = {"model": "demo:block/test"}

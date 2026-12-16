@@ -693,7 +693,19 @@ pub fn register_controller_items(
     interaction: Interaction,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
+    // The release property divides two floats. Keep charge in the original long component.
+    let capacity = capacity() as f32;
+    let ordinary = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {
+            "minecraft:max_stack_size": 1i32,
+            "minecraft:block_entity_data": {"id": CONTROLLER},
+            "minecraft:custom_model_data": {"floats": [capacity]}
+        }
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let creative = fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
         "count": 1i32,
         "components": {"minecraft:max_stack_size": 1i32}
@@ -701,8 +713,12 @@ pub fn register_controller_items(
     .map_err(|_| RegistrationError::InvalidDefinition)?;
     let item_defaults =
         items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for def in blocks::definitions().filter(|definition| definition.base() == CONTROLLER) {
-        item_defaults.set(reg, def.id, &defaults)?;
+    for def in blocks::definitions() {
+        match def.base() {
+            CONTROLLER => item_defaults.set(reg, def.id, &ordinary)?,
+            CREATIVE => item_defaults.set(reg, def.id, &creative)?,
+            _ => {}
+        }
     }
     content.on_native_block_loot(reg, controller_drop)?;
     interaction.on_block_item_placed(reg, controller_placed)

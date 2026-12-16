@@ -24,7 +24,7 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 - **[verified]** The [controller scene](../tests/client/refinedstorage/controller-state.txt) checks 9, 10, 299, 300, 399 and 400 units at the default capacity, a conflicting controller, a black controller and restart. With only packaged resources, the equivalent scene showed coal, redstone, gold and diamond blocks for the four default-color stages. The powered black controller showed black concrete.
 - **[verified]** [Charge recovery](../tests/client/refinedstorage/controller-charge-item.txt) kept 731 units across mining and placement. The [network bridge](../tests/client/refinedstorage/network-bridge.txt) retained the purple transmitter through its state changes and restart.
-- **[review]** Compare the inventory icon after mining a controller at 9, 10, 300 and 400 units. An empty item shows its powered color in the release. Partially charged items need a separate model selector.
+- **[verified]** The [inventory scene](../tests/client/refinedstorage/controller-inventory.txt) checks the actual model face textures at 0, 19, 20, 599, 600, 799 and 800 units with capacity 2,000. Empty items show the powered color. A black controller carrying 200 units shows the low-charge texture and a cyan creative controller keeps its color. The [mining scene](../tests/client/refinedstorage/controller-charge-item.txt) checks the recovered item's full-color icon before placement.
 
 ### Simple Storage Network Receiver (#47)
 

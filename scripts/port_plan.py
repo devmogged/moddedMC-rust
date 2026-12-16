@@ -67,12 +67,14 @@ def generated(entry, goals, *, products=None):
             continue
         row = dict(path=str(output), rules=str(rules), family=name)
         extra = {}
+        resources = {}
         try:
             safe_path(rules)
             if name == "models":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_state_models.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_state_models.module(chosen)
+                resources = chosen.get("definitions", {})
                 row.update(port_state_models.summary(chosen))
                 if products is not None:
                     products["models_source"] = chosen
@@ -173,12 +175,16 @@ def generated(entry, goals, *, products=None):
                 row.update(species=sorted(policy), registrations=len(pools))
                 if products is not None:
                     products["pools"] = set(pools)
-            changes = changed_files({output: expected}, {}, False) | extra
+            files = {output: expected}
+            files.update((port / path, raw) for path, raw in resources.items())
+            changes = changed_files(files, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
             if not extra:
-                row["module"] = port_modules.describe(port, name, expected)
+                row["module"] = port_modules.describe(port, name, expected, resources)
                 if products is not None:
                     products[name] = expected
+                    if resources:
+                        products[f"{name}_resources"] = resources
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row

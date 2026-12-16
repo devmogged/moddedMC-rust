@@ -1,0 +1,54 @@
+# A carried controller previews full charge when empty. The configured capacity is twice the default.
+seed 12345
+area -8 145 -8 8 158 8
+gamerules deterministic
+config-file ../../fixtures/refinedstorage/controller-capacity.toml refinedstorage/refinedstorage.toml
+start
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:0L}]
+cmd item replace entity TestClient hotbar.1 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:19L}]
+cmd item replace entity TestClient hotbar.2 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:20L}]
+cmd item replace entity TestClient hotbar.3 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:599L}]
+cmd item replace entity TestClient hotbar.4 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:600L}]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:799L}]
+cmd item replace entity TestClient hotbar.6 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:800L}]
+cmd item replace entity TestClient hotbar.7 with refinedstorage:black_controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:200L}]
+cmd item replace entity TestClient hotbar.8 with refinedstorage:cyan_creative_controller
+client-step 40 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/light_blue","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/off","refinedstorage:block/controller/off"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/nearly_off","refinedstorage:block/controller/cutouts/nearly_off_gray","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/nearly_off","refinedstorage:block/controller/cutouts/nearly_off_gray","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/nearly_on","refinedstorage:block/controller/cutouts/nearly_on_gray","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/nearly_on","refinedstorage:block/controller/cutouts/nearly_on_gray","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":6}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/light_blue","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":7}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/nearly_off","refinedstorage:block/controller/cutouts/nearly_off_gray","refinedstorage:block/controller/on"]}
+client hotbar_select {"slot":8}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["refinedstorage:block/controller/cutouts/cyan","refinedstorage:block/controller/on"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"controller-charge-levels"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

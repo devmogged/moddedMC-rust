@@ -36,9 +36,12 @@ def policies(port, name):
         yield port / "entity-rules.json"
 
 
-def describe(port, name, raw):
+def describe(port, name, raw, resources=None):
     rules = {p.name: port_sync.digest(port_sync.read(p)) for p in policies(port, name) if p.exists()}
-    return dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
+    record = dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
+    if resources:
+        record["resources"] = {path: port_sync.digest(data) for path, data in resources.items()}
+    return record
 
 
 def read_lock(port):
@@ -81,12 +84,16 @@ def audit(entry, outputs):
         return dict(row, status="review", reason=str(error))
 
 
+def read_inputs(paths):
+    return {p: port_sync.read(p) if safe_path(p).exists() else None for p in paths}
+
+
 def snapshot(port, names):
     paths = {port / "Cargo.toml", port / LOCK}
     for name in names:
         paths.add(port / OUTPUTS[name])
         paths.update(policies(port, name))
-    return {p: port_sync.read(p) if safe_path(p).exists() else None for p in paths}
+    return read_inputs(paths)
 
 
 def render(analysis, names):
@@ -157,17 +164,27 @@ def prepare(port, current, previous, adopt, regenerate=()):
                     raise ValueError(f"{port}: {name} policy or generator changed, review before adoption")
 
     for name in sorted(names):
-        path = port / OUTPUTS[name]
-        if inputs[path] is None:
-            raise ValueError(f"missing reviewed file {path}")
-        found = port_sync.digest(inputs[path])
-        if found == lock["modules"][name]["sha256"]:
-            continue  # Also permits a retry interrupted before the receipt was written.
-        if name in adopt:
-            raise ValueError(f"{path}: adoption requires an exact generated match")
-        if found != old["modules"][name].get("sha256"):
-            raise ValueError(f"locally edited {path}")
-        pending[path] = products[name]
+        prior = old["modules"].get(name, {}) if old else {}
+        # Only regenerated, validated paths can name resources. Never open a path from the old lock.
+        resources = products.get(f"{name}_resources", {})
+        recorded = prior.get("resources", {})
+        if not isinstance(recorded, dict) or (name not in adopt and recorded.keys() != resources.keys()):
+            raise ValueError(f"{port}: review changed {name} resource membership")
+        inputs.update(read_inputs(port / relative for relative in resources))
+        outputs = {OUTPUTS[name]: products[name], **resources}
+        for relative, raw in outputs.items():
+            path = port / relative
+            if inputs[path] is None:
+                raise ValueError(f"missing reviewed file {path}")
+            found = port_sync.digest(inputs[path])
+            if found == port_sync.digest(raw):
+                continue  # Also permits a retry interrupted before the receipt was written.
+            if name in adopt:
+                raise ValueError(f"{path}: adoption requires an exact generated match")
+            previous_digest = prior.get("sha256") if relative == OUTPUTS[name] else recorded[relative]
+            if found != previous_digest:
+                raise ValueError(f"locally edited {path}")
+            pending[path] = raw
     if lock != old:
         pending[record] = (json.dumps(lock, sort_keys=True, indent=2) + "\n").encode()
     return inputs, pending, lock
@@ -203,7 +220,7 @@ def refresh(entries, adopt=(), *, regenerate=(), write=False, explicit=False):
         unused.difference_update(lock["modules"])
         changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),
                             changes=[p.relative_to(port).as_posix() for p in files]))
-        baselines[port] = (inputs, lock)
+        baselines[port] = inputs
         writes.update(files)
     if unused:
         raise ValueError("no reviewed output for " + ", ".join(sorted(unused)))
@@ -212,8 +229,8 @@ def refresh(entries, adopt=(), *, regenerate=(), write=False, explicit=False):
             with open(release["jar"], "rb") as jar:
                 if hashlib.file_digest(jar, "sha256").hexdigest() != release["sha256"]:
                     raise ValueError(f"{release['jar']} changed during module analysis")
-        for port, (inputs, lock) in baselines.items():
-            if snapshot(port, lock["modules"]) != inputs:
+        for port, inputs in baselines.items():
+            if read_inputs(inputs) != inputs:
                 raise ValueError(f"{port}: inputs changed during module analysis")
         # A partial update leaves the old receipt intact until its last file is in place.
         write_files(writes)
