@@ -2,7 +2,10 @@
 //! the item type; the NBT toggle additionally requires equal components. Link and import
 //! cables start as deny lists, while export cables start as empty allow lists.
 
-use crate::stack::Stack;
+use crate::{
+    release_layouts::{CABLE_UPGRADE_LIMIT, CABLE_UPGRADE_SLOTS},
+    stack::Stack,
+};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
@@ -13,7 +16,8 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
 pub(super) const MAX_FILTERS: usize = 18;
-const MAX_UPGRADES: usize = 4;
+// A stackable rack needs different pickup and merge semantics.
+const _: () = assert!(CABLE_UPGRADE_LIMIT == 1 && CABLE_UPGRADE_SLOTS <= 6);
 
 /// Only canonical NBT booleans are valid persisted cable policy. Accepting
 /// arbitrary nonzero bytes could silently turn a corrupted deny list into an
@@ -432,7 +436,8 @@ pub struct Filter {
     pub filter_slots: SampleSlots<MAX_FILTERS>,
     pub process: ProcessPlan,
     pub patterns: Vec<Stack>,
-    pub upgrades: Vec<Upgrade>,
+    upgrade_slots: SampleSlots<CABLE_UPGRADE_SLOTS>,
+    upgrades: Vec<Stack>,
 }
 
 impl Filter {
@@ -454,23 +459,40 @@ impl Filter {
             filter_slots: SampleSlots::default(),
             process: ProcessPlan::default(),
             patterns: Vec::new(),
+            upgrade_slots: SampleSlots::default(),
             upgrades: Vec::new(),
         }
     }
 
-    pub fn install(&mut self, upgrade: Upgrade) -> bool {
-        if self.upgrades.len() == MAX_UPGRADES {
+    pub fn upgrade(&self, slot: usize) -> Option<&Stack> {
+        let index = self.upgrade_slots.index(self.upgrades.len(), slot)?;
+        self.upgrades.get(index)
+    }
+
+    pub fn remove_upgrade(&mut self, slot: usize) -> bool {
+        self.upgrade_slots.remove(&mut self.upgrades, slot)
+    }
+
+    pub fn install(&mut self, slot: Option<usize>, item: &Stack) -> bool {
+        let Some(slot) = slot.or_else(|| self.upgrade_slots.first_empty(self.upgrades.len()))
+        else {
             return false;
-        }
-        self.upgrades.push(upgrade);
-        true
+        };
+        let Some(single) = item
+            .with_count(u32::from(CABLE_UPGRADE_LIMIT))
+            .and_then(|bytes| Stack::parse(&bytes))
+        else {
+            return false;
+        };
+        Upgrade::from_item(&single.id).is_some()
+            && self.upgrade_slots.insert(&mut self.upgrades, slot, single)
     }
 
     /// Upstream priority: single overrides stack, speed overrides slow.
     pub fn transfer_rate(&self) -> u32 {
-        if self.upgrades.contains(&Upgrade::Single) {
+        if self.has_upgrade(Upgrade::Single) {
             1
-        } else if self.upgrades.contains(&Upgrade::Stack) {
+        } else if self.has_upgrade(Upgrade::Stack) {
             64
         } else {
             4
@@ -481,12 +503,12 @@ impl Filter {
         let speeds = self
             .upgrades
             .iter()
-            .filter(|upgrade| **upgrade == Upgrade::Speed)
+            .filter(|upgrade| upgrade.id == Upgrade::Speed.id())
             .count();
         let slows = self
             .upgrades
             .iter()
-            .filter(|upgrade| **upgrade == Upgrade::Slow)
+            .filter(|upgrade| upgrade.id == Upgrade::Slow.id())
             .count();
         if speeds > 0 {
             30 / (speeds as u64 + 1)
@@ -500,7 +522,7 @@ impl Filter {
     }
 
     pub fn has_upgrade(&self, upgrade: Upgrade) -> bool {
-        self.upgrades.contains(&upgrade)
+        self.upgrades.iter().any(|stack| stack.id == upgrade.id())
     }
 
     /// Stock upgrade target comes from the count of the matching ghost item. Upstream
@@ -620,11 +642,7 @@ impl Filter {
     /// Recipe samples and filter entries are copies.
     pub fn contents(block: &str, nbt: &[u8]) -> Option<Vec<Vec<u8>>> {
         let saved = Self::decode(block, &fastnbt::from_bytes(nbt).ok()?)?;
-        let mut stacks = saved
-            .upgrades
-            .iter()
-            .map(|upgrade| crate::indicator(upgrade.id()))
-            .collect::<Option<Vec<_>>>()?;
+        let mut stacks: Vec<_> = saved.upgrades.into_iter().map(|item| item.raw).collect();
         if let Some(item) = saved.process.escrow {
             stacks.push(item.raw);
         }
@@ -854,20 +872,32 @@ impl Filter {
         {
             return None;
         }
+        let upgrade_slots = SampleSlots::decode(saved.get("upgradeSlots"))?;
         let mut upgrades = Vec::new();
         if let Some(value) = saved.get("upgrades") {
             let Value::List(entries) = value else {
                 return None;
             };
-            if entries.len() > MAX_UPGRADES {
+            if entries.len() > CABLE_UPGRADE_SLOTS {
                 return None;
             }
             for entry in entries {
-                let Value::String(id) = entry else {
-                    return None;
+                let item = match entry {
+                    Value::String(id) => Stack::parse(&crate::indicator(id)?)?,
+                    Value::Compound(raw) => Stack::parse(&fastnbt::to_bytes(raw).ok()?)?,
+                    _ => return None,
                 };
-                upgrades.push(Upgrade::from_item(id)?);
+                Upgrade::from_item(&item.id)?;
+                if item.count != u32::from(CABLE_UPGRADE_LIMIT)
+                    || !matches!(item.key.get("components"), Some(Value::Compound(_)))
+                {
+                    return None;
+                }
+                upgrades.push(item);
             }
+        }
+        if !upgrade_slots.valid(upgrades.len()) {
+            return None;
         }
         Some(Self {
             allowlist,
@@ -878,6 +908,7 @@ impl Filter {
             filter_slots,
             process,
             patterns,
+            upgrade_slots,
             upgrades,
         })
     }
@@ -885,7 +916,8 @@ impl Filter {
     fn encode(&self, root: &mut Compound) -> Option<()> {
         if self.patterns.len() > MAX_FILTERS
             || !self.filter_slots.valid(self.patterns.len())
-            || self.upgrades.len() > MAX_UPGRADES
+            || self.upgrades.len() > CABLE_UPGRADE_SLOTS
+            || !self.upgrade_slots.valid(self.upgrades.len())
             || self.process.outputs.len() > 9
             || !self.process.valid_stage(&self.patterns)
         {
@@ -900,6 +932,23 @@ impl Filter {
             );
             filters.push(Value::Compound(data));
         }
+        // Keep legacy ID lists for plain racks. NBT lists have one element
+        // type, so a patched upgrade switches the whole rack to exact stacks.
+        let plain = self.upgrades.iter().all(|item| {
+            item.key.len() == 2
+                && matches!(item.key.get("components"), Some(Value::Compound(c)) if c.is_empty())
+        });
+        let upgrades = self
+            .upgrades
+            .iter()
+            .map(|item| {
+                if plain {
+                    Some(Value::String(item.id.clone()))
+                } else {
+                    fastnbt::from_bytes(&item.raw).ok()
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
         let mut saved = Compound::from([
             ("allowlist".into(), Value::Byte(i8::from(self.allowlist))),
             ("nbt".into(), Value::Byte(i8::from(self.nbt))),
@@ -909,16 +958,9 @@ impl Filter {
                 Value::Byte(i8::from(self.needs_redstone)),
             ),
             ("patterns".into(), Value::List(filters)),
-            (
-                "upgrades".into(),
-                Value::List(
-                    self.upgrades
-                        .iter()
-                        .map(|upgrade| Value::String(upgrade.id().into()))
-                        .collect(),
-                ),
-            ),
+            ("upgrades".into(), Value::List(upgrades)),
         ]);
+        self.upgrade_slots.save(&mut saved, "upgradeSlots");
         self.filter_slots.save(&mut saved, "filterSlots");
         let operation = &self.operation;
         if operation.item.is_some()
@@ -1136,6 +1178,40 @@ pub fn transaction_replacement(
     }
     replacement.encode(&mut root)?;
     fastnbt::to_bytes(&root).ok()
+}
+
+#[test]
+fn upgrade_slots_preserve_legacy_contents_and_reject_overfull_stacks() {
+    const BLOCK: &str = "storagenetwork:export_kabel";
+    let saved = fastnbt::nbt!({
+        "allowlist": 1i8, "nbt": 0i8, "patterns": [],
+        "upgrades": ["storagenetwork:slow_upgrade"]
+    });
+    let mut root = Compound::from([(KEY.into(), saved)]);
+    let mut rack = Filter::decode(BLOCK, &root).unwrap();
+    let marked = fastnbt::nbt!({"id": "storagenetwork:speed_upgrade", "count": 4,
+        "components": {"minecraft:custom_data": {"Marker": 47}}});
+    let speed = Stack::parse(&fastnbt::to_bytes(&marked).unwrap()).unwrap();
+    assert!(rack.install(Some(3), &speed));
+    assert!(!rack.install(Some(3), &speed));
+    rack.encode(&mut root).unwrap();
+    let cable = Filter::decode(BLOCK, &root).unwrap();
+    assert_eq!(cable.interval(), 15);
+    assert!(cable.upgrade(1).is_none());
+    let drops = Filter::contents(BLOCK, &fastnbt::to_bytes(&root).unwrap()).unwrap();
+    assert_eq!(drops.len(), 2);
+    let dropped = Stack::parse(&drops[1]).unwrap();
+    assert!(dropped.same_item(&speed) && dropped.count == 1);
+    let Value::Compound(fields) = root.get_mut(KEY).unwrap() else {
+        unreachable!()
+    };
+    fields.insert("upgradeSlots".into(), Value::Int(1));
+    assert!(Filter::decode(BLOCK, &root).is_none());
+    let Value::Compound(fields) = root.get_mut(KEY).unwrap() else {
+        unreachable!()
+    };
+    fields.insert("upgrades".into(), Value::List(vec![marked]));
+    assert!(Filter::decode(BLOCK, &root).is_none());
 }
 
 #[test]

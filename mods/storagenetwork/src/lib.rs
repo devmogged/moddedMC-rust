@@ -78,7 +78,8 @@ const PROCESS_CLEAR_OUTPUT: u64 = 2014;
 const PROCESS_INPUT_FACE: u64 = 2015;
 const PROCESS_OUTPUT_FACE: u64 = 2016;
 const FILTER_SAMPLE: u64 = 2100;
-const UPGRADE_REMOVE: u64 = 2200;
+const UPGRADE_SLOT: u64 = 2200;
+const UPGRADE_INSERT: u64 = UPGRADE_SLOT + release_layouts::CABLE_UPGRADE_SLOTS as u64;
 const PROCESS_CRAFT_MODE: u64 = 2017;
 const PROCESS_CRAFT_SKIP: u64 = 2018;
 const PROCESS_CRAFT_RESET: u64 = 2019;
@@ -743,12 +744,14 @@ fn show_filter(
             });
         }
     }
-    for (i, upgrade) in policy.upgrades.iter().enumerate() {
-        slots[18 + i] = indicator(upgrade.id());
-        controls.push(Control {
-            slot: (18 + i) as u8,
-            tag: UPGRADE_REMOVE + i as u64,
-        });
+    if filter_panel::has_rack(block) {
+        for i in 0..release_layouts::CABLE_UPGRADE_SLOTS {
+            slots[18 + i] = policy.upgrade(i).map(|stack| stack.raw.clone());
+            controls.push(Control {
+                slot: (18 + i) as u8,
+                tag: UPGRADE_SLOT + i as u64,
+            });
+        }
     }
     if has_filter_import(block) {
         slots[52] = craft::control("minecraft:writable_book", "Import filters from inventory");
@@ -757,16 +760,19 @@ fn show_filter(
             tag: FILTER_IMPORT,
         });
     }
+    // Keep this action addressable when the player installs Operation in place.
+    if filter_panel::has_rack(block) {
+        controls.push(Control {
+            slot: 24,
+            tag: OP_SAMPLE,
+        });
+    }
     if policy.has_upgrade(filter::Upgrade::Operation) {
         slots[24] = policy
             .operation
             .item
             .as_ref()
             .map(|stack| stack.raw.clone());
-        controls.push(Control {
-            slot: 24,
-            tag: OP_SAMPLE,
-        });
         slots[25] = craft::control(
             "minecraft:comparator",
             &format!(
@@ -975,15 +981,18 @@ fn show_filter(
         filter_id: Some(block),
         filter_snapshot: Some(snapshot.nbt),
     };
-    let operation = filter_panel::numbered(block, &policy);
-    let numbered = operation && policy.operation.limit <= 9999;
-    let layout = filter_panel::layout(block).filter(|_| !operation || numbered);
+    let managed = filter_panel::managed(block, &policy);
+    let limit = policy
+        .has_upgrade(filter::Upgrade::Operation)
+        .then_some(policy.operation.limit);
+    let layout =
+        filter_panel::layout(block).filter(|_| !filter_panel::supports_number(block) || managed);
     if layout.is_some() {
         slots[filter_panel::STATE] = filter_panel::marker(&policy);
     }
-    if numbered && let Some(id) = refresh {
+    if managed && let Some(id) = refresh {
         // Reopening a managed view settles its cursor, even for a ghost click.
-        return filter_panel::refresh(world, id, session, &slots);
+        return filter_panel::refresh(player, world, id, session, &slots, limit);
     }
     let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let Ok(mut sessions) = SESSIONS.lock() else {
@@ -1049,16 +1058,9 @@ fn show_filter(
         tags[start..start + 8].copy_from_slice(&control.tag.to_le_bytes());
         samples |= 1 << control.slot;
     }
-    let opened = if numbered {
-        filter_panel::open_numbered(
-            player,
-            world,
-            session_id,
-            &title,
-            &controls,
-            &tags,
-            slots,
-            policy.operation.limit,
+    let opened = if managed {
+        filter_panel::open(
+            player, world, session_id, &title, &controls, &tags, slots, limit,
         )
     } else {
         api.catalogue.open(
@@ -1485,15 +1487,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Fail;
             };
             if let Some(upgrade) = filter::Upgrade::from_item(&item.id) {
-                if filter::update(ctx.world, ctx.position, def.id, |policy| {
-                    policy.install(upgrade)
-                }) {
-                    if upgrade == filter::Upgrade::Chunkload {
-                        chunkload::refresh(api, ctx.world, ctx.position);
-                    }
-                    if !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
+                if filter_panel::install_held(api, ctx, def.id, &item, upgrade) {
                     ctx.action_bar("Processing cable upgrade installed");
                 } else {
                     ctx.action_bar("Processing upgrade rack full");
@@ -1588,15 +1582,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Upgrades apply to import or export cables");
                     return BlockUseResult::Success;
                 }
-                if filter::update(ctx.world, ctx.position, def.id, |policy| {
-                    policy.install(upgrade)
-                }) {
-                    if upgrade == filter::Upgrade::Chunkload {
-                        chunkload::refresh(api, ctx.world, ctx.position);
-                    }
-                    if !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
+                if filter_panel::install_held(api, ctx, def.id, &item, upgrade) {
                     ctx.action_bar("Storage cable upgrade installed");
                 } else {
                     ctx.action_bar("Upgrade rack is full or unavailable");
@@ -1771,20 +1757,24 @@ fn catalogue_valid(ctx: Validity<'_>) -> bool {
 
 fn catalogue_click(ctx: GhostClick<'_>) {
     if ctx.context.len() == MENU_SLOTS * 8 {
-        let Some(slot) = ctx.slot.filter(|&slot| slot < MENU_SLOTS) else {
-            return;
-        };
         if ctx.kind == GhostClickKind::Drag || !matches!(ctx.button, 0 | 1) {
             return;
         }
-        let mut bytes = [0u8; 8];
-        bytes.copy_from_slice(&ctx.context[slot * 8..slot * 8 + 8]);
+        let tag = if ctx.player_slot.is_some() && ctx.kind == GhostClickKind::QuickMove {
+            UPGRADE_INSERT
+        } else if let Some(slot) = ctx.slot.filter(|&slot| slot < MENU_SLOTS) {
+            let mut bytes = [0u8; 8];
+            bytes.copy_from_slice(&ctx.context[slot * 8..slot * 8 + 8]);
+            u64::from_le_bytes(bytes)
+        } else {
+            return;
+        };
         apply_action(
             Action {
                 player: ctx.player,
                 world: ctx.world,
                 inventory: ctx.inventory,
-                tag: u64::from_le_bytes(bytes),
+                tag,
                 quick_move: ctx.kind == GhostClickKind::QuickMove,
             },
             Some(ctx),
@@ -2289,45 +2279,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 }
                 true
             })
-        } else if let Some(index) = ctx.tag.checked_sub(UPGRADE_REMOVE) {
-            let Ok(index) = usize::try_from(index) else {
-                return;
-            };
-            let expected = filter::load(ctx.world, session.site, block)
-                .and_then(|policy| policy.upgrades.get(index).copied());
-            let Some(expected) = expected else { return };
-            let removed = filter::update(ctx.world, session.site, block, |policy| {
-                if policy.upgrades.get(index) != Some(&expected) {
-                    return false;
-                }
-                policy.upgrades.remove(index);
-                true
-            });
-            if !removed {
-                return;
-            }
-            let position = ctx.player.position();
-            let refunded = indicator(expected.id())
-                .and_then(|item| {
-                    api.stacks.spawn(
-                        ctx.world,
-                        [position.x, position.y + 0.3, position.z],
-                        [0., 0.07, 0.],
-                        &item,
-                    )
-                })
-                .is_some();
-            if !refunded
-                && !filter::update(ctx.world, session.site, block, |policy| {
-                    policy.install(expected)
-                })
-            {
-                moddedmc_api::error("storagenetwork: failed to restore undelivered cable upgrade");
-            }
-            if expected == filter::Upgrade::Chunkload {
-                chunkload::refresh(api, ctx.world, session.site);
-            }
-            refunded
+        } else if (UPGRADE_SLOT..=UPGRADE_INSERT).contains(&ctx.tag) {
+            let Some(click) = click else { return };
+            let slot = (ctx.tag != UPGRADE_INSERT).then_some((ctx.tag - UPGRADE_SLOT) as usize);
+            filter_panel::transfer(api, &session, block, &click, slot)
         } else if (FILTER_SAMPLE..FILTER_SAMPLE + filter::MAX_FILTERS as u64).contains(&ctx.tag)
             && block != "storagenetwork:process_kabel"
         {

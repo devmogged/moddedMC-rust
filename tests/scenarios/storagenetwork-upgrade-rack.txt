@@ -1,0 +1,92 @@
+# The four rack slots are real. Ghost filters never take items from the player.
+mods target\mods\storagenetwork.mmc
+start
+await 15 moddedmc: loaded storagenetwork
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+cmd fill 1022 100 1022 1032 105 1031 minecraft:air
+cmd fill 1022 99 1022 1032 99 1031 minecraft:stone
+cmd setblock 1026 100 1026 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:barrel
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with storagenetwork:speed_upgrade[minecraft:custom_data={Marker:47}] 2
+cmd item replace entity tester hotbar.1 with storagenetwork:operation_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:diamond 5
+await-cmd 8 Found 5 matching item && clear tester minecraft:diamond 0
+bot hotbar 8
+bot use 1026 100 1026
+bot expect inventory-within 5 slot 81 storagenetwork:speed_upgrade 2
+bot inventory-click 83 shift-left
+bot inventory-click 81 left
+bot expect inventory-within 5 cursor storagenetwork:speed_upgrade 2
+bot inventory-click 19 left
+bot expect inventory-within 5 slot 19 storagenetwork:speed_upgrade 1
+bot expect cursor storagenetwork:speed_upgrade 1
+bot expect slot 18 minecraft:air 0
+bot expect slot 83 minecraft:diamond 5
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 storagenetwork:speed_upgrade 1
+# Player shift-click searches back to front, leaving holes intact.
+bot inventory-click 82 shift-left
+bot expect inventory-within 5 slot 21 storagenetwork:operation_upgrade 1
+bot expect slot 82 minecraft:air 0
+bot expect slot 20 minecraft:air 0
+bot inventory-click 83 left
+bot expect inventory-within 5 cursor minecraft:diamond 5
+bot inventory-click 18 left
+bot inventory-click 24 left
+bot expect inventory-within 5 slot 24 minecraft:diamond 5
+bot expect slot 18 minecraft:air 0
+bot expect cursor minecraft:diamond 5
+bot inventory-click 83 left
+bot expect inventory-within 5 slot 83 minecraft:diamond 5
+await 10 did: expect inventory-within 5 slot 83 minecraft:diamond 5
+bot inventory-close
+await-cmd 8 following block data: 10$ && data get block 1026 100 1026 storagenetwork_filter.upgradeSlots
+await-cmd 8 following block data: 47$ && data get block 1026 100 1026 storagenetwork_filter.upgrades[0].components."minecraft:custom_data".Marker
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+bot hotbar 8
+bot use 1026 100 1026
+bot expect inventory-within 5 slot 19 storagenetwork:speed_upgrade 1
+bot expect slot 21 storagenetwork:operation_upgrade 1
+bot expect slot 24 minecraft:diamond 5
+bot inventory-click 19 left
+bot expect inventory-within 5 cursor storagenetwork:speed_upgrade 1
+bot expect slot 19 minecraft:air 0
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 storagenetwork:speed_upgrade 2
+bot inventory-click 21 shift-left
+bot expect inventory-within 5 slot 21 minecraft:air 0
+bot expect cursor minecraft:air 0
+await 10 did: expect cursor minecraft:air 0
+bot inventory-close
+await-cmd 8 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.upgrades
+await-cmd 8 Found 2 matching item && clear tester storagenetwork:speed_upgrade[minecraft:custom_data={Marker:47}] 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:operation_upgrade 0
+await-cmd 8 Found 5 matching item && clear tester minecraft:diamond 0
+await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item,distance=..8,x=1026,y=100,z=1026]
+# Installing directly from a stack and breaking the cable must keep both markers.
+bot hotbar 0
+bot use 1026 100 1026
+await-cmd 8 following block data: 47$ && data get block 1026 100 1026 storagenetwork_filter.upgrades[0].components."minecraft:custom_data".Marker
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:speed_upgrade[minecraft:custom_data={Marker:47}] 0
+cmd item replace entity tester hotbar.3 with minecraft:iron_pickaxe
+await-cmd 8 Found 1 matching item && clear tester minecraft:iron_pickaxe 0
+bot hotbar 3
+bot dig start 1026 100 1026 north
+wait 1
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 100 1026 minecraft:air
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:speed_upgrade",count:1,components:{"minecraft:custom_data":{Marker:47}}}},x=1026.5,y=100.5,z=1026.5,distance=..2]
+bot quit
+stop

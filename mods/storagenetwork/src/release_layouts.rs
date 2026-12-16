@@ -16,3 +16,5 @@ pub(crate) const ICON_SORT_UP: [u16; 4] = [187, 127, 16, 16];
 pub(crate) const LARGE: [u16; 2] = [9, 8];
 pub(crate) const NORMAL: [u16; 2] = [9, 4];
 pub(crate) const STANDARD_SIZE: [u16; 2] = [176, 256];
+pub(crate) const CABLE_UPGRADE_SLOTS: usize = 4;
+pub(crate) const CABLE_UPGRADE_LIMIT: u8 = 1;

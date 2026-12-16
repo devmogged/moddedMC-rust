@@ -103,6 +103,37 @@ class LayoutTest(JavaFixture):
                          b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 256, 256))
         return archive
 
+    def test_fixed_handler_requires_a_direct_capacity_and_literal_limit(self):
+        classes = {"demo/Base": "class Base { Base(int n) {} }"}
+        for name, slots, limit, extra in (
+            ("Rack", 4, "1", ""), ("Wider", 6, "16", ""),
+            ("Dynamic", 4, "slot == 0 ? 1 : 16", ""), ("Zero", 4, "0", ""),
+            ("Overload", 4, "1", "Overload(int n) { super(n); }"),
+            ("Override", 4, "1", "int getSlots() { return 8; }"),
+        ):
+            classes["demo/" + name] = f"""class {name} extends Base {{
+                {name}() {{ super({slots}); }}
+                int getSlotLimit(int slot) {{ return {limit}; }}
+                {extra}
+            }}"""
+        archive = self.menu_jar(classes)
+
+        def extract(name, parent="demo/Base"):
+            rule = dict(owner="demo/" + name, parent=parent)
+            return port_layouts.select(archive, {"handlers": {"UPGRADE": rule}})
+
+        rack = extract("Rack")
+        self.assertIn("demo/Rack.class", rack["watched"])
+        self.assertIn(b"UPGRADE_SLOTS: usize = 4;", port_layouts.module(rack))
+        self.assertIn(b"UPGRADE_LIMIT: u8 = 1;", port_layouts.module(rack))
+        with self.assertRaisesRegex(ValueError, "changed inventory"):
+            port_layouts.check_update(rack, extract("Wider"))
+        for name in ("Dynamic", "Zero", "Overload", "Override"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "slot limit|inventory"):
+                extract(name)
+        with self.assertRaisesRegex(ValueError, "constructor"):
+            extract("Rack", "demo/Other")
+
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
         screen = screen.replace("class Screen extends Base {", """class Screen extends Base {

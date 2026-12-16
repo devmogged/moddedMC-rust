@@ -48,20 +48,68 @@ def balance_checks(rows):
     return {phase: "\n".join(steps) for phase, steps in checks.items()}
 
 
-def hopper_cases(row):
-    """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
-    if set(row) - {"name", "mods", "prepare", "hopper"} or not isinstance(row.get("name"), str):
-        raise ValueError("expected a hopper fixture name, packages and optional placement steps")
-    config = row["hopper"]
-    if not isinstance(config, dict) or config.keys() != {"pos", "block", "item", "marker"}:
-        raise ValueError("expected hopper position, block, item and marker")
+def transfer_fixture(row, kind, *extra):
+    if set(row) - {"name", "mods", "prepare", kind} or not isinstance(row.get("name"), str):
+        raise ValueError(f"expected a {kind} fixture name, packages and optional placement steps")
+    config = row[kind]
+    if not isinstance(config, dict) or config.keys() != {"pos", "block", "item", "marker", *extra}:
+        raise ValueError(f"invalid {kind} fixture fields")
     pos, block, item, marker = (config[k] for k in ("pos", "block", "item", "marker"))
     if (not isinstance(pos, list) or len(pos) != 3
             or any(type(n) is not int or not -(2**31) + 2 <= n <= 2**31 - 3 for n in pos)
             or type(marker) is not int or not -(2**31) <= marker < 2**31
             or not all(isinstance(v, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", v)
                        for v in (item, block))):
-        raise ValueError("invalid hopper position, block, item or marker")
+        raise ValueError(f"invalid {kind} position, block, item or marker")
+    if "prepare" in row and (not isinstance(row["prepare"], str) or not row["prepare"].strip()):
+        raise ValueError(f"missing {kind} placement steps")
+    return pos, block, item, marker
+
+
+def menu_cases(row):
+    """Shift one marked item between the player and an empty persisted slot list."""
+    (x, y, z), block, item, marker = transfer_fixture(row, "menu", "slot", "hotbar", "path")
+    slot, hotbar, path = (row["menu"][k] for k in ("slot", "hotbar", "path"))
+    if (type(slot) is not int or type(hotbar) is not int or not 0 <= slot < hotbar - 27 <= 54
+            or not isinstance(path, str) or len(path) > 256 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)):
+        raise ValueError("expected menu slot, first hotbar index and saved stack list path")
+    site = f"{x} {y} {z}"
+    load = (f"cmd forceload add {x} {z-2} {x} {z}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {site} if loaded {x} {y} {z-2}")
+    join = ("botstart tester\nawait 30 \\[bot\\] joined as tester\ncmd gamemode survival tester\n"
+            f"cmd tp tester {x + 0.5} {y} {z - 1.5}\nawait 10 \\[bot\\] teleported to")
+    stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
+    exact = f'id:"{item}",count:1,components:{{"minecraft:custom_data":{{Marker:{marker}}}}}'
+    check = f"await-cmd 10 ^Test passed$ && execute if block {site} {block} "
+    player = (f"{check}unless data block {site} {path}[0] if data entity tester Inventory[{{{exact}}}]\n"
+              f"await-cmd 10 Found 1 matching item && clear tester {item} 0")
+    stored = (f"{check}if data block {site} {path}[{{{exact}}}] unless data block {site} {path}[1]\n"
+              f"await-cmd 10 No items were found on player tester && clear tester {item} 0")
+    setup = "\n".join([load, f"cmd fill {x} {y-1} {z-2} {x} {y-1} {z} minecraft:stone",
+                       f"cmd fill {x} {y} {z-2} {x} {y+2} {z} minecraft:air",
+                       row.get("prepare", f"cmd setblock {site} {block}"), join,
+                       f"cmd item replace entity tester hotbar.0 with {stack}", player])
+    view = f"bot hotbar 8\nbot use {site}"
+
+    def move(index):
+        return (f"{view}\nbot expect inventory-within 8 slot {index} {item} 1\n"
+                f"bot inventory-click {index} shift-left")
+
+    def observe(steps):
+        return "\n".join([load, join, steps, "bot quit"])
+
+    cases = {}
+    for name, index, before, after in (("insert", hotbar, player, stored), ("take", slot, stored, player)):
+        prepare = setup if name == "insert" else "\n".join([setup, move(hotbar), stored, "bot inventory-close"])
+        cases.update(render(dict(name=f"{row['name']}-{name}", mods=row.get("mods"),
+                                 prepare=prepare + "\nbot quit", trigger="\n".join([load, join, before, move(index)]),
+                                 success=after + "\nbot quit", before=observe(before), after=observe(after))))
+    return cases
+
+
+def hopper_cases(row):
+    """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
+    pos, block, item, marker = transfer_fixture(row, "hopper")
     x, y, z = pos
     carrier = f"{x} {y} {z}"
     top, bottom = f"{x} {y+1} {z}", f"{x} {y-1} {z}"
@@ -69,8 +117,6 @@ def hopper_cases(row):
     load = (f"cmd forceload add {x} {z} {x+1} {z}\n"
             f"await-cmd 30 ^Test passed$ && execute if loaded {carrier} if loaded {push}")
     place = row.get("prepare", f"cmd setblock {carrier} {block}")
-    if not isinstance(place, str) or not place.strip():
-        raise ValueError("missing hopper placement steps")
     stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
 
     def inventory(at, count):
@@ -117,6 +163,8 @@ def hopper_cases(row):
 
 def render(row, *, settled=None):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
+    if "menu" in row:
+        return menu_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",

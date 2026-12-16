@@ -1,0 +1,15 @@
+name = "storagenetwork-upgrade-rack"
+mods = ["storagenetwork"]
+prepare = '''
+cmd setblock 4 150 5 minecraft:barrel
+cmd setblock 4 150 4 storagenetwork:export_kabel[south=inventory]
+'''
+
+[menu]
+pos = [4, 150, 4]
+block = "storagenetwork:export_kabel"
+item = "storagenetwork:speed_upgrade"
+marker = 47
+slot = 21
+hotbar = 81
+path = "storagenetwork_filter.upgrades"
