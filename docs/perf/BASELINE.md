@@ -55,7 +55,7 @@ which the Progress site reads to publish the table and README graphic.
 The suite prefers a 16-vCPU Ubuntu 24.04 x64 runner on Blacksmith. Set the organization's
 [GitHub Actions spend limit](https://docs.blacksmith.sh/blacksmith-administration/spend-limits)
 to **$0** with **Block new work** to stay within the free allowance. If Blacksmith rejects
-the availability check, the comparison runs on GitHub's standard Ubuntu runner. Once a
+the job before its first step, the comparison runs on GitHub's standard Ubuntu runner. Once a
 benchmark starts, its failures are reported on that machine. Publishing and PR checks stay
 on GitHub. To use GitHub directly, clear the Blacksmith option in
 [Run workflow](https://github.com/devmogged/moddedMC-rust/actions/workflows/perf-suite.yml).

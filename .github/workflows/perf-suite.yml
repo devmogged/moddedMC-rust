@@ -56,36 +56,29 @@ jobs:
         if: steps.green.outputs.commit == ''
         run: echo "Waiting for CI on the current main commit. The next passing main push will retry this request." >> "$GITHUB_STEP_SUMMARY"
 
-  capacity:
-    name: Check Blacksmith availability
+  blacksmith:
+    name: Benchmark suite (Blacksmith)
     needs: main
     if: needs.main.outputs.commit != '' && (github.event_name == 'schedule' || inputs.blacksmith)
     runs-on: blacksmith-16vcpu-ubuntu-2404
-    timeout-minutes: 2
-    permissions: {}
-    # A blocking spend limit rejects the job before any step can run. Only this
-    # availability check is optional. Never retry a failed measurement elsewhere.
+    timeout-minutes: 350
+    # At its blocking spend limit Blacksmith rejects the job before step one.
+    # Allow fallback in that case. The publish job requires success after admission.
     continue-on-error: true
     outputs:
-      ready: ${{ steps.check.outputs.ready }}
-    steps:
-      - id: check
-        run: echo 'ready=true' >> "$GITHUB_OUTPUT"
-
-  suite:
-    name: Benchmark suite
-    needs: [main, capacity]
-    if: ${{ !cancelled() && needs.main.result == 'success' && needs.main.outputs.commit != '' }}
-    runs-on: ${{ needs.capacity.outputs.ready == 'true' && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
-    timeout-minutes: 350
-    permissions:
+      started: ${{ steps.started.outputs.ok }}
+      completed: ${{ steps.completed.outputs.ok }}
+    permissions: &benchmark-permissions
       contents: read
       pull-requests: read
-    env:
+    env: &benchmark-env
       MEASURED_SHA: ${{ needs.main.outputs.commit }}
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
-    steps:
+    steps: &benchmark-steps
+      - name: Record runner admission
+        id: started
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ needs.main.outputs.commit }}
@@ -194,16 +187,41 @@ jobs:
             run/perf/*/summary.json
           if-no-files-found: ignore
           retention-days: 14
+      - name: Confirm measurement and artifact uploads succeeded
+        id: completed
+        if: success()
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: Benchmark suite (GitHub)
+    needs: [main, blacksmith]
+    if: >-
+      !cancelled() && needs.main.result == 'success' && needs.main.outputs.commit != '' &&
+      needs.blacksmith.outputs.started != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions: *benchmark-permissions
+    env: *benchmark-env
+    steps: *benchmark-steps
 
   publish:
     name: Append to history
-    needs: suite
-    if: github.ref == 'refs/heads/main'
+    needs: [main, blacksmith, suite]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.main.result == 'success' &&
+      needs.main.outputs.commit != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - name: Require a successful benchmark before publishing
+        if: >-
+          (needs.blacksmith.outputs.started == 'true' && needs.blacksmith.outputs.completed != 'true') ||
+          (needs.blacksmith.outputs.started != 'true' && needs.suite.result != 'success')
+        run: |
+          echo '::error::The admitted benchmark job did not finish successfully. History is unchanged.'
+          exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: perf-suite-record

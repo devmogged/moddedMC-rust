@@ -26,8 +26,37 @@ test("only the daily timer and manual requests can create a suite", () => {
   assert.deepEqual(Object.keys(suite.on).sort(), ["schedule", "workflow_dispatch"]);
   assert.deepEqual(suite.on.schedule, [{ cron: "30 9 * * *" }]);
   assert.deepEqual(retry.on.workflow_run, { workflows: ["CI"], branches: ["main"], types: ["completed"] });
-  assert.equal(suite.jobs.suite.steps[0].with.ref, suite.jobs.suite.env.MEASURED_SHA);
+  const checkout = suite.jobs.suite.steps.find(step => step.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout.with.ref, "${{ needs.main.outputs.commit }}");
+  assert.equal(checkout.with.ref, suite.jobs.suite.env.MEASURED_SHA);
+  assert.deepEqual(suite.jobs.blacksmith.steps, suite.jobs.suite.steps);
   assert.equal(suite.jobs.suite["continue-on-error"], undefined);
+});
+
+test("fall back only before admission and refuse to publish failed benchmarks", () => {
+  const { blacksmith, suite: fallback, publish } = suite.jobs;
+  assert.equal(blacksmith.steps[0].id, "started");
+  assert.equal(blacksmith.steps.at(-1).id, "completed");
+  assert.equal(blacksmith.steps.at(-1).if, "success()");
+  const main = { result: "success", outputs: { commit: "passed" } };
+  for (const [started, completed, githubResult, useFallback, fail] of [
+    ["", "", "success", true, false],
+    ["", "", "failure", true, true],
+    ["true", "", "skipped", false, true],
+    ["true", "true", "skipped", false, false],
+  ]) {
+    const needs = { main, blacksmith: { outputs: { started, completed } }, suite: { result: githubResult } };
+    const context = { needs, github: { ref: "refs/heads/main" }, cancelled: () => false };
+    assert.equal(runInNewContext(fallback.if, context), useFallback);
+    assert.equal(runInNewContext(publish.if, context), true);
+    assert.equal(runInNewContext(publish.steps[0].if, context), fail);
+    for (const condition of [fallback.if, publish.if]) {
+      assert.equal(runInNewContext(condition, { ...context, cancelled: () => true }), false);
+      assert.equal(runInNewContext(condition, { ...context, needs: {
+        ...needs, main: { result: "success", outputs: { commit: "" } },
+      } }), false);
+    }
+  }
 });
 
 test("a pending, red, missing or superseded main never releases a benchmark", async () => {
