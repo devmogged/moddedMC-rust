@@ -16,6 +16,7 @@ from unittest.mock import patch
 import port_art
 import port_art_trial
 import port_model_report
+import port_rig_art
 import port_sign_art
 
 PIXEL = base64.b64decode(
@@ -73,6 +74,107 @@ class ArtTest(unittest.TestCase):
         for key in ("demo:../escape", "demo:a//b", "demo:drive:x", "demo:CON"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "invalid native model registration"):
                 port_model_report.selection(self.registered(items={key: "demo:ok"}), ["demo:*"])
+
+    def test_client_index_distinguishes_item_definitions_from_models_and_checks_implicit_sprites(self):
+        client = self.port / "client.jar"
+        with zipfile.ZipFile(client, "w") as archive:
+            archive.writestr("version.json", '{"id":"26.3"}')
+            archive.writestr("assets/minecraft/items/white_banner.json", "{}")
+            archive.writestr("assets/minecraft/models/item/generated.json", '{"parent":"builtin/generated"}')
+            archive.writestr("assets/minecraft/models/item/oak_boat.json", "{}")
+            archive.writestr("assets/minecraft/textures/item/paper.png", PIXEL)
+            for frame in range(32):
+                archive.writestr(f"assets/minecraft/models/item/compass_{frame:02}.json", "{}")
+        self.release({
+            "assets/demo/models/item/sail.json": {"parent": "item/generated", "textures": {"layer0": "item/paper"}},
+            "assets/demo/models/item/bad.json": {"textures": {"particle": "item/missing"}},
+            "assets/demo/models/item/old.json": {"parent": "minecraft:item/white_banner"},
+        })
+        path = self.registered(items={"demo:banner": "minecraft:item/white_banner", "demo:sail": "demo:item/sail",
+                                     "demo:boat": "minecraft:item/oak_boat", "demo:bad": "demo:item/bad",
+                                     "demo:old": "demo:item/old", "demo:locator": "minecraft:item/compass"})
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], available=True,
+                                       client=port_art.ClientAssets(client))
+        self.assertEqual(report["client"]["sha256"], hashlib.sha256(client.read_bytes()).hexdigest())
+        self.assertEqual(report["ready"], ["demo:boat", "demo:locator", "demo:sail"])
+        self.assertIn("models/item/white_banner.json", report["review"]["demo:banner"])
+        self.assertIn("models/item/white_banner.json", report["review"]["demo:old"])
+        self.assertIn("textures/item/missing.png", report["review"]["demo:bad"])
+        self.assertEqual(list(files), ["assets/demo/models/item/sail.json"])
+        with self.assertRaisesRegex(ValueError, "expected a Minecraft client"):
+            port_art.ClientAssets(self.jar)
+
+    def test_legacy_rig_assets_are_migrated_and_served_clip_is_checked(self):
+        descriptor = "assets/demo/moddedmc/rigs/otter.json"
+        rig = dict(geometry="demo:entity/otter", animations="demo:otter", clip="",
+                   texture="demo:textures/otter.png", textures={"wet": "demo:textures/wet.png"})
+        package = self.port / "demo.mmc"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr(descriptor, json.dumps(rig))
+        self.release({"assets/demo/geo/entity/otter.geo.json": {"minecraft:geometry": [{"bones": [{"name": "body"}]}]},
+                      "assets/demo/animations/otter.animation.json": {"animations": {"": {"loop": True}}},
+                      "assets/demo/textures/otter.png": PIXEL, "assets/demo/textures/wet.png": PIXEL})
+
+        def inspect(served=False):
+            report = self.registered(items={"demo:otter": "minecraft:item/paper"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:otter"],
+                                  packaged=package, served=served, available=True)
+
+        report, files = inspect()
+        self.assertEqual(report["rigs"], {"demo:otter": ["demo:otter"]})
+        self.assertFalse(report["vanilla"])
+        geometry = "assets/demo/geckolib/models/entity/otter.geo.json"
+        animations = "assets/demo/geckolib/animations/otter.animation.json"
+        self.assertEqual(set(files), {geometry, animations, "assets/demo/textures/otter.png", "assets/demo/textures/wet.png"})
+        self.assertEqual(port_art_trial.extend(package, files), files)
+        with self.assertRaisesRegex(ValueError, "unexpected staged path"):
+            port_art_trial.extend(package, {"assets/demo/geckolib/models/change.json": b"{}"})
+        served = files | {descriptor: rig, "assets/demo/items/otter.json": {
+            "model": {"type": "minecraft:model", "model": "minecraft:item/paper"}}}
+        self.release(served)
+        self.assertEqual(inspect(True)[0]["ready"], ["demo:otter"])
+        for bad, reason in (({animations: {"animations": {"swim": {}}}}, "missing default clip"),
+                            ({geometry: {"minecraft:geometry": []}}, "model with bones"),
+                            ({descriptor: dict(rig, clip="swim")}, "substituted rig"),
+                            ({"assets/demo/textures/wet.png": b"bad"}, "invalid PNG")):
+            self.release(served | bad)
+            report, staged = inspect(True)
+            self.assertIn(reason, report["review"]["demo:otter"])
+            self.assertFalse(report["rigs"] or report["ready"] or staged)
+
+    def test_block_rig_states_generate_bounded_frame_checks(self):
+        keys = [f"demo:moddedmc/display/roost/{i}" for i in range(33)]
+        catalog = port_rig_art.descriptors(f"assets/demo/moddedmc/rigs/{k.split(':')[1]}.json" for k in keys)
+        self.assertEqual([k for k, _ in catalog["demo:roost"]], sorted(keys))
+        cases = port_rig_art.clients(self.port, keys + keys)
+        self.assertEqual(list(map(len, cases.values())), [32, 1])
+        for case, selected in cases.items():
+            text = (self.port / case).read_text()
+            checks = [json.loads(line.split(" ", 2)[2]) for line in text.splitlines()
+                      if line.startswith("client assert_item_displays ")]
+            self.assertEqual([row["model"] for row in checks if row["rig"] and row["count"] == 1], selected)
+            self.assertEqual(text.count("cmd summon "), len(selected))
+        with self.assertRaisesRegex(ValueError, "invalid rig model"):
+            port_rig_art.clients(self.port, ["demo:a\nstop"])
+
+    def test_previous_verified_displays_survive_an_upgrade(self):
+        path = self.port / "results.json"
+        rig = "demo:moddedmc/display/roost/1"
+        verified = ["demo:roost", "demo:egg", "demo:nest"]
+        old = dict(verified=verified, vanilla_only=[], after=dict(rigs={"demo:roost": [rig]}))
+        path.write_text(json.dumps({"releases": {"demo": old}}))
+        _, required = port_art_trial.baseline(path)
+        self.assertFalse(port_art_trial.regressions(required, {"demo": old}))
+        # A newly registered item offsets the lost one in a simple count.
+        new = dict(verified=["demo:roost", "demo:egg", "demo:chick"], vanilla_only=["demo:egg"],
+                   after=dict(rigs={"demo:roost": ["demo:moddedmc/display/roost/0"]}))
+        self.assertEqual(port_art_trial.regressions(required, {"demo": new}), {"demo": {
+            "demo:roost": f"missing rigs: {rig}", "demo:egg": "now stock only", "demo:nest": "no longer verified"}})
+        for invalid in ({}, {"releases": {"demo": dict(old, verified="demo:roost")}},
+                        {"releases": {"demo": dict(old, verified=[])}}):
+            path.write_text(json.dumps(invalid))
+            with self.assertRaises(ValueError):
+                port_art_trial.baseline(path)
 
     def test_unavailable_shared_parent_rolls_back_each_failed_tree(self):
         self.release({"assets/demo/models/item/a.json": {"parent": "demo:missing"},
