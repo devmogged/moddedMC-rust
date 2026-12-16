@@ -182,10 +182,14 @@ def main(argv=None):
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
     mode.add_argument("--verify-actions", type=Path, metavar="MODS",
                       help="run affected gameplay checks with trusted native packages")
+    mode.add_argument("--verify-client", type=Path, metavar="MODS",
+                      help="run selected local scenarios on the isolated 26.3 client")
+    parser.add_argument("--release-art", action="store_true",
+                        help="let --verify-client use local release JAR art instead of packaged assets alone")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],
-                        help="run a local server scenario, or use * to discover fixtures loading a subject package")
+                        help="select a local scenario by name, or use * to discover related fixtures")
     parser.add_argument("--list-scenarios", action="store_true",
                         help="list matching scenarios and missing packages without starting a server")
     generated = parser.add_mutually_exclusive_group()
@@ -225,11 +229,17 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    verifying = (args.verify_actions or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
+    verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
-    if (args.scenario or args.no_cache or automatic) and not args.verify_actions:
-        parser.error("generated checks, --scenario and --no-cache require --verify-actions")
+    if (args.no_cache or automatic) and not args.verify_actions:
+        parser.error("generated checks and --no-cache require --verify-actions")
+    if args.scenario and not (args.verify_actions or args.verify_client):
+        parser.error("--scenario requires --verify-actions or --verify-client")
+    if args.verify_client and not args.scenario:
+        parser.error("--verify-client requires --scenario")
+    if args.release_art and not args.verify_client:
+        parser.error("--release-art requires --verify-client")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
     if args.list_scenarios and not (args.scenario or args.pack_boot):
@@ -256,9 +266,9 @@ def main(argv=None):
         parser.error("--art-baseline requires --verify-art")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if args.port_dir and not ((args.plan or args.modules or args.verify_actions or args.verify_art)
+    if args.port_dir and not ((args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art)
                               and args.manifest.suffix.lower() == ".jar"):
-        parser.error("--port-dir requires --plan, --modules, --verify-art or --verify-actions and a single JAR")
+        parser.error("--port-dir requires a single JAR and --plan, --modules, --verify-art, --verify-client or --verify-actions")
     if (args.write or args.adopt or args.regenerate) and not args.modules:
         parser.error("--write, --adopt and --regenerate require --modules")
     if args.against and not args.port_dir:
@@ -273,7 +283,7 @@ def main(argv=None):
         if args.results:
             import port_checks
             return port_checks.inspect(args.manifest, args.limit, args.json)
-        if args.plan or args.modules or args.verify_actions or args.verify_art:
+        if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
             if args.manifest.suffix.lower() == ".jar":
                 if not args.port_dir:
                     parser.error("provide the existing or prospective --port-dir for this JAR")
@@ -282,7 +292,7 @@ def main(argv=None):
                     entries[0]["against"] = str(args.against)
             else:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-            if args.modules or args.verify_actions or args.verify_art:
+            if args.modules or args.verify_actions or args.verify_client or args.verify_art:
                 if not isinstance(entries, list) or not entries:
                     raise ValueError("expected a nonempty JSON array of releases")
                 for entry in entries:
@@ -293,6 +303,9 @@ def main(argv=None):
             if args.verify_actions:
                 import port_checks
                 return port_checks.verify(entries, args)
+            if args.verify_client:
+                import port_clients
+                return port_clients.verify(entries, args)
             if args.modules:
                 import port_modules
                 rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),

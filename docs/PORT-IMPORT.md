@@ -607,6 +607,36 @@ the full selection fresh using the recorded `replay` arguments and the same arti
 
 The runner honors a fixture’s `# ... -Seed 20261120` comment and otherwise uses seed 12345. A direct `scenario.ps1 -Seed` overrides both. Its cache key includes the resolved seed, runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
 
+## Run a batch on the real client
+
+Use the same release manifest and trusted native packages as the server checks.
+List the selection before spending time on client launches.
+
+```sh
+python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario "cei-*" --scenario "*create-new-age*" --list-scenarios
+python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario cei-machines --scenario ponder-create-new-age-all --release-art --port-number 27960
+python scripts/port_batch.py --results cache/port-trials/client-EXAMPLE/results.json
+```
+
+Wildcards match local `tests/client` fixtures whose commands reference a resource
+namespace from a selected port. Name passive observations explicitly. Review the
+selection if ports share a namespace. The runner never loads scenarios from JARs.
+Include every dependency in the manifest or add it with `--with-package`.
+Only the selected native packages run. A missing dependency or cycle stops the batch
+before the first launch.
+
+Each case gets a fresh world and an isolated 26.3 client through the harness.
+Run from the build gate with the client prerequisites in [Client harness](CLIENT-HARNESS.md).
+Checks use packaged art by default. Use `--release-art` for local inspection with
+release assets and the host's local fallback search enabled. That run does not
+prove the packages contain the artwork. The server still runs the native mods.
+
+The runner saves the package, release, fixture and executable hashes, each full
+harness report and its log. It continues after a failed case. Read `--results` for
+the first failed step in each case and the number of steps that actually passed.
+An incomplete run or a changed input cannot give a passing batch. Use the captures
+to judge motion and appearance beyond the assertions in each fixture.
+
 ## Check installed native packages
 
 All verification commands read the package name from the port's `Cargo.toml`, falling back to the folder name when there is no manifest. For a combined port such as `mods/compasses`, list each release JAR under the same port path. The probe loads the native package once and records both releases separately. Combined references must declare distinct mod IDs in Fabric, Forge or NeoForge metadata.

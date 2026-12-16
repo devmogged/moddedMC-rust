@@ -151,19 +151,23 @@ def replay(root, assets, port):
     print(f"Gameplay replay passed. See {trial / 'scenario.log'}")
 
 
+def client_command(harness, scenario, server, bot, mods, port, trial):
+    if not 1 <= port < 65535:
+        raise ValueError("choose a client test port with an adjacent resource pack port")
+    return [harness.resolve(strict=True), "client", scenario, "--subject", server, "--subject-mods", mods,
+            "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
+            "--run-root", trial, "--json"]
+
+
 def run_client(root, assets, harness, port):
     scenario = root / port_catalog.SCENARIO
     if not scenario.is_file():
         raise ValueError("no client fixture staged, generate a pack with --catalog and no external catalogs")
-    if not 1 <= port < 65535:
-        raise ValueError("choose a client test port with an adjacent resource pack port")
     server, bot = port_trial.binaries(argparse.Namespace(bin_dir=root))
     trials = port_trial.ROOT / "cache/port-trials"
     trials.mkdir(parents=True, exist_ok=True)
     trial = Path(tempfile.mkdtemp(prefix="client-", dir=trials))
-    cmd = [harness.resolve(strict=True), "client", scenario, "--subject", server, "--subject-mods", root / "mods",
-           "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
-           "--run-root", trial, "--json"]
+    cmd = client_command(harness, scenario, server, bot, root / "mods", port, trial)
     env = dict(os.environ, MODDEDMC_ASSET_JARS=os.pathsep.join(map(str, assets)))
     log = trial / "result.json"
     print(f"Client evidence: {log}", flush=True)

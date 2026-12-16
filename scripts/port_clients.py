@@ -1,0 +1,163 @@
+"""Run trusted client fixtures in isolated worlds against one pinned selection of native packages."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import port_actions
+import port_checks
+import port_jar
+import port_probe
+import port_server
+import port_trial
+
+
+def scenes(patterns, namespaces):
+    """Wildcards require an actual resource reference. Exact names also allow passive observations."""
+    if not patterns or any(not re.fullmatch(r"[a-z0-9_*-]+", p) for p in patterns):
+        raise ValueError("expected client scenario names or * patterns")
+    cases, matched = [], set()
+    for path in sorted((port_actions.TESTS / "client").glob("*.txt")):
+        if not port_checks.SCENARIO.fullmatch(path.stem):
+            continue
+        hits = {p for p in patterns if fnmatchcase(path.stem, p)}
+        if not hits:
+            continue
+        raw = port_jar.safe_path(path).read_bytes()
+        commands = "\n".join(line for line in raw.decode("utf-8-sig").splitlines()
+                             if not line.lstrip().startswith("#"))
+        used = namespaces.intersection(re.findall(r"(?<![\w.-])([a-z0-9_.-]+):[a-z0-9_./-]+", commands))
+        if not used:
+            if path.stem not in patterns:
+                continue
+            hits = {path.stem}
+        if not re.search(r"(?m)^\s*client(?:-step)?\s+", commands):
+            continue
+        matched.update(hits)
+        cases.append(dict(scenario=path.stem, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
+                          rigs=bool(re.search(r'"rig"\s*:\s*true\b', commands)), status="pending"))
+    if missing := set(patterns) - matched:
+        raise ValueError(f"no subject client scenario matches {sorted(missing)}")
+    return cases
+
+
+def select(entries, args):
+    releases, namespaces = [], set()
+    for entry in entries:
+        if "against" in entry:
+            raise ValueError("use current releases for explicit client scenarios")
+        port = Path(entry["port"])
+        for base in ("assets", "data"):
+            root = port / "resources" / base
+            if root.is_dir():
+                namespaces.update(p.name for p in root.iterdir() if p.is_dir() and port_jar.identifier(p.name))
+        jar = Path(entry["jar"]).resolve(strict=True)
+        if os.pathsep in str(jar):
+            raise ValueError("release path contains an asset search-path separator")
+        releases.append(dict(package=port_probe.package_name(port), jar=str(jar), sha256=port_server.digest(jar)))
+    names = sorted({r["package"] for r in releases} | set(args.with_package))
+    if not names or not all(map(port_checks.valid_package, names)):
+        raise ValueError("expected named native packages")
+    cases = scenes(args.scenario, namespaces - {"minecraft", "moddedmc", "c", "forge", "neoforge"})
+    dependencies = port_checks.boot_dependencies(args.verify_client, names)
+    return dict(kind="client", releases=releases, dependencies=dependencies, client=[], cases=cases,
+                packaged_only=not args.release_art, status="listed")
+
+
+def outcome(data, code):
+    """A launcher exit or a stray PASS line cannot stand in for an actual client interaction."""
+    steps = data.get("steps") if isinstance(data, dict) else None
+    if not isinstance(steps, list) or not all(isinstance(s, dict) and isinstance(s.get("step"), str) for s in steps):
+        raise ValueError("invalid client harness report")
+    completed = [s for s in steps if s.get("status") == "PASS"]
+    played = any(s["step"].startswith(("client ", "client-step ")) for s in completed)
+    passed = (not code and data.get("status") == "PASS" and played
+              and len(completed) == len(steps) and not data.get("error"))
+    result = dict(status="passed" if passed else "failed", steps=len(completed),
+                  total_steps=len(steps), run=data.get("directory"))
+    if not passed:
+        step = next((s for s in steps if s.get("status") not in ("PASS", "NOT_RUN")), {})
+        reason = step.get("detail") or data.get("error") or (
+            f"client harness exited with {code}" if code else "incomplete client run")
+        result["first"] = dict(line=step.get("line"), phase="client", step=step.get("step", "client launch"),
+                               reason=str(reason)[:800])
+    return result
+
+
+def run(row, root, server, bot, harness, env, port):
+    path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
+    record = root / (row["scenario"] + ".json")
+    row["directory"] = str(record)
+    start = time.monotonic()
+    try:
+        if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
+            raise ValueError("client fixture changed after selection")
+        command = port_server.client_command(harness, path, server, bot, root / "mods", port, root / "runs")
+        with record.open("xb") as output, record.with_suffix(".log").open("xb") as stderr:
+            result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0"),
+                                    cwd=port_trial.ROOT, stdout=output, stderr=stderr)
+        if port_server.digest(path) != row["sha256"]:
+            raise ValueError("client fixture changed during run")
+        row.update(outcome(json.loads(record.read_bytes()), result.returncode))
+    except (OSError, ValueError, RuntimeError) as error:
+        row.update(status="failed", first=dict(step="client harness", reason=f"{error}. See {record.with_suffix('.log')}"))
+    row["seconds"] = round(time.monotonic() - start, 2)
+
+
+def verify(entries, args):
+    report = select(entries, args)
+    if args.list_scenarios:
+        if args.json:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            for row in report["cases"]:
+                print(row["scenario"], ", ".join(row["namespaces"]) or "explicit")
+            print(f"{len(report['cases'])} client scenarios with {', '.join(report['dependencies'])}")
+        return 0
+    server, bot = port_trial.binaries(args)
+    harness = server.with_name("moddedmc-harness" + server.suffix)
+    parent = port_trial.ROOT / "cache/port-trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
+    (root / "mods").mkdir()
+    files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1"]
+    for name in report["dependencies"]:
+        port_probe.stage_package(name, root, args.verify_client, None)
+        files.append(root / "mods" / f"{name}.mmc")
+    if port_checks.boot_dependencies(root / "mods", report["dependencies"]) != report["dependencies"]:
+        raise ValueError("client package dependencies changed after preflight")
+    report["inputs"] = {p.name: port_server.digest(p) for p in files}
+    report["status"] = "pending"
+    assets = [r["jar"] for r in report["releases"]] if args.release_art else []
+    env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
+               MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
+    path = root / "results.json"
+    print(f"Client results: {path}", flush=True, file=sys.stderr if args.json else sys.stdout)
+
+    def save():
+        path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+
+    save()
+    for row in report["cases"]:
+        run(row, root, server, bot, harness, env, args.port_number)
+        save()
+        if not args.json:
+            port_checks.show_case(row)
+    if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
+            or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
+        report["reason"] = "client inputs changed during the batch"
+    passed = all(r["status"] == "passed" for r in report["cases"]) and "reason" not in report
+    report["status"] = "client checks passed" if passed else "failed"
+    save()
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(report.get("reason", report["status"]))
+    return int(not passed)
