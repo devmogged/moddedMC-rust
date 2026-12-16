@@ -2,13 +2,16 @@
 """Generate native recipe switches from verified loader conditions."""
 
 import argparse
+import json
 import sys
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 
+import port_board
 from port_conditions import bind, predicate
-from port_jar import CONDITIONS, Release, canonical, changed_files, decode, local_data, safe_path, write_files
+from port_jar import (CONDITIONS, Release, canonical, changed_files, decode, local_data, reason,
+                      safe_path, target_recipe, write_files)
 
 OUTPUT = "src/release_conditions.rs"
 
@@ -65,15 +68,21 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     return "\n".join([*lines, "    Ok(())", "}", ""]).encode()
 
 
-def staged(release, port, *, baseline=False):
+def staged(release, port, *, baseline=False, include=()):
     """Check local predicates, allowing unrelated ingredient and serializer migrations."""
     selected, missing = {}, []
     files = local_data(port)
+    for name in include:
+        if canonical(name) != name or name.split("/")[1] != "recipe" or name not in release.data:
+            raise ValueError(f"expected a canonical release recipe path: {name}")
+        files.setdefault(name, port / "resources/data" / name)
     for name in sorted(release.data.keys() | files.keys()):
         if name.split("/")[1] != "recipe":
             continue
         value = release.data.get(name, (None,))[0]
         gated = isinstance(value, dict) and bool(value.keys() & CONDITIONS)
+        if name in include and not gated:
+            raise ValueError(f"{name}: expected a conditional recipe")
         if name not in files:
             if gated:
                 missing.append(name)
@@ -82,7 +91,7 @@ def staged(release, port, *, baseline=False):
             raise ValueError(f"{name}: {release.issues[name]}")
         try:
             node = predicate(value) if gated else None
-            if not baseline:
+            if not baseline and name not in include:
                 local = decode(safe_path(files[name]).read_bytes(), name)[0]
                 if not isinstance(local, dict):
                     raise ValueError("invalid local recipe")
@@ -98,24 +107,49 @@ def staged(release, port, *, baseline=False):
     return selected, missing
 
 
+def recipes(release, port, names, recipe_types):
+    """Translate reviewed recipes and keep the loader evidence alongside their native switch."""
+    files = {}
+    for name in sorted(names):
+        value = release.data[name][0]
+        target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS})
+        if error := reason(name, target, recipe_types):
+            raise ValueError(f"{name}: {error}")
+        if target["type"] == port_board.TYPE and "neoforge:conditions" in value:
+            raise ValueError(f"{name}: the native board skips NeoForge conditions")
+        data = {k: v for k, v in value.items() if k in CONDITIONS}
+        data.update(target)
+        files[port / "resources/data" / name] = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
+    return files
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path, required=True)
     parser.add_argument("--against", type=Path)
+    parser.add_argument("--include", action="append", default=[], metavar="PATH",
+                        help="stage this exact conditional recipe with its native switch (repeatable)")
+    parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer for --include")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
     try:
         path = args.port / OUTPUT
-        selected, missing = staged(Release(args.jar, normalize=False), args.port)
+        release = Release(args.jar, normalize=False)
+        include, types = set(args.include), set(args.recipe_type)
+        selected, missing = staged(release, args.port, include=include)
+        files = {path: module(selected)}
+        files.update(recipes(release, args.port, include, types))
         previous = {}
         if args.against:
-            old, _ = staged(Release(args.against, normalize=False), args.port, baseline=True)
+            before = Release(args.against, normalize=False)
+            old, _ = staged(before, args.port, baseline=True)
             if old:
                 previous[path] = module(old)
-        changes = changed_files({path: module(selected)}, previous, args.write)
+                previous.update(recipes(before, args.port, include & old.keys(), types))
+        changes = changed_files(files, previous, args.write)
         if args.write:
             write_files(changes)
         state = "updated" if args.write and changes else "differs" if changes else "current"

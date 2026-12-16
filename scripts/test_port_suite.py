@@ -394,6 +394,30 @@ class SuiteTest(unittest.TestCase):
         self.assertLess(script.index("This tool doesn't work"), script.index("minecraft:damage"))
         self.assertIn("Found 4 matching item && clear crafter minecraft:stick 0", script)
 
+    def test_legacy_board_outputs_are_migrated_only_under_a_known_active_condition(self):
+        gate = {"fabric:load_conditions": [{"condition": "fabric:all_mods_loaded", "values": ["farmersdelight"]}]}
+        recipe = dict(gate, type="farmersdelight:cutting", ingredients=[{"item": "minecraft:melon"}],
+                      tool={"tag": "c:tools/knives"}, result=[{"item": "minecraft:melon_slice", "count": 4}])
+        dep = self.archive("farmersdelight.mmc", {
+            "mod.json": {"id": "farmersdelight"},
+            "data/c/tags/item/tools/knives.json": {"values": ["minecraft:iron_axe"]},
+        })
+        jar = self.archive("addon.jar", {
+            "data/addon/recipes/slice.json": recipe,
+            "data/addon/recipes/nbt.json": dict(recipe, result=[dict(recipe["result"][0], nbt="{}")]),
+            "data/addon/recipes/count.json": dict(recipe, result=[dict(recipe["result"][0], count=True)]),
+            "data/addon/recipes/roll.json": dict(recipe, result=[dict(recipe["result"][0], chance=0.25)]),
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        path = "addon/recipe/slice.json"
+        self.assertEqual(pair[1].data[path][0], recipe)
+        report, trial = port_project.generate(self.directory, pair, [dep])
+        self.assertEqual(set(trial.resources), {path})
+        self.assertEqual(json.loads(trial.resources[path])["result"],
+                         [{"item": {"id": "minecraft:melon_slice", "count": 4}}])
+        self.assertEqual(len(report["review"]), 3)
+        self.assertIn("Found 4 matching item", (self.directory / "gameplay.txt").read_text())
+
     def test_include_only_depot_jobs_with_available_inputs_and_outputs(self):
         dep = self.archive("create.mmc", {"mod.json": {"id": "create"},
                                         "data/create/tags/item/tools.json": {"values": ["minecraft:honeycomb"]}})
