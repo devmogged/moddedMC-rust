@@ -161,6 +161,15 @@ the click as `[slot, item, count]`. Set `product` to the total stored output and
 checks the saved list, grid and single nearby item, then repeats the checks
 after two restarts. Use an isolated site and an output list with just one stack.
 
+For a transfer that pays one stack to a player or drops it, use the
+[Feeding fixture](../tests/fixtures/sophisticated-storage-feeding-return.toml).
+Leave `tester` logged in with an empty inventory after setup. Keep the source
+loaded and idle until `trigger` runs. Supply independent `before` and `after`
+checks for the source and any other effects. In `[delivery]`, give the item,
+count and position within six blocks of the expected drop. The generator runs
+the same action with space and with a full inventory, checks for duplicate
+items in both places and repeats the observations after two restarts.
+
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
 merging into an existing stack on exit. It starts the first recovery boot frozen,

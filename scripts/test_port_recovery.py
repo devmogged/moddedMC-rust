@@ -71,6 +71,32 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row | {"open": "cmd say hello\nstart-crash host_after_transfer_commit"})
 
+    def test_delivery_conserves_the_source_and_one_payout(self):
+        spec = TESTS / "fixtures/sophisticated-storage-feeding-return.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 11)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            overflow = "-overflow-" in path
+            self.assertEqual(setup.count(row["trigger"]), 1)
+            self.assertEqual("give tester minecraft:cobblestone 2304" in setup, overflow)
+            for boot in boots:
+                self.assertNotIn(row["trigger"], boot)
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                self.assertEqual('nbt={Item:{id:"minecraft:bowl",count:1}}' in boot, committed and overflow)
+                self.assertEqual("^Found 1 matching item" in boot, committed and not overflow)
+                self.assertEqual("No items were found on player tester" in boot, not committed or overflow)
+                self.assertEqual("unless entity @e[type=minecraft:item," in boot, not committed or not overflow)
+        for change in (dict(count=True), dict(item="minecraft:cobblestone"), dict(pos=[0, 2]),
+                       dict(item="minecraft:bowl\nstop"), dict(count=0)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | change})
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"before": row["after"]})
+
     def test_menu_recovery_reverses_ownership_on_take(self):
         spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

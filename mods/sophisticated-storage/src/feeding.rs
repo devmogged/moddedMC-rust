@@ -13,9 +13,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{self, ContentEvent, World},
     entities::{self, Entity},
-    interaction, mobs,
-    multi_entity_cas::Participant,
-    stacks,
+    interaction, mobs, stacks,
 };
 
 use crate::{
@@ -23,7 +21,7 @@ use crate::{
     blocks::storage,
     double_chests::Container,
     filters,
-    inventory::{Compound, Inventory, decode_stack, stack_limit},
+    inventory::{Compound, decode_stack, stack_limit},
     pages, stack_upgrades,
 };
 
@@ -40,7 +38,7 @@ static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    interaction::require_placed_consumable()?;
+    interaction::require_placed_consumable_cells()?;
     interaction::require_durable_consumable()?;
     stacks::require_inspection()?;
     mobs::require()?;
@@ -103,8 +101,6 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         if owner != pos {
             schedule.remove(&pos);
         }
-        // The v1 placed transaction can guard one source cell. The primary
-        // contains both the upgrade and its own food; do not debit its partner.
         let slots = fastnbt::from_bytes(&container.snapshot.nbt)
             .ok()
             .and_then(|data| {
@@ -226,7 +222,7 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     if container.position != pos {
         return Some(false);
     }
-    let inventory = Inventory::read_storage(&container.snapshot.nbt, container.storage)?;
+    let inventory = container.inventory()?;
     let upgrades = stack_upgrades::read_slots(
         inventory.entity_data(),
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
@@ -241,7 +237,7 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     }
     let slots = filters::item_slots(filters::slot_count(filters::item_id(upgrade)?)?, settings);
     let native = interaction::require_durable_consumable().ok()?;
-    let transaction = interaction::require_placed_consumable().ok()?;
+    let transaction = interaction::require_placed_consumable_cells().ok()?;
     for index in inventory.occupied().map(|slot| slot as usize) {
         let Some((_, bytes)) = inventory.preview(index) else {
             continue;
@@ -269,6 +265,7 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
         if updated.take_one(index, Some(&bytes)).is_none() {
             continue;
         }
+        let mut return_container = false;
         if !use_info.remainder.is_empty() {
             let Some(info) = API.get()?.stacks.info(&use_info.remainder) else {
                 continue;
@@ -278,25 +275,20 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
                 &use_info.remainder,
                 info.max_count,
             );
-            // Until the host can settle a remainder in a second cell or the
-            // player's inventory/drop journal, leave unreturnable food intact.
-            if !crate::shulkers::accepts(container.storage, &use_info.remainder)
-                || updated.insert(&use_info.remainder, limit).is_none()
+            // A failed insert can still have filled a partial stack. Return
+            // the whole container through the player ledger in that case.
+            let mut stored = updated.clone();
+            if crate::shulkers::accepts(container.storage, &use_info.remainder)
+                && stored.insert(&use_info.remainder, limit).is_some()
             {
-                continue;
+                updated = stored;
+            } else {
+                return_container = true;
             }
         }
-        let replacement = updated.encode()?;
-        if transaction.finish(
-            world,
-            entity,
-            &bytes,
-            Participant {
-                position: pos,
-                expected: &container.snapshot,
-                replacement: &replacement,
-            },
-        ) {
+        if container.commit_with(updated, |cells| {
+            transaction.finish(world, entity, &bytes, cells, return_container)
+        }) {
             container.update_comparators(world);
             pages::schedule_refresh(world, pos);
             if container.storage.is_limited() {
