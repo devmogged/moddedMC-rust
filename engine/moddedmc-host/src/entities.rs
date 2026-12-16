@@ -2813,43 +2813,8 @@ pub unsafe extern "C" fn entities_in(
     out: *mut i32,
     capacity: usize,
 ) -> usize {
-    // SAFETY: the world is borrowed for this call.
-    let (Some(world), Some(min), Some(max)) = (unsafe { world(raw) }, finite(min), finite(max))
-    else {
-        return 0;
-    };
-    let aabb = BoundingBox::new(min, max);
-    let mut count = 0;
-    let mut visit = |found: &dyn EntityBase| {
-        let id = found.get_entity().entity_id;
-        if id == except {
-            return;
-        }
-        if count < capacity && !out.is_null() {
-            // SAFETY: count is below the capacity of the caller's array.
-            unsafe { out.add(count).write(id) };
-        }
-        count += 1;
-    };
-    if min.x <= -30_000_000.0
-        && min.y <= -30_000_000.0
-        && min.z <= -30_000_000.0
-        && max.x >= 30_000_000.0
-        && max.y >= 30_000_000.0
-        && max.z >= 30_000_000.0
-    {
-        for found in world.entities.load().iter() {
-            if found.get_entity().bounding_box.load().intersects(&aabb) {
-                visit(found.as_ref());
-            }
-        }
-    } else {
-        world.visit_entities_at_box(&aabb, |found| {
-            visit(found.as_ref());
-            std::ops::ControlFlow::Continue(())
-        });
-    }
-    count
+    // SAFETY: same borrowed world and output buffer, with no exclusions or skipped matches.
+    unsafe { entities_matching(raw, min, max, except, 0, 0, out, capacity) }
 }
 
 pub unsafe extern "C" fn players(raw: WorldRef, out: *mut i32, capacity: usize) -> usize {
@@ -2913,6 +2878,7 @@ pub unsafe extern "C" fn entities_matching(
                 continue;
             }
             if found.get_entity().bounding_box.load().intersects(&aabb) {
+                pumpkin_core::world::entity_islands::check_reached(found.get_entity().entity_id);
                 visit(found.as_ref());
             }
         }
@@ -2925,6 +2891,7 @@ pub unsafe extern "C" fn entities_matching(
     if exclude & abi::ENTITY_IS_PLAYER == 0 {
         for player in world.players.load().iter() {
             if player.get_entity().bounding_box.load().intersects(&aabb) {
+                pumpkin_core::world::entity_islands::check_reached(player.entity_id());
                 visit(player.as_ref());
             }
         }
