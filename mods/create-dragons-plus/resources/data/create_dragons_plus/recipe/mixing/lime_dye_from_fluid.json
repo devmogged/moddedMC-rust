@@ -1,0 +1,16 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "type": "fluid_stack",
+      "fluid": "create_dragons_plus:lime_dye",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:lime_dye"
+    }
+  ]
+}

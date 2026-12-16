@@ -1,0 +1,88 @@
+//! Dye fluids supplied by the Fabric dependency of Create Enchantment Industry.
+
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    content::World,
+    fluid_world::{
+        self, NativeFluidDefinitionV2, NativeFluidProperties, NativeFluidPropertiesV2,
+        VaporizeBucket,
+    },
+    items::{self, Item},
+};
+
+mod release_fluids;
+
+struct Dyes;
+
+impl Mod for Dyes {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        fluid_world::require()?;
+        fluid_world::require_placement()?;
+        fluid_world::require_bucket_vaporize()?;
+        items::require()?;
+        items::require_defaults()?;
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let missing = |_| RegistrationError::InvalidDefinition;
+        let fluids = fluid_world::require_placement().map_err(missing)?;
+        let vaporize = fluid_world::require_bucket_vaporize().map_err(missing)?;
+        let items = items::require().map_err(missing)?;
+        let defaults = items::require_defaults().map_err(missing)?;
+        let stack = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "components": { "minecraft:max_stack_size": 1 },
+        }))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let [still, flow] =
+            release_fluids::TEXTURES.map(|path| format!("create_dragons_plus:{path}"));
+        for &(source, flowing, bucket, label, tint) in release_fluids::FLUIDS {
+            let (_, path) = bucket
+                .split_once(':')
+                .ok_or(RegistrationError::InvalidDefinition)?;
+            defaults.add_item(
+                registry,
+                &Item {
+                    id: bucket,
+                    display_name: label,
+                    carrier: "minecraft:paper",
+                    model: &format!("create_dragons_plus:item/{path}"),
+                },
+                &stack,
+            )?;
+            fluids.register(
+                registry,
+                NativeFluidDefinitionV2 {
+                    source,
+                    flowing,
+                    block: source,
+                    bucket,
+                    still_texture: &still,
+                    flow_texture: &flow,
+                    properties: NativeFluidPropertiesV2 {
+                        base: NativeFluidProperties {
+                            blast_resistance: release_fluids::RESISTANCE,
+                            tint_rgb: tint,
+                            ..Default::default()
+                        },
+                        fall_distance_modifier: 0.0,
+                        ..Default::default()
+                    },
+                    placement: None,
+                },
+            )?;
+            items.crafting_remainder(registry, bucket, "minecraft:bucket")?;
+            vaporize.register::<Self>(registry, bucket)?;
+        }
+        Ok(())
+    }
+}
+
+impl VaporizeBucket for Dyes {
+    fn vaporize(world: World<'_>, pos: Pos) -> bool {
+        fluid_world::require().is_ok_and(|fluids| fluids.water_evaporates(world, pos))
+    }
+}
+
+moddedmc_api::export_mod!(Dyes);

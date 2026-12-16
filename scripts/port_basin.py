@@ -61,7 +61,9 @@ def convert_fluid(stack, output=False, bucket=1000):
         fluid = item(fields.pop(key, None))
         result = ({"id": fluid, "amount": amount} if output
                   else {"type": kind or "fluid_stack", "fluid": fluid, "amount": amount})
-        if "nbt" in fields:
+        if fields.get("nbt") == {}:
+            fields.pop("nbt")
+        elif "nbt" in fields:
             result["components"] = paint(fields.pop("nbt"), fluid)
     else:
         raise ValueError("unrecognized fluid type")
@@ -72,11 +74,11 @@ def convert_fluid(stack, output=False, bucket=1000):
     return result
 
 
-def convert_result(stack):
+def convert_result(stack, *, bucket=1000):
     if not isinstance(stack, dict):
         raise ValueError("expected an item or fluid result")
     if stack.keys() & {"amount", "railways:amount", "fluid"}:
-        return convert_fluid(stack, output=True)
+        return convert_fluid(stack, output=True, bucket=bucket)
     result = stack.copy()
     if "item" in result:
         if "id" in result:
@@ -98,7 +100,7 @@ def convert_result(stack):
     return result
 
 
-def normalize(value, basin_bucket=None):
+def normalize(value, basin_bucket=None, *, inline_bucket=1000):
     if (not isinstance(value, dict) or not isinstance(value.get("type"), str)
             or value["type"] not in BASIN_TYPES):
         raise ValueError("expected a Create basin recipe")
@@ -124,7 +126,7 @@ def normalize(value, basin_bucket=None):
     items = 0
     for entry in inputs:
         if isinstance(entry, dict) and entry.keys() & {"railways:amount", "fluid", "fluidTag", "amount"}:
-            target.append(convert_fluid(entry))
+            target.append(convert_fluid(entry, bucket=inline_bucket))
             continue
         if isinstance(entry, str):
             item(entry.removeprefix("#"))
@@ -143,7 +145,7 @@ def normalize(value, basin_bucket=None):
     target.extend(convert_fluid(f, bucket=basin_bucket) for f in fluids)
     if not target or items > 64 or len(target) - items > 2:
         raise ValueError("unsupported basin input size")
-    return dict(fields, ingredients=target, results=[convert_result(stack) for stack in results])
+    return dict(fields, ingredients=target, results=[convert_result(stack, bucket=inline_bucket) for stack in results])
 
 
 def case_for(value, tags, fluid_tags, block_tags):

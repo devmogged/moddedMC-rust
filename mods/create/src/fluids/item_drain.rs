@@ -71,6 +71,24 @@ pub(crate) fn bucket_fluid(item: &str) -> Option<&'static str> {
     }
 }
 
+pub(super) fn filled_bucket(id: &str) -> Option<FluidStack> {
+    let source = match bucket_fluid(id) {
+        Some("minecraft:empty") => return None,
+        Some(fluid) => fluid.to_owned(),
+        None => {
+            moddedmc_api::fluid_world::require_registration()
+                .ok()?
+                .by_bucket(id)?
+                .source
+        }
+    };
+    Some(FluidStack {
+        id: source,
+        amount: 1_000,
+        components: None,
+    })
+}
+
 pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
     if let Some(result) = super::item_fluid::drain(item, u32::MAX) {
         return Some(result);
@@ -81,20 +99,20 @@ pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
         return Some(result);
     }
     let id = item_id(item)?;
-    let (fluid, amount, container) = match bucket_fluid(id) {
-        Some("minecraft:empty") => return None,
-        Some(fluid) => (fluid, 1_000, "minecraft:bucket"),
-        None if id == "minecraft:potion" && is_plain_water(item) => {
-            ("minecraft:water", 250, "minecraft:glass_bottle")
-        }
-        None => return None,
+    let (fluid, container) = if id == "minecraft:potion" && is_plain_water(item) {
+        (
+            FluidStack {
+                id: "minecraft:water".to_owned(),
+                amount: 250,
+                components: None,
+            },
+            "minecraft:glass_bottle",
+        )
+    } else {
+        (filled_bucket(id)?, "minecraft:bucket")
     };
     Some((
-        FluidStack {
-            id: fluid.to_owned(),
-            amount,
-            components: None,
-        },
+        fluid,
         Value::Compound(HashMap::from([
             ("id".to_owned(), Value::String(container.to_owned())),
             ("count".to_owned(), Value::Int(1)),

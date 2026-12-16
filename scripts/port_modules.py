@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import port_books
+import port_fluids
 import port_goal_bindings
 import port_goals
 import port_item_maps
@@ -21,7 +22,7 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT,
-            models=port_state_models.OUTPUT,
+            models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
@@ -143,6 +144,8 @@ def prepare(port, current, previous, adopt, regenerate=()):
                 port_layouts.check_update(before["layouts_source"], products["layouts_source"])
             if "models" in names:
                 port_state_models.check_update(before["models_source"], products["models_source"])
+            if "fluids" in names:
+                port_fluids.check_update(before["fluids_source"], products["fluids_source"])
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:
