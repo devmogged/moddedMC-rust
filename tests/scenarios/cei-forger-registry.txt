@@ -4,7 +4,12 @@ datapack tests/fixtures/cei-forger-registry cei-forger-registry
 start
 cmd difficulty peaceful
 cmd datapack disable "file/cei-forger-registry"
-wait 2
+await 10 Disabling data pack
+cmd save-all flush
+await 30 Saved the game
+stop
+# 26.3 loads enchantment definitions with the world. Tags can change on /reload.
+start
 botstart tester
 wait 4
 cmd tp tester 1029.5 100 1026.5 90 0
@@ -30,7 +35,16 @@ bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 block data: 55$ && data get block 1031 100 1026 ActiveForging.Cost
 # The admitted operation remains frozen even if metadata changes mid-stroke.
 cmd datapack enable "file/cei-forger-registry" last
-wait 3
+await 10 Enabling data pack
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
 await-cmd 20 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output1.components
 bot use 1031 100 1026 up main 0.5 0.875 0.5

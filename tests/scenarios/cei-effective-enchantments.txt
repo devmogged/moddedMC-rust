@@ -6,10 +6,15 @@ datapack tests/fixtures/cei-effective-enchantments cei-effective-enchantments
 start
 cmd difficulty peaceful
 cmd datapack disable "file/cei-effective-enchantments"
-wait 2
+await 10 Disabling data pack
+cmd save-all flush
+await 30 Saved the game
+stop
+# 26.3 loads enchantment definitions with the world. Tags can change on /reload.
+start
 botstart tester
 wait 4
-cmd tp tester 1025.5 101 1022.5
+cmd tp tester 1025.5 100 1023.5
 await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1034 106 1032
 cmd fill 1020 99 1018 1034 99 1032 minecraft:stone
 cmd fill 1020 100 1018 1034 106 1032 minecraft:air
@@ -19,7 +24,10 @@ cmd experience set tester 0 levels
 cmd experience set tester 0 points
 cmd setblock 1025 101 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
 cmd setblock 1025 101 1026 create:creative_motor[facing=north]
+cmd tp tester 1025.5 100 1023.5
+await-cmd 10 Speed=-16\b && kinetics 1025 101 1026
 cmd kinetics 1025 101 1026 64
+await-cmd 10 ^create:creative_motor.*Speed=-64 Stress=256\b && kinetics 1025 101 1026
 cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1}]
 bot hotbar 0
 wait 1
@@ -27,9 +35,19 @@ bot use 1025 101 1025 north
 await-cmd 5 following entity data: "minecraft:book" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 10 tester has 1 experience points && experience query tester points
 
-# Warmed cache must invalidate when the pack overrides Efficiency and tags Sharpness as a curse.
+# Load the new Efficiency definition and Sharpness curse tag at the next world start.
 cmd datapack enable "file/cei-effective-enchantments" last
-wait 3
+await 10 Enabling data pack
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+await-cmd 10 ^create:creative_motor.*Speed=-64 Stress=256\b && kinetics 1025 101 1026
 cmd experience set tester 0 points
 cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1,"minecraft:sharpness":1},minecraft:custom_data={Marker:91}]
 wait 1

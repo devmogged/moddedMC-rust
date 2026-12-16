@@ -82,6 +82,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create: New Age
 - [x] Energiser, motors and generators (36 blocks, 18 items, 55 recipes)
+- [x] Open and play [all eight Ponder families](../tests/client/ponder-create-new-age-all.txt) and check the energiser beam, filter slot, reactor flaps, scene effects and stressometers
 - [ ] Remaining machine checks
 - [ ] Presentation and controls
 - [ ] Real-client checks
@@ -101,8 +102,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Grindstone draining
 - [x] Experience fluids, hatch and basin
 - [x] Experience lantern
-- [ ] Printer
-- [ ] Blaze Enchanter and hyper-enchanting
+- [x] Printer books, names, paper, capacity, fluid family, pipes and [client sound](../tests/client/cei-printer-sound.txt)
+- [ ] Printer schematics, dyes, sequenced assembly and remaining output conservation
+- [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
+- [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight. Classic and library-dependent recipes still need review.
 - [ ] Client parity
