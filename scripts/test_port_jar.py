@@ -95,6 +95,32 @@ class ImportTest(unittest.TestCase):
         rules.write_text(json.dumps({"demo/data_maps/item/*.json": "positive_int"}))
         self.assertIn("invalid data path", self.invoke(jar, *args, status=2))
 
+    def test_reviewed_map_variants_keep_conditions_and_validate_inactive_payloads(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        name = "demo/data_maps/item/fuels.json"
+        record = {"$required": ["amount"], "amount": "positive_int", "hot": "bool", "out": "single_item"}
+        rules = self.crate / "data-map-rules.json"
+        rules.write_text(json.dumps({name: {"$fabric_conditions": ["positive_int", record]}}))
+        args = ["--port", self.crate, "--reviewed-maps", "--write"]
+        def jar(x):
+            return self.jar({"data/" + name: {"values": {"demo:one": 2, "demo:two": x}}})
+
+        condition = {"condition": "fabric:all_mods_loaded", "values": ["other"]}
+        payload = {"amount": 10, "hot": True, "out": {"id": "minecraft:bucket", "Count": 1}}
+        wrapped = {"fabric:load_conditions": [condition], "replace": False, "value": payload}
+        for bad in ({"hot": True}, dict(payload, hot=1), dict(payload, out={"id": "#demo:tag", "Count": 1}),
+                    dict(payload, out={"id": "demo:x", "Count": 2}), dict(wrapped, value=0),
+                    dict(wrapped, replace=True), dict(wrapped, extra=True),
+                    dict(wrapped, **{"fabric:load_conditions": [{"condition": "fabric:not", "value": condition}]})):
+            with self.subTest(bad=bad):
+                self.assertIn("review data map value", self.invoke(jar(bad), *args, status=1)["data"][0]["status"])
+        self.invoke(jar(wrapped), *args)
+        saved = json.loads((self.crate / "resources/data" / name).read_text())
+        self.assertEqual(saved["values"]["demo:two"], wrapped)
+        record["$required"] = ["unknown"]
+        rules.write_text(json.dumps({name: record}))
+        self.assertIn("required fields", self.invoke(jar(wrapped), *args, status=2))
+
     def test_compatibility_selects_only_required_missing_tags_with_proven_current_members(self):
         files = {"fabric.mod.json": {"id": "demo"}}
         paths = ["item/crops/rice", "block/crops/rice", "item/crops/oat"]

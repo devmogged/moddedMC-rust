@@ -1,0 +1,77 @@
+# Item maps outrank drain recipes. Real hands accept a partial fill and keep the unused stack.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+datapack tests/fixtures/cei-fuel-maps cei-fuel-maps
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1035 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1031 100 1026
+cmd fill 1026 99 1024 1034 99 1032 minecraft:stone
+cmd fill 1026 100 1024 1034 105 1032 minecraft:air
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd setblock 1031 100 1028 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5 90 0
+await 15 \[bot\] teleported to .*1029\.5.*1026\.5
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:experience_bottle
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:experience_bottle 0
+bot use 1031 100 1026 west
+await-cmd 10 block data: 9$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bowl",count:1}]
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+
+# No item entry for water. The drain returns 1000 mB and the map charges 7 mB per XP.
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:water_bucket 0
+bot use 1031 100 1028 west
+await-cmd 10 block data: 142$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+
+# The plain integer value uses the item's crafting remainder.
+cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:milk_bucket 0
+bot use 1031 100 1028 west
+await-cmd 10 block data: 184$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:experience_bucket
+await-cmd 10 ^Found 1 matching item && clear tester create_enchantment_industry:experience_bucket 0
+bot use 1031 100 1028 west
+await-cmd 10 block data: 1184$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+
+cmd datapack disable "file/cei-fuel-maps"
+await 15 Disabling data pack
+cmd clear tester
+cmd item replace entity tester weapon.offhand with minecraft:experience_bottle
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:experience_bottle 0
+bot use 1031 100 1026 west off 0.5 0.5 0.5
+await-cmd 10 block data: 10$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 block data: 9$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester {equipment:{offhand:{id:"minecraft:glass_bottle",count:1}}}
+cmd clear tester
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:experience_bottle
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:experience_bottle 0
+bot use 1031 100 1026 west
+await-cmd 10 block data: 20$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:experience_bottle 0
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+cmd gamemode survival tester
+cmd data merge block 1031 100 1028 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3999}}},{TankContent:{}}]}
+cmd item replace entity tester hotbar.1 with minecraft:glass_bottle[minecraft:custom_name="Keep"]
+cmd item replace entity tester hotbar.8 with minecraft:glass_bottle
+cmd item replace entity tester hotbar.0 with minecraft:experience_bottle 2
+await-cmd 10 ^Found 2 matching item && clear tester minecraft:experience_bottle 0
+bot use 1031 100 1028 west
+await-cmd 10 block data: 4000$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:glass_bottle",count:2}]
+bot use 1031 100 1028 west
+wait 0.5
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:experience_bottle 0
+await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 block data: 4000$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|Cannot load experience fuel maps|\[bot\] error:

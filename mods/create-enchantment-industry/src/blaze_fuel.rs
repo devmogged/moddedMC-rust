@@ -1,5 +1,7 @@
 //! Fabric CEI 2.5.4 Blaze Enchanter fuel and directional heat states.
-use crate::{blaze_automation::Machine, blaze_cues, blaze_display, classic_enchanting};
+use crate::{
+    blaze_automation::Machine, blaze_cues, blaze_display, classic_enchanting, experience_fuel,
+};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -9,6 +11,7 @@ use moddedmc_api::{
         State, World, WorldExtension,
     },
     interaction::{BlockUseResult, UseBlock},
+    player_transactions::{self, BlockEntityEdit},
 };
 use std::{
     collections::HashMap,
@@ -18,7 +21,7 @@ use std::{
 const ID: &str = "create_enchantment_industry:blaze_enchanter";
 const FORGER: &str = "create_enchantment_industry:blaze_forger";
 const CLASSIC: &str = "create_enchantment_industry:classic_blaze_enchanter";
-const XP: &str = "create_enchantment_industry:experience";
+pub(super) const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
@@ -89,7 +92,10 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::Surface)?;
     moddedmc_api::stacks::require()?
         .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
-    moddedmc_api::player_transactions::require()?;
+    player_transactions::require()?.require_block_drop()?;
+    moddedmc_api::entities::require()?
+        .require_extension(moddedmc_api::entities::EntitiesExtension::SimulatedPlayer)?;
+    experience_fuel::require()?;
     let drops = block_output::require()?;
     drops.require_break_drops()?;
     let _ = DROPS.set(drops);
@@ -98,6 +104,7 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    experience_fuel::register().map_err(|_| RegistrationError::InvalidDefinition)?;
     let props: Vec<_> = (0..4)
         .flat_map(|face| (0..4).map(move |heat| properties(face, heat)))
         .collect();
@@ -298,18 +305,13 @@ fn creative_tanks(
         }
     }
 }
-fn fuel(id: &str) -> Option<(usize, u32)> {
-    Some(match id {
-        "create:experience_nugget" | "ars_nouveau:experience_gem" => (0, 3),
-        "create:experience_block" => (0, 27),
-        "ars_nouveau:greater_experience_gem" | "create_sa:heap_of_experience" => (0, 12),
-        "mysticalagriculture:experience_droplet" => (0, 10),
-        "create_enchantment_industry:experience_cake" => (1, 1000),
-        "create_enchantment_industry:experience_cake_slice" => (1, 250),
-        "create_enchantment_industry:super_experience_block" => (1, 27),
-        "create_enchantment_industry:super_experience_nugget" => (1, 3),
-        _ => return None,
-    })
+// Player transactions edit entity NBT at the existing block state. Preserve
+// a creative cycle until the tick (or crash recovery) publishes its heat.
+fn pending_heat(data: &Tag, stored: usize) -> usize {
+    match data.get("PendingCreativeHeat") {
+        Some(Value::Int(n @ (0 | 2 | 3))) if creative(data) => *n as usize,
+        _ => stored,
+    }
 }
 fn insert(
     amounts: &mut [u32; 2],
@@ -330,12 +332,13 @@ fn refuel(
     data: &mut Tag,
     current: usize,
     creative_fuel: bool,
-    ordinary_fuel: Option<(usize, u32)>,
+    ordinary_fuel: Option<&experience_fuel::Fuel>,
     partial: bool,
 ) -> Option<usize> {
     let capacity = capacity(machine);
     let mut amounts = amounts(data, capacity)?;
     let next = if creative_fuel {
+        let current = pending_heat(data, current);
         let next = match current {
             0 | 1 => 2,
             2 => 3,
@@ -351,8 +354,8 @@ fn refuel(
         if creative(data) {
             return None;
         }
-        let (index, quantity) = ordinary_fuel?;
-        if !insert(&mut amounts, index, quantity, capacity, partial) {
+        let fuel = ordinary_fuel?;
+        if !insert(&mut amounts, fuel.tank, fuel.amount, capacity, partial) {
             return None;
         }
         heat(amounts, capacity)
@@ -366,7 +369,7 @@ pub(super) enum ArmFuel {
     Rejected,
     Accepted {
         heat: usize,
-        returned: Option<&'static str>,
+        returned: Option<Vec<u8>>,
     },
 }
 
@@ -377,21 +380,28 @@ pub(super) fn arm_fuel(
     current: usize,
     id: &str,
     count: i32,
+    stack: &[u8],
 ) -> ArmFuel {
     let creative_fuel = id == "create:creative_blaze_cake";
-    let bucket = id == "create_enchantment_industry:experience_bucket";
-    let ordinary_fuel = if bucket { Some((0, 1000)) } else { fuel(id) };
-    if !creative_fuel && ordinary_fuel.is_none() {
+    let fuel = if creative_fuel {
+        None
+    } else {
+        experience_fuel::get(id, stack)
+    };
+    if !creative_fuel && fuel.is_none() {
         return ArmFuel::NotFuel;
     }
-    if count <= 0 || (bucket && count != 1) {
+    if count <= 0 || (count != 1 && fuel.as_ref().is_some_and(|f| f.remainder.is_some())) {
         return ArmFuel::Rejected;
     }
-    match refuel(machine, data, current, creative_fuel, ordinary_fuel, false) {
-        Some(heat) => ArmFuel::Accepted {
-            heat,
-            returned: bucket.then_some("minecraft:bucket"),
-        },
+    match refuel(machine, data, current, creative_fuel, fuel.as_ref(), false) {
+        Some(heat) => {
+            data.remove("PendingCreativeHeat");
+            ArmFuel::Accepted {
+                heat,
+                returned: fuel.and_then(|f| f.remainder),
+            }
+        }
         None => ArmFuel::Rejected,
     }
 }
@@ -475,21 +485,27 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if ctx.stack.count() == 0 {
         return interact(machine, ctx, current);
     }
-    let Some(stack) = ctx
-        .stack
-        .read()
-        .and_then(|b| fastnbt::from_bytes::<Tag>(&b).ok())
-    else {
+    let Some(before) = ctx.stack.read() else {
+        return BlockUseResult::Pass;
+    };
+    let Ok(stack) = fastnbt::from_bytes::<Tag>(&before) else {
         return BlockUseResult::Pass;
     };
     let Some(Value::String(id)) = stack.get("id") else {
         return BlockUseResult::Pass;
     };
     let creative_fuel = id == "create:creative_blaze_cake";
-    let ordinary_fuel = fuel(id);
-    if !creative_fuel && ordinary_fuel.is_none() {
+    let fuel = if creative_fuel {
+        None
+    } else {
+        experience_fuel::get(id, &before)
+    };
+    if !creative_fuel && fuel.is_none() {
         return interact(machine, ctx, current);
     }
+    let Some(player) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
     let Some(old) = ctx
         .world
         .entity_snapshot(ctx.position)
@@ -500,26 +516,90 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
         return BlockUseResult::Fail;
     };
-    if amounts(&data, capacity(machine)).is_none() {
-        return BlockUseResult::Fail;
-    }
     let Some(next) = refuel(
         machine,
         &mut data,
         current,
         creative_fuel,
-        ordinary_fuel,
-        true,
+        fuel.as_ref(),
+        !player.is_simulated_player(),
     ) else {
-        return BlockUseResult::Pass;
-    };
-    if !commit(ctx.world, ctx.position, &old, &data, next) {
         return BlockUseResult::Fail;
+    };
+    let paid = if ctx.creative {
+        data.remove("PendingCreativeHeat");
+        commit(ctx.world, ctx.position, &old, &data, next)
+    } else {
+        if creative_fuel {
+            data.insert("PendingCreativeHeat".into(), Value::Int(next as i32));
+        }
+        let product = fuel
+            .as_ref()
+            .and_then(|f| f.remainder.as_deref())
+            .unwrap_or_default();
+        settle(ctx, &old, &data, &before, stack, product).unwrap_or(false)
+    };
+    if paid {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
     }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
-    }
-    BlockUseResult::Success
+}
+
+fn settle(
+    ctx: &UseBlock<'_>,
+    old: &EntitySnapshot,
+    data: &Tag,
+    before: &[u8],
+    mut stack: Tag,
+    product: &[u8],
+) -> Option<bool> {
+    let bytes = fastnbt::to_bytes(data).ok()?;
+    let edit = BlockEntityEdit {
+        position: ctx.position,
+        expected: old,
+        replacement: &bytes,
+    };
+    let remaining = if ctx.stack.count() == 1 {
+        Vec::new()
+    } else {
+        stack.insert(
+            "count".into(),
+            Value::Int(i32::try_from(ctx.stack.count() - 1).ok()?),
+        );
+        fastnbt::to_bytes(&stack).ok()?
+    };
+    let items = moddedmc_api::stacks::require().ok()?;
+    let result = if product.is_empty() {
+        None
+    } else {
+        Some((
+            fastnbt::from_bytes::<Tag>(product).ok()?,
+            items.info(product)?,
+        ))
+    };
+    Some(player_transactions::require().ok()?.exchange_held(
+        ctx,
+        before,
+        &remaining,
+        product,
+        Some(edit),
+        |saved| {
+            let (output, info) = result.as_ref()?;
+            let mut target: Tag = fastnbt::from_bytes(saved).ok()?;
+            if target.get("id") != output.get("id")
+                || !items.matches_components(saved, product, true, true)?
+            {
+                return None;
+            }
+            let total = items.info(saved)?.count.checked_add(info.count)?;
+            if total > info.max_count {
+                return None;
+            }
+            target.insert("count".into(), Value::Int(i32::try_from(total).ok()?));
+            fastnbt::to_bytes(&target).ok()
+        },
+    ))
 }
 
 fn interact(machine: Machine, ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
@@ -567,6 +647,8 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                     && let Some((machine, _, _)) = kind(old.state)
                     && let Some(mut amounts) = amounts(&data, capacity(machine))
                 {
+                    let heat = pending_heat(&data, heat);
+                    data.remove("PendingCreativeHeat");
                     creative_tanks(&mut data, &mut amounts, heat, capacity(machine), true);
                     if store(&mut data, amounts).is_some() {
                         commit(world, event.position, &old, &data, heat);
@@ -598,7 +680,7 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             let is_creative = creative(&data);
             // BlazeBlockEntity.tick refreshes fuel heat before admitting a job.
             let current = if is_creative {
-                stored_heat
+                pending_heat(&data, stored_heat)
             } else {
                 heat(amounts, capacity(machine))
             };
@@ -649,7 +731,8 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
-            let committed = if outcome.changed() || next != stored_heat {
+            let pending = data.remove("PendingCreativeHeat").is_some();
+            let committed = if outcome.changed() || next != stored_heat || pending {
                 if store(&mut data, amounts).is_none() {
                     false
                 } else if outcome == blaze_cues::TickOutcome::Strike {

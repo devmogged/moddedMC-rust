@@ -12,6 +12,7 @@ use moddedmc_api::{
     services::{
         self, Services,
         create_fluid_tanks::{FluidFilter, NAME, Table, VERSION},
+        create_item_emptying as emptying,
     },
 };
 
@@ -282,8 +283,62 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-    // SAFETY: immutable static table lives until process exit.
-    unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
+    static DRAIN: emptying::Table = emptying::Table {
+        size: std::mem::size_of::<emptying::Table>(),
+        simulate: simulate_emptying,
+    };
+    // SAFETY: both immutable tables live until process exit.
+    unsafe {
+        host.publish(registry, NAME, VERSION, (&raw const TABLE).cast())?;
+        host.publish(
+            registry,
+            emptying::NAME,
+            emptying::VERSION,
+            (&raw const DRAIN).cast(),
+        )
+    }
+}
+
+unsafe extern "C" fn simulate_emptying(stack: abi::Str, sink: abi::Sink) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if stack.ptr.is_null() || stack.len == 0 || stack.len > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        // SAFETY: the consumer lends a bounded saved stack during this call.
+        let item: Value = fastnbt::from_bytes(unsafe { stack.bytes() }).ok()?;
+        if crate::belt_inventory::count(&item) <= 0 {
+            return None;
+        }
+        let input = crate::belt_inventory::with_count(&item, 1);
+        let (fluid, remainder) = super::item_drain::emptying(&input)?;
+        let output = fastnbt::to_bytes(&remainder).ok()?;
+        let patch = fluid
+            .components
+            .as_ref()
+            .map(fastnbt::to_bytes)
+            .transpose()
+            .ok()?;
+        if fluid.amount == 0
+            || output.len() > abi::MAX_STACK_BYTES
+            || patch
+                .as_ref()
+                .is_some_and(|p| p.len() > abi::MAX_STACK_BYTES)
+        {
+            return None;
+        }
+        // SAFETY: the sink copies these borrowed fields before returning.
+        unsafe {
+            (sink.put)(sink.ctx, 0, fluid.id.as_str().into());
+            if let Some(patch) = patch {
+                (sink.put)(sink.ctx, 1, abi::Str::new(&patch));
+            }
+            (sink.put)(sink.ctx, 2, abi::Str::new(&output));
+        }
+        Some(fluid.amount)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(0)
 }
 
 unsafe extern "C" fn declare_state(

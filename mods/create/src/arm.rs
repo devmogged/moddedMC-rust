@@ -533,16 +533,25 @@ impl Arm {
             if let Some((point, target)) = self.valid_target(setup, i)
                 && !point.take
             {
-                remaining -= point
-                    .kind
-                    .insert(
-                        setup.world,
-                        kinetics,
-                        target,
-                        &with_count(value, remaining),
-                        true,
-                    )
-                    .0;
+                // The arm_io contract consumes exactly one. Simulate that
+                // unit even when the source offers a stack of filled containers.
+                let single = matches!(&point.kind, PointType::Addon(_))
+                    && crate::addon_arm_io::name(crate::belt_tunnel::read(setup.world, target))
+                        .is_some();
+                let offered = with_count(value, if single { 1 } else { remaining });
+                let (accepted, returned) =
+                    point
+                        .kind
+                        .insert(setup.world, kinetics, target, &offered, true);
+                // A returned container needs the arm's only carried stack.
+                if returned.is_some() {
+                    return if amount == remaining {
+                        accepted
+                    } else {
+                        amount - remaining
+                    };
+                }
+                remaining -= accepted;
                 if remaining <= 0 {
                     break;
                 }

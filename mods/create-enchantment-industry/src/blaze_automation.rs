@@ -50,30 +50,18 @@ pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmI
     let Value::Int(count) = *item.get("count")? else {
         return None;
     };
-    match blaze_fuel::arm_fuel(machine, &mut data, heat, id, count) {
+    match blaze_fuel::arm_fuel(machine, &mut data, heat, id, count, stack) {
         blaze_fuel::ArmFuel::Rejected => None,
         blaze_fuel::ArmFuel::NotFuel => Some(ArmInsertion {
             state,
             entity: propose_insert(machine, heat == 3, saved, stack)?,
             returned: None,
         }),
-        blaze_fuel::ArmFuel::Accepted { heat, returned } => {
-            let returned = match returned {
-                Some(id) => Some(
-                    fastnbt::to_bytes(&Tag::from([
-                        ("id".into(), Value::String(id.into())),
-                        ("count".into(), Value::Int(1)),
-                    ]))
-                    .ok()?,
-                ),
-                None => None,
-            };
-            Some(ArmInsertion {
-                state: blaze_fuel::state(machine, face, heat)?,
-                entity: fastnbt::to_bytes(&data).ok()?,
-                returned,
-            })
-        }
+        blaze_fuel::ArmFuel::Accepted { heat, returned } => Some(ArmInsertion {
+            state: blaze_fuel::state(machine, face, heat)?,
+            entity: fastnbt::to_bytes(&data).ok()?,
+            returned,
+        }),
     }
 }
 

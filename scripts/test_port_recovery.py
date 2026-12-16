@@ -118,6 +118,33 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(held=held), self.assertRaises(ValueError):
                 port_recovery.render(row | {"delivery": row["delivery"] | dict(held=held)})
 
+    def test_delivery_checks_hand_replacement_and_existing_stack_across_replay(self):
+        row = tomllib.loads((TESTS / "fixtures/cei-blaze-fuel.toml").read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 19)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            if "-hand-" in path:
+                self.assertIn("hotbar.0 with minecraft:experience_bottle 1", setup)
+                for boot in boots:
+                    item = "glass_bottle" if committed else "experience_bottle"
+                    self.assertIn(f'Slot:0b,id:"minecraft:{item}",count:1', boot)
+                    self.assertEqual("No items were found on player tester && clear tester minecraft:experience_bottle" in boot,
+                                     committed)
+            if "-merge-" in path:
+                self.assertIn("hotbar.8 with minecraft:glass_bottle 1", setup)
+                for boot in boots:
+                    total = 2 if committed else 1
+                    self.assertIn(f'Slot:8b,id:"minecraft:glass_bottle",count:{total}', boot)
+                    self.assertIn(f"^Found {total} matching item && clear tester minecraft:glass_bottle 0", boot)
+        for modes in ([], ["invalid"], ["hand", "hand"], "merge"):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(modes=modes)})
+        del row["delivery"]["held"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
+
     def test_menu_recovery_reverses_ownership_on_take(self):
         spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

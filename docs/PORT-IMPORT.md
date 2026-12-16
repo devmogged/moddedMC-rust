@@ -197,6 +197,11 @@ For a transfer that also consumes one item in hand, set `delivery.held` to
 the stackable input ID as in the [Fluid Hatch fixture](../tests/fixtures/create-fluid-hatch.toml).
 The generator starts with two inputs in slot zero and fills the other 35 slots
 for overflow. It checks the hand and total input count on both recovery boots.
+Select `modes = ["hand", "merge", "inventory", "overflow"]` to cover all four
+destinations as in the [Blaze fuel fixture](../tests/fixtures/cei-blaze-fuel.toml).
+`hand` uses one input and checks that the product replaces it in slot zero.
+`merge` checks an existing matching stack in slot eight even when earlier
+slots are free. For a non-stackable input, select just `["hand"]`.
 
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
@@ -665,7 +670,9 @@ python scripts/port_jar.py cache/new.jar --port mods/create-enchantment-industry
 python scripts/port_jar.py cache/new.jar --port mods/create-enchantment-industry --reviewed-maps --against cache/old.jar --write
 ```
 
-The importer preserves the order of direct IDs and tags, plus `replace` and `remove`. New fields, conditional entries, malformed keys and local edits require review. Use the full batch plan to find new maps outside the reviewed list. Run the port's scenario to verify the effective stack, reload and in-flight operations. For NeoForge furnace fuels and composting, use the dedicated item map compiler.
+List alternative schemas in an array. Use `$required` for mandatory record fields, `bool` for flags and `single_item` for a plain `{id, Count: 1}` return stack. Wrapping a schema in `{"$fabric_conditions": ...}` also accepts `fabric:all_mods_loaded` entries with `replace: false` and a validated `value`. The native port evaluates the preserved conditions at load time. Unsupported conditions and malformed inactive values still block the write.
+
+The importer preserves the order of direct IDs and tags, plus `replace` and `remove`. New fields, malformed keys and local edits require review. Use the full batch plan to find new maps outside the reviewed list. Run the port's scenario to verify the effective stack, reload and in-flight operations. For NeoForge furnace fuels and composting, use the dedicated item map compiler.
 
 ## Compare release data
 

@@ -14,6 +14,7 @@ mod effective_enchantments;
 mod enchanting;
 mod experience;
 mod experience_fluid;
+mod experience_fuel;
 mod experience_hatch;
 mod experience_lantern;
 mod experience_materials;
