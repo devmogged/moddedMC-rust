@@ -2,8 +2,8 @@ name: Perf Suite
 
 # Run Java, main and main before ten labelled merges on one machine with one bot.
 # Each main run appends one record to history.jsonl on the perf-history branch.
-# Runs after a merged pull request labelled perf, nightly and on demand. One run at a time; a burst of
-# merges queues a single follow-up run.
+# Nightly runs also measure every mod with its dependencies. A burst of labelled merges
+# queues a single follow-up run for the shared workloads.
 on:
   push:
     branches: [main]
@@ -129,6 +129,10 @@ jobs:
         working-directory: cache/previous/engine
         run: cargo build --profile pack -p pack-dev
       - name: Pack each revision's mods
+        # Older SDKs compare function addresses when registering Quark (#3645).
+        # Use the same single codegen unit for both mod packs, leaving server builds alone.
+        env:
+          CARGO_PROFILE_PACK_CODEGEN_UNITS: '1'
         shell: pwsh
         run: |
           ./scripts/perf-pack.ps1 -Checkout . -OutDir (Join-Path $env:RUNNER_TEMP 'mods')
@@ -136,7 +140,7 @@ jobs:
       - name: Run the comparison
         shell: pwsh
         env:
-          INDIVIDUAL: ${{ inputs.individual_mods }}
+          INDIVIDUAL: ${{ github.event_name == 'schedule' || inputs.individual_mods }}
         run: |
           ./scripts/perf-suite.ps1 -Server engine/target/pack/pack-dev -BotExe engine/target/pack/moddedmc-bot `
             -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:GITHUB_SHA `

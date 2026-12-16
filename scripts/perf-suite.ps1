@@ -61,8 +61,9 @@ if ($IndividualMods) {
 }
 
 function Get-StoredChunks($world) {
+    if (!(Test-Path -LiteralPath $world -PathType Container)) { return $null }
     $chunks = 0
-    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*' -ErrorAction SilentlyContinue) {
+    foreach ($file in Get-ChildItem -LiteralPath $world -Recurse -File -Filter 'r.*') {
         if ($file.Directory.Name -ne 'region') { continue }
         if ($file.Extension -notin '.mca', '.pump') { return $null }
         $anvil = $file.Extension -eq '.mca'
@@ -136,7 +137,8 @@ function Get-Metrics($summaryPath, $directory) {
     if ($null -ne $chunks) { $m.loaded_chunks = $chunks }
     $m.storage_mb = $s.storage.bytes / 1MB
     $stored = Get-StoredChunks (Join-Path $directory 'world')
-    if ($stored) { $m.stored_chunks = $stored; $m.bytes_per_chunk = $s.storage.bytes_by_file_kind.chunks / $stored }
+    if ($null -ne $stored) { $m.stored_chunks = $stored }
+    if ($stored -gt 0) { $m.bytes_per_chunk = $s.storage.bytes_by_file_kind.chunks / $stored }
     $log = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
     # Only count log levels. A bot disconnect after stop can mention an "os error".
     $warn = @($log | Where-Object { $_ -cmatch '\bWARN\b' })

@@ -45,7 +45,9 @@ if ($Vanilla) {
     $header = [byte[]]::new(160)
     [Text.Encoding]::ASCII.GetBytes('PUMP').CopyTo($header, 0)
     $header[7] = 3; $header[32] = 3; $header[159] = 128
-    [IO.File]::WriteAllBytes("$directory/world/region/r.0.0.pump", $header)
+    if ($env:MODDEDMC_TICK_STATS -ne '1') {
+        [IO.File]::WriteAllBytes("$directory/world/region/r.0.0.pump", $header)
+    }
     if ($env:MODDEDMC_TICK_STATS -eq '1') {
         $ticks = if ($Port -eq 30002) { @(9999) + (1..201) } else { 9999, 10, 30, 20 }
         foreach ($ms in $ticks) {
@@ -103,6 +105,8 @@ $lines | Set-Content "$directory/scenario.log"
         $rows[0].metrics.tick_p99_ms -ne 150 -or $rows[0].metrics.tick_max_ms -ne 200) { throw 'wrong full windows' }
     if ($rows[1].metrics.timed_ticks -ne 3 -or $rows[1].metrics.tick_mean_ms -ne 20 -or
         $rows[1].metrics.tick_p50_ms -ne 20 -or $rows[1].metrics.tick_p99_ms -ne 30) { throw 'wrong short sample' }
+    if ($null -eq $rows[0].metrics.stored_chunks -or $rows[0].metrics.stored_chunks -ne 0 -or
+        $null -ne $rows[0].metrics.bytes_per_chunk) { throw 'empty world should have zero chunks and no per-chunk size' }
     $params.Only = @('full/perf-boot')
     $params.PortBase = 31000
     & "$dir/perf-suite.ps1" @params
