@@ -9,6 +9,7 @@
 # Commit your work first. Run scripts/vm-setup.sh once first.
 # PERF_AB_BASE_ENGINE=<mmc-engine revision> runs the base side with its engine/pumpkin moved to that
 # revision, so an engine change is compared with the engine it started from, not main's older pin.
+# PERF_AB_KEEP=1 keeps each run's world and packed mods; by default only logs and summaries stay.
 # PERF_AB_BASE_ENGINE=fork-point picks where HEAD's engine pin left mmc-engine's moddedmc branch.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -100,6 +101,7 @@ run() {  # <side> <bin> <commit> <port>
   local args=(-Scenario "$scenario" -Port "$4" -Server "$2/pack-dev" -ServerCommit "$3"
               -BotExe "$2/moddedmc-bot" -Companion)
   ((${#mods[@]})) && args+=(-ModsDirectory "$out/$1/mods")
+  if [[ -n ${PERF_AB_KEEP:-} ]]; then args+=(-Keep); fi
   pwsh -NoProfile -File scripts/perf.ps1 "${args[@]}" | tail -n1
 }
 bases=(); heads=(); port=26161
@@ -111,3 +113,5 @@ done
 node scripts/perf-gate.mjs --base "${bases[@]}" --head "${heads[@]}" --report-only --partial --summary-out "$out/summary.md"
 cat "$out/summary.md"
 echo "summaries: ${bases[*]} ${heads[*]}"
+# The packed mods are rebuilt on every run; keep them only when asked.
+[[ -n ${PERF_AB_KEEP:-} ]] || rm -rf "$out/base/mods" "$out/head/mods" "$packer"

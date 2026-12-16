@@ -254,7 +254,8 @@ foreach ($entry in $matrix) {
             $started = [Diagnostics.Stopwatch]::StartNew()
             Write-Host "== $subject $id"
             try {
-                $perf = @{ Scenario = Join-Path $bench "$scenario.txt"; Port = $port; BotExe = $BotExe } + $subjects[$subject]
+                # Keep: Get-Metrics counts stored chunks in the world, and Remove-BenchmarkWorld drops it afterwards.
+                $perf = @{ Scenario = Join-Path $bench "$scenario.txt"; Port = $port; BotExe = $BotExe; Keep = $true } + $subjects[$subject]
                 if ($set -eq 'full') {
                     $perf.ModsDirectory = $archives[$subject][0].DirectoryName
                     # The older pack can complete fewer than 100 ticks in 90 seconds.

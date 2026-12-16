@@ -1,7 +1,7 @@
 # Runs a console scenario against the built server and checks the log.
 #   scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt [-RunDir run\m1] [-Fresh] [-Keep] [-Port 25565] [-Seed <long>]
 # Parallel runs need distinct run directories and ports, including each resource pack listener at -Port + 1.
-# A passing run deletes its run dir, because worlds add up fast. -Keep leaves it; a failing run is always kept.
+# A passing run deletes its run dir, because worlds add up fast. A failing run keeps its log but not its world. -Keep leaves everything.
 # Scenario lines (blank lines and # comments ignored):
 #   mods <path> [...]        copy mods (.mmc, .jar, .dll) into the run dir's mods/ (before the first start)
 #                           a same-name .mmc from -ModsDirectory takes precedence
@@ -824,7 +824,12 @@ foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script
     Write-Host "  FAIL: bot $command (no successful acknowledgement)" -ForegroundColor Red
     $failures++
 }
-if ($failures) { Write-Host "$failures check(s) failed; log: $RunDir\scenario.log" -ForegroundColor Red; exit 1 }
+if ($failures) {
+    $world = Join-Path $RunDir 'world'
+    if (-not $Keep -and (Test-Path -LiteralPath $world)) { Remove-Item -LiteralPath $world -Recurse -Force }
+    Write-Host "$failures check(s) failed; log: $RunDir\scenario.log$(if (-not $Keep) { ' (world removed; pass -Keep to keep it)' })" -ForegroundColor Red
+    exit 1
+}
 if ($Keep) { Save-ScenarioPass "$RunDir\scenario.log"; Write-Host "all checks passed; log: $RunDir\scenario.log" -ForegroundColor Green; exit 0 }
 Save-ScenarioPass '(run dir removed after passing)'
 Remove-Item -Recurse -Force $RunDir
