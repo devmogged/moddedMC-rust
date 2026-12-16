@@ -653,7 +653,9 @@ class ReadRegistrations {
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
-            if (name.equals("?") || type.equals("?") || (settings && !name.equals("<init>"))) continue;
+            if (name.equals("?") || type.equals("?")) continue;
+            if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;"))) continue;
             tableMethod(owner, method, name, type, settings);
         }
     }

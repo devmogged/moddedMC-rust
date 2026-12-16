@@ -1,5 +1,23 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server",
+  "forwarded": {
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
+      "fields": ["compactingUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
+      "fields": ["advancedCompactingUpgrade", "feedingUpgrade", "advancedFeedingUpgrade", "filterUpgrade", "advancedFilterUpgrade", "pickupUpgrade", "advancedPickupUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig": {
+      "fields": ["magnetUpgrade", "advancedMagnetUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6], ["magnetRange", "u8", 1, 20]]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig": {
+      "fields": ["voidUpgrade", "advancedVoidUpgrade"],
+      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+    }
+  },
   "additional_values": {
     "net/p3pp3rf1y/sophisticatedstorage/Config$Server$ShulkerBoxDisallowedItems": {
       "containerItemsDisallowed": ["bool"]

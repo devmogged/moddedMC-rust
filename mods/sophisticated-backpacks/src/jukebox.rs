@@ -69,7 +69,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            size: 12,
+            size: crate::release_settings::ADVANCED_JUKEBOX_UPGRADE,
             slots_in_row: 4,
         }
     }

@@ -52,12 +52,12 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            magnet_range: 3,
-            advanced_magnet_range: 5,
-            filter_slots: 9,
-            advanced_filter_slots: 16,
-            slots_in_row: 3,
-            advanced_slots_in_row: 4,
+            magnet_range: release_settings::MAGNET_UPGRADE.2,
+            advanced_magnet_range: release_settings::ADVANCED_MAGNET_UPGRADE.2,
+            filter_slots: release_settings::MAGNET_UPGRADE.0,
+            advanced_filter_slots: release_settings::ADVANCED_MAGNET_UPGRADE.0,
+            slots_in_row: release_settings::MAGNET_UPGRADE.1,
+            advanced_slots_in_row: release_settings::ADVANCED_MAGNET_UPGRADE.1,
         }
     }
 }

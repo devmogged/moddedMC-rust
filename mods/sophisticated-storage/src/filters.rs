@@ -14,7 +14,7 @@ use moddedmc_api::{
 use crate::{
     compacting, feeding,
     inventory::{Compound, Inventory, decode_stack},
-    magnets, stack_upgrades, voiding,
+    magnets, release_settings as release, stack_upgrades, voiding,
 };
 
 pub(crate) const FILTER: &str = "sophisticatedstorage:filter_upgrade";
@@ -25,13 +25,46 @@ const DATA: &str = "minecraft:custom_data";
 const DAMAGE: &str = "minecraft:damage";
 static DEFAULT_SETTINGS: LazyLock<Compound> = LazyLock::new(Compound::new);
 pub(crate) const MAX_FILTER_SLOTS: usize = 20;
-const CONFIG_FILES: [&str; 6] = [
-    "filter.json",
-    "compacting.json",
-    "magnet.json",
-    "pickup.json",
-    "void.json",
-    "feeding.json",
+const CONFIG_FILES: [(&str, SlotConfig); 6] = [
+    (
+        "filter.json",
+        SlotConfig::new(
+            release::FILTER_UPGRADE.0,
+            release::ADVANCED_FILTER_UPGRADE.0,
+        ),
+    ),
+    (
+        "compacting.json",
+        SlotConfig::new(
+            release::COMPACTING_UPGRADE.0,
+            release::ADVANCED_COMPACTING_UPGRADE.0,
+        ),
+    ),
+    (
+        "magnet.json",
+        SlotConfig::new(
+            release::MAGNET_UPGRADE.0,
+            release::ADVANCED_MAGNET_UPGRADE.0,
+        ),
+    ),
+    (
+        "pickup.json",
+        SlotConfig::new(
+            release::PICKUP_UPGRADE.0,
+            release::ADVANCED_PICKUP_UPGRADE.0,
+        ),
+    ),
+    (
+        "void.json",
+        SlotConfig::new(release::VOID_UPGRADE.0, release::ADVANCED_VOID_UPGRADE.0),
+    ),
+    (
+        "feeding.json",
+        SlotConfig::new(
+            release::FEEDING_UPGRADE.0,
+            release::ADVANCED_FEEDING_UPGRADE.0,
+        ),
+    ),
 ];
 static SLOT_CONFIG: OnceLock<[SlotConfig; CONFIG_FILES.len()]> = OnceLock::new();
 
@@ -41,17 +74,12 @@ struct SlotConfig {
     advanced: usize,
 }
 
-impl Default for SlotConfig {
-    fn default() -> Self {
-        Self {
-            basic: 9,
-            advanced: 16,
-        }
-    }
-}
-
 impl SlotConfig {
-    fn parse(bytes: &[u8]) -> Option<Self> {
+    const fn new(basic: usize, advanced: usize) -> Self {
+        Self { basic, advanced }
+    }
+
+    fn parse(self, bytes: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         let object = json.as_object()?;
         let count = |key, default| match object.get(key) {
@@ -61,31 +89,31 @@ impl SlotConfig {
                 .filter(|n| (1..=MAX_FILTER_SLOTS).contains(n)),
         };
         Some(Self {
-            basic: count("filterSlots", 9)?,
-            advanced: count("advancedFilterSlots", 16)?,
+            basic: count("filterSlots", self.basic)?,
+            advanced: count("advancedFilterSlots", self.advanced)?,
         })
     }
 }
 
 pub(crate) fn configure() {
     SLOT_CONFIG.get_or_init(|| {
-        CONFIG_FILES.map(
-            |file| match std::fs::read(moddedmc_api::data_dir().join(file)) {
-                Ok(bytes) => SlotConfig::parse(&bytes).unwrap_or_else(|| {
+        CONFIG_FILES.map(|(file, defaults)| {
+            match std::fs::read(moddedmc_api::data_dir().join(file)) {
+                Ok(bytes) => defaults.parse(&bytes).unwrap_or_else(|| {
                     moddedmc_api::warn(&format!(
                         "Storage: invalid filter slot counts in {file}; using release defaults"
                     ));
-                    SlotConfig::default()
+                    defaults
                 }),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => SlotConfig::default(),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => defaults,
                 Err(_) => {
                     moddedmc_api::warn(&format!(
                         "Storage: cannot read {file}; using release filter slot defaults"
                     ));
-                    SlotConfig::default()
+                    defaults
                 }
-            },
-        )
+            }
+        })
     });
 }
 
@@ -164,7 +192,7 @@ pub(crate) fn slot_count(id: &str) -> Option<usize> {
     };
     let config = SLOT_CONFIG
         .get()
-        .map_or_else(SlotConfig::default, |configs| configs[family]);
+        .map_or(CONFIG_FILES[family].1, |configs| configs[family]);
     Some(if advanced(id) {
         config.advanced
     } else {

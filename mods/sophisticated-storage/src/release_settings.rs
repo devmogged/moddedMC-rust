@@ -4,6 +4,26 @@ pub(crate) const CONTROLLER_RANGE: u32 = 15;
 pub(crate) const LIMITED_BARREL_COUNT_DYEING_ENABLED: bool = true;
 pub(crate) const TOO_MANY_ITEM_ENTITY_DROPS: u64 = 200;
 
+// filterSlots, slotsInRow
+pub(crate) const ADVANCED_COMPACTING_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_FEEDING_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_FILTER_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const ADVANCED_PICKUP_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const FEEDING_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const FILTER_UPGRADE: (usize, usize) = (9, 3);
+pub(crate) const PICKUP_UPGRADE: (usize, usize) = (9, 3);
+
+// filterSlots, slotsInRow
+pub(crate) const COMPACTING_UPGRADE: (usize, usize) = (9, 3);
+
+// filterSlots, slotsInRow, magnetRange
+pub(crate) const ADVANCED_MAGNET_UPGRADE: (usize, usize, u8) = (16, 4, 5);
+pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
+
+// filterSlots, slotsInRow
+pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize) = (16, 4);
+pub(crate) const VOID_UPGRADE: (usize, usize) = (9, 3);
+
 // baseSlotLimitMultiplier, upgradeSlotCount
 pub(crate) const COPPER_LIMITED_BARREL1: (u32, usize) = (53, 1);
 pub(crate) const COPPER_LIMITED_BARREL2: (u32, usize) = (27, 1);

@@ -55,6 +55,59 @@ class SettingsTest(JavaFixture):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
 
+    def test_reviewed_constructor_arguments_and_transparent_factories(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.Builder;
+class UpgradeSettings {
+    final Layout basic, advanced, computed, renamed, indirect;
+    final Width row;
+    Layout mutable;
+    UpgradeSettings(Builder b) {
+        basic = new Layout(b, "Basic", "basic", 9, 3, 3);
+        advanced = make(b, "Advanced", "advanced", 16, 4, 5);
+        computed = new Layout(b, "Computed", "computed", Math.max(2, 3), 3, 3);
+        renamed = new Layout(b, "Renamed", "other", 6, 4, 1);
+        indirect = swap(b, "Indirect", "indirect", 3, 4, 5);
+        mutable = new Layout(b, "Mutable", "mutable", 9, 3, 3);
+        row = new Width(b, "Row", "row", 8);
+    }
+    static Layout make(Builder b, String label, String path, int n, int w, int r) {
+        return new Layout(b, label, path, n, w, r);
+    }
+    static Layout swap(Builder b, String label, String path, int n, int w, int r) {
+        return new Layout(b, label, path, w, n, r);
+    }
+}
+class Layout { Layout(Builder b, String label, String key, int n, int w, int r) {} }
+class Width { Width(Builder b, String label, String key, int n) {} }
+"""
+        self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/UpgradeSettings": source})
+        jar = self.root / "forward.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            # The two constructor implementations are supplied by another release.
+            archive.write(self.root / "demo/UpgradeSettings.class", "demo/UpgradeSettings.class")
+        scan = port_settings.scan(jar)
+        layout = dict(fields=["basic", "advanced"],
+                      parameters=[["slots", "usize", 1, 20], ["width", "usize", 1, 6], ["range", "u8", 1, 20]])
+        width = dict(fields=["row"], parameters=[["slots", "usize", 1, 20]])
+        rules = dict(owner="demo/UpgradeSettings", forwarded={"demo/Layout": layout, "demo/Width": width})
+        selected = port_settings.select(scan, rules)
+        self.assertEqual(selected["advanced"]["factory"][1], "make")
+        self.assertEqual(selected["basic"]["defaults"], [9, 3, 3])
+        native = port_settings.module(selected)
+        self.assertIn(b"const ROW: usize = 8;", native)
+        self.assertIn(b"const ADVANCED: (usize, usize, u8) = (16, 4, 5);", native)
+        for bad in ("computed", "renamed", "indirect", "mutable", "missing", "row"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(rules, forwarded={"demo/Layout": dict(layout, fields=[bad])}))
+        for bad in (dict(fields=["basic", "basic"]), dict(parameters=layout["parameters"][:2]),
+                    dict(parameters=[["slots", "u8", 1, 10], *layout["parameters"][1:]])):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(rules, forwarded={"demo/Layout": layout | bad}))
+        for changed in (dict(factory=None), dict(defaults=[12, 4, 5])):
+            with self.assertRaises(ValueError):
+                port_settings.check_update(selected, dict(selected, advanced=selected["advanced"] | changed))
+
     def test_settings_from_other_builders_keep_owners_and_bounds_separate(self):
         other = """
 class Extra {

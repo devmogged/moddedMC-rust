@@ -82,11 +82,45 @@ def group(methods, child, spec, desc):
     return dict(descriptor=desc, parameters=params, fields={})
 
 
+def forwarded(methods, code, i, builder):
+    """Report arguments at the call site. Only reviewed policy supplies their meaning and bounds."""
+    name, kind = code[i][2:]
+    child = kind[1:-1]
+    call = code[i-1]
+    prefix = f"(L{builder};{STRING}{STRING}"
+    if len(call) != 4 or not call[-1].startswith(prefix):
+        return None
+    factory = call[0] == "INVOKESTATIC"
+    result = kind if factory else "V"
+    suffix = call[-1][len(prefix):]
+    if not re.fullmatch("I{1,3}\\)" + re.escape(result), suffix):
+        raise ValueError(f"{name}: expected one to three forwarded integers")
+    count = suffix.index(")")
+    desc = prefix + "I" * count + ")V"
+    constructor_call = ("INVOKESPECIAL", child, "<init>", desc)
+    new = [("NEW", child), ("DUP",)]
+    if factory:
+        body = [("STATIC",), *new, *(("LOAD", str(k)) for k in range(count + 3)),
+                constructor_call, ("ARETURN",)]
+        if methods.get(call[1:]) != body:
+            raise ValueError(f"{name}: unresolved or computed settings factory")
+    elif call != constructor_call:
+        raise ValueError(f"{name}: expected direct settings constructor")
+    receiver = [("LOAD", "0"), *([] if factory else new), ("LOAD", "1")]
+    start = i - count - 3
+    if (start < len(receiver) or code[start-len(receiver):start] != receiver
+            or code[start][0] != "STRING" or code[start+1] != ("STRING", name)
+            or any(op[0] != "INT" for op in code[start+2:i-1])):
+        raise ValueError(f"{name}: expected literal label, matching settings path and defaults")
+    return dict(group=child, descriptor=desc, factory=list(call[1:]) if factory else None,
+                label=" ".join(code[start][1:]), defaults=[int(op[1]) for op in code[start+2:i-1]])
+
+
 def profiles(methods, owner, spec, writes):
     builder = spec + "$Builder"
     desc = f"(L{builder};)V"
     pair = f"(L{builder};{STRING}II)V"
-    result = dict(descriptor=desc, groups={}, values={}, initializers={}, review={})
+    result = dict(descriptor=desc, groups={}, values={}, initializers={}, forwarded={}, review={})
     try:
         code, fields = constructor(methods, owner, desc)
     except ValueError as error:
@@ -98,9 +132,16 @@ def profiles(methods, owner, spec, writes):
         name, kind = op[2:]
         scalar = kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;")
         child = kind[1:-1]
-        if not scalar and (child, "<init>", pair) not in methods:
-            continue
         try:
+            if not scalar:
+                args = forwarded(methods, code, i, builder) if kind.startswith("L") else None
+                if args is not None:
+                    if fields.get(name) != kind:
+                        raise ValueError(f"{name}: expected one final assignment")
+                    result["forwarded"][name] = args
+                    continue
+                if (child, "<init>", pair) not in methods:
+                    continue
             if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
@@ -172,8 +213,35 @@ def native_type(param, rule):
     return rule[0]
 
 
+def select_forwarded(row, child, schema):
+    if (not isinstance(schema, dict) or schema.keys() != {"fields", "parameters"}
+            or not isinstance(schema["fields"], list) or not schema["fields"]
+            or not isinstance(schema["parameters"], list) or not 1 <= len(schema["parameters"]) <= 3):
+        raise ValueError(f"{child}: expected reviewed field names and constructor parameters")
+    keys, types, bounds = [], [], []
+    for rule in schema["parameters"]:
+        if (not isinstance(rule, list) or len(rule) != 4 or not isinstance(rule[0], str)
+                or not re.fullmatch("[a-zA-Z_][a-zA-Z0-9_]*", rule[0]) or rule[0] in keys
+                or any(type(n) is not int for n in rule[2:]) or rule[2] > rule[3]):
+            raise ValueError(f"{child}: expected unique parameter name, type and range")
+        keys.append(rule[0])
+        types.append(native_type(dict(key=rule[0], bounds=rule[2:]), rule[1:]))
+        bounds.append(rule[2:])
+    for name in schema["fields"]:
+        if not isinstance(name, str):
+            raise ValueError(f"{child}: expected settings field name")
+        arg = row["forwarded"].get(name)
+        if not arg or arg["group"] != child or len(arg["defaults"]) != len(keys):
+            reason = row["review"].get(name, {}).get("reason", "missing or changed settings call")
+            raise ValueError(f"{child}.{name}: {reason}")
+        for key, value, (low, high) in zip(keys, arg["defaults"], bounds, strict=True):
+            if not low <= value <= high:
+                raise ValueError(f"{name}.{key}: forwarded value outside reviewed range")
+        yield name, dict(keys=keys, types=types, **arg)
+
+
 def select(report, policy):
-    maps = ("groups", "values", "initializers", "additional_values")
+    maps = ("groups", "values", "initializers", "additional_values", "forwarded")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -203,6 +271,11 @@ def select(report, policy):
             types.append(native_type(param, rule[1:]))
         for name, entry in group["fields"].items():
             chosen[name] = dict(group=child, keys=keys, types=types, **entry)
+    for child, schema in policy.get("forwarded", {}).items():
+        for name, entry in select_forwarded(row, child, schema):
+            if name in chosen:
+                raise ValueError(f"{child}.{name}: duplicate settings field")
+            chosen[name] = entry
     sources = [(owner, kind, policy.get(kind, {})) for kind in ("values", "initializers")]
     for child, fields in policy.get("additional_values", {}).items():
         if child == owner or not isinstance(fields, dict) or not fields:
@@ -230,7 +303,7 @@ def check_update(before, after):
         if name not in before or name not in after:
             raise ValueError(f"review new or retired settings field {name}")
         old, new = before[name], after[name]
-        if old["group"] != new["group"] or old.get("label") != new.get("label"):
+        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory")):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
             raise ValueError(f"review saved data before reducing {name}")
@@ -250,6 +323,7 @@ def module(chosen):
             if previous != row["group"]:
                 previous = row["group"]
                 lines.extend(["", "// " + ", ".join(row["keys"])])
+        if len(values) > 1:
             kind, title = "(" + ", ".join(row["types"]) + ")", "(" + ", ".join(values) + ")"
         else:
             kind, title = row["types"][0], values[0]

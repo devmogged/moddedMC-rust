@@ -70,8 +70,8 @@ struct RangeConfig {
 impl Default for RangeConfig {
     fn default() -> Self {
         Self {
-            basic: 3,
-            advanced: 5,
+            basic: crate::release_settings::MAGNET_UPGRADE.2,
+            advanced: crate::release_settings::ADVANCED_MAGNET_UPGRADE.2,
         }
     }
 }
@@ -86,9 +86,10 @@ impl RangeConfig {
                 .ok()
                 .filter(|range| (1..=20).contains(range)),
         };
+        let defaults = Self::default();
         Some(Self {
-            basic: range("magnetRange", 3)?,
-            advanced: range("advancedMagnetRange", 5)?,
+            basic: range("magnetRange", defaults.basic)?,
+            advanced: range("advancedMagnetRange", defaults.advanced)?,
         })
     }
 
