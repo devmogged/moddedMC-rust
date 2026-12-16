@@ -295,6 +295,8 @@ Use `bot alice attack-dragon-part 3 x y z` to attack the body of a dragon select
 
 `bot alice interact minecraft:oak_boat x y z main` right-clicks a visible entity using the same spawn anchor. Use `expect riding minecraft:oak_boat` to check the client's passenger list and `input sneak` to dismount. `expect riding none` verifies the dismount. With local physics enabled, the controlling passenger steers boats and saddled horses with the directional keys. A saddled pig moves in the rider's look direction while the rider holds a carrot on a stick. Check accepted vehicle movement with a server probe. Wait for a position update, or teleport explicitly, before resuming the bot's own position assertions after dismounting.
 
+For both `interact` and `use-entity`, append three coordinates after the hand to click a specific part. For example, `bot alice use-entity interaction 12 100 34 main 0 1.6 -3` finds the interaction entity near the world anchor and sends a hit 1.6 blocks above and three blocks north of its origin. The offset defaults to zero.
+
 Use `bot alice use 2 151 1 west main` to click the middle of the west face. The defaults are `up main`. Either hand, `main` or `off`, also works with `use-item` for items used in air. Hit targets are explicit so a test can exercise exact placement without camera ray picking.
 
 Use `bot alice dig start 2 151 1 west`, advance the server by the intended mining time with `tick`, then send `dig finish` or `dig abort`. The bot remembers the block and sends the matching client action. The scenario chooses the timing for its tool, block and effects. `break` remains the one-packet Creative shortcut. For items such as bows, `use-item main` starts held use and `release-item` releases it after the chosen number of ticks.

@@ -33,8 +33,7 @@ await 15 Changed the block at 1024, 300, 1020
 cmd setblock 1026 300 1020 smallships:dockyard[facing=north]
 await 15 Changed the block at 1026, 300, 1020
 bot use 1024 300 1020
-await 15 \[bot\] chat: .*Dockyard: no serviceable ship in range\.
-await 15 \[bot\] dialog button: Close ->
+await-all 15 \[bot\] chat: .*Dockyard: no serviceable ship in range\. && \[bot\] dialog button: Close ->
 bot click-label Close
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with \[oak cog\]
@@ -53,12 +52,10 @@ bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 # Idle selection must not reserve the ship or debit an item.
 bot use 1024 300 1020
-await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\.
-await 15 \[bot\] dialog button: Close ->
+await-all 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. && \[bot\] dialog button: Close ->
 bot click-label Close
 bot use 1026 300 1020
-await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\.
-await 15 \[bot\] dialog button: Close ->
+await-all 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. && \[bot\] dialog button: Close ->
 bot click-label Close
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with \[oak cog\]
@@ -90,8 +87,7 @@ await 15 \[bot\] expect entity ok
 bot expect entity minecraft:block_display near 1025.5 299.99 1024.3 within 1 count 4
 await 15 \[bot\] expect entity ok
 bot use 1024 300 1020
-await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\.
-await 15 \[bot\] dialog button: Close ->
+await-all 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. && \[bot\] dialog button: Close ->
 bot click-label Close
 # Pay at the dockyard before boarding; installation must survive the timed job.
 cmd item replace entity captain hotbar.0 with smallships:cannon 1
@@ -102,14 +98,16 @@ await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
 bot click-label Mount cannon 1
 await 15 \[bot\] chat: .*Ship service started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
-wait 12
+cmd tick sprint 210t
+await 90 \[bot\].*commands.tick.sprint.report
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
 bot click-label Close
 cmd tp captain 1025.5 300.1 1023.5
 await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
 wait 1
-bot use-entity interaction 1025.5 299.99 1024.3 main
+# The driver sits three blocks aft. A centre hit can put the captain in a passenger seat.
+bot use-entity interaction 1025.5 299.99 1024.3 main 0 1.6 -3
 wait 1
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
