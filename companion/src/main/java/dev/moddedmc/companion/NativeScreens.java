@@ -147,6 +147,10 @@ final class NativeScreens {
         var message = decode(bytes);
         if (message == null || message.menu != client.player.containerMenu.containerId) return;
         if (bytes[1] == 5) {
+            if (client.gui.screen() instanceof PackScreen pack && pack.getMenu() == client.player.containerMenu) {
+                pack.numberInput(message);
+                return;
+            }
             if (client.gui.screen() instanceof ContainerScreen screen && !(screen instanceof SearchScreen)
                     && screen.getMenu() == client.player.containerMenu) {
                 client.gui.setScreen(new SearchScreen(screen.getMenu(), client.player.getInventory(),

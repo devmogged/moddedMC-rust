@@ -14,7 +14,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
-                           RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook) {
+                           RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook,
+                           NumberField numberField) {
     public record Position(int index, int x, int y, String hideWhen, String frame, boolean scrollCount,
                            String emptyHint) {}
     public record Inventory(int x, int y, int hotbarY) {}
@@ -22,11 +23,14 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                         String fill, String visibleWhen, boolean horizontal, Integer emptySlot) {}
     public record Button(int slot, int x, int y, int u, int v, int hoverV, int pressedV,
                          int width, int height, String enabledWhen, String label, String atlas,
-                         boolean vanilla, List<Integer> requiredSlots) {}
+                         boolean vanilla, List<Integer> requiredSlots, Integer hoverU, Icon icon,
+                         String visibleWhen, String textKey, Integer textColor) {}
+    public record Icon(int u, int v, String when, int activeU, int activeV) {}
+    public record NumberField(int x, int y, int width, int height) {}
     public record Label(int x, int y, int color, String text, boolean centered) {}
     public record Atlas(String texture, int width, int height) {}
-    public record TitleStyle(int x, int y, int color) {}
-    public record StateLabel(int x, int y, int color, String key) {}
+    public record TitleStyle(int x, int y, int color, boolean hidden) {}
+    public record StateLabel(int x, int y, int color, String key, boolean centered) {}
     public record ColorBar(int x, int y, int width, int height, int background, int foreground,
                            String fill, String visibleWhen) {}
     public record PreviewChoice(String model, float scale, int offsetX, int offsetY) {}
@@ -62,6 +66,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 || slots == null || inventory == null || layers == null || buttons == null || labels == null
                 || slots.size() > 54 || layers.size() > 64 || buttons.size() > 54 || labels.size() > 64) return false;
         if (recipeBook != null && (stateSlot < 0 || !recipeBook.valid(width, height, containerSlots))) return false;
+        if (numberField != null && (recipeBook != null || numberField.width < 12 || numberField.height < 10
+                || !fits(numberField.x, numberField.y, numberField.width, numberField.height, width, height))) return false;
         if (atlases != null && (atlases.size() > 16 || atlases.entrySet().stream().anyMatch(entry -> {
             var atlas = entry.getValue();
             return !key(entry.getKey()) || atlas == null || !texturePath(atlas.texture())
@@ -94,9 +100,20 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                     || !fits(button.x, button.y, button.width, button.height, width, height)
                     || (!button.vanilla && (atlas == null
                     || !fits(button.u, button.v, button.width, button.height, atlas.width(), atlas.height())
-                    || !fits(button.u, button.hoverV, button.width, button.height, atlas.width(), atlas.height())
+                    || !fits(button.hoverU == null ? button.u : button.hoverU, button.hoverV,
+                            button.width, button.height, atlas.width(), atlas.height())
                     || !fits(button.u, button.pressedV, button.width, button.height, atlas.width(), atlas.height())))
-                    || !key(button.enabledWhen) || button.label == null || button.label.length() > 256) return false;
+                    || (button.vanilla && (button.hoverU != null || button.textKey != null))
+                    || (button.textColor != null && button.textKey == null)
+                    || !key(button.enabledWhen) || !key(button.visibleWhen) || !key(button.textKey)
+                    || button.label == null || button.label.length() > 256) return false;
+            if (button.icon != null) {
+                var icon = button.icon;
+                if (button.vanilla || !key(icon.when)
+                        || !fits(icon.u, icon.v, button.width, button.height, atlas.width(), atlas.height())
+                        || (icon.when != null && !fits(icon.activeU, icon.activeV, button.width,
+                            button.height, atlas.width(), atlas.height()))) return false;
+            }
             if (button.requiredSlots != null && (button.requiredSlots.size() > 54
                     || button.requiredSlots.stream().anyMatch(index -> index == null || index < 0
                     || index >= containerSlots || slots.stream().noneMatch(slot -> slot.index == index))

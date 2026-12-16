@@ -454,8 +454,21 @@ Each catalog entry is keyed by the screen path and declares:
   Left-click goes through the existing pickup action; the server remains authoritative.
   A button may name an additional `atlas` declared in the layout's `atlases` map.
   Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
+  Use `visibleWhen` to hide the whole control and `hoverU` for a horizontal
+  highlight. A textured button can overlay an `icon` at `u`, `v` in the same
+  atlas. An optional `when` flag selects `activeU`, `activeV` on that icon.
+  The companion draws the string at `textKey` centered in the button with
+  optional ARGB `textColor`. All frames must fit the atlas.
 - `labels` (literal `text`, `x`, `y`, ARGB integer `color`). All coordinates
   are relative to the panel. Set `centered` to center the text around `x`.
+  The same centering works for `stateLabels` that read a string by `key`.
+  Set `titleStyle.hidden` when the panel artwork supplies its own heading.
+- A managed panel can declare one `numberField` with `x`, `y`, `width` and
+  `height` in place of a recipe book. The field appears when the server attaches
+  `native_screen::search_input` with a digit string and length limit. It accepts
+  ASCII digits, submits after three idle ticks and flushes on Enter, click
+  outside the field or close. The server must validate the submitted string,
+  including the empty case, and recheck the view and target before a write.
 
 State is an NBT compound named `moddedmc:screen_state` in the
 reserved stack's `minecraft:custom_data`. Missing keys read as zero. A managed

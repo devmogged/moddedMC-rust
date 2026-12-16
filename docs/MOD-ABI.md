@@ -9536,7 +9536,10 @@ The size-prefixed table has one function at offset one machine word.
 of 1 to 256 UTF-16 units. The host checks the token, sequence, bound and
 current view before delivering an edit outside the menu lock. The callback
 borrows the world, viewer, inventory ID and UTF-8 text synchronously.
-An empty string clears the filter. The mod owns filtering and refresh.
+An empty string clears a search filter. A pack screen with a `numberField`
+can use this same channel for a numeric setting. The mod owns validation,
+including the empty value and range, and must refresh the existing managed
+view in place to retain the player's cursor and keyboard focus.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 
