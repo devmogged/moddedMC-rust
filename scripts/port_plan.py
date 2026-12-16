@@ -10,6 +10,7 @@ import port_diets
 import port_egg_bindings
 import port_entity_bindings
 import port_filters
+import port_fluids
 import port_goal_bindings
 import port_goals
 import port_hooks
@@ -70,7 +71,15 @@ def generated(entry, goals, *, products=None):
         resources = {}
         try:
             safe_path(rules)
-            if name == "models":
+            if name == "fluids":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_fluids.select(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_fluids.module(chosen)
+                resources = chosen["resources"]
+                row.update(port_fluids.summary(chosen))
+                if products is not None:
+                    products["fluids_source"] = chosen
+            elif name == "models":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_state_models.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_state_models.module(chosen)

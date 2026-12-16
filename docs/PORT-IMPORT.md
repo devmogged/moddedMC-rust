@@ -100,6 +100,19 @@ For a shared generator change, keep each port on its recorded release with uncha
 
 Local edits, missing files and changed rules still require review. To approve a revised policy, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
 
+## Import a related group of fluids and buckets
+
+Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.
+
+```sh
+python scripts/port_fluids.py cache/addon.jar
+python scripts/port_fluids.py cache/addon.jar --port mods/demo --write
+python scripts/port_fluids.py cache/addon.jar --port mods/demo --check --scenario cache/mixer.txt
+python scripts/port_batch.py cache/addon.jar --port-dir mods/demo --modules --adopt fluids --write
+```
+
+Wire the generated table into the native fluid and item registries, then run the generated scenario with Create and the addon installed. It drives powered mixers and checks that the inputs disappear and the exact outputs appear. The module lock covers the Rust table, recipes and tags. Use [module updates](#update-generated-modules-inside-a-handwritten-port) for later releases. Changed factory or helper bytecode requires another review. Contact effects, pipe interactions and feature configuration need separate gameplay work.
+
 ## Generate release settings and verify saved slots
 
 Inspect a Forge or NeoForge release on JDK 25+. The first command prints the digest, owners, constructor descriptors, assignments, config keys, bounds and refusals. The JDK reads class files without loading the mod.

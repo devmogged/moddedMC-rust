@@ -8,7 +8,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 
-use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank::TankInventory};
+use super::{network::FluidHandler, smart_tank, tank::TankInventory};
 use crate::{CONTENT, offset};
 
 pub(crate) const ID: &str = "create:fluid_tank";
@@ -475,36 +475,20 @@ pub fn use_item_on(
     let Some(id) = crate::processing_recipes::item_id(&item) else {
         return BlockUseResult::TryEmptyHand;
     };
-    let fluid = match id {
-        "minecraft:water_bucket" => "minecraft:water".into(),
-        "minecraft:lava_bucket" => "minecraft:lava".into(),
-        "minecraft:bucket" => String::new(),
-        _ if tank.family() != ID => {
-            let Some(fluid) = moddedmc_api::fluid_world::require_registration()
-                .ok()
-                .and_then(|fluids| fluids.by_bucket(id))
-            else {
-                return BlockUseResult::TryEmptyHand;
-            };
-            fluid.source
-        }
-        _ => return BlockUseResult::TryEmptyHand,
-    };
+    let offered = super::item_drain::filled_bucket(id);
+    if id != "minecraft:bucket" && offered.is_none() {
+        return BlockUseResult::TryEmptyHand;
+    }
     if boilers.active(pos) {
-        if fluid == "minecraft:water" {
+        if offered.is_some_and(|fluid| fluid.id == "minecraft:water") {
             boilers.receive(pos, BUCKET);
         }
         return BlockUseResult::Success;
     }
-    let changed = if fluid.is_empty() {
-        tank.amount() >= BUCKET && tank.drain_any(BUCKET, false).is_some()
-    } else {
-        let offered = FluidStack {
-            id: fluid,
-            amount: BUCKET,
-            components: None,
-        };
+    let changed = if let Some(offered) = offered {
         tank.fill(&offered, true) == BUCKET && tank.fill(&offered, false) == BUCKET
+    } else {
+        tank.amount() >= BUCKET && tank.drain_any(BUCKET, false).is_some()
     };
     if changed && !save(world, pos, &tank) {
         return BlockUseResult::Fail;
@@ -518,33 +502,15 @@ fn exchange_creative(
     mut tank: TankInventory,
     stack: Value,
 ) -> BlockUseResult {
-    let registry = moddedmc_api::fluid_world::require_registration().ok();
     let Some(id) = crate::processing_recipes::item_id(&stack) else {
         return BlockUseResult::TryEmptyHand;
     };
-    let emptied = super::item_drain::emptying(&stack).or_else(|| {
-        let fluid = registry?.by_bucket(id)?;
-        Some((
-            FluidStack {
-                id: fluid.source,
-                amount: BUCKET,
-                components: None,
-            },
-            fastnbt::nbt!({"id": "minecraft:bucket", "count": 1}),
-        ))
-    });
+    let emptied = super::item_drain::emptying(&stack);
     let (next, output) = if let Some((fluid, output)) = emptied {
         (Some(fluid), output)
     } else if let Some(fluid) = tank.fluid()
         && let Some((amount, output)) = super::item_fluid::fill(&stack, fluid)
             .or_else(|| super::spout::filled_container(id, fluid))
-            .or_else(|| {
-                if id != "minecraft:bucket" {
-                    return None;
-                }
-                let bucket = registry?.by_fluid(&fluid.id)?;
-                Some((BUCKET, fastnbt::nbt!({"id": bucket.bucket, "count": 1})))
-            })
         && fluid.amount >= amount
     {
         (None, output)

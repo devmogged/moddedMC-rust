@@ -293,6 +293,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "create-dragons-plus"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+]
+
+[[package]]
 name = "create-enchantment-industry"
 version = "0.1.0"
 dependencies = [

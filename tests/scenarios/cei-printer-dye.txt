@@ -1,0 +1,112 @@
+# CDP Fabric 1.11.9 red dye through a powered Create pump to the CEI printer.
+mods target\mods\create.mmc target\mods\create-dragons-plus.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd forceload add 1020 1020 1034 1032
+await-cmd 45 ^Test passed && execute if loaded 1020 100 1020 if loaded 1034 100 1020 if loaded 1020 100 1032 if loaded 1034 100 1032
+cmd tp tester 1022.5 103 1026.5
+await 20 \[bot\] teleported to Vector3 .*x: 1022\.5, y: 103\.0, z: 1026\.5
+cmd fill 1020 100 1020 1034 110 1032 minecraft:air
+cmd fill 1020 99 1020 1034 99 1032 minecraft:stone
+cmd setblock 1023 102 1023 create:creative_motor[facing=east]
+cmd setblock 1024 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1025 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1024 102 1026 create:depot
+cmd setblock 1024 104 1026 create_enchantment_industry:printer[facing=west]
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 1026 104 1026 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1027 104 1026 create:fluid_tank
+await-cmd 5 Speed=16\b && kinetics 1023 102 1023
+cmd kinetics 1023 102 1023 0
+await-cmd 5 Tank\(empty 0/4000 mB\) && fluidpipe 1024 104 1026
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="Depot"]
+bot hotbar 0
+wait 1
+bot use 1024 104 1026 west
+await-cmd 5 block data: "minecraft:name_tag" && data get block 1024 104 1026 PrintingTemplate.id
+await-cmd 5 Found 1 matching item && clear tester minecraft:name_tag 0
+cmd summon minecraft:item 1024.5 103.2 1026.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 30 block data: "minecraft:iron_ingot" && data get block 1024 102 1026 HeldItem.Item.id
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 1024 102 1026 HeldItem.Item.id
+# Four real mixer batches. In Survival use the basin to collect the output.
+cmd setblock 1031 103 1026 create:basin
+cmd setblock 1031 105 1026 create:mechanical_mixer
+cmd setblock 1030 104 1026 create:creative_motor[facing=up]
+cmd setblock 1030 105 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1031 103 1028 create:basin
+cmd fill 1028 102 1025 1030 102 1028 minecraft:stone
+cmd tp tester 1029.5 103 1026.5
+await 20 \[bot\] teleported to Vector3 .*x: 1029\.5, y: 103\.0, z: 1026\.5
+cmd gamemode survival tester
+await-cmd 10 Speed=16\b && kinetics 1030 104 1026
+cmd kinetics 1030 104 1026 128
+await-cmd 10 Speed=-128\b && kinetics 1031 105 1026
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 5 Found 1 matching item && clear tester minecraft:water_bucket 0
+bot use 1031 103 1026 west
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd summon minecraft:item 1031.5 104.6 1026.5 {Item:{id:"minecraft:red_dye",count:4},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 30 ^Test passed && execute if data block 1031 103 1026 OutputTanks[].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} unless data block 1031 103 1026 InputItems.Items[0] unless data block 1031 103 1026 InputTanks[].TankContent.Fluid
+bot use 1031 103 1026 west
+await-cmd 10 Found 1 matching item && clear tester create_dragons_plus:red_dye_bucket 0
+await-cmd 5 ^Test passed && execute unless data block 1031 103 1026 OutputTanks[].TankContent.Fluid
+bot use 1031 103 1028 west
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 5 ^Test passed && execute if data block 1031 103 1028 InputTanks[].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000}
+bot use 1031 103 1028 west
+await-cmd 10 Found 1 matching item && clear tester create_dragons_plus:red_dye_bucket 0
+await-cmd 5 ^Test passed && execute unless data block 1031 103 1028 InputTanks[].TankContent.Fluid
+# Create 6.0.10 only allows direct use of a bucket on an ordinary tank in Creative.
+cmd gamemode creative tester
+bot use 1027 104 1026 east
+await-cmd 5 Tank\(create_dragons_plus:red_dye 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd kinetics 1023 102 1023 64
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 45 FF0000 && data get block 1024 102 1026 HeldItem.Item.components
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 1024 102 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1024 102 1026 HeldItem.Item.count
+await-cmd 10 ^Test passed && execute if data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_name"{text:"Depot",color:"#FF0000"}
+await-cmd 5 Tank\(create_dragons_plus:red_dye 750/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 5 block data: "minecraft:name_tag" && data get block 1024 104 1026 PrintingTemplate.id
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1022.5 103 1026.5
+await-cmd 30 ^Test passed && execute if loaded 1024 102 1026
+await-cmd 5 Tank\(create_dragons_plus:red_dye 750/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 1024 102 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1024 102 1026 HeldItem.Item.count
+await-cmd 10 ^Test passed && execute if data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_name"{text:"Depot",color:"#FF0000"}
+# The pattern comes from the ghost banner, the color from the fluid.
+cmd setblock 1022 102 1026 minecraft:stone
+cmd tp tester 1022.5 103 1026.5
+cmd gamemode survival tester
+bot hotbar 1
+wait 0.5
+bot use 1024 102 1026 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:iron_ingot 0
+cmd item replace entity tester hotbar.2 with minecraft:white_banner[minecraft:banner_patterns=[{pattern:"minecraft:stripe_left",color:"blue"}]]
+bot hotbar 2
+await-cmd 5 Found 1 matching item && clear tester minecraft:white_banner 0
+bot use 1024 104 1026 west
+await-cmd 10 block data: "minecraft:white_banner" && data get block 1024 104 1026 PrintingTemplate.id
+cmd summon minecraft:item 1024.5 103.2 1026.5 {Item:{id:"minecraft:yellow_banner",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 30 ^Test passed && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:yellow_banner",count:1,components:{"minecraft:banner_patterns":[{pattern:"minecraft:stripe_left",color:"red"}]}}
+cmd tick sprint 100t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless data block 1024 102 1026 HeldItem.Item.components."minecraft:banner_patterns"[1] if data block 1024 104 1026 PrintingTemplate.components."minecraft:banner_patterns"[{color:"blue",pattern:"minecraft:stripe_left"}]
+await-cmd 5 Tank\(create_dragons_plus:red_dye 650/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 5 Found 1 matching item && clear tester minecraft:white_banner 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

@@ -1,0 +1,27 @@
+{
+  "factory": "plus/dragons/createdragonsplus/common/registry/CDPFluids#dye(Lplus/dragons/createdragonsplus/common/fluids/dye/DyeVariant;)Lcom/tterrag/registrate/util/entry/FluidEntry;",
+  "helpers": [
+    "plus/dragons/createdragonsplus/common/CDPRegistrate",
+    "plus/dragons/createdragonsplus/common/fluids/dye/DyeColors",
+    "plus/dragons/createdragonsplus/common/fluids/dye/DyeVariant",
+    "plus/dragons/createdragonsplus/common/fluids/dye/DyeVariantRegistry",
+    "plus/dragons/createdragonsplus/common/fluids/dye/DyeFluidType",
+    "plus/dragons/createdragonsplus/common/fluids/dye/DyeLiquidBlock",
+    "plus/dragons/createdragonsplus/common/fluids/TypedFlowableFluid$Source",
+    "plus/dragons/createdragonsplus/common/fluids/TypedFlowableFluid$Flowing"
+  ],
+  "source": "create_dragons_plus:{variant}_dye",
+  "dye_tint": true,
+  "fluids": "c:dyes",
+  "buckets": "c:buckets/dye",
+  "mixing": {
+    "bucket": 81000,
+    "solvent": "minecraft:water",
+    "enabled_conditions": [
+      {
+        "condition": "create_dragons_plus:config_feature",
+        "feature": "create_dragons_plus:fluid/dye"
+      }
+    ]
+  }
+}

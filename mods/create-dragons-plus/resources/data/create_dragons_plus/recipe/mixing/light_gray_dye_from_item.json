@@ -1,0 +1,19 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "create_dragons_plus:dyes/minecraft/light_gray"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "minecraft:water",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "id": "create_dragons_plus:light_gray_dye",
+      "amount": 250
+    }
+  ]
+}

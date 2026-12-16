@@ -184,11 +184,18 @@ pub fn tick(world: World<'_>, spouts: &mut HashMap<Pos, Spout>) {
 }
 
 pub(super) fn filled_container(id: &str, fluid: &FluidStack) -> Option<(u32, Value)> {
+    let registered;
     let (amount, output_id) = match (id, fluid.id.as_str()) {
         ("minecraft:bucket", "minecraft:water") => (1_000, "minecraft:water_bucket"),
         ("minecraft:bucket", "minecraft:lava") => (1_000, "minecraft:lava_bucket"),
         ("minecraft:bucket", "minecraft:milk") => (1_000, "minecraft:milk_bucket"),
         ("minecraft:glass_bottle", "minecraft:water") => (250, "minecraft:potion"),
+        ("minecraft:bucket", source) if fluid.components.is_none() => {
+            registered = moddedmc_api::fluid_world::require_registration()
+                .ok()?
+                .by_fluid(source)?;
+            (1_000, registered.bucket.as_str())
+        }
         _ => return None,
     };
     let mut stack = HashMap::from([
