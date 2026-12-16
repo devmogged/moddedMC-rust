@@ -1,9 +1,8 @@
 # Requires a combined #2147 + Pumpkin #54 server and the matching Easy Villagers mod.
 # Use a new RunDir with default config (auto_trader_cooldown = 20). No breeder config is needed.
-# Set MODDEDMC_HARNESS_START_FROZEN=1 for BOTH server starts; never unfreeze or reset game time.
 # Seed the proven #2147 offer at age 19, save and reopen before its first eligible trade.
 mods target\mods\easy-villagers.mmc
-start
+start frozen
 expect moddedmc: loaded easy-villagers
 await-cmd 15 The game time is 0 tick\(s\)$ && time query gametime
 cmd forceload add 1024 1024
@@ -24,7 +23,7 @@ await 30 Saved the game
 await-cmd 5 The game time is 19 tick\(s\)$ && time query gametime
 reject (?i)panic|panicked
 stop
-start
+start frozen
 expect moddedmc: loaded easy-villagers
 await-cmd 15 The game time is 19 tick\(s\)$ && time query gametime
 # Reassert the force ticket and wait for the saved station to be loaded and active.

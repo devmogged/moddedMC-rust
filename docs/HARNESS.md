@@ -329,6 +329,16 @@ The action fence sends a block action at a position beyond the world border. Bot
 
 Cross-version mod-oracle launch and ID maps are open work.
 
+### Frozen server fixtures
+
+In a `scripts/scenario.ps1` fixture, use `start frozen` when the first game tick matters.
+The runner sets `MODDEDMC_HARNESS_START_FROZEN=1` for that pack-dev process only.
+Use it again after `stop` to reopen at the saved world age. Check
+`time query gametime` before and after each `tick step`, as in the
+[trader deadline fixture](../tests/scenarios/easy-villagers-auto-trader-deadline-reopen.txt).
+Ordinary `start` keeps the caller's environment. A startup failure also reports up to
+three recent server errors from that boot in the importer result.
+
 ## Done means
 
 A system or port is done when its scenario set passes with no unexplained `allow`, and it also passes the performance gates in [ROADMAP.md](ROADMAP.md).

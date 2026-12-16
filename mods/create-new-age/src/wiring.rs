@@ -780,6 +780,12 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
         return;
     }
     HAS_LIGHTS.store(true, std::sync::atomic::Ordering::Relaxed);
+    // StreetLightBlockEntity samples Level.getGameTime() after the world advances.
+    // The content callback runs at tick start, before that increment.
+    let game_time = world
+        .game_time()
+        .and_then(|age| u64::try_from(age).ok())
+        .map_or(time, |age| age.saturating_add(1));
     lights.retain(|&pos, light| {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             return false;
@@ -801,7 +807,7 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut next = light.clone();
         next.storage.set_stored_energy(stored);
         next.requested = requested;
-        let level = next.tick(time);
+        let level = next.tick(game_time);
         let target = level
             .and_then(|level| {
                 let table = if is_pull { &states.pull } else { &states.inert };
