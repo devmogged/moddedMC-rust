@@ -21,6 +21,7 @@ pub mod create_fluid_pumps;
 pub mod create_fluid_tanks;
 pub mod create_flywheels;
 pub mod create_heat;
+pub mod create_item_emptying;
 pub mod create_kinetics;
 pub mod create_ladders;
 pub mod create_mounted_energy;
