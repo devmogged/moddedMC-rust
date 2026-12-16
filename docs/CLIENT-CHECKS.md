@@ -38,6 +38,11 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 - **[review]** Fill the corners and center with different colored shulker boxes and Refined Storage disks. Compare their spacing, rotation and height with 26.1.2-1.13.2 from above and at eye level. Check the readability of the centered slots at small GUI scales. The [client check](../tests/client/storagenetwork-cradle.txt) measures the first display's pose and tracks a marked stack through a restart.
 
+### Simple Storage Network filters (#47)
+
+- **[verified]** The [four filter screens](../tests/client/storagenetwork-filter-screens.txt) match the release's sample positions and player inventory. The client changed priority, redstone, allow list and a four-digit operation limit. A stale field edit and comparison click left a newer setting intact. The [operation sample](../tests/client/storagenetwork-operation-samples.txt) copied the same seven marked items twice, cleared both samples and imported a new one from a barrel. The original items retained their count and components.
+- **[review]** Compare the icon highlights, priority text and count field at small and large GUI scales with 26.1.2-1.13.2. Install an operation upgrade by using it on a cable before opening the screen. Direct insertion through the upgrade slots remains open.
+
 ### Simple Storage Network processing (#47)
 
 - **[review]** Attach a processing cable to a Crafter. In Crafter mode, set three planks across the top and sticks in the center and bottom middle. Check the preview, skip control and empty cells at a small GUI scale. Queue one pattern, then power the Crafter. Expect one wooden pickaxe.

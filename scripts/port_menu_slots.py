@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import port_menu_grids
 from port_jar import decode, identifier, safe_path
 from port_screen_art import texture
 from port_table import Table, Value, require
@@ -29,15 +30,29 @@ def rules(panels):
         raise ValueError("expected up to 64 container layouts")
     for key, rule in panels.items():
         namespace, _, name = key.partition(":")
+        owners = {"menu", "screen"}
+        if isinstance(rule, dict) and "ghost" in rule:
+            owners.update(("ghost", "inventory"))
+        if isinstance(rule, dict) and "widget" in rule:
+            owners.add("widget")
         if (not identifier(namespace) or not identifier(name) or not isinstance(rule, dict)
-                or set(rule) != {"menu", "screen", "rows", "slots"}
+                or set(rule) - {"fixed", "buttons"} != owners | {"rows", "slots"}
                 or not all(isinstance(rule[k], str) and re.fullmatch(r"[\w$]+(?:/[\w$]+)*", rule[k])
-                           for k in ("menu", "screen"))
+                           for k in owners)
                 or type(rule["rows"]) is not int or not 1 <= rule["rows"] <= 6
                 or not isinstance(rule["slots"], list) or not 1 <= len(rule["slots"]) <= 54
                 or not all(type(i) is int and 0 <= i < rule["rows"] * 9 for i in rule["slots"])
                 or len(set(rule["slots"])) != len(rule["slots"])):
             raise ValueError(f"{key}: expected a menu, a screen and distinct native slot indices")
+        fixed, buttons = rule.get("fixed", []), rule.get("buttons", {})
+        if (not isinstance(fixed, list) or len(fixed) > 54
+                or any(not isinstance(v, list) or len(v) != 3 or not all(type(i) is int for i in v) for v in fixed)
+                or not isinstance(buttons, dict) or len(buttons) > 54 or ("widget" in rule) != bool(buttons)
+                or not all(isinstance(field, str) and re.fullmatch(r"[\w$]{1,128}", field) for field in buttons)):
+            raise ValueError(f"{key}: expected fixed slot triples and named buttons")
+        used = rule["slots"] + [v[0] for v in fixed] + list(buttons.values())
+        if not all(type(i) is int and 0 <= i < rule["rows"] * 9 for i in used) or len(set(used)) != len(used):
+            raise ValueError(f"{key}: conflicting native slot or button")
     return panels
 
 
@@ -46,6 +61,12 @@ def constructor(methods, owner):
     if len(choices) != 1:
         raise ValueError(f"{owner}: expected one container constructor")
     return choices[0]
+
+
+def arguments(signature):
+    params = re.findall(r"L[^;]+;|I", signature.partition(")")[0])
+    require(signature == "(" + "".join(params) + ")V" and params.count(f"L{INVENTORY};") == 1)
+    return params
 
 
 def forwarded(methods, owner, child, parent):
@@ -135,11 +156,47 @@ class Slots(Table):
                 self.tile = body[i + 1][1]
             if op[0] in ("IFNULL", "IFNONNULL", "IF_ACMPEQ", "IF_ACMPNE"):
                 raise ValueError(f"{self.owner}: conditional container geometry")
-        params = re.findall(r"L[^;]+;|I", key[2].partition(")")[0])
-        require(key[2] == "(" + "".join(params) + ")V" and params.count(f"L{INVENTORY};") == 1)
+        params = arguments(key[2])
         # Window IDs and world-dependent arguments must never drive slot positions.
         args = [self.player if p == f"L{INVENTORY};" else Value(p[1:-1] if p != "I" else "?") for p in params]
         self.method(key, [self.menu, *args])
+        return self.entries
+
+    def shared_inventory(self, methods, menu):
+        """Read just the player inventory helper. Custom menu slots remain separately reviewed."""
+        desc = f"(L{INVENTORY};)V"
+        ctor = constructor(methods, menu)
+        init = methods[ctor]
+        player_arg = str(1 + arguments(ctor[2]).index(f"L{INVENTORY};"))
+        require((menu, "<type>", self.owner) in methods and self.parents.get(self.owner) == MENU)
+        require(len(init) >= 5 and init[-4:-2] == [("LOAD", "0"), ("LOAD", player_arg)]
+                and init[-2][:2] == ("INVOKEVIRTUAL", menu) and init[-2][3] == desc
+                and init[-1] == ("RETURN",) and init.count(init[-2]) == 1
+                and ("STORE", player_arg) not in init)
+        # A failed tile-type check may abort construction before a usable view exists.
+        for i, op in enumerate(init[:-1]):
+            if op == ("RETURN",):
+                require(i >= 2 and init[i-2][0] == "INSTANCEOF" and init[i-1] == ("IFNE", str(i)))
+        # A loop over auxiliary slots may exit at the first load, never skip the helper.
+        port_menu_grids.region(init, len(init) - 3, len(init) - 1)
+        method = init[-2][2]
+        require((menu, method, desc) not in methods and not any(
+            k[1] == "addSlot" and k[0] in (menu, self.owner) for k in methods))
+        body = self.methods.get((self.owner, method, desc), [])
+        require(body and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",))
+        # Some base menus first save the player and its level. Neither is a coordinate.
+        start = 1
+        player = "net/minecraft/world/entity/player/Player"
+        if len(body) >= 10 and body[3] == ("GETFIELD", INVENTORY, "player", f"L{player};"):
+            require(body[1:3] == [("LOAD", "0"), ("LOAD", "1")]
+                    and body[4][:2] == ("PUTFIELD", self.owner) and body[4][3] == f"L{player};"
+                    and body[5:8] == [("LOAD", "0"), ("LOAD", "0"), ("GETFIELD", *body[4][1:])]
+                    and body[8] == ("INVOKEVIRTUAL", player, "level", f"()L{LEVEL};")
+                    and body[9][:2] == ("PUTFIELD", self.owner) and body[9][3] == f"L{LEVEL};")
+            start = 10
+        key = self.owner, method, desc
+        self.methods[key] = port_menu_grids.region(body, start, len(body) - 1)
+        self.method(key, [self.menu, self.player])
         return self.entries
 
 
@@ -147,19 +204,24 @@ def layout(methods, key, rule, size, textures):
     namespace = key.partition(":")[0]
     screen = constructor(methods, rule["screen"])
     body = methods[screen]
-    if (not screen[2].startswith(f"(L{rule['menu']};") or len(body) < 14
-            or body[8:10] != [("LOAD", "0"), ("STRING", namespace)] or body[10][0] != "STRING"
-            or body[11] != ID or body.count(ID) != 1
-            or body[12][:2] != ("PUTFIELD", rule["screen"]) or body[12][3] != "Lnet/minecraft/resources/Identifier;"
-            or body.count(body[12]) != 1):
+    init = body[6:11] if len(body) > 5 and body[5][0] == "INVOKESPECIAL" else body[8:13]
+    if (not screen[2].startswith(f"(L{rule['menu']};") or len(init) != 5
+            or init[:2] != [("LOAD", "0"), ("STRING", namespace)] or init[2][0] != "STRING"
+            or init[3] != ID or body.count(ID) != 1
+            or init[4][:2] != ("PUTFIELD", rule["screen"]) or init[4][3] != "Lnet/minecraft/resources/Identifier;"
+            or body.count(init[4]) != 1):
         raise ValueError(f"{key}: expected one owned screen texture")
-    background = body[10][1]
+    background = init[2][1]
     art = texture(namespace, background)
     width, height = size
     tw, th = textures.get(art, (0, 0))
     if not width <= tw <= 4096 or not height <= th <= 4096:
         raise ValueError(f"{key}: missing or undersized {art}")
-    entries = Slots(methods, rule["menu"]).read()
+    if "ghost" in rule:
+        entries = port_menu_grids.samples(methods, rule)
+        entries += Slots(methods, rule["inventory"]).shared_inventory(methods, rule["menu"])
+    else:
+        entries = Slots(methods, rule["menu"]).read()
     count = len(rule["slots"])
     if len(entries) != count + 36 or any(p or i != n for n, (p, i, _, _) in enumerate(entries[:count])):
         raise ValueError(f"{key}: review container slot count or order")
@@ -169,13 +231,19 @@ def layout(methods, key, rule, size, textures):
     standard.extend((True, n, left+n*18, hotbar) for n in range(9))
     if entries[count:] != standard:
         raise ValueError(f"{key}: nonstandard player inventory arrangement")
+    fixed = rule.get("fixed", [])
+    entries.extend((False, i, x, y) for i, x, y in fixed)
     for n, (_, _, x, y) in enumerate(entries):
-        if x + 16 > width or y + 16 > height or any(
+        if min(x, y) < 0 or x + 16 > width or y + 16 > height or any(
                 abs(x-xx) < 16 and abs(y-yy) < 16 for _, _, xx, yy in entries[:n]):
             raise ValueError(f"{key}: overlapping or out-of-bounds slot {n}")
-    return dict(width=width, height=height, texture=background, textureWidth=tw, textureHeight=th,
-                containerSlots=rule["rows"] * 9, inventory=dict(x=left, y=top, hotbarY=hotbar),
-                slots=[dict(index=i, x=x, y=y) for i, (_, _, x, y) in zip(rule["slots"], entries[:count], strict=True)])
+    panel = dict(width=width, height=height, texture=background, textureWidth=tw, textureHeight=th,
+                 containerSlots=rule["rows"] * 9, inventory=dict(x=left, y=top, hotbarY=hotbar),
+                 slots=[dict(index=i, x=x, y=y) for i, (_, _, x, y) in zip(rule["slots"], entries[:count], strict=True)])
+    panel["slots"].extend(dict(index=i, x=x, y=y) for i, x, y in fixed)
+    if "widget" in rule:
+        panel["buttons"] = port_menu_grids.buttons(methods, rule, width, height)
+    return panel
 
 
 def check(port, panels):
@@ -190,6 +258,11 @@ def check(port, panels):
         geometry = {k: actual.get(k) for k in expected}
         geometry["slots"] = [{k: p.get(k) for k in ("index", "x", "y")}
                              for p in actual["slots"] if isinstance(p, dict)]
+        if "buttons" in expected:
+            if not isinstance(actual.get("buttons"), list) or not all(isinstance(b, dict) for b in actual["buttons"]):
+                raise ValueError(f"{key}: missing native screen buttons")
+            geometry["buttons"] = [{k: b.get(k) for k in ("slot", "x", "y", "width", "height")}
+                                   for b in actual["buttons"]]
         if (len(geometry["slots"]) != len(actual["slots"])
                 or json.dumps(geometry, sort_keys=True) != json.dumps(expected, sort_keys=True)):
             raise ValueError(f"{key}: review native screen geometry with --emit-menus")

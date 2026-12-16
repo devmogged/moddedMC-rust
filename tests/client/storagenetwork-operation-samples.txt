@@ -41,8 +41,10 @@ cmd data get block 0 150 0 storagenetwork_filter.operation.item.components."mine
 expect following block data: 47$
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":17,"button":1,"mode":"pickup"}
-client-step 12 slot_click {"slot":26,"button":0,"mode":"pickup"}
-client-step 12 slot_click {"slot":25,"button":0,"mode":"pickup"}
+client-step 6 screen_click {"dx":-14,"dy":-49}
+client screen_key {"key":"select_all"}
+client type_text {"text":"1"}
+client-step 12 screen_click {"dx":-51,"dy":-49}
 client read_screen
 client assert_result {"pointer":"/slots/17/count","equals":8}
 client assert_result {"pointer":"/slots/82/count","equals":7}
@@ -56,7 +58,7 @@ client assert_result {"pointer":"/cursor/count","equals":0}
 cmd item replace block 0 150 1 container.26 with minecraft:diamond 11
 cmd data get block 0 150 1 Items[0].count
 expect following block data: 11$
-client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 12 screen_click {"dx":0,"dy":-71}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":11}

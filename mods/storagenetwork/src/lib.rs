@@ -12,6 +12,7 @@ mod cradle;
 mod craft;
 mod exchange;
 mod filter;
+mod filter_panel;
 mod holder_menu;
 mod inventory;
 mod panel;
@@ -692,7 +693,13 @@ fn has_filter_import(block: &str) -> bool {
 
 /// Both cable screens edit ghost samples. Normal filters copy the whole stack,
 /// while the processing grid starts at one and adjusts the count separately.
-fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static str) -> bool {
+fn show_filter(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    block: &'static str,
+    refresh: Option<u64>,
+) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
@@ -955,7 +962,6 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             tag: FILTER_CLEAR,
         },
     ]);
-    let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let session = Session {
         site,
         dimension: dimension.into(),
@@ -969,6 +975,17 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         filter_id: Some(block),
         filter_snapshot: Some(snapshot.nbt),
     };
+    let operation = filter_panel::numbered(block, &policy);
+    let numbered = operation && policy.operation.limit <= 9999;
+    let layout = filter_panel::layout(block).filter(|_| !operation || numbered);
+    if layout.is_some() {
+        slots[filter_panel::STATE] = filter_panel::marker(&policy);
+    }
+    if numbered && let Some(id) = refresh {
+        // Reopening a managed view settles its cursor, even for a ghost click.
+        return filter_panel::refresh(world, id, session, &slots);
+    }
+    let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
     };
@@ -1019,6 +1036,11 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             },
         )
     };
+    let title = if let Some(layout) = layout {
+        inventory_menu::layout_title(layout, &title)
+    } else {
+        title
+    };
     // Preserve both the button and shift state, including on empty ghost cells.
     let mut tags = [0u8; MENU_SLOTS * 8];
     let mut samples = 0u64;
@@ -1027,19 +1049,32 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         tags[start..start + 8].copy_from_slice(&control.tag.to_le_bytes());
         samples |= 1 << control.slot;
     }
-    let opened = api.catalogue.open(
-        player,
-        api.kind,
-        session_id,
-        &title,
-        GhostSlots {
+    let opened = if numbered {
+        filter_panel::open_numbered(
+            player,
             world,
-            rows: 6,
-            samples,
-            context: &tags,
-        },
-        || Some(slots),
-    );
+            session_id,
+            &title,
+            &controls,
+            &tags,
+            slots,
+            policy.operation.limit,
+        )
+    } else {
+        api.catalogue.open(
+            player,
+            api.kind,
+            session_id,
+            &title,
+            GhostSlots {
+                world,
+                rows: 6,
+                samples,
+                context: &tags,
+            },
+            || Some(slots),
+        )
+    };
     if !opened && let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
@@ -1523,7 +1558,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;
         }
-        if !show_filter(&player, ctx.world, ctx.position, def.id) {
+        if !show_filter(&player, ctx.world, ctx.position, def.id, None) {
             ctx.action_bar("Processing cable unavailable");
         }
         return BlockUseResult::Success;
@@ -1603,7 +1638,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;
         }
-        if !show_filter(&player, ctx.world, ctx.position, def.id) {
+        if !show_filter(&player, ctx.world, ctx.position, def.id, None) {
             ctx.action_bar("Storage filter unavailable");
         }
         return BlockUseResult::Success;
@@ -2321,7 +2356,11 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             if block == "storagenetwork:drawer" {
                 let _ = show_drawer(&ctx.player, ctx.world, session.site);
             } else {
-                let _ = show_filter(&ctx.player, ctx.world, session.site, block);
+                // The chest fallback changes the field through +/- controls. Reopen
+                // it with the new initial input, including when crossing four digits.
+                let refresh = (!matches!(ctx.tag, OP_INCREASE | OP_DECREASE | OP_INCREASE_STACK))
+                    .then_some(ctx.inventory);
+                let _ = show_filter(&ctx.player, ctx.world, session.site, block, refresh);
             }
         } else if block == "storagenetwork:process_kabel"
             && ctx.tag == PROCESS_QUEUE

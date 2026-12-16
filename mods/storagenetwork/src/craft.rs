@@ -690,7 +690,7 @@ fn still_valid(api: Runtime, player: &Player<'_>, world: World<'_>, grid: &Grid)
 }
 
 fn valid(validity: Validity<'_>) -> bool {
-    if validity.context.is_empty() {
+    if validity.context.is_empty() || validity.context.len() == crate::MENU_SLOTS * 8 {
         return crate::catalogue_valid(validity);
     }
     if crate::holder_menu::is_view(validity.context) {
