@@ -331,6 +331,23 @@ For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_P
 
 Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. Fixed screens must forward literal dimensions in their sole menu, inventory and title constructor. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
 
+For a fixed inventory, add a `menus` entry keyed by the native screen ID.
+Give the internal `menu` and `screen` class names, the number of native
+chest `rows` and the native `slots` in release order. Run `--emit-menus`
+to get the background, texture dimensions, container slots and player
+inventory offsets. Merge those fields into `assets/<namespace>/moddedmc/screens.json`
+alongside the title, labels and controls. The importer never rewrites this file.
+Both `--check` and the module verifier compare its geometry to the JAR.
+
+The reader follows bounded integer loops and slots with unchanged constructor
+arguments. It requires a contiguous container inventory followed by all 36
+player slots. It refuses dynamic coordinates, overlaps, altered forwarding,
+nonstandard player ordering and ambiguous screens. On release updates,
+changes to the menu, its nested classes, the screen or the background also
+require review. Slot permissions, item movement and tooltips need independent
+checks. See the [Cradle](../tests/client/storagenetwork-cradle.txt) and
+[Receiver](../tests/client/storagenetwork-receiver.txt) examples.
+
 To regenerate control icons, set `sprites.owner` to the internal enum class name,
 `u` and `v` to its integer getters and `atlas` to the namespaced PNG path.
 List every enum name in ordinal order under `variants`. In `regions`, give only
@@ -342,6 +359,7 @@ file contains coordinates only. Stage and test the local art separately.
 
 ```powershell
 $jar = 'cache/port-jars/storagenetwork-26.1.2-1.13.2.jar'
+python scripts/port_layouts.py $jar --port mods/storagenetwork --emit-menus
 python scripts/port_layouts.py $jar --port mods/storagenetwork --check
 python scripts/port_batch.py $jar --port-dir mods/storagenetwork --modules
 python scripts/port_art.py $jar --port mods/storagenetwork --screens --out cache/ssn-gui.zip

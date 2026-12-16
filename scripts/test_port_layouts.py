@@ -5,6 +5,7 @@ import struct
 import zipfile
 
 import port_layouts
+import port_menu_slots
 import port_modules
 from port_test_fixture import JavaFixture
 
@@ -42,6 +43,22 @@ class Screen extends Base {
 RULES = dict(grid=dict(owner="demo/Grid", columns="cols", rows="rows", variants=["SMALL", "TALL", "WIDE"]),
              screens={"FRAME": ["demo/Screen"]}, watch=["demo/Base"])
 
+MENU = """
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.*;
+import net.minecraft.world.entity.player.Inventory;
+class Box extends AbstractContainerMenu {
+    Box(int windowId, Container inventory, Inventory player) {
+        super(null, windowId);
+        for (int i = 0; i < 9; i++)
+            addSlot(new Slot(inventory, i, 61 + 18 * (i % 3), 17 + 18 * (i / 3)));
+        for (int i = 0; i < 27; i++)
+            addSlot(new Slot(player, i + 9, 8 + 18 * (i % 9), 84 + 18 * (i / 9)));
+        for (int i = 0; i < 9; i++)
+            addSlot(new Slot(player, i, 8 + 18 * i, 142));
+    }
+}"""
+
 
 class LayoutTest(JavaFixture):
     def jar(self, name, grid=GRID, screen=SCREEN):
@@ -55,6 +72,72 @@ class LayoutTest(JavaFixture):
             for path in (self.root / "demo").glob("*.class"):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
+
+    def test_fixed_inventory_slots_and_refused_geometry(self):
+        screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
+        screen = screen.replace("class Screen extends Base {", """class Screen extends Base {
+            final net.minecraft.resources.Identifier texture =
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("demo", "textures/gui/box.png");""")
+        classes = {
+            "demo/Base": SCREEN.split("class Screen extends")[0],
+            "net/minecraft/resources/Identifier": """public class Identifier {
+                public static Identifier fromNamespaceAndPath(String ns, String path) { return null; }
+            }""",
+            "net/minecraft/world/Container": "public interface Container {}",
+            "net/minecraft/world/inventory/MenuType": "public class MenuType {}",
+            "net/minecraft/world/inventory/AbstractContainerMenu": """public class AbstractContainerMenu {
+                public AbstractContainerMenu(MenuType type, int id) {}
+                public Slot addSlot(Slot slot) { return slot; }
+            }""",
+            "net/minecraft/world/inventory/Slot": """public class Slot {
+                public Slot(net.minecraft.world.Container inventory, int index, int x, int y) {}
+            }""",
+            "net/minecraft/world/entity/player/Inventory": "public class Inventory implements net.minecraft.world.Container {}",
+            "net/minecraft/network/chat/Component": "public class Component {}",
+        }
+        panel = screen.split("class Base {")[0] + screen[screen.index("class Screen extends"):]
+        for name, menu in {"Box": MENU, "Shift": MENU.replace("61 +", "62 +"),
+                           "Dynamic": MENU.replace("61 +", "windowId +"),
+                           "Overlap": MENU.replace("61 +", "8 +").replace("17 +", "84 +")}.items():
+            classes[f"demo/{name}"] = menu.replace("Box", name)
+            classes[f"demo/{name}Screen"] = panel.replace("Box", name).replace("Screen", name + "Screen")
+        self.compile_fixture(classes)
+        archive = self.root / "slots.jar"
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr("fabric.mod.json", '{"id":"demo"}')
+            for path in (self.root / "demo").glob("*.class"):
+                jar.write(path, path.relative_to(self.root))
+            jar.writestr("assets/demo/textures/gui/box.png",
+                         b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 256, 256))
+
+        def extract(name, count=9):
+            menu = dict(menu=f"demo/{name}", screen=f"demo/{name}Screen", rows=1, slots=list(range(count)))
+            return port_layouts.select(archive, {"menus": {"demo:box": menu}})
+
+        source = extract("Box")
+        slots = source["menus"]["demo:box"]
+        self.assertEqual(slots["slots"][8], dict(index=8, x=97, y=53))
+        self.assertEqual(slots["inventory"], dict(x=8, y=84, hotbarY=142))
+        self.assertIn("assets/demo/textures/gui/box.png", source["watched"])
+        path = self.root / "resources/assets/demo/moddedmc/screens.json"
+        path.parent.mkdir(parents=True)
+        native = json.loads(json.dumps(slots))
+        native["slots"][0]["frame"] = "box"
+        path.write_text(json.dumps({"box": native}))
+        port_menu_slots.check(self.root, source["menus"])
+        for wrong in (False, 5):
+            native["slots"][0]["index"] = wrong
+            path.write_text(json.dumps({"box": native}))
+            with self.assertRaisesRegex(ValueError, "review native screen geometry"):
+                port_menu_slots.check(self.root, source["menus"])
+        with self.assertRaisesRegex(ValueError, "changed release menu slots"):
+            port_layouts.check_update(source, extract("Shift"))
+        with self.assertRaisesRegex(ValueError, "slot count"):
+            extract("Box", 1)
+        with self.assertRaisesRegex(ValueError, "unknown registry table value"):
+            extract("Dynamic")
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            extract("Overlap")
 
     def test_reproduce_and_guard_bound_geometry(self):
         old = self.jar("old")

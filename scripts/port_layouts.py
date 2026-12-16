@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import port_menu_slots
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -88,13 +89,18 @@ def sprites(methods, rule, atlas):
 
 
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus"}:
         raise ValueError("expected a grid, sprites or fixed screens")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
             or any(not isinstance(group, list) or not group for group in fixed.values())):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
+    menus = port_menu_slots.rules(policy.get("menus", {}))
+    for rule in menus.values():
+        owners.extend((rule["menu"], rule["screen"]))
+    nested = tuple(rule["menu"] + "$" for rule in menus.values())
+    textures = {}
     names = list(fixed)
     atlas = None
     atlas_name = None
@@ -111,13 +117,14 @@ def select(jar, policy, expected=None):
             raise ValueError("expected grid owner, columns and rows getters, and ordered variants")
         owners.append(rule["owner"])
         names.extend(rule["variants"])
-    if (not names or any(not isinstance(n, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names)
+    if ((not names and not menus) or any(not isinstance(n, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names)
             or len(names) != len(set(names)) or len(names) > 256):
         raise ValueError("expected unique upper-case size names")
     if any(not isinstance(cls, str) or not re.fullmatch(r"[\w$]+(?:/[\w$]+)*", cls) for cls in owners + watch):
         raise ValueError("expected internal class names")
     selected = {cls + ".class" for cls in owners}
     watched = {cls + ".class" for cls in watch}
+    watched.update(rule[role] + ".class" for rule in menus.values() for role in ("menu", "screen"))
     reg = Registrations()
     reg.markers = (b"",)
 
@@ -125,11 +132,18 @@ def select(jar, policy, expected=None):
         nonlocal atlas
         if kind == "assets" and name == atlas_name:
             atlas = png_size(name, raw)
+        if (menus and kind == "assets" and name.endswith(".png") and len(raw) >= 24
+                and raw.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")):
+            textures[name] = png_size(name, raw)
         if kind != "class":
             return
-        if name.startswith("META-INF/versions/") and name.split("/", 3)[-1] in selected | watched:
-            raise ValueError(f"{name}: review version-specific screen")
-        if name in selected:
+        if name.startswith("META-INF/versions/"):
+            target = name.split("/", 3)[-1]
+            if target in selected | watched or target.startswith(nested):
+                raise ValueError(f"{name}: review version-specific screen")
+        if name in selected or name.startswith(nested):
+            if name.startswith(nested):
+                watched.add(name)
             reg(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
@@ -150,10 +164,19 @@ def select(jar, policy, expected=None):
         sizes.update(sprites(methods, policy["sprites"], atlas))
         sizes["ICON_ATLAS"] = list(atlas)
         hashes[atlas_name] = release.hashes["assets", atlas_name]
-    return dict(sizes=sizes, watched=hashes)
+    result = dict(sizes=sizes, watched=hashes)
+    if menus:
+        result["menus"] = {key: port_menu_slots.layout(methods, key, rule, screen(methods, rule["screen"]), textures)
+                           for key, rule in sorted(menus.items())}
+        for key, panel in result["menus"].items():
+            path = texture(key.partition(":")[0], panel["texture"])
+            hashes[path] = release.hashes["assets", path]
+    return result
 
 
 def check_update(old, new):
+    if old.get("menus") != new.get("menus"):
+        raise ValueError("review changed release menu slots")
     for field in ("sizes", "watched"):
         for key in sorted(old[field].keys() | new[field].keys()):
             if old[field].get(key) != new[field].get(key):
@@ -174,10 +197,17 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--emit-menus", action="store_true", help="print native screen geometry for reviewed menu classes")
     args = parser.parse_args()
     try:
         rules = safe_path(args.port / "layouts-rules.json")
         chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
+        if args.emit_menus:
+            if not chosen.get("menus"):
+                parser.error("add menus to layouts-rules.json")
+            print(json.dumps(chosen["menus"], sort_keys=True, indent=2))
+            return 0
+        port_menu_slots.check(args.port, chosen.get("menus", {}))
         changes = changed_files({args.port / OUTPUT: module(chosen)}, {}, args.write)
         if args.write:
             write_files(changes)

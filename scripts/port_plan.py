@@ -15,6 +15,7 @@ import port_goals
 import port_hooks
 import port_item_maps
 import port_layouts
+import port_menu_slots
 import port_mob_sounds
 import port_modules
 import port_motion
@@ -78,6 +79,7 @@ def generated(entry, goals, *, products=None):
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])
+                port_menu_slots.check(port, chosen.get("menus", {}))
                 expected = port_layouts.module(chosen)
                 row.update(chosen)
                 if products is not None:
