@@ -1,0 +1,24 @@
+# A command teleport detaches its target before positioning them. The vehicle stays put.
+start
+botstart rider
+await 20 \[bot\] joined as rider
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd gamemode creative rider
+cmd tp rider 1025.5 301 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1025\.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+cmd fill 1024 300 1024 1033 300 1027 minecraft:stone
+await 15 Successfully filled
+cmd summon minecraft:oak_boat 1025.5 301 1025.5 {Tags:["tp_boat"]}
+cmd ride rider mount @e[tag=tp_boat,limit=1]
+await-cmd 15 ^Test passed && execute as rider on vehicle if entity @s[tag=tp_boat]
+bot expect riding minecraft:oak_boat
+await 10 \[bot\] expect riding ok minecraft:oak_boat
+cmd tp rider 1032.5 301 1025.5
+await 10 \[bot\] teleported to .*1032\.5.*301\.0.*1025\.5
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+await-cmd 10 ^Test passed && execute positioned 1032.5 301 1025.5 if entity @a[name=rider,distance=..0.1] positioned 1025.5 301 1025.5 if entity @e[tag=tp_boat,distance=..1]
+bot quit
+stop
