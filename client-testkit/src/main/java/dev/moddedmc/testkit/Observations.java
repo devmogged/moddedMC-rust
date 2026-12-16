@@ -7,6 +7,12 @@ import org.lwjgl.sdl.SDLVideo;
 
 /** Bounded test-only observations. Hooks record client effects, not network packets. */
 public final class Observations {
+    public record MenuLabel(String text, int x, int y, int color) {}
+    public interface MenuText {
+        List<MenuLabel> testkitLabels();
+        String testkitSlotHint();
+    }
+
     public interface CustomParticle {
         Identifier moddedmc$effectId();
         default net.minecraft.world.entity.Entity moddedmc$target() { return null; }

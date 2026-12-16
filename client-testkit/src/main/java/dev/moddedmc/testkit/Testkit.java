@@ -555,6 +555,10 @@ public final class Testkit implements FabricClientGameTest {
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
                 boolean layout = bool(a, "include_layout", false);
+                if (layout && screen instanceof Observations.MenuText rendered) {
+                    info.add("labels", Wire.GSON.toJsonTree(rendered.testkitLabels()));
+                    info.addProperty("slot_hint", rendered.testkitSlotHint());
+                }
                 boolean tooltips = bool(a, "include_tooltips", false);
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
