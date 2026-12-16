@@ -114,6 +114,9 @@ def run(row, root, server, bot, harness, env, port):
 
 def verify(entries, args):
     report = select(entries, args)
+    port_checks.retry_cases(report, getattr(args, "retry_from", None))
+    if not args.json:
+        port_checks.retry_scope(report)
     if args.list_scenarios:
         if args.json:
             print(json.dumps(report, sort_keys=True))

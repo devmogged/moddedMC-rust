@@ -202,6 +202,50 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid scenario pattern"):
             port_checks.select(self.entries, args)
 
+    def test_retry_reselects_only_unresolved_local_cases_and_rechecks_dependencies(self):
+        self.package("demo")
+        for name in ("fixed", "later", "old", "cached", "new"):
+            (self.fixture.parent / f"{name}.txt").write_text("mods target/mods/demo.mmc\n")
+        saved = self.root / "results.json"
+        old = dict(status="pending", releases=[dict(package="demo")], replay=["untrusted"],
+                   cases=[dict(scenario=name, status=status, packages=["injected"], directory="../stale", sha256="old")
+                          for name, status in zip(("fixed", "place", "later", "old", "cached"),
+                                                  ("failed", "blocked", "pending", "passed", "cached"))])
+        saved.write_text(json.dumps(old))
+        command = [str(self.jar), "--port-dir", str(self.root / "demo"), "--verify-actions", str(self.root),
+                   "--scenario", "*", "--retry-from", str(saved), "--list-scenarios", "--json"]
+        with redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_batch.main(command), 1)
+        retry = json.loads(log.getvalue())
+        self.assertEqual([r["scenario"] for r in retry["cases"]], ["fixed", "later", "place"])
+        fixed, later, place = retry["cases"]
+        self.assertEqual(fixed["retry_of"], dict(status="failed", fixture_changed=True))
+        self.assertEqual(fixed["packages"], ["demo"])
+        self.assertNotIn("directory", fixed)
+        self.assertEqual(later["status"], "pending")
+        self.assertEqual(place["reason"], "missing packages: food")
+        self.assertEqual(retry["retry"]["total"], 5)
+        self.assertEqual(json.loads(saved.read_text()), old)
+        for name in ("../bad", "unavailable", "later", "*"):
+            old["cases"][0]["scenario"] = name
+            saved.write_text(json.dumps(old))
+            with self.assertRaises(ValueError):
+                port_checks.retry_cases(retry, saved)
+
+    def test_terminating_exception_and_runtime_drift_identify_the_cause(self):
+        log = self.root / "scenario.log"
+        log.write_text("> cmd test\n> await-crash\ncrashed server did not exit\n"
+                       "At C:\\pack\\scripts\\scenario.ps1:759 char:72\n+ ... throw\n"
+                       "    + FullyQualifiedErrorId : crashed server did not exit\n")
+        self.assertEqual(port_checks.first_failure(log, "scenario.ps1 exited with 1"),
+                         dict(previous="cmd test", step="await-crash", reason="crashed server did not exit", replies=[]))
+        self.fixture.write_text("# two repeated waits\ncmd test\n\n  await-crash\nawait-crash\n")
+        step = port_checks.first_failure(log, "error", steps=port_checks.fixture_steps(self.fixture))
+        self.assertEqual((step["line"], step["source"]), (4, "tests/scenarios/place.txt"))
+        before = dict(harness="a", packages={"base": "1", "addon": "2"})
+        after = dict(harness="b", packages={"base": "1", "addon": "3"})
+        self.assertEqual(port_checks.changed_inputs(before, after), ["scenario.ps1", "addon"])
+
     def test_cached_or_live_success_needs_the_exact_packages(self):
         log = self.root / "scenario.log"
         played = f"[mods] SHA256 {'A' * 64} demo.mmc\n"

@@ -190,6 +190,8 @@ def main(argv=None):
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],
                         help="select a local scenario by name, or use * to discover related fixtures")
+    parser.add_argument("--retry-from", type=Path, metavar="RESULTS",
+                        help="run just failed, blocked or pending scenarios from a previous batch with fresh inputs")
     parser.add_argument("--list-scenarios", action="store_true",
                         help="list matching scenarios and missing packages without starting a server")
     generated = parser.add_mutually_exclusive_group()
@@ -236,6 +238,8 @@ def main(argv=None):
         parser.error("generated checks and --no-cache require --verify-actions")
     if args.scenario and not (args.verify_actions or args.verify_client):
         parser.error("--scenario requires --verify-actions or --verify-client")
+    if args.retry_from and not args.scenario:
+        parser.error("--retry-from filters the current --scenario selection")
     if args.verify_client and not args.scenario:
         parser.error("--verify-client requires --scenario")
     if args.release_art and not args.verify_client:

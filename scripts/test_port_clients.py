@@ -55,6 +55,27 @@ class ClientTrials(unittest.TestCase):
             with self.assertRaises(ValueError):
                 port_clients.select(self.entries, self.args)
 
+    def test_retry_never_adds_a_passive_client_scene_from_an_old_report(self):
+        self.package("garden-addon", [])
+        (self.tests / "plain.txt").write_text("client join\ncmd give @a minecraft:paper")
+        (self.tests / "leaf.txt").write_text("client join\ncmd give @a garden:leaf")
+        saved = self.root / "results.json"
+        old = dict(status="failed", kind="client", releases=[dict(package="garden-addon")],
+                   cases=[dict(scenario="plain", status="failed"), dict(scenario="leaf", status="passed")])
+        saved.write_text(json.dumps(old))
+        self.args.retry_from = saved
+        self.args.list_scenarios = self.args.json = True
+        with self.assertRaisesRegex(ValueError, "outside the current selection"):
+            port_clients.verify(self.entries, self.args)
+        self.args.scenario.append("plain")
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
+        self.assertEqual([r["scenario"] for r in json.loads(log.getvalue())["cases"]], ["plain"])
+        old.pop("kind")
+        saved.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError, "same kind"):
+            port_clients.verify(self.entries, self.args)
+
     def test_first_failed_step_and_launch_failure_are_distinct(self):
         data = dict(status="PASS", steps=[dict(step="start", status="PASS")])
         self.assertEqual(port_clients.outcome(data, 0)["status"], "failed")

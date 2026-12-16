@@ -7,7 +7,7 @@ import re
 import tempfile
 import time
 import zipfile
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from copy import copy
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -308,9 +308,49 @@ def select(entries, args):
     return dict(releases=releases, cases=cases, client=sorted(clients))
 
 
+def retry_cases(report, path):
+    """Use a prior report only to filter the caller's independently selected local fixtures."""
+    if not path:
+        return
+    raw = path.read_bytes()
+    old, _ = port_jar.decode(raw, path)
+    try:
+        if (old.get("kind") != report.get("kind") or old.get("family") or old.get("pack_boot")
+                or old["status"] not in ("failed", "pending", "review", "invalidated")
+                or sorted(r["package"] for r in old["releases"]) != sorted(r["package"] for r in report["releases"])):
+            raise ValueError("expected an unresolved batch of the same kind and subject packages")
+        prior = {}
+        for row in old["cases"]:
+            name = row["scenario"]
+            if (not SCENARIO.fullmatch(name) or name in prior
+                    or row["status"] not in ("failed", "pending", "blocked", "passed", "cached")):
+                raise ValueError("expected unique scenarios with known statuses")
+            prior[name] = row
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"{path}: expected scenario results") from error
+    unresolved = {name for name, row in prior.items() if row["status"] in ("failed", "pending", "blocked")}
+    if not unresolved:
+        raise ValueError("no failed, pending or blocked scenarios to retry")
+    if missing := unresolved - {r["scenario"] for r in report["cases"]}:
+        raise ValueError(f"unresolved scenarios outside the current selection: {sorted(missing)}")
+    report["cases"] = [row for row in report["cases"] if row["scenario"] in unresolved]
+    for row in report["cases"]:
+        previous = prior[row["scenario"]]
+        row["retry_of"] = dict(status=previous["status"], fixture_changed=previous.get("sha256") != row.get("sha256"))
+    report["retry"] = dict(source_sha256=hashlib.sha256(raw).hexdigest(), status=old["status"],
+                           selected=len(unresolved), total=len(prior))
+
+
+def retry_scope(report):
+    if retry := report.get("retry"):
+        print(f"Retrying {retry['selected']}/{retry['total']} scenarios. "
+              f"Previous batch status was {retry['status']}. No earlier passes carried forward.")
+
+
 def first_failure(log, error, species=None, *, steps=None):
     previous = step = ""
-    replies = []
+    replies = deque(maxlen=3)
+    message = exception = ""
     context = {}
     position = 0
     if log.exists():
@@ -318,6 +358,7 @@ def first_failure(log, error, species=None, *, steps=None):
             for line in lines:
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
+                    message = ""
                     if steps is not None:
                         context = {}
                         if position < len(steps) and steps[position]["text"] == line[2:].strip():
@@ -332,8 +373,19 @@ def first_failure(log, error, species=None, *, steps=None):
                 elif line.startswith("  observed: "):
                     replies.append(line[12:].strip()[:240])
                 elif line.startswith("  FAIL:"):
-                    return dict(previous=previous, step=step, reason=line.strip()[:300], replies=replies[-3:], **context)
-    return dict(step=step, reason=str(error)[:400], **context)
+                    return dict(previous=previous, step=step, reason=line.strip()[:300], replies=list(replies), **context)
+                elif line.startswith("At ") and ".ps1:" in line and message and not exception:
+                    # A terminating PowerShell exception prints its message immediately before the source location.
+                    exception = message
+                elif line.strip() and not line.startswith((" ", "[", "+")):
+                    message = line.strip()[:300]
+    return dict(previous=previous, step=step, reason=exception or str(error)[:400], replies=list(replies), **context)
+
+
+def fixture_steps(path):
+    return [dict(line=i, text=line, phase="server", source=f"tests/scenarios/{path.name}")
+            for i, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1)
+            if (line := raw.strip()) and not line.startswith("#")]
 
 
 def result(log, expected):
@@ -369,6 +421,7 @@ def run(root, row, args, report):
             (directory / "steps.json").write_text(json.dumps(steps, indent=2) + "\n", encoding="utf-8")
         else:
             scenario = fixture(row["scenario"])
+            steps = fixture_steps(scenario)
         for name in row["packages"]:
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
@@ -386,7 +439,7 @@ def run(root, row, args, report):
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
         row.update(status="failed", first=first_failure(log, error, steps=steps))
-    if steps:
+    if steps and report.get("family"):
         row["observations"] = port_check_steps.observations(row, steps)
     row["seconds"] = round(time.monotonic() - start, 2)
 
@@ -407,6 +460,16 @@ def inputs(report, args):
     return dict(binaries={p.name: port_server.digest(p) for p in port_trial.binaries(args)},
                 harness=port_server.digest(port_trial.ROOT / "scripts/scenario.ps1"),
                 packages={n: port_server.digest(port_jar.safe_path(args.verify_actions / f"{n}.mmc")) for n in names})
+
+
+def changed_inputs(before, after):
+    changes = []
+    if before.get("harness") != after.get("harness"):
+        changes.append("scenario.ps1")
+    for group in ("binaries", "packages"):
+        left, right = before.get(group, {}), after.get(group, {})
+        changes.extend(name for name in sorted(left.keys() | right.keys()) if left.get(name) != right.get(name))
+    return changes
 
 
 def preflight(entries, directory, rows):
@@ -432,6 +495,12 @@ def preflight(entries, directory, rows):
 
 def verify(entries, args):
     report = select(entries, args)
+    retry_cases(report, getattr(args, "retry_from", None))
+    if "retry" in report:
+        args = copy(args)
+        args.no_cache = True
+        if not args.json:
+            retry_scope(report)
     preflight(entries, args.verify_actions, report["cases"])
     if args.list_scenarios:
         report["status"] = "listed"
@@ -488,8 +557,8 @@ def verify(entries, args):
     if report["client"]:
         print("Separate client checks:", ", ".join(report["client"]))
     try:
-        if inputs(report, args) != report["runtime"]:
-            raise ValueError("runtime or packages changed during checks")
+        if changed := changed_inputs(report["runtime"], inputs(report, args)):
+            raise ValueError("inputs changed during checks: " + ", ".join(changed))
     except (OSError, ValueError) as error:
         report.update(status="invalidated", reason=str(error))
         save()
@@ -510,7 +579,7 @@ def replay(args, report):
         command.append("--" + family)
     if report.get("pack_boot"):
         command.append("--pack-boot")
-    for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package"):
+    for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package", "retry_from"):
         value = getattr(args, flag, None)
         for item in value if isinstance(value, list) else [value]:
             if item is not None:
@@ -533,10 +602,12 @@ def show_case(row):
     print(f"{row['scenario']}{count} {row['status']} ({row.get('seconds', 0)}s){suffix}", flush=True)
     if failure := row.get("first"):
         if line := failure.get("line"):
-            action = "" if failure["phase"] == "client" else "  " + failure.get("action", "shared")
-            print(f"  {row['directory']} line {line}  {failure['phase']}{action}")
+            action = "" if failure["phase"] in ("client", "server") else "  " + failure.get("action", "shared")
+            print(f"  {failure.get('source', row['directory'])} line {line}  {failure['phase']}{action}")
         if kind := failure.get("species"):
             print(f"  {kind} (isolate with --select {kind})")
+        if previous := failure.get("previous"):
+            print(f"  after {previous}")
         print(f"  {failure['step']}   {failure['reason']}", flush=True)
         for reply in dict.fromkeys(failure.get("replies", ())):
             print(f"  observed {reply}")
@@ -558,6 +629,7 @@ def inspect(path, limit, as_json):
             print(json.dumps(dict(report, assessment=status), indent=2, sort_keys=True))
         else:
             print(f"Recorded {report['status']}. Assessment: {status}.")
+            retry_scope(report)
             if report.get("reason"):
                 print(report["reason"])
             for release in report["releases"]:
