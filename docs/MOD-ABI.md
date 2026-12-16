@@ -4674,6 +4674,16 @@ leaves the energy at the source. Never follow a failed decision with a
 separate debit or credit. Existing one-sided transfers and legacy extraction
 callbacks do not provide this guarantee.
 
+Two distinct stores can share a cache lock or the same saved-data key. The
+optional `stationary_energy::settlement::group::Table` suffix registers a
+group of identified leaves after their individual planners. A route within
+the same registered group calls its joint provider once. The same direction,
+quantity and store checks apply. Both changed store cells must be present,
+or both port guards and one combined archive edit. The provider can publish
+both cached values after a successful decision. Refusal ends this offer.
+The optional mounted `GroupTable` forwards the joint request to the owner of
+two different moving bodies. A route between groups uses the individual planners.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.

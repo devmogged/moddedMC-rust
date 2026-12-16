@@ -39,10 +39,20 @@ pub struct SettlementTable {
     pub settle: settlement::Callback,
 }
 
+/// Optional v1 suffix for two distinct bodies held in the same bearing registry.
+#[repr(C)]
+pub struct GroupTable {
+    pub base: SettlementTable,
+    pub settle_group: settlement::group::Callback,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(SettlementTable, base) == 0);
     assert!(std::mem::offset_of!(SettlementTable, settle) == size_of::<IdentifiedTable>());
     assert!(size_of::<SettlementTable>() == size_of::<IdentifiedTable>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(GroupTable, base) == 0);
+    assert!(std::mem::offset_of!(GroupTable, settle_group) == size_of::<SettlementTable>());
+    assert!(size_of::<GroupTable>() == size_of::<SettlementTable>() + size_of::<usize>());
 };
 
 #[derive(Clone, Copy)]
@@ -56,6 +66,13 @@ pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
 }
 
 impl MountedEnergy {
+    /// Forward a joint request after checking both portable ports' limits.
+    pub fn settle_group(self, decision: settlement::group::Decision<'_>) {
+        // SAFETY: require the entire suffix and forward the original requests synchronously.
+        if let Ok(table) = unsafe { services::require::<GroupTable>(NAME, VERSION) } {
+            unsafe { decision.forward(table.settle_group) };
+        }
+    }
     /// Forward a single-use settlement request after checking the port's own limits.
     pub fn settle(self, decision: settlement::Decision<'_>) {
         // SAFETY: require the entire suffix before borrowing the world and decision.

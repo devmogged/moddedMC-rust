@@ -10,6 +10,8 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
+pub mod group;
+
 /// One side of an exact transfer, after simulation and route admission.
 /// Recheck the physical identity, sided access, amount and current capacity.
 #[repr(C)]
@@ -25,6 +27,16 @@ pub struct Request {
 impl Request {
     fn valid(self) -> bool {
         self.face < 6 && self.amount > 0 && self.amount <= self.store.available
+    }
+
+    fn matches_target(self, to: Self) -> bool {
+        self.valid()
+            && to.valid()
+            && !self.receive
+            && to.receive
+            && self.amount == to.amount
+            && self.port != to.port
+            && (self.store.pos, self.store.slot) != (to.store.pos, to.store.slot)
     }
 }
 
@@ -169,6 +181,7 @@ type Propose<'a> =
 
 struct Offer<'a> {
     request: Request,
+    partner: Option<Request>,
     apply: Option<&'a mut Propose<'a>>,
     committed: bool,
 }
@@ -192,17 +205,19 @@ unsafe extern "C" fn submit(
     // SAFETY: the provider lends count initialized edits and an optional archive.
     let cells = unsafe { std::slice::from_raw_parts(cells, count) };
     let archive = unsafe { archive.as_ref() };
-    let required = if archive.is_some() {
-        offer.request.port
-    } else {
-        offer.request.store.pos
-    };
-    let Some(store) = cells.iter().find(|cell| cell.position == required) else {
-        return false;
-    };
-    // SAFETY: both preimage and proposed bytes are borrowed for this submission.
-    if archive.is_none() && unsafe { store.expected.bytes() == store.replacement.bytes() } {
-        return false;
+    for request in std::iter::once(offer.request).chain(offer.partner) {
+        let required = if archive.is_some() {
+            request.port
+        } else {
+            request.store.pos
+        };
+        let Some(store) = cells.iter().find(|cell| cell.position == required) else {
+            return false;
+        };
+        // SAFETY: both preimage and proposed bytes are borrowed for this submission.
+        if archive.is_none() && unsafe { store.expected.bytes() == store.replacement.bytes() } {
+            return false;
+        }
     }
     offer.committed = catch_unwind(AssertUnwindSafe(|| apply(cells, archive))).unwrap_or(false);
     offer.committed
@@ -215,6 +230,7 @@ unsafe fn invoke(
 ) -> bool {
     let mut offer = Offer {
         request,
+        partner: None,
         apply: Some(apply),
         committed: false,
     };
@@ -235,14 +251,7 @@ pub unsafe fn pair(
     target: (Callback, Request),
 ) -> bool {
     let (from, to) = (source.1, target.1);
-    if !from.valid()
-        || !to.valid()
-        || from.receive
-        || !to.receive
-        || from.amount != to.amount
-        || from.port == to.port
-        || (from.store.pos, from.store.slot) == (to.store.pos, to.store.slot)
-    {
+    if !from.matches_target(to) {
         return false;
     }
     // SAFETY: require the immutable table including the optional archive operation.
@@ -298,6 +307,74 @@ mod tests {
                 ..cell
             };
             submit(context, &retry, 1, std::ptr::null());
+        }
+    }
+
+    #[test]
+    fn shared_owner_must_supply_both_distinct_changed_stores() {
+        let from = Request {
+            port: Pos::default(),
+            face: 3,
+            receive: false,
+            store: StoreQuote {
+                available: 20,
+                ..Default::default()
+            },
+            amount: 20,
+        };
+        let mut to = Request {
+            port: Pos {
+                x: 1,
+                ..Pos::default()
+            },
+            receive: true,
+            ..from
+        };
+        assert!(!from.matches_target(to));
+        to.store.pos = to.port;
+        assert!(from.matches_target(to));
+        assert!(!from.matches_target(Request { amount: 19, ..to }));
+        assert!(!to.matches_target(from));
+        let source = abi::ContentEntityEdit {
+            position: from.port,
+            state: 1,
+            incarnation: 1,
+            expected: abi::Str::new(b"full"),
+            replacement: abi::Str::new(b"empty"),
+        };
+        let mut cells = [
+            source,
+            abi::ContentEntityEdit {
+                position: to.port,
+                expected: source.replacement,
+                replacement: source.expected,
+                ..source
+            },
+        ];
+        for (count, unchanged, expected) in [(1, false, false), (2, true, false), (2, false, true)]
+        {
+            cells[1].replacement = if unchanged {
+                source.replacement
+            } else {
+                source.expected
+            };
+            let mut offer = Offer {
+                request: from,
+                partner: Some(to),
+                apply: Some(&mut |_, _| true),
+                committed: false,
+            };
+            // SAFETY: both proposals and all byte slices outlive this call.
+            let accepted = unsafe {
+                submit(
+                    (&raw mut offer).cast(),
+                    cells.as_ptr(),
+                    count,
+                    std::ptr::null(),
+                )
+            };
+            assert_eq!(accepted, expected);
+            assert_eq!(offer.committed, expected);
         }
     }
 
