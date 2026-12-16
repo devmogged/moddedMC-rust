@@ -508,7 +508,12 @@ pub(crate) fn connector_kind(state: u32) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn receive_light_energy(world: World<'_>, pos: Pos, amount: i64, simulate: bool) -> i64 {
+pub(crate) fn receive_light_energy(
+    world: World<'_>,
+    pos: Pos,
+    amount: i64,
+    write: crate::stationary::Write<'_>,
+) -> i64 {
     let Some(snapshot) = world
         .entity_snapshot(pos)
         .filter(|s| light_selector(s.state).is_some())
@@ -523,15 +528,10 @@ pub(crate) fn receive_light_energy(world: World<'_>, pos: Pos, amount: i64, simu
         _ => 0,
     };
     let accepted = amount.clamp(0, crate::config::get().light_capacity - stored);
-    if accepted == 0 || simulate {
-        return accepted;
-    }
-    tag.insert("energy".into(), Value::Long(stored + accepted));
-    if fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes)) {
-        accepted
-    } else {
-        0
-    }
+    write.apply(world, pos, &snapshot, accepted, || {
+        tag.insert("energy".into(), Value::Long(stored + accepted));
+        fastnbt::to_bytes(&tag).ok()
+    })
 }
 
 /// Actual receiver writes, never merely a simulated capacity.

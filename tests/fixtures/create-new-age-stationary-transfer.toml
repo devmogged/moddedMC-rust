@@ -1,0 +1,36 @@
+# The source and the controller are in different chunks. Transfer through a member.
+name = "create-new-age-stationary-transfer"
+mods = ["create", "createaddition", "create-new-age", "createaddition_motor_energy_fixture"]
+load = '''
+cmd forceload add 1039 1025 1042 1026
+await-cmd 40 ^Test passed && execute if loaded 1039 100 1025 if loaded 1042 100 1026
+'''
+prepare = '''
+cmd fill 1038 99 1024 1043 99 1027 minecraft:stone
+cmd fill 1038 100 1024 1043 103 1027 minecraft:air
+cmd setblock 1039 100 1025 create_new_age:basic_energiser[facing=east]
+cmd data merge block 1039 100 1025 {Energy:5000L}
+cmd fill 1041 100 1025 1042 100 1026 createaddition:modular_accumulator
+await-cmd 15 block data: 8000000$ && data get block 1041 100 1025 EnergyCapacity
+cmd data merge block 1041 100 1025 {EnergyContent:{energy:1234}}
+'''
+trigger = '''
+await-cmd 15 block data: \[I; 1041, 100, 1025\]$ && data get block 1042 100 1026 Controller
+cmd energymovefixture 1039 100 1025 1042 100 1026 1250
+'''
+success = '''
+await 30 ^fixture requested=1250 moved=1250$
+'''
+
+[[balances]]
+pos = [1039, 100, 1025]
+path = "Energy"
+type = "long"
+before = 5000
+after = 3750
+
+[[balances]]
+pos = [1041, 100, 1025]
+path = "EnergyContent.energy"
+before = 1234
+after = 2484

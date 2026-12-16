@@ -3,6 +3,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, Placement, ShapeBox, State, World},
     services::create_mounted_energy::{self, MountedEnergy},
+    services::stationary_energy::settlement,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -67,6 +68,32 @@ pub(crate) fn quote(
         .min(i64::from(transfer_limit(i32::MAX, receive)));
     Some(quote)
 }
+pub(crate) fn settle(request: settlement::Request, decision: settlement::Decision<'_>) {
+    if let Some(owner) = MOUNTED.get()
+        && request.amount <= i64::from(transfer_limit(i32::MAX, request.receive))
+    {
+        owner.settle(decision);
+    }
+}
+pub(crate) struct Docks;
+impl settlement::group::Provider for Docks {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        if let Some(owner) = MOUNTED.get()
+            && [from, to].iter().all(|r| {
+                is_interface(world, r.port)
+                    && r.amount <= i64::from(transfer_limit(i32::MAX, r.receive))
+            })
+        {
+            owner.settle_group(decision);
+        }
+    }
+}
+
 pub(crate) fn extract_to(
     world: World<'_>,
     pos: Pos,

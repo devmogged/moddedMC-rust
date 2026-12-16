@@ -272,6 +272,21 @@ fn save(world: World<'_>, p: Pos, s: &EntitySnapshot, mut tag: Tag, store: Energ
     tag.insert("energy".into(), Value::Int(store.energy));
     fastnbt::to_bytes(&tag).is_ok_and(|new| world.compare_entity(p, s, &new))
 }
+pub(crate) fn settle(
+    world: World<'_>,
+    p: Pos,
+    amount: i32,
+    decision: moddedmc_api::services::stationary_energy::settlement::Decision<'_>,
+) -> Option<()> {
+    let (before, _, mut tag, mut store) = snapshot(world, p)?;
+    if store.receive(amount, false) != amount {
+        return None;
+    }
+    tag.insert("energy".into(), Value::Int(store.energy));
+    decision
+        .commit_port(&before, &fastnbt::to_bytes(&tag).ok()?)
+        .then_some(())
+}
 pub fn receive(world: World<'_>, p: Pos, amount: i32, simulate: bool) -> i32 {
     let Some((s, _, tag, mut store)) = snapshot(world, p) else {
         return 0;

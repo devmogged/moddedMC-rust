@@ -1,8 +1,8 @@
 //! 1.7.2 modular accumulator: stationary controller topology and FE storage.
 //! Source: ModularAccumulatorBlockEntity and CAConnectivityHandler.
 //! Formation and splitting require every affected member to be loaded. Missing
-//! chunks never imply missing parts. Multi-entity CAS rollback is best-effort;
-//! the host does not expose a durable multi-chunk transaction.
+//! chunks never imply missing parts. Energy settlement guards both the
+//! controller and the exposed member of the multiblock.
 
 use crate::energy_storage::EnergyStore;
 use fastnbt::{IntArray, Value};
@@ -12,7 +12,9 @@ use moddedmc_api::{
     effects::{self, Effects},
     entities::{self, EntitiesExtension},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
+    multi_entity_cas::Participant,
     saved_data::{self, Key, SavedData},
+    services::stationary_energy::settlement,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -938,25 +940,14 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 continue;
             }
             let face = if side < 0 { 1 } else { 0 };
-            let demand = crate::machines::endpoint_transfer(
+            crate::machines::move_energy(
                 world,
+                p,
+                face ^ 1,
                 other,
                 face,
                 crate::config::get().accumulator_max_output,
-                true,
-                true,
             );
-            if demand > 0 {
-                let n = transfer(world, p, demand, false, false);
-                if n > 0 {
-                    let accepted =
-                        crate::machines::endpoint_transfer(world, other, face, n, true, false);
-                    if accepted < n && transfer(world, p, n - accepted, true, false) != n - accepted
-                    {
-                        moddedmc_api::error("createaddition accumulator reservation refund failed");
-                    }
-                }
-            }
         }
     }
     if !charge_audio.is_empty() {
@@ -984,6 +975,49 @@ pub(crate) fn energy_quote(world: World<'_>, p: Pos, receive: bool) -> Option<(P
         crate::config::get().accumulator_max_output
     };
     Some((owner, i64::from(available.min(limit).max(0))))
+}
+
+pub(crate) fn settle(
+    world: World<'_>,
+    request: settlement::Request,
+    decision: settlement::Decision<'_>,
+) -> Option<()> {
+    let port = request.port;
+    let (member, tag) = snapshot(world, port)?;
+    let owner = controller_from_tag(&tag, port)?;
+    if request.store.pos != owner || request.store.slot != 0 {
+        return None;
+    }
+    {
+        let worlds = WORLDS.try_lock().ok()?;
+        let runtime = worlds.as_ref()?.get(&world.id())?;
+        if !runtime.healthy || runtime.splits.contains_key(&owner) {
+            return None;
+        }
+    }
+    let (before, mut tag) = snapshot(world, owner)?;
+    let mut a = Accumulator::from_tag(&tag)?;
+    let amount = i32::try_from(request.amount).ok()?;
+    if !contains(owner, a, port) || a.transfer(amount, request.receive, false) != amount {
+        return None;
+    }
+    a.write(&mut tag);
+    let bytes = fastnbt::to_bytes(&tag).ok()?;
+    let cells = [
+        Participant {
+            position: owner,
+            expected: &before,
+            replacement: &bytes,
+        },
+        Participant {
+            position: port,
+            expected: &member,
+            replacement: &member.nbt,
+        },
+    ];
+    decision
+        .commit(&cells[..if owner == port { 1 } else { 2 }], None)
+        .then_some(())
 }
 
 pub(crate) fn extract_to(

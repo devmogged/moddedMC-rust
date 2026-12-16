@@ -6,26 +6,29 @@ use moddedmc_api::{
     services::{create_kinetics, stationary_energy},
 };
 
+mod receiver;
+
 struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         commands::require()?;
-        content::require()?;
-        stationary_energy::require()?;
+        content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+        stationary_energy::require_extraction()?;
         create_kinetics::require()?;
         Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        let nodes = [
+        receiver::register(reg)?;
+        let bounds = [
             ("x", -30_000_000, 30_000_000),
             ("y", -2048, 2047),
             ("z", -30_000_000, 30_000_000),
             ("amount", 1, 100_000),
             ("simulate", 0, 1),
         ];
-        let nodes: Vec<_> = nodes
+        let nodes: Vec<_> = bounds
             .iter()
             .enumerate()
             .map(|(i, &(name, min, max))| Node {
@@ -42,6 +45,26 @@ impl Mod for Fixture {
             "Test stationary FE reception",
             2,
             &nodes,
+        )?;
+        let movement: Vec<_> = ["x", "y", "z", "tx", "ty", "tz", "amount"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| Node {
+                parent: i.checked_sub(1).map(|p| p as u32),
+                name,
+                argument: {
+                    let (_, min, max) = bounds[if i == 6 { 3 } else { i % 3 }];
+                    Argument::Integer { min, max }
+                },
+                tag: (i == 6).then_some(2),
+            })
+            .collect();
+        commands.add(
+            reg,
+            "energymovefixture",
+            "Move FE between stationary ports",
+            2,
+            &movement,
         )?;
         let mut query = nodes;
         query.truncate(3);
@@ -77,6 +100,17 @@ impl Mod for Fixture {
             return 1;
         }
         let service = stationary_energy::require().unwrap();
+        if tag == 2 {
+            let to = Pos {
+                x: get("tx"),
+                y: get("ty"),
+                z: get("tz"),
+            };
+            let requested = i64::from(get("amount"));
+            let moved = service.move_to(world, pos, 5, to, 4, requested);
+            command.reply(&format!("fixture requested={requested} moved={moved}"));
+            return i32::from(moved == requested);
+        }
         let simulate = get("simulate") != 0;
         let amount = i64::from(get("amount"));
         let moved = service.transfer(world, pos, 4, amount, true, simulate);

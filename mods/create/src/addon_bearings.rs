@@ -4,10 +4,11 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::World,
+    multi_entity_cas::Participant,
     services::{
         self, Services,
         create_bearings::{NAME, Table, VERSION},
-        stationary_energy::StoreQuote,
+        stationary_energy::{StoreQuote, settlement},
     },
 };
 use std::{
@@ -71,6 +72,128 @@ pub(crate) fn energy_quote(world: World<'_>, target: Pos, receive: bool) -> Opti
         slot: u32::MAX,
         available: crate::addon_mounted_energy::available(body, receive)?,
     })
+}
+
+struct BearingChange {
+    key: (usize, Pos),
+    port: Pos,
+    before: moddedmc_api::content::EntitySnapshot,
+    dock: moddedmc_api::content::EntitySnapshot,
+    bytes: Vec<u8>,
+    next: BearingData,
+}
+
+impl BearingChange {
+    fn prepare(
+        entries: &mut Entries,
+        world: World<'_>,
+        request: settlement::Request,
+    ) -> Option<Self> {
+        let port = request.port;
+        let key = docked_owner(entries, world, port)?;
+        if request.store.pos != key.1 || request.store.slot != u32::MAX {
+            return None;
+        }
+        let entry = entries.get_mut(&key)?;
+        let before = world.entity_snapshot(key.1)?;
+        let dock = world.entity_snapshot(port)?;
+        if entry.pending_save || entry.incarnation != before.incarnation {
+            return None;
+        }
+        let amount = i32::try_from(request.amount).ok()?;
+        let mut next = entry.bearing.data.clone();
+        if crate::addon_mounted_energy::transfer_body(
+            next.mounted_blocks()?,
+            world,
+            port,
+            amount,
+            request.receive,
+            false,
+        ) != amount
+        {
+            return None;
+        }
+        let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        // Preserve unrelated servo fields. Only replace a body if the saved
+        // owner still agrees with the live contraption.
+        if data.get(KEY)? != &bearing_value(entry.facing, &entry.bearing.data)? {
+            return None;
+        }
+        data.insert(KEY.into(), bearing_value(entry.facing, &next)?);
+        let bytes = fastnbt::to_bytes(&data).ok()?;
+        Some(Self {
+            key,
+            port,
+            before,
+            dock,
+            bytes,
+            next,
+        })
+    }
+
+    fn cells(&self) -> [Participant<'_>; 2] {
+        [
+            Participant {
+                position: self.key.1,
+                expected: &self.before,
+                replacement: &self.bytes,
+            },
+            Participant {
+                position: self.port,
+                expected: &self.dock,
+                replacement: &self.dock.nbt,
+            },
+        ]
+    }
+
+    fn publish(self, entries: &mut Entries) {
+        entries
+            .get_mut(&self.key)
+            .expect("locked bearing")
+            .bearing
+            .data = self.next;
+    }
+}
+
+pub(crate) fn settle(
+    world: World<'_>,
+    request: settlement::Request,
+    decision: settlement::Decision<'_>,
+) {
+    if let Ok(mut lock) = ENTRIES.try_lock()
+        && let Some(entries) = lock.as_mut()
+        && let Some(change) = BearingChange::prepare(entries, world, request)
+        && decision.commit(&change.cells(), None)
+    {
+        change.publish(entries);
+    }
+}
+
+pub(crate) struct BearingGroup;
+impl settlement::group::Provider for BearingGroup {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        let Ok(mut lock) = ENTRIES.try_lock() else {
+            return;
+        };
+        let Some(entries) = lock.as_mut() else { return };
+        let Some(source) = BearingChange::prepare(entries, world, from) else {
+            return;
+        };
+        let Some(target) = BearingChange::prepare(entries, world, to) else {
+            return;
+        };
+        let [debit, source_dock] = source.cells();
+        let [credit, target_dock] = target.cells();
+        if decision.commit(&[debit, source_dock, credit, target_dock], None) {
+            source.publish(entries);
+            target.publish(entries);
+        }
+    }
 }
 
 pub(crate) fn transfer_energy(
@@ -184,6 +307,13 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
     unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
 }
 
+fn bearing_value(facing: u8, data: &BearingData) -> Option<Value> {
+    Some(Value::Compound(HashMap::from([
+        ("Facing".into(), Value::Byte(facing as i8)),
+        ("Bearing".into(), fastnbt::to_value(data).ok()?),
+    ])))
+}
+
 fn save(world: World<'_>, pos: Pos, entry: &Entry) -> bool {
     let Some(snapshot) = world.entity_snapshot(pos) else {
         return false;
@@ -195,16 +325,10 @@ fn save(world: World<'_>, pos: Pos, entry: &Entry) -> bool {
         return false;
     };
     if entry.bearing.controlled_angle().is_some() {
-        let Ok(bearing) = fastnbt::to_value(&entry.bearing.data) else {
+        let Some(bearing) = bearing_value(entry.facing, &entry.bearing.data) else {
             return false;
         };
-        data.insert(
-            KEY.into(),
-            Value::Compound(HashMap::from([
-                ("Facing".into(), Value::Byte(entry.facing as i8)),
-                ("Bearing".into(), bearing),
-            ])),
-        );
+        data.insert(KEY.into(), bearing);
     } else {
         data.remove(KEY);
     }

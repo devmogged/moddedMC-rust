@@ -21,6 +21,7 @@ HELPERS = {
     "abi_tooltip": ("abi-block-tooltips", ["create"]),
     "contraption_probe": ("create-contraption-hooks", ["create"]),
     "createaddition_fluid_fixture": ("createaddition-fluid-handler", ["createaddition"]),
+    "createaddition_motor_energy_fixture": ("createaddition-motor-energy", ["createaddition"]),
     "farmersdelight-food-components-fixture": ("farmersdelight-food-components", []),
     "kinetic_fixture": ("create-kinetics", ["create"]),
     "lootr_team_fixture": ("lootr-team-resolver", ["lootr"]),

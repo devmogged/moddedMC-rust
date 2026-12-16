@@ -13,7 +13,7 @@ use moddedmc_api::{
     content::{Content, NativeBlockDrop, NativeBlockLootResult, World},
     interaction::{BlockItemPlaced, Interaction},
     items,
-    services::stationary_energy::{self, RECEIVE, StoreQuote},
+    services::stationary_energy::{self, RECEIVE, StoreQuote, settlement},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -780,6 +780,33 @@ fn transfer(
     if !receive || requested <= 0 || face >= 6 {
         return 0;
     }
+    charge(world, site, face, requested, simulate, None)
+}
+
+struct Receiver;
+impl settlement::Provider for Receiver {
+    fn plan(world: World<'_>, request: settlement::Request, decision: settlement::Decision<'_>) {
+        if request.receive && request.store.pos == request.port && request.store.slot == 0 {
+            charge(
+                world,
+                request.port,
+                request.face,
+                request.amount,
+                false,
+                Some(decision),
+            );
+        }
+    }
+}
+
+fn charge(
+    world: World<'_>,
+    site: Pos,
+    face: u8,
+    requested: i64,
+    simulate: bool,
+    decision: Option<settlement::Decision<'_>>,
+) -> i64 {
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
     if !world.read(&[site], &mut state) {
         return 0;
@@ -789,7 +816,7 @@ fn transfer(
         .copied()
         .is_some_and(|api| ordinary_state(api, state[0]))
     {
-        return crate::portable_grid::charged(world, site, face, requested, receive, simulate);
+        return crate::portable_grid::charged(world, site, face, requested, simulate, decision);
     }
     if simulate {
         return settings::load::<Buffer>(world, site)
@@ -807,7 +834,10 @@ fn transfer(
         .get()
         .copied()
         .is_some_and(|api| ordinary_state(api, before.state))
-        && world.compare_entity(site, &before, &replacement)
+        && match decision {
+            Some(decision) => accepted == requested && decision.commit_port(&before, &replacement),
+            None => world.compare_entity(site, &before, &replacement),
+        }
     {
         accepted
     } else {
@@ -820,7 +850,9 @@ fn transfer(
 pub fn register() -> Result<(), RegistrationError> {
     if let Ok(service) = stationary_energy::require() {
         for id in [CONTROLLER, crate::portable_grid::NORMAL] {
-            if !service.declare_identified(id, access, transfer, quote) {
+            if !service.declare_identified(id, access, transfer, quote)
+                || !settlement::declare::<Receiver>(id)
+            {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
