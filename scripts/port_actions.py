@@ -7,6 +7,8 @@ from pathlib import Path
 from port_jar import decode, safe_path
 
 TESTS = Path(__file__).resolve().parents[1] / "tests"
+SCENARIO = re.compile(r"[a-z0-9_-]+")
+CLIENT_SCENARIO = re.compile(r"(?:[a-z0-9_-]+/)*[a-z0-9_-]+")
 
 
 def key(hook):
@@ -38,8 +40,9 @@ def bind(row):
             paths.append(port / module)
         for kind in ("scenarios", "client"):
             tests = action.get(kind, [])
+            pattern = CLIENT_SCENARIO if kind == "client" else SCENARIO
             if (not isinstance(tests, list)
-                    or not all(isinstance(name, str) and re.fullmatch(r"[a-z0-9_-]+", name) for name in tests)):
+                    or not all(isinstance(name, str) and pattern.fullmatch(name) for name in tests)):
                 raise ValueError(f"{path}: invalid {kind} for {site}")
             paths.extend(TESTS / kind / (name + ".txt") for name in tests)
         for source in paths:

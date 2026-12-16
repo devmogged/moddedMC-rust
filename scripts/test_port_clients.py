@@ -76,6 +76,68 @@ class ClientTrials(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same kind"):
             port_clients.verify(self.entries, self.args)
 
+    def test_named_suites_keep_separate_reports_and_retry_names(self):
+        self.package("garden-addon", [])
+        for folder in ("", "doors", "shelves"):
+            directory = self.tests / folder
+            directory.mkdir(exist_ok=True)
+            (directory / "open.txt").write_text(f"client join\ncmd give @a garden:{folder or 'leaf'}")
+        (self.tests / "doors/plain.txt").write_text("client join\ncmd give @a other:hinge")
+        flat = port_clients.select(self.entries, self.args)
+        self.assertEqual([r["scenario"] for r in flat["cases"]], ["open"])
+        self.args.scenario.extend(["doors/*", "doors/open", "shelves/o*"])
+        batch = port_clients.select(self.entries, self.args)
+        self.assertEqual([r["scenario"] for r in batch["cases"]], ["open", "doors/open", "shelves/open"])
+        trial = self.root / "batch"
+
+        def play(command, *, stdout, **kwargs):
+            data = dict(status="PASS", steps=[dict(step="client join", status="PASS")])
+            stdout.write(json.dumps(data).encode())
+            return argparse.Namespace(returncode=0)
+
+        with patch.object(port_clients.subprocess, "run", side_effect=play) as launch:
+            for row in batch["cases"]:
+                port_clients.run(row, trial, Path("server"), Path("bot"), self.jar, {}, 25565)
+                self.assertEqual(row["status"], "passed", row)
+                self.assertIn(self.tests / (row["scenario"] + ".txt"), launch.call_args.args[0])
+                self.assertTrue(Path(row["directory"]).is_file())
+        self.assertEqual(len({r["directory"] for r in batch["cases"]}), 3)
+        saved = self.root / "results.json"
+        for row in batch["cases"]:
+            row["status"] = "failed" if row["scenario"] == "doors/open" else "passed"
+        saved.write_text(json.dumps(dict(batch, status="failed")))
+        retry = port_clients.select(self.entries, self.args)
+        port_checks.retry_cases(retry, saved)
+        self.assertEqual([r["scenario"] for r in retry["cases"]], ["doors/open"])
+        for bad in ("doors//open", "doors/../open", "./open", "/open", "*/open", r"doors\open", "c:/open"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "expected client scenario"):
+                port_clients.scenes([bad], {"garden"})
+
+    def test_selection_refuses_an_indirect_suite_before_scanning(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "open.txt").write_text("client join\ncmd give @a garden:leaf")
+        try:
+            (self.tests / "linked").symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"directory symlinks unavailable: {error}")
+        with self.assertRaisesRegex(ValueError, "linked or indirect"):
+            port_clients.scenes(["linked/*"], {"garden"})
+
+    def test_only_client_bindings_can_name_local_subdirectories(self):
+        (self.tests / "doors").mkdir()
+        (self.tests / "doors/open.txt").touch()
+        row = dict(port=str(self.port), hooks=[dict(owner="demo/Door", method="open()V")])
+        rules = self.port / "hook-checks.json"
+        for kind, name in (("client", "doors/open"), ("client", "../open"), ("scenarios", "doors/open")):
+            rules.write_text(json.dumps({"demo/Door.open()V": {"review": "door", kind: [name]}}))
+            if kind == "client" and name == "doors/open":
+                port_actions.bind(row)
+                self.assertNotIn("stale", row)
+            else:
+                with self.assertRaisesRegex(ValueError, f"invalid {kind}"):
+                    port_actions.bind(row)
+
     def test_first_failed_step_and_launch_failure_are_distinct(self):
         data = dict(status="PASS", steps=[dict(step="start", status="PASS")])
         self.assertEqual(port_clients.outcome(data, 0)["status"], "failed")

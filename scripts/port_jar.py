@@ -398,11 +398,13 @@ def local_data(port):
     return files
 
 
-def safe_path(path):
+def safe_path(path, *, directory=False):
     # Do not follow a link into another port or a directory outside the checkout.
     if path.resolve() != path.absolute() or any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError(f"linked or indirect output path {path}")
-    if path.exists() and not path.is_file():
+    if directory and path.exists() and not path.is_dir():
+        raise ValueError(f"not a directory {path}")
+    if not directory and path.exists() and not path.is_file():
         raise ValueError(f"not a regular file {path}")
     return path
 
