@@ -323,27 +323,23 @@ pub fn register(
         .collect();
     let light_states: Vec<_> = light_properties
         .iter()
-        .enumerate()
-        .map(|(i, properties)| {
-            let level = i / 2;
-            State {
+        .map(|properties| {
+            // Mode affects energy transfer only. The release selects art by light level.
+            let (level, _) = properties.split_once(',')?;
+            Some(State {
                 properties,
                 // Keep the release's nonoccluding, nonreplaceable physics.
                 physical: "minecraft:glass",
-                model: match level {
-                    0 => "create_new_age:street_light/unlit",
-                    1..=5 => "create_new_age:street_light/lit_5",
-                    6..=10 => "create_new_age:street_light/lit_10",
-                    _ => "create_new_age:street_light/lit_15",
-                },
+                model: crate::release_models::model(LIGHT, level)?,
                 rotating_model: "",
                 x: 0,
                 y: 0,
                 orientation: [0., 0., 0., 1.],
                 shape: &LIGHT_SHAPE,
-            }
+            })
         })
-        .collect();
+        .collect::<Option<_>>()
+        .ok_or(RegistrationError::InvalidDefinition)?;
     content.add_block(
         registry,
         &Block {

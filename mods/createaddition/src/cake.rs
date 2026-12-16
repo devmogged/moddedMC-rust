@@ -93,28 +93,21 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
         let physical: Vec<_> = (0..7)
             .map(|bites| format!("minecraft:cake[bites={bites}]"))
             .collect();
-        let models: Vec<_> = (0..7)
-            .map(|bites| {
-                let leaf = if bites == 0 {
-                    "cake".into()
-                } else {
-                    format!("slice{bites}")
-                };
-                format!("createaddition:block/{name}/{leaf}")
-            })
-            .collect();
         let states: Vec<_> = (0..7)
-            .map(|i| State {
-                properties: &props[i],
-                physical: &physical[i],
-                model: &models[i],
-                rotating_model: "",
-                x: 0,
-                y: 0,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: &[],
+            .map(|i| {
+                Some(State {
+                    properties: &props[i],
+                    physical: &physical[i],
+                    model: crate::release_models::model(&id, &props[i])?,
+                    rotating_model: "",
+                    x: 0,
+                    y: 0,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &[],
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         api.add_block(
             reg,
             &Block {

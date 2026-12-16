@@ -9,7 +9,7 @@ start
 cmd fill -6 150 -6 12 155 6 minecraft:air
 cmd fill -6 149 -6 12 149 6 minecraft:stone
 cmd setblock 0 150 0 refinedstorage:creative_controller
-cmd setblock 1 150 0 refinedstorage:network_transmitter[facing=west]
+cmd setblock 1 150 0 refinedstorage:purple_network_transmitter[facing=west]
 cmd setblock 0 150 -1 refinedstorage:grid[facing=north]
 cmd setblock 5 150 0 refinedstorage:network_receiver
 cmd setblock 6 150 0 refinedstorage:1k_storage_block
@@ -19,7 +19,7 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[5.5,150,3.5],"yaw":180,"pitch":20}
 client wait_chunks
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/error"}
 cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card[minecraft:custom_data={Marker:91}] 1
 client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
@@ -38,7 +38,7 @@ client-step 10 use {"ticks":1}
 client-step 40 wait_ticks {"ticks":40}
 cmd clear TestClient refinedstorage:network_card 0
 expect No items were found
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/emerald_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/purple"}
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
@@ -93,18 +93,18 @@ client-step 40 wait_ticks {"ticks":40}
 cmd data get block 1 150 0 refinedstorage_network_transmitter.redstone
 expect following block data: 1b$
 client close_screen
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/lapis_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/inactive"}
 client screenshot {"name":"bridge-inactive","hide_hud":true}
 cmd setblock 1 150 1 minecraft:redstone_block
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/error"}
 client screenshot {"name":"bridge-unreachable","hide_hud":true}
 cmd setblock 5 150 0 refinedstorage:network_receiver
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/emerald_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/purple"}
 cmd setblock 1 150 1 minecraft:air
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/lapis_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/inactive"}
 cmd setblock 1 150 1 minecraft:redstone_block
 client-step 40 wait_ticks {"ticks":40}
 # Approach from north: the redstone source must not occlude the transmitter.
@@ -131,9 +131,9 @@ client screenshot {"name":"bridge-returned-card"}
 client close_screen
 # Transmitter status is published on its scheduled tick, not on menu ejection.
 client-step 40 wait_ticks {"ticks":40}
-cmd execute if block 1 150 0 refinedstorage:network_transmitter[state=error]
+cmd execute if block 1 150 0 refinedstorage:purple_network_transmitter[state=error]
 expect Test passed
-client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/error"}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":29}
 client hotbar_select {"slot":8}
 client look_at {"pos":[0.5,150.5,-0.5]}

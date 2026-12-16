@@ -265,10 +265,10 @@ fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> St
     }
 }
 
-pub fn refresh(api: Runtime, world: World<'_>, site: Pos, current: u32) {
+pub fn refresh(api: Runtime, world: World<'_>, site: Pos, current: u32, id: &str) {
     let status = settings::load::<Transmitter>(world, site)
         .map_or(Status::Inactive, |config| status(api, world, site, &config));
-    if let Some(next) = blocks::transmitter_state(api.content, status)
+    if let Some(next) = blocks::transmitter_state(api.content, id, status)
         && next != current
     {
         world.compare_state(site, current, next);

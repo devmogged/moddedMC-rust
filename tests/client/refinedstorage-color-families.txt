@@ -19,7 +19,7 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":14}
 client-step 32 wait_ticks {"ticks":24}
-client assert_model {"pos":[-3,150,0],"expected":"refinedstorage:block/black_controller"}
+client assert_model {"pos":[-3,150,0],"expected":"refinedstorage:block/controller/off"}
 client assert_model {"pos":[-2,150,0],"expected":"refinedstorage:block/green_grid"}
 client assert_model {"pos":[-1,150,0],"expected":"refinedstorage:block/red_cable"}
 client assert_model {"pos":[0,150,0],"expected":"refinedstorage:block/blue_importer"}

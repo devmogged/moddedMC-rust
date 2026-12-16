@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "refinedstorage"
+  ],
+  "modules": {
+    "models": {
+      "path": "src/release_models.rs",
+      "rules": {
+        "models-rules.json": "ad2161914e4d34c97d2ed768b0eebb65d30d97a01d8d30fe5bbca5e98c62f440"
+      },
+      "sha256": "0775f50219dd59e148b39240c02a01e87e19e1583120bac62885eda479231c5e"
+    }
+  },
+  "package": "refinedstorage",
+  "sha256": "b4cfc44ebb3253256901cea7e82b9f48d50c915009a7c166c458be727af9252e"
+}

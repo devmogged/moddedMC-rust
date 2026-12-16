@@ -27,20 +27,20 @@ client wait_resource_pack
 client camera {"pos":[0.5,100,-7.5],"yaw":0,"pitch":9}
 client-step 30 wait_ticks {"ticks":30}
 client screenshot {"name":"cake-bite-models","hide_hud":true}
-client assert_model {"pos":[-6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/0"}
-client assert_model {"pos":[-4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
-client assert_model {"pos":[-2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/2"}
-client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/3"}
-client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/4"}
-client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/5"}
-client assert_model {"pos":[6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/6"}
-client assert_model {"pos":[-6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/0"}
-client assert_model {"pos":[-4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/1"}
-client assert_model {"pos":[-2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/2"}
-client assert_model {"pos":[0,100,4],"expected":"createaddition:moddedmc/display/honey_cake/3"}
-client assert_model {"pos":[2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/4"}
-client assert_model {"pos":[4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/5"}
-client assert_model {"pos":[6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/6"}
+client assert_block_part {"pos":[-6,100,1],"expected":"createaddition:block/chocolate_cake/cake","display":"createaddition:moddedmc/display/chocolate_cake/0","lighting":false}
+client assert_block_part {"pos":[-4,100,1],"expected":"createaddition:block/chocolate_cake/slice1","display":"createaddition:moddedmc/display/chocolate_cake/1","lighting":false}
+client assert_block_part {"pos":[-2,100,1],"expected":"createaddition:block/chocolate_cake/slice2","display":"createaddition:moddedmc/display/chocolate_cake/2","lighting":false}
+client assert_block_part {"pos":[0,100,1],"expected":"createaddition:block/chocolate_cake/slice3","display":"createaddition:moddedmc/display/chocolate_cake/3","lighting":false}
+client assert_block_part {"pos":[2,100,1],"expected":"createaddition:block/chocolate_cake/slice4","display":"createaddition:moddedmc/display/chocolate_cake/4","lighting":false}
+client assert_block_part {"pos":[4,100,1],"expected":"createaddition:block/chocolate_cake/slice5","display":"createaddition:moddedmc/display/chocolate_cake/5","lighting":false}
+client assert_block_part {"pos":[6,100,1],"expected":"createaddition:block/chocolate_cake/slice6","display":"createaddition:moddedmc/display/chocolate_cake/6","lighting":false}
+client assert_block_part {"pos":[-6,100,4],"expected":"createaddition:block/honey_cake/cake","display":"createaddition:moddedmc/display/honey_cake/0","lighting":false}
+client assert_block_part {"pos":[-4,100,4],"expected":"createaddition:block/honey_cake/slice1","display":"createaddition:moddedmc/display/honey_cake/1","lighting":false}
+client assert_block_part {"pos":[-2,100,4],"expected":"createaddition:block/honey_cake/slice2","display":"createaddition:moddedmc/display/honey_cake/2","lighting":false}
+client assert_block_part {"pos":[0,100,4],"expected":"createaddition:block/honey_cake/slice3","display":"createaddition:moddedmc/display/honey_cake/3","lighting":false}
+client assert_block_part {"pos":[2,100,4],"expected":"createaddition:block/honey_cake/slice4","display":"createaddition:moddedmc/display/honey_cake/4","lighting":false}
+client assert_block_part {"pos":[4,100,4],"expected":"createaddition:block/honey_cake/slice5","display":"createaddition:moddedmc/display/honey_cake/5","lighting":false}
+client assert_block_part {"pos":[6,100,4],"expected":"createaddition:block/honey_cake/slice6","display":"createaddition:moddedmc/display/honey_cake/6","lighting":false}
 client disconnect
 restart
 client reconnect
@@ -48,19 +48,19 @@ client wait_resource_pack
 client camera {"pos":[0.5,100,-7.5],"yaw":0,"pitch":9}
 client-step 30 wait_ticks {"ticks":30}
 client screenshot {"name":"cake-bite-models-restart","hide_hud":true}
-client assert_model {"pos":[-6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/0"}
-client assert_model {"pos":[-4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
-client assert_model {"pos":[-2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/2"}
-client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/3"}
-client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/4"}
-client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/5"}
-client assert_model {"pos":[6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/6"}
-client assert_model {"pos":[-6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/0"}
-client assert_model {"pos":[-4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/1"}
-client assert_model {"pos":[-2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/2"}
-client assert_model {"pos":[0,100,4],"expected":"createaddition:moddedmc/display/honey_cake/3"}
-client assert_model {"pos":[2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/4"}
-client assert_model {"pos":[4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/5"}
-client assert_model {"pos":[6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/6"}
+client assert_block_part {"pos":[-6,100,1],"expected":"createaddition:block/chocolate_cake/cake","display":"createaddition:moddedmc/display/chocolate_cake/0","lighting":false}
+client assert_block_part {"pos":[-4,100,1],"expected":"createaddition:block/chocolate_cake/slice1","display":"createaddition:moddedmc/display/chocolate_cake/1","lighting":false}
+client assert_block_part {"pos":[-2,100,1],"expected":"createaddition:block/chocolate_cake/slice2","display":"createaddition:moddedmc/display/chocolate_cake/2","lighting":false}
+client assert_block_part {"pos":[0,100,1],"expected":"createaddition:block/chocolate_cake/slice3","display":"createaddition:moddedmc/display/chocolate_cake/3","lighting":false}
+client assert_block_part {"pos":[2,100,1],"expected":"createaddition:block/chocolate_cake/slice4","display":"createaddition:moddedmc/display/chocolate_cake/4","lighting":false}
+client assert_block_part {"pos":[4,100,1],"expected":"createaddition:block/chocolate_cake/slice5","display":"createaddition:moddedmc/display/chocolate_cake/5","lighting":false}
+client assert_block_part {"pos":[6,100,1],"expected":"createaddition:block/chocolate_cake/slice6","display":"createaddition:moddedmc/display/chocolate_cake/6","lighting":false}
+client assert_block_part {"pos":[-6,100,4],"expected":"createaddition:block/honey_cake/cake","display":"createaddition:moddedmc/display/honey_cake/0","lighting":false}
+client assert_block_part {"pos":[-4,100,4],"expected":"createaddition:block/honey_cake/slice1","display":"createaddition:moddedmc/display/honey_cake/1","lighting":false}
+client assert_block_part {"pos":[-2,100,4],"expected":"createaddition:block/honey_cake/slice2","display":"createaddition:moddedmc/display/honey_cake/2","lighting":false}
+client assert_block_part {"pos":[0,100,4],"expected":"createaddition:block/honey_cake/slice3","display":"createaddition:moddedmc/display/honey_cake/3","lighting":false}
+client assert_block_part {"pos":[2,100,4],"expected":"createaddition:block/honey_cake/slice4","display":"createaddition:moddedmc/display/honey_cake/4","lighting":false}
+client assert_block_part {"pos":[4,100,4],"expected":"createaddition:block/honey_cake/slice5","display":"createaddition:moddedmc/display/honey_cake/5","lighting":false}
+client assert_block_part {"pos":[6,100,4],"expected":"createaddition:block/honey_cake/slice6","display":"createaddition:moddedmc/display/honey_cake/6","lighting":false}
 client assert_no_render_errors
 stop

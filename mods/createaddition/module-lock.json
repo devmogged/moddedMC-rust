@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "createaddition"
+  ],
+  "modules": {
+    "models": {
+      "path": "src/release_models.rs",
+      "rules": {
+        "models-rules.json": "1c052676923b5f0be3fd4be939b5dd31958f9e691fa9447b210e9871863467a3"
+      },
+      "sha256": "a9b2265e784bf7dca828363b383e556c7260e018c77d2b031358b2667e810bef"
+    }
+  },
+  "package": "createaddition",
+  "sha256": "71e9c3ac39089e72c1e47a129a44e41eb55efc9534eecfdead8da8fb64313414"
+}

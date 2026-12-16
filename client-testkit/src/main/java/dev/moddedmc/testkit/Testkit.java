@@ -554,6 +554,7 @@ public final class Testkit implements FabricClientGameTest {
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
+                boolean layout = bool(a, "include_layout", false);
                 boolean tooltips = bool(a, "include_tooltips", false);
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
@@ -566,6 +567,10 @@ public final class Testkit implements FabricClientGameTest {
                             "width", value.getBarWidth(), "color", value.getBarColor()));
                     }
                     item.addProperty("index", slot.index);
+                    if (layout) {
+                        item.addProperty("active", slot.isActive());
+                        item.add("pos", Wire.GSON.toJsonTree(new int[] {slot.x, slot.y}));
+                    }
                     item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index || (tooltips && !value.isEmpty())
                         ? Screen.getTooltipFromItem(mc, slot.getItem()).stream().map(c -> c.getString()).toList() : null));
                     slots.add(item);
@@ -781,6 +786,9 @@ public final class Testkit implements FabricClientGameTest {
         JsonObject result;
         int sky;
         if (lights.isEmpty()) {
+            // A particle sprite need not occur on any face of the model.
+            if (!bool(a, "lighting", true) && !a.has("min_sky_light") && !a.has("max_sky_light"))
+                return model(Wire.object("pos", a.get("pos"), "expected", expected), true);
             result = model(Wire.object("pos", a.get("pos"), "expected", expected, "lighting", true), true);
             sky = result.get("particle_min_sky_light").getAsInt();
         } else {

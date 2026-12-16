@@ -35,6 +35,7 @@ mod processing;
 mod regulator;
 mod relay;
 mod release_catalog;
+mod release_models;
 mod request;
 mod security_card;
 mod security_manager;
@@ -6127,7 +6128,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         }
         if definition.role == Role::NetworkTransmitter {
-            bridge::refresh(api, world, site, state[0]);
+            bridge::refresh(api, world, site, state[0], definition.id);
             continue;
         }
         if definition.role == Role::DiskInterface {

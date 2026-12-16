@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "create_new_age"
+  ],
+  "modules": {
+    "models": {
+      "path": "src/release_models.rs",
+      "rules": {
+        "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
+      },
+      "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+    }
+  },
+  "package": "create-new-age",
+  "sha256": "a217ea21ccc8364e99d86777e519436bc7c94516df9737ad0103047e48a44717"
+}

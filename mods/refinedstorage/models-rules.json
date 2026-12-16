@@ -1,0 +1,4 @@
+{
+  "refinedstorage:*controller": ["energy_type=off", "energy_type=nearly_off", "energy_type=nearly_on", "energy_type=on"],
+  "refinedstorage:*network_transmitter": ["state=inactive", "state=error", "state=active"]
+}

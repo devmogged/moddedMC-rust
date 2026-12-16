@@ -264,6 +264,17 @@ client assert_model {"pos":[0,64,0],"expected":"minecraft:block/stone"}
 stop
 ```
 
+When a static block can use either a baked body or a display, use
+`client assert_block_part` with the exact `expected` model and `display` ID.
+By default this also measures surface skylight. For a model whose particle
+sprite never occurs on a face, request `"lighting":false` to check identity
+without sampling light. Either skylight bound always requests a measurement.
+
+Use `client read_screen {"include_layout":true}` to include each menu slot's
+`pos` (the two pixel offsets from the top left of the panel) and `active`
+flag. Check both a visible slot and any intentionally hidden slots when
+testing a custom layout.
+
 Run it from the repository root with `engine/target/pack/moddedmc-harness.exe client <scenario> [--json]`. The default subject is the sibling `pack-dev` executable. `--subject <exe>` selects another Pumpkin build, `--subject-mods <directory>` stages prebuilt `.mmc` packs, `--client-launcher <path>` selects a launcher, `--run-root <dir>` changes the report directory, and `--uncapped` removes the 60 FPS cap for a performance run. `--port` selects the isolated server port; the default is 25660. The report directory is under ignored `target/client-runs` by default, while disposable game files are removed after artifact collection. Only the latest three reports per scenario are retained.
 
 Scenario steps use `client <command> [JSON object]`; `timeout_ms` is harness metadata and is removed before the command reaches the testkit. `client-step <server-ticks> <command> [JSON object]` advances the frozen server while the client operation is pending. `teleport` is a harness-side server command followed by a client position wait. `client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":30}` is one step for a fixed shot: the server teleports the player's feet there with that rotation, then the client waits until the first-person camera has settled. Use it before every screenshot you compare across runs. `join`, `reconnect`, `wait_resource_pack`, `camera`, `wait_chunks` and `screenshot` default to a 60 s timeout because a cold client builds terrain slowly; other commands default to 10 s.
