@@ -1,7 +1,7 @@
 # Classic Blaze Enchanter configured at 6000 mB; Create pipes must use that
 # capacity for fill/drain, and the capacity must survive a server restart.
-# Copy classic-nondefault.json to config/create-enchantment-industry/classic.json.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-nondefault.json create-enchantment-industry/classic.json
 start
 botstart tester
 await 10 \[bot\] joined as tester

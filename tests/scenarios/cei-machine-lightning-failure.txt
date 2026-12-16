@@ -1,8 +1,9 @@
 # Requires the exact Create lit blaze burner from #1255. No nearby rods.
-# Use the same classic.json and processing.json fixtures as cei-machine-lightning.txt.
 # A real bolt destroys ordinary item entities (5 damage). The separate
 # publication-crash fixture checks the exact unpaid drop before bolt damage.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-super.json create-enchantment-industry/classic.json
+config-file ../fixtures/cei-classic-enchanter/processing-lightning.json create-enchantment-industry/processing.json
 start
 cmd difficulty peaceful
 cmd weather clear

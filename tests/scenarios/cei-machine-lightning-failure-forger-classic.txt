@@ -1,9 +1,10 @@
 # Unredirected exposed Super Forging and Classic Super Enchanting.
-# Install the same classic.json and processing.json fixtures as cei-machine-lightning.txt.
 # The bolt destroys ordinary ground items; no unpaid output or machine loot
 # may survive the real strike. See the controlled Enchanter failure and
 # independent durable-publication regression for the distinction.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-super.json create-enchantment-industry/classic.json
+config-file ../fixtures/cei-classic-enchanter/processing-lightning.json create-enchantment-industry/processing.json
 start
 cmd difficulty peaceful
 cmd weather clear

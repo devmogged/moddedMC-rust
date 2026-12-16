@@ -1,6 +1,6 @@
 # Effective datapack cap and cost, frozen operation during reload/restart.
-# Install tests/fixtures/cei-classic-enchanter/classic.json in RunDir/config/create-enchantment-industry before startup.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
 datapack tests/fixtures/cei-forger-registry cei-forger-registry
 start
 cmd difficulty peaceful

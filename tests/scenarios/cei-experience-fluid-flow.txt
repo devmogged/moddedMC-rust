@@ -1,6 +1,5 @@
-# Stage tests/fixtures/cei-experience-fluid/fluids.json as
-# config/create-enchantment-industry/fluids.json before starting.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-experience-fluid/fluids.json create-enchantment-industry/fluids.json
 start
 cmd difficulty peaceful
 cmd forceload add 0 0

@@ -1,7 +1,6 @@
-# Copy tests/fixtures/new-age-server-config/server.toml to a new
-# RunDir/config/create-new-age/server.toml before running, without -Fresh.
-# Verify actual server-side config consumption, not just parsing.
+# Verify the configured output and coil limit in a running generator.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/new-age-server-config/server.toml create-new-age/server.toml
 start
 cmd difficulty peaceful
 botstart tester

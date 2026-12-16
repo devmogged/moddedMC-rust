@@ -1,6 +1,6 @@
-# Enable Classic using tests/fixtures/cei-classic-enchanter/classic.json before start.
 # Fabric 2.5.4: two independent experience tanks and source heat transitions.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
 start
 cmd difficulty peaceful
 botstart tester

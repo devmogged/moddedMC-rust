@@ -14,8 +14,7 @@ cmd setblock 1026 100 1025 create:shaft[axis=x,waterlogged=false]
 wait 1
 cmd kinetics 1024 100 1025 64
 wait 2
-cmd kinetics 1026 100 1025
-expect create:shaft.*Speed=64 Stress=256
+await-cmd 10 ^create:shaft.*Speed=64 Stress=256 && kinetics 1026 100 1025
 bot quit
 stop
 start
@@ -23,12 +22,10 @@ botstart tester
 wait 4
 cmd tp tester 1025.5 101 1023.5
 wait 3
-cmd kinetics 1026 100 1025
-expect create:shaft.*Speed=64 Stress=256
+await-cmd 10 ^create:shaft.*Speed=64 Stress=256 && kinetics 1026 100 1025
 cmd setblock 1025 100 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
 wait 2
-cmd kinetics 1026 100 1025
-expect create:shaft.*Speed=0
+await-cmd 10 ^create:shaft.*Speed=0\b && kinetics 1026 100 1025
 reject (?i)panicked|trapped|failed to register|dependencies missing
 bot quit
 stop
