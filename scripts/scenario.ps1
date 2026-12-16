@@ -647,7 +647,7 @@ try {
                 do {
                     $new = @(Get-NewLines)
                     for ($i = 0; $i -lt $new.Count -and $null -eq $value; $i++) {
-                        if ($new[$i] -match 'Test passed, count: (\d+)') { $value = [long]$Matches[1] }
+                        if ($new[$i] -match 'Test passed[.,]\s*count:\s*(\d+)') { $value = [long]$Matches[1] }
                         elseif ($new[$i] -match 'Test passed') { $value = 1 }
                         elseif ($new[$i] -match 'Test failed') { $value = 0 }
                         if ($null -ne $value) { $script:cursor += $i + 1 }
@@ -753,7 +753,12 @@ try {
                 $script:p.Refresh()
                 Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
-                if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
+                if (-not $script:p.WaitForExit(60000)) {
+                    $script:log.Enqueue('[scenario] Server did not stop within 60 seconds.')
+                    $script:p.Kill()
+                    Write-Host '  FAIL: did not stop' -ForegroundColor Red
+                    $failures++
+                }
                 elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
                 Start-Sleep -Milliseconds 300
                 Get-NewLines | Out-Null

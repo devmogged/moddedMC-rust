@@ -14,11 +14,16 @@ try {
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'extra.mmc'), 'extra archive')
     $scenario = Join-Path $scratch 'scenario.txt'
-    @("mods $relative/defaults/*.mmc", 'start', 'stop') | Set-Content -LiteralPath $scenario
+    @("mods $relative/defaults/*.mmc", 'start', 'probe items execute if entity @e[type=minecraft:item]',
+      'probe orbs execute if entity @e[type=minecraft:experience_orb]', 'stop') | Set-Content -LiteralPath $scenario
 
     $shell = (Get-Process -Id $PID).Path
     $stub = @'
 [Console]::WriteLine('Started server; took 0s')
+if ([Console]::ReadLine() -ne 'execute if entity @e[type=minecraft:item]') { exit 1 }
+[Console]::WriteLine('System chat: Test passed. Count: 8750')
+if ([Console]::ReadLine() -ne 'execute if entity @e[type=minecraft:experience_orb]') { exit 1 }
+[Console]::WriteLine('Test passed, count: 1000')
 if ([Console]::ReadLine() -ne 'stop') { exit 1 }
 '@
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub))
@@ -38,6 +43,9 @@ if ([Console]::ReadLine() -ne 'stop') { exit 1 }
         $output = Join-Path $root $options.RunDir
         $sampleSource = if ($mode -eq 'explicit') { $explicit } else { $defaults }
         $log = Get-Content -LiteralPath (Join-Path $output 'scenario.log')
+        if ($log -notcontains '[probe] items=8750' -or $log -notcontains '[probe] orbs=1000') {
+            throw 'Lost an entity count from a successful command'
+        }
         foreach ($name in 'sample.mmc', 'extra.mmc') {
             $source = if ($name -eq 'sample.mmc') { $sampleSource } else { $defaults }
             $expected = (Get-FileHash -LiteralPath (Join-Path $source $name)).Hash

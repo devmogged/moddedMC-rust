@@ -143,7 +143,7 @@ jobs:
             -Reference reference.json -PreviousServer cache/previous/engine/target/pack/pack-dev `
             -PreviousModsDirectory (Join-Path $env:RUNNER_TEMP 'previous-mods') `
             -JavaExe (Join-Path $env:JAVA_HOME 'bin/java') -VanillaJar $env:PUMPKIN_MINECRAFT_SERVER_JAR `
-            -IndividualMods:($env:INDIVIDUAL -eq 'true') `
+            -BootPairs 5 -IndividualMods:($env:INDIVIDUAL -eq 'true') `
             -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
