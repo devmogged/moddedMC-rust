@@ -320,10 +320,10 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some((tag, current_id, quick)) = pending.remove(player.name()) else {
                 return;
             };
-            if crate::stonecutter::is_editor(current_id) {
+            if crate::workstation::is_editor(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     let _ =
-                        crate::stonecutter::action(world, &player, entity, tag, current_id, quick);
+                        crate::workstation::action(world, &player, entity, tag, current_id, quick);
                 }
                 return;
             }

@@ -347,7 +347,7 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
             let id = filters::item_id(stack)?;
             if id == xp_pump::ID
                 || crate::cooking::kind(id).is_some()
-                || id == crate::stonecutter::ID
+                || crate::workstation::Kind::of(id).is_some()
             {
                 Some(0)
             } else {
@@ -453,13 +453,13 @@ fn open(
     upgrades: &[Option<Compound>],
 ) -> bool {
     if editor.cooking_filter().is_none()
-        && upgrades
+        && let Some(kind) = upgrades
             .get(usize::from(editor.upgrade))
             .and_then(Option::as_ref)
             .and_then(filters::item_id)
-            == Some(crate::stonecutter::ID)
+            .and_then(crate::workstation::Kind::of)
     {
-        return crate::stonecutter::open(world, player, editor.view, editor.upgrade);
+        return crate::workstation::open(world, player, editor.view, editor.upgrade, kind);
     }
     if editor.cooking_filter().is_none()
         && let Some(kind) = upgrades

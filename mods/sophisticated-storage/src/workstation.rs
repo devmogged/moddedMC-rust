@@ -1,5 +1,7 @@
-//! Installed stonecutter: persistent input, native result choices and exact
-//! transactional output delivery. Recipe previews never own physical items.
+//! Installed workstations share a journaled result action and keep real inputs
+//! on the upgrade item. Recipe previews never own physical items.
+mod grid;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -30,9 +32,7 @@ use crate::{
     stack_upgrades,
 };
 
-pub(crate) const ID: &str = "sophisticatedstorage:stonecutter_upgrade";
 const DATA: &str = "minecraft:custom_data";
-const STATE: &str = "sophisticatedstorage:stonecutter";
 const FLAG: u64 = 1 << 62;
 const SLOTS: usize = 54;
 const BACK: usize = 0;
@@ -42,11 +42,51 @@ const PAGE_BACK: usize = 3;
 const PAGE_NEXT: usize = 4;
 const REFILL: usize = 5;
 const SHIFT: usize = 6;
-const INPUT: usize = 10;
+const INPUTS: [usize; 9] = [10, 11, 12, 19, 20, 21, 28, 29, 30];
 const RESULT: usize = 14;
 const RECENT: [usize; 4] = [11, 12, 16, 17];
 const FIRST_CHOICE: usize = 18;
 const CHOICES_PER_PAGE: usize = SLOTS - FIRST_CHOICE;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Stonecutter,
+    Crafting,
+}
+
+impl Kind {
+    pub(crate) fn of(id: &str) -> Option<Self> {
+        match id {
+            "sophisticatedstorage:stonecutter_upgrade" => Some(Self::Stonecutter),
+            "sophisticatedstorage:crafting_upgrade" => Some(Self::Crafting),
+            _ => None,
+        }
+    }
+
+    fn inputs(self) -> &'static [usize] {
+        match self {
+            Self::Stonecutter => &INPUTS[..1],
+            Self::Crafting => &INPUTS,
+        }
+    }
+
+    fn input_keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Stonecutter => &["input"],
+            Self::Crafting => &[
+                "input0", "input1", "input2", "input3", "input4", "input5", "input6", "input7",
+                "input8",
+            ],
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Stonecutter => "sophisticatedstorage:stonecutter",
+            Self::Crafting => "sophisticatedstorage:crafting",
+        }
+    }
+}
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static RECENT_KEY: OnceLock<Key> = OnceLock::new();
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::default);
@@ -56,7 +96,7 @@ static REFRESH: LazyLock<Mutex<Pending>> = LazyLock::new(Mutex::default);
 static HAS_REFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    crafting::require()?;
+    crafting::require()?.require_selected_placement()?;
     inventory_menu::require_result_actions()?;
     player_transactions::require_archive_transfers()?;
     player_transactions::require_archive_cell_transfers()?;
@@ -115,7 +155,7 @@ fn read_item(data: &Compound, key: &str) -> Option<Option<Compound>> {
 
 #[derive(Clone, Debug, PartialEq)]
 struct State {
-    input: Option<Compound>,
+    inputs: [Option<Compound>; 9],
     selected: Option<Compound>,
     selected_from: Option<String>,
     refill: bool,
@@ -125,7 +165,7 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            input: None,
+            inputs: Default::default(),
             selected: None,
             selected_from: None,
             refill: false,
@@ -135,18 +175,22 @@ impl Default for State {
 }
 
 impl State {
-    fn read(upgrade: &Compound) -> Option<Self> {
+    fn read(upgrade: &Compound, kind: Kind) -> Option<Self> {
         let Some(data) = filters::compound(upgrade, "components")
             .and_then(|components| filters::compound(components, DATA))
-            .and_then(|custom| custom.get(STATE))
+            .and_then(|custom| custom.get(kind.key()))
         else {
             return Some(Self::default());
         };
         let Value::Compound(data) = data else {
             return None;
         };
+        let mut inputs = [const { None }; 9];
+        for (cell, key) in inputs.iter_mut().zip(kind.input_keys()) {
+            *cell = read_item(data, key)?;
+        }
         Some(Self {
-            input: read_item(data, "input")?,
+            inputs,
             selected: read_item(data, "selected")?,
             selected_from: match data.get("selected_from") {
                 Some(Value::String(id)) => Some(id.clone()),
@@ -158,7 +202,7 @@ impl State {
         })
     }
 
-    fn write(&self, upgrade: &mut Compound) -> Option<()> {
+    fn write(&self, upgrade: &mut Compound, kind: Kind) -> Option<()> {
         let custom = filters::make_compound(filters::make_compound(upgrade, "components")?, DATA)?;
         let mut data = Compound::from([
             ("refill".into(), Value::Byte(i8::from(self.refill))),
@@ -167,7 +211,13 @@ impl State {
                 Value::Byte(i8::from(self.shift_storage)),
             ),
         ]);
-        for (key, item) in [("input", &self.input), ("selected", &self.selected)] {
+        for (key, item) in kind
+            .input_keys()
+            .iter()
+            .copied()
+            .zip(&self.inputs)
+            .chain([("selected", &self.selected)])
+        {
             if let Some(item) = item {
                 data.insert(key.into(), Value::Compound(item.clone()));
             }
@@ -175,12 +225,12 @@ impl State {
         if let Some(id) = &self.selected_from {
             data.insert("selected_from".into(), Value::String(id.clone()));
         }
-        custom.insert(STATE.into(), Value::Compound(data));
+        custom.insert(kind.key().into(), Value::Compound(data));
         Some(())
     }
 
     fn choices(&self, world: World<'_>) -> Option<Vec<Compound>> {
-        let Some(input) = &self.input else {
+        let Some(input) = &self.inputs[0] else {
             return Some(Vec::new());
         };
         let raw = bytes(&amount(input, 1)?)?;
@@ -193,7 +243,7 @@ impl State {
     }
 
     fn preview<'a>(&self, choices: &'a [Compound]) -> Option<&'a Compound> {
-        if self.input.as_ref().and_then(filters::item_id) != self.selected_from.as_deref() {
+        if self.inputs[0].as_ref().and_then(filters::item_id) != self.selected_from.as_deref() {
             return None;
         }
         let selected = self.selected.as_ref()?;
@@ -201,12 +251,12 @@ impl State {
     }
 
     fn consume(&mut self, inventory: &mut Inventory) -> Option<()> {
-        let input = self.input.as_ref()?;
+        let input = self.inputs[0].as_ref()?;
         let current = count(input)?;
         if self.refill && inventory.count_matching(input) != 0 {
             return inventory.debit_matching(input, 1).then_some(());
         }
-        self.input = if current == 1 {
+        self.inputs[0] = if current == 1 {
             None
         } else {
             Some(amount(input, current - 1)?)
@@ -215,8 +265,7 @@ impl State {
     }
 }
 
-// Core keeps four recent results per player and ingredient. A sequence records
-// actual crafts even if the same result stays at the front of the recent list.
+// Core keeps four recent stonecutter results per player and ingredient.
 fn player_key(uuid: [u8; 16]) -> String {
     uuid.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -233,8 +282,7 @@ fn history(world: World<'_>) -> Option<(Option<Vec<u8>>, Compound)> {
 }
 
 fn recent(data: &Compound, owner: &str, state: &State, choices: &[Compound]) -> Vec<Compound> {
-    let list = state
-        .input
+    let list = state.inputs[0]
         .as_ref()
         .and_then(filters::item_id)
         .and_then(|id| filters::compound(data, owner)?.get(id));
@@ -255,13 +303,9 @@ fn recent(data: &Compound, owner: &str, state: &State, choices: &[Compound]) -> 
         .collect()
 }
 
-fn record(
-    data: &mut Compound,
-    owner: &str,
-    input: &Compound,
-    output: &Compound,
-    crafts: u32,
-) -> Option<()> {
+// Each workstation transaction needs a distinct archive image, even when a
+// refill leaves the grid unchanged and there is no new recent result.
+fn advance(data: &mut Compound, crafts: u32) -> Option<()> {
     let sequence = match data.get("sequence") {
         None => 0,
         Some(Value::Long(n)) => *n,
@@ -271,6 +315,10 @@ fn record(
         "sequence".into(),
         Value::Long(sequence.checked_add(i64::from(crafts))?),
     );
+    Some(())
+}
+
+fn record(data: &mut Compound, owner: &str, input: &Compound, output: &Compound) -> Option<()> {
     let player = filters::make_compound(data, owner)?;
     let input = filters::item_id(input)?;
     let output = filters::item_id(output)?;
@@ -289,25 +337,34 @@ struct Editor {
     view: View,
     index: u8,
     id: u64,
+    kind: Kind,
 }
 
 impl Editor {
-    fn encode(self) -> [u8; View::CONTEXT_LEN + 9] {
-        let mut context = [0; View::CONTEXT_LEN + 9];
+    fn encode(self) -> [u8; View::CONTEXT_LEN + 10] {
+        let mut context = [0; View::CONTEXT_LEN + 10];
         context[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
         context[View::CONTEXT_LEN] = self.index;
-        context[View::CONTEXT_LEN + 1..].copy_from_slice(&self.id.to_le_bytes());
+        context[View::CONTEXT_LEN + 1] = u8::from(self.kind == Kind::Crafting);
+        context[View::CONTEXT_LEN + 2..].copy_from_slice(&self.id.to_le_bytes());
         context
     }
 
     fn decode(context: &[u8]) -> Option<Self> {
         let (view, tail) = context.split_at_checked(View::CONTEXT_LEN)?;
-        let (&index, id) = tail.split_first()?;
+        let (&index, tail) = tail.split_first()?;
+        let (&kind, id) = tail.split_first()?;
+        let kind = match kind {
+            0 => Kind::Stonecutter,
+            1 => Kind::Crafting,
+            _ => return None,
+        };
         let id = u64::from_le_bytes(id.try_into().ok()?);
         is_editor(id).then_some(Self {
             view: View::decode(view)?,
             index,
             id,
+            kind,
         })
     }
 }
@@ -319,6 +376,7 @@ struct Session {
     owner: String,
     uuid: String,
     state: State,
+    recipes: grid::Recipes,
     choices: Vec<Compound>,
     recent: Vec<Compound>,
     page: usize,
@@ -343,19 +401,21 @@ fn load(
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
     )?;
     let upgrade = upgrades.get(usize::from(editor.index))?.as_ref()?;
-    if filters::item_id(upgrade) != Some(ID) {
+    if filters::item_id(upgrade).and_then(Kind::of) != Some(editor.kind) {
         return None;
     }
-    let state = State::read(upgrade)?;
+    let state = State::read(upgrade, editor.kind)?;
     Some((container, inventory, upgrades, state))
 }
 
-fn access() -> [Access; SLOTS] {
+fn access(kind: Kind) -> [Access; SLOTS] {
     let mut access = [Access {
         take: false,
         insert: false,
     }; SLOTS];
-    access[INPUT] = STORAGE_ACCESS;
+    for &slot in kind.inputs() {
+        access[slot] = STORAGE_ACCESS;
+    }
     access
 }
 
@@ -401,8 +461,18 @@ fn projection(s: &Session, upgrades: &[Option<Compound>]) -> Option<Vec<Option<V
             "Shift-click Into Player Inventory"
         },
     )?);
-    if let Some(input) = &s.state.input {
-        slots[INPUT] = Some(bytes(input)?);
+    for (&slot, cell) in s.editor.kind.inputs().iter().zip(&s.state.inputs) {
+        if let Some(input) = cell {
+            slots[slot] = Some(bytes(input)?);
+        }
+    }
+    if s.editor.kind == Kind::Crafting {
+        if s.recipes.has_alternates() {
+            slots[PAGE_BACK] = Some(control_stack("minecraft:arrow", "Previous Recipe")?);
+            slots[PAGE_NEXT] = Some(control_stack("minecraft:arrow", "Next Recipe")?);
+        }
+        slots[RESULT] = s.recipes.selected().map(|recipe| recipe.result.clone());
+        return Some(slots);
     }
     if let Some(result) = s.state.preview(&s.choices) {
         slots[RESULT] = Some(bytes(result)?);
@@ -418,6 +488,11 @@ fn projection(s: &Session, upgrades: &[Option<Compound>]) -> Option<Vec<Option<V
 }
 
 fn update_session(world: World<'_>, s: &mut Session, state: State) -> Option<()> {
+    if s.editor.kind == Kind::Crafting {
+        s.recipes.update(world, &state)?;
+        s.state = state;
+        return Some(());
+    }
     let (_, data) = history(world)?;
     s.choices = state.choices(world)?;
     s.recent = recent(&data, &s.uuid, &state, &s.choices);
@@ -428,12 +503,19 @@ fn update_session(world: World<'_>, s: &mut Session, state: State) -> Option<()>
     Some(())
 }
 
-pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View, index: u8) -> bool {
+pub(crate) fn open(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    index: u8,
+    kind: Kind,
+) -> bool {
     (|| {
         let (api, &menu) = (API.get()?, MENU.get()?);
         let editor = Editor {
             view,
             index,
+            kind,
             id: FLAG | NEXT_ID.fetch_add(1, Ordering::Relaxed),
         };
         if !view.reachable(player) {
@@ -447,6 +529,7 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View, index: u8)
             owner: player.name().into(),
             uuid: player_key(uuid),
             state: State::default(),
+            recipes: grid::Recipes::default(),
             choices: Vec::new(),
             recent: Vec::new(),
             page: 0,
@@ -454,7 +537,7 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View, index: u8)
         update_session(world, &mut s, state)?;
         let stacks = projection(&s, &upgrades)?;
         let controls: Vec<_> = (0..SLOTS)
-            .filter(|slot| *slot != INPUT)
+            .filter(|slot| !kind.inputs().contains(slot))
             .map(|slot| Control {
                 slot: slot as u8,
                 tag: slot as u64,
@@ -466,10 +549,13 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View, index: u8)
             player,
             menu,
             editor.id,
-            "Stonecutter Upgrade",
+            match kind {
+                Kind::Stonecutter => "Stonecutter Upgrade",
+                Kind::Crafting => "Crafting Upgrade",
+            },
             ManagedSlots {
                 world,
-                access: &access(),
+                access: &access(kind),
                 controls: &controls,
                 context: &editor.encode(),
             },
@@ -500,13 +586,22 @@ pub(crate) fn valid(event: &Validity<'_>) -> bool {
         && load(event.world, editor).is_some()
 }
 
-pub(crate) fn accepts(context: &[u8], slot: u8) -> Option<bool> {
-    Editor::decode(context)?;
-    Some(usize::from(slot) == INPUT)
+pub(crate) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> Option<bool> {
+    let editor = Editor::decode(context)?;
+    Some(
+        editor.kind.inputs().contains(&usize::from(slot))
+            && crate::shulkers::allows_contents(editor.view.kind, stack),
+    )
 }
 
 pub(crate) fn route(context: &[u8]) -> Option<u64> {
-    Editor::decode(context).map(|_| 1 << INPUT)
+    Some(
+        Editor::decode(context)?
+            .kind
+            .inputs()
+            .iter()
+            .fold(0, |mask, slot| mask | (1 << slot)),
+    )
 }
 
 fn save(
@@ -515,7 +610,10 @@ fn save(
     editor: Editor,
     state: &State,
 ) -> Option<()> {
-    state.write(upgrades.get_mut(usize::from(editor.index))?.as_mut()?)?;
+    state.write(
+        upgrades.get_mut(usize::from(editor.index))?.as_mut()?,
+        editor.kind,
+    )?;
     stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
     Some(())
 }
@@ -537,17 +635,19 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
             Some(raw) => decode_stack(raw).map(Some),
             None => Some(None),
         };
-        if decode(before[INPUT])? != state.input {
-            return None;
-        }
-        let next = decode(after[INPUT])?;
-        if let Some(item) = &next {
-            let info = API.get()?.stacks.info(&bytes(item)?)?;
-            if count(item)? > info.max_count {
+        for (&slot, cell) in editor.kind.inputs().iter().zip(&mut state.inputs) {
+            if decode(before[slot])? != *cell {
                 return None;
             }
+            if let Some(raw) = after[slot] {
+                let info = API.get()?.stacks.info(raw)?;
+                if info.count > info.max_count || !crate::shulkers::accepts(container.storage, raw)
+                {
+                    return None;
+                }
+            }
+            *cell = decode(after[slot])?;
         }
-        state.input = next;
         save(&mut inventory, upgrades, editor, &state)?;
         event
             .commit_external(|| container.commit(world, inventory))
@@ -639,11 +739,16 @@ fn take(
     let (container, inventory, upgrades) = loaded;
     let container = &container;
     let mut state = s.state.clone();
-    let result = state.preview(&state.choices(world)?)?.clone();
-    if s.state.preview(&s.choices) != Some(&result) {
-        return None;
-    }
-    let original_input = state.input.clone()?;
+    let result = match s.editor.kind {
+        Kind::Stonecutter => {
+            let result = state.preview(&state.choices(world)?)?.clone();
+            if s.state.preview(&s.choices) != Some(&result) {
+                return None;
+            }
+            result
+        }
+        Kind::Crafting => decode_stack(&s.recipes.selected()?.result)?,
+    };
     let raw = bytes(&result)?;
     let native = API.get()?.stacks.info(&raw)?.max_count;
     let transfer = player_transactions::require_archive_transfers().ok()?;
@@ -660,19 +765,25 @@ fn take(
     let mut crafts = 0;
     let attempts = if !quick {
         1
-    } else if state.refill {
+    } else if state.refill || s.editor.kind == Kind::Crafting {
         native
     } else {
-        count(&original_input)?
+        count(state.inputs[0].as_ref()?)?
     };
     for _ in 0..attempts {
-        if state.input.is_none() {
-            break;
-        }
         let mut candidate = updated.clone();
         let mut next_state = state.clone();
         let mut next_player = player_after.clone();
-        if next_state.consume(&mut candidate).is_none() {
+        let consumed = match s.editor.kind {
+            Kind::Stonecutter => next_state.consume(&mut candidate),
+            Kind::Crafting => s.recipes.consume(
+                world,
+                &mut next_state,
+                &mut candidate,
+                &mut next_player[..36],
+            ),
+        };
+        if consumed.is_none() {
             break;
         }
         let delivered = if quick {
@@ -730,7 +841,10 @@ fn take(
     }
     save(&mut updated, upgrades, s.editor, &state)?;
     let (expected, mut recent) = history(world)?;
-    record(&mut recent, &s.uuid, &original_input, &result, crafts)?;
+    advance(&mut recent, crafts)?;
+    if s.editor.kind == Kind::Stonecutter {
+        record(&mut recent, &s.uuid, s.state.inputs[0].as_ref()?, &result)?;
+    }
     let replacement = fastnbt::to_bytes(&recent).ok()?;
     let key = *RECENT_KEY.get()?;
     let edits: Vec<_> = snapshot
@@ -810,7 +924,9 @@ fn take(
     });
     committed.then_some(())?;
     let pos = player.position();
-    if let Ok(effects) = effects::require() {
+    if s.editor.kind == Kind::Stonecutter
+        && let Ok(effects) = effects::require()
+    {
         effects.play_sound(
             world,
             [pos.x, pos.y, pos.z],
@@ -880,17 +996,20 @@ pub(crate) fn action(
             );
         }
         PAGE_BACK | PAGE_NEXT => {
-            s.page = if slot == PAGE_BACK {
-                s.page.saturating_sub(1)
+            if editor.kind == Kind::Crafting {
+                s.recipes.cycle(slot == PAGE_NEXT)?;
+            } else if slot == PAGE_BACK {
+                s.page = s.page.saturating_sub(1);
             } else {
-                s.page.saturating_add(1)
-            };
+                s.page = s.page.saturating_add(1);
+            }
             update_session(world, &mut s, state)?;
             publish(world, s, &container, &upgrades)?;
             return Some(());
         }
         REFILL => state.refill = !state.refill,
         SHIFT => state.shift_storage = !state.shift_storage,
+        _ if editor.kind == Kind::Crafting => return None,
         _ => {
             let selected = if let Some(index) = RECENT.iter().position(|&i| i == slot) {
                 s.recent.get(index)?
@@ -904,7 +1023,7 @@ pub(crate) fn action(
                 return None;
             }
             state.selected = Some(selected.clone());
-            state.selected_from = Some(filters::item_id(state.input.as_ref()?)?.to_owned());
+            state.selected_from = Some(filters::item_id(state.inputs[0].as_ref()?)?.to_owned());
         }
     }
     save(&mut inventory, upgrades, editor, &state)?;
@@ -923,9 +1042,14 @@ fn publish(
     let stacks = projection(&s, upgrades)?;
     API.get()?
         .menus
-        .mutate(world, *MENU.get()?, s.editor.id, &access(), &stacks, || {
-            container.unchanged(world)
-        })
+        .mutate(
+            world,
+            *MENU.get()?,
+            s.editor.id,
+            &access(s.editor.kind),
+            &stacks,
+            || container.unchanged(world),
+        )
         .then_some(())?;
     HAS_SESSIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     SESSIONS.lock().ok()?.insert(s.editor.id, s);
