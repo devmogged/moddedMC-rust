@@ -664,8 +664,15 @@ List the selection before spending time on client launches.
 python scripts/port_batch.py cache/create.json --verify-client --scenario cei-machines --release-art
 python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario "cei-*" --scenario "*create-new-age*" --list-scenarios
 python scripts/port_batch.py cache/create.json --verify-client target/mods --scenario cei-machines --scenario ponder-create-new-age-all --release-art --port-number 27960
+python scripts/port_batch.py cache/port-jars/refinedstorage-fabric-3.2.1.jar --port-dir mods/refinedstorage --verify-client --scenario "refinedstorage/*" --list-scenarios
 python scripts/port_batch.py --results cache/port-trials/client-EXAMPLE/results.json
 ```
+
+Name a suite explicitly, for example `refinedstorage/grid-search` or `refinedstorage/*`.
+Use forward slashes. A wildcard only matches the last part of the name. A bare
+`*` stays at the top level. Hook bindings and `--retry-from` use the full name.
+The harness opens the original fixture so relative world files still resolve.
+Reports and logs mirror these names under `reports/` in the trial directory.
 
 Wildcards match local `tests/client` fixtures whose commands reference a resource
 namespace from a selected port. Name passive observations explicitly. Review the

@@ -19,29 +19,38 @@ import port_server
 import port_trial
 
 
+def fixtures(patterns):
+    """Only visit named directories. A bare * stays in tests/client."""
+    if not patterns or any(not re.fullmatch(r"(?:[a-z0-9_-]+/)*[a-z0-9_*-]+", p) for p in patterns):
+        raise ValueError("expected client scenario names or * patterns in a named directory")
+    base = port_actions.TESTS / "client"
+    for folder in sorted({p.rpartition("/")[0] for p in patterns}):
+        directory = port_jar.safe_path(base / folder, directory=True)
+        for path in sorted(directory.glob("*.txt")):
+            name = path.relative_to(base).with_suffix("").as_posix()
+            if not port_actions.CLIENT_SCENARIO.fullmatch(name):
+                continue
+            hits = {p for p in patterns if p.rpartition("/")[0] == folder and fnmatchcase(name, p)}
+            if hits:
+                yield name, path, hits
+
+
 def scenes(patterns, namespaces):
     """Wildcards require an actual resource reference. Exact names also allow passive observations."""
-    if not patterns or any(not re.fullmatch(r"[a-z0-9_*-]+", p) for p in patterns):
-        raise ValueError("expected client scenario names or * patterns")
     cases, matched = [], set()
-    for path in sorted((port_actions.TESTS / "client").glob("*.txt")):
-        if not port_checks.SCENARIO.fullmatch(path.stem):
-            continue
-        hits = {p for p in patterns if fnmatchcase(path.stem, p)}
-        if not hits:
-            continue
+    for name, path, hits in fixtures(patterns):
         raw = port_jar.safe_path(path).read_bytes()
         commands = "\n".join(line for line in raw.decode("utf-8-sig").splitlines()
                              if not line.lstrip().startswith("#"))
         used = namespaces.intersection(re.findall(r"(?<![\w.-])([a-z0-9_.-]+):[a-z0-9_./-]+", commands))
         if not used:
-            if path.stem not in patterns:
+            if name not in patterns:
                 continue
-            hits = {path.stem}
+            hits = {name}
         if not re.search(r"(?m)^\s*client(?:-step)?\s+", commands):
             continue
         matched.update(hits)
-        cases.append(dict(scenario=path.stem, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
+        cases.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
                           rigs=bool(re.search(r'"rig"\s*:\s*true\b', commands)), status="pending"))
     if missing := set(patterns) - matched:
         raise ValueError(f"no subject client scenario matches {sorted(missing)}")
@@ -94,12 +103,13 @@ def outcome(data, code):
 
 def run(row, root, server, bot, harness, env, port):
     path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
-    record = root / (row["scenario"] + ".json")
+    record = root / "reports" / (row["scenario"] + ".json")
     row["directory"] = str(record)
     start = time.monotonic()
     try:
         if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
             raise ValueError("client fixture changed after selection")
+        port_jar.safe_path(record.parent, directory=True).mkdir(parents=True, exist_ok=True)
         command = port_server.client_command(harness, path, server, bot, root / "mods", port, root / "runs")
         with record.open("xb") as output, record.with_suffix(".log").open("xb") as stderr:
             result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0"),

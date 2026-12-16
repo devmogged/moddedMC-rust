@@ -21,7 +21,6 @@ import port_server
 import port_trial
 
 COMMAND_SPECIES = re.compile(r'(?:moddedmc:\{mob:"|moddedmc goals |summon |type=)([\w.-]+:[\w./-]+)')
-SCENARIO = re.compile(r"[a-z0-9_-]+")
 
 
 def valid_package(name):
@@ -31,7 +30,7 @@ def valid_package(name):
 
 def fixture(name):
     """Never take a filesystem path or an executable command from a release."""
-    if not SCENARIO.fullmatch(name):
+    if not port_actions.SCENARIO.fullmatch(name):
         raise ValueError(f"invalid scenario name {name!r}")
     path = port_jar.safe_path(port_actions.TESTS / "scenarios" / f"{name}.txt")
     if not path.is_file():
@@ -132,7 +131,7 @@ def discover(patterns, subjects):
     filenames = {name + ".mmc" for name in subjects}
     names, matched = set(), set()
     for path in (port_actions.TESTS / "scenarios").glob("*.txt"):
-        if not SCENARIO.fullmatch(path.stem):
+        if not port_actions.SCENARIO.fullmatch(path.stem):
             continue
         hits = {p for p in patterns if fnmatchcase(path.stem, p)}
         if hits and any(v.rsplit("/", 1)[-1] in filenames for v in declarations(fixture(path.stem))):
@@ -320,9 +319,10 @@ def retry_cases(report, path):
                 or sorted(r["package"] for r in old["releases"]) != sorted(r["package"] for r in report["releases"])):
             raise ValueError("expected an unresolved batch of the same kind and subject packages")
         prior = {}
+        pattern = port_actions.CLIENT_SCENARIO if report.get("kind") == "client" else port_actions.SCENARIO
         for row in old["cases"]:
             name = row["scenario"]
-            if (not SCENARIO.fullmatch(name) or name in prior
+            if (not pattern.fullmatch(name) or name in prior
                     or row["status"] not in ("failed", "pending", "blocked", "passed", "cached")):
                 raise ValueError("expected unique scenarios with known statuses")
             prior[name] = row
