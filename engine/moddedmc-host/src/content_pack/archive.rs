@@ -1,6 +1,6 @@
 use std::{
     fs::{File, Metadata},
-    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -30,7 +30,7 @@ impl Archive {
     pub fn prepare(pack: &Pack, cache: &Path) -> io::Result<(Self, bool)> {
         let mut digest = Sha256::new();
         // Bump when changing ZIP options. Frame both fields so file boundaries affect the key.
-        digest.update(b"moddedmc-resource-zip-v1");
+        digest.update(b"moddedmc-resource-zip-v2");
         for (name, bytes) in &pack.files {
             digest.update((name.len() as u64).to_le_bytes());
             digest.update(name.as_bytes());
@@ -48,12 +48,19 @@ impl Archive {
             return Ok((saved, true));
         }
 
+        let zip_bytes = pack.write_zip(io::Cursor::new(Vec::new()))?.into_inner();
+        let size = zip_bytes.len() as u64;
         let mut temp = NamedTempFile::new_in(cache)?;
-        pack.write_zip(BufWriter::new(temp.as_file_mut()))?
-            .flush()?;
-        let size = temp.as_file().metadata()?.len();
-        temp.as_file_mut().rewind()?;
-        let (sha1, sha256) = Self::hashes(temp.as_file())?;
+        let (write_res, (sha1, sha256)) = rayon::join(
+            || temp.as_file_mut().write_all(&zip_bytes),
+            || {
+                rayon::join(
+                    || -> [u8; 20] { Sha1::digest(&zip_bytes).into() },
+                    || -> [u8; 32] { Sha256::digest(&zip_bytes).into() },
+                )
+            },
+        );
+        write_res?;
         let mut archive = Self {
             inputs,
             sha1,

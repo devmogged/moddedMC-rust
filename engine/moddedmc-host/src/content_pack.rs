@@ -5156,15 +5156,18 @@ impl Pack {
             .par_chunks(chunk)
             .map(|files| -> io::Result<Vec<u8>> {
                 let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
-                let options = SimpleFileOptions::default()
-                    .compression_method(zip::CompressionMethod::Deflated);
+                let deflated = SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated)
+                    .compression_level(Some(1));
+                let stored =
+                    SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
                 for (name, bytes) in files {
                     let options = if std::path::Path::new(name).extension().is_some_and(|ext| {
                         ext.eq_ignore_ascii_case("ogg") || ext.eq_ignore_ascii_case("png")
                     }) {
-                        options.compression_method(zip::CompressionMethod::Stored)
+                        stored
                     } else {
-                        options
+                        deflated
                     };
                     zip.start_file(*name, options)?;
                     zip.write_all(bytes)?;
