@@ -199,6 +199,11 @@ Use `screen_click` with `"control":true` for a Control-click on a rendered cell.
 or null when no text field has focus. With JEI installed, use `{"include_jei_filter":true}` to read
 the current `jei_filter` text independently of the screen's search box.
 
+On companion pack screens, `read_screen {"include_layout":true}` includes the nonempty
+`labels` submitted for drawing, in order, with screen-relative `x`, `y`, signed ARGB
+`color` and `text`. To check the current `slot_hint`, use `screen_move` with
+`"rendered":true` and allow a frame to draw. An empty string means no hint was drawn.
+
 With JEI installed, `read_screen {"jei_recipe":"namespace:path"}` reads a visible recipe's category and
 input and output stacks, including each projected model and count. Use R on a hovered slot to open
 the viewer, then `screen_click {"jei_transfer":"namespace:path"}` to click that recipe's transfer button.

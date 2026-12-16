@@ -8,6 +8,7 @@ import java.util.Comparator;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -162,7 +163,18 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
         if (recipeBook != null && recipeBook.ghostAndTooltips(graphics, mx, my, state())) return;
-        if (recipeBook == null || !recipeBook.hideMenu()) super.extractTooltip(graphics, mx, my);
+        if (recipeBook != null && recipeBook.hideMenu()) return;
+        for (var position : layout.slots()) {
+            if (position.emptyHint() == null) continue;
+            var slot = menu.getSlot(position.index());
+            int x = mx - leftPos - slot.x, y = my - topPos - slot.y;
+            if (x >= 0 && x < 16 && y >= 0 && y < 16 && slot.isActive() && !slot.hasItem()) {
+                graphics.setTooltipForNextFrame(font,
+                        Component.literal(position.emptyHint()).withStyle(ChatFormatting.GRAY), mx, my);
+                return;
+            }
+        }
+        super.extractTooltip(graphics, mx, my);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

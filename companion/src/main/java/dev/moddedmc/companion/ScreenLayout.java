@@ -15,7 +15,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
                            RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook) {
-    public record Position(int index, int x, int y, String hideWhen, String frame, boolean scrollCount) {}
+    public record Position(int index, int x, int y, String hideWhen, String frame, boolean scrollCount,
+                           String emptyHint) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
                         String fill, String visibleWhen, boolean horizontal, Integer emptySlot) {}
@@ -71,6 +72,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
             if (slot.index < 0 || slot.index >= containerSlots || slot.index == stateSlot
                     || !used.add(slot.index) || !fits(slot.x, slot.y, 16, 16, width, height)
                     || !key(slot.hideWhen)) return false;
+            if (slot.emptyHint != null && (slot.emptyHint.isBlank() || slot.emptyHint.length() > 256)) return false;
             if (slot.frame != null) {
                 var frame = atlases == null ? null : atlases.get(slot.frame);
                 if (frame == null || frame.width() != 18 || frame.height() != 18
