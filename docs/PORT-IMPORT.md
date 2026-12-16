@@ -207,8 +207,11 @@ Leave the blocks force-loaded and finish setup with the next operation armed
 while ticks are frozen. Supply resources for exactly one operation. The
 `[machine]` table describes saved stacks by position, NBT path, ID, and either
 `count` or fluid `amount`. Set `consume` on each input that leaves a remainder.
+If the remainder moves within the same block, set `remainder_path` on the input
+and leave that destination empty at setup. The [belt printer](../tests/fixtures/cei-printer-belt.toml)
+advances the copy into the first position and keeps the unused blank in the second.
 List unchanged templates in `catalysts` and products and byproducts in `outputs`.
-A product may replace a fully consumed input. Use `components` for an SNBT
+A product may replace a consumed input or one whose remainder moved. Use `components` for an SNBT
 predicate, `guard` for common block assertions and `drop` for a single expected
 ground stack in a clear area. Recovery checks the saved decision before
 allowing a retry, then checks the completed recipe again after restart.

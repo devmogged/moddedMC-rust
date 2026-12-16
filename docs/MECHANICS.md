@@ -106,14 +106,14 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Printer books, names, paper, capacity, fluid family, pipes and [client sound](../tests/client/cei-printer-sound.txt)
 - [x] [Printer schematics on depots](../tests/scenarios/cei-printer-schematic-normal.txt), including template components, ink cost, a full buffer and [overflow recovery](../tests/scenarios/cei-printer-schematic-after-drop-entity-persist.txt)
 - [x] [Printer dyes](../tests/scenarios/cei-printer-dye.txt) from the 16 Dragons Plus mixing pairs, colored names, single-layer banner templates and restart
-- [ ] Sequenced assembly and belt output conservation
+- [x] BUJA [belt output conservation](../tests/scenarios/cei-printer-belt-normal.txt) and [crash recovery](../tests/scenarios/cei-printer-belt-after-transfer-commit.txt). The printer commits the ink cost, copied schematic and remaining blank together. All four sequenced assemblies in Fabric 2.5.4 require Zenith and its adventure or enchantment module. BUJA has neither. Optional Zenith support remains open.
 - [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
 - [ ] Recipes
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight.
   - [Blaze smithing](../tests/scenarios/cei-blaze-smithing.txt) covers the bastion template, duplication, Enchanter and Forger. [Classic](../tests/scenarios/cei-classic-smithing.txt) requires its config for the handbook and smithing recipe. The [dependency alone](../tests/scenarios/create-dragons-plus-template-disabled.txt) leaves template loot and copying disabled.
   - [Fluid Hatch](../tests/scenarios/cei-fluid-hatch.txt) covers Survival crafting from copper and an item drain, horizontal placement, filtering, bucket and bottle transfers across a restart, then applying an experience block without changing the attached tank. The [recovery fixture](../tests/fixtures/create-fluid-hatch.toml) checks the held stack, tank, inventory and overflow together.
-  - The four release assembly recipes require Zenith, absent from BUJA. The hatch still lacks portable interface and hose transfers. Sneaking with a held item can bypass the block callback.
+  - The hatch still lacks portable interface and hose transfers. Sneaking with a held item can bypass the block callback.
 - [ ] Client parity. [Static machine bodies](../tests/client/cei-overflow-lighting.txt) retained their baked models and responded to room lighting with New Age installed.
 
 ## Create Recycle Everything

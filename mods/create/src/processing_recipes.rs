@@ -65,17 +65,6 @@ pub fn has_processor(world: World<'_>, kinetics: &Kinetics, pos: Pos) -> bool {
         || crate::addon_transport::present(world, above)
 }
 
-pub fn process_transported(
-    world: World<'_>,
-    kinetics: &mut Kinetics,
-    pos: Pos,
-    item: &TransportedItemStack,
-) -> ProcessingResult {
-    process_with_settlement(world, kinetics, pos, item, |edit, _| {
-        world.compare_entity(edit.position, edit.expected, edit.replacement)
-    })
-}
-
 pub(crate) fn process_with_settlement(
     world: World<'_>,
     kinetics: &mut Kinetics,

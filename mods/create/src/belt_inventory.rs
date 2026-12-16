@@ -15,6 +15,7 @@ use moddedmc_api::{
     effects::SOUND_PLAYERS,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas::{self, Participant},
     services::{
         self,
         create_transport::{BELT_PRESENTATION, BeltPresentationTable},
@@ -28,7 +29,7 @@ use crate::{
     belt_movement::{SPEED_DIVISOR, can_transport_objects, normalize},
     fan::{self, FanProcessingType, TransportedFanProcessing},
     kinetics::{Belt, FACES, Kind, Kinetics, Slope, face_axis, positive},
-    processing_recipes::{RecipeBook, item_id},
+    processing_recipes::{ProcessingResult, RecipeBook, item_id},
 };
 
 /// `BeltInventory.tick`'s `spacing`.
@@ -545,6 +546,60 @@ impl BeltInventory {
         self.items.insert(index, stack);
     }
 
+    fn settle_conversion(
+        &self,
+        world: World<'_>,
+        chain: Chain,
+        index: usize,
+        machine: Participant<'_>,
+        replacements: &[TransportedItemStack],
+    ) -> Option<()> {
+        let snapshot = world.entity_snapshot(chain.pos)?;
+        if crate::states()?.kind(snapshot.state) != Some(Kind::Belt(chain.belt)) {
+            return None;
+        }
+        let Value::Compound(mut data) = fastnbt::from_bytes(&snapshot.nbt).ok()? else {
+            return None;
+        };
+        let saved: Self = fastnbt::from_value(data.get("Inventory")?).ok()?;
+        // Motion can lag by SAVE_INTERVAL. Ownership, the reserved stack and its
+        // processor position must agree before the belt can pay for a conversion.
+        let held = saved.items.get(index)?;
+        if !matches!(data.get("IsController"), Some(Value::Byte(1)))
+            || data.get("Length") != Some(&Value::Int(chain.length))
+            || !held.locked
+            || held.pos.to_bits() != self.items[index].pos.to_bits()
+            || !self.to_insert.is_empty()
+            || saved.items.len() != self.items.len()
+            || saved
+                .items
+                .iter()
+                .zip(&self.items)
+                .any(|(a, b)| a.item != b.item)
+        {
+            return None;
+        }
+        let mut next = self.clone();
+        next.items.remove(index);
+        for stack in replacements {
+            next.insert(stack.clone());
+        }
+        if fastnbt::to_bytes(&next).ok()?.len() > MAX_INVENTORY_BYTES {
+            return None;
+        }
+        data.insert("Inventory".into(), fastnbt::to_value(&next).ok()?);
+        let replacement = fastnbt::to_bytes(&data).ok()?;
+        let belt = Participant {
+            position: chain.pos,
+            expected: &snapshot,
+            replacement: &replacement,
+        };
+        multi_entity_cas::require()
+            .ok()?
+            .compare(world, &[machine, belt])
+            .then_some(())
+    }
+
     /// `BeltInventory.tick`. Returns whether the inventory changed (`notifyUpdate`).
     #[expect(
         clippy::too_many_lines,
@@ -629,14 +684,17 @@ impl BeltInventory {
 
             if horizontal {
                 let (position, locked) = (item.pos, item.locked);
-                match belt_processing(
+                let outcome = belt_processing(
                     world,
                     kinetics,
                     chain,
-                    item,
-                    item.pos + limited,
+                    self,
+                    index - 1,
+                    position + limited,
                     no_movement,
-                ) {
+                );
+                let item = &self.items[index - 1];
+                match outcome {
                     BeltProcessing::Replace(replacements) => {
                         self.to_insert.extend(replacements);
                         remove_display(world, item);
@@ -653,6 +711,7 @@ impl BeltInventory {
                     BeltProcessing::Pass => changed |= locked != item.locked,
                 }
             }
+            let item = &mut self.items[index - 1];
             let (blocked, transferred) = crate::funnel::check_for_funnels(
                 world,
                 kinetics,
@@ -825,19 +884,59 @@ enum BeltProcessing {
     Replace(Vec<TransportedItemStack>),
 }
 
+fn converted_stacks(
+    item: &TransportedItemStack,
+    recipe: &ProcessingResult,
+    side: f32,
+) -> Option<Vec<TransportedItemStack>> {
+    let ProcessingResult::Convert {
+        consumed,
+        outputs,
+        lock_belt_outputs,
+        hold_remainder,
+    } = recipe
+    else {
+        return None;
+    };
+    let center = item.pos.floor() + 0.5;
+    let mut source = item.clone();
+    // SmithingCallbacks clears the old fan-processing state first.
+    if *lock_belt_outputs && *hold_remainder {
+        source.fan_processing = None;
+    }
+    let mut converted: Vec<_> = outputs
+        .iter()
+        .map(|value| {
+            let mut output = source.similar(value.clone());
+            output.locked = *lock_belt_outputs;
+            if *hold_remainder {
+                output.pos = center + 2.0 * side;
+            }
+            output
+        })
+        .collect();
+    let rest = count(&item.item) - consumed;
+    if rest > 0 {
+        source.clear_display();
+        source.locked = *hold_remainder;
+        source.item = with_count(&item.item, rest);
+        source.pos = center + if *hold_remainder { side } else { -side };
+        converted.insert(0, source);
+    }
+    Some(converted)
+}
+
 /// `BeltInventory.handleBeltProcessingAndCheckIfRemoved`.
 fn belt_processing(
     world: World<'_>,
     kinetics: &mut Kinetics,
     chain: Chain,
-    item: &mut TransportedItemStack,
+    inventory: &mut BeltInventory,
+    index: usize,
     next: f32,
     no_movement: bool,
 ) -> BeltProcessing {
-    use crate::{
-        press,
-        processing_recipes::{self, ProcessingResult},
-    };
+    use crate::{press, processing_recipes};
     const CENTER_MARGIN: f32 = 1.0 / 512.0;
     let positive = chain.direction_aware_speed() > 0.0;
     let side = if positive {
@@ -845,14 +944,31 @@ fn belt_processing(
     } else {
         -CENTER_MARGIN
     };
+    let item = &inventory.items[index];
     if item.locked {
         let segment = item.pos as i32;
-        return match processing_recipes::process_transported(
+        let mut settled = None;
+        let result = processing_recipes::process_with_settlement(
             world,
             kinetics,
             chain.position_for_offset(segment),
             item,
-        ) {
+            |machine, recipe| {
+                let Some(stacks) = converted_stacks(item, recipe, side) else {
+                    return false;
+                };
+                if inventory
+                    .settle_conversion(world, chain, index, machine, &stacks)
+                    .is_none()
+                {
+                    return false;
+                }
+                settled = Some(stacks);
+                true
+            },
+        );
+        let item = &mut inventory.items[index];
+        return match result {
             ProcessingResult::Pass => {
                 item.locked = false;
                 BeltProcessing::Pass
@@ -862,42 +978,12 @@ fn belt_processing(
                 item.replace_item(world, stack);
                 BeltProcessing::Held(true)
             }
-            ProcessingResult::Convert {
-                consumed,
-                outputs,
-                lock_belt_outputs,
-                hold_remainder,
-            } => {
-                // Transport V2 locked conversion holds both output and remainder.
-                // SmithingCallbacks clears the old fan-processing state first.
-                if lock_belt_outputs && hold_remainder {
-                    item.fan_processing = None;
-                }
-                let mut converted: Vec<_> = outputs
-                    .into_iter()
-                    .map(|value| {
-                        let mut output = item.similar(value);
-                        output.locked = lock_belt_outputs;
-                        if hold_remainder {
-                            output.pos = segment as f32 + 0.5 + 2.0 * side;
-                        }
-                        output
-                    })
-                    .collect();
-                let rest = count(&item.item) - consumed;
-                if rest > 0 {
-                    let mut remaining = item.clone();
-                    remaining.clear_display();
-                    remaining.locked = hold_remainder;
-                    remaining.item = with_count(&item.item, rest);
-                    remaining.pos =
-                        segment as f32 + 0.5 + if hold_remainder { side } else { -side };
-                    converted.insert(0, remaining);
-                }
-                BeltProcessing::Replace(converted)
-            }
+            ProcessingResult::Convert { .. } => settled
+                .or_else(|| converted_stacks(item, &result, side))
+                .map_or(BeltProcessing::Held(false), BeltProcessing::Replace),
         };
     }
+    let item = &mut inventory.items[index];
     if no_movement
         || !positive && item.pos <= 0.5
         || (kinetics.recipes.is_none()
@@ -920,7 +1006,9 @@ fn belt_processing(
         if processing_recipes::has_processor(world, kinetics, pos)
             && !press::is_blocked(world, pos)
             && matches!(
-                processing_recipes::process_transported(world, kinetics, pos, item),
+                processing_recipes::process_with_settlement(world, kinetics, pos, item, |_, _| {
+                    false
+                }),
                 ProcessingResult::Hold
             )
         {
