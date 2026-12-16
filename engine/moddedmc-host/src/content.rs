@@ -14619,7 +14619,7 @@ mod carrier_tests {
         Ok(())
     }
 
-#[test]
+    #[test]
     fn entityless_inert_blocks_skip_chunk_observe() {
         let mut block = super::RuntimeBlock {
             slab: None,
