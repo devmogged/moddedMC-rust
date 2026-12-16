@@ -16,7 +16,7 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
 client wait_chunks
-client assert_model {"pos":[0,150,0],"expected":"minecraft:block/diamond_block"}
+client assert_model {"pos":[0,150,0],"expected":"refinedstorage:block/controller/light_blue"}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
 client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
@@ -44,7 +44,7 @@ cmd data get block 2 150 0 stored
 expect following block data: 731L$
 cmd clear TestClient refinedstorage:controller 0
 expect No items were found
-client assert_model {"pos":[2,150,0],"expected":"minecraft:block/diamond_block"}
+client assert_model {"pos":[2,150,0],"expected":"refinedstorage:block/controller/light_blue"}
 client look_at {"pos":[2.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
 client-step 10 use {"ticks":1}
@@ -60,7 +60,7 @@ client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":29}
 client wait_chunks
 cmd data get block 2 150 0 stored
 expect following block data: 731L$
-client assert_model {"pos":[2,150,0],"expected":"minecraft:block/diamond_block"}
+client assert_model {"pos":[2,150,0],"expected":"refinedstorage:block/controller/light_blue"}
 client assert_no_render_errors
 client disconnect
 stop

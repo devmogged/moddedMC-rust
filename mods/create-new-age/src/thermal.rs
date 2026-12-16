@@ -338,23 +338,27 @@ pub fn register(
             .collect();
         let models: Vec<_> = variants
             .iter()
-            .map(|k| match k {
-                Kind::Pipe(mask) => format!("create_new_age:block/heat_pipe/native_{mask}"),
-                Kind::Heater(l) => format!("create_new_age:block/heater_top_{l}"),
-                Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
-                Kind::Rod(_, lit) => format!(
-                    "create_new_age:block/reactor_rod_{}",
-                    if *lit { "on" } else { "off" }
-                ),
-                Kind::Vent(_) => "create_new_age:block/reactor_heat_vent".into(),
-                Kind::Fuel(_) => "create_new_age:block/reactor_fuel_acceptor".into(),
-                Kind::Pump(pump) => pump.model(),
-                Kind::Solar(advanced) => format!(
-                    "create_new_age:block/{}_solar_heating_plate",
-                    if *advanced { "advanced" } else { "basic" }
-                ),
+            .zip(&props)
+            .map(|(k, properties)| {
+                Some(match k {
+                    Kind::Pipe(mask) => format!("create_new_age:block/heat_pipe/native_{mask}"),
+                    Kind::Heater(_) => crate::release_models::model(HEATER, properties)?.into(),
+                    Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
+                    Kind::Rod(_, lit) => format!(
+                        "create_new_age:block/reactor_rod_{}",
+                        if *lit { "on" } else { "off" }
+                    ),
+                    Kind::Vent(_) => "create_new_age:block/reactor_heat_vent".into(),
+                    Kind::Fuel(_) => "create_new_age:block/reactor_fuel_acceptor".into(),
+                    Kind::Pump(pump) => pump.model(),
+                    Kind::Solar(advanced) => format!(
+                        "create_new_age:block/{}_solar_heating_plate",
+                        if *advanced { "advanced" } else { "basic" }
+                    ),
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         let physical: Vec<_> = variants
             .iter()
             .map(|k| match k {

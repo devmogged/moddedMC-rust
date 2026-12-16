@@ -21,11 +21,11 @@ client join
 client wait_resource_pack
 client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
-# With all four mods loaded, these states use the overflow display carrier.
-client assert_model {"pos":[0,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/11"}
-client assert_model {"pos":[4,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/8"}
-client assert_model {"pos":[5,150,1],"expected":"create_new_age:moddedmc/display/electrical_connector/4"}
-client assert_model {"pos":[5,150,2],"expected":"refinedstorage:moddedmc/display/controller/7"}
+# Check the baked model or its exact overflow display in the joint pack.
+client assert_block_part {"pos":[0,150,2],"expected":"create_new_age:block/electrical_connector/pull","display":"create_new_age:moddedmc/display/electrical_connector/11","lighting":false}
+client assert_block_part {"pos":[4,150,2],"expected":"create_new_age:block/electrical_connector/inert","display":"create_new_age:moddedmc/display/electrical_connector/8","lighting":false}
+client assert_block_part {"pos":[5,150,1],"expected":"create_new_age:block/electrical_connector/inert","display":"create_new_age:moddedmc/display/electrical_connector/4","lighting":false}
+client assert_block_part {"pos":[5,150,2],"expected":"refinedstorage:block/controller/nearly_off","display":"refinedstorage:moddedmc/display/controller/7","lighting":false}
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire
 client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":25}
@@ -79,11 +79,11 @@ client reconnect
 client wait_resource_pack
 client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[0,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/11"}
-client assert_model {"pos":[4,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/8"}
-client assert_model {"pos":[5,150,1],"expected":"create_new_age:moddedmc/display/electrical_connector/4"}
-client assert_model {"pos":[5,150,2],"expected":"refinedstorage:moddedmc/display/controller/9"}
-client assert_model {"pos":[-1,150,2],"expected":"createaddition:moddedmc/display/modular_accumulator/0"}
+client assert_block_part {"pos":[0,150,2],"expected":"create_new_age:block/electrical_connector/pull","display":"create_new_age:moddedmc/display/electrical_connector/11","lighting":false}
+client assert_block_part {"pos":[4,150,2],"expected":"create_new_age:block/electrical_connector/inert","display":"create_new_age:moddedmc/display/electrical_connector/8","lighting":false}
+client assert_block_part {"pos":[5,150,1],"expected":"create_new_age:block/electrical_connector/inert","display":"create_new_age:moddedmc/display/electrical_connector/4","lighting":false}
+client assert_block_part {"pos":[5,150,2],"expected":"refinedstorage:block/controller/light_blue","display":"refinedstorage:moddedmc/display/controller/9","lighting":false}
+client assert_block_part {"pos":[-1,150,2],"expected":"createaddition:block/modular_accumulator/block_single","display":"createaddition:moddedmc/display/modular_accumulator/0","lighting":false}
 cmd data get block 0 150 2 connections[0].wire
 expect "COPPER"
 cmd data get block 0 150 2 connections[1].wire

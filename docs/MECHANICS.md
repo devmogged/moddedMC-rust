@@ -238,7 +238,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Release and client checks
 
 ## Refined Storage
-- [x] Controller, disks and grids
+- [x] Controller, disks and grids. [Controller indicators](../tests/client/refinedstorage/controller-state.txt) change at 1%, 30% and 40% charge and recover after a network conflict or restart.
 - [x] [Grid item controls](../tests/scenarios/refinedstorage-grid-clicks.txt) for cursor pickup, half and single stacks, deposits to empty cells, shift transfers and the final wireless charge
 - [x] [Pattern Grid samples](../tests/scenarios/refinedstorage-request-screen.txt) keep the cursor while building a multi-slot autocrafting recipe
 - [x] [Crafting Grid results](../tests/scenarios/refinedstorage-crafting-grid-payout-crash.txt) on the cursor, shift-crafting to inventory, exact disk and external refills, and recovery after a crash
@@ -248,13 +248,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Autocrafting
 - [x] Security
 - [x] Fluid disks
-- [x] Network bridge, constructor and exporter
+- [x] [Network bridge](../tests/client/refinedstorage/network-bridge.txt), constructor and exporter. A dyed transmitter keeps its color through inactive, error and active states and restart.
 - [x] [Fluid and Portable Grid search](../tests/client/refinedstorage/portable-fluid-search.txt) across item and fluid disks with sorting, saved activity and filtered bucket extraction
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery
 - [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
-- [ ] Client parity
+- [ ] Client parity. Placed controllers and transmitters use [release state models](../mods/refinedstorage/models-rules.json). The controller item still needs the partially charged inventory variants.
 
 ## Siege Weapons
 - [x] Projectiles and ignition

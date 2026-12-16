@@ -1,5 +1,4 @@
-//! Native 2.0.9 block IDs. Stock-client states use vanilla barrel carriers;
-//! the generated pack supplies consistent built-in vanilla placeholder models.
+//! Native device states, including the saved facing variants from earlier ports.
 
 use crate::network::{Node, Role};
 use moddedmc_api::{
@@ -305,7 +304,7 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
 /// The state of `def` facing `face`, including its powered or active flag.
 pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
     if def.role == Role::NetworkTransmitter {
-        return transmitter_state(content, crate::bridge::Status::Inactive);
+        return transmitter_state(content, def.id, crate::bridge::Status::Inactive);
     }
     if def.role == Role::Controller {
         return controller_state(content, def.id, crate::energy::DisplayState::Off);
@@ -334,12 +333,8 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
     content.state(&format!("{}[{properties}]", def.id))
 }
 
-pub fn transmitter_state(content: Content, status: crate::bridge::Status) -> Option<u32> {
-    content.state(&format!(
-        "{}[state={}]",
-        crate::bridge::TRANSMITTER,
-        status.name()
-    ))
+pub fn transmitter_state(content: Content, id: &str, status: crate::bridge::Status) -> Option<u32> {
+    content.state(&format!("{id}[state={}]", status.name()))
 }
 
 pub fn controller_state(
@@ -418,50 +413,48 @@ pub fn register(
         let states: Vec<_> = variants
             .iter()
             .zip(physical.iter())
-            .map(|((properties, _, _), physical)| State {
-                properties,
-                physical,
-                model: if def.role == Role::Interface && properties == "active=true" {
-                    "refinedstorage:block/interface/active"
-                } else if def.base.is_some() {
-                    def.model
-                } else if def.role == Role::NetworkTransmitter {
-                    match properties.as_str() {
-                        "state=active" => "minecraft:block/emerald_block",
-                        "state=error" => "minecraft:block/redstone_block",
-                        _ => def.model,
-                    }
-                } else if def.role == Role::Controller {
-                    match properties.as_str() {
-                        "energy_type=off" => "minecraft:block/coal_block",
-                        "energy_type=nearly_off" => "minecraft:block/redstone_block",
-                        "energy_type=nearly_on" => "minecraft:block/gold_block",
-                        _ => def.model,
-                    }
-                } else {
-                    def.model
-                },
-                rotating_model: "",
-                // Share one carrier per color across the device's logical facings.
-                x: 0,
-                y: 0,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: &[],
+            .map(|((properties, _, _), physical)| {
+                Some(State {
+                    properties,
+                    physical,
+                    model: if def.role == Role::Interface && properties == "active=true" {
+                        "refinedstorage:block/interface/active"
+                    } else if matches!(def.role, Role::Controller | Role::NetworkTransmitter)
+                        && !properties.starts_with("facing=")
+                    {
+                        crate::release_models::model(def.id, properties)?
+                    } else {
+                        // Preserve the legacy facing states until the first live refresh.
+                        def.model
+                    },
+                    rotating_model: "",
+                    // Share one carrier per color across the device's logical facings.
+                    x: 0,
+                    y: 0,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &[],
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {
                 id: def.id,
                 display_name: def.label,
                 entity: def.id,
-                // The vanilla barrel item definition points to the block model;
-                // there is no baked `minecraft:item/barrel` model in Java 26.3.
-                // Keep the existing placeholder until released item artwork is ported.
-                item_model: if def.base.is_some() || def.role == Role::Interface {
-                    def.model
-                } else {
-                    "minecraft:block/barrel"
+                item_model: match def.role {
+                    Role::NetworkTransmitter => {
+                        crate::release_models::model(def.id, "state=active")
+                            .ok_or(RegistrationError::InvalidDefinition)?
+                    }
+                    // ControllerEnergyLevelItemModelProperty reports 1.0 for
+                    // an empty stack or an item without a charge capability.
+                    Role::Controller => crate::release_models::model(def.id, "energy_type=on")
+                        .ok_or(RegistrationError::InvalidDefinition)?,
+                    Role::Interface => def.model,
+                    _ if def.base.is_some() => def.model,
+                    _ => "minecraft:block/barrel",
                 },
                 states: &states,
             },

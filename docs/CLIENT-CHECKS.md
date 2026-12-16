@@ -20,6 +20,12 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 - **[review]** Polish Rose Quartz with a Deployer, hatch a dinosaur egg on Fern Thatch and tie a ship to a fence. Compare the sound, volume and distance with the original mods. The [client check](../tests/client/release-sound-ids.txt) heard the sanding, cracking and hatching events and verified the polished item and seated hatchling. The [mooring scenario](../tests/scenarios/w1-small-ships-shear-mooring.txt) checks the lead sound.
 
+### Refined Storage 3.2.1 (#46)
+
+- **[verified]** The [controller scene](../tests/client/refinedstorage/controller-state.txt) checks 9, 10, 299, 300, 399 and 400 units at the default capacity, a conflicting controller, a black controller and restart. With only packaged resources, the equivalent scene showed coal, redstone, gold and diamond blocks for the four default-color stages. The powered black controller showed black concrete.
+- **[verified]** [Charge recovery](../tests/client/refinedstorage/controller-charge-item.txt) kept 731 units across mining and placement. The [network bridge](../tests/client/refinedstorage/network-bridge.txt) retained the purple transmitter through its state changes and restart.
+- **[review]** Compare the inventory icon after mining a controller at 9, 10, 300 and 400 units. An empty item shows its powered color in the release. Partially charged items need a separate model selector.
+
 ### Simple Storage Network Receiver (#47)
 
 - **[review]** Bind a Receiver to a master and place it in the Nether. Compare the binding tooltip, dimension and coordinates, upgrade slot and active or dormant indication with 26.1.2-1.13.2 at small GUI scales. The [client check](../tests/client/storagenetwork-receiver.txt) verifies the model, both states, upgrade return and a withdrawal after reconnect.
