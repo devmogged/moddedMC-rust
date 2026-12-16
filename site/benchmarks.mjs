@@ -29,8 +29,8 @@ export const metrics = {
   end_items: ["Items at end", ""],
   end_xp_orbs: ["XP orbs at end", ""],
   end_perf_mobs: ["Tagged mobs at end", ""],
-  warn_lines: ["Warnings", ""],
-  error_lines: ["Errors", ""],
+  warn_lines: ["Warning log lines", ""],
+  error_lines: ["Error log lines", ""],
 };
 const scenarios = {
   "perf-boot": "Startup",
@@ -76,6 +76,13 @@ function validRun(run) {
     keys.add(key);
   }
   return true;
+}
+
+export function measured(run) {
+  const start = new Date(run.date).toISOString();
+  const end = run.ten_player_at ?? run.followup_at;
+  if (end) return `${start.slice(0, 10)} to ${new Date(end).toISOString().slice(0, 10)} UTC`;
+  return start.slice(0, 16).replace("T", " ") + " UTC";
 }
 
 export function suites(feed, saved = []) {

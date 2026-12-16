@@ -1,5 +1,5 @@
 import {
-  escapeText as esc, change, defaultWorkload, differentEndCounts, display, failures, metricRows, packs, subjects, suites, workloads,
+  escapeText as esc, change, defaultWorkload, differentEndCounts, display, failures, measured, metricRows, packs, subjects, suites, workloads,
 } from "./benchmarks.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -9,13 +9,6 @@ const commit = (sha) => `<a href="${repo}/commit/${sha}"><code>${sha.slice(0, 8)
 const names = { java: "Java", main: "Latest main", previous: "10 perf merges ago" };
 const modName = (id) => (window.COVERAGE?.ports ?? []).filter((p) => p.crate === id)
   .map((p) => p.name).join(" + ") || id.replaceAll("-", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-function measured(run) {
-  const start = new Date(run.date).toISOString();
-  const end = run.ten_player_at ?? run.followup_at;
-  if (end) return `${start.slice(0, 10)} to ${new Date(end).toISOString().slice(0, 10)} UTC`;
-  return start.slice(0, 16).replace("T", " ") + " UTC";
-}
-
 function changeCell(item) {
   const result = change(item);
   if (!result) return '<td class="missing">—</td>';
@@ -62,6 +55,9 @@ function explanation(choice) {
       : "Vanilla Java cannot run this Create machine. Its startup times are shown without mods.");
   }
   if (differentEndCounts(choice)) notes.push("The servers finished with different entity counts. Check ticks per second and final counts before comparing times.");
+  if (entries.some((r) => r?.ok && r.metrics?.timed_ticks < 100)) {
+    notes.push("One server completed fewer than 100 timed ticks. Check ticks per second alongside tick times.");
+  }
   const problems = failures([...new Set([...startup, ...entries].filter(Boolean))]);
   const errors = problems.map((m) => {
     const who = m.roles.length === 2 && !m.roles.includes("java") ? "Both Rust builds" : m.roles.map((s) => names[s]).join(" and ");
@@ -88,7 +84,7 @@ function method(choice) {
     <p>Fresh start measures launch to ready with a new world. Restart reuses that world and its caches. Startup is measured separately for each mod setup. Gameplay lasts the same number of seconds on each server. A server needs to finish a tick within 50 ms to sustain 20 ticks per second.</p>
     ${trials.length ? `<p>Startup uses the median for servers with repeated trials. Each pair below is fresh start / restart.</p><ul>${trials.join("")}</ul>` : ""}
     ${entries.some((r) => r?.metrics?.timed_ticks) ? "<p>For this full-pack test, Rust reported individual ticks. We used batches of 100 or the available ticks if fewer than 100 completed.</p>" : ""}
-    <p>Steady memory is the median resident memory across the last 60 samples. Peak memory includes startup. Tick percentiles are medians across samples.</p>
+    <p>Steady memory is the median resident memory across the last 60 samples. Peak memory includes startup. Tick percentiles are medians across samples. Warning and error counts refer to log messages. Failed tests are excluded.</p>
     <p><a href="${repo}/blob/main/docs/perf/BASELINE.md">Method and earlier benchmarks</a> · <a href="${repo}/blob/main/docs/perf.json">Recorded data</a> · <a href="${repo}/blob/perf-history/history.jsonl">CI history</a> · <a href="perf-latest.json">PR check data</a></p>
   </details>`;
 }

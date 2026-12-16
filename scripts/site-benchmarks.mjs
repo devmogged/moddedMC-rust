@@ -1,6 +1,6 @@
 // Use the same workload, build pair, units and changes as the Performance table.
 import { readFileSync, writeFileSync } from "node:fs";
-import { change, defaultWorkload, display, escapeText as esc, metricRows, suites, workloads } from "../site/benchmarks.mjs";
+import { change, defaultWorkload, display, escapeText as esc, measured, metricRows, suites, workloads } from "../site/benchmarks.mjs";
 
 const [input = "site/perf-history.json", output = "site/perf-latest.svg", archive = "docs/perf.json"] = process.argv.slice(2);
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -17,7 +17,7 @@ const text = (x, y, value, color = ink, anchor = "start", size = 17) =>
 const title = choice ? `Server performance · ${choice.set === "none" ? "No mods" : choice.set} · ${choice.label}` : "Server performance";
 const run = choice?.run;
 const caption = run
-  ? `${run.date.slice(0, 16).replace("T", " ")} UTC · ${run.runner.cpu} · ${run.runner.cores} threads`
+  ? `${measured(run)} · ${run.runner.cpu} · ${run.runner.cores} threads`
   : "No three-way run is available. Open the performance page for recorded tests.";
 const body = [text(24, 36, title, ink, "start", 24), text(24, 64, caption, soft, "start", 15)];
 let y = 82;

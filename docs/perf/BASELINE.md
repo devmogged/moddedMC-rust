@@ -89,10 +89,17 @@ acknowledgement during a later ten-player setup. We excluded those attempts, swi
 the benchmark to drain each bot's output directly and repeated the test with the same
 checks, server binaries, bot and mod archives.
 
+The table counts warning and error lines separately from failed tests. In this Windows
+run the earlier pack logged a missing Saints Dragons jigsaw during world generation.
+Some individual mod runs logged an unsuccessful Bedrock key lookup. The required
+Java Edition bot checks and mod registration checks passed in the retained cases.
+
 The earlier Linux runs [49545091048](https://github.com/devmogged/moddedMC-rust/actions/runs/49545091048)
 and [49406960988](https://github.com/devmogged/moddedMC-rust/actions/runs/49406960988)
 excluded all six full-pack workloads for one reason. [Quark registration failed](https://github.com/devmogged/moddedMC-rust/issues/3645),
 leaving 32 of 33 mods loaded. Those timings cannot represent the full pack.
+After [the registration fix](https://github.com/devmogged/moddedMC-rust/pull/3657),
+[all six full-pack tests passed on Linux](https://github.com/devmogged/moddedMC-rust/actions/runs/49673833644).
 The older SDK compared callback addresses across code generation units.
 The [Linux diagnostic](https://github.com/devmogged/moddedMC-rust/actions/runs/49631958475)
 reproduced the failure and confirmed registration with one code generation unit.
