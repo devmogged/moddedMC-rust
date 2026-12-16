@@ -3,8 +3,7 @@ mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
 botstart tester
 wait 3
-expect registered content block create_new_age:advanced_solar_heating_plate \(1 states\)
-expect registered content block create_new_age:basic_solar_heating_plate \(1 states\)
+expect-all registered content block create_new_age:advanced_solar_heating_plate \(1 states\) && registered content block create_new_age:basic_solar_heating_plate \(1 states\)
 cmd gamemode creative tester
 cmd tp tester 2480.5 112 2480.5
 wait 3

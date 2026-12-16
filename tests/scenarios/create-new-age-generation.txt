@@ -1,8 +1,7 @@
 # A genuine Create shaft drives a New Age coil; a brush sends FE through a wire.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:carbon_brushes \(6 states\)
-expect registered content block create_new_age:generator_coil \(3 states\)
+expect-all registered content block create_new_age:carbon_brushes \(6 states\) && registered content block create_new_age:generator_coil \(3 states\)
 botstart tester
 wait 3
 cmd gamemode creative tester

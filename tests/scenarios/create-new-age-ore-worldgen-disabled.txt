@@ -2,8 +2,7 @@
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 config-file ../fixtures/create-worldgen-disabled/common.toml create/common.toml
 start
-expect registered content block create_new_age:magnetite_block
-expect registered content block create_new_age:thorium_ore
+expect-all registered content block create_new_age:magnetite_block && registered content block create_new_age:thorium_ore
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode creative tester
