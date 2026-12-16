@@ -1,0 +1,82 @@
+# Import copies distinct samples in slot order without moving or consuming the originals.
+mods target\mods\storagenetwork.mmc
+start
+await 15 moddedmc: loaded storagenetwork
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+cmd fill 1022 100 1022 1032 105 1031 minecraft:air
+cmd fill 1022 99 1022 1032 99 1031 minecraft:stone
+cmd setblock 1024 100 1026 storagenetwork:filter_kabel[south=inventory]
+cmd setblock 1024 100 1027 minecraft:barrel
+cmd setblock 1026 100 1026 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:barrel
+cmd setblock 1028 100 1026 storagenetwork:export_kabel[south=inventory]
+cmd setblock 1028 100 1027 minecraft:barrel
+cmd item replace block 1024 100 1027 container.0 with minecraft:emerald[minecraft:custom_data={Marker:1}] 2
+cmd item replace block 1024 100 1027 container.2 with minecraft:emerald[minecraft:custom_data={Marker:2}] 7
+cmd item replace block 1024 100 1027 container.3 with minecraft:emerald[minecraft:custom_data={Marker:1}] 8
+cmd item replace block 1024 100 1027 container.26 with minecraft:diamond 4
+cmd item replace block 1026 100 1027 container.17 with minecraft:iron_ingot 5
+cmd item replace block 1028 100 1027 container.26 with minecraft:gold_ingot 6
+cmd gamemode survival tester
+await-cmd 8 following block data: 6$ && data get block 1028 100 1027 Items[0].count
+bot hotbar 8
+bot use 1024 100 1026
+bot expect inventory-within 5 slot 52 minecraft:writable_book 1
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 1 minecraft:diamond 4
+bot expect slot 0 minecraft:emerald 2
+bot expect slot 2 minecraft:air 0
+bot inventory-click 49 left
+bot expect inventory-within 5 slot 49 minecraft:enchanted_book 1
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 2 minecraft:diamond 4
+bot expect slot 0 minecraft:emerald 2
+bot expect slot 1 minecraft:emerald 7
+bot expect slot 3 minecraft:air 0
+bot expect cursor minecraft:air 0
+bot inventory-close
+await-cmd 8 following block data: 2$ && data get block 1024 100 1026 storagenetwork_filter.patterns[1].components."minecraft:custom_data".Marker
+bot use 1026 100 1026
+bot expect inventory-within 5 slot 52 minecraft:writable_book 1
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 0 minecraft:iron_ingot 5
+await-cmd 8 following block data: 5$ && data get block 1026 100 1026 storagenetwork_filter.patterns[0].count
+cmd item replace block 1026 100 1027 container.17 with minecraft:air
+await-cmd 8 following block data: \[\]$ && data get block 1026 100 1027 Items
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+await-cmd 8 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.patterns
+bot inventory-close
+bot use 1028 100 1026
+bot expect inventory-within 5 slot 52 minecraft:writable_book 1
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 0 minecraft:gold_ingot 6
+await-cmd 8 following block data: 6$ && data get block 1028 100 1026 storagenetwork_filter.patterns[0].count
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+bot hotbar 8
+bot use 1024 100 1026
+bot expect inventory-within 5 slot 0 minecraft:emerald 2
+bot expect slot 1 minecraft:emerald 7
+bot expect slot 2 minecraft:diamond 4
+bot expect slot 3 minecraft:air 0
+bot inventory-close
+await-cmd 8 following block data: 2$ && data get block 1024 100 1027 Items[0].count
+await-cmd 8 following block data: 7$ && data get block 1024 100 1027 Items[1].count
+await-cmd 8 following block data: 8$ && data get block 1024 100 1027 Items[2].count
+await-cmd 8 following block data: 4$ && data get block 1024 100 1027 Items[3].count
+await-cmd 8 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.patterns
+await-cmd 8 following block data: 6$ && data get block 1028 100 1026 storagenetwork_filter.patterns[0].count
+await-cmd 8 following block data: 6$ && data get block 1028 100 1027 Items[0].count
+bot quit
+stop

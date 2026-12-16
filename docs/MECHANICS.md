@@ -270,6 +270,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Automation
 - [x] [Void Upgrade for imports](../tests/scenarios/storagenetwork-void-import.txt) with filter and stock limits, guarded disposal and [restart recovery](../tests/scenarios/storagenetwork-void-import-crash.txt)
 - [x] [Filter and Operation samples](../tests/client/storagenetwork-operation-samples.txt) preserve the carried stack. [Both filter rows, the comparison, limit and redstone gating](../tests/scenarios/storagenetwork-operation-redstone-restart.txt) survive a restart.
+- [x] [Import filters from the attached inventory](../tests/scenarios/storagenetwork-filter-import.txt) on filtered links, filtered imports and exports. Keep the first matching count, honor component matching and preserve the originals through restart.
 - [x] Durable requester withdrawals and deposits from the cursor and player inventory, including [full-inventory overflow across restarts](../tests/fixtures/storagenetwork-overflow.toml)
 - [x] Network Crafting Table and Crafting Remote with a private 3×3 grid, single or full-stack crafting, refill and clear
 - [x] Exchange hopper input, output and comparator updates

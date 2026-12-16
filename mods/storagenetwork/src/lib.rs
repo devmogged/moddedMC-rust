@@ -85,6 +85,7 @@ const PROCESS_CRAFT_RESET: u64 = 2019;
 const PROCESS_DEQUEUE: u64 = 2020;
 const PROCESS_IMPORT: u64 = 2021;
 const PROCESS_RESET: u64 = 2022;
+const FILTER_IMPORT: u64 = 2023;
 const PROCESS_CRAFT_CELL_REMOVE: u64 = 2400;
 /// Java `ScreenCableProcess.handleGridClick`: an empty ingredient or output ghost slot
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
@@ -680,6 +681,15 @@ fn show_catalogue(
     opened
 }
 
+fn has_filter_import(block: &str) -> bool {
+    matches!(
+        block,
+        "storagenetwork:filter_kabel"
+            | "storagenetwork:import_filter_kabel"
+            | "storagenetwork:export_kabel"
+    )
+}
+
 /// Both cable screens edit ghost samples. Normal filters copy the whole stack,
 /// while the processing grid starts at one and adjusts the count separately.
 fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static str) -> bool {
@@ -731,6 +741,13 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         controls.push(Control {
             slot: (18 + i) as u8,
             tag: UPGRADE_REMOVE + i as u64,
+        });
+    }
+    if has_filter_import(block) {
+        slots[52] = craft::control("minecraft:writable_book", "Import filters from inventory");
+        controls.push(Control {
+            slot: 52,
+            tag: FILTER_IMPORT,
         });
     }
     if policy.has_upgrade(filter::Upgrade::Operation) {
@@ -1877,6 +1894,19 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 }
                 policy.patterns.clear();
                 true
+            })
+        } else if ctx.tag == FILTER_IMPORT && has_filter_import(block) {
+            let Some(node) = blocks::node(api.content, session.block_state) else {
+                return;
+            };
+            let Some(target) = neighbor(session.site, node.face) else {
+                return;
+            };
+            let Some(source) = api.containers.at(ctx.world, target, node.face ^ 1) else {
+                return;
+            };
+            filter::update(ctx.world, session.site, block, |policy| {
+                policy.import_samples(&source).is_some()
             })
         } else if ctx.tag == FILTER_TOGGLE {
             filter::update(ctx.world, session.site, block, |policy| {

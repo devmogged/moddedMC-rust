@@ -553,6 +553,39 @@ impl Filter {
         if self.allowlist { found } else { !found }
     }
 
+    /// CableDataMessage and CableIOMessage both start over in slot order.
+    /// Keep the first matching stack's count, even when a later copy is larger.
+    pub fn import_samples(
+        &mut self,
+        source: &moddedmc_api::containers::Container<'_>,
+    ) -> Option<()> {
+        let slots = source.slots()?;
+        if slots as usize > crate::inventory::MAX_SLOTS {
+            return None;
+        }
+        self.patterns.clear();
+        self.filter_slots = SampleSlots::default();
+        let mut next = 0;
+        while next < slots {
+            let page = source.page(next, moddedmc_api::abi::MAX_CONTAINER_PAGE_SLOTS)?;
+            if page.next <= next || page.next > slots {
+                return None;
+            }
+            next = page.next;
+            for (_, raw) in page.stacks {
+                let item = Stack::parse(&raw)?;
+                if item.count > 64 {
+                    return None;
+                }
+                self.add(&item);
+                if self.patterns.len() == MAX_FILTERS {
+                    return Some(());
+                }
+            }
+        }
+        Some(())
+    }
+
     /// Returns false if already present or the source's eighteen ghost slots are full.
     pub fn add(&mut self, item: &Stack) -> bool {
         if item.count > 64
