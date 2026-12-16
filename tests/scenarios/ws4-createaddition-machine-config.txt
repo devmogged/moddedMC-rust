@@ -1,7 +1,5 @@
-# Before running, copy tests/fixtures/createaddition-machine-config/createaddition-common.toml
-# to the new run directory's config/createaddition/createaddition-common.toml.
-# Do not use -Fresh after seeding this configuration.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-machine-config/createaddition-common.toml createaddition/createaddition-common.toml
 start
 cmd difficulty peaceful
 botstart tester

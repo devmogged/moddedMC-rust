@@ -1,6 +1,6 @@
-# Use seed 12345. Before boot, copy tests/fixtures/farmersdelight-release-config/common.json
-# to RunDir/config/farmersdelight. The matching default cases have their own scenarios.
+# -Seed 12345. The matching default cases have their own scenarios.
 mods target\mods\farmersdelight.mmc
+config-file ../fixtures/farmersdelight-release-config/common.json farmersdelight/common.json
 start
 expect loaded farmersdelight 1\.3\.4
 cmd gamerule minecraft:spawn_mobs false

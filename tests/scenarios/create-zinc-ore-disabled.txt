@@ -1,7 +1,6 @@
-# Copy tests/fixtures/create-worldgen-disabled/common.toml to a new
-# RunDir/config/create/common.toml before running without -Fresh.
 # Use the same fixed seed and sample volumes as create-zinc-ore.txt.
 mods target/mods/create.mmc
+config-file ../fixtures/create-worldgen-disabled/common.toml create/common.toml
 start
 expect registered content block create:zinc_ore
 botstart tester

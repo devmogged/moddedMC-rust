@@ -1,8 +1,7 @@
 # Global registry entries without placements must remain visible but cannot search.
-# Stage pending-xp/config/explorerscompass.json in the run's config/compasses
-# directory and omit -Fresh to test a nonzero cost on the denied targets.
 mods target\mods\compasses.mmc
 datapack tests\scenarios\compasses-fixtures\pending-catalog\catalog-only catalog-only
+config-file compasses-fixtures/pending-xp/config/explorerscompass.json compasses/explorerscompass.json
 start
 cmd datapack enable "file/catalog-only" last
 await 10 Loaded datapack 'catalog-only'

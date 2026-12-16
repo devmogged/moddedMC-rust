@@ -1,6 +1,6 @@
-# Seed tests/fixtures/createaddition-charge-config/createaddition-common.toml
-# into the new run directory. Eight-use sandpaper wears in both paths.
+# Eight-use sandpaper wears in both paths.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-charge-config/createaddition-common.toml createaddition/createaddition-common.toml
 start
 cmd difficulty peaceful
 botstart tester

@@ -1,5 +1,5 @@
-# Stage tests/fixtures/corpse-fire/corpse-synced.toml in RunDir/config; omit -Fresh.
 mods target/mods/corpse.mmc
+config-file ../fixtures/corpse-fire/corpse-synced.toml corpse-synced.toml
 start
 expect moddedmc: loaded corpse
 cmd gamerule minecraft:keep_inventory false

@@ -1,8 +1,7 @@
-# Before start, copy easy-villagers-config-fixtures/easy-villagers.json into
-# <RunDir>/config/easy-villagers/easy-villagers.json. Do not use -Fresh after staging.
 # The fixture shortens iron production and restock, lengthens trade cooldown,
 # and disables universal gossip. No timer or output NBT is injected.
 mods target\mods\easy-villagers.mmc
+config-file easy-villagers-config-fixtures/easy-villagers.json easy-villagers/easy-villagers.json
 start
 expect moddedmc: loaded easy-villagers
 cmd difficulty peaceful
@@ -16,14 +15,18 @@ botstart alice
 await 10 alice joined the game
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1024.5
+await 10 \[bot\] teleported to .*1023\.5.*1024\.5
 cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1091],NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Gossips:[{Target:[I;9,8,7,6],Type:"major_positive",Value:20}],Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:1},uses:0,maxUses:2,xp:0,priceMultiplier:0.05f}]}}
 await-cmd 10 following entity data: 20$ && data get entity 0000007b-0000-01c8-0000-031500000443 Gossips[0].Value
+bot expect entity-within 8 minecraft:villager near 1025.5 101 1025.5 within 0.1 count 1
+await 10 \[bot\] expect entity ok
 cmd item replace entity alice hotbar.0 with minecraft:air
 bot hotbar 0
 bot input sneak
+await 5 \[bot\] did: input sneak
 bot use-entity villager 1025.5 101 1025.5 main
-bot input none
 await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot input none
 bot use 1026 101 1025
 await-cmd 10 No items were found && clear alice easy_villagers:villager 0
 # One emerald would buy bread with universal positive gossip enabled.
@@ -75,13 +78,17 @@ bot use 1026 101 1025
 await-cmd 10 Found 6 matching item && clear alice minecraft:bread 0
 # Shortened production must finish well before the default 4800 ticks.
 cmd tp alice 1026.5 101 1024.5
+await 10 \[bot\] teleported to .*1026\.5.*1024\.5
 cmd summon minecraft:villager 1027.5 101 1024.5 {UUID:[I;123,456,789,1092],NoAI:1b,Age:0}
 await-cmd 10 following entity data: \[I; 123, 456, 789, 1092\]$ && data get entity 0000007b-0000-01c8-0000-031500000444 UUID
+bot expect entity-within 8 minecraft:villager near 1027.5 101 1024.5 within 0.1 count 1
+await 10 \[bot\] expect entity ok
 cmd item replace entity alice hotbar.0 with minecraft:air
 bot input sneak
+await 5 \[bot\] did: input sneak
 bot use-entity villager 1027.5 101 1024.5 main
-bot input none
 await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot input none
 bot use 1028 101 1025
 await-cmd 10 No items were found && clear alice easy_villagers:villager 0
 cmd tick freeze
@@ -89,6 +96,11 @@ cmd tick sprint 700t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 5 following block data: \[B; 10b && data get block 1028 101 1025 EasyVillagersUtility.Output[0]
 cmd tick unfreeze
+await 10 The game is running normally
+# The golem loot table can put poppies before the iron.
+bot use 1028 101 1025
+await-cmd 5 following block data: \[B;\s*\]$ && data get block 1028 101 1025 EasyVillagersUtility.Output[0]
+bot hotbar 8
 bot use 1028 101 1025
 await-cmd 10 Found [345] matching item && clear alice minecraft:iron_ingot 0
 bot quit

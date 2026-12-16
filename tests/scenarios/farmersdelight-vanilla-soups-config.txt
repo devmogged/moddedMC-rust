@@ -1,5 +1,5 @@
-# Copy tests/fixtures/farmersdelight-soup-config/common.json to RunDir/config/farmersdelight before starting.
 mods target\mods\farmersdelight.mmc
+config-file ../fixtures/farmersdelight-soup-config/common.json farmersdelight/common.json
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024
