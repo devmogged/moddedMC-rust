@@ -255,6 +255,11 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.carrierShapes.nonOccluding(state);
     }
 
+    public static boolean darkCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.darkCarriers().contains(state);
+    }
+
     static LogicalBlockShapes.Shape logicalShape(int id) {
         var current = session;
         return current == null ? null : current.logicalShapes.get(id);

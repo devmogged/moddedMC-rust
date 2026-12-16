@@ -1083,6 +1083,13 @@ logical positions; vanilla walls, collision and waterlogging are unchanged.
 The companion invalidates the affected terrain section when that mapping
 changes, including a native-to-vanilla replacement on the same wire state.
 
+The optional `assets/moddedmc/moddedmc/dark_carriers.json` lists reserved
+wire state IDs whose vanilla emission would make an unlit native block glow.
+The companion removes that emission floor for the session. Actual block light
+still comes from the world, including brighter states sharing a carrier. The
+server sends changed light sections to nearby viewers when native lighting
+differs from the carrier, including across chunk boundaries.
+
 When static custom block states overflow the stock carrier pool, the pack also
 includes `assets/moddedmc/moddedmc/logical_block_models.json` with a
 deduplicated `models` array of `[model_id, x, y, uvlock]` entries and a `states`

@@ -104,6 +104,12 @@ abstract class CarrierShapeMixin {
         if (moddedmc$transparent()) result.setReturnValue(0);
     }
 
+    @Inject(method = "getLightEmission", at = @At("RETURN"), cancellable = true)
+    private void moddedmc$emission(CallbackInfoReturnable<Integer> result) {
+        if (result.getReturnValueI() != 0 && Companion.darkCarrier((BlockState)(Object)this))
+            result.setReturnValue(0);
+    }
+
     @Inject(method = "getShadeBrightness", at = @At("HEAD"), cancellable = true)
     private void moddedmc$shade(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> result) {
         if (moddedmc$transparent()) result.setReturnValue(1.0F);

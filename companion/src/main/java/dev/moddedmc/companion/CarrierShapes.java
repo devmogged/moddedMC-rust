@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipFile;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,15 +18,17 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.LoggerFactory;
 
 /** Real shapes of partial blocks the server draws on full-cube carrier states. */
-record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelShape> outlines) {
+record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelShape> outlines,
+                     Set<BlockState> darkCarriers) {
     private static final String ENTRY = "assets/moddedmc/moddedmc/carrier_shapes.json";
     private static final String EXPLICIT = "assets/moddedmc/moddedmc/carrier_explicit_shapes.json";
     private static final String LIQUIDS = "assets/moddedmc/moddedmc/liquid_carriers.json";
+    private static final String DARK = "assets/moddedmc/moddedmc/dark_carriers.json";
     private static final int MAX_BYTES = 1_048_576;
     private static final int MAX_STATES = 8192;
     private static final int MAX_BOXES = 32;
 
-    static final CarrierShapes EMPTY = new CarrierShapes(Map.of(), Map.of());
+    static final CarrierShapes EMPTY = new CarrierShapes(Map.of(), Map.of(), Set.of());
 
     boolean nonOccluding(BlockState state) {
         var collision = shapes.get(state);
@@ -35,24 +39,32 @@ record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelSh
         try (var zip = new ZipFile(verifiedPack.toFile())) {
             var shapes = new HashMap<BlockState, VoxelShape>();
             readShapes(zip, shapes);
-            var liquids = readCatalog(zip, LIQUIDS);
-            if (liquids != null) {
-                var states = liquids.getAsJsonArray();
-                if (states.size() > MAX_STATES) throw new IOException("Too many liquid carriers");
-                for (var value : states) {
-                    int id = value.getAsBigDecimal().intValueExact();
-                    var state = Block.stateById(id);
-                    if (id < 0 || Block.getId(state) != id || shapes.putIfAbsent(state, Shapes.empty()) != null)
-                        throw new IOException("Invalid or duplicate liquid carrier " + id);
-                }
+            for (var state : readStates(zip, LIQUIDS)) {
+                if (shapes.putIfAbsent(state, Shapes.empty()) != null)
+                    throw new IOException("Duplicate liquid carrier " + Block.getId(state));
             }
             var outlines = new HashMap<BlockState, VoxelShape>();
             readExplicitShapes(zip, shapes, outlines);
-            return new CarrierShapes(Map.copyOf(shapes), Map.copyOf(outlines));
+            return new CarrierShapes(Map.copyOf(shapes), Map.copyOf(outlines), readStates(zip, DARK));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read carrier shapes", error);
             return EMPTY;
         }
+    }
+
+    private static Set<BlockState> readStates(ZipFile zip, String name) throws IOException {
+        var catalog = readCatalog(zip, name);
+        if (catalog == null) return Set.of();
+        var entries = catalog.getAsJsonArray();
+        if (entries.size() > MAX_STATES) throw new IOException("Too many carriers in " + name);
+        var states = new HashSet<BlockState>();
+        for (var entry : entries) {
+            int id = entry.getAsBigDecimal().intValueExact();
+            var state = Block.stateById(id);
+            if (id < 0 || Block.getId(state) != id || !states.add(state))
+                throw new IOException("Invalid or duplicate carrier " + id + " in " + name);
+        }
+        return Set.copyOf(states);
     }
 
     private static void readShapes(ZipFile zip, Map<BlockState, VoxelShape> shapes) throws IOException {
