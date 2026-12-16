@@ -1,0 +1,38 @@
+mods target/mods/farmersdelight.mmc target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd fill 1 151 1 8 151 8 minecraft:stone
+cmd fill 1 152 1 8 155 8 minecraft:air
+cmd gamemode survival crafter
+cmd setblock 4 152 4 farmersdelight:cutting_board[facing=north,waterlogged=false]
+# create_enchantment_industry/recipe/cutting/farmersdelight/experience_cake_slice.json
+cmd kill @e[type=minecraft:item,x=4.5,y=152,z=4.5,distance=..6]
+cmd clear crafter
+cmd item replace entity crafter hotbar.0 with create_enchantment_industry:experience_cake
+cmd item replace entity crafter hotbar.1 with minecraft:stick
+cmd item replace entity crafter hotbar.2 with farmersdelight:iron_knife
+await-cmd 5 ^Test passed$ && execute if data entity crafter Inventory[{Slot:2b,id:"farmersdelight:iron_knife"}]
+bot hotbar 0
+bot use 4 152 4 up
+await-cmd 5 ^Test passed$ && execute if data block 4 152 4 Inventory.Items[{id:"create_enchantment_industry:experience_cake",count:1}] unless data entity crafter Inventory[{Slot:0b}]
+bot hotbar 1
+bot use 4 152 4 up
+await 5 \[bot\] chat: .*This tool doesn't work on this item
+await-cmd 5 ^Test passed$ && execute if data block 4 152 4 Inventory.Items[{id:"create_enchantment_industry:experience_cake",count:1}] unless entity @e[type=minecraft:item,x=4.5,y=152,z=4.5,distance=..6]
+bot hotbar 2
+bot use 4 152 4 up
+await-cmd 5 has the following entity data: 1$ && data get entity crafter Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 5 ^Test passed$ && execute unless data block 4 152 4 Inventory.Items[0]
+cmd execute as @e[type=minecraft:item,x=4.5,y=152,z=4.5,distance=..6] run tp @s crafter
+await-cmd 5 ^Found 4 matching item && clear crafter create_enchantment_industry:experience_cake_slice 0
+bot quit
+stop

@@ -112,7 +112,7 @@ impl Mod for EnchantmentIndustry {
         crate::effective_enchantments::require()?;
         crate::modern_registry::require()?;
         crate::processing_config::load();
-        moddedmc_api::resources::require()?.require_pack_resource_filter()?;
+        crate::release_conditions::start()?;
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -140,6 +140,7 @@ impl Mod for EnchantmentIndustry {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        crate::release_conditions::register(registry)?;
         if !crate::classic_enchanting::enabled() {
             moddedmc_api::resources::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
