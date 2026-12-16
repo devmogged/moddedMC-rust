@@ -18,6 +18,15 @@ class RenderLogTest {
         }
     }
 
+    @Test void asynchronousRigFailuresCountEvenWhenOtherDisplaysRender() {
+        assertTrue(RenderLog.isDiagnostic(Level.ERROR, "GeckoLib", "Worker-Main-7",
+            "Error loading resource: example:geckolib/animations/armor/coat.animation.json"));
+        assertTrue(RenderLog.isDiagnostic(Level.WARN, "moddedmc", "Worker-Main-1",
+            "Ignoring rig example:bird with missing geometry, clip, or texture"));
+        assertFalse(RenderLog.isDiagnostic(Level.INFO, "GeckoLib", "Render thread",
+            "Loaded 18 models and 15 animations from resources"));
+    }
+
     @Test void unrelatedOfflineAuthenticationAndOrdinaryWarningsAreIgnored() {
         assertFalse(RenderLog.isDiagnostic(Level.ERROR, "com.mojang.authlib.yggdrasil.YggdrasilUserApiService",
             "Worker-Main-2", "Failed to fetch user properties"));

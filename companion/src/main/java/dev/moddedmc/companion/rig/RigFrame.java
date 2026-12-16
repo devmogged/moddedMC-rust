@@ -8,6 +8,9 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 public interface RigFrame {
     void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera);
 
+    /** A resolved geometry and animation pass, distinct from hidden or static fallback items. */
+    interface Animated extends RigFrame {}
+
     interface Holder {
         RigFrame moddedmc$rigFrame();
 

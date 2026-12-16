@@ -284,6 +284,10 @@ impl Player {
         }
     }
 
+    pub fn check_entity(&self, expected: &str) -> Result<usize, String> {
+        self.entities.check(expected, self.id)
+    }
+
     pub fn check_vehicle(&self, expected: &str) -> Result<(), String> {
         let actual = self.vehicle.and_then(|id| self.entities.kind(id));
         let actual = actual.map_or("none", |kind| kind.resource_name);

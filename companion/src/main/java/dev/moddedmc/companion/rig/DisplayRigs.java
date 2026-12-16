@@ -199,11 +199,12 @@ public final class DisplayRigs {
         if (renderer == null) return hiddenParts.contains(itemModel) ? HIDDEN : null;
         var state = renderState(display, renderer, light, delta);
         var flash = renderer.definition.playback().billboardFlash().orElse(null);
-        if (flash == null) return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        if (flash == null) return (RigFrame.Animated) (pose, collector, camera) ->
+                renderer.performRenderPass(state, pose, collector, camera);
         var texture = renderer.textures.get(flash.texture());
         var sample = BillboardFlash.sample(flash, display.tickCount + delta,
                 display.getUUID().getLeastSignificantBits() ^ 0x6A09E667F3BCC909L);
-        return (pose, collector, camera) -> {
+        return (RigFrame.Animated) (pose, collector, camera) -> {
             BillboardFlash.submit(pose, collector, camera, texture, flash, sample);
             renderer.performRenderPass(state, pose, collector, camera);
         };

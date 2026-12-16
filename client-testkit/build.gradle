@@ -8,6 +8,10 @@ repositories {
         url = 'https://maven.blamejared.com'
         content { includeGroup('mezz.jei') }
     }
+    maven {
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content { includeGroup('com.geckolib') }
+    }
 }
 
 dependencies {
@@ -27,6 +31,14 @@ if (companionJar.present) {
 }
 
 // Supply optional client dependencies only for scenarios that exercise them.
+if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1') {
+    def companion = new Properties()
+    file('../companion/gradle.properties').withInputStream { companion.load(it) }
+    dependencies {
+        runtimeOnly("net.fabricmc.fabric-api:fabric-api:${fabric_api_version}") { transitive = false }
+        runtimeOnly("com.geckolib:geckolib-fabric-${minecraft_version}:${companion.geckolib_version}") { transitive = false }
+    }
+}
 def extraMods = providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS')
 if (extraMods.present) {
     dependencies { runtimeOnly files(extraMods.get().split(File.pathSeparator)) }

@@ -33,10 +33,12 @@ public final class RenderLog implements ClientModInitializer {
         boolean error = level.isMoreSpecificThan(Level.ERROR);
         boolean rendering = logger.contains(".renderer.") || logger.contains(".resources.model.")
             || logger.contains(".resources.server.") || logger.contains(".companion.")
-            || logger.contains(".texture.") || thread.equals("Render thread");
+            || logger.contains(".texture.") || logger.equals("geckolib") || thread.equals("Render thread");
         boolean failedAsset = lower.contains("missing model") || lower.contains("missing block model")
             || lower.contains("missing item model") || lower.contains("missing texture")
             || lower.contains("missing sprite") || lower.contains("unable to load model")
+            || lower.startsWith("ignoring invalid rig ") || lower.startsWith("ignoring invalid cloth on rig ")
+            || (lower.startsWith("ignoring rig ") && lower.contains("missing geometry, clip, or texture"))
             || lower.contains("failed to load model") || lower.contains("failed to bake")
             || lower.contains("failed to reload") || lower.contains("resource reload failed")
             || lower.contains("error rendering") || lower.contains("couldn't render")
