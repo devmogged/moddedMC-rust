@@ -17,6 +17,7 @@ const EXTENDED_ENTITY_LEASES: u32 = 512;
 // The engine interprets 0x0400, 0x0800 and 0x1000 as transport extensions.
 const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 pub const MOB_IDENTITY: u32 = 0x4000;
+pub const DISTANT_TERRAIN_LOD: u32 = 0x8000;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
@@ -63,8 +64,12 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     }
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
-    let mut supported =
-        requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS | EXTENDED_ENTITY_LEASES | MOB_IDENTITY);
+    let mut supported = requested
+        & (PLAYER_ACTIONS
+            | CUSTOM_EFFECTS
+            | EXTENDED_ENTITY_LEASES
+            | MOB_IDENTITY
+            | DISTANT_TERRAIN_LOD);
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;
     }
@@ -126,14 +131,21 @@ pub fn player_should_refresh_entity_lease(
     should_refresh_entity_lease(time, seen_before, flags)
 }
 
+pub fn player_supports_distant_lod(player: &pumpkin_core::entity::player::Player) -> bool {
+    player
+        .client
+        .java()
+        .is_some_and(|client| client.extension_flags & DISTANT_TERRAIN_LOD != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::content_pack::Catalog;
 
     use super::{
-        ASSETS, EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
-        LOGICAL_BLOCK_MODELS, MOB_IDENTITY, PLAYER_ACTIONS, VERSION, answer,
-        should_refresh_entity_lease,
+        ASSETS, DISTANT_TERRAIN_LOD, EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS,
+        LEGACY_ENTITY_REFRESH_TICKS, LOGICAL_BLOCK_MODELS, MOB_IDENTITY, PLAYER_ACTIONS, VERSION,
+        answer, should_refresh_entity_lease,
     };
 
     fn hello(flags: u32) -> [u8; 6] {
@@ -225,6 +237,21 @@ mod tests {
         );
         assert_ne!(updated_flags & LOGICAL_BLOCK_MODELS, 0);
         assert_eq!(updated_flags & COMPACT_CHUNKS, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn distant_terrain_lod_capability_negotiation() -> Result<(), &'static str> {
+        let without = answer(&hello(PLAYER_ACTIONS), None).ok_or("hello without lod rejected")?;
+        let without_flags =
+            u32::from_be_bytes(without[2..6].try_into().map_err(|_| "missing flag bytes")?);
+        assert_eq!(without_flags & DISTANT_TERRAIN_LOD, 0);
+
+        let with = answer(&hello(PLAYER_ACTIONS | DISTANT_TERRAIN_LOD), None)
+            .ok_or("hello with lod rejected")?;
+        let with_flags =
+            u32::from_be_bytes(with[2..6].try_into().map_err(|_| "missing flag bytes")?);
+        assert_ne!(with_flags & DISTANT_TERRAIN_LOD, 0);
         Ok(())
     }
 }
