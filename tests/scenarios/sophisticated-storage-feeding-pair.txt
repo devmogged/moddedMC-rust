@@ -1,0 +1,58 @@
+# The joined inventory feeds from the other half and has room for the bowl in the primary.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1024 100 1024 if loaded 1031 100 1031
+botstart alice
+await 15 \[bot\] joined as alice
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+bot expect inventory-within 8 slot 36 sophisticatedstorage:chest 2
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false,wood=spruce]
+bot place 1026 99 1025 up
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left] if block 1026 100 1025 sophisticatedstorage:chest[type=right]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:feeding_upgrade
+bot expect inventory-within 8 slot 36 sophisticatedstorage:feeding_upgrade 1
+bot use 1026 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:feeding_upgrade"}]
+cmd tp alice 1020.5 100 1020.5
+await Teleported alice
+cmd effect give alice minecraft:hunger 60 255 true
+await-cmd 40 alice has the following entity data: 0$ && data get entity alice foodLevel
+cmd effect clear alice minecraft:hunger
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cooked_beef",count:1},{Slot:1b,id:"minecraft:suspicious_stew",count:1,components:{"minecraft:suspicious_stew_effects":[{id:"minecraft:night_vision",duration:1200}]}}]}
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[1] unless data block 1026 100 1025 Items[0]
+cmd tp alice 1026.5 100 1023.5
+await Teleported alice
+await-cmd 15 alice has the following entity data: 14$ && data get entity alice foodLevel
+await-cmd 8 ^Test passed$ && execute if data entity alice active_effects[{id:"minecraft:night_vision"}] unless data block 1025 100 1025 Items[0] if data block 1026 100 1025 Items[{Slot:0b,id:"minecraft:bowl",count:1}] unless data block 1026 100 1025 Items[1]
+# One honey bottle remains in the only slot. The empty bottle goes to the player.
+cmd setblock 1028 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1028 100 1025 {Items:[{Slot:0b,id:"minecraft:honey_bottle",count:2}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:feeding_upgrade",count:1}]}
+await-cmd 15 alice has the following entity data: 20$ && data get entity alice foodLevel
+await-cmd 10 Found 1 matching item && clear alice minecraft:glass_bottle 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] unless data block 1028 100 1025 Items[1] unless entity @e[type=minecraft:item,x=1026,y=100,z=1025,distance=..6]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1028 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+await-cmd 10 alice has the following entity data: 20$ && data get entity alice foodLevel
+await-cmd 10 Found 1 matching item && clear alice minecraft:glass_bottle 0
+await-cmd 10 ^Test passed$ && execute if data entity alice active_effects[{id:"minecraft:night_vision"}] unless data block 1025 100 1025 Items[0] if data block 1026 100 1025 Items[{Slot:0b,id:"minecraft:bowl",count:1}] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] unless data block 1028 100 1025 Items[1]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|failed to commit|failed.*recovery|\[bot\] error:

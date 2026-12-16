@@ -190,6 +190,51 @@ def result_cases(row):
                        success=f"{after}\n{close}", before=f"{before}\n{close}", after=f"{view}\n{after}\n{close}"))
 
 
+def delivery_cases(row):
+    """Repeat a player-triggered transfer with room for its payout and with all slots full."""
+    fields = {"name", "mods", "prepare", "trigger", "before", "after", "delivery"}
+    if (set(row) != fields or not isinstance(row["name"], str)
+            or any(not isinstance(row[k], str) or not row[k].strip()
+                   for k in ("prepare", "trigger", "before", "after"))
+            or not isinstance(row["delivery"], dict) or row["delivery"].keys() != {"pos", "item", "count"}):
+        raise ValueError("expected delivery setup, trigger, source observations and payout")
+    pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
+    if (not isinstance(pos, list) or len(pos) != 3
+            or any(type(n) is not int or not -(2**31) <= n < 2**31 for n in pos)
+            or not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item)
+            or item in ("minecraft:cobblestone", "minecraft:air")
+            or type(count) is not int or not 1 <= count <= 99):
+        raise ValueError("invalid delivery position, item or count")
+    before, after = (row[k].strip() for k in ("before", "after"))
+    if before == after or not all(re.search(r"^await-cmd ", s, re.M) for s in (before, after)):
+        raise ValueError("expected distinct source observations")
+    x, y, z = pos
+    join = (f"await-cmd 30 ^Test passed$ && execute if loaded {x} {y} {z}\n"
+            "botstart tester\nawait 30 \\[bot\\] joined as tester")
+    full = "await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0"
+    empty = f"await-cmd 10 No items were found on player tester && clear tester {item} 0"
+    received = f"await-cmd 10 ^Found {count} matching item && clear tester {item} 0"
+    near = f"type=minecraft:item,x={x},y={y},z={z},distance=..6"
+    none = f"await-cmd 10 ^Test passed$ && execute unless entity @e[{near}]"
+    one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
+    dropped = f'{one}@e[{near},nbt={{Item:{{id:"{item}",count:{count}}}}}]\n{one}@e[{near}]'
+    cases = {}
+    for mode, overflow in (("inventory", False), ("overflow", True)):
+        setup = row["prepare"].strip()
+        capacity = ""
+        if overflow:
+            setup += "\ncmd give tester minecraft:cobblestone 2304"
+            capacity = "\n" + full
+        ready = f"{before}\n{empty}\n{none}{capacity}"
+        payout = f"{empty}\n{dropped}" if overflow else f"{received}\n{none}"
+        done = f"{after}\n{payout}{capacity}\nbot quit"
+        cases.update(render(dict(name=f"{row['name']}-{mode}", mods=row["mods"], drop=overflow,
+                                 prepare=f"{setup}\n{ready}\nbot quit",
+                                 trigger=f"{join}\n{ready}\n{row['trigger'].strip()}",
+                                 success=done, before=f"{join}\n{ready}\nbot quit", after=f"{join}\n{done}")))
+    return cases
+
+
 def hopper_cases(row):
     """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
     pos, block, item, marker = transfer_fixture(row, "hopper")
@@ -250,6 +295,8 @@ def render(row, *, settled=None):
         return menu_cases(row)
     if "result" in row:
         return result_cases(row)
+    if "delivery" in row:
+        return delivery_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
