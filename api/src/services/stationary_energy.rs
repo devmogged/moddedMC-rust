@@ -7,6 +7,8 @@ use std::{
     sync::OnceLock,
 };
 
+pub mod settlement;
+
 pub const NAME: &str = "create:stationary_energy";
 pub const VERSION: u32 = 1;
 pub const RECEIVE: u8 = 1;
@@ -80,6 +82,19 @@ pub struct ExtractionTable {
     pub declare_extractor: unsafe extern "C" fn(abi::Str, ExtractCallback) -> bool,
     pub move_to: unsafe extern "C" fn(abi::WorldRef, Pos, u8, Pos, u8, i64) -> i64,
 }
+
+/// Optional v1 suffix for owners that can lend exact storage edits.
+#[repr(C)]
+pub struct SettlementTable {
+    pub base: ExtractionTable,
+    pub declare_settler: unsafe extern "C" fn(abi::Str, settlement::Callback) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SettlementTable, base) == 0);
+    assert!(std::mem::offset_of!(SettlementTable, declare_settler) == size_of::<ExtractionTable>());
+    assert!(size_of::<SettlementTable>() == size_of::<ExtractionTable>() + size_of::<usize>());
+};
 
 pub struct Sink<'a> {
     callback: SinkCallback,
