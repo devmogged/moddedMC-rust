@@ -155,7 +155,7 @@ def review_native(report, limit):
         print(f"{len(gap['ports']):5}  {gap['total']:5}  {gap['kind']} / {gap['reason']}")
 
 
-def main(argv=None):
+def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="JSON list of {port, jar, [against]} relative to the working directory")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
@@ -167,7 +167,7 @@ def main(argv=None):
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
     parser.add_argument("--goal-adapters", action="store_true",
                         help="show shared constructor drafts from --plan, filtered with --select")
-    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --modules or --verify-actions")
+    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --modules, --verify-actions, --verify-client or --verify-art")
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
@@ -270,9 +270,14 @@ def main(argv=None):
         parser.error("--art-baseline requires --verify-art")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if args.port_dir and not ((args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art)
-                              and args.manifest.suffix.lower() == ".jar"):
+    single = args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art
+    jar = args.manifest.suffix.lower() == ".jar"
+    if args.port_dir and not (single and jar):
         parser.error("--port-dir requires a single JAR and --plan, --modules, --verify-art, --verify-client or --verify-actions")
+    if jar and not single:
+        parser.error("this mode requires a release manifest")
+    if jar and not args.port_dir:
+        parser.error("provide the existing or prospective --port-dir for this JAR")
     if (args.write or args.adopt or args.regenerate) and not args.modules:
         parser.error("--write, --adopt and --regenerate require --modules")
     if args.against and not args.port_dir:
@@ -283,14 +288,17 @@ def main(argv=None):
         parser.error("--corpus-cache requires --hooks")
     if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
+    return parser, args, verifying
+
+
+def main(argv=None):
+    parser, args, verifying = parse_args(argv)
     try:
         if args.results:
             import port_checks
             return port_checks.inspect(args.manifest, args.limit, args.json)
         if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
             if args.manifest.suffix.lower() == ".jar":
-                if not args.port_dir:
-                    parser.error("provide the existing or prospective --port-dir for this JAR")
                 entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
                 if args.against:
                     entries[0]["against"] = str(args.against)
