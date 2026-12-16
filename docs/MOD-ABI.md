@@ -4648,6 +4648,32 @@ the unaccepted extraction to the original group distribution. Ambiguous or
 pending-save bodies reject read-only quotes. The original mounted-energy
 table prefix remains unchanged.
 
+#### Durable energy proposals
+
+The optional `SettlementTable` suffixes on `create:stationary_energy` and
+`create:mounted_energy` preserve both v1 prefixes. A stationary provider
+registers its identified leaves with `stationary_energy::settlement::declare`.
+The dispatcher supplies a face, exposed port, quoted physical store, direction
+and exact positive quantity for each side. The two amounts must match and the
+physical stores must differ. Composite routing still owns edge reservations.
+
+The provider rechecks the port, physical identity, limits and current capacity.
+It lends complete block-entity preimages and proposed replacements through
+`Decision::commit`. A single-cell store can use `Decision::commit_port`.
+The physical store must change. A multiblock member or dock can be an unchanged guard.
+An archive-backed owner lends the port and one exact archive edit. A portable
+interface can forward the decision to the mounted owner with `MountedEnergy::settle`.
+Only the first submission counts, including a refusal. A callback cannot
+report success on behalf of the journal.
+
+The source proposal stays borrowed during the receiver callback. Use only
+nonblocking owner locks and do not reenter energy routing. Publish mirrored
+state only when the decision succeeds. The host compares up to eight distinct
+cells and at most one archive under `moddedmc:multi_entity_cas` v1. A refusal
+leaves the energy at the source. Never follow a failed decision with a
+separate debit or credit. Existing one-sided transfers and legacy extraction
+callbacks do not provide this guarantee.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.

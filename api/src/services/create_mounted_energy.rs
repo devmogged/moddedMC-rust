@@ -1,5 +1,5 @@
 //! Declarative mounted FE storage using Create's contraption ownership.
-use crate::services::stationary_energy::{Sink, SinkCallback, StoreQuote};
+use crate::services::stationary_energy::{Sink, SinkCallback, StoreQuote, settlement};
 use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:mounted_energy";
@@ -32,6 +32,19 @@ pub struct IdentifiedTable {
         unsafe extern "C" fn(abi::WorldRef, Pos, i32, SinkCallback, *mut std::ffi::c_void) -> i64,
 }
 
+/// Optional v1 suffix. The live bearing owns both the saved and runtime body.
+#[repr(C)]
+pub struct SettlementTable {
+    pub base: IdentifiedTable,
+    pub settle: settlement::Callback,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SettlementTable, base) == 0);
+    assert!(std::mem::offset_of!(SettlementTable, settle) == size_of::<IdentifiedTable>());
+    assert!(size_of::<SettlementTable>() == size_of::<IdentifiedTable>() + size_of::<usize>());
+};
+
 #[derive(Clone, Copy)]
 pub struct MountedEnergy(&'static Table, Option<&'static IdentifiedTable>);
 
@@ -43,6 +56,13 @@ pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
 }
 
 impl MountedEnergy {
+    /// Forward a single-use settlement request after checking the port's own limits.
+    pub fn settle(self, decision: settlement::Decision<'_>) {
+        // SAFETY: require the entire suffix before borrowing the world and decision.
+        if let Ok(table) = unsafe { services::require::<SettlementTable>(NAME, VERSION) } {
+            unsafe { decision.forward(table.settle) };
+        }
+    }
     /// The live contraption, not the stationary dock, is the shared store.
     pub fn quote(self, world: World<'_>, pos: Pos, receive: bool) -> Option<StoreQuote> {
         let table = self.1?;

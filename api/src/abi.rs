@@ -5586,6 +5586,7 @@ pub struct PlayerSlotEdit {
 /// An optional custom block-entity participant, guarded by its loaded
 /// state, process-local incarnation and complete saved entity NBT.
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct ContentEntityEdit {
     pub position: Pos,
     pub state: u32,
