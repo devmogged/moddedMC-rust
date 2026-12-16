@@ -1,34 +1,46 @@
-# The alchemy filter accepts an ominous bottle, applies its native amplifier and returns one bottle.
+# The ominous bottle applies its native amplifier and is disposed of without a glass remainder.
 mods target\mods\sophisticated-backpacks.mmc
 start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed$ && execute if loaded 4 153 4
+cmd fill 1 152 1 13 152 8 minecraft:stone
+cmd fill 1 153 1 13 157 8 minecraft:air
+cmd tp tester 4.5 153 4.5
+await 15 \[bot\] teleported to .*4\.5.*153\.0.*4\.5
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
 cmd item replace entity tester hotbar.2 with minecraft:ominous_bottle[minecraft:ominous_bottle_amplifier=2]
+bot expect inventory-within 8 slot 38 minecraft:ominous_bottle 1
 bot hotbar 0
 bot use-item main
-wait 1
+bot expect inventory-within 8 menu 90
 bot inventory-click 49 left
-wait 1
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
 bot inventory-click 82 shift-left
-bot expect slot 0 minecraft:paper 1
-await 5 expect inventory ok slot 0 paper 1
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+bot expect inventory-within 8 slot 20 minecraft:comparator 1
 bot inventory-click 20 left
 wait 1
 bot inventory-click 83 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:ominous_bottle 1
 bot inventory-click 0 left
-bot expect slot 0 minecraft:ominous_bottle 1
-await 5 expect inventory ok slot 0 ominous_bottle 1
+bot expect inventory-within 8 slot 0 minecraft:ominous_bottle 1
+bot expect cursor minecraft:ominous_bottle 1
 bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:air 0
 bot inventory-click 83 shift-left
-bot expect slot 0 minecraft:ominous_bottle 1
-await 5 expect inventory ok slot 0 ominous_bottle 1
+bot expect inventory-within 8 slot 0 minecraft:ominous_bottle 1
 bot inventory-close
-await-cmd 12 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:bad_omen",amplifier:2}]}]
+await-cmd 12 ^Test passed$ && execute if data entity tester active_effects[{id:"minecraft:bad_omen",amplifier:2b}]
+await-cmd 8 No items were found on player tester && clear tester minecraft:glass_bottle 0
 bot quit
 stop
 start
@@ -37,9 +49,9 @@ botstart tester
 await 30 \[bot\] joined as tester
 bot hotbar 0
 bot use-item main
-wait 1
-bot expect slot 0 minecraft:glass_bottle 1
-await 5 expect inventory ok slot 0 glass_bottle 1
+bot expect inventory-within 8 menu 90
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
 reject (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

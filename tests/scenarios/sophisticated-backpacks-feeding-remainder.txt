@@ -33,6 +33,7 @@ start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester active_effects[{id:"minecraft:night_vision"}]
 bot hotbar 0
 bot use-item main
 wait 1
