@@ -207,8 +207,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
-    resources = Path(port).resolve(strict=True) / "resources"
-    assets = resources / "assets"
+    if port is None and (not models or served or screens or registered or packaged):
+        raise ValueError("release-only art checks need explicit model roots")
+    resources = Path(port).resolve(strict=True) / "resources" if port is not None else None
+    assets = resources / "assets" if resources is not None else None
     files = {}
     if not registered and (select or available):
         raise ValueError("--select and --available require --registered")
@@ -235,15 +237,15 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
 
         def read(name, optional=False, *, definition=False, stage=True):
             nonlocal size
-            path = resources / name
+            path = resources / name if resources is not None else None
             # Only trusted native descriptors can supply expectations. Served model
             # and texture bytes must always come from the captured resource pack.
             shipped = package is not None and (definition or not served) and name in package.NameToInfo
-            if definition and not shipped and (package is not None or not path.is_file()):
+            if definition and not shipped and (package is not None or path is None or not path.is_file()):
                 if optional:
                     return None
                 raise ValueError(f"missing native definition {name}")
-            local = not shipped and (definition or (not served and path.is_file()))
+            local = not shipped and (definition or (not served and path is not None and path.is_file()))
             if local:
                 safe_path(path)
                 length = path.stat().st_size
@@ -309,13 +311,14 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                 visit(child, name)
             active.remove(name)
 
-        if not served:
+        if not served and assets is not None:
             for path in sorted(assets.glob("*/models/**/*.json")):
                 name = path.relative_to(resources).as_posix()
                 if not all(map(identifier, name.split("/"))):
                     raise ValueError(f"invalid local model path {name}")
                 roots[name] = "native model"
-        for pattern in ("*/moddedmc/display_parts.json", "*/moddedmc/item_definitions/**/*.json"):
+        descriptors = ("*/moddedmc/display_parts.json", "*/moddedmc/item_definitions/**/*.json")
+        for pattern in descriptors if assets is not None else ():
             if registered and "item_definitions" in pattern:
                 continue  # Check the selected items below, including package-only overrides.
             for path in sorted(assets.glob(pattern)):

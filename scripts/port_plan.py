@@ -21,6 +21,7 @@ import port_motion
 import port_registry
 import port_settings
 import port_spawns
+import port_state_models
 from port_jar import Release, changed_files, decode, safe_path
 
 
@@ -67,7 +68,14 @@ def generated(entry, goals, *, products=None):
         extra = {}
         try:
             safe_path(rules)
-            if name == "layouts":
+            if name == "models":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_state_models.select(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_state_models.module(chosen)
+                row.update(port_state_models.summary(chosen))
+                if products is not None:
+                    products["models_source"] = chosen
+            elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_layouts.module(chosen)
