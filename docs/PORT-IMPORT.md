@@ -180,6 +180,17 @@ count and position within six blocks of the expected drop. The generator runs
 the same action with space and with a full inventory, checks for duplicate
 items in both places and repeats the observations after two restarts.
 
+For an automatic machine, start with the [schematic printer fixture](../tests/fixtures/cei-printer-schematic.toml).
+Leave the blocks force-loaded and finish setup with the next operation armed
+while ticks are frozen. Supply resources for exactly one operation. The
+`[machine]` table describes saved stacks by position, NBT path, ID, and either
+`count` or fluid `amount`. Set `consume` on each input that leaves a remainder.
+List unchanged templates in `catalysts` and products and byproducts in `outputs`.
+A product may replace a fully consumed input. Use `components` for an SNBT
+predicate, `guard` for common block assertions and `drop` for a single expected
+ground stack in a clear area. Recovery checks the saved decision before
+allowing a retry, then checks the completed recipe again after restart.
+
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
 merging into an existing stack on exit. It starts the first recovery boot frozen,

@@ -142,6 +142,41 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row | {"prepare": "start-crash host_after_transfer_commit"})
 
+    def test_machine_retries_after_observing_exact_debits(self):
+        spec = TESTS / "fixtures/cei-printer-schematic.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 7)
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        body = cases["cei-printer-schematic-before-transfer-commit.txt"].decode()
+        self.assertIn("recover-crash host_before_transfer_commit\nawait-crash 60\n", body)
+        frozen, done = body.split("start frozen\n")[1].split("cmd tick unfreeze\n")
+        self.assertIn('empty_schematic",count:2', frozen)
+        self.assertIn('ink",amount:19', frozen)
+        self.assertIn("unless entity @e", frozen)
+        self.assertEqual(done.count('ink",amount:9'), 2)
+        self.assertEqual(done.count('empty_schematic",count:1'), 2)
+        self.assertEqual(done.count("PrintingTemplate{"), 2)
+        self.assertEqual(done.count('nbt={Item:{id:"create:schematic",count:1,components:'), 2)
+
+    def test_machine_allows_in_place_results_but_refuses_ambiguous_destinations(self):
+        source = {"pos": [1, 50, 1], "path": "Stack", "id": "minecraft:sand", "count": 1}
+        product = source | {"id": "minecraft:glass"}
+        byproduct = product | {"path": "Extras[0]", "id": "minecraft:bowl"}
+        machine = {"inputs": [source], "outputs": [product, byproduct]}
+        row = {"name": "furnace", "mods": ["example"], "prepare": "cmd tick freeze"}
+        cases = port_recovery.render(row | {"machine": machine})
+        self.assertEqual(len(cases), 4)
+        body = cases["furnace-normal.txt"].decode()
+        self.assertIn('Stack{id:"minecraft:sand",count:1} unless data block 1 50 1 Extras[0]', body)
+        self.assertIn('Stack{id:"minecraft:glass",count:1} if data block 1 50 1 Extras[0]{id:"minecraft:bowl"', body)
+        for change in ({"inputs": [source | {"count": 2, "consume": 1}]},
+                       {"inputs": [source | {"consume": 0}]}, {"catalysts": [source]},
+                       {"outputs": [product, product]}, {"inputs": [source | {"consume": 2}]},
+                       {"outputs": [product | {"path": "Other\nstop"}]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": machine | change})
+
     def test_balances_and_automatic_retry(self):
         for kind in ("stationary", "mounted"):
             spec = TESTS / f"fixtures/create-new-age-{kind}-transfer.toml"

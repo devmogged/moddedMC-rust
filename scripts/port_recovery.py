@@ -289,7 +289,99 @@ def hopper_cases(row):
     return cases
 
 
-def render(row, *, settled=None):
+def machine_cases(row):
+    """Observe an armed automatic recipe before a retry and after one complete operation."""
+    machine = row["machine"]
+    if (row.keys() != {"name", "mods", "prepare", "machine"}
+            or not isinstance(row["prepare"], str) or not row["prepare"].strip()
+            or not isinstance(machine, dict)
+            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard"}
+            or not machine.get("inputs") or not (machine.get("outputs") or "drop" in machine)):
+        raise ValueError("expected machine inputs, products and setup")
+    guard = machine.get("guard", "")
+    if not isinstance(guard, str) or (guard and not re.fullmatch(r"(?:if|unless) data block [^\r\n]+", guard)):
+        raise ValueError("expected a common block guard")
+
+    def stack(entry, role):
+        if not isinstance(entry, dict):
+            raise ValueError("expected a machine stack")
+        quantity = "amount" if "amount" in entry and role != "drop" else "count"
+        fields = {"pos", "id", quantity, "components"}
+        if role != "drop":
+            fields.add("path")
+        if role == "inputs":
+            fields.add("consume")
+        pos, item, n = (entry.get(k) for k in ("pos", "id", quantity))
+        consume, components = entry.get("consume", n), entry.get("components")
+        if (entry.keys() - fields or not isinstance(pos, list) or len(pos) != 3
+                or any(type(v) is not int or not -(2**31) <= v < 2**31 for v in pos)
+                or not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item)
+                or item == "minecraft:air" or type(n) is not int
+                or not 1 <= n <= (99 if quantity == "count" else 2**31 - 1)
+                or type(consume) is not int or not 1 <= consume <= n
+                or ("components" in entry and (not isinstance(components, str)
+                                              or not re.fullmatch(r"\{[^\r\n]+\}", components)))):
+            raise ValueError("invalid machine stack or consumption")
+        suffix = f",components:{components}" if components else ""
+
+        def match(size):
+            return f'{{id:"{item}",{quantity}:{size}{suffix}}}' if size else ""
+
+        return tuple(pos), match(n), match(n - consume)
+
+    before, after, loaded = {}, {}, {}
+    for role in ("inputs", "catalysts", "outputs"):
+        entries = machine.get(role, [])
+        if not isinstance(entries, list):
+            raise ValueError("expected a list of machine stacks")
+        for entry in entries:
+            pos, full, left = stack(entry, role)
+            path = entry.get("path")
+            if not isinstance(path, str) or not re.fullmatch(r"\w+(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)*", path, re.ASCII):
+                raise ValueError("invalid machine stack path")
+            site = loaded.setdefault(pos, " ".join(map(str, pos)))
+            key = f"block {site} {path}"
+            # A fully consumed input may be replaced in place.
+            if (key in before and role != "outputs") or key in after:
+                raise ValueError("overlapping machine stacks")
+            if role != "outputs":
+                before[key] = full
+            if role != "inputs" or left:
+                after[key] = left if role == "inputs" else full
+    if before == after:
+        raise ValueError("machine decision must be observable")
+    ground = "drop" in machine
+    pos = next(iter(loaded))
+    if ground:
+        pos, payout, _ = stack(machine["drop"], "drop")
+        loaded[pos] = " ".join(map(str, pos))
+    x, y, z = pos
+    near = f"type=minecraft:item,x={x},y={y},z={z},distance=..4"
+    none = f"await-cmd 10 ^Test passed$ && execute unless entity @e[{near}]"
+    one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
+    drops = f"{one}@e[{near},nbt={{Item:{payout}}}]\n{one}@e[{near}]" if ground else none
+    load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
+
+    def observe(image):
+        checks = [f"if data {key}{image[key]}" if key in image else f"unless data {key}"
+                  for key in dict.fromkeys([*before, *after])]
+        if guard:
+            checks.append(guard)
+        return "await-cmd 20 ^Test passed$ && execute " + " ".join(checks)
+
+    ready = f"{observe(before)}\n{none}"
+    done = f"{observe(after)}\n{drops}"
+    # The preimage is frozen by the fixture before setup is saved. The first
+    # recovery boot must inspect the journal decision before allowing a retry.
+    return render(dict(name=row["name"], mods=row["mods"], drop=ground,
+                       prepare=f"{row['prepare'].strip()}\n{ready}",
+                       success=f"{load}\n{done}",
+                       before=f"{load}\n{ready}\ncmd tick unfreeze\n{done}",
+                       after=f"{load}\n{observe(after)}\ncmd tick unfreeze\n{done}"),
+                  settled=f"{load}\n{done}", automatic=True)
+
+
+def render(row, *, settled=None, automatic=False):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
     if "menu" in row:
         return menu_cases(row)
@@ -299,6 +391,8 @@ def render(row, *, settled=None):
         return delivery_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
+    if "machine" in row:
+        return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
                     "names", "balances", "load", "resume"}
             or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
@@ -321,6 +415,8 @@ def render(row, *, settled=None):
 
     blocks = {}
     for field in ("prepare", "trigger", "before", "after", "success"):
+        if automatic and field == "trigger":
+            continue
         source = row.get(field, "")
         if not isinstance(source, str) or (not source.strip() and (not checks or field in ("prepare", "trigger"))):
             raise ValueError(f"missing {field} steps")
@@ -350,7 +446,14 @@ def render(row, *, settled=None):
             raise ValueError(f"duplicate scenario {path}")
         steps = [mods, "start", blocks["prepare"], "cmd save-all flush", "await 30 Saved the game", "stop", ""]
         if point == "normal":
-            steps.extend(["start", blocks["trigger"], blocks["success"], "stop"])
+            steps.append("start")
+            if not automatic:
+                steps.append(blocks["trigger"])
+            steps.extend([blocks["success"], "stop"])
+        elif automatic:
+            # A force-loaded machine can commit before the first command is read.
+            steps.extend([f"recover-crash {point}", "await-crash 60", "expect Started server",
+                          f"expect injected process termination at {point}"])
         else:
             steps.extend([f"start-crash {point}", blocks["trigger"], "await-crash",
                           f"expect injected process termination at {point}"])
