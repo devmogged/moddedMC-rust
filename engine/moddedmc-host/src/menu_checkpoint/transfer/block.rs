@@ -299,10 +299,20 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
 pub static MULTI_ENTITY_CAS_V4: abi::MultiEntityCasV4 =
     multi_entity_cas_v4(size_of::<abi::MultiEntityCasV4>());
 
-pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 = abi::MultiEntityCasV5 {
-    base: multi_entity_cas_v4(size_of::<abi::MultiEntityCasV5>()),
-    compare_menu: crate::player_transactions::menu_cells::compare_menu,
+pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 =
+    multi_entity_cas_v5(size_of::<abi::MultiEntityCasV5>());
+
+pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 = abi::MultiEntityCasV6 {
+    base: multi_entity_cas_v5(size_of::<abi::MultiEntityCasV6>()),
+    compare_output: compare_entity_output,
 };
+
+const fn multi_entity_cas_v5(size: usize) -> abi::MultiEntityCasV5 {
+    abi::MultiEntityCasV5 {
+        base: multi_entity_cas_v4(size),
+        compare_menu: crate::player_transactions::menu_cells::compare_menu,
+    }
+}
 
 const fn multi_entity_cas_v4(size: usize) -> abi::MultiEntityCasV4 {
     abi::MultiEntityCasV4 {
@@ -360,6 +370,65 @@ pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntity
         },
         replacement: crate::block_output::optional_entity(edit.replacement)??,
     })
+}
+
+unsafe extern "C" fn compare_entity_output(
+    raw: abi::WorldRef,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+    drops: *const abi::Str,
+    drop_count: usize,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> bool {
+    if drop_count == 0 {
+        // SAFETY: the caller lends the same world and participant slice as v1.
+        return unsafe { compare_entities(raw, entities, count) };
+    }
+    if raw.is_null()
+        || entities.is_null()
+        || drops.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || drop_count > abi::MAX_BLOCK_BREAK_DROPS
+        || crate::saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the caller lends a live world and both bounded arrays for this call.
+    let (Some(world), entities, drops) = (unsafe {
+        (
+            crate::content::world(raw),
+            std::slice::from_raw_parts(entities, count),
+            std::slice::from_raw_parts(drops, drop_count),
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if cells
+        .iter()
+        .all(|cell| cell.expected.entity.as_ref() == Some(&cell.replacement))
+    {
+        return false;
+    }
+    let Some(plans) = crate::block_output::positioned_drop_plans(world, position, velocity, drops)
+    else {
+        return false;
+    };
+    let Some(outputs) = plans
+        .iter()
+        .map(crate::player_transactions::publication)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    settle_content_entities_with(world, &cells, outputs, None, Settlement::Normal, || {}).is_ok()
 }
 
 unsafe extern "C" fn compare_entities(

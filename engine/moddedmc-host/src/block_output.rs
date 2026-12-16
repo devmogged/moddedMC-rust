@@ -195,28 +195,39 @@ unsafe extern "C" fn item_at(
     else {
         return false;
     };
+    if cell.incarnation == 0 || cell.replacement.len == 0 {
+        return false;
+    }
+    let Some(plans) = positioned_drop_plans(world, position, velocity, &[stack]) else {
+        return false;
+    };
+    commit(world, cell, None, &plans).is_some()
+}
+
+pub fn positioned_drop_plans(
+    world: &World,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+    stacks: &[Str],
+) -> Option<Vec<DropPlan>> {
     let [x, y, z] = position.0;
     if !position.0.iter().all(|axis| axis.abs() <= 30_000_000.0)
         || !velocity.0.iter().all(|axis| axis.is_finite())
-        || cell.incarnation == 0
-        || cell.replacement.len == 0
     {
-        return false;
+        return None;
     }
     let position = Vector3::new(x, y, z);
     let block = BlockPos::floored_v(position);
     if !world.is_in_build_limit(block) || world.get_block_state_if_loaded(&block).is_none() {
-        return false;
+        return None;
     }
-    let Some(mut plans) =
-        ground_drop_plans_with(world, position, &[stack], crate::stacks::read_exact_stack)
-    else {
-        return false;
-    };
-    plans[0]
-        .record
-        .put_list("Motion", velocity.0.map(NbtTag::Double).to_vec());
-    commit(world, cell, None, &plans).is_some()
+    let mut plans =
+        ground_drop_plans_with(world, position, stacks, crate::stacks::read_exact_stack)?;
+    for plan in &mut plans {
+        plan.record
+            .put_list("Motion", velocity.0.map(NbtTag::Double).to_vec());
+    }
+    Some(plans)
 }
 
 unsafe extern "C" fn break_drops(

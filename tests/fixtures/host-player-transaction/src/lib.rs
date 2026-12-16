@@ -52,6 +52,7 @@ impl Mod for Fixture {
         items::require()?;
         player_transactions::require()?;
         multi_entity_cas::require_player_output()?;
+        multi_entity_cas::require_output()?;
         interaction::require_block_replacement_selection()?;
         containers::require_native_container_deliveries()?;
         loaded_worlds::require()?;
@@ -141,12 +142,22 @@ impl Mod for Fixture {
             "Test cross-world paired slots",
             8,
         )?;
+        reg.add_command("abi_cell_output", "Settle two cells and ground output", 9)?;
         content::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_tick(reg, consumable_tick)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 9 {
+            let passed = loaded_worlds::require()
+                .ok()
+                .and_then(|worlds| worlds.with_world("minecraft:overworld", run_cell_output))
+                .flatten()
+                .unwrap_or(false);
+            moddedmc_api::info(&format!("abi cell output passed={passed}"));
+            return i32::from(passed);
+        }
         let passed = command
             .player
             .as_ref()
@@ -317,6 +328,61 @@ fn run_staged_cells(args: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
             && states == [glass, air]
             && args.stack.count() == if args.creative { 2 } else { 1 },
     )
+}
+
+fn run_cell_output(world: World<'_>) -> Option<bool> {
+    let output = multi_entity_cas::require_output().ok()?;
+    let source = world.entity_snapshot(SOURCE)?;
+    let destination = world.entity_snapshot(DESTINATION)?;
+    let mut stock = read(&source.nbt)?;
+    let mut tray = read(&destination.nbt)?;
+    let Value::Compound(stack) = stock.remove("Input")? else {
+        return None;
+    };
+    if !exact_diamond(&stack, 7, 77) || tray.contains_key("Paid") {
+        return None;
+    }
+    tray.insert("Paid".into(), Value::Compound(with_count(&stack, 4)));
+    let after = encode(&stock)?;
+    let received = encode(&tray)?;
+    let two = encode(&with_count(&stack, 2))?;
+    let mut byproduct = with_count(&stack, 1);
+    byproduct.insert("id".into(), Value::String("minecraft:emerald".into()));
+    let one = encode(&byproduct)?;
+    let drops = [two.as_slice(), one.as_slice()];
+    let attempt = |expected: &EntitySnapshot, stacks: &[&[u8]], pos| {
+        output.compare(
+            world,
+            &[
+                multi_entity_cas::Participant {
+                    position: SOURCE,
+                    expected: &source,
+                    replacement: &after,
+                },
+                multi_entity_cas::Participant {
+                    position: DESTINATION,
+                    expected,
+                    replacement: &received,
+                },
+            ],
+            stacks,
+            pos,
+            [0.0; 3],
+        )
+    };
+    let pos = [3004.5, 300.0, 3004.5];
+    let mut stale = destination.clone();
+    stale.incarnation = stale.incarnation.wrapping_add(1);
+    if attempt(&stale, &drops, pos)
+        || attempt(&destination, &[&two, &[1, 2]], pos)
+        || attempt(&destination, &drops, [f64::NAN; 3])
+        || world.entity_snapshot(SOURCE)?.nbt != source.nbt
+        || world.entity_snapshot(DESTINATION)?.nbt != destination.nbt
+    {
+        return Some(false);
+    }
+    moddedmc_api::info("abi cell output refusals preserved both ledgers");
+    Some(attempt(&destination, &drops, pos) && !attempt(&destination, &drops, pos))
 }
 
 fn run_output(world: World<'_>, player: Entity<'_>) -> Option<bool> {

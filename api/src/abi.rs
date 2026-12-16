@@ -6373,6 +6373,21 @@ pub struct MultiEntityCasV5 {
     pub compare_menu: unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
 }
 
+/// Adds positioned ground output from multiple loaded block entities.
+#[repr(C)]
+pub struct MultiEntityCasV6 {
+    pub base: MultiEntityCasV5,
+    pub compare_output: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const Str,
+        usize,
+        Vec3,
+        Vec3,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6388,6 +6403,11 @@ const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV5, base) == 0);
     assert!(std::mem::offset_of!(MultiEntityCasV5, compare_menu) == size_of::<MultiEntityCasV4>());
     assert!(size_of::<MultiEntityCasV5>() == size_of::<MultiEntityCasV4>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV6, compare_output) == size_of::<MultiEntityCasV5>()
+    );
+    assert!(size_of::<MultiEntityCasV6>() == size_of::<MultiEntityCasV5>() + size_of::<usize>());
     assert!(std::mem::offset_of!(MenuCellEdit, cursor) == 2 * size_of::<u64>());
     assert!(
         std::mem::offset_of!(MenuCellEdit, selected)
