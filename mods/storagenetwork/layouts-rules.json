@@ -57,6 +57,8 @@
     }
   },
   "watch": [
+    "com/lothrazar/storagenetwork/api/DimPos",
+    "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver",
     "com/lothrazar/storagenetwork/gui/DefaultNetworkWidget",
     "com/lothrazar/storagenetwork/gui/components/ButtonRequest",
     "com/lothrazar/storagenetwork/gui/ContainerNetwork",

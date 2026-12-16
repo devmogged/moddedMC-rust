@@ -28,9 +28,9 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 ### Simple Storage Network Receiver (#47)
 
-- **[verified]** The 26.3 client placed the upgrade slot at (80, 35) in both states, disabled the adjacent slot and placed the second hotbar cell at (26, 142). The Receiver still shows status in its title and binding details outside the panel.
+- **[verified]** The [26.3 client](../tests/client/storagenetwork-receiver.txt) drew Unbound, Active and Dormant at (8, 18) in their release colors and the bound address at (8, 58). It followed Root removal and replacement without reopening, kept the installed upgrade through restart and returned exactly one. The slot at (80, 35) showed its hint only inside the empty slot.
 
-- **[review]** Bind a Receiver to a master and place it in the Nether. Compare the binding tooltip, dimension and coordinates, upgrade slot and active or dormant indication with 26.1.2-1.13.2 at small GUI scales. The [client check](../tests/client/storagenetwork-receiver.txt) verifies the model, both states, upgrade return and a withdrawal after reconnect.
+- **[review]** Bind a Receiver to a distant Root and place it in the Nether. Compare the binding tooltip and the readability of long addresses at small GUI scales with 26.1.2-1.13.2. The automated client check uses a short Overworld address.
 
 ### Simple Storage Network Cradle (#47)
 

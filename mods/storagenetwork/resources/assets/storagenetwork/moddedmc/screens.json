@@ -44,10 +44,16 @@
       "holder": {"texture":"textures/gui/slot.png","width":18,"height":18}
     },
     "containerSlots": 27,
-    "stateSlot": -1,
+    "stateSlot": 0,
     "inventory": {"hotbarY":142,"x":8,"y":84},
     "slots": [
-      {"index":13,"x":80,"y":35,"frame":"holder"}
+      {"index":13,"x":80,"y":35,"frame":"holder","emptyHint":"Insert a Chunkload Upgrade to keep this receiver and its Root loaded"}
+    ],
+    "stateLabels": [
+      {"key":"unbound","x":8,"y":18,"color":-5592406},
+      {"key":"active","x":8,"y":18,"color":-11141291},
+      {"key":"dormant","x":8,"y":18,"color":-171},
+      {"key":"address","x":8,"y":58,"color":-11184811}
     ],
     "labels": [
       {"text":"Inventory","x":8,"y":72,"centered":false,"color":-12566464}

@@ -2730,6 +2730,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
     receiver::tick(api, world, tick, events);
+    holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
     chunkload::tick(api, world, tick, events);
