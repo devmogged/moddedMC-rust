@@ -851,6 +851,9 @@ fn write_model_report(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
 ) -> io::Result<()> {
+    let selected = std::env::var("MODDEDMC_HARNESS_MODEL_STATES").unwrap_or_default();
+    let requested: HashSet<_> = selected.split_terminator(',').collect();
+    let mut states = BTreeMap::new();
     let mut models = BTreeMap::new();
     let mut special = BTreeMap::new();
     let mut chests = BTreeMap::new();
@@ -858,6 +861,26 @@ fn write_model_report(
     for block in blocks {
         let mut roots = BTreeSet::new();
         if let Some(registered) = Block::from_name(&block.id) {
+            if requested.contains(block.id.as_str()) {
+                if registered.states.len() != block.states.len() {
+                    return Err(io::Error::other("block model report state count mismatch"));
+                }
+                let mut variants = Vec::with_capacity(block.states.len());
+                for (state, visual) in registered.states.iter().zip(&block.states) {
+                    // The vanilla property enum cannot express every native key.
+                    let entry = pumpkin_data::content::state(state.id.as_u32())
+                        .ok_or_else(|| io::Error::other("unknown native model state"))?;
+                    let body = if !visual.model.is_empty() {
+                        &visual.model
+                    } else if visual.bounded {
+                        &visual.rotating_model
+                    } else {
+                        &visual.overflow_body
+                    };
+                    variants.push((&*entry.properties, body));
+                }
+                states.insert(&block.id, variants);
+            }
             if let Some(kind) = crate::content::sign_kind(registered) {
                 special.insert(&block.id, kind);
             } else if pumpkin_core::block::blocks::chests::registered_chest_template(registered)
@@ -903,7 +926,7 @@ fn write_model_report(
     for item in items {
         defaults.insert(&item.id, &item.model);
     }
-    let report = json!({
+    let mut report = json!({
         "version": 1,
         "pack_sha256": hex(resource_hash),
         "packaged_only": packaged_assets_only(),
@@ -912,6 +935,10 @@ fn write_model_report(
         "special": special,
         "chests": chests,
     });
+    if !requested.is_empty() {
+        report["version"] = json!(2);
+        report["states"] = json!(states);
+    }
     fs::write(
         cache.join("native-models.json"),
         serde_json::to_vec(&report)?,

@@ -274,6 +274,10 @@ python scripts/port_batch.py cache/port-jars/Quark-4.1-490.jar --port-dir mods/q
 python scripts/port_batch.py cache/releases.json --verify-art target/mods --with-package curios --port-number 25587 --client-jar cache/client-26.3.jar
 ```
 
+With `--select`, the batch checks the selected registrations and their
+dependencies. It skips unrelated loose models and display parts. Omit
+`--select` for the whole port, including those additional assets.
+
 Supply `--client-jar` to either `port_batch.py --verify-art` or `port_art.py` when checking
 a Minecraft update. The importer indexes the target client's files and records its version and
 SHA-256. It checks stock model paths, parent references and sprite paths without copying client
@@ -359,6 +363,7 @@ $jar = 'cache/port-jars/refinedstorage-fabric-3.2.1.jar'
 python scripts/port_state_models.py $jar --select 'refinedstorage:*controller' --select 'refinedstorage:*network_transmitter'
 python scripts/port_state_models.py $jar --port mods/refinedstorage --check
 python scripts/port_batch.py $jar --port-dir mods/refinedstorage --modules
+python scripts/port_batch.py $jar --port-dir mods/refinedstorage --verify-art target/mods --select 'refinedstorage:*controller'
 ```
 
 For a new binding, compare the suggested `rules` with the states the port
@@ -381,6 +386,16 @@ The normal two-release refresh checks the original file, reviewed rules and
 selected block IDs before replacing a binding. A new or retired wildcard match
 needs review. Run the relevant client scenes with `--release-art` to check what
 players see. The source scan alone cannot prove which state the server selects.
+
+For a port with reviewed model rules, `--verify-art` checks each selected
+release selector against the states registered by the running package. Both
+boots must register the same states. A missing selector, unknown value or
+wrong body fails even when the overall set of models is correct. Multiple
+native states can match one selector. For example, two wiring modes may
+share a light level. The report lists native states without that property
+under `models.unbound_states` so an agent can review old save formats
+separately. These states don't count as matches. Use one source JAR per
+reviewed port and rebuild the host if it only emits version 1 reports.
 
 ## Switch recipes when optional mods change
 

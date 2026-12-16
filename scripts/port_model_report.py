@@ -19,10 +19,13 @@ def selection(path, patterns, served_sha256=None):
     if safe_path(path).stat().st_size > MAX_MEMBER:
         raise ValueError("oversized native model report")
     row = decode(path.read_bytes(), str(path))[0]
+    fields = {"version", "pack_sha256", "blocks", "items", "special", "chests", "packaged_only"}
+    if isinstance(row, dict) and row.get("version") == 2:
+        fields.add("states")
     if (not isinstance(row, dict)
-            or set(row) != {"version", "pack_sha256", "blocks", "items", "special", "chests", "packaged_only"}
+            or set(row) != fields
             or type(row["packaged_only"]) is not bool
-            or type(row["version"]) is not int or row["version"] != 1
+            or type(row["version"]) is not int or row["version"] not in (1, 2)
             or not isinstance(row["pack_sha256"], str) or not re.fullmatch("[a-f0-9]{64}", row["pack_sha256"])
             or not isinstance(row["blocks"], dict) or not isinstance(row["items"], dict)
             or not isinstance(row["special"], dict) or not isinstance(row["chests"], dict)):
@@ -40,6 +43,8 @@ def selection(path, patterns, served_sha256=None):
             or not all(key in blocks and isinstance(kind, str) and identifier(kind)
                        for key, kind in row["special"].items())):
         raise ValueError("invalid native model registration")
+    if row["version"] == 2:
+        validate_states(row["states"], blocks)
     if not patterns:
         raise ValueError("select registrations by ID, for example --select 'demo:*'")
     chosen = set()
@@ -52,6 +57,29 @@ def selection(path, patterns, served_sha256=None):
             raise ValueError(f"no native registration matches {pattern!r}")
         chosen.update(matched)
     return row, sorted(chosen)
+
+
+def validate_states(states, blocks):
+    """A state body must be one of this registration's actual model roots."""
+    if not isinstance(states, dict) or states.keys() - blocks.keys():
+        raise ValueError("invalid native model state owners")
+    count = 0
+    for key, entries in states.items():
+        roots = set(blocks[key])
+        seen = set()
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{key}: missing native model states")
+        for pair in entries:
+            count += 1
+            if (count > MAX_ENTRIES or not isinstance(pair, list) or len(pair) != 2
+                    or not isinstance(pair[0], dict) or not isinstance(pair[1], str)
+                    or (pair[1] and pair[1] not in roots)
+                    or not all(k and isinstance(v, str) and v for k, v in pair[0].items())):
+                raise ValueError(f"{key}: invalid native model state")
+            identity = tuple(sorted(pair[0].items()))
+            if identity in seen:
+                raise ValueError(f"{key}: duplicate native model state")
+            seen.add(identity)
 
 
 def references(row, key, override):

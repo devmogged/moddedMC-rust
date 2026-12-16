@@ -203,7 +203,7 @@ def item_models(node, client=None):
 
 
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
-          packaged=None, signs=None, client=None):
+          packaged=None, signs=None, client=None, only_registered=False):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
@@ -214,6 +214,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     files = {}
     if not registered and (select or available):
         raise ValueError("--select and --available require --registered")
+    if only_registered and (not registered or not select or models or screens):
+        raise ValueError("targeted art checks require selected native registrations only")
     visited = {}
     active = set()
     size = 0
@@ -311,14 +313,16 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                 visit(child, name)
             active.remove(name)
 
-        if not served and assets is not None:
+        # A targeted trial follows the selected registration's own dependencies.
+        # Other display parts and loose models still belong to the full port audit.
+        if not served and assets is not None and not only_registered:
             for path in sorted(assets.glob("*/models/**/*.json")):
                 name = path.relative_to(resources).as_posix()
                 if not all(map(identifier, name.split("/"))):
                     raise ValueError(f"invalid local model path {name}")
                 roots[name] = "native model"
         descriptors = ("*/moddedmc/display_parts.json", "*/moddedmc/item_definitions/**/*.json")
-        for pattern in descriptors if assets is not None else ():
+        for pattern in descriptors if assets is not None and not only_registered else ():
             if registered and "item_definitions" in pattern:
                 continue  # Check the selected items below, including package-only overrides.
             for path in sorted(assets.glob(pattern)):
