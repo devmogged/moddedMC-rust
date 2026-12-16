@@ -191,6 +191,10 @@ final class RenderProbes {
 
     /** Count real extracted item models, excluding the fluid geometry carrier. */
     static List<Integer> displayLights(Minecraft mc, BlockPos pos, int radius, String expected) {
+        return displayLights(mc, pos, radius, expected, false);
+    }
+
+    static List<Integer> displayLights(Minecraft mc, BlockPos pos, int radius, String expected, boolean rig) {
         List<Integer> lights = new ArrayList<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
@@ -201,7 +205,12 @@ final class RenderProbes {
             var id = item.itemStack().get(DataComponents.ITEM_MODEL);
             if (id == null || !id.toString().equals(expected)) continue;
             var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
-            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty() || hiddenDisplay(state)) continue;
+            if (!(extracted instanceof ItemDisplayEntityRenderState state)) continue;
+            if (rig) {
+                if (frameIs(state, "RigFrame$Animated")) lights.add(LightCoordsUtil.sky(state.lightCoords));
+                continue;
+            }
+            if (state.item.isEmpty() || hiddenDisplay(state)) continue;
             if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) continue;
             var material = state.item.pickParticleMaterial(RandomSource.create(0));
             if (material != null && !material.sprite().contents().name().toString().equals("minecraft:missingno"))
@@ -252,12 +261,12 @@ final class RenderProbes {
         }
     }
 
-    private static boolean meshDisplay(ItemDisplayEntityRenderState state) {
+    private static boolean frameIs(ItemDisplayEntityRenderState state, String type) {
         try {
             var holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
             if (!holder.isInstance(state)) return false;
             Object frame = holder.getMethod("moddedmc$rigFrame").invoke(state);
-            return Class.forName("dev.moddedmc.companion.rig.DisplayMeshes$Frame").isInstance(frame);
+            return Class.forName("dev.moddedmc.companion.rig." + type).isInstance(frame);
         } catch (ReflectiveOperationException error) {
             return false;
         }
@@ -305,7 +314,7 @@ final class RenderProbes {
             for (float partial : new float[] {0f, 0.5f, 1f}) {
                 var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, partial);
                 if (!(extracted instanceof ItemDisplayEntityRenderState state)
-                        || state.renderState == null || (state.item.isEmpty() && !meshDisplay(state)) || hiddenDisplay(state)) break;
+                        || state.renderState == null || (state.item.isEmpty() && !frameIs(state, "DisplayMeshes$Frame")) || hiddenDisplay(state)) break;
                 var q = state.renderState.transformation().get(state.interpolationProgress).leftRotation();
                 samples.add(List.of(q.x(), q.y(), q.z(), q.w()));
             }

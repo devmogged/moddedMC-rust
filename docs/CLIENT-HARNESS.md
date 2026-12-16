@@ -162,7 +162,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `held_item_state` | optional `offhand` (default false), `min_bar_width`, `max_bar_width` (0-13) | Resolve the actual held item in its first-person context and in GUI context; report `layers`, `gui_layers`, `bar_visible`, `bar_width`, `bar_color`, `body_rotation` (rounded degrees), and `attachment_center_px` (last attachment center in model pixels, when present). |
 | `assert_item_context` | `slot` (hand/head), `item` (registered model ID), `context` (e.g. gui/head), `expected`, `different` (reference item model IDs) | resolve the actual stack in the specified context; compare non-missing baked sprite, model bounds and light mode with the expected reference; the two reference geometries must differ |
 | `assert_break_stage` | `pos`, `stage` (-1 to 9), optional inclusive `max_stage` | waits for the highest native block damage stage at a loaded position, with -1 for no overlay |
-| `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light`, `display_radius` (1–8 blocks from the cell center), and `pose` (boolean) | exact count of matching extracted, non-missing item display models in the block cell or within the requested radius, including zero after removal; optional minimum extracted skylight; `pose:true` also returns each extracted model context, translation, rotation quaternion and scale under `poses` |
+| `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light`, `display_radius` (1–8 blocks from the cell center), `pose` and `rig` (booleans) | Count matching non-missing item display models in the cell or radius. With `rig:true` count only extracted animated geometry passes. Hidden frames and item fallbacks do not qualify. `pose:true` returns the item context, translation, rotation quaternion and scale under `poses`. |
 | `assert_world_text` | `text` (exact text, 1–256 characters), `visible` boolean | observes matching text submitted to the world renderer in completed frames; HUD, inventory and chat text do not count |
 | `assert_display_cycle` | `pos`, `model`, `alternate`, `period` (2-100), `visible_ticks` (1 to period minus one) | samples two or more cycles of complementary display models and checks their client tick phase |
 | `assert_item_display_interpolation` | `models` (distinct item model resource IDs, one live display each after optional `pos` block-cell filtering), `ticks` (2–200) | samples extracted left rotation at partial ticks 0, 0.5 and 1 within each client tick; each model must exhibit a distinct intermediate rotation on at least two client ticks. Detects frame blending, not exact upstream pose equations. |
@@ -338,7 +338,11 @@ FOV. For scenarios that intentionally capture notifications, set
 `MODDEDMC_TESTKIT_SHOW_TOASTS=1` in the native testkit launch environment.
 Other runs keep the default toast suppression. Reference adapter capability
 support must be verified separately.
-For scenarios that exercise optional companion renderers, set
+For animated rig scenarios, set `MODDEDMC_TESTKIT_RIGS=1` to load the companion's pinned
+GeckoLib and the testkit's Fabric API into the isolated client. Use `rig:true` with a positive
+count to check the renderer is active. This checks extraction. Inspect a capture for the actual
+pose, texture and placement.
+For other optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
 and the Fabric API for 26.3.

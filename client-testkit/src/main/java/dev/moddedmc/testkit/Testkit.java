@@ -902,12 +902,15 @@ public final class Testkit implements FabricClientGameTest {
         String model = Wire.string(a, "model");
         int expected = Wire.integer(a, "count", 0, 512);
         int radius = displayRadius(a);
+        if (a.has("rig") && (!a.get("rig").isJsonPrimitive() || !a.getAsJsonPrimitive("rig").isBoolean()))
+            throw new IllegalArgumentException("Expected rig boolean");
+        boolean rig = a.has("rig") && a.get("rig").getAsBoolean();
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            var lights = RenderProbes.displayLights(mc, pos, radius, model);
+            var lights = RenderProbes.displayLights(mc, pos, radius, model, rig);
             int count = lights.size();
             if (count != expected) throw fail("ASSERTION", "Expected " + expected +
-                " displays of " + model + "; observed " + count);
+                (rig ? " animated rig frames of " : " displays of ") + model + "; observed " + count);
             int minSky = a.has("min_sky_light") ? Wire.integer(a, "min_sky_light", 0, 15) : 0;
             if (lights.stream().anyMatch(light -> light < minSky))
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
