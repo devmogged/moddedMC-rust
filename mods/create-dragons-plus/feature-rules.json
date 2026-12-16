@@ -1,0 +1,11 @@
+{
+  "create_dragons_plus:fluid/dye": {
+    "field": "plus/dragons/createdragonsplus/config/CDPFeaturesConfig#dyeFluids",
+    "default": true
+  },
+  "create_dragons_plus:item/blaze_upgrade_smithing_template": {
+    "field": "plus/dragons/createdragonsplus/config/CDPFeaturesConfig#blazeUpgradeSmithingTemplate",
+    "default": false,
+    "enabled_by": "create-enchantment-industry"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "create_enchantment_industry:processing/classic_blaze_enchanter": {
+    "field": "plus/dragons/createenchantmentindustry/config/CEIFeaturesConfig#classicBlazeEnchanter",
+    "default": false,
+    "config": "classic_enchanting"
+  }
+}

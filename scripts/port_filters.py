@@ -9,7 +9,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import port_board
-from port_conditions import bind, predicate
+import port_features
+from port_conditions import bind
 from port_jar import (CONDITIONS, Release, canonical, changed_files, decode, local_data, reason,
                       safe_path, target_recipe, write_files)
 
@@ -18,6 +19,8 @@ OUTPUT = "src/release_conditions.rs"
 
 def expression(node):
     op, *children = node
+    if op == "config":
+        return f"crate::{children[0]}::enabled()"
     if op == "mod":
         return f'present("{children[0]}")?'
     if op == "not":
@@ -46,8 +49,9 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {''']
     if not groups:
         raise ValueError("no packaged recipe conditions, review retirement of any previous module")
-    lines.append('''    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let present = |id: &str| {
+    lines.append("    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;")
+    if any(node[0] != "config" for node in groups):
+        lines.append('''    let present = |id: &str| {
         if id == "minecraft" {
             return Ok(true);
         }
@@ -68,9 +72,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     return "\n".join([*lines, "    Ok(())", "}", ""]).encode()
 
 
-def staged(release, port, *, baseline=False, include=()):
+def staged(release, port, *, baseline=False, include=(), peers=None):
     """Check local predicates, allowing unrelated ingredient and serializer migrations."""
     selected, missing = {}, []
+    features = port_features.bindings(release, port, peers)
     files = local_data(port)
     for name in include:
         if canonical(name) != name or name.split("/")[1] != "recipe" or name not in release.data:
@@ -90,18 +95,18 @@ def staged(release, port, *, baseline=False, include=()):
         if name in release.issues:
             raise ValueError(f"{name}: {release.issues[name]}")
         try:
-            node = predicate(value) if gated else None
+            node = port_features.condition(value, features) if gated else None
             if not baseline and name not in include:
                 local = decode(safe_path(files[name]).read_bytes(), name)[0]
                 if not isinstance(local, dict):
                     raise ValueError("invalid local recipe")
-                actual = predicate(local) if local.keys() & CONDITIONS else None
+                actual = port_features.condition(local, features)
                 if actual != node:
                     raise ValueError("staged conditions differ from release")
             if node:
                 if files[name] != port / "resources/data" / name:
                     raise ValueError("use the canonical resource folder for filtering")
-                selected[name] = bind(node, {})
+                selected[name] = node if node[0] == "config" else bind(node, {})
         except ValueError as error:
             raise ValueError(f"{name}: {error}") from error
     return selected, missing

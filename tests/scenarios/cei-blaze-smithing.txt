@@ -1,0 +1,113 @@
+# Generated feature and smithing checks with the Fabric 2.5.4 pack override.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc target/mods/create-dragons-plus.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd clear crafter
+cmd loot give crafter loot minecraft:chests/bastion_treasure
+await-cmd 5 following entity data: "minecraft: && data get entity crafter Inventory[0].id
+await-cmd 5 Found 1 matching item && clear crafter create_dragons_plus:blaze_upgrade_smithing_template 0
+# create_enchantment_industry/recipe/crafting/blazes_enchanting_handbook.json
+cmd recipe give crafter create_enchantment_industry:crafting/blazes_enchanting_handbook
+await 5 Unknown recipe
+# create_enchantment_industry/recipe/smithing/classic_blaze_enchanter.json
+cmd recipe give crafter create_enchantment_industry:smithing/classic_blaze_enchanter
+await 5 Unknown recipe
+cmd setblock 4 152 3 minecraft:crafting_table
+
+# create_dragons_plus/recipe/crafting/blaze_upgrade_smithing_template.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.1 with create_dragons_plus:blaze_upgrade_smithing_template
+cmd item replace entity crafter inventory.2 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.3 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.4 with minecraft:netherrack
+cmd item replace entity crafter inventory.5 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.6 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.7 with minecraft:blaze_rod
+cmd item replace entity crafter inventory.8 with minecraft:blaze_rod
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"create_dragons_plus:blaze_upgrade_smithing_template"}]}]
+await-cmd 10 ^Found 2 matching item && clear crafter create_dragons_plus:blaze_upgrade_smithing_template 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd setblock 4 152 3 minecraft:smithing_table
+
+# create_enchantment_industry/recipe/smithing/blaze_enchanter.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with create_dragons_plus:blaze_upgrade_smithing_template
+cmd item replace entity crafter inventory.1 with create:blaze_burner
+cmd item replace entity crafter inventory.2 with minecraft:enchanting_table
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 39 minecraft:barrier 1
+bot inventory-click 4 left
+bot inventory-click 0 left
+bot inventory-click 5 left
+bot inventory-click 1 left
+bot inventory-click 6 left
+bot inventory-click 2 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+await-cmd 5 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"create_enchantment_industry:blaze_enchanter",count:1}]}]
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# create_enchantment_industry/recipe/smithing/blaze_forger.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with create_dragons_plus:blaze_upgrade_smithing_template
+cmd item replace entity crafter inventory.1 with create:blaze_burner
+cmd item replace entity crafter inventory.2 with minecraft:anvil
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 39 minecraft:barrier 1
+bot inventory-click 4 left
+bot inventory-click 0 left
+bot inventory-click 5 left
+bot inventory-click 1 left
+bot inventory-click 6 left
+bot inventory-click 2 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+await-cmd 5 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"create_enchantment_industry:blaze_forger",count:1}]}]
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

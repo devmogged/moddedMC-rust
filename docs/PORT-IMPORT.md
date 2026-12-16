@@ -571,6 +571,16 @@ python scripts/port_batch.py cache/addon.json --verify-filters target/mods --wit
 
 Declare `mod release_conditions;` and call its `start()` and `register(registry)` from the corresponding mod callbacks. The generator checks the staged predicates against the release and reports unstaged resources. Updating an existing file needs `--against` and a matching previous module. Compare with `--plan` for drift. The suite's saved projects use their own release lock instead.
 
+For Fabric addons using Dragons Plus features, inspect the declaring constructor and the other packages' metadata together. [Feature rules](../mods/create-dragons-plus/feature-rules.json) bind a literal default and exact field to an enabling native package or a [native config](../mods/create-enchantment-industry/feature-rules.json) with an `enabled()` function. The pack plan checks the overrides against the JARs in its manifest. A changed default, missing provider or conflicting override requires review. Aliases are evidence only. Unrecognized conditions still stop the import.
+
+```sh
+python scripts/port_features.py cache/cdp.jar --peer create-enchantment-industry cache/cei.jar
+python scripts/port_features.py cache/cdp.jar --peer create-enchantment-industry cache/cei.jar --check mods/create-dragons-plus --feature create_dragons_plus:item/blaze_upgrade_smithing_template --mod create --mod create-enchantment-industry --scenario cache/template.txt
+python scripts/port_features.py cache/cei.jar --check mods/create-enchantment-industry --feature create_enchantment_industry:processing/classic_blaze_enchanter --mod create --mod create-dragons-plus --enable-with ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json --scenario tests/scenarios/cei-classic-trial.txt
+```
+
+Generate the negative case at a fresh path by omitting the enabling `--mod` or the `--enable-with` fixture. Keep the peer JAR for the metadata check. Positive cases craft at the workbench and smithing table. Negative cases require the guarded recipe IDs to be absent on the live server.
+
 To stage a conditional recipe and its switch together, repeat `--include` with exact
 canonical paths under `data/`. Allow a reviewed non-vanilla serializer explicitly.
 For example, the Fabric 2.5.4 Enchantment Industry integration uses these commands.
