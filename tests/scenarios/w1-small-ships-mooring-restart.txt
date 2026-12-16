@@ -1,6 +1,6 @@
 # Two Survival clients, two posts and two ships. Post A and its ship are in different chunks.
-# Use MODDEDMC_BOT_CAPTURE=1 and retain both windows. The packet check is part of acceptance.
-mods cache\small-ships-mooring-2184\input\small-ships.mmc
+# Require the actual link packets on both sides of the restart.
+mods target\mods\small-ships.mmc
 start
 await 30 moddedmc: loaded small-ships
 cmd difficulty peaceful
@@ -65,9 +65,9 @@ bot look 0 15
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
 wait 0.5
-bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+bot expect entity-within 5 minecraft:interaction near 1025.5 299.5 1024.9 within 1 count 1
 await 15 \[bot\] expect entity ok .*1025\.5
-cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1] add moor_ship_a
+cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.5,z=1024.9,distance=..1] add moor_ship_a
 await 15 Added tag 'moor_ship_a'
 botselect crew
 cmd item replace entity crew hotbar.0 with smallships:oak_cog 1
@@ -77,9 +77,9 @@ bot look 0 15
 bot use-item main
 await-cmd 15 No items were found on player crew && clear crew smallships:oak_cog 0
 wait 0.5
-bot expect entity minecraft:interaction near 1032.5 299.99 1024.3 within 1 count 1
+bot expect entity-within 5 minecraft:interaction near 1032.5 299.5 1024.9 within 1 count 1
 await 15 \[bot\] expect entity ok .*1032\.5
-cmd tag @e[type=minecraft:interaction,x=1032.5,y=299.99,z=1024.3,distance=..1] add moor_ship_b
+cmd tag @e[type=minecraft:interaction,x=1032.5,y=299.5,z=1024.9,distance=..1] add moor_ship_b
 await 15 Added tag 'moor_ship_b'
 
 cmd summon minecraft:cow 1020.5 300 1020.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_anchor"]}
@@ -105,6 +105,8 @@ bot use-entity cow 1020.5 300 1020.5 main
 bot use 1022 300 1022
 bot cmd tellraw captain {"text":"moor:anchor"}
 await 15 ^\[bot\] chat: moor:anchor$
+bot expect entity-within 5 minecraft:cow near 1020.5 300 1020.5 within 1 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
 
 # Start with ship A and two cows held by captain. The far cow is outside the
 # post's seven-block mob box but inside the broad native fallback scan.
@@ -136,6 +138,8 @@ await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1016\.5
 bot use 1022 300 1022
 bot cmd tellraw captain {"text":"moor:out_of_reach"}
 await 15 ^\[bot\] chat: moor:out_of_reach$
+bot expect entity-within 5 minecraft:interaction near 1025.5 300 1024.3 within 2 linked-to self count 1
+await 6 expect entity ok .*linked-to self
 
 # A cow held by crew is in A's range. Captain's click must leave it with crew.
 botselect crew
@@ -153,13 +157,23 @@ await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1020\.5
 bot use 1022 300 1022
 bot cmd tellraw captain {"text":"moor:tied_a"}
 await 15 ^\[bot\] chat: moor:tied_a$
+bot expect entity-within 5 minecraft:interaction near 1025.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
+bot expect entity-within 5 minecraft:cow near 1024.5 300 1018.5 within 1 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
+bot expect entity minecraft:cow near 1022.5 300 1013.5 within 1 linked-to self count 1
+await 6 expect entity ok .*linked-to self
 cmd tp @e[tag=moor_far] 1022.5 300 1017.5
 await 15 Teleported Cow to
 bot use 1022 300 1022
 bot cmd tellraw captain {"text":"moor:far_moved"}
 await 15 ^\[bot\] chat: moor:far_moved$
+bot expect entity-within 5 minecraft:cow near 1022.5 300 1017.5 within 1 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
 
 botselect crew
+bot expect entity-within 5 minecraft:cow near 1028.5 300 1020.5 within 1 linked-to self count 1
+await 6 expect entity ok .*linked-to self
 cmd tp crew 1032.5 300 1023.5
 await 15 \[bot\] teleported to .*1032\.5.*300\.0.*1023\.5
 bot use-entity interaction 1032.5 299.99 1024.3 main
@@ -174,6 +188,8 @@ await 15 \[bot\] teleported to .*1030\.5.*300\.0.*1020\.5
 bot use 1030 300 1022
 bot cmd tellraw captain {"text":"moor:tied_b"}
 await 15 ^\[bot\] chat: moor:tied_b$
+bot expect entity-within 5 minecraft:interaction near 1032.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1030.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
 
 # Age the original records before saving, so retaining an old timestamp fails at restored age 9.
 cmd tick step 12t
@@ -185,8 +201,9 @@ cmd data get entity @e[tag=moor_ship_a,limit=1] data."smallships:leash".tied
 await 15 ^Cog has the following entity data: [0-9]+L$
 cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
 await 15 ^Cog has the following entity data: [0-9]+L$
-cmd tellraw captain {"text":"moddedmc_harness_packet_fence_21841"}
-await 15 ^\[bot\] moddedmc_harness_packet_fence_21841$
+botselect captain
+bot expect entity minecraft:interaction near 1032.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1030.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
 stop
 
 # No forced chunks and no clients at startup. Freeze before either player can load the dock.
@@ -223,6 +240,10 @@ cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
 await 15 ^Cog has the following entity data: [0-9]+L$
 cmd tellraw crew {"text":"moor:restored"}
 await 15 ^\[bot\] chat: moor:restored$
+bot expect entity-within 5 minecraft:interaction near 1025.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
+bot expect entity-within 5 minecraft:interaction near 1032.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1030.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
 
 cmd tick step 9t
 await 15 ^Stepping 9 tick\(s\)$
@@ -233,6 +254,10 @@ botselect captain
 bot use 1022 300 1022
 bot cmd tellraw crew {"text":"moor:age9"}
 await 15 ^\[bot\] chat: moor:age9$
+botselect crew
+bot expect entity minecraft:interaction near 1025.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1022.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
+botselect captain
 cmd tick step 1t
 await 15 ^Stepping 1 tick\(s\)$
 wait 1
@@ -241,6 +266,12 @@ await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
 bot use 1022 300 1022
 bot cmd tellraw crew {"text":"moor:age10"}
 await 15 ^\[bot\] chat: moor:age10$
+botselect crew
+bot expect entity-within 5 minecraft:interaction near 1025.5 300 1024.3 within 2 detached count 1
+await 6 expect entity ok .*detached
+bot expect entity minecraft:interaction near 1032.5 300 1024.3 within 2 linked-to minecraft:leash_knot near 1030.5 300.5 1022.5 within 1 count 1
+await 6 expect entity ok .*linked-to minecraft:leash_knot
+botselect captain
 cmd data get entity @e[type=minecraft:item,x=1025.5,y=299.99,z=1024.3,distance=..2,limit=1] Item.count
 await 15 has the following entity data: 1$
 bot use 1022 300 1022
@@ -253,6 +284,7 @@ botselect crew
 bot use 1030 300 1022
 bot cmd tellraw crew {"text":"moor:creative"}
 await 15 ^\[bot\] chat: moor:creative$
-cmd tellraw crew {"text":"moddedmc_harness_packet_fence_21842"}
-await 15 ^\[bot\] moddedmc_harness_packet_fence_21842$
+bot expect entity-within 5 minecraft:interaction near 1032.5 300 1024.3 within 2 detached count 1
+await 6 expect entity ok .*detached
+reject-log (?i)panicked|\[bot\] error
 stop

@@ -2011,7 +2011,7 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
         center.map(|v| v - 25.),
         center.map(|v| v + 25.),
         except,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        crate::placement::VESSEL_EXCLUSIONS,
     );
     let mut working = false;
     let mut ships: Vec<_> = candidates

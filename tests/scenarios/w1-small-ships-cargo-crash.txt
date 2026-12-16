@@ -56,16 +56,16 @@ botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
-wait 5
+bot expect entity-within 30 minecraft:interaction near 1025.5 299.99 1024.3 within 2 count 1
+await 32 \[bot\] expect entity ok .*interaction
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
-wait 1
 bot input none
+bot expect inventory-within 10 slot 81 minecraft:diamond 7
+await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot expect slot 0 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 0 air 0
-bot expect slot 81 minecraft:diamond 7
-await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot inventory-click 81 shift-left
 await-crash
 expect injected process termination at host_before_transfer_commit
@@ -74,16 +74,16 @@ botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
-wait 5
+bot expect entity-within 30 minecraft:interaction near 1025.5 299.99 1024.3 within 2 count 1
+await 32 \[bot\] expect entity ok .*interaction
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
-wait 1
 bot input none
+bot expect inventory-within 10 slot 81 minecraft:diamond 7
+await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot expect slot 0 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 0 air 0
-bot expect slot 81 minecraft:diamond 7
-await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot inventory-click 81 shift-left
 await-crash
 expect injected process termination at host_after_transfer_commit
@@ -95,16 +95,16 @@ botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
-wait 5
+bot expect entity-within 30 minecraft:interaction near 1025.5 299.99 1024.3 within 2 count 1
+await 32 \[bot\] expect entity ok .*interaction
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
-wait 1
 bot input none
+bot expect inventory-within 10 slot 81 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 81 air 0
 bot expect slot 0 minecraft:diamond 7
 await 15 \[bot\] expect inventory ok slot 0 diamond 7
-bot expect slot 81 minecraft:air 0
-await 15 \[bot\] expect inventory ok slot 81 air 0
 bot inventory-click 0 shift-left
 await-cmd 15 Found 7 matching item && clear captain minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 0
 wait 1

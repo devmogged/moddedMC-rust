@@ -10,7 +10,7 @@ await-cmd 15 Found 1 matching item && clear captain #smallships:ships 0
 cmd give captain smallships:oak_brigg
 cmd give captain smallships:oak_drakkar
 cmd give captain smallships:oak_galley
-await-cmd 15 Found 4 matching items && clear captain #smallships:ships 0
+await-cmd 15 Found 4 matching item && clear captain #smallships:ships 0
 cmd give captain minecraft:gunpowder
 await-cmd 15 ^Test passed && execute if entity @a[name=captain,advancements={smallships:recipes/combat/munition=true,smallships:recipes/transportation/dockyard=false}]
 cmd give captain minecraft:iron_ingot

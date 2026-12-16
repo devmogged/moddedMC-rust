@@ -108,7 +108,7 @@ fn observed_vessels(world: World<'_>, yard: Pos, except: i32) -> Vec<Bounds> {
         std::array::from_fn(|i| center[i] - extent[i]),
         std::array::from_fn(|i| center[i] + extent[i]),
         except,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        crate::placement::VESSEL_EXCLUSIONS,
     );
     let mut occupied = Vec::new();
     for id in ids {

@@ -287,8 +287,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Hull breakthrough and destruction
 - [x] Ground carriage physics
 - [x] Ammunition selection
-- [ ] Integrated runtime checks
-- [ ] Client checks
+- [x] Dockyard discovery, seating, water and terrain, cargo transfer recovery, and mooring through restart ([#198](https://github.com/devmogged/moddedMC-rust/issues/198))
+- [x] Isolated 26.3 client checks for the oak cog hull and sail, patterned banner, fence interaction and wind
+- [ ] Remaining integrated runtime checks, including cargo recovery after wreck removal
+- [ ] Remaining client checks across hull types and animation transitions
 
 ## Sophisticated Backpacks
 - [x] Linked storage and [tier upgrades with contents](../tests/scenarios/sophisticated-backpacks-tier.txt). The six tier defaults come from [the release](../mods/sophisticated-backpacks/settings-rules.json).
