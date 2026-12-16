@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import port_actions
+import port_batch
 import port_check_steps
 import port_checks
 import port_motion_checks
@@ -31,6 +32,32 @@ class GameplayChecks(unittest.TestCase):
     def package(self, name, **manifest):
         with zipfile.ZipFile(self.root / f"{name}.mmc", "w") as archive:
             archive.writestr("mod.json", json.dumps({"id": name, **manifest}))
+
+    def test_source_listing_checks_each_fixture_without_compiling_or_adopting_other_ports(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        for name in ("demo", "food"):
+            port = self.root / "mods" / name
+            port.mkdir(parents=True)
+            (port / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text('{"demo":["food"]}')
+        (self.fixture.parent / "broken.txt").write_text("mods target/mods/demo.mmc\n")
+        command = [str(self.jar), "--port-dir", str(self.root / "mods/demo"), "--verify-actions",
+                   "--scenario", "*", "--list-scenarios", "--json"]
+        with patch.object(port_checks.port_trial, "build_workspace_mods") as build, redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_batch.main(command), 1)
+        build.assert_not_called()
+        broken, ready = json.loads(log.getvalue())["cases"]
+        self.assertEqual(broken["reason"], "missing native dependencies: food by demo")
+        self.assertEqual(ready["dependencies"], {"food": [], "demo": ["food"]})
+        with self.assertRaisesRegex(ValueError, "expected workspace port"):
+            port_checks.workspace_dependencies(self.entries, ["demo", "food"])
+        self.package("demo", dependencies=["food"])
+        self.package("food")
+        command.insert(4, str(self.root))
+        with redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_batch.main(command), 1)
+        self.assertEqual(json.loads(log.getvalue())["cases"], [broken, ready])
 
     def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
         self.package("demo", dependencies=["storage"])
@@ -153,7 +180,7 @@ class GameplayChecks(unittest.TestCase):
         (directory / "draft.notes.txt").write_text("not a scenario\n")
         (directory / "old.txt").write_text("mods cache/previous/demo.mmc\n")
         (directory / "working.txt").write_text("mods target/mods/demo.mmc\n")
-        (self.root / "demo.mmc").write_bytes(b"")
+        self.package("demo")
         args = SimpleNamespace(scenario=["*", "work*", "working"], with_package=[], verify_actions=self.root,
                                list_scenarios=True, json=True)
         with redirect_stdout(io.StringIO()) as output:

@@ -180,10 +180,10 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true",
                       help="rank shared item and block registration gaps, including release changes")
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
-    mode.add_argument("--verify-actions", type=Path, metavar="MODS",
-                      help="run affected gameplay checks with trusted native packages")
-    mode.add_argument("--verify-client", type=Path, metavar="MODS",
-                      help="run selected local scenarios on the isolated 26.3 client")
+    mode.add_argument("--verify-actions", type=Path, metavar="MODS", nargs="?", const=True,
+                      help="run gameplay checks, building selected workspace mods unless given a package directory")
+    mode.add_argument("--verify-client", type=Path, metavar="MODS", nargs="?", const=True,
+                      help="run isolated client checks, building workspace mods unless given a package directory")
     parser.add_argument("--release-art", action="store_true",
                         help="let --verify-client use local release JAR art instead of packaged assets alone")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
@@ -302,9 +302,13 @@ def main(argv=None):
                 return port_art_trial.verify(entries, args)
             if args.verify_actions:
                 import port_checks
+                if args.verify_actions is True:
+                    args.verify_actions = None
                 return port_checks.verify(entries, args)
             if args.verify_client:
                 import port_clients
+                if args.verify_client is True:
+                    args.verify_client = None
                 return port_clients.verify(entries, args)
             if args.modules:
                 import port_modules

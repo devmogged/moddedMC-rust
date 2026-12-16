@@ -8,6 +8,7 @@ import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
+from copy import copy
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -57,16 +58,43 @@ def packages(path):
     return names
 
 
+def workspace_dependencies(entries, names):
+    """Only build checked-out mods. A release manifest cannot supply a Cargo workspace."""
+    root = port_trial.ROOT / "mods"
+    for entry in entries:
+        port = Path(entry["port"])
+        name = port_probe.package_name(port)
+        if name in names and port.absolute() != root / name:
+            raise ValueError(f"expected workspace port {root / name}, got {port}")
+    for name in names:
+        if not valid_package(name):
+            raise ValueError(f"invalid workspace package {name!r}")
+        path = port_jar.safe_path(root / name / "Cargo.toml")
+        if not path.is_file() or port_probe.package_name(path.parent) != name:
+            raise ValueError(f"missing workspace package {name} at {path}")
+    path = port_trial.ROOT / "scripts/mod-dependencies.json"
+    deps = port_jar.decode(path.read_bytes(), path)[0]
+    if not isinstance(deps, dict):
+        raise ValueError(f"expected a native dependency map in {path}")
+    return check_dependencies({name: deps.get(name, []) for name in names})
+
+
 def boot_dependencies(directory, names):
     """Mirror native load_order without loading any unselected library."""
     graph = {}
     for name in names:
+        if not valid_package(name):
+            raise ValueError(f"invalid native package {name!r}")
         path = port_jar.safe_path(directory / f"{name}.mmc")
-        deps = port_jar.native_manifest(path).get("dependencies", [])
+        graph[name] = port_jar.native_manifest(path).get("dependencies", [])
+    return check_dependencies(graph)
+
+
+def check_dependencies(graph):
+    for name, deps in graph.items():
         if (not isinstance(deps, list) or len(deps) > 32 or not all(map(valid_package, deps))
                 or len(deps) != len(set(deps)) or name in deps):
             raise ValueError(f"{name}: invalid native dependencies")
-        graph[name] = deps
     if missing := {dep for deps in graph.values() for dep in deps if dep not in graph}:
         needed = [f"{dep} by {', '.join(n for n, deps in graph.items() if dep in deps)}"
                   for dep in sorted(missing)]
@@ -345,7 +373,7 @@ def run(root, row, args, report):
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
-        if report.get("pack_boot") and row["dependencies"] != boot_dependencies(directory / "mods", row["packages"]):
+        if row["dependencies"] != boot_dependencies(directory / "mods", row["packages"]):
             raise ValueError("native dependencies changed after preflight")
         if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
             raise ValueError(f"{scenario.name} changed during selection")
@@ -381,18 +409,30 @@ def inputs(report, args):
                 packages={n: port_server.digest(port_jar.safe_path(args.verify_actions / f"{n}.mmc")) for n in names})
 
 
+def preflight(entries, directory, rows):
+    checked = {}
+    for row in rows:
+        if row["status"] == "blocked":
+            continue
+        names = tuple(row["packages"])
+        if names not in checked:
+            try:
+                if directory is None:
+                    graph = workspace_dependencies(entries, names)
+                else:
+                    missing = [n for n in names if not (directory / f"{n}.mmc").is_file()]
+                    if missing:
+                        raise ValueError("missing packages: " + ", ".join(missing))
+                    graph = boot_dependencies(directory, names)
+                checked[names] = dict(dependencies=graph)
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+                checked[names] = dict(status="blocked", reason=str(error))
+        row.update(checked[names])
+
+
 def verify(entries, args):
     report = select(entries, args)
-    if args.scenario or report.get("pack_boot"):
-        for row in report["cases"]:
-            missing = [n for n in row["packages"] if not (args.verify_actions / f"{n}.mmc").is_file()]
-            if missing:
-                row.update(status="blocked", reason="missing packages: " + ", ".join(missing))
-            elif report.get("pack_boot"):
-                try:
-                    row["dependencies"] = boot_dependencies(args.verify_actions, row["packages"])
-                except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
-                    row.update(status="blocked", reason=str(error))
+    preflight(entries, args.verify_actions, report["cases"])
     if args.list_scenarios:
         report["status"] = "listed"
         report["counts"] = dict(Counter(row["status"] for row in report["cases"]))
@@ -407,7 +447,20 @@ def verify(entries, args):
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="actions-", dir=parent))
     path = root / "results.json"
-    report.update(runtime=inputs(report, args), status="pending", replay=replay(args, report))
+    replay_args = replay(args, report)
+    if args.verify_actions is None:
+        names = {n for row in report["cases"] if row["status"] != "blocked" for n in row["packages"]}
+        if names:
+            port_trial.binaries(args)
+            print(f"Building {', '.join(sorted(names))} in {root}", flush=True)
+            failures = port_trial.build_workspace_mods(root, names)
+            for row in report["cases"]:
+                if failed := [n for n in row["packages"] if n in failures]:
+                    row.update(status="blocked", reason="; ".join(f"{n}: {failures[n]}" for n in failed))
+            report["built"] = sorted(names - failures.keys())
+        args = copy(args)
+        args.verify_actions = root / "mods"
+    report.update(runtime=inputs(report, args), status="pending", replay=replay_args)
 
     def save():
         path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -449,8 +502,10 @@ def verify(entries, args):
 
 def replay(args, report):
     """Record arguments as data. Never execute a command from saved results."""
-    command = ["python", "-B", "scripts/port_batch.py", str(args.manifest),
-               "--verify-actions", str(args.verify_actions), "--port-number", str(args.port_number), "--no-cache"]
+    command = ["python", "-B", "scripts/port_batch.py", str(args.manifest), "--verify-actions"]
+    if args.verify_actions is not None:
+        command.append(str(args.verify_actions))
+    command.extend(["--port-number", str(args.port_number), "--no-cache"])
     if family := report.get("family"):
         command.append("--" + family)
     if report.get("pack_boot"):

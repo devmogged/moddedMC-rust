@@ -128,6 +128,8 @@ The [scenario selector](PORT-IMPORT.md#run-the-server-checks-linked-to-a-change)
 
 With only Small Ships and Create Central Kitchen selected, the preflight identified both missing providers, Create and Farmer's Delight, although both packages were available in the directory. It left the selection blocked without running a server.
 
+An older Central Kitchen archive still produced tree bark with the byproduct disabled. The [workspace build](PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) rebuilt four packages once for three configuration scenarios and all three passed. A second selection built four packages for six checks across New Age, Crafts & Additions and Enchantment Industry. All six passed. The client path built three packages and passed the 61-step Enchantment Industry machine check. The New Age goggles case lost its client during resource loading. These runs measure repeatable verification of existing ports, with gameplay implementation still required for unsupported behavior.
+
 ### Transfer recovery checks
 
 Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture or crash commands. One [overflow fixture](../tests/fixtures/storagenetwork-overflow.toml) now generates all seven. The [Refined Storage fixture](../tests/fixtures/refinedstorage-grid-external.toml) uses the same generator for four cases with an inventory destination. All eleven passed on a native server. A marked diamond crossed a chunk boundary into a single ground drop in one setup. Seven marked diamonds moved from a barrel into a player slot in the other. Both setups check rollback before the decision and the committed result on two cold starts. Selecting the action and its expected outcomes still needs review.
