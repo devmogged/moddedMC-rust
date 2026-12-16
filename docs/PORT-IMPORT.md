@@ -657,7 +657,19 @@ python scripts/port_jar.py cache/ssn.jar --port mods/storagenetwork --select "*/
 scripts/scenario.ps1 -Scenario cache/wear.txt -NoCache -FailFast
 ```
 
-The generator reads the native Curios presets, sorts by order and ID, and adds unconditional `ADD` sizes. It fills as many slots as the distinct item IDs allow, restarts with the first group equipped, then retrieves each item from its predicted menu index. The test waits for menu contents and checks server inventory counts even when several items share a client model. JSON records physical indices and the additional release digests. Ambiguous or nested tags, custom predicates, non-player assignments, slot removal and layouts exceeding one default page need review. Keybinds and accessory effects have separate tests.
+The generator reads the native Curios presets, sorts by order and ID, and adds unconditional `ADD` sizes. It fills as many slots as the distinct item IDs allow, restarts with the first group equipped, then retrieves each item from its predicted menu index. JSON records physical indices and the additional release digests. Ambiguous or nested tags, custom predicates, non-player assignments, slot removal and layouts exceeding one default page need review.
+
+Each test stack carries the same slot-specific Luck modifier ID. The generated
+test checks the exact total after each equip, restart and removal. A cosmetic
+copy must leave it unchanged. This tests the shared effect lifecycle. Run the
+consumer's scenario separately for behavior such as backpack pickup or a
+remote keybind.
+
+For a native stack, store the release's `curios:attribute_modifiers` payload
+inside `minecraft:custom_data`. The [server scenario](../tests/scenarios/curios-attributes.txt)
+shows the list and compound forms, all three arithmetic operations and slot
+predicates. Only ordinary player attributes use this route. Slot count changes
+and custom callbacks need separate handling.
 
 For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal.
 

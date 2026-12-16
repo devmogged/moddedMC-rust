@@ -1,5 +1,6 @@
 //! The server-side port of Curios API 17.0.2+26.3: accessory slots for players.
 
+mod attributes;
 mod config;
 mod menu;
 mod release_settings;
@@ -14,7 +15,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_output::ArchiveEdit,
-    content::World,
+    content::{self, World},
     entities::Entity,
     inventory_menu::{self, Managed, MenuKind},
     mobs::{self, Mobs},
@@ -36,6 +37,7 @@ const UUID_BYTES: usize = 16;
 
 #[derive(Clone, Copy)]
 struct Runtime {
+    attributes: attributes::Effects,
     saved: SavedData,
     checked: CheckedSavedData,
     key: Key,
@@ -49,6 +51,8 @@ struct Runtime {
 }
 
 struct Interfaces {
+    attributes: attributes::Effects,
+    content: content::Content,
     saved: SavedData,
     checked: CheckedSavedData,
     menus: Managed,
@@ -150,6 +154,8 @@ impl Mod for Curios {
         let menus = inventory_menu::require_managed()?;
         inventory_menu::require_before_slots()?;
         let _ = INTERFACES.set(Interfaces {
+            attributes: attributes::Effects::require()?,
+            content: content::require()?,
             saved: saved_data::require()?,
             checked: saved_data::require_checked()?,
             menus,
@@ -197,7 +203,9 @@ impl Mod for Curios {
         }
         services::curios::publish(registry, equipped, replace, slot_types)?;
         services::curios::storage::publish(registry, foreign_clear, exchange)?;
+        interfaces.content.on_tick(registry, attributes::tick)?;
         let _ = RUNTIME.set(Runtime {
+            attributes: interfaces.attributes,
             saved: interfaces.saved,
             checked: interfaces.checked,
             key,

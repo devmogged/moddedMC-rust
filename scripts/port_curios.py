@@ -97,6 +97,19 @@ def batches(cases):
             yield cosmetic, layer[first:first + 27]
 
 
+def marked(case):
+    # Reuse the modifier id to exercise the slot and index suffixes.
+    layer = "cosmetic:1b," if case.get("cosmetic") else ""
+    slot = json.dumps(case["slot"])
+    return ('[minecraft:custom_data={' + layer + '"curios:attribute_modifiers":['
+            '{type:"minecraft:luck",id:"moddedmc:wear_probe",amount:1.0d,operation:"add_value",slot:'
+            + slot + '}]}]')
+
+
+def effect(count):
+    return f"await-cmd 8 is {count}$ && attribute crafter minecraft:luck get"
+
+
 def scenario(package, release, names, extra=()):
     sources = [(package, release, names), *extra]
     packages = ["curios", *(name for name, _, _ in sources)]
@@ -104,7 +117,7 @@ def scenario(package, release, names, extra=()):
         raise ValueError("duplicate Curios package")
     menu, rounds = layout(sources)
     start = opening(packages)
-    lines = [*start, "cmd gamemode survival crafter", "cmd clear crafter"]
+    lines = [*start, "cmd gamemode survival crafter", "cmd clear crafter", effect(0)]
     show = ["bot action curios:open_curios pressed",
             f"bot expect inventory-within 5 menu {menu + 36}",
             f"await 6 expect inventory ok menu {menu + 36}$"]
@@ -114,24 +127,27 @@ def scenario(package, release, names, extra=()):
               f"bot expect inventory-within 5 slot {menu - 1} minecraft:glow_ink_sac 1",
               f"await 6 expect inventory ok slot {menu - 1} glow_ink_sac 1"]
     for number, cases in enumerate(rounds):
+        equipped = 0
         # Stage distinct IDs together. A return from the wrong physical slot must
         # fail its own ID check, even if every stack uses the same vanilla carrier.
         for cosmetic, batch in batches(cases):
-            marker = "[minecraft:custom_data={cosmetic:1b}]" if cosmetic else ""
             for i, case in enumerate(batch):
                 name = case["item"]
                 lines.extend([f"# {case['slot']} {name}",
-                              f"cmd item replace entity crafter inventory.{i} with {name}{marker}",
+                              f"cmd item replace entity crafter inventory.{i} with {name}{marked(case)}",
                               f"await-cmd 5 Found 1 matching item && clear crafter {name} 0"])
             lines.extend(show)
             if cosmetic:
                 lines.extend(switch)
             for i, case in enumerate(batch):
+                if not cosmetic:
+                    equipped += 1
                 lines.extend([f"bot inventory-click {menu + i} shift-left",
-                              f"await-cmd 5 No items were found on player crafter && clear crafter {case['item']} 0"])
+                              f"await-cmd 5 No items were found on player crafter && clear crafter {case['item']} 0",
+                              effect(equipped)])
             lines.append("bot inventory-close")
         if number == 0:
-            lines.extend(["bot quit", "stop", *start[1:]])
+            lines.extend(["bot quit", "stop", *start[1:], effect(equipped)])
             for case in cases:
                 lines.append(f"await-cmd 5 No items were found on player crafter && clear crafter {case['item']} 0")
         for cosmetic, batch in batches(cases):
@@ -139,8 +155,11 @@ def scenario(package, release, names, extra=()):
             if cosmetic:
                 lines.extend(switch)
             for case in batch:
+                if not cosmetic:
+                    equipped -= 1
                 lines.extend([f"bot inventory-click {case['index']} shift-left",
-                              f"await-cmd 5 Found 1 matching item && clear crafter {case['item']} 0"])
+                              f"await-cmd 5 Found 1 matching item && clear crafter {case['item']} 0",
+                              effect(equipped)])
                 if cosmetic:
                     lines.append('await-cmd 5 ^Test passed && execute if data entity crafter Inventory'
                                  '[{id:"' + case["item"] + '",components:{"minecraft:custom_data":{cosmetic:1b}}}]')

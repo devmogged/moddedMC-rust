@@ -26,6 +26,7 @@ pub struct SlotType {
     pub size: u32,
     pub use_native_gui: bool,
     pub add_cosmetic: bool,
+    pub render_toggle: bool,
     pub drop_rule: DropRule,
     pub validators: BTreeSet<String>,
 }
@@ -40,6 +41,7 @@ pub(crate) struct SlotEntry {
     operation: Option<String>,
     use_native_gui: Option<bool>,
     add_cosmetic: Option<bool>,
+    render_toggle: Option<bool>,
     drop_rule: Option<String>,
     validators: Option<Vec<String>>,
     entities: Option<Vec<String>>,
@@ -73,6 +75,9 @@ impl SlotEntry {
             add_cosmetic: fields
                 .remove("add_cosmetic")
                 .map(|value| value.eq_ignore_ascii_case("true")),
+            render_toggle: fields
+                .remove("toggle_render")
+                .map(|value| value.eq_ignore_ascii_case("true")),
             drop_rule: rule.map(str::to_owned),
             ..Self::default()
         };
@@ -100,6 +105,7 @@ struct Builder {
     size_mod: i32,
     use_native_gui: Option<bool>,
     add_cosmetic: bool,
+    render_toggle: Option<bool>,
     drop_rule: Option<DropRule>,
     validators: Option<BTreeSet<String>>,
 }
@@ -152,6 +158,9 @@ impl Builder {
         if let Some(cosmetic) = entry.add_cosmetic {
             self.add_cosmetic = cosmetic || (!replace && self.add_cosmetic);
         }
+        if let Some(toggle) = entry.render_toggle {
+            self.render_toggle = Some(toggle && (replace || self.render_toggle.unwrap_or(true)));
+        }
         if let Some(rule) = entry.drop_rule.as_deref().and_then(drop_rule) {
             self.drop_rule = Some(rule);
         }
@@ -178,6 +187,7 @@ impl Builder {
             size: u32::try_from(size).unwrap_or(0),
             use_native_gui: self.use_native_gui.unwrap_or(true),
             add_cosmetic: self.add_cosmetic,
+            render_toggle: self.render_toggle.unwrap_or(true),
             drop_rule: self.drop_rule.unwrap_or_default(),
             validators: self
                 .validators
@@ -186,7 +196,7 @@ impl Builder {
     }
 }
 
-fn drop_rule(name: &str) -> Option<DropRule> {
+pub(super) fn drop_rule(name: &str) -> Option<DropRule> {
     Some(match name.to_ascii_lowercase().as_str() {
         "default" => DropRule::Default,
         "always_drop" => DropRule::AlwaysDrop,
