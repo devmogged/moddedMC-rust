@@ -5,9 +5,11 @@ use moddedmc_api::{
     content::{EntitySnapshot, World},
     inventory_menu::{Access, ManagedChange, ManagedSlots, Validity, layout_title},
 };
+use std::sync::Mutex;
 
 type Image = Vec<Option<Vec<u8>>>;
 const SLOTS: usize = 27;
+const STATE: usize = 0;
 const CONTEXT: usize = 1 + 3 * size_of::<i32>() + size_of::<u64>();
 
 #[derive(Clone, Copy)]
@@ -80,6 +82,24 @@ impl Kind {
         slots
     }
 
+    fn publish(self, world: World<'_>, site: Pos, snap: &EntitySnapshot, image: &Image) -> bool {
+        let Some((managed, menu)) = craft::managed() else {
+            return false;
+        };
+        managed.mutate(
+            world,
+            menu,
+            self.inventory_id(snap.incarnation),
+            &self.access(),
+            image,
+            || {
+                self.snapshot(world, site).is_some_and(|live| {
+                    live.incarnation == snap.incarnation && live.nbt == snap.nbt
+                })
+            },
+        )
+    }
+
     pub fn open(self, player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
         let (Some((managed, kind)), Some(snap), Some(dimension)) = (
             craft::managed(),
@@ -97,16 +117,14 @@ impl Kind {
             context.extend(coord.to_le_bytes());
         }
         context.extend(snap.incarnation.to_le_bytes());
-        managed.open_limited(
+        let mut panel = None;
+        let opened = managed.open_limited(
             player,
             kind,
             self.inventory_id(snap.incarnation),
             &match self {
                 Self::Cradle => layout_title("storagenetwork:cradle", "Network Storage Cradle"),
-                Self::Receiver => layout_title(
-                    "storagenetwork:receiver",
-                    &receiver::title(player, &snap.nbt),
-                ),
+                Self::Receiver => layout_title("storagenetwork:receiver", "Network Receiver"),
             },
             ManagedSlots {
                 world,
@@ -120,9 +138,24 @@ impl Kind {
                 if current.incarnation != snap.incarnation {
                     return None;
                 }
-                Some(self.image(self.read(&current.nbt)?))
+                let mut image = self.image(self.read(&current.nbt)?);
+                if let Self::Receiver = self {
+                    let status = receiver::Panel::read(*RUNTIME.get()?, &current.nbt);
+                    image[STATE] = Some(status.marker()?);
+                    panel = Some(status);
+                }
+                Some(image)
             },
-        )
+        );
+        if opened && let Some(panel) = panel {
+            ReceiverView {
+                site: receiver::Address::new(dimension, site),
+                incarnation: snap.incarnation,
+                panel,
+            }
+            .watch(true);
+        }
+        opened
     }
 }
 
@@ -204,6 +237,9 @@ pub fn changed(mut event: ManagedChange<'_>) {
         || before.len() != SLOTS
         || after.len() != SLOTS
         || (0..SLOTS).any(|slot| {
+            if slot == STATE && matches!(kind, Kind::Receiver) {
+                return before[slot].is_none() || !craft::same_stack(before[slot], after[slot]);
+            }
             !kind.positions().contains(&slot) && (before[slot].is_some() || after[slot].is_some())
         })
     {
@@ -232,6 +268,73 @@ pub fn changed(mut event: ManagedChange<'_>) {
     }
 }
 
+struct ReceiverView {
+    site: receiver::Address,
+    incarnation: u64,
+    panel: receiver::Panel,
+}
+
+static VIEWS: Mutex<Vec<ReceiverView>> = Mutex::new(Vec::new());
+
+impl ReceiverView {
+    fn watch(self, opened: bool) {
+        let Ok(mut views) = VIEWS.lock() else { return };
+        // A player can close and reopen the same block between two ticks.
+        if let Some(previous) = views.iter_mut().find(|v| v.site == self.site) {
+            if opened {
+                *previous = self;
+            }
+        } else {
+            views.push(self);
+        }
+    }
+}
+
+/// Poll only visible receivers. Their roots can load or unload in another dimension.
+pub fn tick(api: crate::Runtime, world: World<'_>) {
+    let pending: Vec<_> = {
+        let Ok(mut views) = VIEWS.lock() else { return };
+        if views.is_empty() {
+            return;
+        }
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        views
+            .extract_if(.., |view| view.site.dimension == dimension)
+            .collect()
+    };
+    let Some((managed, menu)) = craft::managed() else {
+        return;
+    };
+    let kind = Kind::Receiver;
+    for mut view in pending {
+        let site = view.site.pos;
+        let id = kind.inventory_id(view.incarnation);
+        if !managed.is_open(world, menu, id) {
+            continue;
+        }
+        let Some(snap) = kind
+            .snapshot(world, site)
+            .filter(|s| s.incarnation == view.incarnation)
+        else {
+            continue;
+        };
+        let panel = receiver::Panel::read(api, &snap.nbt);
+        if view.panel != panel
+            && let Some(holders) = kind.read(&snap.nbt)
+            && let Some(marker) = panel.marker()
+        {
+            let mut image = kind.image(holders);
+            image[STATE] = Some(marker);
+            if kind.publish(world, site, &snap, &image) {
+                view.panel = panel;
+            }
+        }
+        view.watch(false);
+    }
+}
+
 pub fn refresh(world: World<'_>, site: Pos, snap: &EntitySnapshot, items: cradle::storage::Slots) {
     let Some((managed, menu)) = craft::managed() else {
         return;
@@ -239,17 +342,6 @@ pub fn refresh(world: World<'_>, site: Pos, snap: &EntitySnapshot, items: cradle
     let kind = Kind::Cradle;
     let id = kind.inventory_id(snap.incarnation);
     if managed.is_open(world, menu, id) {
-        managed.mutate(
-            world,
-            menu,
-            id,
-            &kind.access(),
-            &kind.image(items.into()),
-            || {
-                kind.snapshot(world, site).is_some_and(|live| {
-                    live.incarnation == snap.incarnation && live.nbt == snap.nbt
-                })
-            },
-        );
+        kind.publish(world, site, snap, &kind.image(items.into()));
     }
 }

@@ -39,14 +39,24 @@ client look_at {"pos":[1.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 12 use {"ticks":1}
 client read_screen {"include_layout":true}
-client assert_result {"pointer":"/title","equals":"Network Receiver (Active)"}
+client assert_result {"pointer":"/title","equals":"Network Receiver"}
+client assert_result {"pointer":"/labels/2","equals":{"text":"Active","x":8,"y":18,"color":-11141291}}
+client assert_result {"pointer":"/labels/3","equals":{"text":"[-3, 150, 0, minecraft:overworld]","x":8,"y":58,"color":-11184811}}
+client assert_result {"pointer":"/slots/0/active","equals":false}
 client assert_result {"pointer":"/slots/13/pos","equals":[80,35]}
 client assert_result {"pointer":"/slots/12/active","equals":false}
 client assert_result {"pointer":"/slots/55/pos","equals":[26,142]}
 # Vanilla sees the repeater carrier. Check the actual upgrade ID on the server.
 client assert_result {"pointer":"/slots/55/item","equals":"minecraft:repeater"}
+client-step 6 screen_move {"dx":8,"dy":-40,"rendered":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slot_hint","equals":""}
+client-step 6 screen_move {"dx":0,"dy":-40,"rendered":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slot_hint","equals":"Insert a Chunkload Upgrade to keep this receiver and its Root loaded"}
 client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
-client read_screen
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slot_hint","equals":""}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:repeater"}
 client assert_result {"pointer":"/slots/13/count","equals":1}
 client assert_result {"pointer":"/slots/55/count","equals":0}
@@ -81,10 +91,22 @@ client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":15}
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 12 use {"ticks":1}
 client read_screen {"include_layout":true}
-client assert_result {"pointer":"/title","equals":"Network Receiver (Dormant)"}
+client assert_result {"pointer":"/title","equals":"Network Receiver"}
+client assert_result {"pointer":"/labels/2","equals":{"text":"Dormant (Root unloaded)","x":8,"y":18,"color":-171}}
+client assert_result {"pointer":"/labels/3/text","equals":"[-3, 150, 0, minecraft:overworld]"}
 client assert_result {"pointer":"/slots/13/pos","equals":[80,35]}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:repeater"}
 client screenshot {"name":"receiver-dormant"}
+# The same open view must follow its Root without replacing the installed upgrade.
+cmd setblock -3 150 0 storagenetwork:master
+client-step 20 wait_ticks {"ticks":16}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Active"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+cmd setblock -3 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":16}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Dormant (Root unloaded)"}
 client-step 12 slot_click {"slot":13,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/13/count","equals":0}
@@ -92,6 +114,15 @@ client close_screen
 client-step 10 wait_ticks {"ticks":8}
 cmd clear TestClient storagenetwork:chunkload_upgrade 0
 expect Found 1 matching item
+cmd setblock 1 150 0 minecraft:air
+cmd setblock 1 150 0 storagenetwork:receiver
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/labels/2","equals":{"text":"Unbound","x":8,"y":18,"color":-5592406}}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client close_screen
 client assert_no_render_errors
 client disconnect
 stop

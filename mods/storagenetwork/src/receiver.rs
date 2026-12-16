@@ -152,19 +152,43 @@ pub fn at(api: Runtime, world: World<'_>, pos: Pos) -> Option<Address> {
     (blocks::kind(api.content, snapshot.state)?.0.id == ID).then(|| master(&snapshot.nbt))?
 }
 
-pub fn title(player: &moddedmc_api::Player<'_>, nbt: &[u8]) -> String {
-    let status = match master(nbt) {
-        None => "Unbound",
-        Some(master) => {
-            player.action_bar(&master.label());
-            if RUNTIME.get().is_some_and(|api| master.active(*api)) {
-                "Active"
-            } else {
-                "Dormant"
-            }
+#[derive(PartialEq, Eq)]
+pub struct Panel {
+    root: Option<Address>,
+    active: bool,
+}
+
+impl Panel {
+    pub fn read(api: Runtime, nbt: &[u8]) -> Self {
+        let root = master(nbt);
+        let active = root.as_ref().is_some_and(|root| root.active(api));
+        Self { root, active }
+    }
+
+    pub fn marker(&self) -> Option<Vec<u8>> {
+        let (key, text) = match (&self.root, self.active) {
+            (None, _) => ("unbound", "Unbound"),
+            (_, true) => ("active", "Active"),
+            (_, false) => ("dormant", "Dormant (Root unloaded)"),
+        };
+        let mut state = Compound::from([(key.into(), Value::String(text.into()))]);
+        let mut name = text.to_owned();
+        if let Some(root) = &self.root {
+            let Pos { x, y, z } = root.pos;
+            let address = format!("[{x}, {y}, {z}, {}]", root.dimension);
+            name = format!("{text} {address}");
+            state.insert("address".into(), Value::String(address));
         }
-    };
-    format!("Network Receiver ({status})")
+        // Without the optional screen art the stock menu shows the same information on hover.
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper", "count": 1i32,
+            "components": {
+                "minecraft:custom_name": name,
+                "minecraft:custom_data": {"moddedmc:screen_state": Value::Compound(state)}
+            }
+        }))
+        .ok()
+    }
 }
 
 pub fn accepts(raw: &[u8]) -> bool {
