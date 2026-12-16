@@ -571,7 +571,7 @@ reviewed port and rebuild the host if it only emits version 1 reports.
 
 The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
 
-For `port_suite.py`, Minecraft and the release's declared mod IDs are present. Other IDs match the exact package names supplied by `--dependency`. Check for renamed dependencies before relying on the result. The suite records decisions in `evidence.json`, skips inactive resources and generates native startup checks for the selected conditional recipes. A change of dependency set can disable those recipes. Rerun for the new set to generate and verify the other branch. Use `--basin-bucket 81000` or `--basin-bucket 1000` only for a group of releases with those confirmed units for separate Create fluid inputs.
+For `port_suite.py`, Minecraft and the release's declared mod IDs are present. Other IDs match the exact package names supplied by `--dependency`. Check for renamed dependencies before relying on the result. The suite records decisions in `evidence.json`, skips inactive resources and generates native startup checks for the selected conditional recipes. A change of dependency set can disable those recipes. Rerun for the new set to generate and verify the other branch. Use `--basin-bucket 81000` or `--basin-bucket 1000` only for a group of releases with those confirmed units for separate Create fluid inputs and inline Fabric fluids.
 
 For an existing port that ships all alternatives, keep the conditions in the local JSON and generate a separate module. Confirm that the Java IDs in these conditions match native package IDs. The module filters only the port's own resources during registration and leaves world overrides alone.
 
@@ -800,6 +800,18 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 The scenario feeds real stacks into powered machines. It checks input consumption, exact guaranteed counts and the presence of each random product across a bounded sample. For a bonus of the same item, at least one stack must exceed the guaranteed count. For several bonuses of the same item, grinding trials limit the batch size so the final count identifies which bonuses occurred. Indistinguishable rolls go to review. The sample targets less than one chance in ten billion of missing each individual random product under independent rolls. It cannot establish the exact distribution or timing. Very rare rolls, excessive samples, nonstandard stack limits and unsupported ingredients need separate checks.
 
 Fan checks place stacks on depots, drive an encased fan through a lit soul campfire or waterlogged fence and inspect both the held item and output buffer. Use a different input from the expected product when giving a tag example. A white wool input cannot prove washing changed its color.
+
+## Test spouts and item drains
+
+```sh
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/filling/*" --select "addon/recipe/emptying/*" --basin-bucket 81000 --bottling cache/bottling.txt
+```
+
+Use 81,000 only for confirmed Fabric droplets. For millibuckets use 1,000. The importer refuses unconfirmed inline Fabric amounts and fractions of a millibucket. It uses the same conversion for basin inputs and outputs and for recipes behind loader conditions. Pass `--fluid c:milk=minecraft:milk` if the example needs a member of an external fluid tag.
+
+The generated [spout and drain scenario](../tests/scenarios/cei-bottling.txt) exercises both sides of the spout cost boundary, takes the finished stack off the depot and checks emptying in Survival against the drain's actual fluid and volume. Recipe trials and native projects run the same checks with Create installed. For `--write`, also select the reviewed serializers with `--recipe-type create:filling` and `--recipe-type create:emptying`. Component-bearing fluids, random outputs and multi-item transfers remain in review.
+
+For crushing, test the [full pack](../tests/scenarios/cei-crushing-recycle.txt) as well as the isolated port. BUJA tries direct crushing inputs before recycling tags, preserving load order within each group. Create's wheel controller accepts an omitted or zero duration. The millstone needs a positive duration to complete a recipe.
 
 ## Find shared work across a pack
 
@@ -1786,7 +1798,7 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/compacting_*" --recipe-type create:compacting --basin-bucket 81000 --basin cache/press.txt --partial
 ```
 
-Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Mixed ingredient lists already use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
+Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays or inline Fabric fluids, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Other inline stacks use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
 
 `--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Up to 64 item ingredients can share nine input slots. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For random products the check requires real inputs, consumption and guaranteed products on every attempt, plus at least one hit per random item across the sample. Duplicate output IDs and custom cooling need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
 

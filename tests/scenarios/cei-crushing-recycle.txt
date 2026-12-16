@@ -1,0 +1,55 @@
+mods target/mods/create.mmc target/mods/create-recycle.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd tick freeze
+await 10 The game is frozen
+cmd scoreboard objectives add port_hits dummy
+
+cmd fill 0 151 0 15 158 15 minecraft:air
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kill @e[type=minecraft:item,x=0,y=145,z=0,dx=15,dy=20,dz=15]
+cmd setblock 2 152 4 create:depot
+cmd summon minecraft:item 2.5 154 4.5 {Item:{id:"minecraft:barrier",count:64},PickupDelay:32767s}
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+# create_enchantment_industry/recipe/crushing/infested_cobblestone.json
+cmd setblock 1 153 4 create:crushing_wheel[axis=z]
+cmd setblock 1 153 3 create:creative_motor[facing=south]
+cmd setblock 3 153 4 create:crushing_wheel[axis=z]
+cmd setblock 3 153 3 create:creative_motor[facing=south]
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kinetics 1 153 3 -128
+cmd kinetics 3 153 3 128
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd execute if block 2 153 4 create:crushing_wheel_controller[facing=down,valid=true] unless data block 2 153 4 Inventory.Items[0] if data block 2 152 4 {HeldItem:{Item:{id:"minecraft:barrier",count:64}}}
+await 3 ^Test passed$
+cmd summon minecraft:item 2.5 155 4.5 {Item:{id:"minecraft:infested_cobblestone",count:34},PickupDelay:32767s}
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+# create_enchantment_industry/recipe/crushing/infested_cobblestone.json
+cmd execute if data block 2 153 4 {Inventory:{AppliedRecipe:1b}} unless data block 2 153 4 Inventory.Items[{Slot:0}]
+await 3 ^Test passed$
+cmd execute if data block 2 153 4 Inventory.Items[{id:"minecraft:gravel",count:34}]
+await 3 ^Test passed$
+cmd execute if data block 2 153 4 Inventory.Items[{id:"create:experience_nugget"}] run scoreboard players add #hit0_1 port_hits 1
+# create_enchantment_industry/recipe/crushing/infested_cobblestone.json create:experience_nugget
+cmd execute if score #hit0_1 port_hits matches 1..
+await 3 ^Test passed$
+cmd tick unfreeze
+bot quit
+stop

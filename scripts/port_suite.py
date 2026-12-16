@@ -461,7 +461,7 @@ def main(argv=None):
     parser.add_argument("--trust-projects", action="store_true",
                         help="also build and execute the saved Rust code and its optional tests/extension.txt")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
-                        help="confirmed units per bucket for separate fluid_ingredients in these releases")
+                        help="confirmed units per bucket for separate fluid inputs and inline Fabric fluids")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted local native .mmc")
     asset_options(parser)
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")

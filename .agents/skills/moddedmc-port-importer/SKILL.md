@@ -5,7 +5,7 @@ description: Use in moddedMC-rust to port Minecraft mods to native Rust, update 
 
 # Native mod ports
 
-Work from the repository root. Use this checkout's [importer guide](../../../docs/PORT-IMPORT.md) one section at a time. Replace example paths with the verified release and its Rust crate. Use Python 3.11+ and JDK 25+ for static readers.
+From repo root, use the relevant [guide](../../../docs/PORT-IMPORT.md) section with your verified JAR and crate. Requires Python 3.11+ and JDK 25+.
 
 ## Start with the smallest relevant input
 
@@ -19,18 +19,19 @@ python scripts/port_batch.py cache/releases.json --hooks --limit 8
 python scripts/port_batch.py cache/changed.json --methods
 ```
 
-Use the short reports first. Save large JSON reports locally and select only the relevant rows. Hook and method surveys use manifests in separate commands. A paired plan already compares methods.
+Filter large JSON reports locally. Survey hooks and methods separately with manifests. Paired plans include methods.
 
 ## Generate what the importer can own
 
 - Try [generated projects](../../../docs/PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects) for new data, recipe, item or block ports. Keep `release-lock.json` for wholly generated projects.
 - In a handwritten port, [preview reviewed modules](../../../docs/PORT-IMPORT.md#update-generated-modules-inside-a-handwritten-port). Reproduce the recorded release first. Resolve edits and changed rules before writing. Keep custom Rust outside `module-lock.json` ownership. Wire generated code into actual gameplay. See [menu slots](../../../docs/PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art) and [state models](../../../docs/PORT-IMPORT.md#generate-block-models-from-release-states).
-- For a refusal, trace the exact release method and helpers. Record the trigger, inputs, state changes, side effects, rejection case and missing capability. Reuse or extend a shared adapter when the semantics match. Keep uncovered behavior explicit. [Bind reviewed handlers](../../../docs/PORT-IMPORT.md#find-checks-affected-by-an-update) to Rust and scenarios so updates can select checks.
+- Review [data maps](../../../docs/PORT-IMPORT.md#update-registry-data-maps). For [spouts and drains](../../../docs/PORT-IMPORT.md#test-spouts-and-item-drains), confirm fluid units and test pack overlaps.
+- Trace refusals through release methods and helpers. Record triggers, inputs, mutations, effects, rejection and gaps. Reuse adapters for matching semantics. [Bind reviewed handlers](../../../docs/PORT-IMPORT.md#find-checks-affected-by-an-update) to Rust and scenarios so updates can select checks.
 
 ## Verify the shipped behavior
 
-Preview [server checks](../../../docs/PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) with `--list-scenarios`, then run the selection on trusted native packages. Test a successful action and a refused one. Check persistence across restart and item conservation across failure where applicable. Inspect `--results` before using `--retry-from` on the same selection. Rerun affected checks after a fix.
+Preview [server checks](../../../docs/PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) with `--list-scenarios`, then run the selection on trusted native packages. Test success, refusal, persistence and item conservation after failure. Inspect `--results` before using `--retry-from` on the same selection. Rerun affected checks after a fix.
 
-Use the [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visible behavior. Report packaged art separately from locally staged art or `--release-art`. Identify the release, native artifact, checks run, failures and remaining gaps. Registration counts alone cannot establish gameplay parity.
+Use the [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visible behavior. Report packaged art separately from locally staged art or `--release-art`. Identify the release, native artifact, checks run, failures and remaining gaps. Registrations alone prove no gameplay.
 
 Adapted and condensed from [devmogged/moddedmc-port-skill](https://github.com/devmogged/moddedmc-port-skill/tree/0d7122bb2ca29559efbcfc4b8a43ae7aaa8fbc4c) under [Apache-2.0](LICENSE).

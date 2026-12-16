@@ -1,0 +1,104 @@
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+# create/recipe/emptying/honey_bottle.json
+cmd clear crafter
+cmd fill 4 152 4 4 154 4 minecraft:air
+cmd setblock 4 152 4 create:item_drain
+cmd item replace entity crafter hotbar.0 with minecraft:honey_bottle
+await 5 Replaced a slot on crafter
+bot hotbar 0
+bot use 4 152 4 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear crafter minecraft:glass_bottle 0
+await-cmd 5 No items were found && clear crafter minecraft:honey_bottle 0
+await-cmd 5 create:item_drain.*Tank\(create:honey 250/1500 mB\) && fluidpipe 4 152 4
+# create/recipe/filling/grass_block.json
+cmd clear crafter
+cmd fill 4 152 4 4 154 4 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 4 152 4 create:depot
+cmd setblock 4 154 4 create:spout
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}}}]}
+cmd summon minecraft:item 4.5 153.25 4.5 {Item:{id:"minecraft:dirt",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"minecraft:dirt",count:1}}}
+await 5 ^Test passed$
+cmd data get block 4 154 4 Tanks[0].TankContent.Fluid.amount
+await 5 block data: 499$
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"minecraft:grass_block",count:1}}}
+await 5 ^Test passed$
+cmd execute unless data block 4 154 4 Tanks[0].TankContent.Fluid
+await 5 ^Test passed$
+cmd tick unfreeze
+bot use 4 152 4 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear crafter minecraft:grass_block 0
+await-cmd 5 ^Test passed$ && execute unless data block 4 152 4 HeldItem.Item
+# create/recipe/filling/honey_bottle.json
+cmd clear crafter
+cmd fill 4 152 4 4 154 4 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 4 152 4 create:depot
+cmd setblock 4 154 4 create:spout
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:249}}}]}
+cmd summon minecraft:item 4.5 153.25 4.5 {Item:{id:"minecraft:glass_bottle",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"minecraft:glass_bottle",count:1}}}
+await 5 ^Test passed$
+cmd data get block 4 154 4 Tanks[0].TankContent.Fluid.amount
+await 5 block data: 249$
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:250}}}]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"minecraft:honey_bottle",count:1}}}
+await 5 ^Test passed$
+cmd execute unless data block 4 154 4 Tanks[0].TankContent.Fluid
+await 5 ^Test passed$
+cmd tick unfreeze
+bot use 4 152 4 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear crafter minecraft:honey_bottle 0
+await-cmd 5 ^Test passed$ && execute unless data block 4 152 4 HeldItem.Item
+# create/recipe/filling/sweet_roll.json
+cmd clear crafter
+cmd fill 4 152 4 4 154 4 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 4 152 4 create:depot
+cmd setblock 4 154 4 create:spout
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:milk",amount:249}}}]}
+cmd summon minecraft:item 4.5 153.25 4.5 {Item:{id:"minecraft:bread",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"minecraft:bread",count:1}}}
+await 5 ^Test passed$
+cmd data get block 4 154 4 Tanks[0].TankContent.Fluid.amount
+await 5 block data: 249$
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:milk",amount:250}}}]}
+cmd tick sprint 65t
+await 90 commands\.tick\.sprint\.report
+cmd execute if data block 4 152 4 {HeldItem:{Item:{id:"create:sweet_roll",count:1}}}
+await 5 ^Test passed$
+cmd execute unless data block 4 154 4 Tanks[0].TankContent.Fluid
+await 5 ^Test passed$
+cmd tick unfreeze
+bot use 4 152 4 up main 0.5 0.5 0.5
+await-cmd 10 Found 1 matching item && clear crafter create:sweet_roll 0
+await-cmd 5 ^Test passed$ && execute unless data block 4 152 4 HeldItem.Item
+cmd fill 4 152 4 4 154 4 minecraft:air
+bot quit
+stop

@@ -62,7 +62,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Crushing wheels crush living entities
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
-- [x] Belts and item processing (press, mixer, millstone, saw, fans)
+- [x] Belts and item processing (press, mixer, millstone, saw, fans). [Spouts and drains](../tests/scenarios/create-bottling.txt) fill and empty honey bottles, turn dirt into grass and make sweet rolls with Create alone.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
@@ -110,7 +110,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Blaze machine lightning, including [failed delivery](../tests/scenarios/cei-machine-lightning-failure.txt) and [crash recovery](../tests/scenarios/cei-machine-lightning-publication-crash.txt)
 - [x] [Blaze processing maps](../tests/scenarios/cei-blaze-processing-maps.txt) apply per-enchantment prices and super level caps. Tag order, legacy fallback, same-tick heat, reload and restart retain the admitted result and price.
 - [ ] Remaining Blaze Enchanter and hyper-enchanting behavior
-- [ ] Recipes
+- [x] All 23 Fabric 2.5.4 recipes active in BUJA, plus the two Classic recipes with their feature enabled. Recipes conditional on absent mods remain outside this pack.
+  - The [crafting table](../tests/scenarios/cei-ordinary-crafting.txt) makes all five ordinary outputs. The [mechanical grindstone](../tests/scenarios/cei-grindstone-materials.txt) processes all four XP materials, and the [press](../tests/scenarios/cei-enchanting-templates.txt) produces both templates.
+  - All three compacting recipes and the [cake chain](../tests/scenarios/cei-cake-processing.txt) ran on powered machines. [Bottling](../tests/scenarios/cei-bottling.txt) covers both XP bottle directions and the exact cake cost. [Crushing](../tests/scenarios/cei-crushing-recycle.txt) uses the direct infested cobblestone recipe even with Recycle Everything installed.
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight.
   - [Blaze smithing](../tests/scenarios/cei-blaze-smithing.txt) covers the bastion template, duplication, Enchanter and Forger. [Classic](../tests/scenarios/cei-classic-smithing.txt) requires its config for the handbook and smithing recipe. The [dependency alone](../tests/scenarios/create-dragons-plus-template-disabled.txt) leaves template loot and copying disabled.
   - [Fluid Hatch](../tests/scenarios/cei-fluid-hatch.txt) covers Survival crafting from copper and an item drain, horizontal placement, filtering, bucket and bottle transfers across a restart, then applying an experience block without changing the attached tank. The [recovery fixture](../tests/fixtures/create-fluid-hatch.toml) checks the held stack, tank, inventory and overflow together.
