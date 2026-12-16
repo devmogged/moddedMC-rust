@@ -660,12 +660,15 @@ The TSV mode uses the recompiler's frozen manifest and an existing cache. It che
 
 ### Run the server checks linked to a change
 
-For a local port, put the release manifest or JAR first and omit the package directory after `--verify-actions` or `--verify-client`. The runner uses `scripts/pack-mod.ps1` to build each required workspace mod once in a fresh trial directory. It only builds packages from the matching `mods/<name>` directories in this checkout. Use a trusted checkout and build the server and bot first. Client runs also need the harness. Pass a directory of trusted packages to test a particular build or a port outside the workspace.
+For a local port, put the release manifest or JAR first and omit the package directory after `--verify-actions` or `--verify-client`. The runner uses `scripts/pack-mod.ps1` to build each required workspace mod once in a fresh trial directory. Use a trusted checkout and build the server and bot first. Client runs also need the harness. Pass a directory of trusted packages to test a particular build or a port outside the workspace.
+
+Server scenarios can also require [reviewed test packages](../scripts/port_check_fixtures.py) from `tests/fixtures/`. For example, the Create goggles test uses an independent machine to check the tooltip. On Windows x64 the runner builds the fixture with its own locked manifest, passes Cargo's actual DLL to its local packer and checks the ID and dependencies before launch. Only the checked-in scenario can select a helper. A release, `--with-package` or retry report cannot supply a build path. Keep custom assets and dependencies in the fixture's packer. Use `--list-scenarios --json` to see the selected `fixtures` without compiling them.
 
 With a release pair the default selection follows method, field and handler changes to the reviewed scenarios in `hook-checks.json`. With one release it considers every local binding. An explicit hook selector runs matching cases even if their Java methods did not change. Use an explicit scenario for mechanics outside the hook index.
 
 ```sh
 python scripts/port_batch.py cache/releases.json --verify-actions --scenario "*" --list-scenarios --json
+python scripts/port_batch.py cache/curios.jar --port-dir mods/curios --verify-actions --scenario create-goggles-curios
 python scripts/port_batch.py cache/releases.json --verify-actions --scenario central-kitchen-recipe-config --scenario easy-villagers-config
 python scripts/port_batch.py cache/changed.json --verify-actions target/mods
 python scripts/port_batch.py cache/quark.jar --port-dir mods/quark --verify-actions target/mods --select "*EnhancedLaddersModule.onInteract*"

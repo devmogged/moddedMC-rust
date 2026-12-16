@@ -1,13 +1,16 @@
 # Small independent ABI fixture; only pack under the prime's build gate.
+param([string] $Library, [string] $OutDir)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$env:CARGO_TARGET_DIR = Join-Path $root 'target'
-cargo build --release --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml')
-if ($LASTEXITCODE) { throw "fixture build failed ($LASTEXITCODE)" }
-$library = Join-Path $root 'target\release\abi_content_replacement.dll'
-$outDir = Join-Path $root 'target\mods'
+if (!$Library) {
+    if (!$env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $root 'target' }
+    cargo build --release --locked --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml')
+    if ($LASTEXITCODE) { throw "fixture build failed ($LASTEXITCODE)" }
+    $Library = Join-Path $env:CARGO_TARGET_DIR 'release\abi_content_replacement.dll'
+}
+if (!$OutDir) { $OutDir = Join-Path $root 'target\mods' }
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$out = Join-Path $outDir 'abi-content-replacement.mmc'
+$out = Join-Path $OutDir 'abi_content_replacement.mmc'
 $scratch = "$out.$([Guid]::NewGuid()).tmp"
 $abi = [regex]::Match((Get-Content (Join-Path $root 'api\src\abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
