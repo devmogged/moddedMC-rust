@@ -1,4 +1,7 @@
-//! Dye fluids supplied by the Fabric dependency of Create Enchantment Industry.
+//! Native port of the dye fluids in Create: Dragons Plus by DragonsPlus.
+//! The recipes and tags come from Fabric 1.11.9 (Modrinth dvnIbsev), LGPL-3.0-or-later.
+//! The importer converts Fabric droplets to mB and selects the enabled vanilla colors.
+//! Upstream source: <https://github.com/DragonsPlusMinecraft/CreateDragonsPlus>.
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
