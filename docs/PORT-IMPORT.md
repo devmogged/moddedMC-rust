@@ -836,12 +836,18 @@ python scripts/port_batch.py cache/releases.json --verify-actions target/mods --
 python scripts/port_batch.py cache/ships.jar --port-dir mods/small-ships --verify-actions target/mods --scenario "*-cargo*"
 python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --list-scenarios --json
 python scripts/port_batch.py cache/releases.json --verify-actions target/mods --pack-boot --with-package curios --no-cache
+python scripts/port_batch.py cache/cei.jar --port-dir mods/create-enchantment-industry --verify-actions target/mods --with-pack tests/fixtures/port-import/buja-integrated.json --scenario cei-printer-recipe --scenario cei-cutting-board
 ```
 
 Both modes check dependencies for each selected package set. The source build reads `scripts/mod-dependencies.json` and checks the packaged manifests again before launch. The listing runs without Cargo or a server. Missing providers and failed builds block only the server cases using them. The report records which packages built, their hashes and the command to repeat the selection. To rerun the exact packages from a source build, give `--verify-actions` the trial's `mods` directory. Build logs sit beside `results.json`.
 
 Use `--pack-boot` on current releases to test the selected packages together. It loads only the named
-ports and explicit `--with-package` additions. A neighboring archive never grants permission to run it.
+ports and explicit package additions. A neighboring archive never grants permission to run it.
+For repeated server runs, `--with-pack` expands a trusted local JSON array of unique package
+names into `--with-package` arguments. Replay records the expanded names, so edits to the
+list cannot change a saved command. Use the [32-package BUJA set](../tests/fixtures/port-import/buja-integrated.json)
+with either `--pack-boot` or the same scenario that passed in isolation. It needs an assembled
+directory including private packages. It covers the listed packages only.
 Use `--list-scenarios --json` first to read package IDs and dependencies without launching anything.
 Missing providers, duplicate declarations, self-dependencies and cycles block the run. Supply missing
 providers explicitly and inspect the reported graph before running trusted native code.

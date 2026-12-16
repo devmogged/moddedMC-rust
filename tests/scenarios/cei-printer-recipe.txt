@@ -5,10 +5,12 @@ datapack tests/fixtures/cei-printer-recipe cei-recipe
 start
 cmd difficulty peaceful
 botstart tester
-wait 4
+await 30 \[bot\] joined as tester
 cmd gamemode creative tester
+cmd forceload add 1020 1020 1034 1032
+await-cmd 45 ^Test passed && execute if loaded 1020 100 1020 if loaded 1034 100 1020 if loaded 1020 100 1032 if loaded 1034 100 1032
 cmd tp tester 1022.5 103 1026.5
-wait 4
+await 20 \[bot\] teleported to Vector3 .*x: 1022\.5, y: 103\.0, z: 1026\.5
 cmd fill 1020 100 1020 1034 110 1032 minecraft:air
 cmd fill 1020 99 1020 1034 99 1032 minecraft:stone
 cmd setblock 1023 102 1023 create:creative_motor[facing=east]
@@ -31,9 +33,10 @@ wait 1
 bot use 1024 104 1026 west
 await-cmd 5 block data: "minecraft:stick" && data get block 1024 104 1026 PrintingTemplate.id
 await-cmd 5 Found 1 matching item && clear tester minecraft:stick 0
-cmd summon minecraft:item 1024.5 103.2 1026.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:32767s}
-await-cmd 5 block data: "minecraft:paper" && data get block 1024 102 1026 HeldItem.Item.id
-wait 3
+cmd summon minecraft:item 1024.5 103.2 1026.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 30 block data: "minecraft:paper" && data get block 1024 102 1026 HeldItem.Item.id
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
 await-cmd 5 block data: "minecraft:paper" && data get block 1024 102 1026 HeldItem.Item.id
 cmd tp tester 1029.5 103 1026.5
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
@@ -41,8 +44,8 @@ wait 1
 bot use 1027 104 1026 east
 await-cmd 5 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1027 104 1026
 cmd kinetics 1023 102 1023 64
-await-cmd 15 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
-await-cmd 15 block data: "minecraft:book" && data get block 1024 102 1026 HeldItem.Item.id
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 45 block data: "minecraft:book" && data get block 1024 102 1026 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 1024 102 1026 HeldItem.Item.count
 await-cmd 5 Tank\(minecraft:water 975/4000 mB\) && fluidpipe 1024 104 1026
 await-cmd 5 block data: "minecraft:stick" && data get block 1024 104 1026 PrintingTemplate.id
@@ -50,9 +53,9 @@ bot quit
 stop
 start
 botstart tester
-wait 4
+await 30 \[bot\] joined as tester
 cmd tp tester 1022.5 103 1026.5
-wait 3
+await-cmd 30 ^Test passed && execute if loaded 1024 102 1026
 await-cmd 5 Tank\(minecraft:water 975/4000 mB\) && fluidpipe 1024 104 1026
 await-cmd 5 block data: "minecraft:book" && data get block 1024 102 1026 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 1024 102 1026 HeldItem.Item.count
