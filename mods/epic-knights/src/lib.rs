@@ -1114,7 +1114,7 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
                 | moddedmc_api::abi::ENTITY_PUSH_IGNORED
                 | moddedmc_api::abi::ENTITY_NON_LIVING
                 | moddedmc_api::abi::ENTITY_IS_PLAYER
-                | moddedmc_api::abi::ENTITY_NO_EQUIPMENT,
+                | moddedmc_api::abi::ENTITY_NO_MOD_EQUIPMENT,
         ) {
             entities.with_entity(world, id, |entity| {
                 let main = equipment.living_held_item(entity, true);

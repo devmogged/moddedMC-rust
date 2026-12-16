@@ -3239,6 +3239,8 @@ pub const ENTITY_NON_LIVING: u32 = 4096;
 pub const ENTITY_IS_PLAYER: u32 = 8192;
 /// A non-player living entity whose equipment map is empty (no held items or worn armor).
 pub const ENTITY_NO_EQUIPMENT: u32 = 16384;
+/// A non-player living entity whose equipment contains no non-vanilla (modded) items.
+pub const ENTITY_NO_MOD_EQUIPMENT: u32 = 32768;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
