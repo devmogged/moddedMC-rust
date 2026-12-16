@@ -38,8 +38,11 @@ client hotbar_select {"slot":8}
 client look_at {"pos":[1.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 12 use {"ticks":1}
-client read_screen
+client read_screen {"include_layout":true}
 client assert_result {"pointer":"/title","equals":"Network Receiver (Active)"}
+client assert_result {"pointer":"/slots/13/pos","equals":[80,35]}
+client assert_result {"pointer":"/slots/12/active","equals":false}
+client assert_result {"pointer":"/slots/55/pos","equals":[26,142]}
 # Vanilla sees the repeater carrier. Check the actual upgrade ID on the server.
 client assert_result {"pointer":"/slots/55/item","equals":"minecraft:repeater"}
 client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
@@ -77,8 +80,9 @@ cmd setblock -3 150 0 minecraft:air
 client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":15}
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 12 use {"ticks":1}
-client read_screen
+client read_screen {"include_layout":true}
 client assert_result {"pointer":"/title","equals":"Network Receiver (Dormant)"}
+client assert_result {"pointer":"/slots/13/pos","equals":[80,35]}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:repeater"}
 client screenshot {"name":"receiver-dormant"}
 client-step 12 slot_click {"slot":13,"button":0,"mode":"quick_move"}

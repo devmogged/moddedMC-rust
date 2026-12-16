@@ -65,6 +65,23 @@ def text(value):
     return value
 
 
+def integer(op, left, right):
+    require(type(left) is int and type(right) is int)
+    if op == "IADD":
+        result = left + right
+    elif op == "ISUB":
+        result = left - right
+    elif op == "IMUL":
+        result = left * right
+    else:
+        require(right != 0)
+        # JVM division truncates towards zero, including for negative offsets.
+        quotient = abs(left) // abs(right) * (-1 if (left < 0) != (right < 0) else 1)
+        result = quotient if op == "IDIV" else left - quotient * right
+    require(-(1 << 31) <= result < 1 << 31)
+    return result
+
+
 class Table:
     """Only known values can select a branch. Discard the table on any unknown operation."""
 
@@ -150,6 +167,8 @@ class Table:
                 stack.append(int(value) if op == "INT" else float(value) if op == "FLOAT" else text(value))
             elif op == "CONCAT":
                 stack.append(text(data[0].replace("$", text(stack.pop()))))
+            elif op in {"IADD", "ISUB", "IMUL", "IDIV", "IREM"}:
+                stack.append(integer(op, *take(stack, 2)))
             elif op == "FADD":
                 a, b = take(stack, 2)
                 require(isinstance(a, float) and isinstance(b, float))

@@ -7,7 +7,7 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "5d2bb8dd4de8517ce1a093fe5f9b2fc6b4e4b33eb211e28d715bc49317c1ff82"
+        "layouts-rules.json": "fb187b0991e0186bf09be93e44e271fb89461a8189fefd07e69cae637e0c8eed"
       },
       "sha256": "3d32586fc07bc3265f728fba5ad4f1f7cbde4757ff23141b06225247584d75d0"
     }

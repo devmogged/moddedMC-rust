@@ -3,7 +3,7 @@ use crate::{OPERATIONS, RUNTIME, blocks, cradle, craft, receiver, within_reach};
 use moddedmc_api::{
     Player, Pos,
     content::{EntitySnapshot, World},
-    inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
+    inventory_menu::{Access, ManagedChange, ManagedSlots, Validity, layout_title},
 };
 
 type Image = Vec<Option<Vec<u8>>>;
@@ -102,8 +102,11 @@ impl Kind {
             kind,
             self.inventory_id(snap.incarnation),
             &match self {
-                Self::Cradle => "Network Storage Cradle".to_owned(),
-                Self::Receiver => receiver::title(player, &snap.nbt),
+                Self::Cradle => layout_title("storagenetwork:cradle", "Network Storage Cradle"),
+                Self::Receiver => layout_title(
+                    "storagenetwork:receiver",
+                    &receiver::title(player, &snap.nbt),
+                ),
             },
             ManagedSlots {
                 world,
