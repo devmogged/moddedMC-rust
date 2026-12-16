@@ -1,0 +1,70 @@
+# Workstation result controls must survive an empty preview, crafting, and the next selection.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:stonecutter_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:smithing_upgrade
+cmd item replace entity tester inventory.0 with minecraft:cut_sandstone 2
+cmd item replace entity tester inventory.1 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity tester inventory.2 with minecraft:diamond_boots
+cmd item replace entity tester inventory.3 with minecraft:netherite_ingot
+bot expect inventory-within 10 slot 12 minecraft:netherite_ingot 1
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:stonecutter 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 1 minecraft:gray_dye 1
+bot inventory-click 54 left
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 3 minecraft:cut_sandstone_slab 2
+bot expect inventory-within 10 slot 2 minecraft:air 0
+bot inventory-click 3 left
+bot expect inventory-within 10 slot 2 minecraft:cut_sandstone_slab 2
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:cut_sandstone_slab 2
+bot expect inventory-within 10 slot 0 minecraft:cut_sandstone 1
+await 10 expect inventory ok slot 0 cut_sandstone 1
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:cut_sandstone_slab 4
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-click 63 left
+bot expect inventory-within 10 slot 63 minecraft:cut_sandstone_slab 4
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 9 minecraft:paper 1
+bot inventory-click 55 left
+bot inventory-click 0 left
+bot inventory-click 56 left
+bot inventory-click 1 left
+bot inventory-click 57 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 4 minecraft:netherite_boots 1
+bot inventory-click 4 left
+bot expect inventory-within 10 cursor minecraft:netherite_boots 1
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 10 expect inventory ok slot 4 air 0
+bot inventory-click 64 left
+bot expect inventory-within 10 slot 64 minecraft:netherite_boots 1
+await 10 expect inventory ok slot 64 netherite_boots 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:4}] if data entity tester Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1}]
+await-cmd 10 No items were found && clear tester minecraft:diamond_boots 0
+await-cmd 10 No items were found && clear tester minecraft:netherite_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:netherite_upgrade_smithing_template 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

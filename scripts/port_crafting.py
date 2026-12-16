@@ -3,6 +3,7 @@
 import json
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from port_cooking import cooking_steps, station
 
@@ -283,23 +284,72 @@ def crafting_cases(name, value, tags, loader):
     return grids, output, count, serializer
 
 
-def crafting_steps(name, grid, output, count, recipe_id, polymorph):
-    # One real stack per cell works for unstackable ingredients too. Hotbar slot
-    # eight moves to menu slot 45 when the table opens, replacing the offhand.
+class CraftMenu(NamedTuple):
+    player: int  # first player slot in the open menu
+    cells: tuple
+    result: int
+    open: tuple
+
+
+# These are trusted native menu routes. A release supplies recipe data only.
+# Install a fresh upgrade for each case so a bucket or tool left in a saved
+# matrix cannot change the next recipe.
+TABLE = CraftMenu(10, tuple(range(1, 10)), 0, ("bot use 4 152 3 north",))
+CRAFT_MENUS = {
+    "sophisticated-storage": CraftMenu(54, (10, 11, 12, 19, 20, 21, 28, 29, 30), 14, (
+        "cmd setblock 4 152 3 minecraft:air",
+        "cmd setblock 4 152 3 sophisticatedstorage:barrel[facing=north]",
+        "cmd item replace entity crafter hotbar.0 with sophisticatedstorage:crafting_upgrade",
+        "bot expect inventory-within 10 slot 36 sophisticatedstorage:crafting_upgrade 1",
+        'await-cmd 10 ^Test passed$ && execute if block 4 152 3 sophisticatedstorage:barrel if data entity crafter Inventory[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade"}]',
+        "bot hotbar 0", "bot use 4 152 3 north",
+        'await-cmd 10 ^Test passed$ && execute if data block 4 152 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade"}]',
+        "bot use 4 152 3 north", "bot expect inventory-within 10 menu 72",
+        "bot inventory-click 33 left", "bot expect inventory-within 10 menu 90",
+    )),
+    "sophisticated-backpacks": CraftMenu(54, (0, 1, 2, 9, 10, 11, 18, 19, 20), 13, (
+        "cmd item replace entity crafter hotbar.0 with sophisticatedbackpacks:netherite_backpack",
+        "cmd item replace entity crafter hotbar.1 with sophisticatedbackpacks:crafting_upgrade",
+        'await-cmd 10 ^Test passed$ && execute if data entity crafter Inventory[{Slot:1b,id:"sophisticatedbackpacks:crafting_upgrade"}]',
+        "bot hotbar 0", "bot use-item main", "bot expect inventory-within 10 menu 90",
+        "bot inventory-click 49 left", "bot expect inventory-within 10 slot 45 minecraft:arrow 1",
+        "bot inventory-click 82 shift-left", "bot expect inventory-within 10 slot 10 minecraft:crafting_table 1",
+        "bot inventory-click 10 left", "bot expect inventory-within 10 slot 14 minecraft:gray_dye 1",
+    )),
+    "storagenetwork": CraftMenu(54, (28, 29, 30, 37, 38, 39, 46, 47, 48), 41, (
+        "bot use 4 152 3 north", "bot expect inventory-within 10 menu 90",
+    )),
+}
+
+
+def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE):
     steps = ["", f"# {name}", "cmd clear crafter",
              "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
     for slot, stack in grid.items():
         steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
-    steps.extend(["bot use 4 152 3 north",
-                  "bot expect inventory-within 10 slot 45 minecraft:barrier 1"])
+    steps.extend(menu.open)
+    steps.append(f"bot expect inventory-within 10 slot {menu.player + 35} minecraft:barrier 1")
     for slot in grid:
-        steps.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
+        steps.extend([f"bot inventory-click {menu.player + slot} left",
+                      f"bot inventory-click {menu.cells[slot]} left"])
     if polymorph:
         steps.extend(select_recipe(recipe_id))
+    if menu is not TABLE:
+        steps.append(f"bot expect inventory-within 10 slot {menu.result} {output} {count}")
+    steps.append(f"bot inventory-click {menu.result} left")
+    if menu is not TABLE:
+        # One copy per cell, no refill source. Wait for the server's result
+        # action to clear the preview as well as delivering the cursor.
+        steps.extend([f"bot expect inventory-within 10 cursor {output} {count}",
+                      f"bot expect inventory-within 10 slot {menu.result} minecraft:air 0",
+                      rf"await 15 ^\[bot\] expect inventory ok slot {menu.result} air 0$"])
+    steps.append(f"bot inventory-click {menu.player + 9} left")
+    if menu is not TABLE:
+        steps.extend([f"bot expect inventory-within 10 slot {menu.player + 9} {output} {count}",
+                      rf"await 15 ^\[bot\] expect inventory ok slot {menu.player + 9} "])
     # A stock client sees a carrier for custom items. Query the real stack on
     # the server and require it in a slot that held none of the ingredients.
     steps.extend([
-        "bot inventory-click 0 left", "bot inventory-click 19 left",
         'await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:['
         f'{{Slot:18b,id:"{output}"}}]}}]',
         f"await-cmd 10 ^Found {count} matching item && clear crafter {output} 0",
@@ -310,6 +360,10 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph):
 
 def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
+    target = getattr(args, "craft_at", None)
+    menu = CRAFT_MENUS[target] if target else TABLE
+    if target and target not in mods:
+        mods.insert(0, target)
     pot = getattr(args, "pot", False)
     board = getattr(args, "board", False)
     if pot:
@@ -367,7 +421,11 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if not (args.cook or args.basin or args.grind or args.fan or depot or mechanical or pot or board):
+    if target == "storagenetwork":
+        lines.extend(["cmd setblock 4 152 3 storagenetwork:request",
+                      "cmd setblock 5 152 3 storagenetwork:master",
+                      "await-cmd 10 ^Test passed$ && execute if block 5 152 3 storagenetwork:master"])
+    elif not (target or args.cook or args.basin or args.grind or args.fan or depot or mechanical or pot or board):
         table = "smithing_table" if smith else "stonecutter" if args.stonecut else "crafting_table"
         lines.append("cmd setblock 4 152 3 minecraft:" + table)
     lines.append("cmd gamemode survival crafter")
@@ -452,7 +510,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         for grid, variation in grids:
             if loader and len(cases) + len(matched) >= MAX_CRAFTS:
                 raise ValueError(f"more than {MAX_CRAFTS} crafting cases, narrow the selection")
-            steps = crafting_steps(name, grid, output, count, recipe_id, args.polymorph)
+            steps = crafting_steps(name, grid, output, count, recipe_id, args.polymorph, menu)
             if prior is not None:
                 index = len(cases) + len(matched)
                 if index >= len(prior) or prior[index][0] != case_inputs(steps):
@@ -464,6 +522,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 # The two player commands each cost 20 ticks on a default server.
                 lines.append("wait 2")
             entry = {"path": name, "inputs": grid, "output": output, "count": count}
+            if target:
+                entry["menu"] = target
             if variation:
                 entry["variation"] = variation
             if serializer:
