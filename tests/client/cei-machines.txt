@@ -34,11 +34,11 @@ client assert_model {"pos":[3,149,2],"expected":"create:block/blaze_burner/block
 client assert_result {"pointer":"/quads","equals":38}
 client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":20}
 client screenshot {"name":"cei-processing-machines","hide_hud":true}
-client assert_model {"pos":[-3,149,5],"expected":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0"}
-client assert_model {"pos":[0,149,5],"expected":"create_enchantment_industry:moddedmc/display/grindstone_drain/0"}
-client assert_model {"pos":[3,149,5],"expected":"create_enchantment_industry:moddedmc/display/printer/0"}
-client assert_model {"pos":[-5,149,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_hatch/2"}
-client assert_model {"pos":[5,149,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/16"}
+client assert_model {"pos":[-3,149,5],"expected":"create_enchantment_industry:block/mechanical_grindstone"}
+client assert_model {"pos":[0,149,5],"expected":"create_enchantment_industry:block/grindstone_drain/block"}
+client assert_model {"pos":[3,149,5],"expected":"create_enchantment_industry:block/printer/block"}
+client assert_model {"pos":[-5,149,-1],"expected":"create_enchantment_industry:block/experience_hatch"}
+client assert_model {"pos":[5,149,0],"expected":"create_enchantment_industry:block/experience_lantern"}
 client assert_model {"pos":[5,149,3]}
 cmd data merge block -3 149 2 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:27}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:250}}}]}
 tick 10

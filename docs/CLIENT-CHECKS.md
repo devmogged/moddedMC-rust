@@ -1063,6 +1063,9 @@ the current port still uses the documented server-menu fallback in
 
 ## Create: New Age 1.2.0 - owner client acceptance (#68)
 
+- **[auto]** The [full Ponder run](../tests/client/ponder-create-new-age-all.txt) passed 445 steps covering eight scene families. The focused energiser beam, filter slot, reactor flaps, scene effects and stressometer checks also passed. These runs used local release assets on 26.3 with server `6d812d18d7`, Create `befd10ca8b`, New Age `785f456844` and Enchantment Industry `e141a4a456` (SHA-256 prefixes).
+- **[review]** The wider run found a disconnect while loading the goggles pack, two display and lighting assertion failures and a street light that showed its lit model but reported zero block light. Keep these separate from playback acceptance.
+
 - **[auto]** [Clipboard copy and paste](../tests/client/create-new-age-clipboard-paste.txt)
   passed 98 checks on the 26.3 companion. It checks signed motor speed,
   extension step conversion, street-light settings, and persistence after restart.
@@ -1884,7 +1887,9 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 - **[review]** Install the custom fan fixture, run a fan through a soul campfire and a real water block, and compare processing particles, airflow color and item animations for loose stacks, belts and depots. A waterlogged fence must not itself activate a custom liquid recipe. Headless exact output counts, priority over native haunting and loose-item restart passed; client particles and NeoForge oracle remain unchecked. [Scenario](../tests/scenarios/cmr-custom-fan.txt)
 - **[review]** Place and rotate the Smithing Press above a depot or belt; compare shaft, moving head, held item, particles and audio with the release. Swap template on top and addition on the side; verify upgrade and trim display, restart mid-stroke and after output. Headless depot upgrade/trim, exact debit and NBT persistence passed; belt delivery and sided hopper input/extraction also passed across restart. [Live smithing role scenario](../tests/scenarios/cmr-smithing-roles.txt) passes effective datapack admission, exact debit, component preservation, restart and removal of a recipe. [Actual client hand swaps](../tests/client/cmr-smithing-roles.txt) passed with player saves enabled. The combined 137-step bearing and smithing run verified rejection before datapack activation, top and side transfers, output with retained custom data, remaining inputs and restart. Visual/oracle comparisons remain open. [Transport scenario](../tests/scenarios/cmr-smithing-transport.txt) [Scenario](../tests/scenarios/cmr-smithing-press.txt)
 
-## CEI printer (issue #69; pending manual execution)
+## CEI printer (issue #69)
+
+- **[auto]** With the same three packages and server as the New Age Ponder run, the [book printer](../tests/client/cei-printer-book.txt) passed 69 steps and [machine models](../tests/client/cei-machines.txt) passed 61. These fixtures check the original baked models. The older overflow lighting fixture requires item displays, which this package set did not produce. Lighting on an overflow carrier remains unverified on this build.
 
 - **[review]** Pump XP horizontally and through the top; verify bottom rejection, tank fill/empty, reverse extraction, ghost template, visible fluid/head motion and 125 mB enchanted-book debit. With the synthetic printing fixture verify 25 mB water per paper-to-two-books recipe and restart. Headless pipe, recipe, name and book scenarios passed. [Nondefault capacity](../tests/scenarios/cei-printer-capacity.txt) passes 6000 mB capacity and 155 mB book debit, restart and reverse-pump conservation. Repeat with registered dyes once #987 is available: written book, copy, banner, package address/pattern and colored name (250 mB); check exact color, sound, output and restart. Schematic copy additionally requires the actual filled schematic. [Pipes](../tests/scenarios/cei-printer-pipes.txt) [Recipe](../tests/scenarios/cei-printer-recipe.txt)
 
