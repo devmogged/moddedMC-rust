@@ -2,7 +2,10 @@
 //! addresses are shown after a slot shrink, and they can only be emptied.
 use std::{
     collections::BTreeMap,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -10,6 +13,7 @@ use moddedmc_api::{
     Player,
     block_output::ArchiveEdit,
     content::World,
+    entities::Entity,
     inventory_menu::{Access, Action, Control, ManagedChange, ManagedSlots, Validity},
     native_screen::{Layout, Role, Slot, State},
 };
@@ -17,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ARCHIVE_LOCK, Archive, LAYERS, Layer, RUNTIME, Runtime, SlotType, UUID_BYTES, archive,
-    bytes_u8, config, hex, item_id, player_slots, same_stack, slots,
+    attributes, bytes_u8, config, hex, item_id, player_slots, same_stack, slots,
 };
 
 const STOCK_COLUMNS: usize = 9;
@@ -29,6 +33,8 @@ const SCREEN_WIDTH: u16 = 176;
 const SCREEN_BOTTOM: u16 = 83;
 const TOGGLE_COSMETICS: u64 = u64::MAX;
 static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
+type Refreshes = BTreeMap<(usize, [u8; UUID_BYTES]), u64>;
+static REFRESH: Mutex<Refreshes> = Mutex::new(BTreeMap::new());
 
 type Cell = (String, usize, Layer);
 
@@ -39,6 +45,19 @@ struct View {
     page: usize,
     cosmetics: bool,
     cells: Vec<Cell>,
+    insertable: u64,
+}
+
+impl View {
+    fn accepts(&self, index: usize, runtime: Runtime, slots: &[SlotType], item: &str) -> bool {
+        self.cells.get(index).is_some_and(|(id, _, _)| {
+            self.insertable & (1 << index) != 0
+                && slots
+                    .iter()
+                    .find(|slot| slot.id == *id)
+                    .is_some_and(|slot| slots::accepts(runtime.tags, slot, item))
+        })
+    }
 }
 
 fn current(runtime: Runtime, context: &[u8]) -> Option<View> {
@@ -204,27 +223,31 @@ pub(super) fn open(
     cosmetics: bool,
 ) -> Option<()> {
     let generation = runtime.resources.generation();
-    let slots = player_slots(runtime);
-    let toggle = slots
-        .iter()
-        .any(|slot| slot.use_native_gui && slot.add_cosmetic && slot.size != 0);
-    let cosmetics = toggle && cosmetics;
-    let (page, pages, cells) = archive(runtime, world, |current| {
-        page(
+    let base = player_slots(runtime);
+    let (slots, cells) = archive(runtime, world, |current| {
+        let slots = attributes::worn(current, &owner, &base).slots;
+        let cells = page(
             &slots,
             current,
             &owner,
             requested,
             config::get().menu.max_slots_per_page,
             cosmetics,
-        )
-    })??;
-    let view = View {
+        );
+        (slots, cells)
+    })?;
+    let (page, pages, cells) = cells?;
+    let toggle = slots
+        .iter()
+        .any(|slot| slot.use_native_gui && slot.add_cosmetic && slot.size != 0);
+    let cosmetics = toggle && cosmetics;
+    let mut view = View {
         owner,
         generation,
         page,
         cosmetics,
         cells,
+        insertable: 0,
     };
     let count = view.cells.len();
     let arrows = if pages > 1 { 2 } else { 0 };
@@ -236,9 +259,12 @@ pub(super) fn open(
         };
         length
     ];
-    for (permission, cell) in access.iter_mut().zip(&view.cells) {
+    for (index, (permission, cell)) in access.iter_mut().zip(&view.cells).enumerate() {
         permission.take = true;
         permission.insert = active(&slots, cell).is_some();
+        if permission.insert {
+            view.insertable |= 1 << index;
+        }
     }
     let mut controls = Vec::new();
     if toggle {
@@ -367,6 +393,24 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
         .is_some_and(|&runtime| current(runtime, event.context).is_some())
 }
 
+// Rebuild after the click has committed and released the managed menu lock.
+// A player who closed or switched menus in the meantime stays out.
+pub(super) fn refresh(
+    runtime: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    owner: [u8; UUID_BYTES],
+) -> Option<()> {
+    let inventory = REFRESH
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(world.id(), owner))?;
+    let player = entity.as_player()?;
+    let (_, context) = runtime.screens?.context(&player, runtime.menu, inventory)?;
+    let view = current(runtime, &context)?;
+    open(runtime, world, &player, owner, view.page, view.cosmetics)
+}
+
 pub(super) fn action(event: Action<'_>) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
@@ -402,11 +446,7 @@ pub(super) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Some(view) = current(runtime, context) else {
         return false;
     };
-    let slots = player_slots(runtime);
-    view.cells
-        .get(usize::from(slot))
-        .and_then(|cell| active(&slots, cell))
-        .is_some_and(|slot| slots::accepts(runtime.tags, slot, &item))
+    view.accepts(usize::from(slot), runtime, &player_slots(runtime), &item)
 }
 
 pub(super) fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -417,13 +457,9 @@ pub(super) fn route(context: &[u8], stack: &[u8]) -> u64 {
         return 0;
     };
     let slots = player_slots(runtime);
-    view.cells
-        .iter()
-        .enumerate()
-        .filter(|(_, cell)| {
-            active(&slots, cell).is_some_and(|slot| slots::accepts(runtime.tags, slot, &item))
-        })
-        .fold(0, |mask, (index, _)| mask | (1 << index))
+    (0..view.cells.len())
+        .filter(|&index| view.accepts(index, runtime, &slots, &item))
+        .fold(0, |mask, index| mask | (1 << index))
 }
 
 pub(super) fn changed(mut event: ManagedChange<'_>) {
@@ -443,7 +479,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
     if before.len() < view.cells.len() || proposed.len() != before.len() {
         return;
     }
-    let slots = player_slots(runtime);
+    let base = player_slots(runtime);
     let world = event.change.world;
     let _guard = ARCHIVE_LOCK
         .lock()
@@ -456,6 +492,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         },
         None => Archive::default(),
     };
+    let slots = attributes::worn(&current, &view.owner, &base).slots;
     for (position, (previous, next)) in before.zip(proposed).enumerate() {
         let Some(cell @ (id, index, layer)) = view.cells.get(position) else {
             // Page controls and stock padding are immutable.
@@ -488,14 +525,21 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         }
         current.set(&view.owner, id, *index, *layer, next);
     }
-    if let Ok(record) = fastnbt::to_bytes(&current) {
-        let _ = event.change.commit_checked(
+    let changed_size = current.resize(&view.owner, &base, &slots);
+    if let Ok(record) = fastnbt::to_bytes(&current)
+        && event.change.commit_checked(
             runtime.checked,
             ArchiveEdit {
                 key: runtime.key,
                 expected: image.as_deref(),
                 replacement: &record,
             },
-        );
+        )
+        && changed_size
+    {
+        REFRESH
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((world.id(), view.owner), event.change.inventory);
     }
 }

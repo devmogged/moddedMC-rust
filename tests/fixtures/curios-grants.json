@@ -1,0 +1,6 @@
+{
+  "slots": [
+    "id=back;order=-20;size=1;operation=SET",
+    "id=charm;order=-10;size=0;operation=SET;add_cosmetic=true"
+  ]
+}

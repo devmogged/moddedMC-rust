@@ -277,6 +277,41 @@ def item_components(factory, modifiers, methods, values, holders=None):
     return components, meat, remainder
 
 
+def literal_setters(methods, owner, name):
+    """Read a reviewed (String, int) fluent setter on a freshly constructed item.
+
+    Return operands, not a judgement about the helper's effects. Reject additional
+    state, computed arguments or a second declaration of the same item.
+    """
+    call = ("INVOKEVIRTUAL", owner, name, f"(Ljava/lang/String;I)L{owner};")
+    found, skipped, seen = {}, {}, set()
+    for ns, path, factory, modifiers in declarations(methods):
+        key = f"{ns}:{path}"
+        code = methods.get(factory, ())
+        if key in seen and (key in found or any(op[:3] == call[:3] for op in code)):
+            found.pop(key, None)
+            skipped[key] = "ambiguous registration"
+            continue
+        seen.add(key)
+        if not any(op[:3] == call[:3] for op in code):
+            continue
+        if (modifiers != [] or factory[2] not in {f"()L{ITEM};", f"()L{owner};"}
+                or len(code) < 10 or code[:2] != [("NEW", owner), ("DUP",)]
+                or code[-5] != ("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};)V")
+                or code[-4][0] != "STRING" or code[-3][0] != "INT"
+                or code[-2:] != [call, ("ARETURN",)]):
+            skipped[key] = "review factory or nonliteral setter"
+            continue
+        try:
+            components, _ = properties(code[2:-5], methods, {})
+        except ValueError as error:
+            skipped[key] = str(error)
+            continue
+        found[key] = dict(factory=factory, setter=call[1:], arguments=[code[-4][1], int(code[-3][1])],
+                          components=components)
+    return found, skipped
+
+
 def item_label(reg, ns, path):
     label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
     if label is AMBIGUOUS:
