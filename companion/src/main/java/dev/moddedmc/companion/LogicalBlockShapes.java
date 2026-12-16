@@ -177,7 +177,8 @@ public final class LogicalBlockShapes {
         if (current == null || !Companion.canUseLogicalShapes()
                 || (world != current && !(world instanceof RenderSectionRegion region
                     && region.getLightEngine() == current.getLightEngine()))) return null;
-        return stateId(current, pos);
+        // ClientLevel also implements BlockAndTintGetter, which would select this overload again.
+        return stateId((BlockGetter) current, pos);
     }
 
     public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {

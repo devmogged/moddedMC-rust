@@ -1064,7 +1064,8 @@ the current port still uses the documented server-menu fallback in
 ## Create: New Age 1.2.0 - owner client acceptance (#68)
 
 - **[auto]** The [full Ponder run](../tests/client/ponder-create-new-age-all.txt) passed 445 steps covering eight scene families. The focused energiser beam, filter slot, reactor flaps, scene effects and stressometer checks also passed. These runs used local release assets on 26.3 with server `6d812d18d7`, Create `befd10ca8b`, New Age `785f456844` and Enchantment Industry `e141a4a456` (SHA-256 prefixes).
-- **[review]** The wider run found a disconnect while loading the goggles pack, two display and lighting assertion failures and a street light that showed its lit model but reported zero block light. Keep these separate from playback acceptance.
+- **[auto]** The [machine goggles check](../tests/client/create-new-age-goggles-machines.txt) passed all 117 steps on 26.3 after fixing a recursive client lookup for logical block shapes. The run used companion `15a925d6d8`, server `b917a0487a`, Create `9de3b36995`, New Age `6cf3a9e175` and Enchantment Industry `fb90a2b7eb` with local release assets.
+- **[review]** The wider run found two display and lighting assertion failures and a street light that showed its lit model but reported zero block light. Keep these separate from playback acceptance.
 
 - **[auto]** [Clipboard copy and paste](../tests/client/create-new-age-clipboard-paste.txt)
   passed 98 checks on the 26.3 companion. It checks signed motor speed,
