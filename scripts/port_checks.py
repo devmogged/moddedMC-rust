@@ -29,6 +29,18 @@ def valid_package(name):
             and port_jar.identifier(name))
 
 
+def support_pack(path):
+    """Expand an explicit local list before selection so replay pins the actual names."""
+    path = port_jar.safe_path(path)
+    if path.stat().st_size > 64 * 1024:
+        raise ValueError("package list exceeds 64 KiB")
+    names, _ = port_jar.decode(path.read_bytes(), path)
+    if (not isinstance(names, list) or not names or not all(map(valid_package, names))
+            or len(names) != len(set(names))):
+        raise ValueError(f"{path}: expected a nonempty list of unique native package names")
+    return set(names)
+
+
 def fixture(name):
     """Never take a filesystem path or an executable command from a release."""
     if not port_actions.SCENARIO.fullmatch(name):

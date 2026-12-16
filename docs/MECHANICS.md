@@ -200,7 +200,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Projectiles and reloading
 - [x] Quick Charge
 - [ ] Release item models and audio
-- [ ] Integrated server and client checks
+- [x] Integrated server loading, player join and inventory persistence through restart with the [32-package BUJA set](../tests/fixtures/port-import/buja-integrated.json). Run [the server check](PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) with `--pack-boot` and `--with-pack`.
+- [ ] Integrated client and gameplay acceptance
 
 ## Nature's Compass
 - [x] Paid biome search

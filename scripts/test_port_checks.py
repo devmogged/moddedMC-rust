@@ -101,6 +101,23 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected one fixture library"):
             port_check_fixtures.artifact_path(manifest, log)
 
+    def test_trusted_pack_expands_for_boot_and_gameplay_and_replay_pins_the_names(self):
+        requested = self.root / "names.json"
+        requested.write_text('["storage","demo","food"]')
+        for selection in (["--pack-boot"], ["--scenario", "place"]):
+            _, args, _ = port_batch.parse_args([str(self.jar), "--port-dir", "demo", "--verify-actions",
+                                               str(self.root), "--with-package", "food", "--with-pack",
+                                               str(requested), *selection])
+            report = port_checks.select(self.entries, args)
+            self.assertEqual(report["cases"][0]["packages"], ["demo", "food", "storage"])
+            command = port_checks.replay(args, report)
+            self.assertNotIn(str(requested), command)
+            self.assertEqual(command[-2:], ["--with-package", "storage"])
+        for invalid in ([], ["storage", "storage"], ["../outside"], ["@more"], [42], {"port": "storage"}):
+            requested.write_text(json.dumps(invalid))
+            with self.assertRaises(ValueError):
+                port_checks.support_pack(requested)
+
     def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
         self.package("demo", dependencies=["storage"])
         self.package("storage")
