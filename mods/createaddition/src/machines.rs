@@ -1382,10 +1382,22 @@ fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool
 }
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    let kinetics = KINETICS.get().unwrap();
+    tick_machines(world, events, kinetics);
+    crate::rolling_runtime::tick(world, tick, events, *kinetics);
+    crate::accumulator::tick(world, tick, events);
+    crate::wire_runtime::tick(world, tick, events);
+    crate::tesla::tick(world, events);
+    crate::liquid_burner::tick(world, tick, events);
+    crate::cake::tick(world, events);
+    crate::amulet::tick(world, tick);
+}
+
+fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics) {
+    // The other tick handlers own separate block and player state.
     if events.is_empty() && !HAS_MACHINES.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    let kinetics = KINETICS.get().unwrap();
     let states = states();
     let deferred = with_world(world, |machines| {
         let mut deferred = Vec::new();
@@ -1588,13 +1600,6 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     for (source, face) in deferred {
         output_external(world, source, face);
     }
-    crate::rolling_runtime::tick(world, tick, events, *kinetics);
-    crate::accumulator::tick(world, tick, events);
-    crate::wire_runtime::tick(world, tick, events);
-    crate::tesla::tick(world, events);
-    crate::liquid_burner::tick(world, tick, events);
-    crate::cake::tick(world, events);
-    crate::amulet::tick(world, tick);
 }
 
 fn output_external(world: World<'_>, source: Pos, face: u8) {
