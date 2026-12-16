@@ -9416,6 +9416,21 @@ a sample from a physical slot. Empty cells support cursor deposits. As with
 other catalogue controls, compare against live stock and use the existing
 transaction for delivery. The display total grants no right to withdraw.
 
+On a physical control slot, an item may supply a `moddedmc:catalogue_button`
+compound in `minecraft:custom_data`. The companion draws the background and
+icon from one `texture` under `textures/gui/` in the layout's namespace.
+Supply `atlas_width`, `atlas_height` (at most 4096), `u`, `v`, `background_u`,
+`background_v`, `hover_u`, `width`, `height` and optional `offset_x` in pixels.
+Both layers must fit the atlas and the button must fit its 16×16 slot.
+The click still targets the same physical slot. Use a named fallback item
+for clients without the sprite.
+
+Set `kind` to `action`, `focus` (focus search on open when `selected`) or
+`viewer` (link typed text to the installed recipe viewer when `selected`).
+The companion hides the viewer control without a viewer. Reading a previous
+viewer search also requires the player to enable sharing locally during the
+current connection.
+
 ### Managed workstation returns (`moddedmc:inventory_menu_return` v1, v2)
 
 `Managed::open_returning` opens an exclusive managed menu with ordinary

@@ -1,6 +1,8 @@
 package dev.moddedmc.companion;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
@@ -8,6 +10,10 @@ import net.minecraft.network.chat.Component;
 
 /** Debounced server search shared by the chest fallback and the catalogue panel. */
 final class CatalogueSearch extends EditBox {
+    private static Supplier<String> viewerText;
+    private static Consumer<String> updateViewer;
+    private static boolean shareViewerText;
+    private boolean linked;
     private final long token;
     private String sent;
     private int sequence;
@@ -23,7 +29,26 @@ final class CatalogueSearch extends EditBox {
         setMaxLength(open.limit());
         setHint(Component.translatable("gui.recipebook.search_hint"));
         setValue(previous == null ? sent : previous.getValue());
-        setResponder(ignored -> delay = 3);
+        setResponder(value -> {
+            delay = 3;
+            if (linked && updateViewer != null) updateViewer.accept(value);
+        });
+    }
+
+    static void viewer(Supplier<String> read, Consumer<String> write) {
+        viewerText = read;
+        updateViewer = write;
+        shareViewerText = false;
+    }
+
+    static boolean hasViewer() { return viewerText != null; }
+
+    // A server-supplied button state alone must never submit a private viewer search.
+    static void shareViewerText(boolean allow) { shareViewerText = allow; }
+
+    void linkViewer(boolean enabled, boolean opening) {
+        if (opening && enabled && shareViewerText && viewerText != null) setValue(viewerText.get());
+        linked = enabled;
     }
 
     private void submit() {

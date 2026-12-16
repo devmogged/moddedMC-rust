@@ -64,11 +64,16 @@ public final class JeiRecipeTransfer implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
-        if (Companion.negotiated()) catalog = new JeiBookCatalog(runtime);
+        if (Companion.negotiated()) {
+            catalog = new JeiBookCatalog(runtime);
+            var filter = runtime.getGuiRuntime().getIngredientFilter();
+            CatalogueSearch.viewer(filter::getFilterText, filter::setFilterText);
+        }
     }
 
     @Override
     public void onRuntimeUnavailable() {
+        CatalogueSearch.viewer(null, null);
         catalog = null;
     }
 

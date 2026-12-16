@@ -194,6 +194,11 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `log_tail` | optional `lines` (default 100, max 1000) | lines (array of strings, secrets redacted) |
 | `shutdown` | none | exiting=true |
 
+Use `screen_click` with `"control":true` for a Control-click on a rendered cell.
+`read_screen {"include_focused_edit":true}` reports `focused_edit` as the active text field's value,
+or null when no text field has focus. With JEI installed, use `{"include_jei_filter":true}` to read
+the current `jei_filter` text independently of the screen's search box.
+
 With JEI installed, `read_screen {"jei_recipe":"namespace:path"}` reads a visible recipe's category and
 input and output stacks, including each projected model and count. Use R on a hovered slot to open
 the viewer, then `screen_click {"jei_transfer":"namespace:path"}` to click that recipe's transfer button.

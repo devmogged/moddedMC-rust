@@ -4,8 +4,9 @@ use crate::{
     Listing, Runtime,
     collector::Held,
     is_entry_point, picker,
+    preferences::{Owner, Setting},
     receiver::Address,
-    stack::{Sort, Stack},
+    stack::Stack,
     topology::{self, Network},
 };
 use fastnbt::Value;
@@ -19,13 +20,6 @@ pub struct Remote {
     pub target: Address,
     pub listing: Listing,
     pub full_stack: Option<bool>,
-}
-
-#[derive(Clone, Copy)]
-pub enum Setting {
-    Sort,
-    Direction,
-    FullStack(bool),
 }
 
 fn custom(item: &mut Stack) -> Option<&mut HashMap<String, Value>> {
@@ -65,11 +59,6 @@ impl Remote {
         let Value::Compound(data) = parts.get("minecraft:custom_data")? else {
             return None;
         };
-        let mode = match data.get("sort") {
-            Some(Value::Int(0)) => Sort::Amount,
-            Some(Value::Int(2)) => Sort::Mod,
-            _ => Sort::Name,
-        };
         let full_stack = match data.get("fullstack") {
             Some(Value::Byte(value)) => Some(*value != 0),
             _ => None,
@@ -78,10 +67,7 @@ impl Remote {
             slot,
             id: item.id.clone(),
             target: Address { dimension, pos },
-            listing: Listing {
-                mode,
-                descending: matches!(data.get("down"), Some(Value::Byte(1))),
-            },
+            listing: Listing::read(Owner::Remote, data),
             full_stack,
         })
     }
@@ -106,20 +92,7 @@ impl Remote {
     pub fn change(&self, player: &Player<'_>, setting: Setting) -> Option<Self> {
         player.with_entity_context(|world, entity| {
             let mut item = self.current(world, entity)?;
-            let current = Self::bound(self.slot, &item)?;
-            let (name, value) = match setting {
-                Setting::Sort => (
-                    "sort",
-                    Value::Int(match current.listing.mode.next() {
-                        Sort::Amount => 0,
-                        Sort::Name => 1,
-                        Sort::Mod => 2,
-                    }),
-                ),
-                Setting::Direction => ("down", Value::Byte(i8::from(!current.listing.descending))),
-                Setting::FullStack(full) => ("fullstack", Value::Byte(i8::from(full))),
-            };
-            custom(&mut item)?.insert(name.into(), value);
+            setting.apply(Owner::Remote, custom(&mut item)?);
             let replacement = item.with_count(1)?;
             if !self.slot.replace(world, entity, &item.raw, &replacement)? {
                 return None;

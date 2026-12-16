@@ -118,19 +118,19 @@ bot expect slot 1 minecraft:air 0
 bot expect slot 43 minecraft:chest 1
 # Shift-click from the hotbar and matrix, and deposit one from the cursor.
 bot inventory-click 81 shift-left
-wait 0.5
-bot expect slot 1 minecraft:stick 3
-bot expect slot 81 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:stick 3
+bot expect inventory-within 5 slot 81 minecraft:air 0
+await 8 expect inventory ok slot 81 air 0
 bot inventory-click 1 right
-wait 0.5
-bot expect cursor minecraft:stick 1
+bot expect inventory-within 5 cursor minecraft:stick 1
+await 8 expect inventory ok cursor stick 1
 bot inventory-click 29 left
-wait 0.5
-bot expect slot 29 minecraft:stick 1
+bot expect inventory-within 5 slot 29 minecraft:stick 1
+await 8 expect inventory ok slot 29 stick 1
 bot inventory-click 29 shift-left
-wait 0.5
-bot expect slot 1 minecraft:stick 3
-bot expect slot 29 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:stick 3
+bot expect inventory-within 5 slot 29 minecraft:air 0
+await 8 expect inventory ok slot 29 air 0
 bot inventory-click 1 left
 bot expect inventory-within 5 cursor minecraft:stick 3
 await 8 expect inventory ok cursor stick 3

@@ -45,6 +45,9 @@ final class CatalogueScreen extends NativeInventoryScreen {
     private final Geometry geometry;
     private final String descriptor;
     private CatalogueSearch search;
+    private final CatalogueButton[] buttons;
+    private final ItemStack[] buttonItems;
+    private boolean focusInitialized, viewerInitialized;
     private Page page;
     private int sequence;
     private boolean gridClick, restoring;
@@ -58,6 +61,8 @@ final class CatalogueScreen extends NativeInventoryScreen {
         this.original = original;
         this.open = fallback.open;
         this.geometry = geometry;
+        this.buttons = new CatalogueButton[menu.getRowCount() * 9];
+        this.buttonItems = new ItemStack[buttons.length];
         this.descriptor = descriptor;
         this.page = page;
     }
@@ -140,6 +145,43 @@ final class CatalogueScreen extends NativeInventoryScreen {
         search.setBordered(false);
         search.setTextColor(0xffffffff);
         if (focused) setFocused(search);
+        updateButtons();
+    }
+
+    private void updateButtons() {
+        boolean linked = false;
+        for (var position : geometry.layout.slots()) {
+            if (position.role() != NativeScreens.CONTROL) continue;
+            int index = position.index();
+            ItemStack item = menu.slots.get(index).getItem();
+            if (item != buttonItems[index]) {
+                buttonItems[index] = item;
+                buttons[index] = CatalogueButton.read(position, item, geometry.layout);
+            }
+            var button = buttons[index];
+            if (button == null) continue;
+            if (button.kind().equals("focus") && !focusInitialized) {
+                focusInitialized = true;
+                if (button.selected()) setFocused(search);
+            }
+            if (button.kind().equals("viewer") && button.visible()) {
+                search.linkViewer(button.selected(), !viewerInitialized);
+                viewerInitialized = true;
+                linked = true;
+            }
+        }
+        if (!linked) search.linkViewer(false, false);
+    }
+
+    @Override boolean replacedControl(int index) {
+        return buttons != null && index >= 0 && index < buttons.length && buttons[index] != null;
+    }
+
+    private CatalogueButton buttonAt(double x, double y) {
+        for (var button : buttons) {
+            if (button != null && button.contains(x - leftPos, y - topPos)) return button;
+        }
+        return null;
     }
 
     @Override protected void containerTick() {
@@ -148,6 +190,7 @@ final class CatalogueScreen extends NativeInventoryScreen {
             return;
         }
         super.containerTick();
+        updateButtons();
         search.tickSearch();
     }
 
@@ -193,7 +236,12 @@ final class CatalogueScreen extends NativeInventoryScreen {
         beginPanel(g);
         try {
             super.extractPanel(g, mx, my);
-            extractGrid(g, cell(local(mx, width), local(my, height)));
+            double x = local(mx, width), y = local(my, height);
+            extractGrid(g, cell(x, y));
+            var hovered = buttonAt(x, y);
+            for (var button : buttons) {
+                if (button != null) button.draw(g, leftPos, topPos, button == hovered, buttonItems[button.slot()]);
+            }
         } finally {
             g.pose().popMatrix();
         }
@@ -236,7 +284,10 @@ final class CatalogueScreen extends NativeInventoryScreen {
         int index = cell(mx, my);
         int x = Math.round((mx - width / 2F) * scale() + width / 2F);
         int y = Math.round((my - height / 2F) * scale() + height / 2F);
-        if (index >= 0 && index < page.entries.length && menu.getCarried().isEmpty()) {
+        var button = buttonAt(mx, my);
+        if (button != null && menu.getCarried().isEmpty()) {
+            g.setTooltipForNextFrame(font, buttonItems[button.slot()].getHoverName(), x, y);
+        } else if (index >= 0 && index < page.entries.length && menu.getCarried().isEmpty()) {
             g.setTooltipForNextFrame(font, page.entries[index].stack, x, y);
         } else {
             super.extractTooltip(g, x, y);
@@ -264,6 +315,15 @@ final class CatalogueScreen extends NativeInventoryScreen {
             }
         } else if (search.isFocused()) {
             setFocused(null);
+        }
+        var clicked = buttonAt(event.x(), event.y());
+        if (clicked != null) {
+            gridClick = true;
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && menu.getCarried().isEmpty()) {
+                if (clicked.kind().equals("viewer")) CatalogueSearch.shareViewerText(!clicked.selected());
+                control(clicked.slot());
+            }
+            return true;
         }
         int index = cell(event.x(), event.y());
         if (index < 0) return super.mouseClicked(event, doubleClick);

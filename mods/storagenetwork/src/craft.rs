@@ -3,8 +3,11 @@
 //! returns its contents. SlotCraftingNetwork refills empty cells after a paid craft.
 
 use crate::{
-    OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SORT_SETTINGS, accessible, comparator, inventory,
-    listing, live, max_stack, remote, search,
+    Listing, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, accessible, comparator, inventory, live,
+    max_stack,
+    panel::{Button, button},
+    preferences::{FOCUS_TAG, Owner, SYNC_TAG, Setting},
+    release_layouts as sizes, remote, search,
     stack::{Request, Stack},
 };
 use fastnbt::{ByteArray, Value};
@@ -36,8 +39,12 @@ const LIST: usize = 27;
 // slot, including the standard table's mode toggle. The matrix stays put.
 const EXTRA: [usize; 11] = [31, 32, 33, 34, 35, 40, 42, 43, 44, 51, 52];
 
-fn catalogue_slots(expanded: bool) -> impl Iterator<Item = usize> {
-    (0..LIST).chain(EXTRA.into_iter().filter(move |_| expanded))
+fn catalogue_slots(expanded: bool, search_controls: bool) -> impl Iterator<Item = usize> {
+    (0..LIST).chain(
+        EXTRA
+            .into_iter()
+            .filter(move |&slot| expanded && (!search_controls || slot < FOCUS_SLOT)),
+    )
 }
 pub(super) const MATRIX: [usize; 9] = [28, 29, 30, 37, 38, 39, 46, 47, 48];
 pub(super) const CLEAR_SLOT: usize = 27;
@@ -47,11 +54,11 @@ pub(super) const FULL_STACK_SLOT: usize = 43;
 pub(super) const PREVIOUS_SLOT: usize = 45;
 pub(super) const SORT_SLOT: usize = 49;
 pub(super) const DIRECTION_SLOT: usize = 50;
+pub(super) const FOCUS_SLOT: usize = 51;
+pub(super) const SYNC_SLOT: usize = 52;
 pub(super) const NEXT_SLOT: usize = 53;
 const TAG_PREVIOUS: u64 = 1000;
 const TAG_NEXT: u64 = 1001;
-const TAG_SORT: u64 = 1002;
-const TAG_DIRECTION: u64 = 1003;
 const TAG_RESULT: u64 = 4000;
 const TAG_FULL_STACK: u64 = 4001;
 const TAG_CLEAR: u64 = 4002;
@@ -85,6 +92,9 @@ struct Grid {
     site: Pos,
     remote: Option<remote::Remote>,
     expanded: bool,
+    // The host fixes the control and sample masks on open, even if a later
+    // oversized panel frame has to return to the searchable chest.
+    search_controls: bool,
     identity: (u64, u32),
     page: search::Page,
     visible: Arc<[Request]>,
@@ -401,15 +411,17 @@ fn image(
     full_stack: bool,
 ) -> Option<Vec<Option<Vec<u8>>>> {
     let net = grid.network(api, world)?;
-    let sorting = grid
-        .remote
-        .as_ref()
-        .map_or_else(|| listing(&grid.owner), |item| item.listing);
-    let capacity = catalogue_slots(grid.expanded).count();
+    let sorting = grid.remote.as_ref().map_or_else(
+        || Listing::block(world, grid.site, grid.owner_kind()),
+        |item| item.listing,
+    );
+    let capacity = catalogue_slots(grid.expanded, grid.search_controls).count();
     let (visible, pages) = grid.page.load(api, world, &net, sorting, capacity)?;
     grid.visible = visible;
     let mut slots = vec![None; SLOTS];
-    for (slot, request) in catalogue_slots(grid.expanded).zip(grid.visible.iter()) {
+    for (slot, request) in
+        catalogue_slots(grid.expanded, grid.search_controls).zip(grid.visible.iter())
+    {
         let count = request
             .total
             .min(u64::from(max_stack(api, &request.sample)))
@@ -422,26 +434,30 @@ fn image(
     if grid.page.index + 1 < pages {
         slots[NEXT_SLOT] = control("minecraft:arrow", "Next page");
     }
-    slots[SORT_SLOT] = control(
-        "minecraft:clock",
-        &format!("Sort by {}", sorting.mode.label()),
-    );
-    slots[DIRECTION_SLOT] = control(
-        "minecraft:comparator",
-        if sorting.descending {
-            "Descending"
-        } else {
-            "Ascending"
-        },
-    );
+    sorting.controls(&mut slots, grid.search_controls);
     if !grid.expanded {
         slots[FULL_STACK_SLOT] = if full_stack {
-            control("minecraft:chest", "Shift-craft a full stack")
+            button(
+                "minecraft:chest",
+                "Shift-craft a full stack",
+                sizes::ICON_SHIFT_DEFAULT,
+                Button::Action,
+            )
         } else {
-            control("minecraft:crafting_table", "Shift-craft one result")
+            button(
+                "minecraft:crafting_table",
+                "Shift-craft one result",
+                sizes::ICON_SHIFT_SINGLE,
+                Button::Action,
+            )
         };
     }
-    slots[CLEAR_SLOT] = control("minecraft:barrier", "Clear grid into network");
+    slots[CLEAR_SLOT] = button(
+        "minecraft:barrier",
+        "Clear grid into network",
+        sizes::ICON_CRAFTCLEAR,
+        Button::Action,
+    );
     for (slot, cell) in MATRIX.iter().zip(cells) {
         slots[*slot] = cell.clone();
     }
@@ -461,8 +477,8 @@ fn image(
 
 /// Every list slot is a control: the view's image changes after it opens, but its
 /// controls do not, so an entry that appears later must still be clickable.
-fn controls(expanded: bool) -> Vec<Control> {
-    let mut controls: Vec<Control> = catalogue_slots(expanded)
+fn controls(expanded: bool, search_controls: bool) -> Vec<Control> {
+    let mut controls: Vec<Control> = catalogue_slots(expanded, search_controls)
         .map(|slot| Control {
             slot: slot as u8,
             tag: slot as u64,
@@ -472,8 +488,8 @@ fn controls(expanded: bool) -> Vec<Control> {
         [
             (PREVIOUS_SLOT, TAG_PREVIOUS),
             (NEXT_SLOT, TAG_NEXT),
-            (SORT_SLOT, TAG_SORT),
-            (DIRECTION_SLOT, TAG_DIRECTION),
+            (SORT_SLOT, crate::SORT_NEXT),
+            (DIRECTION_SLOT, crate::SORT_DOWN),
             (RESULT_SLOT, TAG_RESULT),
             (CLEAR_SLOT, TAG_CLEAR),
         ]
@@ -482,6 +498,18 @@ fn controls(expanded: bool) -> Vec<Control> {
             tag,
         }),
     );
+    if search_controls {
+        controls.extend([
+            Control {
+                slot: FOCUS_SLOT as u8,
+                tag: FOCUS_TAG,
+            },
+            Control {
+                slot: SYNC_SLOT as u8,
+                tag: SYNC_TAG,
+            },
+        ]);
+    }
     if !expanded {
         controls.push(Control {
             slot: FULL_STACK_SLOT as u8,
@@ -525,6 +553,7 @@ pub fn open(
         crate::panel::Shape::Normal
     }
     .enabled(player);
+    let search_controls = !expanded || shape.is_some();
     let mut grid = Grid {
         owner: player.name().into(),
         uuid,
@@ -532,6 +561,7 @@ pub fn open(
         site,
         remote,
         expanded,
+        search_controls,
         identity,
         page: search::Page {
             shape,
@@ -554,7 +584,7 @@ pub fn open(
     let Some(image) = image else {
         return false;
     };
-    let controls = controls(expanded);
+    let controls = controls(expanded, search_controls);
     let visible = Arc::clone(&grid.visible);
     if let Ok(mut grids) = GRIDS.lock() {
         let now = moddedmc_api::tick_count();
@@ -593,7 +623,7 @@ pub fn open(
                 player,
                 grid_api.kind,
                 id,
-                catalogue_slots(expanded).fold(0, |mask, slot| mask | (1 << slot)),
+                catalogue_slots(expanded, search_controls).fold(0, |mask, slot| mask | (1 << slot)),
                 return_mask(),
                 true,
             );
@@ -621,6 +651,14 @@ fn session(context: &[u8]) -> Option<(u64, Grid)> {
 }
 
 impl Grid {
+    fn owner_kind(&self) -> Owner {
+        if self.expanded {
+            Owner::Inventory
+        } else {
+            Owner::Table
+        }
+    }
+
     fn network(&self, api: Runtime, world: World<'_>) -> Option<crate::Network> {
         Some(
             remote::network(
@@ -634,7 +672,7 @@ impl Grid {
         )
     }
 
-    fn change_remote(&self, ctx: &Action<'_>, setting: remote::Setting) -> Option<()> {
+    fn change_remote(&self, ctx: &Action<'_>, setting: Setting) -> Option<()> {
         let updated = self.remote.as_ref()?.change(&ctx.player, setting)?;
         let mut grids = GRIDS.lock().ok()?;
         grids.get_mut(&ctx.inventory)?.remote = Some(updated);
@@ -949,26 +987,17 @@ fn action(ctx: Action<'_>) {
                 };
             }
         }
-        TAG_SORT | TAG_DIRECTION => {
+        crate::SORT_NEXT | crate::SORT_DOWN | FOCUS_TAG | SYNC_TAG => {
+            let Some(setting) = Setting::from_tag(ctx.tag) else {
+                return;
+            };
             if grid.remote.is_some() {
-                let setting = if ctx.tag == TAG_SORT {
-                    remote::Setting::Sort
-                } else {
-                    remote::Setting::Direction
-                };
                 if grid.change_remote(&ctx, setting).is_none() {
                     return;
                 }
-            } else if let Ok(mut settings) = SORT_SETTINGS.lock() {
-                if settings.len() > 512 {
-                    settings.clear();
-                }
-                let listing = settings.entry(grid.owner.clone()).or_default();
-                if ctx.tag == TAG_SORT {
-                    listing.mode = listing.mode.next();
-                } else {
-                    listing.descending = !listing.descending;
-                }
+            } else if !setting.change_block(ctx.world, grid.site, grid.identity, grid.owner_kind())
+            {
+                return;
             }
             if let Ok(mut grids) = GRIDS.lock()
                 && let Some(saved) = grids.get_mut(&ctx.inventory)
@@ -1008,8 +1037,7 @@ fn toggle_full_stack(grid_api: Api, ctx: &Action<'_>, grid: &Grid) -> bool {
         return false;
     };
     let next = !full_stack(ctx.world, grid, &archive);
-    grid.change_remote(ctx, remote::Setting::FullStack(next))
-        .is_some()
+    grid.change_remote(ctx, Setting::FullStack(next)).is_some()
 }
 
 /// Commit one archive replacement with optional player slot and cursor edits.
@@ -1069,9 +1097,10 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
         let Some(clicked) = ctx.stack else { return };
         clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
     } else if let Some(net) = grid.network(api, ctx.world) {
-        let index = ctx
-            .panel_cell()
-            .or_else(|| catalogue_slots(grid.expanded).position(|candidate| candidate == slot));
+        let index = ctx.panel_cell().or_else(|| {
+            catalogue_slots(grid.expanded, grid.search_controls)
+                .position(|candidate| candidate == slot)
+        });
         if index.is_some() || ctx.player_slot.is_some() {
             let request = index.and_then(|index| grid.visible.get(index));
             crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, request);

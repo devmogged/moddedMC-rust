@@ -40,6 +40,42 @@ expect expect inventory ok slot 0 diamond 3
 bot expect slot 1 minecraft:iron_ingot 16
 wait 0.5
 expect expect inventory ok slot 1 iron_ingot 16
+await-cmd 8 following block data: 0$ && data get block 1025 100 1025 storagenetworksort
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 storagenetworkdir
+bot inventory-click 51 left
+await-cmd 8 following block data: 0b$ && data get block 1025 100 1025 autoFocus
+bot inventory-click 52 left
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 storagenetworkjei
+bot inventory-close
+# A separate inventory on this network starts with its own preferences.
+cmd setblock 1026 100 1024 storagenetwork:inventory
+await 10 Changed the block at 1026, 100, 1024
+bot use 1026 100 1024
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+await-cmd 8 following block data: 2$ && data get block 1026 100 1024 sort
+bot inventory-click 50 left
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1024 dir
+bot inventory-click 51 left
+await-cmd 8 following block data: 0b$ && data get block 1026 100 1024 autoFocus
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1023.5
+await 10 \[bot\] teleported to
+await-cmd 20 following block data: 0b$ && data get block 1025 100 1025 autoFocus
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 storagenetworkjei
+await-cmd 8 following block data: 2$ && data get block 1026 100 1024 sort
+bot use 1025 100 1025
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 0 minecraft:iron_ingot 16
+await 10 expect inventory ok slot 0 iron_ingot 16
 bot inventory-close
 reject (?i)panicked|inventory action rejected
 bot quit

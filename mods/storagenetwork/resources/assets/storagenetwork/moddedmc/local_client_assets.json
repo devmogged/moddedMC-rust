@@ -2,6 +2,7 @@
   "textures": [
     "textures/gui/request.png",
     "textures/gui/inventory.png",
+    "textures/gui/cable.png",
     "textures/gui/expanded.png"
   ]
 }

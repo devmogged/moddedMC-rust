@@ -66,7 +66,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 y = playerSlot < 27 ? layout.inventory()[1] + playerSlot / 9 * 18 : layout.inventory()[2];
             }
             var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
-                @Override public boolean isActive() { return !hidden; }
+                @Override public boolean isActive() { return !hidden && !replacedControl(index); }
                 @Override public boolean mayPlace(ItemStack stack) {
                     return !hidden && role != NativeScreens.RESULT && !readOnly(role) && old.mayPlace(stack);
                 }
@@ -82,6 +82,8 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             menu.slots.set(i, slot);
         }
     }
+
+    boolean replacedControl(int index) { return false; }
 
     void sendControl(int index) {
         NativeScreens.click(token, ++sequence, index);
