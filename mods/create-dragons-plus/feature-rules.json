@@ -1,4 +1,8 @@
 {
+  "create_dragons_plus:block/fluid_hatch": {
+    "field": "plus/dragons/createdragonsplus/config/CDPFeaturesConfig#fluidHatch",
+    "default": true
+  },
   "create_dragons_plus:fluid/dye": {
     "field": "plus/dragons/createdragonsplus/config/CDPFeaturesConfig#dyeFluids",
     "default": true

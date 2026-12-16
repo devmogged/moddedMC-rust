@@ -60,27 +60,20 @@ pub fn apply(world: World<'_>, position: Pos, recipe: &ItemApplication) -> bool 
     let Some(content) = CONTENT.get() else {
         return false;
     };
-    let Some(mut state) = content.state(&recipe.result) else {
+    let Some(default) = content.state(&recipe.result) else {
         return false;
     };
-    // ManualApplicationRecipe copies the shared axis onto flywheels and bound cardboard.
-    if recipe.result == "create:bound_cardboard_block"
-        || crate::flywheel::moving_model(&recipe.result).is_some()
-    {
-        let mut before = [content::UNLOADED_STATE];
-        if world.read(&[position], &mut before)
-            && let Some(description) = content.describe_state(before[0])
-            && let Some((_, properties)) = description
-                .strip_suffix(']')
-                .and_then(|s| s.split_once('['))
-            && let Some(axis) = properties
-                .split(',')
-                .find(|property| property.starts_with("axis="))
-            && let Some(oriented) = content.state(&format!("{}[{axis}]", recipe.result))
-        {
-            state = oriented;
-        }
+    let mut before = [content::UNLOADED_STATE];
+    if !world.read(&[position], &mut before) {
+        return false;
     }
+    // ManualApplicationRecipe.transformBlock calls BlockHelper.copyProperties.
+    let state = content
+        .describe_state(default)
+        .zip(content.describe_state(before[0]))
+        .and_then(|(target, source)| copy_properties(&source, &target))
+        .and_then(|selector| content.state(&selector))
+        .unwrap_or(default);
     if world.write(&[BlockUpdate {
         position,
         state,
@@ -100,4 +93,21 @@ pub fn apply(world: World<'_>, position: Pos, recipe: &ItemApplication) -> bool 
         );
     }
     true
+}
+
+fn copy_properties(source: &str, target: &str) -> Option<String> {
+    let (_, old) = source.strip_suffix(']')?.split_once('[')?;
+    let (block, defaults) = target.strip_suffix(']')?.split_once('[')?;
+    let fields = defaults
+        .split(',')
+        .map(|default| {
+            let name = default.split_once('=')?.0;
+            Some(
+                old.split(',')
+                    .find(|field| field.split_once('=').is_some_and(|(key, _)| key == name))
+                    .unwrap_or(default),
+            )
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(format!("{block}[{}]", fields.join(",")))
 }

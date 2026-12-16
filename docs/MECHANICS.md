@@ -112,7 +112,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Recipes
   - The [Farmer's Delight board](../tests/scenarios/cei-cutting-board.txt) cuts one experience cake into four slices in Survival. The native filter disables this recipe without Farmer's Delight.
   - [Blaze smithing](../tests/scenarios/cei-blaze-smithing.txt) covers the bastion template, duplication, Enchanter and Forger. [Classic](../tests/scenarios/cei-classic-smithing.txt) requires its config for the handbook and smithing recipe. The [dependency alone](../tests/scenarios/create-dragons-plus-template-disabled.txt) leaves template loot and copying disabled.
-  - The Experience Hatch needs the underlying fluid hatch and its item application. The four release assembly recipes all require Zenith, absent from BUJA.
+  - [Fluid Hatch](../tests/scenarios/cei-fluid-hatch.txt) covers Survival crafting from copper and an item drain, horizontal placement, filtering, bucket and bottle transfers across a restart, then applying an experience block without changing the attached tank. The [recovery fixture](../tests/fixtures/create-fluid-hatch.toml) checks the held stack, tank, inventory and overflow together.
+  - The four release assembly recipes require Zenith, absent from BUJA. The hatch still lacks portable interface and hose transfers. Sneaking with a held item can bypass the block callback.
 - [ ] Client parity. [Static machine bodies](../tests/client/cei-overflow-lighting.txt) retained their baked models and responded to room lighting with New Age installed.
 
 ## Create Recycle Everything

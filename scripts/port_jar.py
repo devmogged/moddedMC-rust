@@ -618,7 +618,8 @@ def run(args):
             blocked = True
     for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin),
                              ("grinds", args.grind), ("fans", args.fan), ("depots", args.depot),
-                             ("mechanical", args.mechanical), ("pots", args.pot), ("boards", args.board),
+                             ("applications", args.apply_block), ("mechanical", args.mechanical),
+                             ("pots", args.pot), ("boards", args.board),
                              ("smiths", args.smith), ("crafts", args.craft)):
         if not destination:
             continue
@@ -704,6 +705,8 @@ def main(argv=None):
     action.add_argument("--fan", type=Path, help="check powered Create haunting and splashing")
     action.add_argument("--mechanical", type=Path, help="check powered Create mechanical crafting grids")
     action.add_argument("--depot", type=Path, help="check powered Create pressing, cutting and deploying")
+    action.add_argument("--apply-block", type=Path, help="check Create item application on a placed block in Survival")
+    parser.add_argument("--shared-state", help="properties to preserve in --apply-block, e.g. facing=west,waterlogged=true")
     action.add_argument("--wear", type=Path, help="equip and retrieve each item from a Curios slot")
     parser.add_argument("--wear-with", nargs=2, type=Path, action="append", default=[],
                         metavar=("PORT", "JAR"), help="include another release-matched add-on in --wear")
@@ -725,7 +728,9 @@ def main(argv=None):
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
-                or args.fan or args.depot or args.mechanical or args.pot or args.board)
+                or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
+    if args.shared_state is not None and not args.apply_block:
+        parser.error("--shared-state requires --apply-block")
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
         parser.error("--extend-tags needs --select and an existing --port, without scenarios")
     if args.compat_tags and (not args.port or args.against or args.extend_tags or args.init or scenario or args.wear):
@@ -743,7 +748,7 @@ def main(argv=None):
     if args.loaded_mods is not None and (not scenario or args.filtered_pack):
         parser.error("--loaded-mods requires a recipe scenario without --filtered-pack")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
-        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot or --mechanical")
+        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot, --apply-block or --mechanical")
     if args.polymorph and not (args.craft or args.smith or args.cook):
         parser.error("--polymorph requires --craft, --smith or --cook")
     if args.craft_at and (not args.craft or args.polymorph or args.retry_failed):

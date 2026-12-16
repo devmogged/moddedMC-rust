@@ -1,0 +1,32 @@
+# Draw one water bucket through the hatch. Keep another empty bucket in the hand.
+name = "create-fluid-hatch"
+mods = ["create", "create-dragons-plus"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1028 1028
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1024 99 1024 1028 99 1028 minecraft:stone
+cmd fill 1024 100 1024 1028 104 1028 minecraft:air
+cmd kill @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..8]
+cmd setblock 1025 100 1024 create:fluid_tank
+cmd setblock 1025 100 1025 create_dragons_plus:fluid_hatch[facing=north,waterlogged=false]
+cmd data merge block 1025 100 1024 {Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:1250}}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1027.5 180 0
+await 15 \[bot\] teleported to .*1025\.5.*1027\.5
+'''
+trigger = "bot use 1025 100 1025 south"
+before = '''
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1024 {TankContent:{Fluid:{id:"minecraft:water",amount:1250}}}
+'''
+after = '''
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1024 {TankContent:{Fluid:{id:"minecraft:water",amount:250}}}
+'''
+
+[delivery]
+pos = [1025, 100, 1025]
+held = "minecraft:bucket"
+item = "minecraft:water_bucket"
+count = 1

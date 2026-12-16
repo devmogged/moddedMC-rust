@@ -1,16 +1,18 @@
-//! Native dye fluids and Blaze upgrade template from Create: Dragons Plus by DragonsPlus.
+//! Native dye fluids, Fluid Hatch and Blaze upgrade template from Create: Dragons Plus.
 //! The recipes and tags come from Fabric 1.11.9 (Modrinth dvnIbsev), LGPL-3.0-or-later.
 //! The importer converts Fabric droplets to mB and selects the enabled vanilla colors.
 //! Upstream source: <https://github.com/DragonsPlusMinecraft/CreateDragonsPlus>.
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
-    content::World,
+    content::{self, World},
     fluid_world::{
         self, NativeFluidDefinitionV2, NativeFluidProperties, NativeFluidPropertiesV2,
         VaporizeBucket,
     },
+    interaction::{self, BlockUseResult, InteractionExtension},
     items::{self, Item},
+    services::create_fluid_tanks::{self, Hatch},
 };
 
 mod release_conditions;
@@ -18,6 +20,8 @@ mod release_fluids;
 mod template;
 
 struct DragonsPlus;
+
+const HATCH: Hatch = Hatch("create_dragons_plus:fluid_hatch");
 
 impl Mod for DragonsPlus {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -28,6 +32,10 @@ impl Mod for DragonsPlus {
         fluid_world::require_bucket_vaporize()?;
         items::require()?;
         items::require_defaults()?;
+        content::require()?.require_replaced()?;
+        content::placement::require()?;
+        create_fluid_tanks::require()?.require_hatch_callbacks()?;
+        interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         Ok(())
     }
 
@@ -35,6 +43,26 @@ impl Mod for DragonsPlus {
         release_conditions::register(registry)?;
         template::register(registry)?;
         let missing = |_| RegistrationError::InvalidDefinition;
+        let content = content::require().map_err(missing)?;
+        HATCH.register(content, registry, "Fluid Hatch")?;
+        interaction::require()
+            .map_err(missing)?
+            .on_use_block(registry, |ctx| {
+                create_fluid_tanks::require()
+                    .map_or(BlockUseResult::Fail, |tanks| tanks.use_hatch(ctx))
+            })?;
+        content.on_replaced(registry, |world, event| {
+            if !matches!(
+                event.reason,
+                content::UNLOADED | content::MOVED_STATE_CHANGED
+            ) && let Ok(content) = content::require()
+                && HATCH.facing(content, event.previous).is_some()
+                && HATCH.facing(content, event.state).is_none()
+                && let Ok(tanks) = create_fluid_tanks::require()
+            {
+                tanks.replaced_hatch(world, event);
+            }
+        })?;
         let fluids = fluid_world::require_placement().map_err(missing)?;
         let vaporize = fluid_world::require_bucket_vaporize().map_err(missing)?;
         let items = items::require().map_err(missing)?;

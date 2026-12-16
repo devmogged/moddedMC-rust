@@ -97,6 +97,27 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row | {"before": row["after"]})
 
+    def test_delivery_replays_hand_debit_with_the_payout(self):
+        spec = TESTS / "fixtures/create-fluid-hatch.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 11)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(setup.count("with minecraft:bucket 2"), 1)
+            self.assertEqual(setup.count(row["trigger"]), 1)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            count = 1 if committed else 2
+            for boot in boots:
+                self.assertIn(f'Slot:0b,id:"minecraft:bucket",count:{count}', boot)
+                self.assertIn(f"^Found {count} matching item && clear tester minecraft:bucket 0", boot)
+                self.assertEqual("^Found 2240 matching item" in boot, "-overflow-" in path)
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+        for held in ("minecraft:air", "minecraft:cobblestone", "minecraft:water_bucket",
+                     "minecraft:bucket\nstop", 1):
+            with self.subTest(held=held), self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(held=held)})
+
     def test_menu_recovery_reverses_ownership_on_take(self):
         spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))
