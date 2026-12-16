@@ -20,6 +20,8 @@ cmd gamemode survival tester
 cmd clear tester
 cmd setblock 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
 cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+# Wait for the data command and first heat transition before opening a session.
+await-cmd 10 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=fading,facing=west]
 bot use 1031 100 1026 west main 0.15625 0.5 0.5
 wait 1
 bot click-label Extract

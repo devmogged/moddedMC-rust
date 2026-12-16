@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_classfile
+import port_data_maps
 import port_ores
 import port_patches
 import port_structures
@@ -50,11 +51,12 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
     else:
         # A pack scan only reports absent paths. A hand port may have adapted the schema.
         local = local_data(port)
+        maps = port_data_maps.reviewed(port)
         rows = []
         for name in data:
             if name in local and name not in release.issues:
                 continue
-            status = release.issues.get(name) or reason(name, release.data[name][0], allowed) or "add"
+            status = release.issues.get(name) or reason(name, release.data[name][0], allowed, maps) or "add"
             rows.append({"path": name, "status": status})
     ores, _ = port_ores.compare(release, before, port)
     patches = port_patches.audit(release, port, before)

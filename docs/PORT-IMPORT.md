@@ -656,6 +656,17 @@ Put custom behavior in new Rust modules and wire it from `src/lib.rs`. Edits to 
 
 Only use `--trust-projects` on a trusted workspace. It builds and runs the saved code, including build scripts and native extensions. It rechecks the packaged release data, matchers and gameplay, then runs `tests/extension.txt` if present. A passing result with `project.tested` returns the saved project's package. A failed extension test leaves source changes available for repair and withholds that artifact. Without this flag the tested artifact contains only generated code. A dry run with pending changes skips the saved build.
 
+## Update registry data maps
+
+A port that reads ordered registry maps can opt in through [data-map-rules.json](../mods/create-enchantment-industry/data-map-rules.json). Each key is an exact path below `data/`. Values describe a scalar or a nested object of optional fields. Scalar types are `nonnegative_int`, `positive_int`, `nonnegative_float` and `positive_float`. Only declare fields that the native handler reads.
+
+```sh
+python scripts/port_jar.py cache/new.jar --port mods/create-enchantment-industry --reviewed-maps --check
+python scripts/port_jar.py cache/new.jar --port mods/create-enchantment-industry --reviewed-maps --against cache/old.jar --write
+```
+
+The importer preserves the order of direct IDs and tags, plus `replace` and `remove`. New fields, conditional entries, malformed keys and local edits require review. Use the full batch plan to find new maps outside the reviewed list. Run the port's scenario to verify the effective stack, reload and in-flight operations. For NeoForge furnace fuels and composting, use the dedicated item map compiler.
+
 ## Compare release data
 
 ```sh
@@ -673,7 +684,7 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 
 - `--json` lists every changed entry, including classes, mixin configs and nested JARs. Compare source hashes and review those changes before updating a pin. Changes to a dependency, a base game or a loader can affect unchanged code. A data match says nothing about Java behavior.
 - Use `--methods` with a JDK that understands the release (25 or newer) to narrow the code review. The `methods` object is keyed by changed class path. Review whole classes marked `added`, `removed` or `review`. For compared classes, inspect the listed JVM signatures and any `metadata` change to fields, annotations, inheritance or other class declarations. A `normalized` class matched after rebuilding each method with its own constant pool and omitting line numbers, debug tables and stack maps. The raw file delta stays in `changes`. Runtime behavior still needs checking, especially reflection, mixins, generated code and dependency changes. This option has no effect on data write or check decisions.
-- `--select` matches below `data/` using singular directory names. Repeat it to include more paths. With `--against`, only added, changed and retired entries are selected. JSON whitespace, key order and old plural directories do not create work.
+- `--select` matches below `data/` using singular directory names. Repeat it to include more paths. With `--against`, only added, changed and retired entries are selected. JSON whitespace and old plural directories do not create work. Key order matters only inside the `values` object of a data map, where a later tag can override an earlier direct ID.
 - Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list includes vanilla recipe shorthand and registry renames such as `minecraft:chain` to `minecraft:iron_chain` and `minecraft:grass` to `minecraft:short_grass`. These renames apply to vanilla recipe ingredients and outputs and to direct item and block tag members. Tag names stay unchanged.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.

@@ -1,10 +1,12 @@
 //! Fabric 2.5.4 global Blaze processing configuration. Active operations
 //! retain the price and result calculated when they were admitted.
+use crate::processing_rules::{self, Rule, Rules};
 use serde_json::Value;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Settings {
+    rules: Arc<Rules>,
     normal_level: i32,
     super_level: i32,
     pub curse_chance: f64,
@@ -25,6 +27,7 @@ pub(crate) struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            rules: Arc::default(),
             normal_level: 30,
             super_level: 60,
             curse_chance: 0.5,
@@ -62,6 +65,7 @@ impl Settings {
                 .map_or(1., |n| n as f32)
         };
         Self {
+            rules: Arc::default(),
             normal_level: enchant_int("blazeEnchanterMaxEnchantLevel", 0, 255, 30),
             super_level: enchant_int("blazeEnchanterMaxSuperEnchantLevel", 0, 255, 60),
             curse_chance: enchantments["blazeEnchanterBlockedLightningCurseChance"]
@@ -100,7 +104,7 @@ impl Settings {
         }
     }
 
-    pub fn max_level(self, special: bool) -> i32 {
+    pub fn max_level(&self, special: bool) -> i32 {
         if special {
             self.normal_level.max(self.super_level)
         } else {
@@ -108,32 +112,48 @@ impl Settings {
         }
     }
 
-    pub fn extension(self, id: &str, forger: bool) -> i32 {
-        // The released rules.json overrides the global settings for these two.
-        if matches!(
-            id,
-            "minecraft:infinity" | "minecraft:mending" | "infinity" | "mending"
-        ) {
-            0
-        } else if forger {
-            self.forger_extension
+    fn rule(&self, id: &str) -> Option<&Rule> {
+        if id.contains(':') {
+            self.rules.get(id)
         } else {
-            self.enchanter_extension
+            self.rules.get(&format!("minecraft:{id}"))
         }
     }
 
-    pub fn enchanter_multiplier(self, special: bool, template: bool) -> f32 {
-        self.enchanter_heat[usize::from(special)] * self.enchanter_mode[usize::from(template)]
+    pub fn extension(&self, id: &str, forger: bool) -> i32 {
+        if forger {
+            self.rule(id)
+                .and_then(|r| r.forger_extension)
+                .unwrap_or(self.forger_extension)
+        } else {
+            self.rule(id)
+                .and_then(|r| r.enchanter_extension)
+                .unwrap_or(self.enchanter_extension)
+        }
     }
 
-    pub fn forger_multiplier(self, special: bool, mode: crate::blaze_forger::Mode) -> f32 {
+    pub fn enchanter_multiplier(&self, id: &str, special: bool, template: bool) -> f32 {
+        let base =
+            self.enchanter_heat[usize::from(special)] * self.enchanter_mode[usize::from(template)];
+        self.rule(id)
+            .map_or(base, |r| r.enchanter(base, special, template))
+    }
+
+    pub fn forger_multiplier(
+        &self,
+        id: &str,
+        special: bool,
+        mode: crate::blaze_forger::Mode,
+    ) -> f32 {
         use crate::blaze_forger::Mode;
-        self.forger_heat[usize::from(special)]
-            * self.forger_mode[match mode {
-                Mode::Merge => 0,
-                Mode::Apply => 1,
-                Mode::Extract => 2,
-            }]
+        let index = match mode {
+            Mode::Merge => 0,
+            Mode::Apply => 1,
+            Mode::Extract => 2,
+        };
+        let base = self.forger_heat[usize::from(special)] * self.forger_mode[index];
+        self.rule(id)
+            .map_or(base, |r| r.forger(base, special, index))
     }
 }
 
@@ -160,5 +180,8 @@ pub(crate) fn load() {
 }
 
 pub(crate) fn settings() -> Settings {
-    SETTINGS.get().copied().unwrap_or_default()
+    Settings {
+        rules: processing_rules::current(),
+        ..SETTINGS.get().cloned().unwrap_or_default()
+    }
 }
