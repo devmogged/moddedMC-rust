@@ -6119,6 +6119,30 @@ const _: () = {
     assert!(size_of::<MixedItemTransferV3>() == size_of::<MixedItemTransferV2>());
 };
 
+pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
+
+/// Settle one native inventory slot and a saved archive under a loaded carrier guard.
+#[repr(C)]
+pub struct GuardedArchiveTransferV1 {
+    pub size: usize,
+    /// Insert into the native slot when true, otherwise extract from it.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        bool,
+        *const OutputCellGuard,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV1, compare) == word);
+    assert!(size_of::<GuardedArchiveTransferV1>() == 2 * word);
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Consume an exact native slot stack under content block entity guards.

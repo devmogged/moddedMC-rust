@@ -327,6 +327,16 @@ const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     }
 }
 
+pub fn decode_guard(guard: &abi::OutputCellGuard) -> Option<ContentEntitySettlement> {
+    decode_participant(&abi::ContentEntityEdit {
+        position: guard.position,
+        state: guard.state,
+        incarnation: guard.incarnation,
+        expected: guard.expected,
+        replacement: guard.expected,
+    })
+}
+
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
         return None;
@@ -820,7 +830,7 @@ pub fn with_mixed_content(
 
 #[derive(Clone, Copy)]
 pub enum MixedDestination<'a> {
-    /// An independent debit can commit with only read-only cell guards.
+    /// The transfer changes another participant and may only read these cells.
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
@@ -1076,13 +1086,7 @@ unsafe extern "C" fn compare_archived_cell(
     };
     let result = || {
         let dimension = crate::menu_checkpoint::dimension_key(world)?;
-        let guard = decode_participant(&abi::ContentEntityEdit {
-            position: source.position,
-            state: source.state,
-            incarnation: source.incarnation,
-            expected: source.expected,
-            replacement: source.expected,
-        })?;
+        let guard = decode_guard(source)?;
         let archive = crate::block_output::archive_edit(archive)?;
         let before = BlockStateId::from_runtime_id(state)?;
         let after = BlockStateId::from_runtime_id(replacement)?;

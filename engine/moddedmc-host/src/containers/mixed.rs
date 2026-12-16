@@ -8,7 +8,7 @@ use crate::{
     menu_checkpoint::transfer::{
         Edit, ReplayError, Storage, Target, Transfer,
         block::{
-            ContentEntitySettlement, MixedDestination, decode_participant, wait,
+            ContentEntitySettlement, MixedDestination, decode_guard, decode_participant, wait,
             with_mixed_content, with_mixed_destination,
         },
         entity::{self as records, LiveEntityStorage},
@@ -52,6 +52,12 @@ pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1
     size: size_of::<abi::GuardedItemDebitV1>(),
     compare: compare::<2, true>,
 };
+
+pub static GUARDED_ARCHIVE_TRANSFER: abi::GuardedArchiveTransferV1 =
+    abi::GuardedArchiveTransferV1 {
+        size: size_of::<abi::GuardedArchiveTransferV1>(),
+        compare: compare_archive,
+    };
 
 struct EntityContentStorage<'a, 'w, 'g> {
     entity: LiveEntityStorage<'w, 'g>,
@@ -875,6 +881,7 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
         &withdrawal.expected,
         NativeDelta::Extract(&withdrawal.moved),
         MixedDestination::Placement(&placement),
+        None,
     )
 }
 
@@ -1192,7 +1199,58 @@ fn resolve(
     None
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn transfer_stacks(expected: Str, moved: Str) -> Option<(ItemStack, ItemStack)> {
+    let expected = if expected.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        read_exact_stack(expected).filter(|stack| !stack.is_empty())?
+    };
+    let moved = read_exact_stack(moved).filter(|stack| !stack.is_empty())?;
+    Some((expected, moved))
+}
+
+unsafe extern "C" fn compare_archive(
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    moved: Str,
+    insert: bool,
+    guard: *const abi::OutputCellGuard,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the ABI caller borrows the world and all three descriptors for this call.
+    let (Some(world), Some(native), Some(guard), Some(archive)) = (
+        unsafe { world(raw) },
+        unsafe { native.as_ref() },
+        unsafe { guard.as_ref() },
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    let (Some((expected, moved)), Some(guard), Some(archive)) = (
+        transfer_stacks(native.expected, moved),
+        decode_guard(guard),
+        crate::block_output::archive_edit(archive),
+    ) else {
+        return false;
+    };
+    settle_native::<3>(
+        world,
+        block_pos(native.position),
+        native.state,
+        native.face,
+        native.slot,
+        &expected,
+        if insert {
+            NativeDelta::Insert(&moved)
+        } else {
+            NativeDelta::Extract(&moved)
+        },
+        MixedDestination::GuardedEntities(&[guard]),
+        Some(archive),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
     position: Pos,
@@ -1209,20 +1267,10 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
         || raw.is_null()
         || entities.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
-        || (expected.len != 0 && expected.ptr.is_null())
-        || moved.len == 0
-        || moved.ptr.is_null()
     {
         return false;
     }
-    let expected = if expected.len == 0 {
-        ItemStack::EMPTY.clone()
-    } else if let Some(stack) = read_exact_stack(expected).filter(|stack| !stack.is_empty()) {
-        stack
-    } else {
-        return false;
-    };
-    let Some(moved) = read_exact_stack(moved).filter(|stack| !stack.is_empty()) else {
+    let Some((expected, moved)) = transfer_stacks(expected, moved) else {
         return false;
     };
     // SAFETY: the ABI caller borrows the world and initialized edit array for this call.
@@ -1255,6 +1303,7 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
         } else {
             MixedDestination::Entities(&content)
         },
+        None,
     )
 }
 
@@ -1284,6 +1333,7 @@ pub fn replace_dispenser_slot(
         expected,
         NativeDelta::Replace(replacement),
         MixedDestination::Entities(&[content]),
+        None,
     )
 }
 
@@ -1447,6 +1497,7 @@ fn settle_native<const VERSION: u8>(
     expected: &ItemStack,
     delta: NativeDelta<'_>,
     destination: MixedDestination<'_>,
+    archive: Option<Edit>,
 ) -> bool {
     let Some(port) = resolve(world, position, expected_state, face, slot, VERSION) else {
         return false;
@@ -1468,6 +1519,7 @@ fn settle_native<const VERSION: u8>(
         &port.positions(),
         destination,
         |server, dimension, _, checkpoints, mut edits, other| {
+            edits.extend(archive);
             port.with_edit(
                 world,
                 server,

@@ -33,6 +33,44 @@ pub struct HopperTransfer<'a> {
     pub output_slot: Option<u32>,
 }
 
+impl<'a> HopperTransfer<'a> {
+    /// Reuse an endpoint's normal offer and take checks for a one-item transfer.
+    /// The selected handler must settle both sides when given `Some(request)`.
+    /// Ordinary calls and simulations pass `None` to the same handlers.
+    pub fn dispatch(
+        self,
+        receive: impl FnOnce(Offer<'a>, Option<&Self>) -> u32,
+        extract: impl FnOnce(Take<'a>, Option<&Self>) -> Option<Vec<u8>>,
+    ) -> bool {
+        if let Some(slot) = self.output_slot {
+            extract(
+                Take {
+                    world: self.world,
+                    position: self.position,
+                    state: self.state,
+                    face: self.face,
+                    slot,
+                    expected: Some(self.item),
+                },
+                Some(&self),
+            )
+            .is_some()
+        } else {
+            receive(
+                Offer {
+                    world: self.world,
+                    position: self.position,
+                    state: self.state,
+                    face: self.face,
+                    stack: self.item,
+                    simulate: false,
+                },
+                Some(&self),
+            ) == 1
+        }
+    }
+}
+
 type Transfer = fn(HopperTransfer<'_>) -> bool;
 static HOPPER_TRANSFER: OnceLock<Transfer> = OnceLock::new();
 
