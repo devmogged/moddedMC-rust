@@ -63,6 +63,7 @@ await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 Input0.compo
 cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template
 wait 1
 bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 create_enchantment_industry:enchanting_template && data get block 1031 100 1026 Input1.id
 await-cmd 5 Found no elements matching ActiveForging && data get block 1031 100 1026 ActiveForging
 cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
 await-cmd 5 block data: 72$ && data get block 1031 100 1026 ActiveForging.Cost

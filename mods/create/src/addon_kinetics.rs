@@ -78,13 +78,12 @@ fn kind(drive: Drive) -> Option<Kind> {
     })
 }
 
-fn restore(be: &mut Be, data: &HashMap<String, Value>) {
-    let Some(saved) = data
-        .get(NBT_KEY)
-        .and_then(|value| fastnbt::from_value::<KineticData>(value).ok())
-    else {
-        return;
-    };
+pub(super) fn saved_kinetics(nbt: &[u8]) -> Option<KineticData> {
+    let data = fastnbt::from_bytes::<HashMap<String, Value>>(nbt).ok()?;
+    fastnbt::from_value(data.get(NBT_KEY)?).ok()
+}
+
+fn restore(be: &mut Be, saved: KineticData) {
     be.speed = saved.speed;
     be.source = saved.source.and_then(|source| match *source {
         [x, y, z] => Some(Pos { x, y, z }),
@@ -141,8 +140,8 @@ unsafe extern "C" fn register(raw: abi::WorldRef, pos: Pos, drive: Drive, load: 
                 drive,
                 incarnation: snapshot.incarnation,
             });
-            if load && let Ok(data) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) {
-                restore(&mut be, &data);
+            if load && let Some(data) = saved_kinetics(&snapshot.nbt) {
+                restore(&mut be, data);
             }
             kinetics.insert(pos, be);
             true

@@ -340,6 +340,15 @@ pub(crate) fn process(
     {
         return Some(ProcessingResult::Pass);
     }
+    let drive = kinetics.get(pos);
+    // A loaded depot can tick before its add-on registers the saved drive.
+    // Reporting zero RPM here would release a held stack and its reservation.
+    if item.locked
+        && drive.is_none()
+        && crate::addon_kinetics::saved_kinetics(&snapshot.nbt).is_some()
+    {
+        return Some(ProcessingResult::Hold);
+    }
     let Some(bytes) = item.bytes() else {
         return Some(ProcessingResult::Pass);
     };
@@ -349,7 +358,7 @@ pub(crate) fn process(
         position: pos,
         state: snapshot.state,
         incarnation: snapshot.incarnation,
-        rpm: kinetics.get(pos).map_or(0., Be::get_speed),
+        rpm: drive.map_or(0., Be::get_speed),
         held: item.locked,
         entity: abi::Str::new(&snapshot.nbt),
         stack: abi::Str::new(&bytes),
