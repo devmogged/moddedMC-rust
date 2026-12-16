@@ -416,7 +416,7 @@ pub struct StackEdit<'a> {
 }
 
 impl StackEdit<'_> {
-    fn raw(&self) -> abi::StackCompare {
+    pub(crate) fn raw(&self) -> abi::StackCompare {
         abi::StackCompare {
             expected: abi::Str::new(self.expected),
             replacement: abi::Str::new(self.replacement),

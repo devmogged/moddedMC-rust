@@ -36,6 +36,7 @@ use uuid::Uuid;
 
 pub mod custody;
 pub mod managed_mob;
+pub mod menu_cells;
 pub mod mob_replacement;
 
 #[derive(Clone, Copy)]
@@ -2232,7 +2233,7 @@ impl TravelArrival {
                     return None;
                 }
                 let before = arrival_image(id, &save.nbt, include_vitals)?;
-                player_slot_images(&mut image, edits)?;
+                player_slot_images(&mut image, edits, None)?;
                 let mut after = save.nbt.clone();
                 image.write_nbt(&mut after)?;
                 let metadata = menu_checkpoint::metadata(&after)?;
@@ -4975,12 +4976,23 @@ fn direct_player_checkpoint(
     slots: &[Edit],
     path: std::path::PathBuf,
 ) -> Option<(ExternalCheckpoint, (i64, [u8; 32]))> {
+    projected_player_checkpoint(player, prepared, save, slots, path, None)
+}
+
+fn projected_player_checkpoint(
+    player: &Player,
+    prepared: &Prepared<'_>,
+    save: &MenuSave<'_>,
+    slots: &[Edit],
+    path: std::path::PathBuf,
+    cursor: Option<(&ItemStack, &ItemStack)>,
+) -> Option<(ExternalCheckpoint, (i64, [u8; 32]))> {
     let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
     if !prepared.matches_image(&image) || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
     {
         return None;
     }
-    let (before, after) = player_slot_images(&mut image, slots)?;
+    let (before, after) = player_slot_images(&mut image, slots, cursor)?;
     let mut nbt = save.nbt.clone();
     image.write_nbt(&mut nbt)?;
     Some((
@@ -4996,14 +5008,18 @@ fn direct_player_checkpoint(
     ))
 }
 
-fn player_slot_images(image: &mut Image, slots: &[Edit]) -> Option<(Vec<u8>, Vec<u8>)> {
+fn player_slot_images(
+    image: &mut Image,
+    slots: &[Edit],
+    cursor: Option<(&ItemStack, &ItemStack)>,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    if cursor.is_some_and(|(expected, _)| !same(&image.cursor, expected)) {
+        return None;
+    }
     let before = image.encode()?;
-    for edit in slots {
-        let slot = image.slots.get_mut(edit.slot)?;
-        if !same(slot, &edit.expected) {
-            return None;
-        }
-        *slot = edit.replacement.clone();
+    apply_archive_slot_edits(image, slots)?;
+    if let Some((_, replacement)) = cursor {
+        image.cursor = replacement.clone();
     }
     image.revision = image.revision.checked_add(1)?;
     Some((before, image.encode()?))
@@ -7405,6 +7421,43 @@ mod contact_tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn menu_journal_compares_both_preimages_and_advances_one_revision() {
+        let mut image = Image {
+            player: Uuid::new_v4(),
+            selected: 1,
+            revision: 11,
+            cursor: stack(3),
+            slots: vec![ItemStack::EMPTY.clone(); 41],
+        };
+        image.slots[1] = stack(5);
+        let slots = [Edit::new(1, stack(5), stack(4))];
+        let cursor = Some((&stack(3), &stack(4)));
+        assert!(player_slot_images(&mut image, &slots, Some((&stack(2), &stack(4)))).is_none());
+        assert!(
+            player_slot_images(&mut image, &[Edit::new(1, stack(6), stack(4))], cursor).is_none()
+        );
+        let (before, after) = player_slot_images(&mut image, &slots, cursor).unwrap();
+        let before = Image::decode(image.player, &before).unwrap();
+        let after = Image::decode(image.player, &after).unwrap();
+        assert_eq!(
+            (
+                before.revision,
+                before.cursor.item_count,
+                before.slots[1].item_count
+            ),
+            (11, 3, 5)
+        );
+        assert_eq!(
+            (
+                after.revision,
+                after.cursor.item_count,
+                after.slots[1].item_count
+            ),
+            (12, 4, 4)
+        );
     }
 
     #[test]

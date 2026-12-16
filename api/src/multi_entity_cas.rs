@@ -33,6 +33,71 @@ pub struct PlayerCellOutput(&'static abi::MultiEntityCasV3);
 #[derive(Clone, Copy)]
 pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
 
+#[derive(Clone, Copy)]
+pub struct MenuCellSettlement(&'static abi::MultiEntityCasV5);
+
+pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
+    // SAFETY: v5 appends the registered menu settlement operation.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 5) }.map(MenuCellSettlement)
+}
+
+pub struct MenuEdit<'a> {
+    pub menu: (crate::inventory_menu::MenuKind, u64),
+    pub selected: u8,
+    pub cursor: crate::player_transactions::StackEdit<'a>,
+    pub slots: &'a [crate::player_transactions::SlotEdit<'a>],
+    pub cells: &'a [Participant<'a>],
+    pub archive: Option<crate::block_output::ArchiveEdit<'a>>,
+    pub drops: &'a [&'a [u8]],
+}
+
+impl MenuCellSettlement {
+    /// Deliver a managed result in one recoverable decision. Include the
+    /// selected slot as a guard even when unchanged. The caller accounts for
+    /// every input, result and overflow stack.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        edit: MenuEdit<'_>,
+    ) -> bool {
+        if edit.selected > 8
+            || !(1..=41).contains(&edit.slots.len())
+            || edit.drops.len() > abi::MAX_MENU_CELL_DROPS
+        {
+            return false;
+        }
+        let Some(cells) = encode_participants(edit.cells) else {
+            return false;
+        };
+        let slots = encode_slots(edit.slots);
+        let archive = edit.archive.map(crate::block_output::raw_archive);
+        let drops = edit
+            .drops
+            .iter()
+            .map(|item| abi::Str::new(item))
+            .collect::<Vec<_>>();
+        let (kind, inventory) = edit.menu;
+        let raw = abi::MenuCellEdit {
+            kind: kind.0,
+            inventory,
+            cursor: edit.cursor.raw(),
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            drops: drops.as_ptr(),
+            drop_count: drops.len(),
+            selected: edit.selected,
+        };
+        // SAFETY: all handles, arrays and stack images live through this call.
+        unsafe { (self.0.compare_menu)(world.raw(), player.raw(), &raw const raw) }
+    }
+}
+
 pub fn require_player_cells() -> Result<PlayerCellSettlement, InterfaceUnavailable> {
     // SAFETY: this is the complete published v4 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 4) }.map(PlayerCellSettlement)
