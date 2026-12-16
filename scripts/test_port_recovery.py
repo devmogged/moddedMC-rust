@@ -41,6 +41,30 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_hopper_replay_observes_the_decision_before_draining(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-hopper.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 8)
+        for direction in ("push", "pull"):
+            for point in ("before", "after"):
+                body = cases[f"{row['name']}-{direction}-{point}-transfer-commit.txt"].decode()
+                first, second = body.split("\nstart frozen\n")[1].split("\nstart\n")
+                frozen, live = first.split("cmd tick unfreeze\n")
+                self.assertIn("if loaded 1025 101 1026", frozen)
+                self.assertEqual("count:1," in frozen, direction == "push" and point == "before")
+                self.assertEqual("count:3," in frozen, direction == "pull" and point == "after")
+                for observation in (live, second):
+                    self.assertIn('count:3,components:{"minecraft:custom_data":{Marker:204}}', observation)
+                    self.assertIn("unless data block 1025 102 1026 Items[0]", observation)
+                    self.assertIn("unless data block 1025 100 1026 Items[1]", observation)
+        for change in (dict(marker=True), dict(item="a:b\nstop"), dict(pos=[0, 1]), dict(block="bad id")):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"hopper": row["hopper"] | change})
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"prepare": "start-crash host_after_transfer_commit"})
+
     def test_balances_and_automatic_retry(self):
         for kind in ("stationary", "mounted"):
             spec = TESTS / f"fixtures/create-new-age-{kind}-transfer.toml"

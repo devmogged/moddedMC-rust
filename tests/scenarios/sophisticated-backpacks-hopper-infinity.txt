@@ -1,0 +1,59 @@
+# An infinite seed is retained even though each successful hopper pull must still commit.
+mods target/mods/sophisticated-backpacks.mmc
+start
+cmd forceload add 1025 1026
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1026
+cmd fill 1023 98 1024 1030 98 1030 minecraft:stone
+cmd fill 1023 99 1024 1030 105 1030 minecraft:air
+cmd setblock 1025 99 1026 minecraft:stone
+cmd setblock 1026 100 1026 minecraft:redstone_block
+cmd setblock 1025 100 1026 minecraft:hopper[enabled=false,facing=down]
+cmd item replace block 1025 100 1026 container.0 with minecraft:diamond 63
+cmd item replace block 1025 100 1026 container.1 with minecraft:stone 64
+cmd item replace block 1025 100 1026 container.2 with minecraft:stone 64
+cmd item replace block 1025 100 1026 container.3 with minecraft:stone 64
+cmd item replace block 1025 100 1026 container.4 with minecraft:stone 64
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 99 1028.5 180 35
+await 15 \[bot\] teleported to
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:survival_infinity_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:diamond
+bot expect inventory-within 8 slot 38 minecraft:diamond 1
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 menu 90
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 minecraft:diamond 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 8 No items were found on player tester && clear tester sophisticatedbackpacks:survival_infinity_upgrade 0
+bot input sneak
+bot place 1025 100 1026 up
+bot input none
+await-cmd 10 ^Test passed$ && execute if block 1025 101 1026 sophisticatedbackpacks:netherite_backpack_block
+bot quit
+stop
+
+start-crash host_after_transfer_commit
+cmd forceload add 1025 1026
+await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 Items[{Slot:0b,id:"minecraft:diamond",count:63}]
+cmd setblock 1026 100 1026 minecraft:air
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+
+start frozen
+cmd forceload add 1025 1026
+await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 Items[{Slot:0b,id:"minecraft:diamond",count:64}]
+cmd item replace block 1025 100 1026 container.0 with minecraft:diamond 63
+cmd setblock 1026 100 1026 minecraft:air
+cmd tick unfreeze
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1026 Items[{Slot:0b,id:"minecraft:diamond",count:64}]
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+stop

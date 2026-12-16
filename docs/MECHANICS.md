@@ -306,6 +306,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Sophisticated Backpacks
 - [x] Linked storage and [tier upgrades with contents](../tests/scenarios/sophisticated-backpacks-tier.txt). The six tier defaults come from [the release](../mods/sophisticated-backpacks/settings-rules.json).
+- [x] Placed backpacks accept and export [component-bearing hopper stacks](../tests/scenarios/sophisticated-backpacks-hoppers.txt) across restart. [Generated crash tests](../tests/fixtures/sophisticated-backpacks-hopper.toml) cover both directions before and after commit and before journal retirement. [Survival Infinity](../tests/scenarios/sophisticated-backpacks-hopper-infinity.txt) keeps its seed after recovery.
 - [x] Cooking upgrades
 - [x] Anvil, void, compacting and infinity upgrades
 - [x] The [Crafting Upgrade](../tests/scenarios/sophisticated-backpacks-crafting-results.txt) delivers normal clicks to the cursor and shift-clicks to the selected destination. [Ordinary modded inputs and outputs](../tests/scenarios/sophisticated-backpacks-crafting-choice.txt) work alongside recipe choice and returned buckets. The grid refuses modded stacks carrying custom data.

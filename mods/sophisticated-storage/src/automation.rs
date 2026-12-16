@@ -151,32 +151,7 @@ fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
 }
 
 fn transfer_hopper(request: HopperTransfer<'_>) -> bool {
-    if let Some(slot) = request.output_slot {
-        extract(
-            Take {
-                world: request.world,
-                position: request.position,
-                state: request.state,
-                face: request.face,
-                slot,
-                expected: Some(request.item),
-            },
-            Some(&request),
-        )
-        .is_some()
-    } else {
-        receive(
-            Offer {
-                world: request.world,
-                position: request.position,
-                state: request.state,
-                face: request.face,
-                stack: request.item,
-                simulate: false,
-            },
-            Some(&request),
-        ) == 1
-    }
+    request.dispatch(receive, extract)
 }
 
 fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
