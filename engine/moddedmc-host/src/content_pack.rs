@@ -1038,11 +1038,11 @@ pub fn configure(
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
     let offered_manifest = if let Some((manifest, blob_index)) = catalog {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
+        let manifest_hex = hex(&manifest_hash);
+        let route = download::manifest_route(cache, &manifest_hex, &manifest)?;
+        drop(manifest);
         app = app
-            .route(
-                &format!("/manifest-{}.json", hex(&manifest_hash)),
-                get(move || async move { ([("content-type", "application/json")], manifest) }),
-            )
+            .route(&format!("/manifest-{manifest_hex}.json"), route)
             .route("/assets/{hash}", asset_route(&asset_zip, blob_index)?);
         Some(manifest_hash)
     } else {
