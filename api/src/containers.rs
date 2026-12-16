@@ -778,6 +778,63 @@ pub fn require_crafter_mixed_item_transfer() -> Result<MixedItemTransfer, Interf
         .map(|table| MixedItemTransfer(table.compare))
 }
 
+#[derive(Clone, Copy)]
+pub struct GuardedArchiveTransfer(&'static abi::GuardedArchiveTransferV1);
+
+pub fn require_guarded_archive_transfer() -> Result<GuardedArchiveTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::GUARDED_ARCHIVE_TRANSFER, 1) }
+        .map(GuardedArchiveTransfer)
+}
+
+impl GuardedArchiveTransfer {
+    /// Journal the native slot and archive together. The placed carrier must
+    /// still match its full snapshot and stays unchanged. The archive edit
+    /// accounts for the exact moved stack. Set `insert` to credit the native
+    /// slot or clear it to debit the slot. Returns true only on commit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        carrier: (Pos, &crate::content::EntitySnapshot),
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let native = abi::LinkedItemSlot {
+            position,
+            state,
+            face,
+            slot,
+            expected: abi::Str::new(expected),
+        };
+        let (position, snapshot) = carrier;
+        let guard = abi::OutputCellGuard {
+            position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            expected: abi::Str::new(&snapshot.nbt),
+        };
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the three descriptors, their byte slices and the world live through this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                &raw const native,
+                abi::Str::new(moved),
+                insert,
+                &raw const guard,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 /// Opt into exact native debits guarded by otherwise unchanged content cells.
 /// Use only when the caller deliberately consumes the offered stack. Insertion rejects.
 pub fn require_guarded_item_debit() -> Result<MixedItemTransfer, InterfaceUnavailable> {
