@@ -741,8 +741,10 @@ def main(argv=None):
         parser.error("--loaded-mods requires a recipe scenario without --filtered-pack")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
         parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot or --mechanical")
-    if not args.craft and (args.polymorph or args.retry_failed or args.ingredient_tags):
-        parser.error("--polymorph, --retry-failed and --ingredient-tags require --craft")
+    if args.polymorph and not (args.craft or args.smith or args.cook):
+        parser.error("--polymorph requires --craft, --smith or --cook")
+    if not args.craft and (args.retry_failed or args.ingredient_tags):
+        parser.error("--retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
         parser.error("--item-alias requires --stonecut or --cook")
     if args.fluid and not args.basin:

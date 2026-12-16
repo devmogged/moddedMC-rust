@@ -29,7 +29,7 @@ def sprint(ticks):
     yield rf"await {max(90, ticks // 10 + 10)} commands\.tick\.sprint\.report"
 
 
-def cooking_steps(cases):
+def cooking_steps(cases, polymorph=False):
     # Keep a whole batch in the same loaded chunk. Leave room between fires
     # so a neighboring drop cannot satisfy a check for the same result.
     yield "cmd tick freeze"
@@ -39,6 +39,10 @@ def cooking_steps(cases):
     for case in cases:
         groups[case["ticks"]].append(case)
     positions = [(x, z) for z in range(3, 16, 3) for x in range(3, 16, 3)]
+    if polymorph:
+        # Use one station within reach. A player can have only one live menu.
+        positions = [(4, 3)]
+        yield "cmd item replace entity crafter hotbar.8 with minecraft:barrier"
     for ticks, group in sorted(groups.items()):
         for start in range(0, len(group), len(positions)):
             yield ""
@@ -53,6 +57,16 @@ def cooking_steps(cases):
                 # Five blocks cover even 32767 ticks at a smoker's double fuel rate.
                 fuel = "" if campfire else ',{Slot:1b,id:"minecraft:coal_block",count:5}'
                 yield f'cmd setblock {pos} {block}{{Items:[{source}{fuel}]}}'
+                if polymorph:
+                    yield (f"await-cmd 10 ^Test passed && execute if block {pos} {block} "
+                           f"if data block {pos} {{Items:[{source}]}}")
+                    yield f"bot use {pos} north"
+                    yield "bot expect inventory-within 10 slot 38 minecraft:barrier 1"
+                    yield f'bot menu-cmd polymorph transfer {{menu}} "{case["recipe"]}"'
+                    yield (f'await-cmd 10 ^Test passed$ && execute if data block {pos} '
+                           f'{{"moddedmc:cooking_recipe":"{case["recipe"]}",Items:[{source}]}}')
+                    yield "bot inventory-close"
+                    yield r"await 10 \[bot\] did: inventory-close"
 
                 progress = ""
                 if ticks > 1:

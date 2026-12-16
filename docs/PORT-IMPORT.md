@@ -1560,6 +1560,8 @@ For existing crates, call `release_blocks::start()?` at startup and `release_blo
 
 `--smith` tests a smithing transform in Survival. It inserts a template, base and addition, takes the result and checks the ID and count in a fresh player slot. All three input slots must be empty. Use `--ingredient` for a tag example and inspect `smiths` and `skipped` in the JSON report. The generated test uses plain inputs. Check custom components and inheritance from the base item separately. Trims and component-bearing outputs remain outside this driver.
 
+Add `--polymorph` to select a transform by release ID after the three inputs are in place. The server still crafts the item in Survival. Keep a separate run without this option to test which recipe wins by default.
+
 ## Check a stonecutter
 
 `--stonecut` generates Survival checks from the selected release recipes. The importer translates legacy string results and moves a top-level count into the result stack. The `converted` list records each translation. Conflicting counts, ambiguous output IDs and component-bearing results require review. A mixed selection needs `--partial`. Inspect `skipped` as well as `cuts` in the JSON report.
@@ -1575,6 +1577,8 @@ Use `--ingredient` for a tag example. When an old concrete input has changed nam
 One tick before completion the input must still be present. For multi-tick recipes the stored progress and duration must also agree with the release. One tick later the input must be gone. Furnaces, blast furnaces and smokers must store the exact result and credit the original recipe ID once. Each campfire must drop one matching stack beside its own block. The generated checks cover station behavior. Menu interaction, experience awards, player pickup and mod-specific machines need separate scenarios.
 
 Use `--ingredient`, `--item-alias` and `--filtered-pack` as for the stonecutter. Inspect `cooks` and `skipped` in the report. A legacy result string becomes a stack with that ID. Complex outputs and cooking times outside the supported range need review.
+
+With `--cook --polymorph`, the bot opens one furnace, blast furnace or smoker at a time. The script requires the selected ID and intact ingredient before the first tick, then checks the timer, consumption, result and recipe credit. Campfires have no recipe menu. Test them without `--polymorph` or inspect the skipped rows with `--partial`.
 
 ## Check Create mechanical crafting
 

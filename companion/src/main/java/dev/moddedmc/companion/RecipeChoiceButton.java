@@ -24,6 +24,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.MultiActionDialog;
 import net.minecraft.server.dialog.action.StaticAction;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.inventory.CrafterMenu;
@@ -79,17 +80,20 @@ public final class RecipeChoiceButton {
         if (command == null || command.getChild("recipes") == null) {
             return null;
         }
-        var menu = container.getMenu();
-        var result = switch (menu) {
+        var result = resultSlot(container.getMenu());
+        return result == null ? null
+                : new RecipeChoiceButton(container, result, add, remove, command.getChild("inline") != null,
+                        command.getChild("probe") != null);
+    }
+
+    static Slot resultSlot(AbstractContainerMenu menu) {
+        return switch (menu) {
             case AbstractCraftingMenu crafting -> crafting.getResultSlot();
             case AbstractFurnaceMenu furnace -> furnace.getResultSlot();
             case SmithingMenu smithing -> smithing.getSlot(SmithingMenu.RESULT_SLOT);
             case CrafterMenu crafter -> crafter.getSlot(45);
             default -> null;
         };
-        return result == null ? null
-                : new RecipeChoiceButton(container, result, add, remove, command.getChild("inline") != null,
-                        command.getChild("probe") != null);
     }
 
     private boolean current() {

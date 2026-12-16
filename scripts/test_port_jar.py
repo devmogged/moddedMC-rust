@@ -450,6 +450,38 @@ class ImportTest(unittest.TestCase):
         self.assertLess(transfer, text.index("bot inventory-click 0 left"))
         self.assertIn('Slot:18b,id:"demo:widget"', text)
 
+    def test_polymorph_selects_each_cooking_station_before_the_first_tick(self):
+        recipe = dict(ingredient="minecraft:clay_ball", result="minecraft:brick", cookingtime=10)
+        jar = self.jar({f"data/demo/recipe/batch/{kind}.json": dict(recipe, type=f"minecraft:{kind}")
+                        for kind in ("smelting", "smoking", "blasting", "campfire_cooking")})
+        self.init(jar)
+        out = self.root / "selected.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--cook", out, "--polymorph", "--partial")
+        self.assertEqual([row["reason"] for row in report["skipped"]], ["campfires have no Polymorph menu"])
+        text = out.read_text()
+        self.assertEqual(text.count("bot use 4 152 3 north"), 3)
+        self.assertEqual(text.count("cmd tick sprint 9t"), 3)
+        for kind in ("smelting", "smoking", "blasting"):
+            key = f"demo:batch/{kind}"
+            transfer = text.index(f'bot menu-cmd polymorph transfer {{menu}} "{key}"')
+            saved = text.index(f'"moddedmc:cooking_recipe":"{key}"')
+            self.assertLess(transfer, saved)
+            self.assertLess(saved, text.index("cmd tick sprint 9t", transfer))
+            self.assertIn(f'RecipesUsed:{{"{key}":1}}', text)
+
+    def test_polymorph_selects_smithing_after_all_inputs_and_before_consumption(self):
+        jar = self.jar({RECIPE: dict(type="minecraft:smithing_transform", template="minecraft:paper",
+                                     base="minecraft:copper_ingot", addition="minecraft:clay_ball",
+                                     result={"id": "demo:widget"})})
+        self.init(jar)
+        out = self.root / "selected.txt"
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--smith", out, "--polymorph")
+        text = out.read_text()
+        transfer = text.index('bot menu-cmd polymorph transfer {menu} "demo:widget"')
+        self.assertLess(text.index("bot inventory-click 2 left"), transfer)
+        self.assertLess(transfer, text.index("bot inventory-click 3 left"))
+        self.assertIn('Slot:18b,id:"demo:widget",count:1', text)
+
     def test_retry_identifies_the_failing_grid_even_for_identical_outputs(self):
         jar = self.jar({RECIPE: SHAPED, "data/demo/recipe/alternative.json":
                         dict(SHAPED, key={"S": "minecraft:bone"})})
