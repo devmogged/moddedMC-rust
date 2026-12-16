@@ -240,6 +240,8 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         outputs = list(generated(entry, ai))
+        if check := entry.get("patch_check"):
+            outputs.append(check)
         if audit := port_modules.audit(entry, outputs):
             outputs.append(audit)
         drift.extend(dict(row, port=port) for row in outputs if row["status"] != "matches")
@@ -351,6 +353,12 @@ def summary(report, limit):
             print(f"    {len(ores)} ore additions to check with port_ores.py.")
             for graph in ores[:limit]:
                 print(f"      {graph['root']}  {graph.get('review') or ', '.join(graph['blocks'])}")
+        checked = {entry["id"] for entry in (row.get("patch_check") or {}).get("features", [])}
+        patches = [entry for entry in row.get("patches", []) if entry["id"] not in checked]
+        if patches:
+            print(f"    {len(patches)} unselected patches to review with port_patches.py.")
+            for patch in patches[:limit]:
+                print(f"      {patch['id']}  {patch.get('review') or ', '.join(patch['states'])}")
         if structures := row.get("structures"):
             print(f"    {len(structures['sets'])} structure sets, {structures['templates']} NBT templates. "
                   "Follow dependencies with port_structures.py.")

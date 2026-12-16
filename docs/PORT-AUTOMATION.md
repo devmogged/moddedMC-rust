@@ -20,7 +20,7 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Recipes and processing | Crafting, stonecutting, cooking, [composting and fuel maps](PORT-IMPORT.md#generate-composting-and-fuel-rules), [Farmer's Delight pots and cutting boards](PORT-IMPORT.md#try-a-recipe-add-on-from-scratch), several Create processes and recipe add-on trials | Read machine inputs, duration, catalysts, residual fluids and byproducts where their meaning is known. Test the last unfinished tick, blocked output, cancellation and restart. |
 | Creatures | [Registered factories, attributes, egg tests](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs), fire immunity, reviewed goals, [food and temptation tags](PORT-IMPORT.md#read-food-predicates-and-temptation-goals), [births and persistence](PORT-IMPORT.md#check-births-and-persistence), [aquatic travel and one-tick checks](PORT-IMPORT.md#generate-aquatic-travel-and-check-swimming), sounds and biome pools | Extract repeated spawn, interaction and inheritance rules. Check priorities, target changes, offspring, carrier interference and reload against the release. |
 | Interactions | [Seed placement, crop growth and harvest](PORT-IMPORT.md#generate-age-based-crops), hook ranking and SDK methods for use, damage, inventory and world changes | Translate repeated guards and effects only when side, order, cancellation, hand, return value and ownership are known. Check both hands, failed actions and two players. Use the existing transaction journal for item transfers. |
-| World generation | Biome spawn lists with reviewed habitat rules, [underground ore additions](PORT-IMPORT.md#import-underground-ores) and [Jigsaw dependency tracing and staging](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) | Extend coverage to other configured and placed feature types and the placement of wild crops. Compare seed, biome, height and neighboring chunk boundaries, then save and reload. Keep custom terrain and structures explicit until their rules are understood. |
+| World generation | Biome spawn lists with reviewed habitat rules, [ore additions](PORT-IMPORT.md#import-underground-ores), [plant patches](PORT-IMPORT.md#import-plant-patches-into-native-biomes) and [Jigsaw dependency tracing and staging](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) | Extend coverage to other configured and placed feature types and the placement of wild crops. Compare seed, biome, height and neighboring chunk boundaries, then save and reload. Keep custom terrain and structures explicit until their rules are understood. |
 | Stateful systems | Native menus, shared storage, [configuration defaults and saved-slot checks](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots), [transfer recovery checks](PORT-IMPORT.md#generate-transfer-recovery-checks) | Derive transfers and machine transitions from storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
 | Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
 | Acceptance and updates | [Batch generation](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects), [project updates](PORT-IMPORT.md#keep-a-verified-project-across-releases), server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
@@ -76,6 +76,22 @@ The initial importer could inspect JSON changes and import ore features. It coul
 | Terralith 2.6.5+26.3 | 0 of 8 | Followed 137 template references. Staging `terralith/worldgen/structure_set/rare_dungeon.json` stopped on a release override of `minecraft:frozen_river`. Six reachable templates alone do not establish the habitat. |
 
 These counts measure the resource graph. They exclude any claim of complete gameplay, agent hours or token savings.
+
+### Vegetation patches
+
+Alex's Caves 2.0.2 had four named random patches absent from its native data.
+The importer generated three and attached them at four sites across three
+biomes. Mixed double-height plants still need review. The seed 12345
+[server scenario](../tests/scenarios/alexscaves-biome-patches.txt) exercises
+both Underweed habitats, the Forlorn Hollows mushroom and a Flytrap. Removing
+the new data failed every sampled placement in a separate control run.
+
+Regions Unexplored 0.6.3 (SHA-256 prefix `e7f2edd7bab869c2`) has 85 named
+placements referencing these patch types. Handling single target strings,
+heightmaps, water-depth filters and layer counts raised recognized shapes
+from zero to 34. Of these, 31 have direct biome references at 99 sites.
+This was a static holdout. Block support, native biome integration and
+gameplay remain unverified for that release.
 
 ### Storage release updates
 

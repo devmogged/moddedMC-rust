@@ -12,11 +12,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Cave Codex acquisition](../tests/scenarios/alexscaves-underground-cabins.txt) from a cabin tablet and paper, translation and biome research after restart
 - [x] [Cave Compendium](../tests/scenarios/alexscaves-cave-compendium.txt) reading, navigation and per-player research unlocks (#3613)
 - [x] Breeding for seven dinosaur species, six regular clutches and [hatchling commands](../tests/scenarios/alexscaves-dinosaur-pet.txt) (#3600)
-- [ ] Primordial Caves generation and creatures
+- [ ] Primordial Caves generation and creatures. [Flytraps](../tests/scenarios/alexscaves-biome-patches.txt) generate on dirt. Mixed double-height ground cover remains open.
 - [x] Radiation and the Hazmat suit
-- [ ] Toxic Caves generation and nuclear machines
+- [ ] Toxic Caves generation and nuclear machines. [Underweed](../tests/scenarios/alexscaves-biome-patches.txt) grows on Radrock and breaks when support is removed.
 - [ ] Abyssal Chasm generation and creatures
-- [ ] Forlorn Hollows generation and creatures
+- [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
 - [ ] Tremorzilla and the other boss creatures

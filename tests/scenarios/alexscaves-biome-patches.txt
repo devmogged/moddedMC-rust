@@ -1,0 +1,22 @@
+# With -Seed 12345, find generated plants on their release substrates before touching the terrain.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 2496 2224 2511 2239
+cmd forceload add 10208 928 10239 991
+cmd forceload add 6064 -4608 6111 -4561
+await-cmd 90 Test passed && execute if loaded 2506 0 2226 if loaded 10232 14 944 if loaded 10218 11 983 if loaded 6101 32 -4575
+await-cmd 10 Test passed && execute if biome 2506 0 2226 alexscaves:toxic_caves if block 2506 0 2226 alexscaves:underweed if block 2506 -1 2226 alexscaves:radrock
+await-cmd 10 Test passed && execute if biome 10232 14 944 alexscaves:forlorn_hollows if block 10232 14 944 alexscaves:underweed if block 10232 13 944 alexscaves:coprolith
+await-cmd 10 Test passed && execute if biome 10218 11 983 alexscaves:forlorn_hollows if block 10218 11 983 minecraft:brown_mushroom if block 10218 10 983 alexscaves:coprolith
+await-cmd 10 Test passed && execute if biome 6101 32 -4575 alexscaves:primordial_caves if block 6101 32 -4575 alexscaves:flytrap[open=true] if block 6101 31 -4575 minecraft:dirt
+cmd setblock 2506 -1 2226 minecraft:air
+await-cmd 10 Test passed && execute if block 2506 0 2226 minecraft:air
+stop
+
+start
+await-cmd 90 Test passed && execute if loaded 2506 0 2226 if loaded 10232 14 944 if loaded 10218 11 983 if loaded 6101 32 -4575
+await-cmd 10 Test passed && execute if block 2506 0 2226 minecraft:air if block 10232 14 944 alexscaves:underweed if block 10218 11 983 minecraft:brown_mushroom if block 6101 32 -4575 alexscaves:flytrap[open=true]
+stop
+reject-log (?i)ordering cycle|skipping (?:configured|placed) feature alexscaves:|panicked

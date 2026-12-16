@@ -1401,6 +1401,37 @@ Supported placements use a count or rarity, in-square spread, a uniform absolute
 
 Test fresh chunks on a fixed seed. Check the target and a different dimension, then save and reload. The [End ore scenario](../tests/scenarios/legendary-monsters-end-ores.txt) compares each deposit's positions across restart. Existing generated chunks keep their terrain.
 
+## Import plant patches into native biomes
+
+Use the named placed features in the plan. Preview their states first.
+For a supported group, print a draft and review the block classes before
+putting it in the port. Example commands for [Alex's Caves](../mods/alexscaves/patch-rules.json)
+use the 2.0.2 JAR.
+
+```sh
+python scripts/port_patches.py cache/caves.jar
+python scripts/port_patches.py cache/caves.jar --draft alexscaves:underweed alexscaves:forlorn_hollows_brown_mushroom alexscaves:flytrap --watch com/github/alexmodguy/alexscaves/server/block/CavePlantBlock.class --watch com/github/alexmodguy/alexscaves/server/block/FlytrapBlock.class
+python scripts/port_patches.py cache/caves.jar --port mods/alexscaves --check
+python scripts/port_patches.py cache/new.jar --port mods/alexscaves --against cache/caves.jar
+```
+
+Fill the blank `supports` entries in `patch-rules.json` for each reviewed
+single-block state. Use `sturdy_up` for a full top face below, `bush` for the
+dirt tag or farmland and `native` only for a vanilla block with a verified
+engine survival check. Check extra replacement blocks such as light columns.
+Pin the registry and supporting classes with repeated `--watch` arguments.
+The importer preserves the state draw before checking support. Multi-block
+plants and custom placement code need separate handling.
+
+Review the preview before using `--write`. The importer derives feature files,
+normalizes old uniform counts and inserts only selected IDs into the original
+steps of existing native biomes. It preserves the native order of other features.
+An ambiguous insertion, conflicting state, changed watched class or edited output
+blocks the group. For updates use `--against` with the previous release.
+Existing terrain stays unchanged. Run [fresh chunk and restart checks](../tests/scenarios/alexscaves-biome-patches.txt)
+on a fixed seed. Check the biome, support and state, then break a support and
+verify persistence.
+
 ## Trace Jigsaw structures and stage local templates
 
 Use the structure inventory in `port_batch.py --plan` to choose a release. For a full scan, the JDK 25+ reader follows references in raw and gzip NBT without loading any mod classes. Keep the engine submodule available so the scan can check references to built-in resources.
