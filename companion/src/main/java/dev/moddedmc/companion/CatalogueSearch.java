@@ -14,6 +14,7 @@ final class CatalogueSearch extends EditBox {
     private static Consumer<String> updateViewer;
     private static boolean shareViewerText;
     private boolean linked;
+    private boolean digitsOnly;
     private final long token;
     private String sent;
     private int sequence;
@@ -43,6 +44,16 @@ final class CatalogueSearch extends EditBox {
 
     static boolean hasViewer() { return viewerText != null; }
 
+    void numbersOnly() {
+        digitsOnly = true;
+        setHint(Component.empty());
+        setTextColor(0xffffffff);
+    }
+
+    @Override public void insertText(String value) {
+        if (!digitsOnly || value.chars().allMatch(c -> c >= '0' && c <= '9')) super.insertText(value);
+    }
+
     // A server-supplied button state alone must never submit a private viewer search.
     static void shareViewerText(boolean allow) { shareViewerText = allow; }
 
@@ -51,7 +62,7 @@ final class CatalogueSearch extends EditBox {
         linked = enabled;
     }
 
-    private void submit() {
+    void submit() {
         delay = 0;
         if (sent.equals(getValue())) return;
         sent = getValue();

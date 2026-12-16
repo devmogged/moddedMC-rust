@@ -49,6 +49,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private DisplayRigs.Preview rotatingPreview;
     private boolean rotatingPreviewShown;
     private ManagedRecipeBook.Panel recipeBook;
+    private NativeScreens.Message input;
+    private CatalogueSearch number;
     private boolean recipeClick;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
@@ -144,8 +146,23 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         if (recipeBook != null) leftPos = recipeBook.left(width, imageWidth);
         if (recipeBook == null || !recipeBook.hideMenu()) {
             for (var button : layout.buttons()) addRenderableWidget(new TextureButton(button));
+            if (input != null) {
+                var field = layout.numberField();
+                boolean focused = number != null && number.isFocused();
+                number = addRenderableWidget(new CatalogueSearch(font, leftPos + field.x(), topPos + field.y(),
+                        field.width(), field.height(), input, number));
+                number.numbersOnly();
+                if (focused) setFocused(number);
+            }
         }
         if (recipeBook != null) recipeBook.init(width, height, leftPos, topPos, this::addRenderableWidget);
+    }
+
+    void numberInput(NativeScreens.Message message) {
+        if (layout.numberField() == null || input != null
+                || !message.input().chars().allMatch(c -> c >= '0' && c <= '9')) return;
+        input = message;
+        rebuildWidgets();
     }
 
     void recipeBookData(ManagedRecipeBook.Data data) {
@@ -159,6 +176,10 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     @Override protected void containerTick() {
         super.containerTick();
         if (recipeBook != null) recipeBook.tick(state());
+        if (number != null) number.tickSearch();
+        for (var child : children()) {
+            if (child instanceof TextureButton button) button.updateVisibility();
+        }
     }
 
     @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
@@ -178,6 +199,10 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (number != null && number.isFocused() && !number.isMouseOver(event.x(), event.y())) {
+            number.submit();
+            setFocused(null);
+        }
         recipeClick = recipeBook != null && recipeBook.click(event);
         return recipeClick || super.mouseClicked(event, doubleClick);
     }
@@ -210,7 +235,13 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (number != null && number.capture(event)) return true;
         return recipeBook != null && recipeBook.escape(event) || super.keyPressed(event);
+    }
+
+    @Override public void onClose() {
+        if (number != null) number.submit();
+        super.onClose();
     }
 
     @Override protected boolean hasClickedOutside(double mx, double my, int left, int top) {
@@ -379,7 +410,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
         if (recipeBook != null && recipeBook.hideMenu()) return;
-        if (namedTitle != null) {
+        if (namedTitle != null && (layout.titleStyle() == null || !layout.titleStyle().hidden())) {
             var style = layout.titleStyle();
             int x = style == null ? 12 : style.x(), y = style == null ? 8 : style.y();
             graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - x * 2)),
@@ -392,8 +423,10 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         if (layout.stateLabels() != null) {
             var state = state();
             for (var label : layout.stateLabels()) {
-                String value = font.plainSubstrByWidth(state.getStringOr(label.key(), ""), layout.width() - label.x());
-                graphics.text(font, Component.literal(value), label.x(), label.y(), label.color(), false);
+                int space = label.centered() ? 2 * Math.min(label.x(), layout.width() - label.x()) : layout.width() - label.x();
+                String value = font.plainSubstrByWidth(state.getStringOr(label.key(), ""), space);
+                int x = label.centered() ? label.x() - font.width(value) / 2 : label.x();
+                graphics.text(font, Component.literal(value), x, label.y(), label.color(), false);
             }
         }
     }
@@ -415,6 +448,11 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             this.definition = definition;
             atlas = layout.buttonAtlas(definition);
             atlasTexture = definition.vanilla() ? null : Identifier.fromNamespaceAndPath(texture.getNamespace(), atlas.texture());
+            updateVisibility();
+        }
+
+        private void updateVisibility() {
+            visible = definition.visibleWhen() == null || flag(definition.visibleWhen());
         }
 
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
@@ -428,9 +466,23 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
                         getY() + (getHeight() - 8) / 2, active ? 0xffffffff : 0xffa0a0a0, true);
                 return;
             }
-            int v = !active ? definition.v() : pressed ? definition.pressedV() : isHovered() ? definition.hoverV() : definition.v();
-            graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(), definition.u(), v,
+            boolean hover = active && !pressed && (definition.hoverU() == null ? isHovered() : isHoveredOrFocused());
+            int u = hover && definition.hoverU() != null ? definition.hoverU() : definition.u();
+            int v = !active ? definition.v() : pressed ? definition.pressedV() : hover ? definition.hoverV() : definition.v();
+            graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(), u, v,
                     getWidth(), getHeight(), atlas.width(), atlas.height(), active ? 0xffffffff : 0xff737373);
+            var icon = definition.icon();
+            if (icon != null) {
+                boolean on = flag(icon.when());
+                graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(),
+                        on ? icon.activeU() : icon.u(), on ? icon.activeV() : icon.v(),
+                        getWidth(), getHeight(), atlas.width(), atlas.height(), 0xffffffff);
+            }
+            if (definition.textKey() != null) {
+                String value = font.plainSubstrByWidth(state().getStringOr(definition.textKey(), ""), getWidth());
+                graphics.centeredText(font, Component.literal(value), getX() + getWidth() / 2,
+                        getY() + (getHeight() - 8) / 2, definition.textColor() == null ? 0xffffffff : definition.textColor());
+            }
         }
 
         @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -439,7 +491,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         }
 
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (!enabled(definition) || minecraft.gameMode == null || minecraft.player == null) return;
+            if (!visible || !enabled(definition) || minecraft.gameMode == null || minecraft.player == null) return;
             pressed = true;
             minecraft.gameMode.handleContainerInput(menu.containerId, definition.slot(), 0, ContainerInput.PICKUP, minecraft.player);
         }
