@@ -146,6 +146,12 @@ python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --ou
 
 Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
 
+For a menu with an initially empty saved stack list, use the [cable rack fixture](../tests/fixtures/storagenetwork-upgrade-rack.toml).
+Set `menu.slot` to the first destination of a shift-click, `hotbar` to the first
+hotbar index and `path` to the block entity's list. The generator exercises
+insert and take independently. It checks the marked stack and both owners
+after each restart. Supply `prepare` when the block needs a neighbor or state.
+
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
 merging into an existing stack on exit. It starts the first recovery boot frozen,
@@ -368,6 +374,13 @@ For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_P
 ## Generate menu dimensions and stage GUI art
 
 Use [layout rules](../mods/storagenetwork/layouts-rules.json) to bind an ordered size enum, a group of fixed-size screens, or both. The class-file reader follows bounded enum lookups and integer switches. A fixed screen must forward literal dimensions or use the vanilla three-argument `AbstractContainerScreen` constructor without overriding its 176×166 dimensions. Optional `watch` entries name classes whose slot positioning or layout math still needs review. The generator owns only `src/release_layouts.rs`. An update that changes a bound size, reorders the enum or changes a watched class stops for review. Check the actual menu actions and coordinates before adopting a replacement.
+
+For a fixed inventory handler, bind its class and reviewed superclass in
+`handlers` as in [the cable rack](../mods/storagenetwork/layouts-rules.json).
+The generator emits `_SLOTS` and `_LIMIT` constants for a direct
+`super(int)` capacity and literal `getSlotLimit(int)` result. It refuses
+overloaded constructors, overridden slot counts and dynamic limits.
+Review the handler's item restrictions separately.
 
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native

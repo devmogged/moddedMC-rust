@@ -96,9 +96,14 @@
       "slots": [13]
     }
   },
+  "handlers": {
+    "CABLE_UPGRADE": {
+      "owner": "com/lothrazar/storagenetwork/api/capabilities/UpgradesItemStackHandler",
+      "parent": "com/lothrazar/library/cap/ItemStackHandlerEx"
+    }
+  },
   "watch": [
     "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
-    "com/lothrazar/storagenetwork/api/capabilities/UpgradesItemStackHandler",
     "com/lothrazar/storagenetwork/gui/components/TextboxInteger",
     "com/lothrazar/storagenetwork/api/DimPos",
     "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver",

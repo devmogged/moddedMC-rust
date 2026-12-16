@@ -41,6 +41,27 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_menu_recovery_reverses_ownership_on_take(self):
+        spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 8)
+        for direction, index in (("insert", 81), ("take", 21)):
+            for point in ("before", "after"):
+                body = cases[f"{row['name']}-{direction}-{point}-transfer-commit.txt"].decode()
+                trigger, *boots = body.split("start-crash ")[1].split("\nstart\n")
+                self.assertEqual(trigger.count("bot inventory-click"), 1)
+                self.assertIn(f"bot inventory-click {index} shift-left", trigger)
+                self.assertEqual(len(boots), 2)
+                for boot in boots:
+                    stored = (point == "after") == (direction == "insert")
+                    self.assertEqual("unless data block 4 150 4 storagenetwork_filter.upgrades[1]" in boot, stored)
+                    self.assertEqual("if data entity tester Inventory" in boot, not stored)
+                    self.assertIn("Marker:47", boot)
+        for change in (dict(slot=54), dict(hotbar=True), dict(path="unsafe\nstop"), dict(marker=1.5)):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"menu": row["menu"] | change})
+
     def test_hopper_replay_observes_the_decision_before_draining(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-hopper.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
