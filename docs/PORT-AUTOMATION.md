@@ -114,6 +114,8 @@ The focused run verified all 88 placed sign styles across Farmer's Delight, Quar
 
 A focused trial passed all 739 selected IDs across six ports. It covered the two Sophisticated ports, Refined Storage, Simple Storage Network, 32 Legendary Monsters spawn eggs with package-generated tint definitions, and 16 Quark stools and 34 chests. The [stool client check](../tests/client/quark-stools.txt) passed all 72 steps including a piston push and pull. The chest check traced all three sprites and every state in the client material catalog. It did not exercise the chest animation.
 
+Checking the [target client JAR](PORT-IMPORT.md#discover-models-from-installed-packages) exposed seven invalid sail models in an otherwise green 101-ID Small Ships package. The corrected package passed all 101 checks against Minecraft 26.3. Rechecking the 2,721 delivered IDs in the nine-port sample found no additional missing stock paths. A separate Saint's Dragons run flagged two stock texture references for review.
+
 ### Joint startup and gameplay selection
 
 The [scenario selector](PORT-IMPORT.md#run-the-server-checks-linked-to-a-change) found 930 runnable fixtures and 46 blocked ones for a local nine-port selection. These are discovery counts. A separate `--pack-boot` run started 31 existing BUJA packages together, joined twice and retained three tagged emeralds through restart. The local set omitted Epic Knights, Musket Mod and Siege Weapons. It included both compass mods in a single package. This was a compatibility sample using cached builds, not a fresh release build of the entire pack.

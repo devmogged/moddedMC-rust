@@ -14,14 +14,37 @@ import port_sign_art
 from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
+COMPASS_FRAMES = tuple(f"minecraft:item/compass_{n:02}" for n in range(32))
 
 
-def location(value, folder="models", suffix=".json"):
+class ClientAssets:
+    """Index stock resources for one target version. Never stage bytes from the client."""
+
+    def __init__(self, path):
+        with safe_path(path).open("rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+            with zipfile.ZipFile(handle) as archive:
+                namespaces(archive)
+                self.names = frozenset(name for name in archive.namelist() if name.startswith("assets/minecraft/"))
+                if ("assets/minecraft/models/item/generated.json" not in self.names
+                        or "version.json" not in archive.NameToInfo or archive.getinfo("version.json").file_size > 1 << 20):
+                    raise ValueError(f"expected a Minecraft client JAR: {path}")
+                version = decode(archive.read("version.json"), "version.json")[0]
+                if not isinstance(version, dict) or not isinstance(version.get("id"), str) or not version["id"]:
+                    raise ValueError("missing client version ID")
+                self.identity = dict(version=version["id"], sha256=digest)
+
+
+def location(value, folder="models", suffix=".json", *, client=None):
     if not isinstance(value, str) or len(value) > 1024:
         raise ValueError("invalid model reference")
     ns, path = value.split(":", 1) if ":" in value else ("minecraft", value)
     if not all(identifier(part) for part in (ns, *path.split("/"))):
         raise ValueError(f"invalid model reference {value[:120]!r}")
+    if client and ns == "minecraft":
+        name = f"assets/minecraft/{folder}/{path}{suffix}"
+        if name not in client.names:
+            raise ValueError(f"missing in Minecraft {client.identity['version']}: {name}")
     if ns not in {"minecraft", "moddedmc"}:
         return f"assets/{ns}/{folder}/{path}{suffix}"
 
@@ -37,16 +60,18 @@ def sprites(textures):
         yield value
 
 
-def references(model):
+def references(model, client=None):
     """Only concrete, non-vanilla references require an asset provider."""
     if not isinstance(model, dict) or not isinstance(model.get("textures", {}), dict):
         raise ValueError("invalid model definition")
     for folder, suffix, values in (("models", ".json", [model.get("parent")]),
                                    ("textures", ".png", sprites(model.get("textures", {})))):
         for value in values:
-            if not isinstance(value, str) or value.startswith("#") or ":" not in value:
+            if not isinstance(value, str) or value.startswith("#") or (not client and ":" not in value):
                 continue
-            if name := location(value, folder, suffix):
+            if folder == "models" and value in {"builtin/generated", "minecraft:builtin/generated"}:
+                continue
+            if name := location(value, folder, suffix, client=client):
                 yield name
 
 
@@ -170,14 +195,14 @@ def model_ids(node, depth=0):
         yield from model_ids(child, depth + 1)
 
 
-def item_models(node):
+def item_models(node, client=None):
     for model in model_ids(node):
-        if name := location(model):
+        if name := location(model, client=client):
             yield name
 
 
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
-          packaged=None, signs=None):
+          packaged=None, signs=None, client=None):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
@@ -275,7 +300,7 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     raise ValueError(f"invalid model textures {name}")
                 if "moddedmc:block/placeholder" in (model.get("parent"), *sprites(textures)):
                     raise ValueError(f"placeholder in {name}")
-                children = set(references(model))
+                children = set(references(model, client))
             except ValueError as error:
                 raise ValueError(f"{via}: {error}") from error
             active.add(name)
@@ -314,12 +339,12 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                             actual = decode(read(target), target)[0]
                             if not isinstance(actual, dict) or actual.get("model") != part.get("model"):
                                 raise ValueError(f"server substituted model in {target}")
-                        for root in item_models(part.get("model")):
+                        for root in item_models(part.get("model"), client):
                             roots[root] = f"{name} {key}"
                     except ValueError as error:
                         raise ValueError(f"{name} {key}: {error}") from error
         for value in models:
-            if root := location(value):
+            if root := location(value, client=client):
                 roots[root] = "--model"
         if screens:
             screen_roots, recipes = port_screen_art.roots(resources, read)
@@ -342,6 +367,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     override = (read(descriptor, optional=True, definition=True)
                                 if key in row["items"] else None)
                     ids, item = port_model_report.references(row, key, override is not None)
+                    # The host turns this virtual item into a range of real frame models.
+                    if item == "minecraft:item/compass":
+                        ids.remove(item)
+                        ids.extend(COMPASS_FRAMES)
                     if override is not None:
                         document, expected_hash = decode(override, descriptor)
                         override_ids = list(model_ids(document.get("model"))) if isinstance(document, dict) else []
@@ -377,11 +406,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                             observed = model
                         else:
                             observed = set(model_ids(model))
-                            expected = ({f"minecraft:item/compass_{n:02}" for n in range(32)}
-                                        if item == "minecraft:item/compass" else {item})
+                            expected = set(COMPASS_FRAMES) if item == "minecraft:item/compass" else {item}
                         if observed != expected:
                             raise ValueError(f"server substituted {item} in {name}")
-                    names = [root for value in ids if (root := location(value))]
+                    names = [root for value in ids if (root := location(value, client=client))]
                     if served:
                         names.extend(f"assets/moddedmc/models/{value.split(':')[1]}.json"
                                      for value in ids if value.startswith("moddedmc:") and value != "moddedmc:block/empty")
@@ -403,6 +431,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     review[key] = str(error)
     report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
                   staged=len(files), bytes=sum(map(len, files.values())))
+    if client:
+        report["client"] = client.identity
     if screens:
         report.update(screen_textures=len(screen_roots), composed=0 if served else len(recipes))
     if registered:
@@ -426,6 +456,7 @@ if __name__ == "__main__":
     parser.add_argument("--model", action="append", default=[], help="Additional namespace:path model")
     parser.add_argument("--registered", type=Path, help="Native host's cache/moddedmc/native-models.json")
     parser.add_argument("--package", type=Path, help="Use the trusted native package's actual asset definitions")
+    parser.add_argument("--client-jar", type=Path, help="Check vanilla model and sprite paths in this Minecraft client")
     parser.add_argument("--select", action="append", default=[], help="Registered ID or namespace:path* pattern")
     parser.add_argument("--available", action="store_true", help="Report refused registrations and keep complete ones")
     parser.add_argument("--screens", action="store_true", help="Include native GUI textures and reviewed tiled backgrounds")
@@ -435,7 +466,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         report, files = stage(args.port, args.jars, args.model, served=args.served, screens=args.screens,
-                              registered=args.registered, select=args.select, available=args.available, packaged=args.package)
+                              registered=args.registered, select=args.select, available=args.available, packaged=args.package,
+                              client=ClientAssets(args.client_jar) if args.client_jar else None)
         if args.out:
             cache = Path(__file__).resolve().parents[1] / "cache"
             if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to(cache):

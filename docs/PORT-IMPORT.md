@@ -271,8 +271,15 @@ Build the current pack server and bot. Supply a directory of **trusted native pa
 
 ```powershell
 python scripts/port_batch.py cache/port-jars/Quark-4.1-490.jar --port-dir mods/quark --verify-art target/mods --select "quark:*_stool" --select "quark:*_chest"
-python scripts/port_batch.py cache/releases.json --verify-art target/mods --with-package curios --port-number 25587
+python scripts/port_batch.py cache/releases.json --verify-art target/mods --with-package curios --port-number 25587 --client-jar cache/client-26.3.jar
 ```
+
+Supply `--client-jar` to either `port_batch.py --verify-art` or `port_art.py` when checking
+a Minecraft update. The importer indexes the target client's files and records its version and
+SHA-256. It checks stock model paths, parent references and sprite paths without copying client
+assets. For example, `items/white_banner.json` cannot satisfy a request for
+`models/item/white_banner.json`. The host's virtual compass model requires all 32 actual frames.
+Without a client JAR the checker trusts stock references. A present file still needs a render check.
 
 The first boot records block and item models before substitution. The importer follows native item overrides, multipart branches, pane masks, wall arms and single and double chest materials. It appends only missing art to disposable copies. Registrations must stay the same across boots. Every boot disables fallback to local JARs. The result directory under `cache/port-trials/` contains the private ZIP additions, packages, reports, hashes and the actual served packs. Use `after/mods` with the isolated client. Never publish these artifacts without checking permissions.
 

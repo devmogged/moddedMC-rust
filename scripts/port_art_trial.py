@@ -69,10 +69,10 @@ def extend(package, files):
     return added
 
 
-def check_served(port, snapshot, selected, package):
+def check_served(port, snapshot, selected, package, client=None):
     try:
         return port_art.stage(port, [snapshot["pack"]], registered=snapshot["report"], select=selected,
-                              served=True, available=True, packaged=package, signs=snapshot["appearances"])[0]
+                              served=True, available=True, packaged=package, signs=snapshot["appearances"], client=client)[0]
     except ValueError as error:
         # An absent native display definition can prevent checking every item in that port.
         return dict(error=str(error), ready=[], review={})
@@ -81,6 +81,7 @@ def check_served(port, snapshot, selected, package):
 def verify(entries, args):
     if any("against" in entry for entry in entries):
         raise ValueError("--verify-art takes the current release only, omit against")
+    client = port_art.ClientAssets(args.client_jar) if args.client_jar else None
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="art-", dir=parent))
@@ -129,11 +130,11 @@ def verify(entries, args):
     for name, selected in selections.items():
         port, sources = ports[name]
         result = results[name] = dict(registered=len(selected))
-        result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc")
+        result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc", client)
         try:
             stage, files = port_art.stage(port, sources, registered=before["report"], select=selected,
                                           available=True, packaged=first / "mods" / f"{name}.mmc",
-                                          signs=before["appearances"])
+                                          signs=before["appearances"], client=client)
             result["release"] = stage
             added = extend(last / "mods" / f"{name}.mmc", files)
             result["added"] = len(added)
@@ -154,7 +155,7 @@ def verify(entries, args):
     totals = Counter()
     for name, selected in selections.items():
         result = results[name]
-        served = result["after"] = check_served(ports[name][0], after, selected, last / "mods" / f"{name}.mmc")
+        served = result["after"] = check_served(ports[name][0], after, selected, last / "mods" / f"{name}.mmc", client)
         seen = set(result["before"]["ready"])
         resolved = set(result.get("release", {}).get("ready", []))
         delivered = set(served["ready"])
@@ -178,6 +179,8 @@ def verify(entries, args):
     report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results,
                   signs=dict(selected=len(signs), observed=len(after["appearances"]), clients=clients),
                   packages=dict(before=before["packages"], after=after["packages"]))
+    if client:
+        report["client"] = client.identity
     (root / "results.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     if args.json:
         print(json.dumps(report, sort_keys=True))

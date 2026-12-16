@@ -74,6 +74,35 @@ class ArtTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "invalid native model registration"):
                 port_model_report.selection(self.registered(items={key: "demo:ok"}), ["demo:*"])
 
+    def test_client_index_distinguishes_item_definitions_from_models_and_checks_implicit_sprites(self):
+        client = self.port / "client.jar"
+        with zipfile.ZipFile(client, "w") as archive:
+            archive.writestr("version.json", '{"id":"26.3"}')
+            archive.writestr("assets/minecraft/items/white_banner.json", "{}")
+            archive.writestr("assets/minecraft/models/item/generated.json", '{"parent":"builtin/generated"}')
+            archive.writestr("assets/minecraft/models/item/oak_boat.json", "{}")
+            archive.writestr("assets/minecraft/textures/item/paper.png", PIXEL)
+            for frame in range(32):
+                archive.writestr(f"assets/minecraft/models/item/compass_{frame:02}.json", "{}")
+        self.release({
+            "assets/demo/models/item/sail.json": {"parent": "item/generated", "textures": {"layer0": "item/paper"}},
+            "assets/demo/models/item/bad.json": {"textures": {"particle": "item/missing"}},
+            "assets/demo/models/item/old.json": {"parent": "minecraft:item/white_banner"},
+        })
+        path = self.registered(items={"demo:banner": "minecraft:item/white_banner", "demo:sail": "demo:item/sail",
+                                     "demo:boat": "minecraft:item/oak_boat", "demo:bad": "demo:item/bad",
+                                     "demo:old": "demo:item/old", "demo:locator": "minecraft:item/compass"})
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], available=True,
+                                       client=port_art.ClientAssets(client))
+        self.assertEqual(report["client"]["sha256"], hashlib.sha256(client.read_bytes()).hexdigest())
+        self.assertEqual(report["ready"], ["demo:boat", "demo:locator", "demo:sail"])
+        self.assertIn("models/item/white_banner.json", report["review"]["demo:banner"])
+        self.assertIn("models/item/white_banner.json", report["review"]["demo:old"])
+        self.assertIn("textures/item/missing.png", report["review"]["demo:bad"])
+        self.assertEqual(list(files), ["assets/demo/models/item/sail.json"])
+        with self.assertRaisesRegex(ValueError, "expected a Minecraft client"):
+            port_art.ClientAssets(self.jar)
+
     def test_unavailable_shared_parent_rolls_back_each_failed_tree(self):
         self.release({"assets/demo/models/item/a.json": {"parent": "demo:missing"},
                       "assets/demo/models/item/b.json": {"parent": "demo:missing"},
