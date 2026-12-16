@@ -1,7 +1,8 @@
-# Install tests/fixtures/cei-processing-config/*.json in CEI's data directory before starting.
 # Ordinary direct enchanting: (97+92+87)*1.5*2=828.
 # Apply: 5*2*1.5=15 levels, 315 XP. Extract: 6*2=12 levels, 216 XP.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-processing-config/enchantments.json create-enchantment-industry/enchantments.json
+config-file ../fixtures/cei-processing-config/processing.json create-enchantment-industry/processing.json
 start
 cmd difficulty peaceful
 botstart tester

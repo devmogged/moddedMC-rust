@@ -1,6 +1,6 @@
 # Nondefault normal XP coefficient (2.0) doubles the released 300 mB cost.
-# Copy classic-nondefault.json to config/create-enchantment-industry/classic.json.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-nondefault.json create-enchantment-industry/classic.json
 start
 cmd difficulty peaceful
 botstart tester

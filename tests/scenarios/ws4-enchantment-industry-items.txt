@@ -1,8 +1,7 @@
-# Create Enchantment Industry 2.5.4 Fabric: source plain items only.
-# No enchantment, fluids or processing machines are registered.
-mods target\mods\create-enchantment-industry.mmc
+# Create Enchantment Industry 2.5.4 Fabric plain items and persistence.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
 start
-expect Loaded built-in datapack 'mod/create-enchantment-industry': 0 recipe\(s\), 0 loot table\(s\), 1 tag\(s\)
+expect Loaded built-in datapack 'mod/create-enchantment-industry': 8 recipe\(s\), 10 loot table\(s\), 20 tag\(s\), 18 advancement\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

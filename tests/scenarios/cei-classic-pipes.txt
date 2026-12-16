@@ -1,6 +1,6 @@
-# Enable Classic using tests/fixtures/cei-classic-enchanter/classic.json before start.
 # Fabric CEI combined storage: only bottom, ordinary insertion, both tanks drain.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
 start
 botstart tester
 await 10 \[bot\] joined as tester

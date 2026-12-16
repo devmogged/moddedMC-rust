@@ -1,7 +1,6 @@
 # Covered special processing with deterministic curse rate=1.0.
-# Copy tests/fixtures/cei-classic-enchanter/classic-super.json to
-# config/create-enchantment-industry/classic.json in the run directory.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-super.json create-enchantment-industry/classic.json
 start
 cmd difficulty peaceful
 botstart tester

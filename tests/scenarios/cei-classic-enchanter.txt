@@ -1,7 +1,6 @@
 # Fabric 2.5.4 classic ghost filter, 300 mB charge, paused snapshot, restart.
-# Before running, copy tests/fixtures/cei-classic-enchanter/classic.json into
-# a new RunDir/config/create-enchantment-industry/ and omit -Fresh.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
 start
 cmd difficulty peaceful
 botstart tester

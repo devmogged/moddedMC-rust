@@ -1,8 +1,7 @@
 # Fabric CEI 2.5.4: nondefault printer capacity shared by Create and CEI,
 # and exact 155 mB per-enchantment-truncated cost with multiplier 1.25.
-# Stage tests/fixtures/cei-printer/fluids-nondefault.json as
-# config/create-enchantment-industry/fluids.json before starting.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+config-file ../fixtures/cei-printer/fluids-nondefault.json create-enchantment-industry/fluids.json
 start
 cmd difficulty peaceful
 botstart tester

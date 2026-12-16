@@ -1,8 +1,7 @@
 # Released exposed Super Enchanting, Super Forging and Classic Super Enchanting.
-# Before starting in a new run directory, copy tests/fixtures/cei-classic-enchanter/
-# classic-super.json and processing-lightning.json into config/create-enchantment-industry/
-# as classic.json and processing.json respectively (natural conversion disabled).
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic-super.json create-enchantment-industry/classic.json
+config-file ../fixtures/cei-classic-enchanter/processing-lightning.json create-enchantment-industry/processing.json
 start
 cmd difficulty peaceful
 cmd weather clear

@@ -1,7 +1,7 @@
 # Classic automatic export: no ejection into air, blocked depots retain
 # completed item across restart, then one exact transfer to the freed depot.
-# Copy classic.json to the new run directory as in cei-classic-enchanter.txt.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
 start
 cmd difficulty peaceful
 botstart tester

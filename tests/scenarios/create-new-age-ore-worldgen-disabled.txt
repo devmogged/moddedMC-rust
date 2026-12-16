@@ -1,4 +1,4 @@
-# Run with the same fixed seed as create-new-age-ore-worldgen.txt.
+# -Seed 576 matches create-new-age-ore-worldgen.txt.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 config-file ../fixtures/create-worldgen-disabled/common.toml create/common.toml
 start
