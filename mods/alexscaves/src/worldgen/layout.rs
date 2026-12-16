@@ -6,6 +6,7 @@ const CAVE_BIOME_WIDTH_RANDOMNESS: f64 = 0.15;
 const CAVE_BIOME_SPACING_RANDOMNESS: f64 = 0.45;
 const BIOME_COUNT: f64 = 6.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct BiomeCell {
     pub(super) center_x: i32,
     pub(super) center_z: i32,
@@ -21,7 +22,8 @@ pub(super) fn rare_biome_cell(seed: u64, quart_x: i32, quart_z: i32) -> Option<B
     let cell_x = (x + 0.5).floor() as i32;
     let cell_z = (z + 0.5).floor() as i32;
     let jitter = f64::from(0.437_015_95_f32) * CAVE_BIOME_SPACING_RANDOMNESS;
-    let mut best_distance = CAVE_BIOME_WIDTH / CAVE_BIOME_SEPARATION;
+    let max_distance = CAVE_BIOME_WIDTH / CAVE_BIOME_SEPARATION;
+    let mut best_distance_sq = max_distance * max_distance;
     let mut best_cell = None;
     for grid_x in cell_x - 1..=cell_x + 1 {
         for grid_z in cell_z - 1..=cell_z + 1 {
@@ -34,9 +36,9 @@ pub(super) fn rare_biome_cell(seed: u64, quart_x: i32, quart_z: i32) -> Option<B
             let offset_z = f64::from(direction_z) * jitter;
             let dx = f64::from(grid_x) - x + offset_x;
             let dz = f64::from(grid_z) - z + offset_z;
-            let distance = (dx * dx + dz * dz).sqrt();
-            if distance < best_distance {
-                best_distance = distance;
+            let distance_sq = dx * dx + dz * dz;
+            if distance_sq < best_distance_sq {
+                best_distance_sq = distance_sq;
                 let interval = (f64::from(hash) / 2_147_483_648.0 + 1.0) * 0.5;
                 best_cell = Some(BiomeCell {
                     center_x: ((f64::from(grid_x) + offset_x) * CAVE_BIOME_SEPARATION).floor()
