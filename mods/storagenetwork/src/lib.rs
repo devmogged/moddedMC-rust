@@ -67,7 +67,7 @@ const OP_COMPARE: u64 = 2004;
 const OP_INCREASE: u64 = 2005;
 const OP_DECREASE: u64 = 2006;
 const OP_INCREASE_STACK: u64 = 2007;
-const OP_CLEAR: u64 = 2008;
+const OP_SAMPLE: u64 = 2008;
 const PRIORITY_INCREASE: u64 = 2009;
 const PRIORITY_DECREASE: u64 = 2010;
 const PROCESS_ALWAYS: u64 = 2011;
@@ -76,7 +76,7 @@ const PROCESS_CLEAR_INPUT: u64 = 2013;
 const PROCESS_CLEAR_OUTPUT: u64 = 2014;
 const PROCESS_INPUT_FACE: u64 = 2015;
 const PROCESS_OUTPUT_FACE: u64 = 2016;
-const FILTER_REMOVE: u64 = 2100;
+const FILTER_SAMPLE: u64 = 2100;
 const UPGRADE_REMOVE: u64 = 2200;
 const PROCESS_CRAFT_MODE: u64 = 2017;
 const PROCESS_CRAFT_SKIP: u64 = 2018;
@@ -680,9 +680,8 @@ fn show_catalogue(
     opened
 }
 
-/// The vanilla menu shows eighteen ghost filter items. Clicking a ghost removes it; the bottom
-/// buttons switch allow/deny semantics, component matching, or clear the current filter.
-/// Right-clicking the cable while holding an item adds one ghost entry without consuming it.
+/// Both cable screens edit ghost samples. Normal filters copy the whole stack,
+/// while the processing grid starts at one and adjusts the count separately.
 fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static str) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
@@ -693,10 +692,7 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
     if !within_reach(player, dimension, site) || !is_current_block(api, world, site, block) {
         return false;
     }
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Some(policy) = filter::load(world, site, block) else {
+    let Some((policy, snapshot)) = filter::load_snapshot(world, site, block) else {
         return false;
     };
     let mut slots = vec![None; MENU_SLOTS];
@@ -720,11 +716,13 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
                 .and_then(|result| result.with_count(result.count));
         }
     } else if block != "storagenetwork:process_kabel" {
-        for (i, pattern) in policy.patterns.iter().enumerate() {
-            slots[i] = pattern.with_count(pattern.count.min(64));
+        for (i, slot) in slots.iter_mut().take(filter::MAX_FILTERS).enumerate() {
+            if let Some(index) = policy.filter_slots.index(policy.patterns.len(), i) {
+                *slot = Some(policy.patterns[index].raw.clone());
+            }
             controls.push(Control {
                 slot: i as u8,
-                tag: FILTER_REMOVE + i as u64,
+                tag: FILTER_SAMPLE + i as u64,
             });
         }
     }
@@ -735,15 +733,24 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             tag: UPGRADE_REMOVE + i as u64,
         });
     }
-    if let Some(operation) = policy.operation.as_ref() {
-        slots[24] = operation.item.with_count(1);
+    if policy.has_upgrade(filter::Upgrade::Operation) {
+        slots[24] = policy
+            .operation
+            .item
+            .as_ref()
+            .map(|stack| stack.raw.clone());
         controls.push(Control {
             slot: 24,
-            tag: OP_CLEAR,
+            tag: OP_SAMPLE,
         });
-    }
-    if block != "storagenetwork:process_kabel" || policy.has_upgrade(filter::Upgrade::Operation) {
-        slots[25] = indicator("minecraft:comparator");
+        slots[25] = craft::control(
+            "minecraft:comparator",
+            &format!(
+                "Network count {} {}",
+                policy.operation.comparison.label(),
+                policy.operation.limit
+            ),
+        );
         slots[26] = indicator("minecraft:lime_dye");
         slots[27] = indicator("minecraft:red_dye");
         slots[28] = indicator("minecraft:emerald");
@@ -984,51 +991,38 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
                 "Always"
             },
             policy.priority,
-            policy.operation.as_ref().map_or_else(
-                || "unset".to_string(),
-                |rule| format!("{} {}", rule.comparison.label(), rule.limit)
-            ),
+            if policy.has_upgrade(filter::Upgrade::Operation) {
+                format!(
+                    "{} {}",
+                    policy.operation.comparison.label(),
+                    policy.operation.limit
+                )
+            } else {
+                "unset".to_string()
+            },
         )
     };
-    let opened = if block == "storagenetwork:process_kabel" {
-        // Preserve both the button and shift state, including on empty ghost cells.
-        let mut tags = [0u8; MENU_SLOTS * 8];
-        let mut samples = 0u64;
-        for control in &controls {
-            let start = usize::from(control.slot) * 8;
-            tags[start..start + 8].copy_from_slice(&control.tag.to_le_bytes());
-            samples |= 1 << control.slot;
-        }
-        api.catalogue.open(
-            player,
-            api.kind,
-            session_id,
-            &title,
-            GhostSlots {
-                world,
-                rows: 6,
-                samples,
-                context: &tags,
-            },
-            || Some(slots),
-        )
-    } else {
-        api.menus.open(
-            player,
-            api.kind,
-            session_id,
-            &title,
-            ActionSlots {
-                world,
-                access: &[Access {
-                    take: false,
-                    insert: false,
-                }; MENU_SLOTS],
-                controls: &controls,
-            },
-            || Some(slots),
-        )
-    };
+    // Preserve both the button and shift state, including on empty ghost cells.
+    let mut tags = [0u8; MENU_SLOTS * 8];
+    let mut samples = 0u64;
+    for control in &controls {
+        let start = usize::from(control.slot) * 8;
+        tags[start..start + 8].copy_from_slice(&control.tag.to_le_bytes());
+        samples |= 1 << control.slot;
+    }
+    let opened = api.catalogue.open(
+        player,
+        api.kind,
+        session_id,
+        &title,
+        GhostSlots {
+            world,
+            rows: 6,
+            samples,
+            context: &tags,
+        },
+        || Some(slots),
+    );
     if !opened && let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
@@ -1562,7 +1556,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     .is_some_and(|policy| policy.has_upgrade(filter::Upgrade::Operation))
             {
                 if filter::update(ctx.world, ctx.position, def.id, |policy| {
-                    policy.configure_operation(&item)
+                    policy.configure_operation(Some(item.clone()))
                 }) {
                     ctx.action_bar(
                         "Operation condition item configured; set its limit in the cable menu",
@@ -2169,9 +2163,19 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                     .and_then(|bytes| stack::Stack::parse(&bytes))
                     .is_some_and(|ghost| layout.insert(samples, slot, ghost))
             })
-        } else if ctx.tag == OP_CLEAR {
+        } else if ctx.tag == OP_SAMPLE {
+            let Some(click) = click else { return };
+            let sample = match click.cursor {
+                Some(raw) => {
+                    let Some(item) = stack::Stack::parse(raw) else {
+                        return;
+                    };
+                    Some(item)
+                }
+                None => None,
+            };
             filter::update(ctx.world, session.site, block, |policy| {
-                policy.operation.take().is_some()
+                policy.configure_operation(sample)
             })
         } else if matches!(
             ctx.tag,
@@ -2181,9 +2185,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 if !policy.has_upgrade(filter::Upgrade::Operation) {
                     return false;
                 }
-                let Some(rule) = policy.operation.as_mut() else {
-                    return false;
-                };
+                let rule = &mut policy.operation;
                 match ctx.tag {
                     OP_COMPARE => rule.comparison = rule.comparison.next(),
                     OP_INCREASE => rule.limit = rule.limit.saturating_add(1).min(i32::MAX as u32),
@@ -2213,6 +2215,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                     return false;
                 }
                 policy.patterns.clear();
+                policy.filter_slots = Default::default();
                 if block == "storagenetwork:process_kabel" {
                     policy.process.input_slots = Default::default();
                     policy.process.phase = filter::ProcessPhase::Exporting;
@@ -2260,16 +2263,24 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 chunkload::refresh(api, ctx.world, session.site);
             }
             refunded
-        } else if let Some(index) = ctx.tag.checked_sub(FILTER_REMOVE) {
+        } else if (FILTER_SAMPLE..FILTER_SAMPLE + filter::MAX_FILTERS as u64).contains(&ctx.tag)
+            && block != "storagenetwork:process_kabel"
+        {
+            let Some(click) = click else { return };
+            let slot = (ctx.tag - FILTER_SAMPLE) as usize;
             filter::update(ctx.world, session.site, block, |policy| {
-                let Ok(index) = usize::try_from(index) else {
-                    return false;
-                };
-                if block == "storagenetwork:process_kabel" || index >= policy.patterns.len() {
-                    return false;
+                let samples = &mut policy.patterns;
+                let layout = &mut policy.filter_slots;
+                if let Some(index) = layout.index(samples.len(), slot) {
+                    if click.button == 1 {
+                        return adjust_ghost(&mut samples[index], ctx.quick_move);
+                    }
+                    return layout.remove(samples, slot);
                 }
-                policy.patterns.remove(index);
-                true
+                click
+                    .cursor
+                    .and_then(stack::Stack::parse)
+                    .is_some_and(|item| item.count <= 64 && layout.insert(samples, slot, item))
             })
         } else {
             false
