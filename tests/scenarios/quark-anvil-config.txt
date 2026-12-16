@@ -1,4 +1,5 @@
-# Supply quark.mmc with -ModsDirectory and stage the fixture at config/quark/diamond-repair.json.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-anvil/diamond-repair.json quark/diamond-repair.json
 start
 cmd difficulty peaceful
 botstart tester

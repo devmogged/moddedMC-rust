@@ -1,7 +1,6 @@
 # Verify exact forced expiry across host_before_drop_entity_persist.
-# Before the run, copy tests/fixtures/corpse-expiry/corpse-synced.toml into
-# <RunDir>/config/corpse-synced.toml. Omit -Fresh so the runner retains it.
 mods target/mods/corpse.mmc
+config-file ../fixtures/corpse-expiry/corpse-synced.toml corpse-synced.toml
 start
 expect moddedmc: loaded corpse
 botstart owner

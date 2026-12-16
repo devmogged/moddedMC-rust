@@ -1,6 +1,6 @@
-# Seed 42. Stage compasses-fixtures/exhaustion/naturescompass.json in
-# config/compasses/naturescompass.json. Only the origin column is eligible.
+# -Seed 42. Only the origin column is eligible.
 mods target/mods/compasses.mmc
+config-file compasses-fixtures/exhaustion/naturescompass.json compasses/naturescompass.json
 start
 expect moddedmc: loaded compasses
 botstart tester

@@ -1,5 +1,5 @@
-# Copy tests/fixtures/farmersdelight-canvas-color/common.json into RunDir/config/farmersdelight before starting.
 mods target\mods\farmersdelight.mmc
+config-file ../fixtures/farmersdelight-canvas-color/common.json farmersdelight/common.json
 start
 cmd forceload add 1024 1024
 await-cmd 30 Test passed && execute if loaded 1025 104 1027

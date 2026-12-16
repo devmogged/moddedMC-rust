@@ -1,8 +1,7 @@
-# Before boot, copy tests/fixtures/farmersdelight-trade-soil-config/farmer-off.json
-# to RunDir/config/farmersdelight/common.json.
 # Isolate the configured trade pools and rich-soil boost from normal crop growth.
 mods target\mods\farmersdelight.mmc
 datapack tests\fixtures\farmersdelight-trades deterministic-crop-trades
+config-file ../fixtures/farmersdelight-trade-soil-config/farmer-off.json farmersdelight/common.json
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:random_tick_speed 0
