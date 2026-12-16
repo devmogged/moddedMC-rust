@@ -1329,6 +1329,7 @@ fn build_pack(
     pack.fallback_models()?;
     pack.custom_effect_assets();
 
+    let fallbacks = pack.block_model_fallbacks(blocks);
     let mut carrier_variants = BTreeMap::new();
     let mut variant_keys = HashMap::new();
     let mut display_models = HashMap::new();
@@ -1381,7 +1382,10 @@ fn build_pack(
         if block.has_item {
             let item_path = format!("assets/{namespace}/items/{path}.json");
             if !pack.standalone_item_definition(namespace, path, &item_path)? {
-                pack.tinted_item(&item_path, &block.item_model, &block.model_tints)?;
+                let model = fallbacks
+                    .get(&block.item_model)
+                    .unwrap_or(&block.item_model);
+                pack.tinted_item(&item_path, model, &block.model_tints)?;
             }
         }
         if let Some(first) = block.states.first().filter(|assets| assets.multipart) {
@@ -1481,7 +1485,7 @@ fn build_pack(
             let model = if assets.model.is_empty() {
                 EMPTY_MODEL
             } else {
-                pack.model(&assets.model)
+                pack.model(fallbacks.get(&assets.model).unwrap_or(&assets.model))
             };
             let oversized = pack.half_size_models.contains(model);
             let use_logical_model = assets.logical_model
@@ -1524,16 +1528,21 @@ fn build_pack(
             let display_model = if static_display {
                 model
             } else {
-                &assets.rotating_model
+                fallbacks
+                    .get(&assets.rotating_model)
+                    .unwrap_or(&assets.rotating_model)
             };
+            let overflow_body = fallbacks
+                .get(&assets.overflow_body)
+                .unwrap_or(&assets.overflow_body);
             if !display_model.is_empty() {
                 if let Some(carrier) = assets.block_display_carrier
                     && let Some(key) = cached_variant(&mut variant_keys, carrier)
                 {
-                    let carrier_display_model = pack.model(if assets.overflow_body.is_empty() {
+                    let carrier_display_model = pack.model(if overflow_body.is_empty() {
                         display_model
                     } else {
-                        &assets.overflow_body
+                        overflow_body
                     });
                     let carrier_display_model =
                         if gated || pack.half_size_models.contains(carrier_display_model) {
@@ -1588,7 +1597,7 @@ fn build_pack(
                 let body_model = if oversized && !static_display {
                     model
                 } else {
-                    &assets.overflow_body
+                    overflow_body
                 };
                 let body = if body_model.is_empty() {
                     None
@@ -2657,6 +2666,48 @@ impl Pack {
             self.add_atlas_sprites("chests", sprites)?;
         }
         Ok(())
+    }
+
+    /// A port can keep distinct vanilla status indicators on installations
+    /// without the optional artwork. Never mask a broken installed release.
+    fn block_model_fallbacks(&mut self, blocks: &[BlockAssets]) -> HashMap<String, String> {
+        let mut fallbacks = HashMap::new();
+        let namespaces: BTreeSet<_> = blocks
+            .iter()
+            .filter_map(|block| block.id.split_once(':').map(|(namespace, _)| namespace))
+            .collect();
+        for namespace in namespaces {
+            let path = format!("assets/{namespace}/moddedmc/block_model_fallbacks.json");
+            let Some(file) = shipped_asset(&path) else {
+                continue;
+            };
+            if self.has_jar(namespace) {
+                continue;
+            }
+            let Some(entries) = read_shipped_asset(&file)
+                .and_then(|raw| serde_json::from_slice::<BTreeMap<String, String>>(&raw).ok())
+                .filter(|entries| {
+                    entries.len() <= 4096
+                        && entries.iter().all(|(name, target)| {
+                            name.len() <= 256
+                                && valid_model(&format!("{namespace}:{name}"))
+                                && target.len() <= 256
+                                && target.starts_with("minecraft:block/")
+                                && valid_model(target)
+                        })
+                })
+            else {
+                tracing::warn!("moddedmc: invalid block model fallbacks {path}");
+                continue;
+            };
+            for (name, fallback) in entries {
+                let key = format!("assets/{namespace}/models/{name}.json");
+                if shipped_asset(&key).is_none() {
+                    fallbacks.insert(format!("{namespace}:{name}"), fallback);
+                }
+            }
+        }
+        fallbacks
     }
 
     fn fallback_models(&mut self) -> io::Result<()> {
