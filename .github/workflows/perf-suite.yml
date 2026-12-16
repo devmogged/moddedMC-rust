@@ -26,9 +26,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  main:
+    name: Check main
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.green.outputs.commit }}
+    steps:
+      # A resumed run retains its original GITHUB_SHA. Resolve the current tip and
+      # require the CI push for that exact revision before allocating a runner.
+      - name: Find a passing main revision
+        id: green
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const main = async () => (await github.rest.git.getRef({ ...context.repo, ref: "heads/main" })).data.object.sha;
+            const tip = await main();
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo, workflow_id: "ci.yml", event: "push", branch: "main", head_sha: tip, per_page: 1 });
+            const ci = data.workflow_runs[0];
+            if (ci?.head_sha === tip && ci.status === "completed" && ci.conclusion === "success" && await main() === tip) {
+              core.setOutput("commit", tip);
+            }
+      - name: Defer until main passes CI
+        if: steps.green.outputs.commit == ''
+        run: echo "Waiting for CI on the current main commit. The next passing main push will retry this request." >> "$GITHUB_STEP_SUMMARY"
+
   capacity:
     name: Check Blacksmith availability
-    if: github.event_name == 'schedule' || inputs.blacksmith
+    needs: main
+    if: needs.main.outputs.commit != '' && (github.event_name == 'schedule' || inputs.blacksmith)
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 2
     permissions: {}
@@ -43,19 +74,21 @@ jobs:
 
   suite:
     name: Benchmark suite
-    needs: capacity
-    if: ${{ !cancelled() }}
+    needs: [main, capacity]
+    if: ${{ !cancelled() && needs.main.result == 'success' && needs.main.outputs.commit != '' }}
     runs-on: ${{ needs.capacity.outputs.ready == 'true' && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     timeout-minutes: 350
     permissions:
       contents: read
       pull-requests: read
     env:
+      MEASURED_SHA: ${{ needs.main.outputs.commit }}
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ needs.main.outputs.commit }}
           persist-credentials: false
           fetch-depth: 0
           submodules: recursive
@@ -95,7 +128,7 @@ jobs:
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: target/pack/build
-          key: cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ env.MEASURED_SHA }}
           restore-keys: |
             cargo-v1-perf-suite-mods-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             cargo-v1-perf-suite-mods-${{ runner.os }}-
@@ -138,7 +171,7 @@ jobs:
           INDIVIDUAL: ${{ github.event_name == 'schedule' || inputs.individual_mods }}
         run: |
           ./scripts/perf-suite.ps1 -Server engine/target/pack/pack-dev -BotExe engine/target/pack/moddedmc-bot `
-            -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:GITHUB_SHA `
+            -ModsDirectory (Join-Path $env:RUNNER_TEMP 'mods') -Out record.json -ServerCommit $env:MEASURED_SHA `
             -Reference reference.json -PreviousServer cache/previous/engine/target/pack/pack-dev `
             -PreviousModsDirectory (Join-Path $env:RUNNER_TEMP 'previous-mods') `
             -JavaExe (Join-Path $env:JAVA_HOME 'bin/java') -VanillaJar $env:PUMPKIN_MINECRAFT_SERVER_JAR `
@@ -190,5 +223,6 @@ jobs:
           fi
           jq -c . ../record.json >> history.jsonl
           git add README.md history.jsonl
-          git commit -q -m "perf: suite record for ${GITHUB_SHA::12}"
+          measured=$(jq -er '.commit' ../record.json)
+          git commit -q -m "perf: suite record for ${measured::12}"
           git push -q origin perf-history

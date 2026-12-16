@@ -1,0 +1,54 @@
+name: Resume deferred benchmarks
+
+# A green CI run can release an existing request. It never creates a benchmark.
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: resume-perf-main
+  cancel-in-progress: false
+
+jobs:
+  resume:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Retry only the latest request that explicitly deferred
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const actions = github.rest.actions;
+            const { data } = await actions.listWorkflowRuns({
+              ...context.repo, workflow_id: "perf-suite.yml", branch: "main", per_page: 1 });
+            const run = data.workflow_runs[0];
+            if (!run || !["schedule", "workflow_dispatch"].includes(run.event)) return;
+            const request = { ...context.repo, run_id: run.id };
+            // CI can finish between the main check and the suite being marked complete.
+            for (let attempt = 0; attempt < 12; attempt++) {
+              const { data: { jobs } } = await actions.listJobsForWorkflowRun({ ...request, filter: "latest" });
+              const gate = jobs.find(j => j.name === "Check main");
+              if (!gate) return;
+              if (gate.status === "completed") {
+                if (gate.conclusion !== "success" || !gate.steps?.some(s =>
+                    s.name === "Defer until main passes CI" && s.conclusion === "success")) return;
+                const { data: latest } = await actions.getWorkflowRun(request);
+                if (latest.run_attempt !== run.run_attempt) return;
+                if (latest.status === "completed") {
+                  if (latest.conclusion === "success") await actions.reRunWorkflow(request);
+                  return;
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+            core.setFailed("Timed out checking the pending benchmark request.");

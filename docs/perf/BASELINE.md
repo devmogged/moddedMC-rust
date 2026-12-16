@@ -39,11 +39,18 @@ The [suite](../../.github/workflows/perf-suite.yml) writes the measured revision
 digests, ten merges, Java version and workloads to [the history branch](https://github.com/devmogged/moddedMC-rust/blob/perf-history/history.jsonl).
 The `perf-suite-evidence` artifact keeps inputs, logs and samples for 14 days. The suite is
 scheduled daily at 3 PM India time (09:30 UTC) and includes individual mods with their
-dependencies. Manual runs can opt in to those tests. Merging a PR labelled `perf` changes
-which builds the next suite compares without starting a run. The table uses the newest matching run
+dependencies. Manual runs can opt in to those tests. A `perf` label affects build selection.
+The table uses the newest matching run
 for each workload. The date and commits change with it. A job that omits individual mods
 leaves their last measured run available. Earlier single-build suites and [recorded experiments](../perf.json)
 keep their original settings. They cannot supply a missing Java or earlier-main value.
+
+Before starting, the suite checks that the current tip of `main` passed the CI push workflow.
+If CI is pending or failed, the request waits without occupying a benchmark runner. The
+[resume workflow](../../.github/workflows/perf-resume.yml) retries the latest deferred
+request when CI passes on `main`. The suite rechecks the tip and pins the passing commit.
+Later merges do not start new comparisons. The completed run updates the history branch,
+which the Progress site reads to publish the table and README graphic.
 
 The suite prefers a 16-vCPU Ubuntu 24.04 x64 runner on Blacksmith. Set the organization's
 [GitHub Actions spend limit](https://docs.blacksmith.sh/blacksmith-administration/spend-limits)
