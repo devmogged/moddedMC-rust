@@ -578,10 +578,10 @@ fn count_matching(
 /// OP upgrade evaluates the entire linked network rather than only one container
 /// slot. Filtering and deduplicated link views match what the request terminal sees.
 pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
-    if !policy.has_upgrade(Upgrade::Operation) || policy.operation.is_none() {
+    if !policy.has_upgrade(Upgrade::Operation) {
         return true;
     }
-    let Some(operation) = policy.operation.as_ref() else {
+    let Some(sample) = policy.operation.item.as_ref() else {
         return true;
     };
     let Some(entries) = linked_list(store, net) else {
@@ -589,7 +589,7 @@ pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> boo
     };
     let mut count = 0u64;
     for entry in entries {
-        if policy.matches(&entry.item, &operation.item) {
+        if policy.matches(&entry.item, sample) {
             let Some(next) = count.checked_add(entry.available) else {
                 return false;
             };

@@ -54,7 +54,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client screenshot {"name":"receiver-furnace-output"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 screen_click {"dx":-72,"dy":-110,"shift":true}
 client close_screen
 client-step 10 wait_ticks {"ticks":8}
 cmd clear TestClient minecraft:iron_ingot 0

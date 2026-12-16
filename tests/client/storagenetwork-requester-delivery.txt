@@ -26,7 +26,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":18}
 # Right-click draws half the available stack, crossing two physical slots.
-client-step 16 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client-step 16 screen_click {"dx":-72,"dy":-110,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/cursor/count","equals":9}
@@ -36,12 +36,12 @@ client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
 client assert_result {"pointer":"/slots/81/count","equals":9}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"throw"}
+client-step 12 screen_click {"dx":-72,"dy":-110,"control":true}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/0/count","equals":8}
 client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 screen_click {"dx":-72,"dy":-110,"shift":true}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
 client assert_result {"pointer":"/slots/81/count","equals":18}
@@ -85,11 +85,11 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/cursor/count","equals":4}
 client assert_result {"pointer":"/slots/0/count","equals":2}
 client assert_result {"pointer":"/slots/28/count","equals":1}
-client-step 10 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client-step 10 screen_click {"dx":-36,"dy":-110,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":3}
 client assert_result {"pointer":"/slots/1/count","equals":1}
-client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 10 screen_click {"dx":-36,"dy":-110}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":4}

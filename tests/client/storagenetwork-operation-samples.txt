@@ -1,0 +1,67 @@
+# Copy and clear samples in the Filtered Import Cable without spending a real stack.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 0 150 1 minecraft:barrel
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:operation_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={Marker:47}] 7
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+cmd data get block 0 150 0 storagenetwork_filter.upgrades[0]
+expect following block data: "storagenetwork:operation_upgrade"$
+client read_screen
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":17,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":24,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":7}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/17/count","equals":7}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/24/count","equals":7}
+cmd data get block 0 150 0 storagenetwork_filter.operation.item.components."minecraft:custom_data".Marker
+expect following block data: 47$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":17,"button":1,"mode":"pickup"}
+client-step 12 slot_click {"slot":26,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":25,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/17/count","equals":8}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+client screenshot {"name":"import-cable-count-and-sample"}
+client-step 12 slot_click {"slot":17,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":24,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd data get block 0 150 0 storagenetwork_filter.operation.compare
+expect following block data: "equal"$
+cmd data get block 0 150 0 storagenetwork_filter.operation.limit
+expect following block data: 1$
+cmd clear TestClient minecraft:emerald 0
+expect Found 7 matching item
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect following entity data: 47$
+client assert_no_render_errors
+client disconnect
+stop

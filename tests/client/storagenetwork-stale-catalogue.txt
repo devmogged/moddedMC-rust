@@ -36,12 +36,14 @@ cmd setblock 0 150 0 minecraft:air
 cmd setblock 0 150 0 storagenetwork:master
 cmd item replace block 2 150 0 container.0 with minecraft:diamond 7
 tick 40
-client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 10 screen_click {"dx":-58,"dy":36}
+client assert_result {"pointer":"/handled","equals":true}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
 client assert_result {"pointer":"/slots/0/count","equals":18}
-client-step 10 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client-step 10 screen_click {"dx":-74,"dy":36}
+client assert_result {"pointer":"/handled","equals":true}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}

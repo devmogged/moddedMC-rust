@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
-const MAX_FILTERS: usize = 18;
+pub(super) const MAX_FILTERS: usize = 18;
 const MAX_UPGRADES: usize = 4;
 
 /// Only canonical NBT booleans are valid persisted cable policy. Accepting
@@ -38,8 +38,9 @@ pub enum Upgrade {
     Chunkload,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Comparison {
+    #[default]
     Less,
     Equal,
     Greater,
@@ -77,9 +78,9 @@ impl Comparison {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct OperationRule {
-    pub item: Stack,
+    pub item: Option<Stack>,
     pub limit: u32,
     pub comparison: Comparison,
 }
@@ -115,15 +116,13 @@ impl EscrowSource {
 /// The stage cursor counts occupied samples in grid order. Older saves and
 /// machine imports have no gaps, so only sparse grids need a slot mask.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SampleSlots(u16);
+pub struct SampleSlots<const SIZE: usize = { crate::PROCESS_GHOSTS }>(u32);
 
-impl SampleSlots {
+impl<const SIZE: usize> SampleSlots<SIZE> {
     fn decode(value: Option<&Value>) -> Option<Self> {
         match value {
             None => Some(Self::default()),
-            Some(Value::Int(mask)) if (1..1 << crate::PROCESS_GHOSTS).contains(mask) => {
-                Some(Self(*mask as u16))
-            }
+            Some(Value::Int(mask)) if (1..1 << SIZE).contains(mask) => Some(Self(*mask as u32)),
             _ => None,
         }
     }
@@ -132,13 +131,13 @@ impl SampleSlots {
         self.0 == 0 || self.0.count_ones() as usize == len
     }
 
-    fn mask(self, len: usize) -> u16 {
+    fn mask(self, len: usize) -> u32 {
         if self.0 == 0 { (1 << len) - 1 } else { self.0 }
     }
 
     pub fn first_empty(self, len: usize) -> Option<usize> {
         let slot = self.mask(len).trailing_ones() as usize;
-        (slot < crate::PROCESS_GHOSTS).then_some(slot)
+        (slot < SIZE).then_some(slot)
     }
 
     pub fn index(self, len: usize, slot: usize) -> Option<usize> {
@@ -147,7 +146,7 @@ impl SampleSlots {
     }
 
     pub fn insert(&mut self, samples: &mut Vec<Stack>, slot: usize, item: Stack) -> bool {
-        if slot >= crate::PROCESS_GHOSTS || self.index(samples.len(), slot).is_some() {
+        if slot >= SIZE || self.index(samples.len(), slot).is_some() {
             return false;
         }
         let mask = self.mask(samples.len()) | (1 << slot);
@@ -168,7 +167,7 @@ impl SampleSlots {
 
     fn save(self, state: &mut Compound, key: &str) {
         if self.0 != 0 && self.0 & (self.0 + 1) != 0 {
-            state.insert(key.into(), Value::Int(i32::from(self.0)));
+            state.insert(key.into(), Value::Int(self.0 as i32));
         }
     }
 }
@@ -428,8 +427,9 @@ pub struct Filter {
     pub priority: i32,
     /// The upstream connectable's needsRedstone flag. Unpowered ports pause only when set.
     pub needs_redstone: bool,
-    /// Optional OP upgrade condition against the linked network's actual item count.
-    pub operation: Option<OperationRule>,
+    /// CableIOMessage edits the stack independently of the comparison and limit.
+    pub operation: OperationRule,
+    pub filter_slots: SampleSlots<MAX_FILTERS>,
     pub process: ProcessPlan,
     pub patterns: Vec<Stack>,
     pub upgrades: Vec<Upgrade>,
@@ -450,7 +450,8 @@ impl Filter {
             nbt: false,
             priority: 0,
             needs_redstone: false,
-            operation: None,
+            operation: OperationRule::default(),
+            filter_slots: SampleSlots::default(),
             process: ProcessPlan::default(),
             patterns: Vec::new(),
             upgrades: Vec::new(),
@@ -511,39 +512,27 @@ impl Filter {
             .map_or(0, |pattern| pattern.count)
     }
 
-    pub fn configure_operation(&mut self, item: &Stack) -> bool {
-        if !self.has_upgrade(Upgrade::Operation) {
-            return false;
-        }
-        let Some(raw) = item.with_count(1) else {
-            return false;
-        };
-        let Some(item) = Stack::parse(&raw) else {
-            return false;
-        };
-        if self
-            .operation
-            .as_ref()
-            .is_some_and(|existing| existing.item.same_item(&item))
+    pub fn configure_operation(&mut self, item: Option<Stack>) -> bool {
+        if !self.has_upgrade(Upgrade::Operation)
+            || self
+                .operation
+                .item
+                .as_ref()
+                .map(|stack| (&stack.key, stack.count))
+                == item.as_ref().map(|stack| (&stack.key, stack.count))
         {
             return false;
         }
-        self.operation = Some(OperationRule {
-            item,
-            limit: 0,
-            comparison: Comparison::Less,
-        });
+        self.operation.item = item;
         true
     }
 
     /// No configured comparison is the source's no-op OP upgrade behavior.
     pub fn operation_allows(&self, count: u64) -> bool {
-        if !self.has_upgrade(Upgrade::Operation) {
+        if !self.has_upgrade(Upgrade::Operation) || self.operation.item.is_none() {
             return true;
         }
-        let Some(rule) = self.operation.as_ref() else {
-            return true;
-        };
+        let rule = &self.operation;
         let limit = u64::from(rule.limit);
         match rule.comparison {
             Comparison::Less => count < limit,
@@ -575,15 +564,22 @@ impl Filter {
         {
             return false;
         }
-        self.patterns.push(item.clone());
-        true
+        let Some(slot) = self.filter_slots.first_empty(self.patterns.len()) else {
+            return false;
+        };
+        self.filter_slots
+            .insert(&mut self.patterns, slot, item.clone())
     }
 
     pub fn remove(&mut self, item: &Stack) -> bool {
         let before = self.patterns.len();
-        let nbt = self.nbt;
-        self.patterns
-            .retain(|pattern| !(pattern.id == item.id && (!nbt || pattern.same_item(item))));
+        for slot in 0..MAX_FILTERS {
+            if let Some(i) = self.filter_slots.index(self.patterns.len(), slot)
+                && self.matches(item, &self.patterns[i])
+            {
+                self.filter_slots.remove(&mut self.patterns, slot);
+            }
+        }
         self.patterns.len() < before
     }
 
@@ -622,24 +618,26 @@ impl Filter {
             Some(value) => saved_flag(value)?,
         };
         let operation = match saved.get("operation") {
-            None => None,
+            None => OperationRule::default(),
             Some(Value::Compound(fields)) => {
-                let (Some(Value::Compound(raw)), Some(Value::Int(limit)), Some(Value::String(cmp))) = (
-                    fields.get("item"),
-                    fields.get("limit"),
-                    fields.get("compare"),
-                ) else {
+                let (Some(Value::Int(limit)), Some(Value::String(cmp))) =
+                    (fields.get("limit"), fields.get("compare"))
+                else {
                     return None;
                 };
-                let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
-                if item.count != 1 {
-                    return None;
-                }
-                Some(OperationRule {
+                // Never mistake a damaged legacy restriction for an intentional clear.
+                let item = match (fields.get("item"), fields.get("empty")) {
+                    (Some(Value::Compound(raw)), None) => {
+                        Some(Stack::parse(&fastnbt::to_bytes(raw).ok()?)?)
+                    }
+                    (None, Some(Value::Byte(1))) => None,
+                    _ => return None,
+                };
+                OperationRule {
                     item,
                     limit: u32::try_from(*limit).ok()?,
                     comparison: Comparison::parse(cmp)?,
-                })
+                }
             }
             _ => return None,
         };
@@ -816,7 +814,9 @@ impl Filter {
             }
             patterns.push(item);
         }
-        if (block == "storagenetwork:process_kabel" && patterns.len() > 9)
+        let filter_slots = SampleSlots::decode(saved.get("filterSlots"))?;
+        if (block == "storagenetwork:process_kabel" && (patterns.len() > 9 || filter_slots.0 != 0))
+            || !filter_slots.valid(patterns.len())
             || !process.valid_stage(&patterns)
         {
             return None;
@@ -842,6 +842,7 @@ impl Filter {
             priority,
             needs_redstone,
             operation,
+            filter_slots,
             process,
             patterns,
             upgrades,
@@ -850,6 +851,7 @@ impl Filter {
 
     fn encode(&self, root: &mut Compound) -> Option<()> {
         if self.patterns.len() > MAX_FILTERS
+            || !self.filter_slots.valid(self.patterns.len())
             || self.upgrades.len() > MAX_UPGRADES
             || self.process.outputs.len() > 9
             || !self.process.valid_stage(&self.patterns)
@@ -884,23 +886,30 @@ impl Filter {
                 ),
             ),
         ]);
-        if let Some(operation) = self.operation.as_ref() {
-            let mut item = operation.item.key.clone();
-            item.insert("count".into(), Value::Int(1));
-            saved.insert(
-                "operation".into(),
-                Value::Compound(Compound::from([
-                    ("item".into(), Value::Compound(item)),
-                    (
-                        "limit".into(),
-                        Value::Int(i32::try_from(operation.limit).ok()?),
-                    ),
-                    (
-                        "compare".into(),
-                        Value::String(operation.comparison.id().into()),
-                    ),
-                ])),
-            );
+        self.filter_slots.save(&mut saved, "filterSlots");
+        let operation = &self.operation;
+        if operation.item.is_some()
+            || operation.limit != 0
+            || operation.comparison != Comparison::Less
+        {
+            let mut fields = Compound::from([
+                (
+                    "limit".into(),
+                    Value::Int(i32::try_from(operation.limit).ok()?),
+                ),
+                (
+                    "compare".into(),
+                    Value::String(operation.comparison.id().into()),
+                ),
+            ]);
+            if let Some(stack) = &operation.item {
+                let mut item = stack.key.clone();
+                item.insert("count".into(), Value::Int(i32::try_from(stack.count).ok()?));
+                fields.insert("item".into(), Value::Compound(item));
+            } else {
+                fields.insert("empty".into(), Value::Byte(1));
+            }
+            saved.insert("operation".into(), Value::Compound(fields));
         }
         let outputs = self
             .process
@@ -1094,4 +1103,29 @@ pub fn transaction_replacement(
     }
     replacement.encode(&mut root)?;
     fastnbt::to_bytes(&root).ok()
+}
+
+#[test]
+fn cleared_operation_and_truncated_restriction_are_distinct() {
+    const BLOCK: &str = "storagenetwork:import_filter_kabel";
+    let load = |operation: Value| {
+        let saved = fastnbt::nbt!({
+            "allowlist": 0i8, "nbt": 0i8, "patterns": [],
+            "upgrades": ["storagenetwork:operation_upgrade"], "operation": operation
+        });
+        Filter::decode(BLOCK, &Compound::from([(KEY.into(), saved)]))
+    };
+    let item = fastnbt::nbt!({"id":"minecraft:diamond","count":1});
+    let mut cable =
+        load(fastnbt::nbt!({"compare":"greater","limit":2,"item":item.clone()})).unwrap();
+    assert!(!cable.operation_allows(2));
+    assert!(cable.configure_operation(None));
+    let mut root = Compound::new();
+    cable.encode(&mut root).unwrap();
+    let restored = Filter::decode(BLOCK, &root).unwrap();
+    assert!(restored.operation_allows(2));
+    assert_eq!(restored.operation.limit, 2);
+    assert_eq!(restored.operation.comparison, Comparison::Greater);
+    assert!(load(fastnbt::nbt!({"compare":"greater","limit":2})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"greater","limit":2,"item":item,"empty":1i8})).is_none());
 }
