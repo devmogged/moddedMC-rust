@@ -1,28 +1,27 @@
-# Actual per-stack successful-search wear, reset, persistence and repair.
+# -Seed 42. Actual per-stack successful-search wear, reset, persistence and repair.
 mods target\mods\compasses.mmc
 start
 cmd difficulty peaceful
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 20 \[bot\] joined as tester
+# The search grid is relative to the player, not the randomized spawn.
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 cmd item replace entity tester hotbar.1 with naturescompass:naturescompass
 bot hotbar 0
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Compass uses remaining: 2/2
+await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 await 5 Compass uses remaining: 1/2
 bot hotbar 1
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Compass uses remaining: 2/2
+await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 bot hotbar 0
 wait 1
 bot input sneak
@@ -34,11 +33,9 @@ bot expect tracker 36 absent
 wait 1
 expect \[bot\] expect inventory ok tracker 36 absent
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Compass uses remaining: 1/2
+await 10 \[bot\] dialog: .*Compass uses remaining: 1/2
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 await 5 Compass uses remaining: 0/2
 bot use-item main
@@ -53,7 +50,7 @@ bot quit
 stop
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
 bot expect tracker 36 minecraft:overworld -287 6
 wait 1
 expect \[bot\] expect inventory ok tracker 36 minecraft:overworld -287 6
@@ -77,21 +74,25 @@ reject \[bot\] dialog:
 expect Compass is broken. Repair it with a vanilla compass.
 cmd item replace entity tester hotbar.2 with minecraft:compass
 wait 1
+# Wait for authoritative slot and cursor updates before the next inventory click.
 bot inventory-click 36 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 1 left
-wait 0.5
+bot expect inventory-within 10 slot 1 minecraft:compass 1
+await 15 expect inventory ok slot 1 compass 1
 bot inventory-click 38 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 2 left
-wait 1
-bot expect slot 0 minecraft:compass 1
-wait 1
-expect \[bot\] expect inventory ok slot 0 compass 1
+bot expect inventory-within 10 slot 0 minecraft:compass 1
+await 15 expect inventory ok slot 0 compass 1
 bot inventory-click 0 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 36 left
-wait 0.5
+bot expect inventory-within 10 slot 36 minecraft:compass 1
+await 15 expect inventory ok slot 36 compass 1
 bot expect slot 0 minecraft:air 0
 bot expect slot 1 minecraft:air 0
 bot expect slot 2 minecraft:air 0
@@ -102,25 +103,22 @@ expect-all \[bot\] expect inventory ok slot 0 air 0 && \[bot\] expect inventory 
 cmd clear tester naturescompass:naturescompass 0
 await 1 Found 2 matching item
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Compass uses remaining: 2/2
+await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 cmd gamemode creative tester
 wait 1
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 await 5 Compass uses remaining: 2/2
 cmd gamemode survival tester
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Compass uses remaining: 2/2
+await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 await 5 Compass uses remaining: 1/2
 reject \[bot\] error:|panicked
 bot quit
 stop
+reject-log (?i)panicked|\[bot\] error:
