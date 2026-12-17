@@ -1,4 +1,16 @@
 {
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingAttack(Lnet/minecraftforge/event/entity/living/LivingAttackEvent;)V": {
+    "rust": "src/pack6f_extras.rs",
+    "native_operation": "moddedmc:equipment.on_blocking_hurt",
+    "scenarios": [
+      "alexs-mobs-shield-of-the-deep"
+    ],
+    "review": "Check a raised Shield of the Deep against nearby, distant and already bleeding attackers. Verify three bleed pulses, one extra wear, offhand durability across restart, then air restoration and its cap from the main hand underwater. Tests use a living source and native blocking, not an animation assertion.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerLoggedIn(Lnet/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent;)V": {
     "rust": "src/pack6n_items.rs",
     "native_operation": "moddedmc:lifecycle.on_player_join",
