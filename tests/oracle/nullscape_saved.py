@@ -6,19 +6,22 @@ Run the paired nullscape-terrain.txt fixture first; use Anvil with ZLib for
 native (set [world.chunk] type="anvil", [world.chunk.compression] algorithm="ZLib"
 in a fresh native run's pumpkin.toml before boot; keep the seed, 127.0.0.1 binding
 and offline settings). Keep the original Java versions/26.3 directory. This
-checker only reads retained runs. No launcher, pack download or game libraries.
+checker only reads retained runs. Requires seed 12345 in both separately saved
+26.3 worlds, plus matching run settings and probe logs. No launcher or pack download.
 The Rust biome CLI reads the overworld and its area parser stops at Y=319.
 This pack changes the End to Y=0..383; the four selected 3x3 areas must be
 FULL on both sides, including the all-air sections and border decorations.
 """
 import argparse
 from collections import Counter
+import gzip
 import hashlib
 import io
 from pathlib import Path
 import struct
 import zlib
 
+from nullscape_seed import SEED
 import nullscape_terrain as terrain
 
 # Inner versions/26.3 server in Mojang's 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c bundle.
@@ -199,6 +202,59 @@ def differences(subject, reference):
     return counts, first
 
 
+def saved_identity(run):
+    """Require matching saved 26.3 metadata, not an inferred config seed."""
+    world = run.resolve() / "world"
+
+    def read(path):
+        if path.resolve() != path:
+            raise ValueError(f"{path}: linked save metadata")
+        with gzip.open(path, "rb") as file:
+            raw = file.read(MAX_NBT + 1)
+        if len(raw) > MAX_NBT:
+            raise ValueError(f"{path}: oversized metadata")
+        return compound(raw)
+
+    data = read(world / "level.dat").get("Data")
+    if not isinstance(data, dict) or data.get("DataVersion") != DATA_VERSION:
+        raise ValueError(f"{run}: expected 26.3 level.dat")
+
+    seeds = []
+    legacy = data.get("WorldGenSettings")
+    if legacy is not None:
+        if not isinstance(legacy, dict):
+            raise ValueError(f"{run}: invalid legacy settings")
+        seeds.append(legacy.get("seed"))
+    for folder in ("data/minecraft", "dimensions/minecraft/overworld/data/minecraft"):
+        path = world / folder / "world_gen_settings.dat"
+        if path.is_symlink():
+            raise ValueError(f"{path}: linked save metadata")
+        if not path.exists():
+            continue
+        settings = read(path)
+        versions = [settings["DataVersion"]] if "DataVersion" in settings else []
+        wrapped = [settings[key] for key in ("data", "Data") if key in settings]
+        if wrapped:
+            if len(wrapped) != 1 or "seed" in settings or not isinstance(wrapped[0], dict):
+                raise ValueError(f"{path}: invalid or ambiguous settings")
+            settings = wrapped[0]
+            if "DataVersion" in settings:
+                versions.append(settings["DataVersion"])
+        if not versions or any(type(value) is not int or value != DATA_VERSION for value in versions):
+            raise ValueError(f"{path}: missing, conflicting or unexpected world generation settings version")
+        seeds.append(settings.get("seed"))
+    if not seeds or any(type(value) is not int or value != SEED for value in seeds):
+        raise ValueError(f"{run}: missing, conflicting or incorrect saved seed")
+
+
+def check_matching_worlds(native, java):
+    """Fail before reading regions when either capture identity is unproven."""
+    if (native / REGION).resolve() == (java / REGION).resolve():
+        raise ValueError("native and Java saves must be separate")
+    for run in (native, java):
+        saved_identity(run)
+
+
 def check_jar(java):
     with (java / "versions/26.3/server-26.3.jar").open("rb") as jar:
         if hashlib.file_digest(jar, "sha256").hexdigest() != JAVA_263:
@@ -206,6 +262,7 @@ def check_jar(java):
 
 
 def compare(native, java):
+    check_matching_worlds(native, java)
     pack = terrain.pinned_pack()
     terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
     check_jar(java)

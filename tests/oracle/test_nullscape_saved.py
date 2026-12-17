@@ -1,11 +1,14 @@
 """Offline tests for the 26.3 End comparator; no pack or Java server needed."""
+import gzip
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zlib
 
 import nullscape_saved as saved
+import nullscape_spikes as spikes
 
 
 def sections(block="minecraft:air", biome="minecraft:the_end"):
@@ -30,7 +33,90 @@ def region(data):
     return header + (struct.pack(">I", len(body)) + body).ljust(4096, b"\0")
 
 
+def metadata_field(tag, name, value):
+    key = name.encode()
+    return struct.pack(">BH", tag, len(key)) + key + value
+
+
+def metadata_compound(name, tags):
+    return metadata_field(10, name, tags + b"\0")
+
+
+def metadata_number(name, value, *, width):
+    tag, fmt = {4: (3, ">i"), 8: (4, ">q")}[width]
+    return metadata_field(tag, name, struct.pack(fmt, value))
+
+
+def write_metadata(path, tags):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(metadata_compound("", tags)))
+
+
 class SavedTerrain(unittest.TestCase):
+    def test_strict_terrain_checks_both_saved_worlds_before_parsing_captures(self):
+        with TemporaryDirectory() as tmp:
+            native, java = Path(tmp) / "native", Path(tmp) / "java"
+            version = metadata_number("DataVersion", saved.DATA_VERSION, width=4)
+            for run in (native, java):
+                write_metadata(run / "world/level.dat", metadata_compound("Data", version))
+            for run, seed in ((native, saved.SEED), (java, saved.SEED + 1)):
+                settings = version + metadata_number("seed", seed, width=8)
+                write_metadata(run / "world/data/minecraft/world_gen_settings.dat",
+                               metadata_compound("data", settings))
+            with patch.object(saved.terrain, "pinned_pack") as pack, patch.object(saved, "chunk") as chunk:
+                for check in (saved.compare, spikes.check):
+                    with self.assertRaisesRegex(ValueError, "incorrect saved seed"):
+                        check(native, java)
+                (java / "world/data/minecraft/world_gen_settings.dat").unlink()
+                for check in (saved.compare, spikes.check):
+                    with self.assertRaisesRegex(ValueError, "missing, conflicting"):
+                        check(native, java)
+                with self.assertRaisesRegex(ValueError, "must be separate"):
+                    saved.compare(native, native)
+                pack.assert_not_called()
+                chunk.assert_not_called()
+
+    def test_matching_saved_identity_does_not_replace_config_and_log_checks(self):
+        with TemporaryDirectory() as tmp:
+            native, java = Path(tmp) / "native", Path(tmp) / "java"
+            version = metadata_number("DataVersion", saved.DATA_VERSION, width=4)
+            seed = metadata_number("seed", saved.SEED, width=8)
+            for run in (native, java):
+                (run / "world/datapacks/nullscape").mkdir(parents=True)
+                write_metadata(run / "world/level.dat",
+                               metadata_compound("Data", version + metadata_compound("WorldGenSettings", seed)))
+            native_config = native / "pumpkin.toml"
+            native_config.write_text('seed = "1"\n')
+            (java / "server.properties").write_text(f"level-seed={saved.SEED}\n")
+            (native / "scenario.log").write_text("")
+            with patch.object(saved.terrain, "pinned_pack", return_value={}), patch.object(saved, "chunk") as chunk:
+                with self.assertRaisesRegex(ValueError, "wrong seed"):
+                    saved.compare(native, java)
+                native_config.write_text(f'seed = "{saved.SEED}"\n')
+                with self.assertRaisesRegex(ValueError, "expected three 26.3 starts"):
+                    saved.compare(native, java)
+                chunk.assert_not_called()
+
+    def test_separate_settings_require_real_version_and_conflict_checks(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            version = metadata_number("DataVersion", saved.DATA_VERSION, width=4)
+            other_version = metadata_number("DataVersion", 5001, width=4)
+            seed = metadata_number("seed", saved.SEED, width=8)
+            write_metadata(run / "world/level.dat", metadata_compound("Data", version))
+            settings = run / "world/data/minecraft/world_gen_settings.dat"
+            for payload in (metadata_compound("data", seed),
+                            other_version + metadata_compound("data", version + seed),
+                            version + metadata_compound("data", other_version + seed)):
+                with self.subTest(payload=payload):
+                    write_metadata(settings, payload)
+                    with self.assertRaisesRegex(ValueError, "settings version"):
+                        saved.saved_identity(run)
+            for payload in (version + metadata_compound("data", seed),
+                            metadata_compound("data", version + seed)):
+                write_metadata(settings, payload)
+                saved.saved_identity(run)
+
     def test_signed_region_coordinates_damage_and_status(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)

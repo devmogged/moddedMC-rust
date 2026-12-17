@@ -97,28 +97,28 @@ class NullscapeSkeletonTests(unittest.TestCase):
             legacy = comp("WorldGenSettings", seed_bytes(12345))
             write(level, comp("Data", version_bytes()))
             with self.assertRaisesRegex(ValueError, "saved seed"):
-                skeleton.saved_identity(run)
+                skeleton.saved.saved_identity(run)
             write(level, comp("Data", version_bytes() + legacy))
-            skeleton.saved_identity(run)
+            skeleton.saved.saved_identity(run)
 
             write(level, comp("Data", version_bytes()))
             primary = world / "data/minecraft/world_gen_settings.dat"
             alternate = world / "dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat"
             write(primary, comp("data", version_bytes() + seed_bytes(12345)))
-            skeleton.saved_identity(run)
+            skeleton.saved.saved_identity(run)
             write(alternate, comp("Data", version_bytes() + seed_bytes(54)))
             with self.assertRaisesRegex(ValueError, "saved seed"):
-                skeleton.saved_identity(run)
+                skeleton.saved.saved_identity(run)
             write(alternate, comp("Data", version_bytes() + seed_bytes(12345)))
-            skeleton.saved_identity(run)
+            skeleton.saved.saved_identity(run)
             write(alternate, seed_bytes(12345) + comp("Data", seed_bytes(54)))
             with self.assertRaisesRegex(ValueError, "ambiguous settings"):
-                skeleton.saved_identity(run)
+                skeleton.saved.saved_identity(run)
             write(alternate, comp("Data", version_bytes() + seed_bytes(12345)))
 
             write(level, comp("Data", field(3, "DataVersion", struct.pack(">i", 5001))))
             with self.assertRaisesRegex(ValueError, "level.dat"):
-                skeleton.saved_identity(run)
+                skeleton.saved.saved_identity(run)
 
     def test_final_mode_reads_both_captures_and_refuses_a_partial_seam(self):
         air = "minecraft:air"
@@ -147,7 +147,7 @@ class NullscapeSkeletonTests(unittest.TestCase):
         output = StringIO()
         with patch.object(skeleton.terrain, "pinned_pack", return_value={}), \
                 patch.object(skeleton.saved, "check_jar") as checked_jar, \
-                patch.object(skeleton, "saved_identity") as identity, \
+                patch.object(skeleton.saved, "saved_identity") as identity, \
                 patch.object(skeleton, "read_probes", return_value=0) as probes, \
                 patch.object(skeleton, "reference", return_value=[("fixture", boxes, expected)]) as anchors, \
                 patch.object(skeleton.saved, "anvil_record", side_effect=fake_record), redirect_stdout(output):

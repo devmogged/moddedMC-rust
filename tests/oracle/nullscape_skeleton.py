@@ -143,43 +143,6 @@ def final_differences(expected, native, java):
     return direct, native_model, java_model
 
 
-def saved_identity(run):
-    """Require the saved seed too, not just the run's current config."""
-    def read(path):
-        with gzip.open(path, "rb") as file:
-            raw = file.read(saved.MAX_NBT + 1)
-        if len(raw) > saved.MAX_NBT:
-            raise ValueError(f"{path}: oversized metadata")
-        return saved.compound(raw)
-
-    world = run / "world"
-    data = read(world / "level.dat").get("Data")
-    if not isinstance(data, dict) or data.get("DataVersion") != saved.DATA_VERSION:
-        raise ValueError(f"{run}: expected 26.3 level.dat")
-
-    seeds = []
-    legacy = data.get("WorldGenSettings")
-    if legacy is not None:
-        if not isinstance(legacy, dict):
-            raise ValueError(f"{run}: invalid legacy settings")
-        seeds.append(legacy.get("seed"))
-    for folder in ("data/minecraft", "dimensions/minecraft/overworld/data/minecraft"):
-        path = world / folder / "world_gen_settings.dat"
-        if not path.exists():
-            continue
-        settings = read(path)
-        wrapped = [settings[key] for key in ("data", "Data") if key in settings]
-        if wrapped:
-            if len(wrapped) != 1 or "seed" in settings or not isinstance(wrapped[0], dict):
-                raise ValueError(f"{path}: invalid or ambiguous settings")
-            settings = wrapped[0]
-        if settings.get("DataVersion", saved.DATA_VERSION) != saved.DATA_VERSION:
-            raise ValueError(f"{run}: unexpected world generation settings version")
-        seeds.append(settings.get("seed"))
-    if not seeds or any(type(value) is not int or value != seed.SEED for value in seeds):
-        raise ValueError(f"{run}: missing, conflicting or incorrect saved seed")
-
-
 def read_probes(run, pack, *, java):
     probes = terrain.read_run(run, pack, java=java,
                               parse_probes=lambda lines: terrain.probe_values(lines, "nullscape-skeleton.txt"))
@@ -190,14 +153,14 @@ def read_probes(run, pack, *, java):
 
 
 def check(native, java, *, java_final=False):
-    if (native / saved.REGION).resolve() == (java / saved.REGION).resolve():
+    if java_final:
+        saved.check_matching_worlds(native, java)
+    elif (native / saved.REGION).resolve() == (java / saved.REGION).resolve():
         raise ValueError("native and Java saves must be separate")
     pack = terrain.pinned_pack()
     saved.check_jar(java)
     failed = read_probes(native, pack, java=False)
     if java_final:
-        saved_identity(native)
-        saved_identity(java)
         failed += read_probes(java, pack, java=True)
     else:
         terrain.read_run(java, pack, java=True)

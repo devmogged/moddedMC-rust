@@ -20,6 +20,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from nullscape_seed import SEED
+
 ROOT = Path(__file__).resolve().parents[2]
 SHA512 = ("18fe0190eac981dd1e715326fd1f021734eb15520875394f2d8cfaa5d50c390a"
           "5cb0bfe6876023d247fa3b539e45f830139ba330afef1dd0890493eb370d9041")
@@ -142,10 +144,10 @@ def read_run(run, pack, *, java, parse_probes=parse):
     java_config = run / "server.properties"
     if java:
         seeds = re.findall(r"^level-seed=(.*)$", java_config.read_text(encoding="utf-8-sig"), re.MULTILINE)
-        valid = not native_config.exists() and seeds == ["12345"]
+        valid = not native_config.exists() and seeds == [str(SEED)]
     else:
         config = tomllib.loads(native_config.read_text(encoding="utf-8-sig"))
-        valid = not java_config.exists() and str(config.get("seed")) == "12345"
+        valid = not java_config.exists() and str(config.get("seed")) == str(SEED)
     if not valid:
         raise ValueError(f"{run}: ambiguous server or wrong seed")
     lines = (run / "scenario.log").read_text(encoding="utf-8-sig").splitlines()
