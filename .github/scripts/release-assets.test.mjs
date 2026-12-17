@@ -88,7 +88,11 @@ for (const [label, mutate, error] of [
   ['inflated gzip exceeds size', f => {
     f.contents[agent + '.gz'] = gzipSync('a'.repeat(1024 * 1024));
     f.runtime.files[1].gz_size = f.contents[agent + '.gz'].length;
-  }, /larger than expected/],
+  }, /moddedmc-agent-windows-x86_64\.exe\.gz: larger than expected/],
+  ['corrupt gzip checksum', f => {
+    const gz = f.contents[agent + '.gz'];
+    gz[gz.length - 8] ^= 1; // change the gzip trailer CRC, not the payload or size
+  }, { code: 'Z_DATA_ERROR' }],
   ['wrong gzip payload', f => {
     f.contents[agent + '.gz'] = gzipSync('wrong0.2.0');
     f.runtime.files[1].gz_size = f.contents[agent + '.gz'].length;

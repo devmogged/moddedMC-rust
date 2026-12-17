@@ -5,6 +5,7 @@ import { createReadStream, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
+import { Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const target = 'windows-x86_64';
@@ -16,14 +17,19 @@ function check(ok, message) {
 }
 
 // Bound the decoded bytes too: a small transfer is not necessarily a small program.
-async function digest(stream, size, name) {
+async function digest(stream, size, name, ...transforms) {
   const hash = createHash('sha256');
   let bytes = 0;
-  for await (const chunk of stream) {
-    bytes += chunk.length;
-    check(bytes <= size, name + ': larger than expected');
-    hash.update(chunk);
-  }
+  // Report the limit through the pipeline itself. Throwing out of an async
+  // iterator can destroy the decoder first and mask this error as AbortError.
+  await pipeline(stream, ...transforms, new Writable({
+    write(chunk, _encoding, done) {
+      bytes += chunk.length;
+      if (bytes > size) return done(new Error(name + ': larger than expected'));
+      hash.update(chunk);
+      done();
+    },
+  }));
   check(bytes === size, name + ': size mismatch');
   return hash.digest('hex');
 }
@@ -99,9 +105,9 @@ async function checkRuntime({ text, transfer, files }, dir, tag, legacy, previou
     check(file.sha256 === files[name].sha256, name + ': runtime checksum mismatch');
     if (!legacy || file.gz_url !== undefined || file.gz_size !== undefined) {
       transfer(name + '.gz', file.gz_url, file.gz_size);
-      await pipeline(createReadStream(resolve(dir, name + '.gz')), createGunzip(), async decoded => {
-        check(await digest(decoded, file.size, name + '.gz') === file.sha256, name + ': gzip payload mismatch');
-      });
+      const gzip = name + '.gz';
+      const hash = await digest(createReadStream(resolve(dir, gzip)), file.size, gzip, createGunzip());
+      check(hash === file.sha256, name + ': gzip payload mismatch');
     }
     const patches = file.patches === undefined ? [] : file.patches;
     check(Array.isArray(patches) && patches.length <= 1, name + ': invalid patch list');
