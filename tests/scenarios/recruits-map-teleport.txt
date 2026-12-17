@@ -1,0 +1,46 @@
+# -Fresh -Seed 1799152104185914547
+# Recruits 1.15.2 MessageTeleportPlayer, through a server command instead
+# of a NeoForge map click. Creative alone and operator alone both fail.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty peaceful
+cmd fill 1020 120 1020 1035 150 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 119 1020 1035 119 1035 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 1024 119 1024 minecraft:stone
+cmd setblock 1031 126 1031 minecraft:stone
+await 10 Changed the block
+cmd setblock 1031 136 1031 minecraft:oak_leaves[persistent=true]
+await 10 Changed the block
+botstart probe
+await 20 \[bot\] joined as probe
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd tp probe 1024.5 120 1024.5
+cmd gamemode creative probe
+await-cmd 15 ^Test passed && execute if entity @a[name=probe,gamemode=creative,x=1024.5,y=120,z=1024.5,distance=..0.1]
+bot cmd recruits-map teleport 1031 1031
+await 10 ^\[bot\] chat: .*command\.unknown\.command
+cmd op probe
+await 10 Made probe a server operator
+cmd gamemode survival probe
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,gamemode=survival,x=1024.5,y=120,z=1024.5,distance=..0.1]
+bot cmd recruits-map teleport 1031 1031
+await 10 ^\[bot\] chat: .*Map teleport requires a creative operator
+cmd recruits-map teleport 1031 1031
+await 10 ^Map teleport requires a creative operator
+cmd gamemode creative probe
+await-cmd 10 ^Test passed && execute if entity @a[name=probe,gamemode=creative,x=1024.5,y=120,z=1024.5,distance=..0.1]
+bot look 90 0
+await 10 \[bot\] did: look 90 0
+# Column has persistent leaves at 136 but its non-leaf surface is at 126.
+bot cmd recruits-map teleport 1031 1031
+await 10 ^\[bot\] chat: .*Map teleport: 1031 127 1031
+await-cmd 15 ^Test passed && execute if entity @a[name=probe,x=1031.5,y=127,z=1031.5,distance=..0.05] if block 1031 136 1031 minecraft:oak_leaves
+cmd data get entity probe Rotation
+await 10 has the following entity data: \[90(?:\.0+)?f, -?0(?:\.0+)?f\]
+bot quit
+stop

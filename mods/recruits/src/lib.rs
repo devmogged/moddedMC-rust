@@ -39,6 +39,7 @@ mod units;
 mod upkeep;
 mod villages;
 mod water_route;
+mod world_map;
 
 use std::sync::OnceLock;
 
@@ -369,6 +370,7 @@ impl Mod for Recruits {
         factions::register(reg, *commands)?;
         unit_counts::register(reg)?;
         claim_commands::register(reg, *commands)?;
+        world_map::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
             if matches!(
@@ -638,6 +640,11 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| units::admin_teleport(command, *commands));
+        }
+        if tag == world_map::TELEPORT {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| world_map::teleport(command, *commands));
         }
         if factions::handles_admin(tag) {
             return COMMANDS.get().map_or(0, |commands| {
