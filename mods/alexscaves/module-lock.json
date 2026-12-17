@@ -11,6 +11,13 @@
       },
       "sha256": "fd2298e836e16a20aa13b4b3e03406d8a24caefeb6b6b2119dbb21fe8f52a895"
     },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "85806a6e466fa4bfcc5c12a0ca5cf5b9942f65e8f72e4195396e256b401380c6"
+      },
+      "sha256": "9e65b237108ca979f77d11ab8b4c2dc3c4a8c5c050e4fbe785bdef00b941b50a"
+    },
     "colors": {
       "path": "release-egg-colors.json",
       "rules": {},
