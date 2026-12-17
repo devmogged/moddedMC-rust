@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-pub use crate::abi::NightSkip;
+pub use crate::abi::{NightSkip, SleepingPlace};
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World, entities::Entity,
     guard, require_interface,
@@ -58,6 +58,41 @@ pub struct Hooks {
 }
 
 static HOOKS: OnceLock<Hooks> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct TemporaryBeds(&'static abi::TemporaryBedsV1);
+
+pub fn require_temporary_beds() -> Result<TemporaryBeds, InterfaceUnavailable> {
+    // SAFETY: the interface ID and version identify TemporaryBedsV1.
+    unsafe { require_interface(abi::TEMPORARY_BEDS, 1) }.map(TemporaryBeds)
+}
+
+impl TemporaryBeds {
+    /// Recheck both supports, the sleeping space and a possible stand-up position.
+    pub fn safe(self, player: &crate::Player<'_>, bed: SleepingPlace) -> bool {
+        // SAFETY: player is borrowed for this call and bed is passed by value.
+        unsafe { (self.0.safe)(player.raw, bed) }
+    }
+
+    /// Attempt normal player sleep without setting a respawn point or exploding.
+    /// The mod owns the pairing, break policy and occupied block states.
+    pub fn start(self, player: &crate::Player<'_>, bed: SleepingPlace) -> bool {
+        // SAFETY: player is borrowed for this call and bed is passed by value.
+        unsafe { (self.0.start)(player.raw, bed) }
+    }
+
+    /// Whether a player in this world is sleeping at this exact head.
+    pub fn occupied(self, world: World<'_>, head: Pos) -> bool {
+        // SAFETY: world is borrowed for this call.
+        unsafe { (self.0.occupied)(world.raw(), head) }
+    }
+
+    /// End player sleep at a removed or unsafe head, even after its block is gone.
+    pub fn wake(self, world: World<'_>, head: Pos) -> bool {
+        // SAFETY: world is borrowed for this call.
+        unsafe { (self.0.wake)(world.raw(), head) }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct WorldLifecycle(&'static abi::WorldLifecycleV1);

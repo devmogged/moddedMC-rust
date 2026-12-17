@@ -697,6 +697,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::TEMPORARY_BEDS, 1) => ptr::from_ref(&crate::temporary_beds::API).cast(),
         (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::BLOCK_STATE_PROPERTIES, 1) => {
             ptr::from_ref(&crate::block_state_properties::TABLE).cast()

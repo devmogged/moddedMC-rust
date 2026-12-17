@@ -3,9 +3,10 @@ use std::sync::Mutex;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::Pos,
-    content::{self, World},
+    content::{self, Block, State, World},
     entities::{self, EntitiesExtension, Entity},
     mobs::{self, MobsExtension},
+    world_lifecycle::{self, SleepingPlace},
 };
 
 struct Fixture;
@@ -25,6 +26,8 @@ const NEAR: [f64; 3] = [3005.5, 300., 3004.5];
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        entities::require_dimension_destinations()?;
+        world_lifecycle::require_temporary_beds()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -43,6 +46,32 @@ impl Mod for Fixture {
         reg.add_command("abi_sleep_damage", "Wake on damage", 2)?;
         reg.add_command("abi_sleep_again", "Sleep again", 3)?;
         reg.add_command("abi_sleep_day", "Check daylight wake", 4)?;
+        content::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_block(
+                reg,
+                &Block {
+                    id: "abi_sleep:mat",
+                    display_name: "Rest mat",
+                    entity: "",
+                    item_model: "minecraft:block/red_wool",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:red_carpet",
+                        model: "minecraft:block/red_carpet",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0., 0., 0., 1.],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        reg.add_command("abi_rest_refuse", "Refuse temporary rest", 5)?;
+        reg.add_command("abi_rest_start", "Start temporary rest", 6)?;
+        reg.add_command("abi_rest_end", "Stop temporary rest", 7)?;
+        reg.add_command("abi_rest_spawn", "Check normal bed respawn", 8)?;
         moddedmc_api::info("abi sleep ready");
         Ok(())
     }
@@ -74,6 +103,57 @@ fn occupied(world: World<'_>, value: bool) -> Option<bool> {
 
 fn run(tag: u64, command: Command<'_>) -> Option<bool> {
     let player = command.player?;
+    if tag >= 5 {
+        let rest = world_lifecycle::require_temporary_beds().ok()?;
+        let saved = entities::require_dimension_destinations().ok()?;
+        let state = content::require().ok()?.state("abi_sleep:mat")?;
+        let bed = SleepingPlace {
+            head: HEAD,
+            foot: FOOT,
+            head_state: state,
+            foot_state: state,
+        };
+        return player.with_entity_context(|world, _| {
+            let ok = match tag {
+                5 => !rest.start(&player, bed) && !rest.occupied(world, HEAD),
+                6 => {
+                    rest.safe(&player, bed)
+                        && !rest.start(&player, SleepingPlace { foot: HEAD, ..bed })
+                        && !rest.start(
+                            &player,
+                            SleepingPlace {
+                                foot_state: u32::MAX,
+                                ..bed
+                            },
+                        )
+                        && rest.start(&player, bed)
+                        && rest.occupied(world, HEAD)
+                        && !rest.occupied(world, FOOT)
+                        && !rest.start(&player, bed)
+                }
+                7 => {
+                    !rest.wake(world, FOOT)
+                        && rest.wake(world, HEAD)
+                        && !rest.occupied(world, HEAD)
+                        && !rest.wake(world, HEAD)
+                }
+                8 => true,
+                _ => false,
+            };
+            let spawn = if tag == 8 {
+                HEAD
+            } else {
+                Pos {
+                    x: 3002,
+                    y: 300,
+                    z: 3002,
+                }
+            };
+            ok && saved.personal_respawn(player).is_some_and(|point| {
+                point.dimension == "minecraft:overworld" && point.position == spawn
+            })
+        });
+    }
     let mobs = mobs::require().ok()?;
     let entities = entities::require().ok()?;
     player.with_entity_context(|world, player| {

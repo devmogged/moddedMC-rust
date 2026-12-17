@@ -93,6 +93,7 @@ mod stacks;
 mod stats;
 mod structure_cells;
 mod tags;
+mod temporary_beds;
 mod text_localization;
 mod trade_compost;
 mod visibility_tags;

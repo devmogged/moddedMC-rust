@@ -6,6 +6,9 @@ publish = false
 
 [workspace]
 
+[profile.pack]
+inherits = "dev"
+
 [lib]
 crate-type = ["cdylib"]
 
