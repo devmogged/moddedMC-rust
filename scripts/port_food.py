@@ -32,7 +32,10 @@ EFFECT_IDS = {name: "minecraft:" + key for named, srg, key in (
     ("ABSORPTION", "f_19617_", "absorption"),
     ("GLOWING", "f_19619_", "glowing"),
     ("LUCK", "f_19621_", "luck"),
-) for name in (named, srg)}
+) for name in (named, srg)} | {
+    # Only the named vanilla field is verified for this effect.
+    "HEALTH_BOOST": "minecraft:health_boost",
+}
 
 
 def effect_instance(body, holders=None):
