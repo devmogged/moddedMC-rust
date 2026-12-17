@@ -1,4 +1,4 @@
-//! Collapsed Kingdom knight structure wake, damage gates and idle healing in 2.2.4.
+//! Collapsed Kingdom knight structure wake, damage gates and idle lifecycle in 2.2.4.
 //! Keep separate save identities; neither knight's attack loop or egg is in scope.
 use std::collections::HashMap;
 
@@ -57,6 +57,7 @@ const WAKE_TICKS: i32 = 45;
 const WAKE_RANGE: f64 = 10.0;
 const FOLLOW_RANGE: f64 = 30.0;
 const DAMAGE_CAP: f32 = 21.0;
+const HOME: &str = "legendary_monsters:knight_home";
 static STATES: arena::Runtime<Runtime> = arena::Runtime::new();
 
 #[derive(Default)]
@@ -64,6 +65,8 @@ struct Runtime {
     targeting: arena::TargetState,
     wake_started: Option<i32>,
     healing: mini_boss::IdleHealing,
+    home: Option<[f64; 3]>,
+    returning: mini_boss::HomeReturn,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -120,6 +123,11 @@ pub(crate) fn spawned_from_structure(kind: &str, mob: Entity<'_>, nbt: &[u8]) {
         (MOBS.get(), knight(kind), Saved::from_structure(nbt))
     {
         mobs.set_state(mob, &state.encode(knight));
+        if let Some(view) = mob.view() {
+            // The four actual Collapsed Kingdom Knight template records have
+            // no entity-owned posX/Y/Z; their placed block is the release home.
+            let _ = mini_boss::record_home(mob, view.position, HOME);
+        }
     }
 }
 
@@ -179,19 +187,38 @@ fn wake(knight: Knight, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn idle_heal(knight: Knight, mob: Entity<'_>) {
-    if !crate::release_settings::ALLOW_BOSS_NATURE_HEAL {
-        return;
-    }
+fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     let (Some(age), Some(mobs)) = (mob.age(), MOBS.get()) else {
         return;
     };
-    // The release heals at the start of tick, before choosing a new target.
-    // The pinned default is enabled; there is no ported toggle for it today.
+    // The release samples its current target before choosing a new one.
     let engaged = MOB_AI.get().and_then(|ai| ai.target(mob)).is_some();
     let idle = !asleep(mob, knight);
-    if STATES.with(mob, |s| s.healing.tick(age, engaged, idle)) == Some(true) {
+    let Some(cached) = STATES.with(mob, |s| s.home) else {
+        return;
+    };
+    let view = mob.view();
+    let home = cached.or_else(|| mini_boss::record_home(mob, view.as_ref()?.position, HOME));
+    let Some((heal, return_to_home)) = STATES.with(mob, |s| {
+        s.home = home;
+        let heal =
+            crate::release_settings::ALLOW_BOSS_NATURE_HEAL && s.healing.tick(age, engaged, idle);
+        let away = home
+            .zip(view.as_ref())
+            .is_some_and(|(home, view)| mini_boss::outside_home_range(view.position, home));
+        (heal, s.returning.tick(engaged, away))
+    }) else {
+        return;
+    };
+    // Both source toggles are exact pinned defaults, not live config paths.
+    if heal {
         mobs.heal(mob, mini_boss::IDLE_HEAL_AMOUNT);
+    }
+    if crate::release_settings::CAN_BOSSES_TELEPORT_BACK_TO_SPAWN
+        && return_to_home
+        && let (Some(home), Some(view)) = (home, view)
+    {
+        mini_boss::travel_home(world, mob, home, view.yaw, view.pitch);
     }
 }
 
@@ -252,7 +279,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 mobs.make_persistent(mob);
             }
             if phase == goal_phase::TICK {
-                idle_heal(knight, mob);
+                update_lifecycle(knight, world, mob);
                 if let Some(previous) = STATES.with(mob, |state| state.targeting) {
                     let next = arena::select_target_in_range(
                         world,

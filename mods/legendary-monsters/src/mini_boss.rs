@@ -40,6 +40,51 @@ impl IdleHealing {
     }
 }
 
+const INACTIVE_TICKS: u16 = 260;
+const RETURN_TICKS: u8 = 100;
+const RETURN_DISTANCE_SQUARED: f64 = 225.0;
+
+/// The release saves the anchor, not these counters. Nearby ticks pause the
+/// second countdown, and a target resets only the first countdown.
+pub(super) struct HomeReturn {
+    inactivity: u16,
+    remaining: u8,
+}
+
+impl Default for HomeReturn {
+    fn default() -> Self {
+        Self {
+            inactivity: INACTIVE_TICKS,
+            remaining: RETURN_TICKS,
+        }
+    }
+}
+
+impl HomeReturn {
+    pub(super) fn tick(&mut self, engaged: bool, away: bool) -> bool {
+        if engaged {
+            self.inactivity = INACTIVE_TICKS;
+        }
+        self.inactivity = self.inactivity.saturating_sub(1);
+        if self.inactivity == 0 && away {
+            self.remaining = self.remaining.saturating_sub(1);
+        }
+        if !engaged {
+            self.inactivity = self.inactivity.saturating_sub(1);
+        }
+        if self.inactivity == 0 && self.remaining == 0 && away {
+            self.remaining = RETURN_TICKS;
+            return true;
+        }
+        false
+    }
+}
+
+pub(super) fn outside_home_range(position: [f64; 3], mut home: [f64; 3]) -> bool {
+    home[1] += 0.5; // distance is to the block center, arrival to its feet
+    crate::arena::distance_squared(position, home) >= RETURN_DISTANCE_SQUARED
+}
+
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static TRAVEL: OnceLock<DimensionTravel> = OnceLock::new();
 
@@ -77,11 +122,36 @@ pub(super) fn travel_home(world: World<'_>, mob: Entity<'_>, home: [f64; 3], yaw
     }
 }
 
+fn home_record(bytes: &[u8]) -> Option<[i32; 3]> {
+    fastnbt::from_bytes::<HashMap<String, [i32; 3]>>(bytes)
+        .ok()?
+        .get("pos")
+        .copied()
+}
+
+fn feet(block: [i32; 3]) -> [f64; 3] {
+    let [x, y, z] = block.map(f64::from);
+    [x + 0.5, y, z + 0.5]
+}
+
+/// A new Knight learns its own first placed block. Never adopt a second
+/// position over unreadable stored bytes or travel on an unrecorded anchor.
+pub(super) fn record_home(mob: Entity<'_>, position: [f64; 3], key: &str) -> Option<[f64; 3]> {
+    if let Some(bytes) = mob.data(key) {
+        return home_record(&bytes).map(feet);
+    }
+    if !position.iter().all(|axis| axis.is_finite()) {
+        return None;
+    }
+    let block = position.map(|axis| axis.floor() as i32);
+    let bytes = fastnbt::to_bytes(&HashMap::from([("pos", block)])).ok()?;
+    mob.set_data(key, &bytes).then_some(feet(block))
+}
+
 pub(super) fn first_home(mob: Entity<'_>, position: [f64; 3], key: &str) -> [f64; 3] {
     let block = mob
         .data(key)
-        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, [i32; 3]>>(&bytes).ok())
-        .and_then(|fields| fields.get("pos").copied())
+        .and_then(|bytes| home_record(&bytes))
         .unwrap_or_else(|| {
             let block = position.map(|axis| axis.floor() as i32);
             if let Ok(bytes) = fastnbt::to_bytes(&HashMap::from([("pos", block)])) {
@@ -89,13 +159,65 @@ pub(super) fn first_home(mob: Entity<'_>, position: [f64; 3], key: &str) -> [f64
             }
             block
         });
-    let [x, y, z] = block.map(f64::from);
-    [x + 0.5, y, z + 0.5]
+    feet(block)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::IdleHealing;
+    use super::*;
+
+    #[test]
+    fn distance_only_consumes_return_ticks_after_inactivity() {
+        let mut home = HomeReturn::default();
+        for _ in 1..=130 {
+            assert!(!home.tick(false, true));
+        }
+        assert_eq!((home.inactivity, home.remaining), (0, 100));
+        for _ in 131..=229 {
+            assert!(!home.tick(false, true));
+        }
+        assert!(!home.tick(false, false));
+        assert!(home.tick(false, true));
+        assert_eq!(home.remaining, 100);
+        assert!(!home.tick(true, true));
+        assert_eq!(home.inactivity, 259);
+    }
+
+    #[test]
+    fn reengaging_pauses_but_does_not_refill_an_incomplete_return() {
+        let mut home = HomeReturn::default();
+        for _ in 1..=150 {
+            assert!(!home.tick(false, true));
+        }
+        assert_eq!(home.remaining, 80);
+        assert!(!home.tick(true, true));
+        // The engaged tick already consumes its first inactivity decrement.
+        for _ in 1..130 {
+            assert!(!home.tick(false, true));
+        }
+        assert_eq!(home.remaining, 80);
+        for _ in 1..80 {
+            assert!(!home.tick(false, true));
+        }
+        assert!(home.tick(false, true));
+    }
+
+    #[test]
+    fn recorded_block_keeps_signed_coordinates_and_exact_distance_boundary() {
+        let block = [-16, 164, 31];
+        let encoded = fastnbt::to_bytes(&HashMap::from([("pos", block)])).unwrap();
+        assert_eq!(home_record(&encoded), Some(block));
+        assert!(home_record(&[0, 1, 2]).is_none());
+        assert!(
+            home_record(&fastnbt::to_bytes(&HashMap::from([("bad", block)])).unwrap()).is_none()
+        );
+        let home = feet(block);
+        assert_eq!(home, [-15.5, 164.0, 31.5]);
+        assert!(!outside_home_range([-0.6, 164.5, 31.5], home));
+        assert!(outside_home_range([-0.5, 164.5, 31.5], home));
+        assert!(outside_home_range([-15.5, 179.5, 31.5], home));
+        assert!(!outside_home_range([f64::NAN, 164.5, 31.5], home));
+    }
 
     #[test]
     fn idle_healing_pauses_before_expiry_and_samples_only_the_native_age_cadence() {

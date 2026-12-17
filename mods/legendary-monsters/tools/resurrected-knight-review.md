@@ -40,7 +40,7 @@ refuse fall damage and refuse damage at an active target height delta of
 ±4 or beyond; bypass-tagged damage is uncapped once those guards pass. The
 Beheaded sleep callback also refuses an incoming effect, matching its
 `canBeAffected` and `addEffect` overrides. These checks do not port other
-inherited reactions such as terrain breaking or home return.
+inherited reactions such as terrain breaking.
 
 Regenerate or verify both independently authored fixtures with
 `python3 tests/fixtures/legendary-resurrected-knight/generate.py` and
@@ -77,3 +77,31 @@ checks isolate sleeping, engagement, a target-free heal, and a clean
 restart. Attack state 2 on Beheaded still has unported player active-food
 interruption, hurt-timer reset and shield cooldown semantics; it and the
 spawn egg are not enabled by this patch.
+
+## Shared home return
+
+Both Knights delegate spawn setup, read/save and ticking to the base mini-boss.
+Its stored source home fields are `posX`, `posY`, and `posZ`. None of the four
+Knight-owned records in the two relevant 2.2.4 Collapsed Kingdom templates
+has those fields, so their newly placed block is the starting home. Native
+structure initialization records that block under a separate Knight data key,
+keeping both legacy nine-byte sleep/variant records. An older native save with
+no home key starts at its first observed block; the original block cannot be
+reconstructed for a mob already moved in that save. Bad existing home data is
+not silently replaced. No external Java save conversion is claimed.
+
+A target resets inactivity to 260; targetless ticks decrement both before and
+after the distance sample. At a distance of at least 15 blocks to the center
+of the home block, once inactivity expires, a separate 100-tick return delay
+counts down and teleports to the block's feet using the current rotation.
+Near ticks pause the return delay; reacquiring a target resets inactivity, not
+the partial return delay. Save/reload retains the anchor, not either countdown.
+Both Knights use the existing native teleport interface and the generated true
+default for `Allow Bosses and Mini Bosses teleport back to their spawn Position`.
+This does not add live config support or change the Colossus's behavior.
+
+The [Beheaded home-return scenario](../../../tests/scenarios/legendary-monsters-beheaded-knight-home.txt)
+uses the authored platform and confirms actual entity ticks using an independent
+effect countdown. Its controls separate an active target, 14 blocks and 16
+blocks, the 99/100-tick return deadline, and a fresh countdown on cold reload
+with the exact same recorded anchor.
