@@ -1,5 +1,5 @@
-//! Bounded reversible chain lookup. Kept out of registration until all of the
-//! reserved slots' native access paths (notably the calculated menu) can fail closed.
+//! Bounded reversible compression for an unpaired regular barrel.
+//! The removal view exposes read-only physical stock, not overlapping calculated amounts.
 use fastnbt::Value;
 use moddedmc_api::{
     content::World,
