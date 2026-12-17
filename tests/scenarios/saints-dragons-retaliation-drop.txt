@@ -28,7 +28,8 @@ cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx
 await 10 Added tag
 cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
-cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+# Keep the hit deterministic, not a test of the 35% reactive dodge.
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70},"saintsdragons:raevyx_combat":{ai_dodge_cooldown:200}}}
 await 10 Modified entity data
 cmd summon minecraft:pig 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Pig
@@ -146,9 +147,19 @@ cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
 await 10 Modified entity data
-cmd fill 1024 100 1027 1027 100 1029 minecraft:water
+# A shallow basin holds still water. On a flat platform, currents can
+# move a surviving drop beyond the search radius within the 80 ticks.
+cmd fill 1023 98 1023 1028 98 1031 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1023 99 1027 1028 99 1031 minecraft:water
 await 10 Successfully filled
-cmd summon minecraft:cod 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+# Keep Volitans in water to suppress the land-only reactive dodge.
+cmd fill 1023 99 1023 1028 99 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 99.2 1025.5 0 0
+await 10 Teleported Ravager
+wait 1
+cmd summon minecraft:cod 1025.5 99.3 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Cod
 cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
 await 10 Applied 1 damage to Ravager
