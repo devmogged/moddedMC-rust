@@ -1,0 +1,42 @@
+# The release transforms dirt two blocks below a spout for 500 mB of water.
+# Save two active machines beside three idle controls. Re-check before any retry.
+name = "cmr-block-spout-fluid"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1025 202 1025 if loaded 1037 200 1025
+cmd fill 1024 200 1024 1039 204 1028 minecraft:air
+cmd setblock 1025 200 1025 minecraft:dirt
+cmd setblock 1025 202 1025 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+cmd setblock 1028 200 1025 minecraft:dirt
+cmd setblock 1028 202 1025 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1031 200 1025 minecraft:dirt
+cmd setblock 1031 202 1025 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}}}]}
+cmd setblock 1034 200 1025 minecraft:dirt
+cmd setblock 1034 202 1025 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:lava",amount:500}}}]}
+cmd setblock 1037 200 1025 minecraft:stone
+cmd setblock 1037 202 1025 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+'''
+
+[machine.fluid_recipe]
+owner = "cmr:block_spout"
+tank = "Tanks[0].TankContent.Fluid"
+clock = "ProcessingTicks"
+fluid = "minecraft:water"
+capacity = 1000
+cost = 500
+input = "minecraft:dirt"
+output = "minecraft:grass_block"
+stations = [
+  {pos = [1025, 202, 1025], target = [1025, 200, 1025], amount = 1000},
+  {pos = [1028, 202, 1025], target = [1028, 200, 1025], amount = 500},
+  {pos = [1031, 202, 1025], target = [1031, 200, 1025], amount = 499},
+  {pos = [1034, 202, 1025], target = [1034, 200, 1025], amount = 500, fluid = "minecraft:lava"},
+  {pos = [1037, 202, 1025], target = [1037, 200, 1025], amount = 500, block = "minecraft:stone"},
+]
+
+[machine.checkpoint]
+ticks = [25, 130]
+intermediate = 76
+idle = -1

@@ -651,6 +651,9 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
 def machine_cases(row):
     """Observe an armed automatic recipe before a retry and after one complete operation."""
     machine = row["machine"]
+    if isinstance(machine, dict) and "fluid_recipe" in machine:
+        from port_fluid_machine_checks import block_recipe_checkpoint
+        return block_recipe_checkpoint(row, checkpoint_case)
     if (row.keys() != {"name", "mods", "prepare", "machine"}
             or not isinstance(row["prepare"], str) or not row["prepare"].strip()
             or not isinstance(machine, dict)

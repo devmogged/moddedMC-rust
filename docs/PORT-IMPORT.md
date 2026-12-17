@@ -391,6 +391,21 @@ checks the partial inventory, flushes, kills the process, checks the same
 inventory before ticking, then verifies completion and one ordinary restart.
 This proves saved work resumes. It does not test failure during commit.
 
+For a recipe that consumes one fluid and transforms a separate world block,
+use [the fluid recipe fixture](../tests/fixtures/cmr-block-spout-fluid.toml).
+`machine.fluid_recipe` names the owner block, the NBT path to an
+`{id,amount}` fluid, the root integer clock, capacity, fluid, cost and
+input/output blocks. Give each station a distinct `pos` and `target` and
+its initial `amount`. Optional `fluid` and `block` overrides exercise wrong
+inputs. The generator derives the exact remaining amount or checks the
+fluid entry is absent when fully consumed. At least one station must run.
+
+Use `machine.checkpoint.ticks` for the partial and completion budgets;
+`intermediate` and `idle` are the expected clock values. Both sides of
+the forced restart check the same partial state, including unchanged
+controls. The final restart verifies the debit and target did not repeat.
+The fixture owns local setup commands; do not put release input in them.
+
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
 Describe each source once and give its destination in `to` with `pos`, `path`,

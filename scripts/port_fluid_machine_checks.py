@@ -1,0 +1,86 @@
+"""Checkpoint a fluid-fed block recipe without inventing commit hooks."""
+
+import re
+
+
+def block_recipe_checkpoint(row, checkpoint_case):
+    """One recipe, several independent machines and their loaded work cells."""
+    machine = row["machine"]
+    if (set(row) != {"name", "mods", "prepare", "machine"}
+            or not isinstance(row["prepare"], str) or not row["prepare"].strip()
+            or set(machine) != {"fluid_recipe", "checkpoint"}):
+        raise ValueError("expected a fluid block recipe and one checkpoint")
+    recipe, checkpoint = machine["fluid_recipe"], machine["checkpoint"]
+    if (not isinstance(recipe, dict)
+            or set(recipe) != {"owner", "tank", "clock", "input", "output", "fluid",
+                              "capacity", "cost", "stations"}
+            or not isinstance(checkpoint, dict) or set(checkpoint) != {"ticks", "intermediate", "idle"}):
+        raise ValueError("missing recipe, tank or checkpoint settings")
+
+    def identifier(value):
+        if (not isinstance(value, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", value)
+                or value in ("minecraft:air", "minecraft:void_air", "minecraft:cave_air", "minecraft:empty")):
+            raise ValueError("expected a nonempty resource id")
+        return value
+
+    owner, source, product, fluid = (identifier(recipe[k]) for k in ("owner", "input", "output", "fluid"))
+    capacity, cost = recipe["capacity"], recipe["cost"]
+    partial, idle = checkpoint["intermediate"], checkpoint["idle"]
+    tank, clock = recipe["tank"], recipe["clock"]
+    if (source == product or type(cost) is not int or type(capacity) is not int
+            or not 0 < cost <= capacity <= 2**31 - 1
+            or any(type(v) is not int or not -(2**31) <= v < 2**31 for v in (partial, idle))
+            or partial == idle):
+        raise ValueError("expected a real conversion, valid costs and distinct progress")
+    if (not isinstance(tank, str) or len(tank) > 256
+            or not re.fullmatch(r"\w+(?:\[\d+\])*(?:\.\w+(?:\[\d+\])*)*", tank, re.ASCII)
+            or not isinstance(clock, str) or not re.fullmatch(r"\w{1,64}", clock, re.ASCII)
+            or re.split(r"[.\[]", tank, maxsplit=1)[0] == clock):
+        raise ValueError("expected a separate tank path and scalar timer")
+    stations = recipe["stations"]
+    if not isinstance(stations, list) or not 1 <= len(stations) <= 8:
+        raise ValueError("expected one to eight stations")
+    loaded = {}
+
+    def position(pos):
+        if (not isinstance(pos, list) or len(pos) != 3
+                or any(type(n) is not int or not -(2**31) <= n < 2**31 for n in pos)
+                or tuple(pos) in loaded):
+            raise ValueError("expected distinct machine and work cells")
+        loaded[tuple(pos)] = " ".join(map(str, pos))
+        return loaded[tuple(pos)]
+
+    labels = ("ready", "partial", "restored", "done", "reloaded")
+    checks = {label: [] for label in labels}
+    productive = False
+    for index, station in enumerate(stations):
+        if not isinstance(station, dict) or station.keys() - {"fluid", "block"} != {"pos", "target", "amount"}:
+            raise ValueError("expected a tank position, target and amount")
+        pos, target = position(station["pos"]), position(station["target"])
+        block, liquid = identifier(station.get("block", source)), identifier(station.get("fluid", fluid))
+        amount = station["amount"]
+        if type(amount) is not int or not 1 <= amount <= capacity:
+            raise ValueError("expected a positive in-capacity fill")
+        runs = block == source and liquid == fluid and amount >= cost
+        productive |= runs
+        for label in labels:
+            finished = runs and label in ("done", "reloaded")
+            left = amount - cost if finished else amount
+            marker = f"moddedmc:fluid-{label}-{index}"
+            tests = [f"if block {pos} {owner}", f"if block {target} {product if finished else block}"]
+            if left:
+                tests.append(f'if data block {pos} {tank}{{id:"{liquid}",amount:{left}}}')
+            else:
+                tests.append(f"unless data block {pos} {tank}")
+            if label != "ready":
+                ticks = partial if runs and not finished else idle
+                tests.append(f"if data block {pos} {{{clock}:{ticks}}}")
+            x, y, z = station["target"]
+            tests.append(f"unless entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..2]")
+            tests.append(f"run data get storage {marker}")
+            checks[label].append(f"await-cmd 20 ^Storage {marker} has the following contents: && execute "
+                                 + " ".join(tests))
+    if not productive:
+        raise ValueError("expected at least one recipe that can run")
+    load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
+    return checkpoint_case(row, load, *("\n".join(checks[label]) for label in labels))

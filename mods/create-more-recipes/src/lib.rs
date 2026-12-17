@@ -12,6 +12,7 @@ mod cooler_visuals;
 mod custom_fan;
 mod smithing_press;
 mod smithing_runtime;
+mod spout_tank;
 mod spout_visuals;
 
 use std::{
@@ -20,7 +21,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use block_spout::{BlockSpout, Fluid as SpoutFluid, Random as SpoutRandom, Recipe, RecipeBook};
+use block_spout::{BlockSpout, Random as SpoutRandom, Recipe, RecipeBook};
 use cooler::{Cooler, Fuel, Heat};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -633,7 +634,12 @@ impl BlockSpoutEntry {
         let Ok(mut entity) = fastnbt::from_bytes::<Value>(&snapshot.nbt) else {
             return;
         };
-        let mut fluid = read_spout_fluid(&entity);
+        let Some(mut fluid) = spout_tank::read(&entity) else {
+            // An unreadable save is neither empty nor fuel. Re-match after a
+            // repair instead of running a stale recipe against a new tank.
+            self.spout.active_recipe = None;
+            return;
+        };
         let previous_fluid = fluid.clone();
         let target = Pos {
             x: pos.x,
@@ -656,10 +662,11 @@ impl BlockSpoutEntry {
             |registry, tag, id| tags.contains(registry, tag, id),
             &mut random,
         );
-        let changed = previous_spout.processing_ticks != self.spout.processing_ticks
-            || previous_fluid != fluid;
-        if changed {
-            if !write_spout_nbt(&mut entity, self.spout.processing_ticks, &fluid) {
+        let remaining = (previous_fluid != fluid).then_some(fluid.amount_mb);
+        if previous_spout.processing_ticks != self.spout.processing_ticks || remaining.is_some() {
+            if spout_tank::write_progress(&mut entity, self.spout.processing_ticks, remaining)
+                .is_none()
+            {
                 self.spout = previous_spout;
                 return;
             }
@@ -741,71 +748,6 @@ impl BlockSpoutEntry {
             self.signal = signal;
         }
     }
-}
-
-fn read_spout_fluid(entity: &Value) -> SpoutFluid {
-    let Value::Compound(root) = entity else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::List(tanks)) = root.get("Tanks") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(segment)) = tanks.first() else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(content)) = segment.get("TankContent") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(fluid)) = content.get("Fluid") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::String(id)) = fluid.get("id") else {
-        return SpoutFluid::empty();
-    };
-    let amount = match fluid.get("amount") {
-        Some(Value::Int(amount)) => (*amount).max(0) as u32,
-        Some(Value::Long(amount)) => (*amount).clamp(0, u32::MAX as i64) as u32,
-        Some(Value::Short(amount)) => (*amount).max(0) as u32,
-        Some(Value::Byte(amount)) => (*amount).max(0) as u32,
-        _ => 0,
-    };
-    if amount == 0 {
-        SpoutFluid::empty()
-    } else {
-        SpoutFluid {
-            id: id.clone(),
-            amount_mb: amount,
-        }
-    }
-}
-
-fn write_spout_nbt(entity: &mut Value, ticks: i32, fluid: &SpoutFluid) -> bool {
-    let Value::Compound(root) = entity else {
-        return false;
-    };
-    root.insert("ProcessingTicks".into(), Value::Int(ticks));
-    let Some(Value::List(tanks)) = root.get_mut("Tanks") else {
-        return fluid.amount_mb == 0;
-    };
-    let Some(Value::Compound(segment)) = tanks.first_mut() else {
-        return fluid.amount_mb == 0;
-    };
-    let Some(Value::Compound(content)) = segment.get_mut("TankContent") else {
-        return fluid.amount_mb == 0;
-    };
-    if fluid.amount_mb == 0 {
-        content.remove("Fluid");
-        return true;
-    }
-    let tank_fluid = content
-        .entry("Fluid".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()));
-    let Value::Compound(tank_fluid) = tank_fluid else {
-        return false;
-    };
-    tank_fluid.insert("id".into(), Value::String(fluid.id.clone()));
-    tank_fluid.insert("amount".into(), Value::Int(fluid.amount_mb as i32));
-    true
 }
 
 fn spout_seed(world: usize, tick: u64, pos: Pos) -> u64 {
