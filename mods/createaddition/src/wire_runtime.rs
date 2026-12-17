@@ -7,7 +7,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
-    block_output::ArchiveEdit,
+    block_output::{ArchiveEdit, CellEdit},
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
@@ -16,10 +16,9 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
-        UseOnBlock, UseResult,
     },
     items::{self, Item},
-    multi_entity_cas::Participant,
+    multi_entity_cas::{self, Participant, PlayerCellSettlement},
     player_transactions::{self, SlotEdit, Transactions},
     private_mesh::{self, Mesh, PrivateMeshes},
     saved_data::{self, Key, SavedData},
@@ -28,7 +27,7 @@ use moddedmc_api::{
         create_wrench::{self, Wrench},
         stationary_energy::settlement,
     },
-    stacks::{self, ItemStacks},
+    stacks::{self, ItemStacks, StacksExtension},
 };
 use std::{
     collections::{BTreeMap, HashMap, hash_map::RandomState},
@@ -68,6 +67,7 @@ static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
+static SPOOL_SETTLEMENT: OnceLock<PlayerCellSettlement> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -365,10 +365,13 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
     interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
     let _ = CONTENT.set(api);
     let _ = INTERACTION.set(interaction);
-    let _ = STACKS.set(stacks::require()?);
+    let stacks = stacks::require()?;
+    stacks.require_extension(StacksExtension::Match)?;
+    let _ = STACKS.set(stacks);
     let effects = effects::require()?;
     let _ = EFFECTS.set(effects);
     let _ = PRIVATE_MESHES.set(private_mesh::require()?);
@@ -383,6 +386,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     }
     let _ = ENTITIES.set(entities);
     let _ = TRANSACTIONS.set(player_transactions::require()?);
+    let _ = SPOOL_SETTLEMENT.set(multi_entity_cas::require_player_cells()?);
     let _ = WRENCH.set(create_wrench::require()?);
     create_contraption::require()?;
     let _ = DATA.set(saved_data::require()?);
@@ -470,7 +474,6 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    interaction.on_use_on_block(reg, use_spool)?;
     interaction.on_player_will_destroy(reg, player_destroy)?;
     let wrench = WRENCH.get().ok_or(RegistrationError::InvalidDefinition)?;
     let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -554,6 +557,24 @@ struct Endpoint {
     data: Compound,
     vertex: Vertex,
 }
+impl Endpoint {
+    fn replacement(&self, p: BlockPos, vertex: &Vertex) -> Option<Vec<u8>> {
+        let mut data = self.data.clone();
+        vertex.save_entity(p, &mut data);
+        fastnbt::to_bytes(&data).ok()
+    }
+
+    fn edit<'a>(&'a self, p: BlockPos, replacement: &'a [u8]) -> CellEdit<'a> {
+        CellEdit {
+            position: pos(p),
+            state: self.snapshot.state,
+            replacement_state: self.snapshot.state,
+            incarnation: self.snapshot.incarnation,
+            expected: Some(&self.snapshot.nbt),
+            replacement: Some(replacement),
+        }
+    }
+}
 fn endpoint(world: World<'_>, p: BlockPos) -> Option<Endpoint> {
     let snapshot = world.entity_snapshot(pos(p))?;
     let spec = *states().get(&snapshot.state)?;
@@ -567,9 +588,8 @@ fn endpoint(world: World<'_>, p: BlockPos) -> Option<Endpoint> {
     })
 }
 fn commit(world: World<'_>, p: BlockPos, ep: &Endpoint, vertex: &Vertex) -> bool {
-    let mut data = ep.data.clone();
-    vertex.save_entity(p, &mut data);
-    fastnbt::to_bytes(&data).is_ok_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
+    ep.replacement(p, vertex)
+        .is_some_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
 }
 
 fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound) -> Option<()> {
@@ -612,14 +632,6 @@ fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
             }
         });
     }
-}
-fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> bool {
-    let Some(now) = endpoint(world, p) else {
-        return false;
-    };
-    now.snapshot.incarnation == old.snapshot.incarnation
-        && now.vertex.slots == expected.slots
-        && commit(world, p, &now, &old.vertex)
 }
 #[derive(Default)]
 struct Runtime {
@@ -1262,32 +1274,34 @@ fn play_result(world: World<'_>, pos: BlockPos, result: WireSound) {
         );
     }
 }
-fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
-    let Some(wire) = spool_type(args.item) else {
-        return UseResult::Pass;
+fn use_spool(
+    args: &mut UseBlock<'_>,
+    raw: &[u8],
+    mut held: Compound,
+    wire: Option<WireType>,
+) -> BlockUseResult {
+    let Some(player) = args.player else {
+        return BlockUseResult::Fail;
     };
+    if !player.may_build() || !args.block_use_allowed(false) {
+        return BlockUseResult::Fail;
+    }
     let b = bp(args.position);
     let Some(eb) = endpoint(args.world, b) else {
-        return UseResult::Pass;
-    };
-    let Some(raw) = args.stack.read() else {
-        return UseResult::Fail;
-    };
-    let Ok(mut held) = fastnbt::from_bytes::<Compound>(&raw) else {
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     };
     let Some(custom) = custom_data(&mut held) else {
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     };
     let selected = selection(custom);
     if selected.is_none() {
         if wire.is_none() && eb.vertex.slots.is_empty() {
             args.action_bar("No wire connection");
             play_result(args.world, b, WireSound::Rejected);
-            return UseResult::Consume;
+            return BlockUseResult::Consume;
         }
         let Some(slot) = eb.spec.available(&eb.vertex, args.hit) else {
-            return UseResult::Pass;
+            return BlockUseResult::Pass;
         };
         for (k, n) in [
             ("x", b.0),
@@ -1299,23 +1313,14 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
         }
         if fastnbt::to_bytes(&held).is_ok_and(|bytes| args.stack.write(&bytes)) {
             args.action_bar("Wire endpoint selected");
-            return UseResult::Consume;
+            return BlockUseResult::Consume;
         }
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     }
     let (a, sa) = selected.unwrap();
     clear_selection(&mut held);
-    let Ok(cleared) = fastnbt::to_bytes(&held) else {
-        return UseResult::Fail;
-    };
-    // Clear on every second click on a wire node, including rejected links.
-    if !args.stack.write(&cleared) {
-        return UseResult::Fail;
-    }
     let Some(ea) = endpoint(args.world, a) else {
-        args.action_bar("Invalid wire endpoint");
-        play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
+        return reject_spool_selection(args, b, &held, "Invalid wire endpoint");
     };
     let mut pair = WireGraph::default();
     pair.observe(a, ea.vertex.clone(), true);
@@ -1334,32 +1339,43 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     };
     let refund = match result {
         Ok(id) => id,
-        Err(e) => {
-            args.action_bar(message(e));
-            play_result(args.world, b, WireSound::Rejected);
-            return UseResult::Consume;
-        }
+        Err(e) => return reject_spool_selection(args, b, &held, message(e)),
     };
-    let va = pair.vertex(a).unwrap();
-    let vb = pair.vertex(b).unwrap();
-    if !commit(args.world, a, &ea, va) {
+    let (Some(va), Some(vb), Some(&stacks), Some(&settlement)) = (
+        pair.vertex(a),
+        pair.vertex(b),
+        STACKS.get(),
+        SPOOL_SETTLEMENT.get(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let (Some(next_a), Some(next_b)) = (ea.replacement(a, va), eb.replacement(b, vb)) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(inventory) = crate::wire_settlement::SpoolInventory::for_click(
+        player,
+        args.main_hand,
+        args.creative,
+        raw,
+        held,
+        stack(refund, 1),
+        stacks,
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    // The endpoints are the physical topology. The host pins both exact
+    // preimages, the active slot and any refund before one commit. The graph
+    // cache below is rebuilt from these authoritative endpoints on load.
+    if !settlement.compare(
+        args.world,
+        player,
+        &inventory.edits(),
+        &[ea.edit(a, &next_a), eb.edit(b, &next_b)],
+        inventory.overflow().as_slice(),
+    ) {
         args.action_bar("Wire endpoint changed");
         play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
-    }
-    if !commit(args.world, b, &eb, vb) {
-        if !restore(args.world, a, &ea, va) {
-            moddedmc_api::error("createaddition wire endpoint rollback failed");
-        }
-        args.action_bar("Wire endpoint changed");
-        play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
-    }
-    if !args.creative {
-        args.stack.shrink(1);
-        if !args.give(&stack(refund, 1)) {
-            drop_item(args.world, b, refund, 1);
-        }
+        return BlockUseResult::Consume;
     }
     with_runtime(args.world, |r| {
         if let Some(e) = endpoint(args.world, a) {
@@ -1384,7 +1400,23 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
             WireSound::Removed
         },
     );
-    UseResult::Consume
+    BlockUseResult::Consume
+}
+
+fn reject_spool_selection(
+    args: &mut UseBlock<'_>,
+    position: BlockPos,
+    held: &Compound,
+    reason: &str,
+) -> BlockUseResult {
+    // The release clears selection for a rejected second click. No endpoint
+    // or spool count has been edited on this validation-only path.
+    if !fastnbt::to_bytes(held).is_ok_and(|bytes| args.stack.write(&bytes)) {
+        return BlockUseResult::Fail;
+    }
+    args.action_bar(reason);
+    play_result(args.world, position, WireSound::Rejected);
+    BlockUseResult::Consume
 }
 fn disconnect(world: World<'_>, p: BlockPos) -> Option<Vec<WireType>> {
     let ep = endpoint(world, p)?;
@@ -1556,6 +1588,12 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(data) = fastnbt::from_bytes::<Compound>(&raw) else {
         return BlockUseResult::Pass;
     };
+    if args.with_item
+        && let Some(Value::String(id)) = data.get("id")
+        && let Some(wire) = spool_type(id)
+    {
+        return use_spool(args, &raw, data, wire);
+    }
     match data.get("id") {
         Some(Value::String(id)) if id == "minecraft:shears" && s.block != 3 => {
             if cut(args.world, bp(args.position), !args.creative) {
