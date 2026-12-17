@@ -28,13 +28,20 @@ await-cmd 5 block data: 1b$ && data get block 2450 101 2450 WeightedEjector.Powe
 cmd tick freeze
 cmd setblock 2449 101 2450 minecraft:air
 cmd tick step 2
-await-cmd 5 block data: .*iron_ingot && data get block 2450 101 2450 WeightedEjector.LaunchedItems
+await-cmd 5 block data: 17$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems[0].item.components."minecraft:custom_data".ejector_proof
+await-cmd 5 block data: 1$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems[0].item.count
+await-cmd 5 ^Test passed && execute unless data block 2451 101 2450 HeldItem
 stop
 start
+# Establish the loaded source/destination again before releasing ticks.
+cmd tick freeze
 botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2450.5 102 2452.5
 await-cmd 20 ^Test passed && execute if loaded 2450 101 2450 if loaded 2451 101 2450
+await-cmd 5 block data: 17$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems[0].item.components."minecraft:custom_data".ejector_proof
+await-cmd 5 block data: 1$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems[0].item.count
+await-cmd 5 ^Test passed && execute unless data block 2451 101 2450 HeldItem
 cmd tick unfreeze
 await-cmd 8 block data: 1$ && data get block 2451 101 2450 HeldItem.Item.count
 await-cmd 5 block data: "minecraft:iron_ingot"$ && data get block 2451 101 2450 HeldItem.Item.id
