@@ -189,6 +189,76 @@ class NativeTest(JavaFixture):
         self.assertIn("slot 3 minecraft:emerald 1", probe)
         self.assertIn("Count: 3$", probe)
 
+    def test_attribute_arrays_bind_only_reviewed_defaults_and_generate_native_probes(self):
+        fields = "net/minecraft/world/entity/ai/attributes/"
+        self.compile_fixture({
+            **SOURCES,
+            "net/minecraft/core/Holder": "public class Holder {}",
+            fields + "Attributes": """
+                import net.minecraft.core.Holder;
+                public class Attributes { public static Holder ARMOR, LUCK; }
+            """,
+            fields + "AttributeModifier": """
+                public class AttributeModifier { public enum Operation { ADD_VALUE, MULTIPLY } }
+            """,
+            "fixture/Accessory": """
+                import net.minecraft.world.item.Item;
+                import net.minecraft.core.Holder;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                import net.minecraft.world.entity.ai.attributes.Attributes;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public class Accessory extends Item {
+                    static final DeferredRegister ITEMS = DeferredRegister.create(Registries.ITEM, "other");
+                    record Bonus(Holder field, double value, Operation op) {}
+                    static class Pin extends Accessory { Pin(Properties props) { super(props); } }
+                    static double computed = 3;
+                    static {
+                        ITEMS.register("bag", () -> new Accessory(new Properties().stacksTo(1)).grant("pin", 2));
+                        ITEMS.register("star", () -> new Pin(new Properties().stacksTo(1)).apply("pin",
+                            new Bonus(Attributes.LUCK, 1, Operation.ADD_VALUE),
+                            new Bonus(Attributes.ARMOR, 3, Operation.ADD_VALUE)));
+                        ITEMS.register("dynamic", () -> new Pin(new Properties()).apply("pin",
+                            new Bonus(Attributes.LUCK, computed, Operation.ADD_VALUE)));
+                        ITEMS.register("scale", () -> new Pin(new Properties()).apply("pin",
+                            new Bonus(Attributes.LUCK, 1, Operation.MULTIPLY)));
+                        ITEMS.register("wrong", () -> new Pin(new Properties()).apply("other",
+                            new Bonus(Attributes.LUCK, 1, Operation.ADD_VALUE)));
+                    }
+                    Accessory(Properties props) { super(props); }
+                    Accessory grant(String slot, int size) { throw new AssertionError(); }
+                    Accessory apply(String slot, Bonus... bonuses) { throw new AssertionError(); }
+                }
+            """
+        })
+        jar = self.root / "other.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.write(self.root / "fixture/Accessory.class", "fixture/Accessory.class")
+            release.writestr("data/curios/tags/item/back.json", '{"values":["other:bag"]}')
+            release.writestr("data/curios/tags/item/pin.json",
+                             '{"values":["other:star","other:dynamic","other:scale","other:wrong"]}')
+        report = port_curios.grants(jar, "fixture/Accessory.grant",
+                                    ("fixture/Accessory$Pin.apply", "fixture/Accessory$Bonus"))
+        self.assertEqual(set(report["skipped"]), {"other:dynamic", "other:scale", "other:wrong"})
+        self.assertEqual(set(report["accessories"]), {"other:star"})
+        keys = ["other:bag", "other:star"]
+        catalog = [dict(id=key, components={"minecraft:max_stack_size": 1,
+                                           "minecraft:custom_data": {"retained": 1}}) for key in keys]
+        bound = port_curios.bind_defaults(catalog, report, keys)
+        custom = bound[1]["components"]["minecraft:custom_data"]
+        self.assertEqual(custom["retained"], 1)
+        self.assertEqual(custom["curios:attribute_modifiers"][1],
+                         dict(type="minecraft:armor", id="other:star", slot="pin", amount=3.0, operation="add_value"))
+        self.assertEqual(port_curios.bind_defaults(bound, report, keys), bound)
+        custom["curios:attribute_modifiers"][0]["amount"] = 9
+        with self.assertRaisesRegex(ValueError, "existing modifiers"):
+            port_curios.bind_defaults(bound, report, keys)
+        probe = port_curios.provider_probe(report, *keys, overflow=True, position=3, rows=2)
+        self.assertIn("is 6$ && attribute tester minecraft:armor get", probe)
+        self.assertIn("bot inventory-click 3 shift-left\nawait-crash", probe)
+        self.assertIn('Item:{id:"other:star",count:1}', probe)
+        self.assertNotIn("minecraft:custom_data", probe)
+
     def test_real_classfile_recognizes_only_proven_factories(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"

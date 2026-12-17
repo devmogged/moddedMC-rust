@@ -113,11 +113,13 @@ class ReadRegistrations {
                 case String s -> "STRING " + symbol(s);
                 case Integer n -> "INT " + n;
                 case Float f when Float.isFinite(f) -> "FLOAT " + f;
+                case Double d when Double.isFinite(d) -> "DOUBLE " + d;
                 default -> "?";
             };
             case java.lang.classfile.instruction.TypeCheckInstruction t when typed && t.opcode() == java.lang.classfile.Opcode.CHECKCAST ->
                     "CHECKCAST " + symbol(t.type().asInternalName());
             case NewObjectInstruction n -> "NEW " + symbol(n.className().asInternalName());
+            case NewReferenceArrayInstruction a -> "ANEWARRAY " + symbol(a.componentType().asInternalName());
             default -> name;
         };
     }

@@ -55,6 +55,8 @@ botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 10 is 2$ && attribute tester minecraft:luck get
 bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
 bot expect inventory-within 6 slot 2 minecraft:emerald 1
 await 10 expect inventory ok slot 2 emerald 1
 bot inventory-click 0 shift-left

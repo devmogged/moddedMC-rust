@@ -278,37 +278,58 @@ def item_components(factory, modifiers, methods, values, holders=None):
 
 
 def literal_setters(methods, owner, name):
-    """Read a reviewed (String, int) fluent setter on a freshly constructed item.
+    """Read a reviewed (String, int) fluent setter on a freshly constructed item."""
+    def operands(code):
+        if len(code) != 2 or code[0][0] != "STRING" or code[1][0] != "INT":
+            raise ValueError("review factory or nonliteral setter")
+        return [code[0][1], int(code[1][1])]
 
-    Return operands, not a judgement about the helper's effects. Reject additional
-    state, computed arguments or a second declaration of the same item.
-    """
-    call = ("INVOKEVIRTUAL", owner, name, f"(Ljava/lang/String;I)L{owner};")
+    return fluent_setters(methods, owner, name, f"(Ljava/lang/String;I)L{owner};", operands)
+
+
+def record_array(code, record, descriptor, width):
+    """Split javac's inline varargs array into ordered, freshly constructed records."""
+    if (len(code) < 2 or code[0][0] != "INT" or code[1] != ("ANEWARRAY", record)
+            or not 1 <= int(code[0][1]) <= 64 or len(code) != 2 + int(code[0][1]) * (6 + width)):
+        raise ValueError("review computed or empty record array")
+    for index in range(int(code[0][1])):
+        pos = 2 + index * (6 + width)
+        row = code[pos:pos + 6 + width]
+        if (row[:4] != [("DUP",), ("INT", str(index)), ("NEW", record), ("DUP",)]
+                or row[-2:] != [("INVOKESPECIAL", record, "<init>", descriptor), ("AASTORE",)]):
+            raise ValueError("review record constructor or array index")
+        yield row[4:-2]
+
+
+def fluent_setters(methods, owner, name, descriptor, operands):
+    """Read one reviewed call. The operand reader must consume its entire argument list."""
+    call = ("INVOKEVIRTUAL", owner, name, descriptor)
+    init = ("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};)V")
     found, skipped, seen = {}, {}, set()
     for ns, path, factory, modifiers in declarations(methods):
         key = f"{ns}:{path}"
         code = methods.get(factory, ())
-        if key in seen and (key in found or any(op[:3] == call[:3] for op in code)):
+        matches = any(op[:3] == call[:3] for op in code)
+        if key in seen and (key in found or matches):
             found.pop(key, None)
             skipped[key] = "ambiguous registration"
             continue
         seen.add(key)
-        if not any(op[:3] == call[:3] for op in code):
+        if not matches:
             continue
         if (modifiers != [] or factory[2] not in {f"()L{ITEM};", f"()L{owner};"}
-                or len(code) < 10 or code[:2] != [("NEW", owner), ("DUP",)]
-                or code[-5] != ("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};)V")
-                or code[-4][0] != "STRING" or code[-3][0] != "INT"
+                or code[:2] != [("NEW", owner), ("DUP",)] or init not in code
                 or code[-2:] != [call, ("ARETURN",)]):
             skipped[key] = "review factory or nonliteral setter"
             continue
         try:
-            components, _ = properties(code[2:-5], methods, {})
+            start = code.index(init)
+            components, _ = properties(code[2:start], methods, {})
+            arguments = operands(code[start + 1:-2])
         except ValueError as error:
             skipped[key] = str(error)
             continue
-        found[key] = dict(factory=factory, setter=call[1:], arguments=[code[-4][1], int(code[-3][1])],
-                          components=components)
+        found[key] = dict(factory=factory, setter=call[1:], arguments=arguments, components=components)
     return found, skipped
 
 

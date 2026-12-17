@@ -11,6 +11,7 @@ use moddedmc_api::{
     entities::{self, Entities, Entity},
     mobs::{self, AttributeModifiers, AttributeOperation},
     player_transactions::{self, DurableOverflowGive},
+    stacks::{self, ItemStacks, StacksExtension},
 };
 use serde::Deserialize;
 
@@ -22,13 +23,17 @@ use super::{
 #[derive(Clone, Copy)]
 pub(super) struct Effects {
     entities: Entities,
+    stacks: ItemStacks,
     attributes: AttributeModifiers,
     returns: DurableOverflowGive,
 }
 
 impl Effects {
     pub(super) fn require() -> Result<Self, InterfaceUnavailable> {
+        let stacks = stacks::require()?;
+        stacks.require_extension(StacksExtension::Component)?;
         Ok(Self {
+            stacks,
             entities: entities::require()?,
             attributes: mobs::require_attribute_modifiers()?,
             returns: player_transactions::require_durable_overflow_give()?,
@@ -101,16 +106,24 @@ const MAX_GRANT_PASSES: usize = 64;
 
 fn entries(raw: &[u8]) -> Option<Vec<Entry>> {
     let stack: Compound = fastnbt::from_bytes(raw).ok()?;
-    let Value::Compound(components) = stack.get("components")? else {
-        return None;
+    let direct = match stack.get("components") {
+        Some(Value::Compound(components)) => components.get(COMPONENT),
+        _ => None,
     };
-    // The native stack format carries foreign components in minecraft:custom_data.
-    let component = components.get(COMPONENT).or_else(|| {
-        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+    // Saved stacks only contain patches. Resolve the effective custom data so
+    // registered defaults apply unless the item explicitly replaced or removed them.
+    let resolved: Compound;
+    let component = if let Some(direct) = direct {
+        direct
+    } else {
+        let stacks = RUNTIME.get()?.attributes.stacks;
+        let bytes = stacks.component(raw, "minecraft:custom_data")?;
+        resolved = fastnbt::from_bytes(&bytes).ok()?;
+        let Value::Compound(custom) = resolved.get("value")? else {
             return None;
         };
-        custom.get(COMPONENT)
-    })?;
+        custom.get(COMPONENT)?
+    };
     let list = match component {
         Value::Compound(full) => full.get("modifiers")?,
         shorthand => shorthand,

@@ -191,7 +191,6 @@ struct Curios;
 impl Mod for Curios {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::get();
-        stacks::require()?;
         let menus = inventory_menu::require_managed()?;
         inventory_menu::require_before_slots()?;
         let _ = INTERFACES.set(Interfaces {

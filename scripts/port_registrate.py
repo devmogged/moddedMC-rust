@@ -54,7 +54,7 @@ def registries(initializers):
 
 def tag_array(code, i):
     """Only accept an array literal of tag fields. Tags themselves come from release data."""
-    if i + 1 >= len(code) or code[i][0] != "INT" or code[i + 1] != ("ANEWARRAY",):
+    if i + 1 >= len(code) or code[i][0] != "INT" or code[i + 1] != ("ANEWARRAY", TAG[1:-1]):
         return None
     count = int(code[i][1])
     if not 0 <= count <= 64:
