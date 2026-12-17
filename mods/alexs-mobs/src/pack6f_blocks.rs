@@ -558,15 +558,6 @@ struct Capsid {
     transform: u16,
 }
 impl Capsid {
-    fn load(world: World<'_>, pos: Pos) -> Self {
-        world
-            .entity(pos)
-            .and_then(|b| fastnbt::from_bytes(&b).ok())
-            .unwrap_or_default()
-    }
-    fn save(&self, world: World<'_>, pos: Pos) -> bool {
-        fastnbt::to_bytes(self).is_ok_and(|b| world.set_entity(pos, &b))
-    }
     fn replacement(&self, snapshot: &EntitySnapshot) -> Option<Vec<u8>> {
         let mut current = fastnbt::from_bytes::<super::MobNbt>(&snapshot.nbt).ok()?;
         let Value::Compound(fields) = fastnbt::to_value(self).ok()? else {
@@ -576,6 +567,29 @@ impl Capsid {
         current.extend(fields);
         fastnbt::to_bytes(&current).ok()
     }
+    fn conversion(&self, result: &str) -> Option<(Self, Option<super::MobNbt>)> {
+        let original = self.stack.as_ref()?;
+        let Value::Int(count) = original.get("count")? else {
+            return None;
+        };
+        if *count < 1 {
+            return None;
+        }
+        let remainder = (*count > 1).then(|| {
+            let mut item = original.clone();
+            item.insert("count".into(), Value::Int(count - 1));
+            item
+        });
+        let converted = Self {
+            stack: Some(super::MobNbt::from([
+                ("id".into(), Value::String(result.into())),
+                ("count".into(), Value::Int(1)),
+            ])),
+            transform: 0,
+        };
+        Some((converted, remainder))
+    }
+
     fn stack_limit(&self, stacks: stacks::ItemStacks, incoming_limit: u32) -> u32 {
         self.stack
             .as_ref()
@@ -783,7 +797,15 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
     for &pos in &positions {
-        let mut data = Capsid::load(world, pos);
+        let Some(snapshot) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        if !is_block(c, snapshot.state, CAPSID) {
+            continue;
+        }
+        let Ok(mut data) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
+            continue;
+        };
         let Some(item) = &data.stack else { continue };
         let above = Pos {
             y: pos.y + 1,
@@ -799,24 +821,39 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         // The source converts when transformTime exceeds the recipe duration.
         if data.transform <= duration {
             data.transform += 1;
-            data.save(world, pos);
+            if let Some(after) = data.replacement(&snapshot) {
+                world.compare_entity(pos, &snapshot, &after);
+            }
             continue;
         }
-        let mut extra = item.clone();
-        let remaining = match extra.get("count") {
-            Some(Value::Int(n)) => n - 1,
-            _ => 0,
+        let Some((converted, remainder)) = data.conversion(result) else {
+            continue;
         };
-        data.stack = Some(super::MobNbt::from([
-            ("id".into(), Value::String(result.into())),
-            ("count".into(), Value::Int(1)),
-        ]));
-        data.transform = 0;
-        if data.save(world, pos) && remaining > 0 {
-            extra.insert("count".into(), Value::Int(remaining));
-            if let (Ok(st), Ok(raw)) = (stacks::require(), fastnbt::to_bytes(&extra)) {
-                st.spawn(world, center(pos), [0.; 3], &raw);
-            }
+        let Some(after) = converted.replacement(&snapshot) else {
+            continue;
+        };
+        if let Some(remainder) = remainder {
+            let (Ok(output), Ok(stack)) = (
+                block_output::require_positioned(),
+                fastnbt::to_bytes(&remainder),
+            ) else {
+                continue;
+            };
+            // The exact cell and its tagged remainder share one durable decision.
+            // A rejected decision leaves the original slot available for retry.
+            output.item(
+                world,
+                BlockEntityEdit {
+                    position: pos,
+                    expected: &snapshot,
+                    replacement: &after,
+                },
+                &stack,
+                center(pos),
+                [0.; 3],
+            );
+        } else {
+            world.compare_entity(pos, &snapshot, &after);
         }
     }
     if !positions.is_empty() {
@@ -825,5 +862,67 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             .unwrap_or_else(|e| e.into_inner())
             .insert(world.id(), positions);
         HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod capsid_conservation_tests {
+    use super::*;
+
+    fn input(count: i32) -> Capsid {
+        Capsid {
+            stack: Some(super::super::MobNbt::from([
+                (
+                    "id".into(),
+                    Value::String("alexsmobs:mosquito_larva".into()),
+                ),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(HashMap::from([(
+                        "minecraft:custom_data".into(),
+                        Value::Compound(HashMap::from([
+                            ("CapsidProbe".into(), Value::Int(61)),
+                            ("Nested".into(), Value::String("kept".into())),
+                        ])),
+                    )])),
+                ),
+            ])),
+            transform: 121,
+        }
+    }
+
+    #[test]
+    fn conversion_keeps_all_components_on_the_original_remainder_only() {
+        let original = input(3);
+        let (converted, remainder) = original.conversion("alexsmobs:mysterious_worm").unwrap();
+        assert_eq!(converted.transform, 0);
+        assert_eq!(
+            converted.stack.unwrap(),
+            super::super::MobNbt::from([
+                (
+                    "id".into(),
+                    Value::String("alexsmobs:mysterious_worm".into())
+                ),
+                ("count".into(), Value::Int(1)),
+            ])
+        );
+        let mut expected = original.stack.unwrap();
+        expected.insert("count".into(), Value::Int(2));
+        assert_eq!(remainder, Some(expected));
+    }
+
+    #[test]
+    fn single_units_have_no_ground_output_and_malformed_counts_are_refused() {
+        let (converted, remainder) = input(1).conversion("alexsmobs:mysterious_worm").unwrap();
+        assert_eq!(converted.stack.unwrap().get("count"), Some(&Value::Int(1)));
+        assert!(remainder.is_none());
+        assert!(input(0).conversion("alexsmobs:mysterious_worm").is_none());
+        let mut bad = input(1);
+        bad.stack
+            .as_mut()
+            .unwrap()
+            .insert("count".into(), Value::Byte(1));
+        assert!(bad.conversion("alexsmobs:mysterious_worm").is_none());
     }
 }
