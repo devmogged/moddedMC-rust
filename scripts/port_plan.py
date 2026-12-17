@@ -25,6 +25,7 @@ import port_menu_slots
 import port_mob_sounds
 import port_modules
 import port_motion
+import port_recipes
 import port_registry
 import port_settings
 import port_spawns
@@ -89,6 +90,14 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_native.catalog_module(chosen)
                 row.update(registrations=len(chosen))
+            elif name == "machine":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during machine recipe analysis")
+                chosen = port_recipes.machine_recipe_policy(release, policy)
+                expected = port_recipes.machine_recipe_module(chosen)
+                row.update(families=chosen["types"])
             elif name == "trade":
                 policy, _ = decode(rules.read_bytes(), rules)
                 report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])

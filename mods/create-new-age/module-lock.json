@@ -4,6 +4,13 @@
     "create_new_age"
   ],
   "modules": {
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "6a4d47ee9fa51a81692864a7b168e0165054422cbc4aec4c64a33e7524e1fd20"
+      },
+      "sha256": "210af556c2feb3f7c781d36b710d24a2db06ff3a2e4322eb0efff45df7bae75c"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {

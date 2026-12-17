@@ -13,7 +13,9 @@ import port_batch
 import port_item_maps
 import port_modules
 import port_native
+import port_recipes
 import port_spawns
+from port_jar import Release
 
 
 class ModuleUpdates(unittest.TestCase):
@@ -52,6 +54,28 @@ class ModuleUpdates(unittest.TestCase):
     def update(self, *ports, jar=None, against=None, write=True):
         entries = [dict(port=str(p), jar=jar or self.new, against=against or self.old) for p in ports]
         return port_modules.refresh(entries, write=write)
+
+    def test_adopt_reproducible_machine_wrapper_from_a_pinned_family(self):
+        jar = self.root / "charger.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            z.writestr("data/demo/recipe/charging/single.json", '{"type":"demo:charging"}')
+        rules = dict(rust_module="charging", book="Book", loader="items",
+                     return_generation=True, types=["demo:charging"])
+        (self.port / "machine-rules.json").write_text(json.dumps(rules))
+        module = self.port / port_recipes.MACHINE_MODULE
+        release = Release(jar, normalize=False)
+        module.write_bytes(port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, rules)))
+        result = port_modules.refresh([dict(jar=str(jar), port=str(self.port))],
+                                      ["machine"], write=True, explicit=True)
+        self.assertEqual(result[0]["modules"], ["machine"])
+        self.assertEqual(port_modules.read_lock(self.port)["sha256"], release.sha256)
+        self.assertIn("item_recipe_book::<Book>", module.read_text())
+        self.assertIn("Option<(u64, Arc<Book>)>", module.read_text())
+        with self.assertRaisesRegex(ValueError, "missing in pinned release"):
+            port_recipes.machine_recipe_policy(release, dict(rules, types=["demo:unobserved"]))
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, rust_module="other::arbitrary"))
 
     def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
         def release(name, ticks, remove):

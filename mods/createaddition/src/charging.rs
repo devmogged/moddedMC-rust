@@ -12,7 +12,7 @@ use serde_json::Value as Json;
 use std::{
     collections::{HashMap, hash_map::RandomState},
     hash::BuildHasher,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, OnceLock},
 };
 
 type Tag = HashMap<String, Value>;
@@ -130,7 +130,7 @@ fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
 }
 
 impl Book {
-    fn add(
+    pub(crate) fn add(
         &mut self,
         id: String,
         bytes: &[u8],
@@ -186,7 +186,6 @@ impl Book {
     }
 }
 
-static CACHE: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
 static EPOCH: OnceLock<i64> = OnceLock::new();
 static ASSEMBLIES: OnceLock<Assemblies> = OnceLock::new();
 const PROGRESS: &str = "ChargingProgress";
@@ -390,40 +389,5 @@ pub fn register() -> Result<(), RegistrationError> {
 }
 
 pub fn current() -> Option<(u64, Arc<Book>)> {
-    let resources = resources::require().ok()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((g, book)) = &*cache
-        && *g == generation
-    {
-        return Some((generation, Arc::clone(book)));
-    }
-    let tags = tags::require().ok()?;
-    let stacks = stacks::require().ok()?;
-    let mut resolved = HashMap::new();
-    let mut book = Book::default();
-    for id in resources.list("recipe")? {
-        if let Some(bytes) = resources.read(&id) {
-            book.add(
-                id,
-                &bytes,
-                |tag| {
-                    resolved
-                        .entry(tag.to_owned())
-                        .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                        .clone()
-                },
-                |stack| stacks.info(stack).is_some_and(|i| i.max_count > 0),
-            );
-        }
-    }
-    if resources.generation() != generation {
-        return None;
-    }
-    let book = Arc::new(book);
-    *cache = Some((generation, Arc::clone(&book)));
-    Some((generation, book))
+    crate::release_machine_recipes::current(resources::require().ok()?)
 }

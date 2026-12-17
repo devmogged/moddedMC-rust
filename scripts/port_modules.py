@@ -13,6 +13,7 @@ import port_item_maps
 import port_layouts
 import port_native
 import port_probe
+import port_recipes
 import port_settings
 import port_state_models
 import port_sync
@@ -28,6 +29,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
             factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
+            machine=port_recipes.MACHINE_MODULE,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
