@@ -176,7 +176,130 @@ def profiles(methods, owner, spec, writes):
     return result
 
 
+def section_parameter(methods, owner, child, desc):
+    """An inner settings object stores its boxed integer via parent[.field...].define."""
+    code, _ = constructor(methods, child, desc)
+    if len(code) < 9 or code[-2][:2] != ("PUTFIELD", child):
+        raise ValueError("expected a single stored setting")
+    field, kind = code[-2][2:]
+    key, call = code[-6], code[-3]
+    if (len(key) != 2 or key[0] != "STRING" or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key[1])
+            or not any(f[0] != "STATIC" and f[1:] == (field, kind) for f in methods[child, "<fields>", "-"])
+            or not kind.startswith("L") or len(call) != 4 or call[0] not in ("INVOKEINTERFACE", "INVOKEVIRTUAL")
+            or call[2:] != ("define", f"({STRING}Ljava/lang/Object;){kind}")
+            or code[-5:-3] != [("LOAD", "3"),
+                               ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")]):
+        raise ValueError("expected a named integer passed directly to define")
+    receiver = call[1]
+    i = len(code) - 7
+    while i >= 0 and code[i][0] == "GETFIELD" and code[i][3] == f"L{receiver};":
+        receiver = code[i][1]
+        i -= 1
+    if (i < 1 or receiver != owner or code[i-1:i+1] != [("LOAD", "0"), ("LOAD", "1")]
+            or any(op[0] == "PUTFIELD" and op[3] != f"L{owner};" for op in code[:i-1])):
+        raise ValueError("expected the section's parent as builder source")
+    # The key passed to the provider need not equal the Java backing field.
+    # Preserve both so changing either invalidates an update.
+    return dict(key=key[1], field=field, operand=3, bounds=None, provider=list(call[1:]),
+                path=[list(op[1:]) for op in code[i+1:-6]]), kind
+
+
+def section_call(code, i, child, desc, bodies, base):
+    """Only accept a literal profile with empty trailing varargs and no object substitution."""
+    factory = None
+    if code[i-1][:2] == ("INVOKEVIRTUAL", child):
+        _, _, method, result = code[i-1]
+        factory = [child, method, result]
+        finish = [("LOAD", "0"), ("ARETURN",)]
+        if result != f"()L{child};" or bodies.get(tuple(factory)) not in (
+                [("INSTANCE",), *finish],
+                [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", base, method, f"()L{base};"),
+                 ("POP",), *finish]):
+            raise ValueError("expected a finalizer returning the original section")
+        i -= 1
+    if (i < 9 or code[i-9:i-5] != [("LOAD", "0"), ("NEW", child), ("DUP",), ("LOAD", "0")]
+            or code[i-5][0] != "STRING" or code[i-4][0] != "INT"
+            or code[i-3:i] != [("INT", "0"), ("ARRAY", "java/lang/String"),
+                               ("INVOKESPECIAL", child, "<init>", desc)]):
+        raise ValueError("expected literal section label, integer and empty string array")
+    return dict(group=child, descriptor=desc, factory=factory, label=" ".join(code[i-5][1:]),
+                defaults=[int(code[i-4][1])])
+
+
+def nested_profiles(jar, digest, sections):
+    """Find parent-owned sections independently of the Forge builder classes."""
+    if not sections.classes:
+        return {}
+    methods = next(method_groups([sections], "--settings"))
+    children = {}
+    for child, name, desc in methods:
+        if name == "<init>" and (m := re.fullmatch(r"\(L([^;]+);Ljava/lang/String;I\[Ljava/lang/String;\)V", desc)):
+            owner = m[1]
+            if any(f[0] != "STATIC" and f[2] == f"L{child};"
+                   for f in methods.get((owner, "<fields>", "-"), ())):
+                children.setdefault(owner, {})[child] = desc
+    if not children:
+        return {}
+
+    # Mutable fields can also be written by helpers which never invoke a
+    # constructor. Re-read all references to each section and entry type.
+    refs = Registrations()
+    markers = set()
+    for group_types in children.values():
+        for child, desc in group_types.items():
+            markers.add(f"L{child};")
+            code = methods[child, "<init>", desc]
+            if len(code) >= 2 and code[-2][:2] == ("PUTFIELD", child) and code[-2][3].startswith("L"):
+                markers.add(code[-2][3])
+    if len(markers) > 256:
+        raise ValueError("too many nested settings types to verify")
+    refs.markers = tuple(t.encode() for t in markers)
+
+    def visit(kind, name, raw):
+        if kind == "class":
+            if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
+                raise ValueError(f"{name}: review version-specific section")
+            refs(kind, name, raw)
+
+    if Release(jar, visit, normalize=False).sha256 != digest:
+        raise ValueError("release changed during section analysis")
+    index = next(method_groups([refs], "--settings"))
+    writes = Counter(op[2:] for (_, name, _), body in index.items() if name == "<writes>" for op in body)
+    bodies = next(method_groups([sections], "--tables"))
+    bases = {c: t for c, n, t in bodies if n == "<type>"}
+    owners = {}
+    for owner, group_types in children.items():
+        roots = [d for c, n, d in methods if (c, n) == (owner, "<init>")]
+        if len(roots) != 1:
+            continue
+        try:
+            code, _ = constructor(methods, owner, roots[0])
+        except ValueError:
+            continue
+        row = dict(descriptor=roots[0], groups={}, values={}, initializers={}, forwarded={}, review={})
+        for i, op in enumerate(code):
+            if op[:2] != ("PUTFIELD", owner) or (child := op[3][1:-1]) not in group_types:
+                continue
+            field, kind = op[2:]
+            try:
+                desc = group_types[child]
+                param, entry = section_parameter(methods, owner, child, desc)
+                if (not any(f[0] != "STATIC" and f[1:] == (field, kind)
+                            for f in methods[owner, "<fields>", "-"])
+                        or writes[field, kind] != 1 or writes[param["field"], entry] != 1):
+                    raise ValueError("additional or ambiguous section writer")
+                binding = section_call(code, i, child, desc, bodies, bases.get(child))
+                row["forwarded"][field] = dict(binding, parameters=[param])
+            except ValueError as error:
+                row["review"][field] = dict(type=kind, reason=str(error))
+        if row["forwarded"] or row["review"]:
+            owners[owner] = row
+    return owners
+
+
 def scan(jar, expected=None):
+    sections = Registrations()
+    sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
                         for suffix in ("$Builder", "$IntValue;", "$BooleanValue;"))
@@ -184,9 +307,10 @@ def scan(jar, expected=None):
     def visit(kind, name, raw):
         if kind != "class":
             return
-        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers):
+        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers):
             raise ValueError(f"{name}: review version-specific settings")
         reg(kind, name, raw)
+        sections(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
@@ -203,6 +327,18 @@ def scan(jar, expected=None):
             if owner in owners:
                 raise ValueError(f"{owner}: ambiguous configuration builder")
             owners[owner] = profiles(methods, owner, roots[desc], writes)
+    for owner, row in nested_profiles(jar, release.sha256, sections).items():
+        if owner not in owners:
+            owners[owner] = row
+            continue
+        # A Forge builder can also delegate to a parent-bound section.
+        config = owners[owner]
+        if (config["descriptor"] != row["descriptor"]
+                or (config["forwarded"].keys() | config["review"].keys())
+                & (row["forwarded"].keys() | row["review"].keys())):
+            raise ValueError(f"{owner}: ambiguous configuration section")
+        for key in ("forwarded", "review"):
+            config[key].update(row[key])
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -242,7 +378,7 @@ def select_forwarded(row, child, schema):
             raise ValueError(f"{child}.{name}: {reason}")
         if "parameters" in arg:
             for param, key, limits in zip(arg["parameters"], keys, bounds, strict=True):
-                if param["key"] != key or param["bounds"] != limits:
+                if param["key"] != key or (param["bounds"] is not None and param["bounds"] != limits):
                     raise ValueError(f"{name}.{key}: review local parameter name, order or bounds")
         for key, value, (low, high) in zip(keys, arg["defaults"], bounds, strict=True):
             if not low <= value <= high:
@@ -251,7 +387,7 @@ def select_forwarded(row, child, schema):
 
 
 def select(report, policy):
-    maps = ("groups", "values", "initializers", "additional_values", "forwarded")
+    maps = ("groups", "values", "initializers", "additional_values", "forwarded", "additional_forwarded")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -281,11 +417,17 @@ def select(report, policy):
             types.append(native_type(param, rule[1:]))
         for name, entry in group["fields"].items():
             chosen[name] = dict(group=child, keys=keys, types=types, **entry)
-    for child, schema in policy.get("forwarded", {}).items():
-        for name, entry in select_forwarded(row, child, schema):
-            if name in chosen:
-                raise ValueError(f"{child}.{name}: duplicate settings field")
-            chosen[name] = entry
+    forwarded = [(owner, policy.get("forwarded", {}))]
+    for declaring, groups in policy.get("additional_forwarded", {}).items():
+        if declaring == owner or not isinstance(groups, dict) or not groups:
+            raise ValueError(f"{declaring}: expected profiles from a separate settings owner")
+        forwarded.append((declaring, groups))
+    for declaring, groups in forwarded:
+        for child, schema in groups.items():
+            for name, entry in select_forwarded(builder(declaring), child, schema):
+                if name in chosen:
+                    raise ValueError(f"{child}.{name}: duplicate settings field")
+                chosen[name] = entry
     sources = [(owner, kind, policy.get(kind, {})) for kind in ("values", "initializers")]
     for child, fields in policy.get("additional_values", {}).items():
         if child == owner or not isinstance(fields, dict) or not fields:

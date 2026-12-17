@@ -188,7 +188,18 @@ Hopper tier. For external classes the scan only proves call-site arguments;
 review the names and bounds in the library whenever it changes. Updates
 stop for changed factory routes, renamed fields or smaller values.
 
-This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
+The same `forwarded` rules can select sections constructed with a parent, a
+literal label, an integer and an empty string array. The section must pass
+the boxed integer to `define(key, value)` through its parent and store the
+result. A trailing builder call must return the original section. Check the
+provider path, config key and backing field in the report: each is tracked
+separately. A second writer to the section or entry stops selection. A null
+`bounds` value means the provider exposes no range here; choose explicit
+native limits in `parameters` rather than inferring provider validation.
+For another declaring class, put its map of section classes and rules under
+`additional_forwarded[owner]`. No runtime overrides are inferred.
+
+For `groups`, a profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
 

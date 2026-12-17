@@ -160,6 +160,128 @@ class Limits {
             with self.subTest(arg=arg), self.assertRaises(ValueError):
                 read(port_settings.scan(self.jar("computed", changed)))
 
+    def test_parent_owned_sections_bind_literal_defaults_without_running_release_code(self):
+        source = """
+interface Provider { Entry define(String key, Object n); }
+class Entry {}
+class Base { Base finish() { throw new AssertionError(); } }
+class Panel extends Base {
+    Entry scale;
+    Panel(Server parent, String name, int n, String... notes) {
+        scale = parent.api.define("scaleFactor", n);
+    }
+    Panel finish() { super.finish(); return this; }
+    Panel replace() { return null; }
+}
+class Adjusted {
+    Entry hidden;
+    Adjusted(Server parent, String name, int n, String... notes) {
+        hidden = parent.api.define("newValue", n + 1);
+    }
+}
+class Server {
+    final Provider api;
+    Panel small, large, altered, computed, replaced, annotated;
+    Adjusted adjusted;
+    Server(Provider p) {
+        api = p;
+        small = new Panel(this, "Small", 2);
+        large = new Panel(this, "Large", 12).finish();
+        altered = new Panel(this, "Altered", 10);
+        computed = new Panel(this, "Computed", Math.max(3, 8));
+        replaced = new Panel(this, "Replaced", 6).replace();
+        annotated = new Panel(this, "Annotated", 5, "extra");
+        adjusted = new Adjusted(this, "Adjusted", 2);
+    }
+}
+class Writer { static void edit(Server target) { target.altered = null; } }
+class Theme {
+    final Provider api;
+    Palette palette;
+    Theme(Provider p) { api = p; palette = new Palette(this, "Tones", 4).activate(); }
+}
+class Palette {
+    final Entry shades;
+    Palette(Theme parent, String name, int n, String... notes) {
+        shades = parent.api.define("shades", n);
+    }
+    Palette activate() { return this; }
+}
+"""
+        report = port_settings.scan(self.jar("sections", source))
+        panel = dict(fields=["small", "large"], parameters=[["scaleFactor", "u8", 1, 32]])
+        palette = dict(fields=["palette"], parameters=[["shades", "u8", 1, 32]])
+        rules = dict(owner="demo/Server", forwarded={"demo/Panel": panel},
+                     additional_forwarded={"demo/Theme": {"demo/Palette": palette}})
+        selected = port_settings.select(report, rules)
+        self.assertEqual(set(selected), {"small", "large", "palette"})
+        self.assertEqual(selected["large"]["defaults"], [12])
+        self.assertEqual(selected["large"]["factory"][1], "finish")
+        param = selected["large"]["parameters"][0]
+        self.assertEqual((param["key"], param["field"], param["bounds"]), ("scaleFactor", "scale", None))
+        self.assertEqual(param["provider"][0], "demo/Provider")
+        self.assertIn(b"const PALETTE: u8 = 4;", port_settings.module(selected))
+        review = report["owners"]["demo/Server"]["review"]
+        self.assertIn("writer", review["altered"]["reason"])
+        for name in ("altered", "computed", "replaced", "annotated", "adjusted"):
+            with self.subTest(field=name), self.assertRaises(ValueError):
+                group = "demo/Adjusted" if name == "adjusted" else "demo/Panel"
+                self.assertIn(name, review)
+                port_settings.select(report, dict(rules, forwarded={group: dict(panel, fields=[name])}))
+        for change in (dict(additional_forwarded={"demo/Server": {}}),
+                       dict(additional_forwarded={"demo/Unknown": {"demo/Palette": palette}}),
+                       dict(forwarded={"demo/Panel": dict(panel, parameters=[["scale", "u8", 1, 32]])}),
+                       dict(forwarded={"demo/Panel": dict(panel, parameters=[["scaleFactor", "u8", 1, 8]])})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_settings.select(report, rules | change)
+        for change in (dict(parameters=[param | {"field": "renamed"}]), dict(defaults=[11]),
+                       dict(label="Other"), dict(factory=None)):
+            with self.assertRaises(ValueError):
+                port_settings.check_update(selected, selected | {"large": selected["large"] | change})
+
+    def test_parent_section_and_direct_defaults_can_share_a_builder(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue width;
+    final Group items;
+    Server(Builder builder) {
+        width = builder.defineInRange("width", 9, 1, 12);
+        items = new Group(this, "Items", 36);
+    }
+    Entry define(String key, Object value) { throw new AssertionError(); }
+}
+class Entry {}
+class Group {
+    final Entry slots;
+    Group(Server parent, String label, int n, String... notes) { slots = parent.define("slots", n); }
+}
+"""
+        report = port_settings.scan(self.jar("combined", source))
+        rules = dict(owner="demo/Server", values={"width": ["u8", 1, 12]},
+                     forwarded={"demo/Group": dict(fields=["items"], parameters=[["slots", "u8", 1, 128]])})
+        chosen = port_settings.select(report, rules)
+        self.assertEqual({k: v["defaults"] for k, v in chosen.items()}, {"width": [9], "items": [36]})
+        with self.assertRaises(ValueError):
+            port_settings.select(report, rules | {"values": {"items": ["u8", 1, 12]}})
+
+    def test_section_entry_cannot_be_reassigned_from_an_unrelated_helper(self):
+        source = """
+class Server {
+    Config config;
+    Server() { config = new Config(this, "Configuration", 8); }
+    Entry define(String key, Object n) { throw new AssertionError(); }
+}
+class Entry {}
+class Config {
+    Entry depth;
+    Config(Server parent, String label, int n, String... notes) { depth = parent.define("depth", n); }
+}
+class Helper { static void change(Config c) { c.depth = null; } }
+"""
+        report = port_settings.scan(self.jar("writer", source))
+        self.assertIn("writer", report["owners"]["demo/Server"]["review"]["config"]["reason"])
+
     def test_settings_from_other_builders_keep_owners_and_bounds_separate(self):
         other = """
 class Extra {
