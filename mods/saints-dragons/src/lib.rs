@@ -124,6 +124,7 @@ static STRUCTURE_MOBS: OnceLock<mobs::StructureMobs> = OnceLock::new();
 static MOB_AI: OnceLock<MobAi> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static ITEM_DEFAULTS: OnceLock<items::ItemDefaults> = OnceLock::new();
+static CATALOG_DEFAULTS: OnceLock<items::ItemDefaultsWithRemovals> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
@@ -304,6 +305,7 @@ impl Mod for SaintsDragons {
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
+        let _ = CATALOG_DEFAULTS.set(items::require_defaults_with_removals()?);
         let resources = resources::require()?;
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
@@ -367,7 +369,11 @@ impl Mod for SaintsDragons {
         interaction.on_player_will_destroy(registry, crucible::break_block)?;
         visuals::register(*ITEMS.get().ok_or(missing)?, registry)?;
         let defaults = *ITEM_DEFAULTS.get().ok_or(missing)?;
-        catalog::register(*ITEMS.get().ok_or(missing)?, defaults, registry)?;
+        catalog::register(
+            *ITEMS.get().ok_or(missing)?,
+            *CATALOG_DEFAULTS.get().ok_or(missing)?,
+            registry,
+        )?;
         venom_arrow::register(registry)?;
         binders::register(defaults, registry)?;
         interaction.on_use_item(registry, |click| match click.item {
