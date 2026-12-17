@@ -735,17 +735,7 @@ pub(crate) fn register(
         defaults.set(registry, &format!("alexscaves:{path}"), &food.defaults()?)?;
     }
 
-    for (path, name) in [("pearl", "Pearl"), ("toxic_paste", "Toxic Paste")] {
-        items.add_item(
-            registry,
-            &Item {
-                id: &format!("alexscaves:{path}"),
-                display_name: name,
-                carrier: "minecraft:paper",
-                model: &format!("alexscaves:item/{path}"),
-            },
-        )?;
-    }
+    crate::release_item_catalog::register(registry, items)?;
 
     let item_defaults =
         items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

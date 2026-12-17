@@ -1,0 +1,112 @@
+{
+  "namespace": "quark",
+  "items": [
+    {
+      "path": "dragon_scale",
+      "carrier": "minecraft:paper",
+      "gate": "dragon-scales.json",
+      "stack": 64
+    },
+    {
+      "path": "diamond_heart",
+      "carrier": "minecraft:paper",
+      "gate": "stonelings.json",
+      "stack": 64,
+      "rarity": "uncommon",
+      "glint": true
+    },
+    {
+      "path": "ancient_tome",
+      "carrier": "minecraft:paper",
+      "gate": "ancient-tomes.json",
+      "stack": 1,
+      "rarity": "uncommon",
+      "glint": true,
+      "profile": "ancient_tome_lore"
+    },
+    {
+      "path": "seed_pouch",
+      "carrier": "minecraft:paper",
+      "gate": "seed-pouch.json",
+      "stack": 1
+    },
+    {
+      "path": "crab_bucket",
+      "carrier": "minecraft:paper",
+      "gate": "crabs.json",
+      "stack": 1
+    },
+    {
+      "path": "slime_in_a_bucket",
+      "carrier": "minecraft:paper",
+      "gate": "slime-in-a-bucket.json",
+      "stack": 1
+    },
+    {
+      "path": "soul_bead",
+      "carrier": "minecraft:paper",
+      "gate": "wraiths.json",
+      "stack": 64
+    },
+    {
+      "path": "torch_arrow",
+      "carrier": "minecraft:arrow",
+      "gate": "torch-arrows.json",
+      "stack": 64
+    },
+    {
+      "path": "glass_item_frame",
+      "carrier": "minecraft:paper",
+      "gate": "glass-item-frame.json",
+      "stack": 64
+    },
+    {
+      "path": "glowing_glass_item_frame",
+      "carrier": "minecraft:paper",
+      "gate": "glass-item-frame.json",
+      "stack": 64
+    },
+    {
+      "path": "pathfinders_quill",
+      "carrier": "minecraft:paper",
+      "gate": "pathfinder-maps.json",
+      "stack": 1
+    },
+    {
+      "path": "bottled_cloud",
+      "carrier": "minecraft:paper",
+      "gate": "bottled-cloud.json",
+      "stack": 64
+    },
+    {
+      "path": "egg_parrot_blue",
+      "carrier": "minecraft:paper",
+      "gate": "parrot-eggs.json",
+      "stack": 16
+    },
+    {
+      "path": "egg_parrot_gray",
+      "carrier": "minecraft:paper",
+      "gate": "parrot-eggs.json",
+      "stack": 16
+    },
+    {
+      "path": "egg_parrot_green",
+      "carrier": "minecraft:paper",
+      "gate": "parrot-eggs.json",
+      "stack": 16
+    },
+    {
+      "path": "egg_parrot_red_blue",
+      "carrier": "minecraft:paper",
+      "gate": "parrot-eggs.json",
+      "stack": 16
+    },
+    {
+      "path": "egg_parrot_yellow_blue",
+      "carrier": "minecraft:paper",
+      "gate": "parrot-eggs.json",
+      "stack": 16
+    }
+  ]
+}

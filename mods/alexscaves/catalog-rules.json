@@ -1,0 +1,13 @@
+{
+  "namespace": "alexscaves",
+  "items": [
+    {
+      "path": "pearl",
+      "carrier": "minecraft:paper"
+    },
+    {
+      "path": "toxic_paste",
+      "carrier": "minecraft:paper"
+    }
+  ]
+}

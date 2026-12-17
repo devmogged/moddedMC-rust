@@ -1,6 +1,7 @@
 """Offline port trials using only synthetic fixtures."""
 
 import io
+import hashlib
 import json
 import unittest
 import zipfile
@@ -13,10 +14,43 @@ import port_curios
 import port_effects
 import port_native
 import port_trial
+import port_modules
 from port_classfile import read_classes
 from port_items import ITEM, NEO, PROPS, Registrations, analyze, method_groups
 from port_jar import Release
 from port_test_fixture import JavaFixture
+
+
+class ReviewedCatalogTest(JavaFixture):
+    def test_keep_order_exact_assets_and_reviewed_native_gate(self):
+        jar = self.root / "catalog.jar"
+        with zipfile.ZipFile(jar, "w") as fixture:
+            fixture.writestr("assets/demo/lang/en_us.json", json.dumps({
+                "item.demo.wire": "Wired Pearl",
+                "item.demo.pearl": "Pearl",
+            }))
+            fixture.writestr("assets/demo/models/item/wire.json", "{}")
+            fixture.writestr("assets/demo/models/item/pearl.json", "{}")
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy = dict(namespace="demo", items=[
+            dict(path="wire", carrier="minecraft:arrow", gate="wire.json", stack=16, glint=True),
+            dict(path="pearl", carrier="minecraft:paper", stack=64, profile="lore_hint"),
+        ])
+        rows = port_native.reviewed_item_catalog(jar, policy, expected=digest)
+        generated = port_native.catalog_module(rows)
+        self.assertLess(generated.index(b'"demo:wire"'), generated.index(b'"demo:pearl"'))
+        self.assertIn(b'"Wired Pearl", "demo:item/wire", "minecraft:arrow", 16', generated)
+        self.assertIn(b'resources.disable_pack_item(registry, id)?', generated)
+        self.assertIn(b'decorate(profile, &mut components)?', generated)
+        self.assertEqual(port_modules.RUST["catalog"], "src/release_item_catalog.rs")
+        with self.assertRaisesRegex(ValueError, "pinned"):
+            port_native.reviewed_item_catalog(jar, policy, expected="0"*64)
+        policy["items"][1]["path"] = "wire"
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            port_native.reviewed_item_catalog(jar, policy, expected=digest)
+        policy["items"][1]["path"] = "absent"
+        with self.assertRaisesRegex(ValueError, "label"):
+            port_native.reviewed_item_catalog(jar, policy, expected=digest)
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
 SOURCES = {

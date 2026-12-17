@@ -31,6 +31,8 @@ Keep the release digest, class or data path, signature, selector and arguments i
 
 A checked-in rule chooses what the generator owns. Generated modules are replaceable. Custom behavior, initialization, local fixes and dependency wiring live beside them. Compare against the previous release before writing. Refuse to overwrite edits, remove saved IDs, silently change ordering or turn a custom predicate into a default. Require an explicit migration decision for saved state. A missing rule, an unsupported shape and a tested handwritten implementation mean different things.
 
+The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
+
 ## Capture behavior once
 
 The static importer never runs a mod. For trusted releases with hard-to-read behavior, use the existing isolated reference harness and the same actions on both servers. Start with one reproducible action. Record release and engine digests, configuration, seed, initial state, ordered inputs, relative tick and observable changes. Compare inventory and cursor counts, block states, entity state, emitted events and failure results. Normalize only unstable identities such as generated UUIDs. Recheck random behaviors with controlled seeds or distributions. Keep opaque code under review when only one path was observed.

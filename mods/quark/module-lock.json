@@ -4,6 +4,13 @@
     "quark"
   ],
   "modules": {
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "1107b5db0ec8bb0ef1a681a85bf5e97e3a08a385ca74b65f1fab5a504ff218f3"
+      },
+      "sha256": "a7500ea7a0ed18405f515c48e5fe11eeba35d652314cfe2c16b1cb51783a8808"
+    },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {

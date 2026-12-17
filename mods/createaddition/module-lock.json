@@ -4,6 +4,13 @@
     "createaddition"
   ],
   "modules": {
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "b0b11d868bff97b1c25b1df687d1126dc56e4bbe883c3f39a6a94eede8108294"
+      },
+      "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {

@@ -11,6 +11,7 @@ import port_goal_bindings
 import port_goals
 import port_item_maps
 import port_layouts
+import port_native
 import port_probe
 import port_settings
 import port_state_models
@@ -26,7 +27,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
             factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
-            models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT,
+            models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 

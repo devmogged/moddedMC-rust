@@ -7,157 +7,25 @@ use moddedmc_api::{
 
 use crate::module_enabled;
 
-const INGREDIENTS: &[(&str, &str, &str, i32, Option<&str>)] = &[
-    (
-        "dragon_scale",
-        "Dragon Scale",
-        "dragon-scales.json",
-        64,
-        None,
-    ),
-    (
-        "diamond_heart",
-        "Heart of Diamond",
-        "stonelings.json",
-        64,
-        Some("uncommon"),
-    ),
-    (
-        "ancient_tome",
-        "Ancient Tome",
-        "ancient-tomes.json",
-        1,
-        Some("uncommon"),
-    ),
-    ("seed_pouch", "Seed Pouch", "seed-pouch.json", 1, None),
-    ("crab_bucket", "Bucket of Crab", "crabs.json", 1, None),
-    (
-        "slime_in_a_bucket",
-        "Bucket of Slime",
-        "slime-in-a-bucket.json",
-        1,
-        None,
-    ),
-    ("soul_bead", "Soul Bead", "wraiths.json", 64, None),
-    ("torch_arrow", "Torch Arrow", "torch-arrows.json", 64, None),
-    (
-        "glass_item_frame",
-        "Glass Item Frame",
-        "glass-item-frame.json",
-        64,
-        None,
-    ),
-    (
-        "glowing_glass_item_frame",
-        "Glow Glass Item Frame",
-        "glass-item-frame.json",
-        64,
-        None,
-    ),
-    (
-        "pathfinders_quill",
-        "Pathfinder's Quill",
-        "pathfinder-maps.json",
-        1,
-        None,
-    ),
-    (
-        "bottled_cloud",
-        "Cloud in a Bottle",
-        "bottled-cloud.json",
-        64,
-        None,
-    ),
-    (
-        "egg_parrot_blue",
-        "Blue Parrot Egg",
-        "parrot-eggs.json",
-        16,
-        None,
-    ),
-    (
-        "egg_parrot_gray",
-        "Gray Parrot Egg",
-        "parrot-eggs.json",
-        16,
-        None,
-    ),
-    (
-        "egg_parrot_green",
-        "Green Parrot Egg",
-        "parrot-eggs.json",
-        16,
-        None,
-    ),
-    (
-        "egg_parrot_red_blue",
-        "Red Parrot Egg",
-        "parrot-eggs.json",
-        16,
-        None,
-    ),
-    (
-        "egg_parrot_yellow_blue",
-        "Cyan Parrot Egg",
-        "parrot-eggs.json",
-        16,
-        None,
-    ),
-];
-
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(path, display_name, module, stack_limit, rarity) in INGREDIENTS {
-        let id = format!("quark:{path}");
-        if !module_enabled(module) {
-            resources.disable_pack_item(reg, &id)?;
-            continue;
-        }
-        // The stock client checks for arrow ammunition before starting a draw.
-        let carrier = match path {
-            "torch_arrow" => "minecraft:arrow",
-            _ => "minecraft:paper",
-        };
-        let mut components = fastnbt::nbt!({"minecraft:max_stack_size": stack_limit});
-        if let fastnbt::Value::Compound(fields) = &mut components
-            && let Some(rarity) = rarity
-        {
-            fields.insert(
-                "minecraft:rarity".to_owned(),
-                fastnbt::Value::String(rarity.to_owned()),
-            );
-        }
-        if matches!(path, "diamond_heart" | "ancient_tome")
-            && let fastnbt::Value::Compound(fields) = &mut components
-        {
-            fields.insert(
-                "minecraft:enchantment_glint_override".into(),
-                fastnbt::Value::Byte(1),
-            );
-            if path == "ancient_tome" {
-                fields.insert(
-                    "minecraft:lore".into(),
-                    crate::ancient_tomes::blank_tooltip(),
-                );
+    crate::release_item_catalog::register(
+        reg,
+        defaults,
+        resources,
+        module_enabled,
+        |profile, components| {
+            let fastnbt::Value::Compound(fields) = components else {
+                return Err(RegistrationError::InvalidDefinition);
+            };
+            if profile != "ancient_tome_lore" {
+                return Err(RegistrationError::InvalidDefinition);
             }
-        }
-        let stack = fastnbt::to_bytes(&fastnbt::nbt!({
-            "id": carrier,
-            "components": components
-        }))
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
-        defaults.add_item(
-            reg,
-            &Item {
-                id: &id,
-                display_name,
-                carrier,
-                model: &format!("quark:item/{path}"),
-            },
-            &stack,
-        )?;
-    }
+            fields.insert("minecraft:lore".into(), crate::ancient_tomes::blank_tooltip());
+            Ok(())
+        },
+    )?;
     tools_and_boats(reg, resources)?;
 
     if module_enabled("ancient-wood.json") {

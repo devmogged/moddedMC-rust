@@ -18,6 +18,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_native
 import port_landings
 import port_layouts
 import port_menu_slots
@@ -83,6 +84,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "catalog":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_native.catalog_module(chosen)
+                row.update(registrations=len(chosen))
             elif name == "trade":
                 policy, _ = decode(rules.read_bytes(), rules)
                 report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])
