@@ -1,0 +1,24 @@
+# EntityLobster.handleAirSupply is empty. A lobster is not a stranded cod.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await 30 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1032.5 153 1032.5
+await-cmd 40 ^Test passed && execute if loaded 1024 150 1024 if loaded 1039 150 1039
+cmd fill 1024 149 1024 1039 153 1039 minecraft:stone
+cmd fill 1025 150 1025 1038 155 1038 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:lobster 1032.5 150 1032.5 {PersistenceRequired:1b,OnGround:1b}
+await-cmd 10 following entity data: 5(\.0)?f$ && data get entity @e[type=alexsmobs:lobster,limit=1] Health
+# More than the carrier's full air reserve plus three damage intervals.
+cmd tick sprint 420t
+await 60 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:lobster]
+await-cmd 5 following entity data: 5(\.0)?f$ && data get entity @e[type=alexsmobs:lobster,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+cmd tick unfreeze
+bot quit
+stop

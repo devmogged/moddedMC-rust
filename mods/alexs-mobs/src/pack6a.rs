@@ -50,6 +50,11 @@ fn lobster_variant(roll: u64) -> u8 {
 }
 
 pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    // 1.22.9 EntityLobster.handleAirSupply is a no-op. The cod carrier
+    // also drains air on dry land, independently of the dry_out hurt hook.
+    if mob.air_supply().is_some_and(|air| air < 300) {
+        mob.set_air_supply(300);
+    }
     let saved = mob
         .data(LOBSTER_VARIANT)
         .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
