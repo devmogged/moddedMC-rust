@@ -174,7 +174,7 @@ def parse_args(argv):
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
     parser.add_argument("--goal-adapters", action="store_true",
                         help="show shared constructor drafts from --plan, filtered with --select")
-    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --modules, --verify-actions, --verify-client or --verify-art")
+    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --hooks, --modules, --verify-actions, --verify-client or --verify-art")
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
@@ -291,10 +291,10 @@ def parse_args(argv):
         parser.error("--art-baseline requires --verify-art")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    single = args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art
+    single = args.plan or args.hooks or args.modules or args.verify_actions or args.verify_client or args.verify_art
     jar = args.manifest.suffix.lower() == ".jar"
     if args.port_dir and not (single and jar):
-        parser.error("--port-dir requires a single JAR and --plan, --modules, --verify-art, --verify-client or --verify-actions")
+        parser.error("--port-dir requires a single JAR and --plan, --hooks, --modules, --verify-art, --verify-client or --verify-actions")
     if jar and not single:
         parser.error("this mode requires a release manifest")
     if jar and not args.port_dir:
@@ -307,6 +307,8 @@ def parse_args(argv):
         parser.error("--against requires a single JAR with --port-dir")
     if args.adopt and (not args.port_dir or args.against):
         parser.error("--adopt requires one reviewed release with --port-dir")
+    if args.corpus_cache and args.port_dir:
+        parser.error("use either a corpus or a single JAR")
     if args.corpus_cache and not args.hooks:
         parser.error("--corpus-cache requires --hooks")
     if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
@@ -320,12 +322,12 @@ def main(argv=None):
         if args.results:
             import port_checks
             return port_checks.inspect(args.manifest, args.limit, args.json)
+        if args.port_dir:
+            entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
+            if args.against:
+                entries[0]["against"] = str(args.against)
         if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
-            if args.manifest.suffix.lower() == ".jar":
-                entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
-                if args.against:
-                    entries[0]["against"] = str(args.against)
-            else:
+            if not args.port_dir:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
             if args.modules or args.verify_actions or args.verify_client or args.verify_art:
                 if not isinstance(entries, list) or not entries:
@@ -374,7 +376,7 @@ def main(argv=None):
         if args.corpus_cache:
             import port_hooks
             entries, missing = port_hooks.corpus_entries(args.manifest, args.corpus_cache)
-        else:
+        elif not args.port_dir:
             entries, _ = decode(args.manifest.read_bytes(), args.manifest)
         if args.trial or verifying or args.native or args.hooks or args.goals:
             if not isinstance(entries, list) or not entries:

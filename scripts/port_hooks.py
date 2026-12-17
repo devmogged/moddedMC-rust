@@ -387,13 +387,69 @@ def declarations(release):
                               sort_keys=True) for hook in release["hooks"])
 
 
+def activity(row, hook):
+    """Describe the declaration default, never infer that an event actually fired."""
+    if hook.get("client_only"):
+        return "client_only"
+    if hook.get("phase") == "load":
+        # Zeta gates play-bus subscriptions separately from loading.
+        return "load"
+    module = row.get("modules", {}).get(hook["owner"])
+    if not module or hook.get("phase") != "play":
+        return "unknown"
+    enabled = module.get("enabledByDefault", True)
+    if type(enabled) is not bool or type(module.get("clientReplacement", False)) is not bool:
+        return "ambiguous"
+    if module.get("clientReplacement"):
+        return "client_only"
+    if not enabled:
+        return "disabled"
+    return "conditional" if module.get("antiOverlap") else "default_on"
+
+
+def triage(row, mapping):
+    """One row per exact JVM site. Keep registration, SDK and local test evidence independent."""
+    sites = defaultdict(list)
+    for hook in row["hooks"]:
+        sites[port_actions.key(hook)].append(hook)
+    result = {}
+    for key, hooks in sorted(sites.items()):
+        modes = {activity(row, hook) for hook in hooks}
+        targets = {t for hook in hooks for t in hook["targets"] if not client_target(t)}
+        operations = sorted({mapping[t]["candidate"] for t in targets if t in mapping})
+        action = row.get("actions", {}).get(key)
+        evidence = "unobserved"
+        if action:
+            evidence = "linked" if action.get("scenarios") else "review_only"
+            if any(reason.startswith(key + ":") for reason in row.get("stale", ())):
+                evidence = "stale"
+        entry = dict(activity=next(iter(modes)) if len(modes) == 1 else "ambiguous",
+                     evidence=evidence, operations=operations)
+        if any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys():
+            entry["sdk_review"] = "ambiguous" if operations else "unmapped"
+        if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
+            entry["category"] = category
+        result[key] = entry
+    return result
+
+
+def triage_counts(row):
+    return dict(sorted(Counter(f"{v['activity']}/{v['evidence']}"
+                               for v in row.get("triage", {}).values()).items()))
+
+
 def select(rows, patterns):
     """Choose the same reviewed JVM sites on both sides of an update."""
     mapping = aliases()
     reviewed = defaultdict(list)
-    linked = {p for p in patterns if p.startswith(("mechanic:", "rust:", "scenario:"))}
+    linked = {p for p in patterns if p.startswith(("mechanic:", "rust:", "scenario:", "triage:"))}
     matched = set()
     for row in rows:
+        # Current sites come first. Retain the same sites on the old side of a diff.
+        for site, item in row.get("triage", {}).items():
+            names = reviewed[row["port"], site]
+            if not names:
+                names.append(f"triage:{item['activity']}/{item['evidence']}")
         for site, action in row.get("actions", {}).items():
             names = reviewed[row["port"], site]
             if isinstance(gap := action.get("mechanic"), dict):
@@ -416,8 +472,10 @@ def select(rows, patterns):
 
     for row in rows:
         row["hooks"] = [h for h in row["hooks"] if matches(row, h)]
+        sites = {port_actions.key(h) for h in row["hooks"]}
+        if "triage" in row:
+            row["triage"] = {k: v for k, v in row["triage"].items() if k in sites}
         if "actions" in row:
-            sites = {port_actions.key(h) for h in row["hooks"]}
             row["actions"] = {k: v for k, v in row["actions"].items() if k in sites}
         row["registrations"] = [call for call in row["registrations"]
                                 if any(fnmatchcase(name, p) for p in patterns
@@ -435,6 +493,9 @@ def report(entries, patterns=(), comparisons=None):
                     {j for j, i in enumerate(before) if i in trace})
     for row in current:
         port_actions.bind(row)
+    mapping = aliases()
+    for row in current + previous:
+        row["triage"] = triage(row, mapping)
     if patterns:
         select(current + previous, patterns)
     for i, old in zip(before, previous, strict=True):
@@ -470,6 +531,9 @@ def summary(result, limit):
             print(f"{row['port']}: {phases['play']} Zeta play, {phases['load']} load, "
                   f"{len(row['modules'])} modules ({replacements} client replacements), "
                   f"{sum(map(len, row['config'].values()))} config fields")
+        if row["triage"]:
+            print("  Handler defaults and server checks: " + ", ".join(
+                f"{label} {count}" for label, count in triage_counts(row).items()))
         for problem in row.get("stale", []):
             print(f"  Check binding: {problem}")
         if delta := row.get("changes"):
@@ -481,8 +545,10 @@ def summary(result, limit):
         for group in result[section][:limit]:
             print(f"{len(group['ports']):5}  {group['methods']:7}  {group[field]}")
     if result["selection"]:
-        print("Matching server hooks")
-        sites = [(row, hook) for row in result["releases"] for hook in row["hooks"] if not hook["client_only"]]
+        include_client = any(p.startswith("triage:") for p in result["selection"])
+        print("Matching hooks" if include_client else "Matching server hooks")
+        sites = [(row, hook) for row in result["releases"] for hook in row["hooks"]
+                 if include_client or not hook["client_only"]]
         for row, hook in sites[:limit]:
             operation = hook.get("operation", hook.get("phase", hook["kind"]))
             locations = [at.get("value", "?") for at in many(hook.get("annotation", {}).get("at"))
@@ -491,9 +557,16 @@ def summary(result, limit):
                 operation += " " + ",".join(locations)
             if hook.get("annotation", {}).get("cancellable"):
                 operation += " cancellable"
-            print(f"{row['port']}  {hook['owner']}.{hook['method']}  [{operation}]")
+            site = port_actions.key(hook)
+            evidence = row["triage"][site]
+            status = f"{evidence['activity']}/{evidence['evidence']}"
+            print(f"{row['port']}  {site}  [{operation}, {status}]")
+            if evidence["operations"]:
+                print("  SDK candidates: " + ", ".join(evidence["operations"]))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
+                if isinstance(mechanic := binding.get("mechanic"), dict):
+                    print(f"  {mechanic['heading']} / {mechanic['label']} (MECHANICS.md line {mechanic['line']})")
         if len(sites) > limit:
             print(f"{len(sites) - limit} more sites. Increase --limit or use --json.")
     print("Static evidence only. Check runtime registration, side, ordering, cancellation and overrides.")
