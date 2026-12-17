@@ -299,6 +299,7 @@ impl Mod for SaintsDragons {
         crucible::require()?;
         ivy::require()?;
         nucleus::require()?;
+        interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
@@ -362,6 +363,7 @@ impl Mod for SaintsDragons {
                 result
             }
         })?;
+        interaction.on_player_block_permission(registry, nucleus::allow_break)?;
         interaction.on_player_will_destroy(registry, crucible::break_block)?;
         visuals::register(*ITEMS.get().ok_or(missing)?, registry)?;
         let defaults = *ITEM_DEFAULTS.get().ok_or(missing)?;
