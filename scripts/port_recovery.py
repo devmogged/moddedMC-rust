@@ -822,6 +822,9 @@ def render(row, *, settled=None, automatic=False):
         return result_cases(row)
     if "break_inventory" in row:
         return break_inventory_cases(row)
+    if "use_item" in row:
+        from port_use_checks import use_checks
+        return use_checks(row)
     if "delivery" in row:
         return delivery_cases(row)
     if "portable" in row:

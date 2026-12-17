@@ -230,6 +230,17 @@ For `groups`, a profile constructor must receive the builder, a literal label an
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
 
+For mutable Zeta `@Config` booleans and integers, select `literals` on a [reviewed class](../mods/quark/settings-rules.json). The reader requires a direct assignment in the static initializer or a single no-argument constructor. It also checks for conflicting writes and setter handles elsewhere in the JAR. The numeric limits here come from the Rust consumer, not an inferred Java UI range. This does not cover runtime overrides, reflection or separate dependencies.
+
+To check a vanilla item use, start with the [sponge fixture](../tests/fixtures/quark-water-sponge.toml). Its `[use_item]` describes the marked stack, aim, hand slot (0–8 or -106 for offhand) and disabled controls. Supply the before and after states in `[[cells]]` and the disabled files beside the fixture. The generator reuses the survival hand debit and world checks across a normal restart and all three transfer fault points. Use it only for a journaled one-item placement without a return item.
+
+```powershell
+python scripts/port_recovery.py tests/fixtures/quark-water-sponge.toml --out tests/scenarios
+python scripts/port_batch.py cache/release.jar --port-dir mods/quark --hooks --select 'scenario:quark-water-sponge-*'
+```
+
+The hook plan's `item_rays` maps exact JVM sites to the Java item, block and fluid mode, a suggested SDK operation, local settings, checklist and scenarios. A repeated or indirect operand remains ambiguous. Adjacent constants are review hints, not proof that a branch runs. The packet scenarios must still verify aim, permissions, collision and payment.
+
 For blocks, map the label tokens to release blockstates and identify the saved byte or integer fields in the optional `blocks` section. The generator refuses missing and duplicate block IDs. After building the native package, exercise the fields in a fresh world.
 
 ```powershell
