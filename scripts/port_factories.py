@@ -115,6 +115,39 @@ def constructor_arguments(code, descriptor):
     return result if i == len(code) else None
 
 
+def builder_operand(code, descriptor):
+    """Report one opaque fluent operand. No mappings, defaults or components are implied."""
+    # Require one to three distinct unary calls on the final, freshly
+    # constructed argument. The bytecode can prove their order, not whether
+    # they mutate the receiver or even return the same instance.
+    end = len(code)
+    calls = []
+    while end >= 2 and code[end - 1] and code[end - 1][0] == "INVOKEVIRTUAL":
+        argument, call = code[end - 2:end]
+        if (len(calls) == 3 or len(call) != 4 or len(argument) != 2 or argument[0] != "INT"
+                or not isinstance(argument[1], str)
+                or not re.fullmatch(r"-?(?:0|[1-9][0-9]{0,9})", argument[1])
+                or not -(2 ** 31) <= int(argument[1]) < 2 ** 31):
+            return None
+        _, owner, name, method = call
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name)
+                or method != f"(I)L{owner};" or any(c["method"] == name for c in calls)):
+            return None
+        calls.append(dict(owner=owner, method=name, descriptor=method,
+                          argument=dict(descriptor="I", literal=argument[1])))
+        end -= 2
+    if not calls or not (args := constructor_arguments(code[:end], descriptor)):
+        return None
+    last = args[-1]
+    # Do not reinterpret rejected known Properties setters, static builders,
+    # superclass methods, conversions or a nonliteral operand prefix.
+    if ("new" not in last or last["new"] == PROPS
+            or any("literal" not in earlier for earlier in args[:-1])
+            or any(c["owner"] != last["new"] for c in calls)):
+        return None
+    return dict(index=len(args) - 1, **last, calls=calls[::-1])
+
+
 def implementation(handle, methods):
     kind, owner, name, desc = handle[3:]
     if kind == "CONSTRUCTOR" and name == "<init>":
@@ -140,6 +173,8 @@ def implementation(handle, methods):
         row = dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
         if body[1][1] != "?" and (args := constructor_arguments(body[3:-2], row["descriptor"])):
             row["arguments"] = args
+        elif body[1][1] != "?" and (builder := builder_operand(body[3:-2], row["descriptor"])):
+            row["builder_operand"] = builder
         return row
     # A builder can capture an entity or block-entity constructor. Keep the
     # distinction from construction of the registry entry itself.
@@ -170,6 +205,7 @@ def discover(methods):
                 row["namespace"] = namespace
             if caller[1:] != ("<clinit>", "()V") or not straight(code):
                 row["review"] = "outside an unconditional class initializer"
+                row.pop("builder_operand", None)
             yield row
 
 

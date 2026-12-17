@@ -14,6 +14,78 @@ from port_test_fixture import JavaFixture
 
 
 class Factories(JavaFixture):
+    def test_opaque_fluent_calls_are_evidence_not_component_or_registry_bindings(self):
+        self.compile_fixture({"demo/Widget": """
+            import java.util.function.Supplier;
+            public class Widget {
+                interface RegistryWrapper {
+                    Supplier<Widget> register(String key, Supplier<Widget> factory);
+                }
+                static class Params {
+                    Params a(int n) { throw new AssertionError(); }
+                    Params b(int n) { throw new AssertionError(); }
+                }
+                Widget(int index, Params p) { throw new AssertionError(); }
+                static final RegistryWrapper REG = null;
+                static int unknown;
+                static {
+                    REG.register("pair", () -> new Widget(7, new Params().a(1).b(0)));
+                    REG.register("dynamic", () -> new Widget(7, new Params().a(unknown)));
+                    REG.register("duplicate", () -> new Widget(7, new Params().a(1).a(2)));
+                    REG.register("opaque_prefix", () -> new Widget(unknown, new Params().a(1)));
+                }
+                static void notRegistration() {
+                    REG.register("outside", () -> new Widget(7, new Params().a(1)));
+                }
+            }
+        """})
+        jar = self.root / "opaque.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.rglob("*.class"):
+                archive.write(path, path.relative_to(self.root))
+        report, _ = port_factories.scan(jar)
+        rows = {row["path"]: row for row in report["factories"]}
+        owner = "demo/Widget$Params"
+        pair = rows["pair"]
+        self.assertEqual(pair["builder_operand"], dict(index=1, descriptor=f"L{owner};", new=owner, calls=[
+            dict(owner=owner, method=name, descriptor=f"(I)L{owner};",
+                 argument=dict(descriptor="I", literal=n)) for name, n in [("a", "1"), ("b", "0")]]))
+        self.assertNotIn("arguments", pair)
+        self.assertFalse(port_factories.reviewed(pair, "demo.Widget", "register", "demo"))
+        for key in ("dynamic", "duplicate", "opaque_prefix", "outside"):
+            self.assertNotIn("builder_operand", rows[key])
+
+    def test_opaque_fluent_operand_refuses_aliases_unknowns_and_mixed_descriptors(self):
+        owner = "example/Params"
+        decl = f"(L{owner};)V"
+        prefix = port_factories.constructor(owner)
+        arg = ("INT", "7")
+
+        def setter(name):
+            return ("INVOKEVIRTUAL", owner, name, f"(I)L{owner};")
+
+        parse = port_factories.builder_operand
+        full = [arg, setter("a"), arg, setter("b"), arg, setter("c")]
+        self.assertEqual(len(parse(prefix + full, decl)["calls"]), 3)
+        for tail in ([arg, ("INVOKEVIRTUAL", owner, "a", "(I)Ljava/lang/Object;")],
+                     [arg, ("INVOKEVIRTUAL", "other/P", "a", "(I)Lother/P;")],
+                     [arg, ("INVOKEVIRTUAL", owner, "a", f"(Z)L{owner};")],
+                     [arg, ("INVOKEINTERFACE", owner, "a", f"(I)L{owner};")],
+                     [arg, setter("?")], [arg, setter("<init>")], [arg, ("INVOKEVIRTUAL",)],
+                     [("INT", 7), setter("a")], [arg, setter(None)],
+                     [("INT", "2147483648"), setter("a")], [("INT", "3.5"), setter("a")],
+                     [("LOAD", "0"), setter("a")], [("?",), setter("a")],
+                     [arg, setter("a"), arg, setter("a")], full + [arg, setter("d")]):
+            with self.subTest(tail=tail):
+                self.assertIsNone(parse(prefix + tail, decl))
+        self.assertIsNone(parse([("GETSTATIC", "example/T", "P", f"L{owner};"), arg, setter("a")], decl))
+        self.assertIsNone(parse(prefix + [arg, setter("a")], f"(IL{owner};)V"))
+        self.assertIsNone(parse(prefix + [arg, setter("a")], f"(L{owner};I)V"))
+        dynamic = [("GETSTATIC", "example/T", "P", f"L{owner};")]
+        for head in (prefix, dynamic):
+            self.assertIsNone(parse(head + prefix + full, f"(L{owner};L{owner};)V"))
+        self.assertEqual(parse([arg] + prefix + full, f"(IL{owner};)V")["index"], 1)
+
     def test_custom_item_supplier_keeps_checked_properties_as_evidence_only(self):
         self.compile_fixture({
             port_items.RARITY: "public enum Rarity { EPIC }",
