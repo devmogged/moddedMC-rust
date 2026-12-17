@@ -1,4 +1,6 @@
 //! Leafcutter anthill and fungus chamber interactions.
+pub(super) mod raid;
+
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
@@ -11,7 +13,7 @@ use moddedmc_api::{
     mob_ai, mobs, stacks, tags,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -32,7 +34,13 @@ const NEIGHBORS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
+#[derive(Default)]
+struct Nests {
+    hills: HashMap<Pos, i64>,
+    chambers: HashSet<Pos>,
+}
+
+type HillSchedule = HashMap<&'static str, Nests>;
 static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_HILLS: AtomicBool = AtomicBool::new(false);
 static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
@@ -266,6 +274,7 @@ fn schedule(world: World<'_>, pos: Pos, next: i64) {
             .unwrap_or_else(|error| error.into_inner())
             .entry(dimension)
             .or_default()
+            .hills
             .insert(pos, next);
         HAS_HILLS.store(true, Ordering::Release);
     }
@@ -416,6 +425,7 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .get(dimension)?
+        .hills
         .keys()
         .copied()
         .filter_map(|pos| {
@@ -533,22 +543,34 @@ fn active_workers(world: World<'_>, pos: Pos) -> usize {
         .count()
 }
 
-fn grow_fungus(world: World<'_>, hill: Pos) {
-    let Ok(content) = content::require() else {
-        return;
-    };
-    let Some(states) = (0..=5)
-        .map(|level| content.state(&format!("{CHAMBER}[fungus={level}]")))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return;
-    };
+fn chamber_states() -> Option<&'static [u32; 6]> {
+    static STATES: OnceLock<[u32; 6]> = OnceLock::new();
+    if let Some(states) = STATES.get() {
+        return Some(states);
+    }
+    let content = content::require().ok()?;
+    let mut states = [0; 6];
+    for (level, state) in states.iter_mut().enumerate() {
+        *state = content.state(&format!("{CHAMBER}[fungus={level}]"))?;
+    }
+    Some(STATES.get_or_init(|| states))
+}
+
+fn bottom_chamber(world: World<'_>, hill: Pos, states: &[u32; 6]) -> Pos {
     let mut bottom = offset(hill, [0, -1, 0]);
     while bottom.y > 0
         && state_at(world, offset(bottom, [0, -1, 0])).is_some_and(|state| states.contains(&state))
     {
         bottom.y -= 1;
     }
+    bottom
+}
+
+fn grow_fungus(world: World<'_>, hill: Pos) {
+    let Some(states) = chamber_states() else {
+        return;
+    };
+    let bottom = bottom_chamber(world, hill, states);
     for y in bottom.y..hill.y {
         let mut available = Vec::new();
         for dx in -4..=4 {
@@ -641,27 +663,40 @@ pub fn use_block(
     if click.state != full {
         return Some(BlockUseResult::Fail);
     }
-    let (Some(empty), Ok(stacks)) = (content.state(CHAMBER), stacks::require()) else {
+    let Some(empty) = content.state(CHAMBER) else {
         return Some(BlockUseResult::Fail);
+    };
+    if reward_fungus(click.world, click.position, full, empty, click.position) {
+        harvest_chamber(click.world, click.position, content, empty);
+        return Some(BlockUseResult::Success);
+    }
+    Some(BlockUseResult::Fail)
+}
+
+// A chamber can be eaten by an anteater or harvested by a player. Claim
+// exactly the observed mature state before paying, and roll back on failure.
+fn reward_fungus(world: World<'_>, pos: Pos, full: u32, next: u32, drop_at: Pos) -> bool {
+    let Ok(stacks) = stacks::require() else {
+        return false;
     };
     let drop = super::MobNbt::from([
         ("id".into(), Value::String(GONGYLIDIA.into())),
         ("count".into(), Value::Int(1)),
     ]);
-    if let Ok(bytes) = fastnbt::to_bytes(&drop)
-        && click.world.compare_state(click.position, full, empty)
-    {
-        if stacks
-            .spawn(click.world, center(click.position), [0.; 3], &bytes)
-            .is_none()
-        {
-            click.world.compare_state(click.position, empty, full);
-            return Some(BlockUseResult::Fail);
-        }
-        harvest_chamber(click.world, click.position, content, empty);
-        return Some(BlockUseResult::Success);
+    let Ok(bytes) = fastnbt::to_bytes(&drop) else {
+        return false;
+    };
+    if !replace(world, pos, full, next) {
+        return false;
     }
-    Some(BlockUseResult::Fail)
+    if stacks
+        .spawn(world, center(drop_at), [0.; 3], &bytes)
+        .is_none()
+    {
+        replace(world, pos, next, full);
+        return false;
+    }
+    true
 }
 
 fn harvest_chamber(world: World<'_>, pos: Pos, content: content::Content, empty: u32) {
@@ -738,15 +773,22 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     if events.is_empty() && !index.contains_key(&dimension) {
         return;
     }
-    let due = index.entry(dimension).or_default();
+    let nests = index.entry(dimension).or_default();
+    let chambers = chamber_states();
     for event in events {
-        if event.reason != content::UNLOADED && is_hill(event.state) {
-            due.entry(event.position).or_insert(game_time);
+        let loaded = event.reason != content::UNLOADED;
+        if loaded && is_hill(event.state) {
+            nests.hills.entry(event.position).or_insert(game_time);
         } else {
-            due.remove(&event.position);
+            nests.hills.remove(&event.position);
+        }
+        if loaded && chambers.is_some_and(|ids| ids.contains(&event.state)) {
+            nests.chambers.insert(event.position);
+        } else {
+            nests.chambers.remove(&event.position);
         }
     }
-    if due.is_empty() {
+    if nests.hills.is_empty() && nests.chambers.is_empty() {
         index.remove(&dimension);
         HAS_HILLS.store(!index.is_empty(), Ordering::Release);
         return;
@@ -755,7 +797,8 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     if !now.is_multiple_of(10) {
         return;
     }
-    let ready: Vec<_> = due
+    let ready: Vec<_> = nests
+        .hills
         .iter()
         .filter_map(|(&pos, &time)| (time <= game_time).then_some(pos))
         .collect();

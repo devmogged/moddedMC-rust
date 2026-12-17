@@ -1,4 +1,6 @@
 //! Alex's Mobs 1.22.9 anteater (EntityAnteater).
+mod raid;
+
 use super::{pack2_items as items, random};
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -63,8 +65,7 @@ impl State {
             }
         }
         if self.eaten >= 3 && self.cooldown == 0 {
-            self.cooldown = 600 + (roll % 1000) as u32;
-            self.eaten = 0;
+            self.reset_cooldown(roll);
         }
         self.progress = if self.tongue > 0 {
             (self.progress + 1).min(5)
@@ -81,6 +82,10 @@ impl State {
     }
     fn tongue_out(&self, age: i32) -> f32 {
         -(age as f32 * 0.15).sin().min(0.) * f32::from(self.progress) * 0.2
+    }
+    fn reset_cooldown(&mut self, roll: u64) {
+        self.cooldown = 600 + (roll % 1000) as u32;
+        self.eaten = 0;
     }
     fn capture(&mut self) {
         self.ant_ticks = 12;
@@ -574,6 +579,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require_loot()?.require_select_default()?;
+    mob_ai::require_stateful_goals()?;
+    moddedmc_api::container_loot::require_entity_loot()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     stacks::require()?.require_pickup()?;
@@ -619,8 +626,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
-    // shortcut: AnteaterAIRaidNest needs registered anthill/chamber blocks and
-    // their colony/fungus state; add priority 3 once that port is available.
+    mob_ai::require_stateful_goals()
+        .map_err(missing)?
+        .add::<raid::Raid>(
+            reg,
+            &Goal {
+                kind: KIND,
+                key: 66194,
+                priority: 3,
+                controls: goal_control::MOVE | goal_control::JUMP,
+            },
+        )?;
     for (key, priority, controls) in [
         (TARGET, 2, goal_control::TARGET),
         (MELEE, 2, goal_control::MOVE | goal_control::LOOK),
