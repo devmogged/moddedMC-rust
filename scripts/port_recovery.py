@@ -333,6 +333,71 @@ def delivery_cases(row):
     return cases
 
 
+def portable_cases(row):
+    """Exercise a portable menu against a saved block inventory, with either transfer direction."""
+    pos, block, item, marker = transfer_fixture(row, "portable", "carrier", "menu", "slot", "count",
+                                                "push", "pull", "action")
+    c = row["portable"]
+    carrier, menu, slot, count = (c[k] for k in ("carrier", "menu", "slot", "count"))
+    if (type(menu) is not int or type(slot) is not int or not 0 <= slot < menu - 36 <= 54
+            or type(count) is not int or not 1 <= count <= 99
+            or not all(isinstance(v, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", v)
+                       for v in (carrier, c["push"], c["pull"], c["action"]))
+            or item in (carrier, "minecraft:air") or not row.get("prepare")):
+        raise ValueError("expected portable carrier, menu, transfer upgrades, action and setup")
+    x, y, z = pos
+    site = f"{x} {y} {z}"
+    load, join = menu_session(x, y, z)
+    start = f"{load}\n{join}"
+    stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
+    match = (f'Slot:0b,id:"{item}",count:{count},components:'
+             f'{{"minecraft:custom_data":{{Marker:{marker}}}}}')
+    guards = player_item_checks([dict(item=carrier, slot=0, before=1, after=1),
+                                 dict(item=item, before=0, after=0)])["before"]
+    open_menu = f"bot hotbar 0\nbot use-item main\nbot expect inventory-within 10 menu {menu}"
+    close = "bot inventory-close\nawait 10 did: inventory-close"
+
+    def state(stored, inspect):
+        location = (f"if data block {site} Items[{{{match}}}] unless data block {site} Items[1]"
+                    if stored else f"unless data block {site} Items[0]")
+        check = (f"await-cmd 15 ^Test passed$ && execute if block {site} {block} {location} "
+                 f"unless entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..5,nbt={{Item:{{id:\"{item}\"}}}}]")
+        if not inspect:
+            return f"{check}\n{guards}"
+        expected = "minecraft:air 0" if stored else f"{item} {count}"
+        return (f"{check}\n{guards}\n{open_menu}\nbot expect inventory-within 10 slot {slot} {expected}\n"
+                f"await 12 did: expect inventory-within 10 slot {slot} {re.escape(expected)}$\n{close}\nbot quit")
+
+    result = {}
+    for direction in ("push", "pull"):
+        pull = direction == "pull"
+        setup = [load, f"cmd fill {x} {y-1} {z-2} {x} {y-1} {z} minecraft:stone",
+                 f"cmd fill {x} {y} {z-2} {x} {y+2} {z} minecraft:air",
+                 f"cmd setblock {site} {block}", join,
+                 f"cmd item replace entity tester hotbar.0 with {carrier}",
+                 f"cmd item replace entity tester hotbar.1 with {c[direction]}"]
+        if pull:
+            setup.append(f"cmd data merge block {site} {{Items:[{{{match}}}]}}")
+        else:
+            setup.append(f"cmd item replace entity tester hotbar.2 with {stack} {count}")
+        setup.extend([f'await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{{Slot:1b,id:"{c[direction]}"}}]',
+                      open_menu])
+        if not pull:
+            setup.extend([f"bot inventory-click {menu-7} shift-left",
+                          f"bot expect inventory-within 10 slot {slot} {item} {count}"])
+        setup.extend([row["prepare"].strip(), close, state(pull, False), "bot quit"])
+        # The crash hook must be armed only for the interaction. Do not open a menu first.
+        trigger = (f"{start}\n{state(pull, False)}\ncmd tp tester {x + 0.5} {y} {z - 1.5} 0 30\n"
+                   r"await 10 \[bot\] teleported to" "\nbot hotbar 8\n"
+                   "await-cmd 8 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}\n"
+                   f"bot action {c['action']} pressed")
+        result.update(render(dict(name=f"{row['name']}-{direction}", mods=row.get("mods"),
+                                  prepare="\n".join(setup), trigger=trigger, success=state(not pull, True),
+                                  before=f"{start}\n{state(pull, True)}",
+                                  after=f"{start}\n{state(not pull, True)}")))
+    return result
+
+
 def hopper_cases(row):
     """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
     pos, block, item, marker = transfer_fixture(row, "hopper")
@@ -494,6 +559,8 @@ def render(row, *, settled=None, automatic=False):
         return result_cases(row)
     if "delivery" in row:
         return delivery_cases(row)
+    if "portable" in row:
+        return portable_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if "machine" in row:

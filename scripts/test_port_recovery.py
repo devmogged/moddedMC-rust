@@ -145,6 +145,36 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row)
 
+    def test_portable_action_replays_the_transfer_without_reopening_during_injection(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-provider.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 8)
+        for name, raw in cases.items():
+            setup, action = raw.decode().split("cmd save-all flush")
+            push = "-push-" in name
+            self.assertIn("deposit_upgrade" if push else "restock_upgrade", setup)
+            trigger, *boots = action.rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            self.assertEqual(trigger.count("bot action sophisticatedbackpacks:inventory_interaction pressed"), 1)
+            self.assertNotIn("bot use-item", trigger.partition("bot action")[0])
+            stored = push != ("before-transfer-commit" in name)
+            for boot in boots:
+                self.assertIn("if block 1024 101 1024 sophisticatedstorage:barrel", boot)
+                self.assertIn("unless entity @e[type=minecraft:item", boot)
+                self.assertIn("Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0", boot)
+                self.assertIn("No items were found on player tester && clear tester minecraft:diamond 0", boot)
+                if stored:
+                    self.assertIn('count:7,components:{"minecraft:custom_data":{Marker:204}}', boot)
+                    self.assertIn("slot 0 minecraft:air 0", boot)
+                else:
+                    self.assertIn("unless data block 1024 101 1024 Items[0]", boot)
+                    self.assertIn("slot 0 minecraft:diamond 7", boot)
+        for edit in (dict(slot=54), dict(menu=True), dict(count=0), dict(push="m:x\nstop"),
+                     dict(action="demo:act\nbot quit"), dict(carrier="minecraft:diamond")):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, portable=row["portable"] | edit))
+
     def test_menu_recovery_reverses_ownership_on_take(self):
         spec = TESTS / "fixtures/storagenetwork-upgrade-rack.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

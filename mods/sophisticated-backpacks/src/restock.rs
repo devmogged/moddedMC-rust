@@ -10,6 +10,15 @@ struct Request {
     position: Pos,
     face: u8,
     by_key: bool,
+    target: (u32, Option<u64>),
+}
+
+// The use callback cannot enter a foreign provider. Remember its identity
+// so a replacement between the click and the world tick cannot receive items.
+fn target(world: World<'_>, position: Pos) -> Option<(u32, Option<u64>)> {
+    let state = world.block_state(position)?;
+    let incarnation = world.entity_snapshot(position).map(|cell| cell.incarnation);
+    Some((state, incarnation))
 }
 
 static REQUESTS: TrackedMap<(usize, i32), Request> = TrackedMap::new();
@@ -38,12 +47,12 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     let Ok(containers) = containers::require() else {
         return UseResult::Pass;
     };
-    if containers
-        .at(event.world, event.position, event.face)
-        .is_none()
-    {
+    if !containers.has_handler(event.world, event.position, event.face) {
         return UseResult::Pass;
     }
+    let Some(target) = target(event.world, event.position) else {
+        return UseResult::Fail;
+    };
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return UseResult::Fail;
     };
@@ -67,6 +76,7 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
             position: event.position,
             face: event.face,
             by_key: false,
+            target,
         },
     );
     UseResult::Success
@@ -97,7 +107,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
             return None;
         }
         let api = containers::require().ok()?;
-        let _ = api.at(world, hit.block, hit.face)?;
+        api.has_handler(world, hit.block, hit.face).then_some(())?;
         api.player_may_access(world, player, hit.block)
             .then_some(())?;
         let (id, tier) = key_carrier(world, player, |slot| player.player_inventory_stack(slot))?;
@@ -112,6 +122,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
             position: hit.block,
             face: hit.face,
             by_key: true,
+            target: target(world, hit.block)?,
         })
     })() else {
         return false;
@@ -597,7 +608,8 @@ fn deposit(
 
 fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     let api = containers::require().ok()?;
-    if !api.player_may_access(world, entity, request.position)
+    if target(world, request.position)? != request.target
+        || !api.player_may_access(world, entity, request.position)
         || !has_unique_loaded_carrier(world, entity, request.id, request.tier)
     {
         return None;

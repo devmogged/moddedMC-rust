@@ -7365,7 +7365,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::RecipeDropped)?;
         interaction::require()?.require_extension(InteractionExtension::ExplosionResistance)?;
         mob_catcher::configure()?;
-        moddedmc_api::containers::require()?;
+        moddedmc_api::containers::require()?.require_handler_probe()?;
         moddedmc_api::item_input::require()?.require_hopper_transfer()?;
         items::require_defaults()?;
         player_actions::require()?;
