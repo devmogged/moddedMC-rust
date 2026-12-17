@@ -2186,7 +2186,6 @@ fn assign(
                 || !matches!(state.class, Class::PatrolLeader | Class::Captain)
                 || state.owner != Some(owner)
                 || mob.flags() & ENTITY_ALIVE == 0
-                || state.original_villager.is_some()
             {
                 return Err("Select your own living patrol leader");
             }
@@ -2209,7 +2208,14 @@ fn assign(
                 Order::Hold
             };
             state.anchor = at;
-            if !mobs.set_state(mob, &state.encode()) {
+            // Keep the original villager for dismissal. Bound the combined
+            // image before changing navigation, including the same headroom
+            // for later state updates that the reserve inventory requires.
+            let image = state.encode();
+            if state.route.is_some() && image.len() > moddedmc_api::mobs::MAX_STATE - 512 {
+                return Err("Route too long for this leader; use fewer waypoints");
+            }
+            if !mobs.set_state(mob, &image) {
                 return Err("Could not update leader");
             }
             let _ = ai.set_target(world, mob, None);
@@ -2217,4 +2223,43 @@ fn assign(
             Ok(())
         })
         .unwrap_or(Err("Patrol leader is unavailable"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_progress_and_villager_snapshot_survive_together() {
+        let points = vec![
+            Waypoint {
+                position: [0, 64, 0],
+                wait: 4,
+            },
+            Waypoint {
+                position: [10, 64, 0],
+                wait: 9,
+            },
+        ];
+        for class in [Class::PatrolLeader, Class::Captain] {
+            let mut leader = Recruit::new(class, [0.; 3]);
+            assert!(leader.hire([1; 16], [0.; 3]));
+            leader.original_villager = Some(vec![0x0a, 0, 0, 0]);
+            leader.order = Order::Wander;
+            let mut route = ActiveRoute::new(points.clone(), [9., 64., 0.]).unwrap();
+            route.id = Some(1);
+            route.arrive();
+            route.arrive();
+            assert_eq!((route.index, route.remaining), (1, 8));
+            leader.route = Some(route);
+            let bytes = leader.encode();
+            assert_eq!(Recruit::decode(&bytes), Some(leader.clone()));
+            assert!(Recruit::decode(&bytes[..bytes.len() - 1]).is_none());
+            leader.order = Order::Hold;
+            assert!(Recruit::decode(&leader.encode()).is_none());
+            leader.order = Order::Wander;
+            leader.class = Class::Recruit;
+            assert!(Recruit::decode(&leader.encode()).is_none());
+        }
+    }
 }

@@ -1756,11 +1756,12 @@ impl Recruit {
                     cursor = raw.len();
                 }
             }
+            // A leader hired from a noble normally has an adult villager
+            // snapshot. Its length-prefixed bytes precede the route trailer.
             if version == 11 {
                 if !matches!(class, Class::PatrolLeader | Class::Captain)
                     || owner.is_none()
                     || order != Order::Wander
-                    || original_villager.is_some()
                 {
                     return None;
                 }
