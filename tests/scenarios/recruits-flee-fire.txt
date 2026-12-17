@@ -66,6 +66,20 @@ await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=fire_guard,x=1
 cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
 await 15 ^Successfully filled 4 block\(s\)$
 await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+# Switch to follow, then expose the trench between the guard and a nearby
+# owner. The guard must move away before returning to the owner, not to
+# the old post. Use the opposite side of the arena for the final check.
+cmd tp alice 1024.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+bot cmd recruits follow
+await 15 Order follow: updated 1/1
+cmd fill 1025 100 1023 1025 100 1026 minecraft:lava
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
+await 15 ^Successfully filled 4 block\(s\)$
+cmd tp alice 1020.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1020.5 101 1025.5 if entity @e[tag=fire_guard,distance=..3]
 bot cmd recruits status
 await 15 Your 1 loaded recruits
 bot quit
