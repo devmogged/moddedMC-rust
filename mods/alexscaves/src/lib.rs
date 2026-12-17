@@ -174,7 +174,6 @@ impl Mod for AlexsCaves {
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         abyssmarine::register(content, physics, registry)?;
-        abyssal_altar::register(registry)?;
         ambersol::register(content, physics, light, registry)?;
         dinosaur_chops::register(content, physics, registry)?;
         candy_decor::register(content, physics, registry)?;
@@ -217,6 +216,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
         nuclear_siren::register()?;
