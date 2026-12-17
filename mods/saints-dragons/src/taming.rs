@@ -1264,7 +1264,6 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::flight::forget(mob.id());
     crate::rider_flight::forget(mob.id());
     crate::swarm::death(mob);
-    crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
     crate::wild::forget(mob.id());
     crate::family::forget(mob.id());
