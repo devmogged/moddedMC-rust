@@ -39,7 +39,23 @@ The reviewed loader policy may also generate item ingredient dispatch. Charging 
 retain their strict item/tag unions: a malformed nested choice refuses the ingredient, and item
 IDs are not rewritten. Create processing retains legacy string and tag forms, default Minecraft
 namespaces, and skips unknown alternatives. The renderer does not pick candidate stacks, alter
-tag contents, debit power, or write the outputs.
+tag contents, debit power, or write the outputs. Result-field profiles preserve each family's original
+representation: wrapped or flat Create outputs with an optional fluid amount, charging's
+double-precision chance, or energising's single-precision chance. The native consumer still
+validates component semantics, counts, chance bounds and registration. Both selected profiles
+are visible beside the recipe family in the existing generated-module report.
+
+New reviewed machine ports select one `codec`: `create_processing`, `charging`, or
+`energising`. The codec binds the envelope, ingredients, and result shape to the pinned family.
+Create retains its singular and list forms and legacy aliases. Charging and energising borrow
+the source recipe's input and results without cloning them, but still distinguish required versus
+defaulted energy and keep their own result limits and chance widths. Older separately selected
+ingredient and result policies remain reproducible; they cannot be mixed with a named codec.
+
+The existing machine-reload scenario exercises those distinctions when its override pack is
+enabled. Create accepts bare IDs and tag strings with a wrapped result. Charging and energising
+must select a matching leaf from a nested strict union. The same three phases still assert the
+original exact outputs, empty buffers and remaining energy; this does not add a second scenario.
 
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key

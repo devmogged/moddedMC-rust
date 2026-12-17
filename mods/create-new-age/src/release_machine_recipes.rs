@@ -43,3 +43,45 @@ fn append_ingredient(
     items.extend(tags(value.get("tag")?.as_str()?));
     Some(())
 }
+
+pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, f32)> {
+    let id = value.get("id")?.as_str()?;
+    let count = match value.get("count") {
+        Some(value) => i32::try_from(value.as_i64()?).ok()?,
+        None => 1,
+    };
+    let chance = match value.get("chance") {
+        Some(value) => value.as_f64()? as f32,
+        None => 1.0,
+    };
+    Some((id, count, chance))
+}
+
+pub(crate) struct RecipeEnvelope<'a> {
+    raw: &'a serde_json::Value,
+}
+
+impl<'a> RecipeEnvelope<'a> {
+    pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {
+        (raw.get("type")?.as_str()? == "create_new_age:energising").then_some(Self { raw })
+    }
+
+    pub(crate) fn energy(&self) -> Option<i32> {
+        match self.raw.get("energy_needed") {
+            Some(value) => i32::try_from(value.as_i64()?).ok(),
+            None => Some(0),
+        }
+    }
+
+    pub(crate) fn input(&self) -> Option<&'a serde_json::Value> {
+        match self.raw.get("ingredients")?.as_array()?.as_slice() {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn results(&self) -> Option<&'a [serde_json::Value]> {
+        let results = self.raw.get("results")?.as_array()?.as_slice();
+        (1..=4).contains(&results.len()).then_some(results)
+    }
+}

@@ -6,5 +6,5 @@
   "types": [
     "createaddition:charging"
   ],
-  "ingredient": "item_tag_union"
+  "codec": "charging"
 }

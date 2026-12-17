@@ -32,13 +32,35 @@ FAMILIES = {
     "mechanical": {MECHANICAL}, "pot": {POT}, "board": {BOARD},
 }
 MACHINE_MODULE = "src/release_machine_recipes.rs"
+# Named profiles tie the complete native envelope to a real released family.
+# Transitional flags remain readable so an older module lock can be reproduced.
+MACHINE_CODECS = {
+    "create_processing": ("native", "create:mixing", "legacy_create_union", "legacy_wrapped"),
+    "charging": ("items", "createaddition:charging", "item_tag_union", "fields_f64"),
+    "energising": ("items", "create_new_age:energising", "item_tag_union", "fields_f32"),
+}
+
+
+def selected_machine_codec(rules):
+    """Reject ambiguous transitional flags and bind a mode to its released family."""
+    if "codec" not in rules:
+        return None
+    name = rules["codec"]
+    if not isinstance(name, str) or name not in MACHINE_CODECS or {"ingredient", "result"} & rules.keys():
+        raise ValueError("expected one reviewed machine codec")
+    loader, family, ingredient, result = MACHINE_CODECS[name]
+    kinds = rules["types"]
+    if rules["loader"] != loader or family not in kinds or loader == "items" and kinds != [family]:
+        raise ValueError("machine codec does not match the released recipe family")
+    return name, family, ingredient, result
 
 
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) - {"ingredient", "rust_module", "book", "loader", "return_generation", "types"}
+    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types"}
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
+            or "result" in rules and rules["result"] not in ("legacy_wrapped", "fields_f64", "fields_f32")
             or rules["loader"] not in ("items", "native")
             or type(rules["return_generation"]) is not bool
             or not isinstance(rules["rust_module"], str)
@@ -51,6 +73,7 @@ def machine_recipe_policy(release, rules):
             or not all(isinstance(t, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", t) for t in kinds)
             or len(set(kinds)) != len(kinds)):
         raise ValueError("expected distinct exact Java recipe families")
+    selected_machine_codec(rules)
     found = {value.get("type") for name, (value, _) in release.data.items()
              if name.split("/")[1] == "recipe" and isinstance(value, dict)
              and isinstance(value.get("type"), str) and name not in release.issues}
@@ -131,6 +154,179 @@ def machine_ingredient_module(mode):
 """
 
 
+def machine_result_module(mode):
+    """Decode released result fields; native books still enforce stack and chance laws."""
+    if mode is None:
+        return ""
+    if mode == "legacy_wrapped":
+        return '''
+#[derive(Clone, serde::Deserialize)]
+#[serde(from = "RawResultStack")]
+pub(crate) struct ResultStack {
+    pub(crate) id: String,
+    pub(crate) count: i32,
+    pub(crate) components: Option<serde_json::Value>,
+    pub(crate) chance: f32,
+    pub(crate) amount: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawResultStack {
+    #[serde(flatten)]
+    identity: ResultIdentity,
+    #[serde(default = "certain")]
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ResultIdentity {
+    Flat(ResultItem),
+    Wrapped { item: ResultItem },
+}
+
+#[derive(serde::Deserialize)]
+struct ResultItem {
+    id: String,
+    #[serde(default = "one")]
+    count: i32,
+    #[serde(default)]
+    components: Option<serde_json::Value>,
+}
+
+impl From<RawResultStack> for ResultStack {
+    fn from(raw: RawResultStack) -> Self {
+        let item = match raw.identity {
+            ResultIdentity::Flat(item) | ResultIdentity::Wrapped { item } => item,
+        };
+        Self {
+            id: item.id,
+            count: item.count,
+            components: item.components,
+            chance: raw.chance,
+            amount: raw.amount,
+        }
+    }
+}
+
+const fn certain() -> f32 {
+    1.0
+}
+
+const fn one() -> i32 {
+    1
+}
+'''
+    if mode not in ("fields_f64", "fields_f32"):
+        raise ValueError("unknown machine result field mode")
+    rust_width = mode.removeprefix("fields_")
+    width = " as f32" if rust_width == "f32" else ""
+    return f'''
+pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, {rust_width})> {{
+    let id = value.get("id")?.as_str()?;
+    let count = match value.get("count") {{
+        Some(value) => i32::try_from(value.as_i64()?).ok()?,
+        None => 1,
+    }};
+    let chance = match value.get("chance") {{
+        Some(value) => value.as_f64()?{width},
+        None => 1.0,
+    }};
+    Some((id, count, chance))
+}}
+'''
+
+
+def machine_envelope_module(codec, family):
+    if codec == "create_processing":
+        return '''
+#[derive(serde::Deserialize)]
+pub(crate) struct RawRecipe {
+    #[serde(rename = "type")]
+    pub(crate) recipe_type: String,
+    #[serde(default)]
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    pub(crate) ingredient: Option<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) results: Vec<ResultStack>,
+    pub(crate) result: Option<ResultStack>,
+    #[serde(default, rename = "processing_time")]
+    pub(crate) duration: i32,
+    #[serde(alias = "heatRequirement")]
+    pub(crate) heat_requirement: Option<String>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) wear_held_item: bool,
+}
+
+impl RawRecipe {
+    pub(crate) fn is_tag_input(&self) -> bool {
+        self.single_input().is_some_and(|input| {
+            input.as_str().is_some_and(|id| id.starts_with('#')) || input.get("tag").is_some()
+        })
+    }
+
+    pub(crate) fn single_input(&self) -> Option<&serde_json::Value> {
+        match self.ingredients.as_slice() {
+            [one] => Some(one),
+            [] => self.ingredient.as_ref(),
+            _ => None,
+        }
+    }
+}
+'''
+    charging = codec == "charging"
+    energy = ('i32::try_from(self.raw.get("energy")?.as_i64()?).ok()' if charging else
+              'match self.raw.get("energy_needed") {\n'
+              '            Some(value) => i32::try_from(value.as_i64()?).ok(),\n'
+              '            None => Some(0),\n'
+              '        }')
+    rate = '''
+    pub(crate) fn charge_rate(&self) -> Option<i32> {
+        i32::try_from(self.raw.get("max_charge_rate")?.as_i64()?).ok()
+    }
+''' if charging else ""
+    cap = 16 if charging else 4
+    return f'''
+pub(crate) struct RecipeEnvelope<'a> {{
+    raw: &'a serde_json::Value,
+}}
+
+impl<'a> RecipeEnvelope<'a> {{
+    pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {{
+        (raw.get("type")?.as_str()? == "{family}").then_some(Self {{ raw }})
+    }}
+
+    pub(crate) fn energy(&self) -> Option<i32> {{
+        {energy}
+    }}
+{rate}
+    pub(crate) fn input(&self) -> Option<&'a serde_json::Value> {{
+        match self.raw.get("ingredients")?.as_array()?.as_slice() {{
+            [one] => Some(one),
+            _ => None,
+        }}
+    }}
+
+    pub(crate) fn results(&self) -> Option<&'a [serde_json::Value]> {{
+        let results = self.raw.get("results")?.as_array()?.as_slice();
+        (1..={cap}).contains(&results.len()).then_some(results)
+    }}
+}}
+'''
+
+
+def machine_codec_module(rules):
+    if selected := selected_machine_codec(rules):
+        codec, family, ingredient, result = selected
+        return (machine_ingredient_module(ingredient)
+                + machine_result_module(result)
+                + machine_envelope_module(codec, family))
+    return machine_ingredient_module(rules.get("ingredient")) + machine_result_module(rules.get("result"))
+
+
 def machine_recipe_module(rules):
     module, book = rules["rust_module"], rules["book"]
     ready = f"(u64, Arc<{book}>)" if rules["return_generation"] else f"Arc<{book}>"
@@ -156,7 +352,7 @@ static CACHE: RecipeCache<{book}> = RecipeCache::new();
 pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
     {body}
 }}
-{machine_ingredient_module(rules.get("ingredient"))}""".encode()
+{machine_codec_module(rules)}""".encode()
 
 
 def stage_dependencies(paths, directory, package):

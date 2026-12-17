@@ -66,15 +66,7 @@ pub struct Book {
 }
 
 fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
-    let id = raw.get("id")?.as_str()?;
-    let count = match raw.get("count") {
-        Some(v) => i32::try_from(v.as_i64()?).ok()?,
-        None => 1,
-    };
-    let chance = match raw.get("chance") {
-        Some(v) => v.as_f64()?,
-        None => 1.0,
-    };
+    let (id, count, chance) = crate::release_machine_recipes::result_fields(raw)?;
     if !(1..=64).contains(&count)
         || !(0.0..=1.0).contains(&chance)
         || raw
@@ -124,15 +116,12 @@ impl Book {
         valid: impl Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Json = serde_json::from_slice(bytes).ok()?;
-        if raw["type"] != "createaddition:charging" {
-            return None;
-        }
-        let energy = i32::try_from(raw.get("energy")?.as_i64()?).ok()?;
-        let rate = i32::try_from(raw.get("max_charge_rate")?.as_i64()?).ok()?;
-        let inputs = raw.get("ingredients")?.as_array()?;
-        let results = raw.get("results")?.as_array()?;
-        if energy <= 0 || rate <= 0 || inputs.len() != 1 || results.is_empty() || results.len() > 16
-        {
+        let envelope = crate::release_machine_recipes::RecipeEnvelope::decode(&raw)?;
+        let energy = envelope.energy()?;
+        let rate = envelope.charge_rate()?;
+        let input = envelope.input()?;
+        let results = envelope.results()?;
+        if energy <= 0 || rate <= 0 {
             return None;
         }
         if let Some(conditions) = raw.get("neoforge:conditions") {
@@ -162,7 +151,7 @@ impl Book {
             rate,
             outputs,
         };
-        for item in crate::release_machine_recipes::ingredient_items(&inputs[0], &mut tags)? {
+        for item in crate::release_machine_recipes::ingredient_items(input, &mut tags)? {
             self.by_item.entry(item).or_insert_with(|| recipe.clone());
         }
         Some(())
@@ -380,7 +369,78 @@ pub fn current() -> Option<(u64, Arc<Book>)> {
 
 #[cfg(test)]
 mod ingredient_tests {
-    use crate::release_machine_recipes::ingredient_items;
+    use crate::release_machine_recipes::{RecipeEnvelope, ingredient_items, result_fields};
+
+    #[test]
+    fn reload_override_preserves_nested_choice_and_charging_result() {
+        let mut book = super::Book::default();
+        book.add(
+            "createaddition:charging/electrify_gold_nugget".into(),
+            include_bytes!(
+                "../../../tests/fixtures/machine-recipe-reload/data/createaddition/recipe/charging/electrify_gold_nugget.json"
+            ),
+            |_| panic!("literal choices do not resolve tags"),
+            |stack| !stack.is_empty(),
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:gold_nugget").unwrap();
+        assert_eq!((recipe.energy, recipe.rate), (4000, 360));
+        let output = recipe.roll(|| panic!("certain output must not roll"));
+        let [data] = output.as_slice() else {
+            panic!("expected exactly one result");
+        };
+        let native: super::Tag = fastnbt::from_bytes(data).unwrap();
+        assert_eq!(
+            super::Value::Compound(native),
+            fastnbt::nbt!({"id": "minecraft:iron_nugget", "count": 1i32})
+        );
+    }
+
+    #[test]
+    fn charging_envelope_requires_caller_energy_and_has_sixteen_result_ceiling() {
+        let result = serde_json::json!({"id":"minecraft:iron_nugget"});
+        let mut raw = serde_json::json!({
+            "type": "createaddition:charging",
+            "ingredients": [{"item":"minecraft:gold_nugget"}],
+            "max_charge_rate": 360,
+            "results": vec![result.clone(); 16]
+        });
+        let parsed = RecipeEnvelope::decode(&raw).unwrap();
+        assert!(parsed.energy().is_none());
+        assert_eq!(parsed.charge_rate(), Some(360));
+        assert_eq!(parsed.results().unwrap().len(), 16);
+        raw["results"].as_array_mut().unwrap().push(result);
+        assert!(RecipeEnvelope::decode(&raw).unwrap().results().is_none());
+    }
+
+    #[test]
+    fn result_fields_do_not_coerce_count_or_lose_double_precision() {
+        let scalar = serde_json::json!({"id": "demo:item", "chance": 0.500_000_01});
+        assert_eq!(result_fields(&scalar), Some(("demo:item", 1, 0.500_000_01)));
+        for count in [serde_json::json!(1.0), serde_json::json!(2147483648_i64)] {
+            let malformed = serde_json::json!({"id": "demo:item", "count": count});
+            assert!(result_fields(&malformed).is_none());
+        }
+    }
+
+    #[test]
+    fn released_channeling_result_preserves_native_enchantment_shape() {
+        let input = serde_json::json!({
+            "id": "minecraft:enchanted_book",
+            "components": {"minecraft:stored_enchantments": {"levels": {"minecraft:channeling": 1}}}
+        });
+        let (bytes, chance) = super::output(&input).unwrap();
+        let decoded: super::Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(chance, 1.0);
+        assert_eq!(
+            super::Value::Compound(decoded),
+            fastnbt::nbt!({
+                "id": "minecraft:enchanted_book",
+                "count": 1i32,
+                "components": {"minecraft:stored_enchantments": {"minecraft:channeling": 1i32}}
+            })
+        );
+    }
 
     #[test]
     fn strict_union_keeps_order_and_refuses_a_malformed_member() {
