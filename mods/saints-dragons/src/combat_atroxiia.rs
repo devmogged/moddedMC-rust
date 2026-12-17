@@ -1707,7 +1707,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             MOBS.get()
                                 .and_then(|mobs| mobs.uuid(target))
                                 .map(|uuid| uuid.map(|byte| byte as i8)),
-                            target.can_freeze() == Some(true)
+                            can_freeze(target)
                                 && target
                                     .ticks_frozen()
                                     .is_some_and(|ticks| ticks >= FREEZE_THRESHOLD),
@@ -1864,6 +1864,14 @@ fn push(target: Entity<'_>, direction: [f64; 3], strength: f64, lift: f64) {
     }
 }
 
+// Both AtroxiiaFrostImpact and AtroxiiaGroundCombatBehaviour consult
+// LivingEntity.canFreeze. The native check sees the vanilla carrier and
+// equipment. Also honor the loaded pack's immunity for the effective kind.
+fn can_freeze(target: Entity<'_>) -> bool {
+    target.can_freeze() == Some(true)
+        && !crate::roster::has_entity_tag(target, "minecraft:freeze_immune_entity_types")
+}
+
 fn frost_ticks(current: i32, duration: i32) -> i32 {
     current.max(FREEZE_THRESHOLD.saturating_add(duration.max(1).saturating_mul(2)))
 }
@@ -1890,7 +1898,7 @@ fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
     let ticks = ticks.max(1);
     target.add_effect("minecraft:slowness", ticks, 6, false, true);
     target.add_effect("minecraft:weakness", ticks, 1, false, true);
-    if target.can_freeze() == Some(true)
+    if can_freeze(target)
         && let Some(current) = target.ticks_frozen()
     {
         target.set_ticks_frozen(frost_ticks(current, ticks));

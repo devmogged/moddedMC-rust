@@ -1,0 +1,39 @@
+# A pack can opt another entity into 0.9.88's freeze immunity.
+# Slowness and weakness must still land; only the additional frost is ineligible.
+mods target/mods/saints-dragons-roosts/saints-dragons.mmc
+datapack tests/scenarios/saints-dragons-fixtures/frost frost
+start
+cmd datapack enable "file/frost" last
+await 10 Loaded datapack 'frost'
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1029.5 121 1033.5
+await 10 Teleported tester
+cmd forceload add 1024 1024 1038 1038
+await-cmd 60 ^Test passed && execute if loaded 1025 120 1025
+cmd fill 1024 119 1024 1038 119 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1038 129 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd time set midnight
+cmd saintsdragons spawn atroxiia 1028 120 1028
+await 20 saintsdragons:atroxiia: spawned
+await-cmd 10 ^Test passed && execute positioned 1028 120 1028 if entity @e[type=minecraft:ravager,distance=..2]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1028.5,y=120,z=1028.5,distance=..2,sort=nearest,limit=1] add ice_source
+await 10 Added tag
+cmd summon minecraft:warden 1028.5 120 1034.0 {NoAI:1b,Silent:1b,Tags:["ice_target"]}
+await 10 Summoned new Warden
+cmd tp @e[tag=ice_source,limit=1] 1028.5 120 1028.5 0 0
+cmd damage @e[tag=ice_source,limit=1] 1 minecraft:mob_attack by @e[tag=ice_target,limit=1]
+await-cmd 15 has the following entity data: "?Precise"? && data get entity @e[tag=ice_source,limit=1] data."saintsdragons:atroxiia_combat".last
+await-cmd 12 has the following entity data: (?=.*minecraft:slowness)(?=.*minecraft:weakness) && data get entity @e[tag=ice_target,limit=1] active_effects
+# Pumpkin omits TicksFrozen at zero. Check once, during the hit, not after a thaw.
+cmd execute if data entity @e[tag=ice_target,limit=1] active_effects[{id:"minecraft:weakness"}] unless data entity @e[tag=ice_target,limit=1] TicksFrozen
+await 5 ^Test passed$
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

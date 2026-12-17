@@ -59,19 +59,7 @@ pub fn supported(name: &str) -> bool {
 }
 
 pub(crate) fn tagged_prey(name: &str, target: Entity<'_>) -> bool {
-    let (Some(tags), Some(tag)) = (TAGS.get(), prey_tag(name)) else {
-        return false;
-    };
-    // Content mobs must not be mistaken for their vanilla network carrier.
-    let kind = MOBS
-        .get()
-        .and_then(|m| m.kind(target))
-        .unwrap_or_else(|| target.type_id());
-    if kind.contains(':') {
-        tags.contains("entity_type", tag, kind)
-    } else {
-        tags.contains("entity_type", tag, &format!("minecraft:{kind}"))
-    }
+    prey_tag(name).is_some_and(|tag| crate::roster::has_entity_tag(target, tag))
 }
 
 /// DragonTargetingHelper.isBiteOnlyPreyTarget: the hunt target must
