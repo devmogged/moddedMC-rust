@@ -1,0 +1,38 @@
+# New Age 1.2.0: two live brushes compete for one real 64-RPM coil.
+# Sorted native claim order is deterministic. Removing the first owner
+# switches the same 45-FE sample to the downstream brush, not both.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3163.5 301 3158.5
+await-cmd 30 ^Test passed && execute if loaded 3155 300 3152 if loaded 3167 307 3164
+cmd fill 3155 300 3152 3167 300 3164 minecraft:stone
+cmd fill 3155 301 3152 3167 307 3164 minecraft:air
+cmd setblock 3160 301 3160 create_new_age:carbon_brushes[facing=east]
+cmd setblock 3161 301 3160 create_new_age:generator_coil[axis=x]
+cmd setblock 3162 301 3160 create_new_age:carbon_brushes[facing=west]
+cmd setblock 3163 301 3160 create:creative_motor[facing=west]
+cmd setblock 3161 303 3160 create_new_age:netherite_magnet
+await-cmd 15 ^create:creative_motor.*3163 301 3160 Speed= && kinetics 3163 301 3160
+cmd kinetics 3163 301 3160 64
+await-cmd 15 block data: 45$ && data get block 3160 301 3160 lastOutput
+await-cmd 8 block data: 0$ && data get block 3162 301 3160 lastOutput
+cmd setblock 3160 301 3160 minecraft:air
+await-cmd 8 ^Test passed && execute if block 3160 301 3160 minecraft:air
+await-cmd 15 block data: 45$ && data get block 3162 301 3160 lastOutput
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3163.5 301 3158.5
+await-cmd 15 block data: 45$ && data get block 3162 301 3160 lastOutput
+await-cmd 8 ^Test passed && execute if block 3160 301 3160 minecraft:air
+cmd setblock 3161 301 3160 create_new_age:generator_coil[axis=z]
+await-cmd 8 ^Test passed && execute if block 3161 301 3160 create_new_age:generator_coil[axis=z]
+await-cmd 15 block data: 0$ && data get block 3162 301 3160 lastOutput
+await-cmd 8 new_age_fe 3162 301 3160 access=2 receive=0 extract=0$ && new_age_state 3162 301 3160
+reject (?i)panicked|trapped|reservation refund failed|failed to register|\[bot\] error
+stop
