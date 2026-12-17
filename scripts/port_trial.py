@@ -13,6 +13,7 @@ from port_native import crate, evidence, outputs, release_pairs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SEED = 12345
+MAX_MODEL_SELECTION = 24_000
 
 
 def workspace(directory, *, members=None):
@@ -140,7 +141,7 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
         env["MODDEDMC_HARNESS_MODEL_REPORT"] = "1"
         env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
         keys = ",".join(sorted(model_states))
-        if len(keys) > 24_000:
+        if len(keys) > MAX_MODEL_SELECTION:
             raise ValueError("too many block models for one report, narrow --select")
         env["MODDEDMC_HARNESS_MODEL_STATES"] = keys
     run = ROOT / "run" / directory.name
