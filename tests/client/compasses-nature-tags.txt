@@ -31,7 +31,7 @@ client assert_result {"pointer":"/button/clickable","equals":true}
 client assert_result {"pointer":"/button/tooltip","equals":"Generates in: minecraft:overworld. Temperature: 0.6. Rainfall: 0.6. Tags: Amber Grove, Birch Forest, Forest, Temperate, Tree. Search from your current position"}
 client close_screen
 client open_screen {"screen":"chat"}
-client type_text {"text":"/compasses filter Amber Grove"}
+client type_text {"text":"/compasses filter $Amber Grove"}
 client-step 12 screen_key {"key":"enter"}
 client read_screen {"button_label":"minecraft:badlands"}
 client assert_result {"pointer":"/title","equals":"Nature's Compass"}

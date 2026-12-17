@@ -273,7 +273,10 @@ impl Selection {
     }
 
     fn displayed_targets(&self) -> Vec<&String> {
-        let matches = |value: &str| value.to_ascii_lowercase().contains(&self.filter);
+        // The release reserves $ for displayed categories, never raw tag IDs.
+        let category = self.filter.strip_prefix('$');
+        let matches =
+            |value: &str| category.is_none() && value.to_ascii_lowercase().contains(&self.filter);
         let group_id = |id: &str| group_search::group_for(&self.groups, id).map(|g| g.id.as_str());
         let mut targets: Vec<_> = self
             .targets
@@ -289,10 +292,10 @@ impl Selection {
                         .tags
                         .get(*id)
                         .is_some_and(|tags| tags.iter().any(|tag| matches(tag)))
-                    || self
-                        .category_labels
-                        .get(*id)
-                        .is_some_and(|name| matches(name))
+                    || self.category_labels.get(*id).is_some_and(|name| {
+                        name.to_ascii_lowercase()
+                            .contains(category.unwrap_or(&self.filter))
+                    })
                     || group_id(id).is_some_and(matches)
             })
             .collect();

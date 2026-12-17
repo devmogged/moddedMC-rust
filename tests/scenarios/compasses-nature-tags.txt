@@ -24,6 +24,11 @@ bot cmd compasses filter Amber Grove
 await-all 10 \[bot\] dialog: .*Filter: amber grove\. && \[bot\] dialog button: minecraft:birch_forest -> compasses:pick/[0-9a-f]+/0$
 bot cmd compasses filter fixture:is_amber_grove/low
 await-all 10 \[bot\] dialog: .*Filter: fixture:is_amber_grove/low\. && \[bot\] dialog button: minecraft:birch_forest -> compasses:pick/[0-9a-f]+/0$
+# The release's $ prefix restricts the query to the displayed categories, not raw IDs.
+bot cmd compasses filter $fixture
+await 10 \[bot\] dialog: (?!.*compasses:pick/).*Filter: \$fixture\.
+bot cmd compasses filter $AmBeR Grove
+await-all 10 \[bot\] dialog: .*Filter: \$amber grove\. && \[bot\] dialog button: minecraft:birch_forest -> compasses:pick/[0-9a-f]+/0$
 bot click-label minecraft:birch_forest
 await 10 Compass search started
 await 30 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
