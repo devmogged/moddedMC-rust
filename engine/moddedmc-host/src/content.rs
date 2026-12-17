@@ -10715,28 +10715,20 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         let mut blocks = Vec::new();
+        let chunk_x = chunk.x * 16;
+        let chunk_z = chunk.z * 16;
         for (section, palette) in sections.iter().enumerate() {
-            if !palette.contains_matching(needs_observe) {
-                continue;
-            }
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let state = palette.get(x, y, z);
-                        if needs_observe(state) {
-                            let pos = BlockPos(Vector3::new(
-                                chunk.x * 16 + x as i32,
-                                chunk.section.min_y + section as i32 * 16 + y as i32,
-                                chunk.z * 16 + z as i32,
-                            ));
-                            if !pending_positions.is_empty() && pending_positions.contains(&pos) {
-                                continue;
-                            }
-                            blocks.push((pos, state));
-                        }
-                    }
+            let y_base = chunk.section.min_y + section as i32 * 16;
+            palette.for_each_matching(needs_observe, |x, y, z, state| {
+                let pos = BlockPos(Vector3::new(
+                    chunk_x + x as i32,
+                    y_base + y as i32,
+                    chunk_z + z as i32,
+                ));
+                if pending_positions.is_empty() || !pending_positions.contains(&pos) {
+                    blocks.push((pos, state));
                 }
-            }
+            });
         }
         blocks
     }) else {
