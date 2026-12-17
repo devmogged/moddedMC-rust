@@ -447,15 +447,33 @@ pub(crate) fn tick(
         }
         next.step_flights();
 
-        // A due flight stays in the source if the recipient changed, is unloaded
-        // or cannot accept the entire item. Never retire it via a split write.
-        if let Some(index) = next.launched_items.iter().position(Flight::due)
-            && let Some((settled, flight)) = next.prepare_settlement(index)
-            && let Some(destination) = flight.target.block_pos(pos)
-            && let Some(target) = world.entity_snapshot(destination)
-            && let Some((depot, target_bytes)) =
-                prepare_arrival(kinetics, states, destination, &target, &flight.item)
-            && let Some(source_bytes) = encode(fields.clone(), &settled)
+        // A denied flight retains custody, but cannot block a later due flight
+        // whose captured target is currently admissible. Compare only one pair
+        // against this source snapshot, then plan again on the next tick.
+        let settle = next
+            .launched_items
+            .iter()
+            .enumerate()
+            .find_map(|(index, flight)| {
+                if !flight.due() {
+                    return None;
+                }
+                let destination = flight.target.block_pos(pos)?;
+                let target = world.entity_snapshot(destination)?;
+                let (depot, target_bytes) =
+                    prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
+                let (settled, _) = next.prepare_settlement(index)?;
+                let source_bytes = encode(fields.clone(), &settled)?;
+                Some((
+                    settled,
+                    destination,
+                    target,
+                    depot,
+                    target_bytes,
+                    source_bytes,
+                ))
+            });
+        if let Some((settled, destination, target, depot, target_bytes, source_bytes)) = settle
             && let Ok(cells) = multi_entity_cas::require()
             && cells.compare(
                 world,
