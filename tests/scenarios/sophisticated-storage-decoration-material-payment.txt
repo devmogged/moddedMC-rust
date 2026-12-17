@@ -49,8 +49,8 @@ bot inventory-click 0 swap-3
 bot expect inventory-within 10 slot 8 sophisticatedstorage:storage_io 1
 bot inventory-click 8 shift-left
 await-cmd 15 ^Test passed$ && execute unless data block 1025 100 1025 Items[{Slot:4b}] unless data block 1025 100 1025 Items[{Slot:0b}] if data entity tester Inventory[{id:"sophisticatedstorage:storage_io",count:1,components:{"minecraft:custom_data":{Marker:42325,"sophisticatedstorage:simple_material":"minecraft:stone"}}}]
-await-cmd 10 Found 3 matching items\b && clear tester sophisticatedstorage:barrel 0
-await-cmd 10 Found 1 matching items?\b && clear tester sophisticatedstorage:storage_io 0
+await-cmd 10 ^Found 3 matching item\(s\) on player tester$ && clear tester sophisticatedstorage:barrel 0
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester sophisticatedstorage:storage_io 0
 await-cmd 10 No items were found && clear tester minecraft:stone 0
 bot inventory-close
 bot quit
