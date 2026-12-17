@@ -333,6 +333,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         if requested == "assign" {
+                            // MessageAssignNearbyRecruitsInGroup is a broadcast,
+                            // unlike selecting one recruit in the group screen.
+                            if !recruit.listens_to_owner() {
+                                return None;
+                            }
                             let group = group.as_ref()?;
                             return group.assign(&mut recruit, owner).then(|| {
                                 let changed = write_state(mob, &recruit);

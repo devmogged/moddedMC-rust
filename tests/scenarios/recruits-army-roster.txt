@@ -71,10 +71,21 @@ cmd tag @e[type=minecraft:villager,tag=!escort,nbt={data:{moddedmc:{mob:"recruit
 await 15 Added tag 'escort'
 bot cmd recruits groups assign blue @e[tag=escort,limit=1]
 await 15 Recruit assigned to group
+# An immediate follow-up must see the new authority even if no guard AI
+# ticks have run between the two commands.
+cmd tick freeze
+await 15 The game is frozen
 bot cmd recruits route army-assign @e[tag=leader,limit=1]
 await 15 Army roster assigned
 bot cmd recruits route army-show @e[tag=leader,limit=1]
 await 15 Assigned army: 1 saved recruit identities
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 1 owned recruits
+bot cmd recruits hold
+await 15 Order hold: updated 1/2
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+cmd tick unfreeze
 # Hire a second recruit from the remaining villager after the roster snapshot.
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 bot expect inventory-within 10 slot 36 minecraft:emerald 4
@@ -88,7 +99,7 @@ bot cmd recruits groups assign blue @e[tag=late,limit=1]
 await 15 Recruit assigned to group
 bot cmd recruits route army-show @e[tag=leader,limit=1]
 await 15 Assigned army: 1 saved recruit identities
-# Roster membership takes effect on the next companion guard tick.
+# Repeat with live guard AI after a later hire.
 cmd tick sprint 60
 await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 bot cmd recruits hold
@@ -126,10 +137,15 @@ await 10 late-guard-stayed
 # restores Listen on its roster, not merely the ownership link.
 bot cmd recruits ignore-orders @e[tag=escort,limit=1]
 await 15 Updated 1 owned recruits
+cmd tick freeze
+await 15 The game is frozen
 bot cmd recruits route army-clear @e[tag=leader,limit=1]
 await 15 Army roster cleared
 bot cmd recruits route army-show @e[tag=leader,limit=1]
 await 15 Assigned army: 0 saved recruit identities
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 3 owned recruits
+cmd tick unfreeze
 bot cmd recruits route clear @e[tag=leader,limit=1]
 await 15 Patrol route cleared
 cmd tick sprint 60

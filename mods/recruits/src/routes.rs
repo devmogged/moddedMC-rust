@@ -374,14 +374,7 @@ fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
     }
 }
 
-/// The archive is authoritative across chunk reloads; reconcile the member
-/// on its loaded guard tick instead of relying on all members being loaded
-/// when a player assigns or removes the army.
-pub(crate) fn reconcile_companion(
-    world: World<'_>,
-    mob: Entity<'_>,
-    state: &Recruit,
-) -> Option<Recruit> {
+fn companion_owner(state: &Recruit) -> Option<Id> {
     let owner = state.owner?;
     if matches!(state.class, Class::PatrolLeader | Class::Captain)
         || state.route.is_some()
@@ -392,9 +385,56 @@ pub(crate) fn reconcile_companion(
     if state.army_leader.is_none() && state.group.is_none_or(|group| group == owner) {
         return None;
     }
+    Some(owner)
+}
+
+/// The archive is authoritative across chunk reloads. A missed or unloaded
+/// member still reconciles on its next loaded guard tick.
+pub(crate) fn reconcile_companion(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+) -> Option<Recruit> {
+    let owner = companion_owner(state)?;
+    reconcile_from_roster(world, mob, state, owner, &load(world)?)
+}
+
+/// MessageAssignGroupToCompanion and MessageRemoveAssignedGroupFromCompanion
+/// take effect before the next command. Only visit members of the edited
+/// snapshots, never every mob in the world or a later hire with the same name.
+fn reconcile_roster_edit(world: World<'_>, owner: Id, routes: &Routes, mut changed: Vec<Member>) {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    changed.sort_unstable_by_key(|member| (member.id(), member.epoch()));
+    changed.dedup_by_key(|member| (member.id(), member.epoch()));
+    for member in changed {
+        let Some(id) = mobs.by_uuid(world, &member.id()) else {
+            continue;
+        };
+        let _ = entities.with_entity(world, id, |mob| {
+            let state = ai::state(mob)?;
+            if mob.flags() & ENTITY_ALIVE == 0
+                || mobs.uuid(mob) != Some(member.id())
+                || companion_owner(&state) != Some(owner)
+                || state.ownership_epoch != member.epoch()
+            {
+                return None;
+            }
+            reconcile_from_roster(world, mob, &state, owner, routes)
+        });
+    }
+}
+
+fn reconcile_from_roster(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    owner: Id,
+    routes: &Routes,
+) -> Option<Recruit> {
     let mobs = MOBS.get()?;
     let uuid = mobs.uuid(mob)?;
-    let routes = load(world)?;
     let mut next = state.clone();
     let mut target = None;
     let army = state.group.and_then(|group| {
@@ -1390,6 +1430,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let Some(mut routes) = load(world) else {
                 return Some(Err("Saved routes are unreadable"));
             };
+            let mut changed_members = Vec::new();
             let changed = match tag - FIRST {
                 18 => {
                     if routes.identify_routes(owner)?
@@ -1498,6 +1539,11 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     else {
                         return Some(Err("Select your own nearby living patrol leader"));
                     };
+                    if matches!(tag - FIRST, 13 | 14)
+                        && let Some(previous) = routes.army(owner, selected)
+                    {
+                        changed_members.extend_from_slice(&previous.members);
+                    }
                     match tag - FIRST {
                         13 => {
                             let Some(group) = group else {
@@ -1506,6 +1552,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 ));
                             };
                             let members = nearby_members(world, sender, owner, group, selected)?;
+                            changed_members.extend_from_slice(&members);
                             if !routes.assign_army(owner, selected, leader_epoch, group, members) {
                                 return Some(Err(
                                     "Assign a named or banner group with 1–512 nearby recruits",
@@ -1543,6 +1590,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             }
             let bytes = serde_json::to_vec(&routes).ok()?;
             Some(if saved.commit(&world, *key, &bytes) == Some(true) {
+                if !changed_members.is_empty() {
+                    reconcile_roster_edit(world, owner, &routes, changed_members);
+                }
                 Ok(())
             } else {
                 Err("Could not save routes")
