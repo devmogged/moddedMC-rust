@@ -836,6 +836,10 @@ def render(row, *, settled=None, automatic=False):
         return break_inventory_cases(row)
     if "delivery" in row:
         return delivery_cases(row)
+    if "carried_result" in row:
+        from port_carried_result import carried_cases
+        cell_checks(row.get("cells"))
+        return {path: raw for case in carried_cases(row) for path, raw in render(case).items()}
     if "portable" in row:
         return portable_cases(row)
     if "fluid_cell" in row:
