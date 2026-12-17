@@ -345,5 +345,21 @@
     "targets": [
       "com/simibubi/create/foundation/blockEntity/SmartBlockEntity.tick()V"
     ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.on_use_block",
+    "review": "Separate editor opening and save from physical instruction start. Verify the expected program after reconnect/restart.",
+    "targets": [
+      "com/simibubi/create/content/kinetics/base/HorizontalAxisKineticBlock.useItemOn(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/ItemInteractionResult;"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:content.set_comparator_output",
+    "review": "Check by registered state only when the Java getter directly returns the state property; behavior derived from inventory or an entity needs a dynamic callback. Observe comparator dust, not just the phase property.",
+    "targets": [
+      "com/simibubi/create/content/kinetics/base/HorizontalAxisKineticBlock.getAnalogOutputSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I"
+    ]
   }
 ]
