@@ -389,6 +389,7 @@ unsafe extern "C" fn recipe(
             return false;
         };
         with_book(|book| {
+            // SAFETY: Create keeps both string views live through this callback.
             let Some(results) =
                 book.recipe(unsafe { block.str() }, unsafe { fluid.str() }, input, raw)
             else {
