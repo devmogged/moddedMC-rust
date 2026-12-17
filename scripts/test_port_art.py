@@ -423,6 +423,29 @@ class ArtTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             port_art.write_pack(first, {})
 
+    def test_item_context_checks_host_shape_and_does_not_silently_use_icon(self):
+        icon = {"type": "minecraft:model", "model": "demo:item/icon"}
+        worn = {"type": "minecraft:model", "model": "demo:block/head"}
+        valid = {
+            "type": "minecraft:select",
+            "property": "minecraft:display_context",
+            "cases": [{"when": ["head", "fixed"], "model": worn}],
+            "fallback": icon,
+        }
+        self.assertEqual(list(port_art.model_ids(valid)), ["demo:block/head", "demo:item/icon"])
+        for invalid in (
+            {key: value for key, value in valid.items() if key != "fallback"},
+            valid | {"extra": 0},
+            valid | {"cases": []},
+            valid | {"cases": [{"when": "HEAD", "model": worn}]},
+            valid | {"cases": [{"when": ["head", "head"], "model": worn}]},
+            valid | {"cases": [{"when": "head", "model": worn}, {"when": "head", "model": icon}]},
+            valid | {"cases": [{"when": ["head", None], "model": worn}]},
+            valid | {"cases": [{"when": "gui", "model": icon, "extra": 0}]},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "display_context"):
+                list(port_art.model_ids(invalid))
+
     def test_gui_and_atlas_roots_use_native_paths_and_sprite_references(self):
         self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/background.png",
                     "atlases": {"buttons": {"texture": "textures/gui/shared.png"}}}})
