@@ -238,6 +238,33 @@ fn find_shore(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, 
     }
 }
 
+/// Java submits the smoothed velocity to ordinary entity collision. Our
+/// whole-box preflight must not cancel the tangent when the leading edge of
+/// a wide swimmer touches a wall. Keep only components that still fit in
+/// water, in vanilla collision order: Y, then the larger horizontal axis.
+fn swim_step(wanted: Point, mut clear: impl FnMut(Point) -> bool) -> Point {
+    if clear(wanted) {
+        return wanted;
+    }
+    let axes = if wanted[0].abs() < wanted[2].abs() {
+        [1, 2, 0]
+    } else {
+        [1, 0, 2]
+    };
+    let mut result = [0.0; 3];
+    for axis in axes {
+        if wanted[axis] == 0.0 {
+            continue;
+        }
+        let mut candidate = result;
+        candidate[axis] = wanted[axis];
+        if clear(candidate) {
+            result = candidate;
+        }
+    }
+    result
+}
+
 /// GenericSwimSteeringController: 8 degree yaw, 0.45 pitch factor, 0.28/0.22 lerps.
 fn steer(
     world: World<'_>,
@@ -275,14 +302,9 @@ fn steer(
     let old = c.velocity.unwrap_or(v.motion);
     let step =
         std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * if i == 1 { 0.22 } else { 0.28 });
-    let step = if mob.can_move_by(step) && wet(world, add(v.position, step)) {
-        step
-    } else {
-        if yaw_delta.abs() < 45.0 {
-            crate::flight_route::blocked(mob.id());
-        }
-        [0.0; 3]
-    };
+    let step = swim_step(step, |delta| {
+        mob.can_move_by(delta) && wet(world, add(v.position, delta))
+    });
     c.velocity = Some(step);
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
@@ -1033,5 +1055,25 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swim_step;
+
+    #[test]
+    fn swim_step_slides_along_walls_but_never_leaves_a_checked_cell() {
+        let wanted = [0.18, -0.05, 0.11];
+        assert_eq!(swim_step(wanted, |_| true), wanted);
+        assert_eq!(swim_step(wanted, |d| d[0] <= 0.0), [0.0, -0.05, 0.11]);
+        assert_eq!(swim_step(wanted, |d| d[2] <= 0.0), [0.18, -0.05, 0.0]);
+        assert_eq!(swim_step(wanted, |d| d[1] >= 0.0), [0.18, 0.0, 0.11]);
+        assert_eq!(swim_step(wanted, |_| false), [0.0; 3]);
+        // Either horizontal direction fits by itself, but the diagonal
+        // cuts a corner. The larger component wins, with no speed boost.
+        let corner = |d: [f64; 3]| d[0] == 0.0 || d[2] == 0.0;
+        assert_eq!(swim_step(wanted, corner), [0.18, -0.05, 0.0]);
+        assert_eq!(swim_step([0.10, 0.0, -0.18], corner), [0.0, 0.0, -0.18]);
     }
 }
