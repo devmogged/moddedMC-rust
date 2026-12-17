@@ -21,11 +21,14 @@ SUPPLIER = ATTR + "AttributeSupplier"
 ATTR_BUILDER = SUPPLIER + "$Builder"
 MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent",
                                 "/event/entity/SpawnPlacementRegisterEvent", "/event/entity/RegisterSpawnPlacementsEvent",
-                                "ENTITY_TYPE", "SpawnEggItem", "(L" + TYPE + ";")]
+                                "ENTITY_TYPE", "SpawnEggItem", "(L" + TYPE + ";", port_eggs.HELPER_DESC,
+                                port_eggs.ARGUMENTS + port_eggs.SUPPLIER, f"L{port_eggs.ARCH_HOLDER};")]
 STRING = "Ljava/lang/String;"
 JAVA_SUPPLIER = "java/util/function/Supplier"
 LOCATION = "net/minecraft/resources/ResourceLocation"
-HOLDERS = {FORGE: "net/minecraftforge/registries/RegistryObject",
+ARCH = port_eggs.ARCH + "DeferredRegister"
+HOLDERS = {ARCH: port_eggs.ARCH_HOLDER,
+           FORGE: "net/minecraftforge/registries/RegistryObject",
            NEO: "net/neoforged/neoforge/registries/DeferredHolder"}
 EVENTS = {root + "/event/entity/EntityAttributeCreationEvent"
           for root in ("net/minecraftforge", "net/neoforged/neoforge")}
@@ -68,6 +71,9 @@ def registries(methods):
     for code in initializers(methods):
         for i in range(3, len(code)):
             source, namespace, call, field = code[i-3:i+1]
+            if call[:2] == ("INVOKESTATIC", ARCH):
+                # Architectury takes the namespace before the registry, unlike Forge.
+                source, namespace = namespace, source
             if (call[0] != "INVOKESTATIC" or call[1] not in HOLDERS or call[2] != "create"
                     or namespace[0] != "STRING" or namespace[1] == "minecraft"
                     or field[0] != "PUTSTATIC" or field[2] == "?" or field[3] != f"L{call[1]};"
@@ -76,14 +82,15 @@ def registries(methods):
             if call[1] == FORGE:
                 registry = "Lnet/minecraftforge/registries/IForgeRegistry;"
                 expected = ("GETSTATIC", "net/minecraftforge/registries/ForgeRegistries", "ENTITY_TYPES", registry)
-            elif source[1:3] == ("net/minecraft/core/registries/Registries", "ENTITY_TYPE"):
+            elif call[1] == ARCH or source[1:3] == ("net/minecraft/core/registries/Registries", "ENTITY_TYPE"):
                 registry = "Lnet/minecraft/resources/ResourceKey;"
                 expected = ("GETSTATIC", "net/minecraft/core/registries/Registries", "ENTITY_TYPE", registry)
             else:
                 registry = "Lnet/minecraft/core/Registry;"
                 expected = ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries",
                             "ENTITY_TYPE", "Lnet/minecraft/core/DefaultedRegistry;")
-            if source == expected and call[3] == f"({registry}{STRING})L{call[1]};":
+            signature = STRING + registry if call[1] == ARCH else registry + STRING
+            if source == expected and call[3] == f"({signature})L{call[1]};":
                 yield field[1:], (call[1], namespace[1])
 
 
@@ -106,19 +113,52 @@ def declarations(methods):
 
 
 def entity_holder(field, get, cast):
-    """A static Forge or NeoForge holder dereferenced as an EntityType."""
+    """A static loader holder dereferenced as an EntityType."""
     if field[0] == "GETSTATIC":
         owner = field[3][1:-1]
-        invoke = "INVOKEINTERFACE" if owner == JAVA_SUPPLIER else "INVOKEVIRTUAL"
+        invoke = "INVOKEINTERFACE" if owner in {JAVA_SUPPLIER, HOLDERS[ARCH]} else "INVOKEVIRTUAL"
         if (owner in {*HOLDERS.values(), JAVA_SUPPLIER} and field[3] == f"L{owner};"
                 and get == (invoke, owner, "get", "()Ljava/lang/Object;") and cast == ("CHECKCAST", TYPE)):
             return field[1:]
+
+
+def forwarded_attributes(methods, event, code):
+    """Prove an event -> BiConsumer -> holder/attribute table, never a naming convention."""
+    if len(code) != 4 or code[0] != ("ALOAD_0",) or code[-1] != ("RETURN",):
+        return
+    callback, helper = code[1:3]
+    consumer = "java/util/function/BiConsumer"
+    if (callback[:4] != ("LAMBDA", "accept", f"(L{event};)L{consumer};", "STATIC")
+            or callback[6] != f"(L{event};L{TYPE};L{ATTR_BUILDER};)V"
+            or helper[0] != "INVOKESTATIC" or helper[3] != f"(L{consumer};)V"):
+        return
+    if methods.get(callback[4:]) != [
+            ("ALOAD_0",), ("ALOAD_1",), ("ALOAD_2",),
+            ("INVOKEVIRTUAL", ATTR_BUILDER, "build", f"()L{SUPPLIER};"),
+            ("INVOKEVIRTUAL", event, "put", f"(L{TYPE};L{SUPPLIER};)V"), ("RETURN",)]:
+        return
+    rows = methods.get(helper[1:], [])
+    if not rows or rows[-1] != ("RETURN",) or (len(rows) - 1) % 6:
+        return
+    bindings = []
+    for i in range(0, len(rows) - 1, 6):
+        receiver, field, get, cast, create, accept = rows[i:i+6]
+        if (receiver != ("ALOAD_0",) or not (holder := entity_holder(field, get, cast))
+                or create[0] != "INVOKESTATIC" or create[3] != CREATE
+                or accept != ("INVOKEINTERFACE", consumer, "accept", "(Ljava/lang/Object;Ljava/lang/Object;)V")):
+            return
+        bindings.append((holder, create[1:]))
+    yield from bindings
 
 
 def attribute_events(methods):
     """Join an attribute builder to the exact registered holder passed to the loader event."""
     events = defaultdict(list)
     for (_, _, desc), code in methods.items():
+        for event in EVENTS:
+            if desc == f"(L{event};)V":
+                for holder, create in forwarded_attributes(methods, event, code):
+                    events[holder].append(create)
         for i in range(6, len(code)):
             op = code[i]
             if (op[0] != "INVOKEVIRTUAL" or op[1] not in EVENTS or desc != f"(L{op[1]};)V"
@@ -137,7 +177,8 @@ def attribute_events(methods):
 def attributes(code):
     """Only explicit overrides belong to the release. Carrier defaults are a separate review."""
     if (len(code) < 2 or code[0][0] != "INVOKESTATIC" or code[0][3] != CREATE
-            or code[0][1] not in {ENTITY + name for name in ("monster/Monster", "Mob", "LivingEntity")}
+            or code[0][1] not in {ENTITY + name for name in ("monster/Monster", "Mob", "LivingEntity", "animal/Animal")}
+            or (code[0][1] == ENTITY + "animal/Animal" and code[0][2] != "createLivingAttributes")
             or code[0][2] not in {"createLivingAttributes", "createMobAttributes", "createMonsterAttributes",
                                   "m_33035_", "m_21552_"} or code[-1] != ("ARETURN",)):
         raise ValueError("review inherited, conditional or custom attribute builder")
@@ -291,11 +332,21 @@ def catalog(methods):
             continue
         try:
             row = geometry(methods, supplier)
+            lineage(row, parents)
             builder, = events[field]
+            # javac may qualify an inherited static call with the concrete species.
+            # Follow only its recorded superclass chain and stop at the first
+            # declaration, even when its body is conditional or otherwise opaque.
+            if builder not in methods and builder[0] == row["class"]:
+                for parent in row.get("ancestors", ()):
+                    inherited = (parent, *builder[1:])
+                    if inherited in methods:
+                        row["attribute_reference"] = ".".join(builder[:2])
+                        builder = inherited
+                        break
             row["holder"] = ".".join(field[:2])
             row["attribute_builder"] = ".".join(builder[:2])
             row["attributes"] = attributes(methods.get(builder, []))
-            lineage(row, parents)
             entities[key] = row
         except ValueError as error:
             review[key] = str(error)
