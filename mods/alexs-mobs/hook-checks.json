@@ -36,5 +36,19 @@
       "Alex's Mobs",
       "Equipment and special items"
     ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onWanderingTradeSetup(Lnet/minecraftforge/event/village/WandererTradesEvent;)V": {
+    "rust": "src/food.rs",
+    "native_operation": "moddedmc:wandering_trades.register",
+    "scenarios": [
+      "alexs-mobs-wandering-trades",
+      "alexs-mobs-wandering-trades-weights",
+      "alexs-mobs-wandering-trades-disabled"
+    ],
+    "review": "Check startup offers in the live trader's offer data using deterministic pool sizes. Verify item, price, quantity, uses and XP for nine common and three uncommon trades (banana peel is registered by src/pack3.rs). Zero source weights suppress only the ootheca, bucket and egg; the master setting suppresses all twelve. No live merchant refresh claim.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
   }
 }

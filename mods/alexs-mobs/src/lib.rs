@@ -136,6 +136,7 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod trade_spawns;
 mod transmutation;
 mod triops;
 mod tusklin;

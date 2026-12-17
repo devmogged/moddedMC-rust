@@ -62,13 +62,17 @@ fn leaf_loot(key: &str, context: LootContext<'_>) -> Vec<LootPool> {
     leaf_item_pools(item, context, enabled, chance)
 }
 
-// ServerEvents.onWanderingTradeSetup: unconditional offers. The banana peel
-// offer is registered by pack3; spawn-weight-gated offers need the host's
-// effective spawn configuration (and the blobfish bucket is not yet ported).
-fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
+// ServerEvents.onWanderingTradeSetup. The banana peel is registered by pack3.
+fn wandering_offers(
+    weights: &super::trade_spawns::Weights,
+) -> impl Iterator<Item = Trade<'static>> {
+    use super::{blobfish, dispenser, insects, pack2};
     [
         (Pool::Common, "alexsmobs:animal_dictionary", 4, 1, 2, 1),
         (Pool::Common, "alexsmobs:acacia_blossom", 3, 2, 2, 1),
+        (Pool::Common, dispenser::OOTHECA, 2, 1, 2, 1),
+        (Pool::Common, blobfish::BUCKET, 4, 1, 3, 1),
+        (Pool::Common, pack2::EGG, 6, 1, 2, 1),
         (Pool::Common, "alexsmobs:bear_fur", 1, 1, 2, 1),
         (Pool::Common, "alexsmobs:crocodile_scute", 5, 1, 2, 1),
         (Pool::Common, "alexsmobs:roadrunner_feather", 1, 2, 2, 2),
@@ -77,7 +81,14 @@ fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
         (Pool::Uncommon, "alexsmobs:blood_sac", 5, 2, 3, 1),
     ]
     .into_iter()
-    .filter(move |_| enabled)
+    .filter(move |offer| match offer.1 {
+        dispenser::OOTHECA => {
+            weights.enabled(insects::natural_spawns().filter(|s| s.kind == insects::ROACH))
+        }
+        blobfish::BUCKET => weights.enabled([blobfish::SPAWN].into_iter()),
+        pack2::EGG => weights.enabled(pack2::crocodile_spawns()),
+        _ => true,
+    })
     .map(
         |(pool, result, cost_count, result_count, max_uses, xp)| Trade {
             pool,
@@ -94,7 +105,10 @@ fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
 
 pub fn register_wandering_offers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let trades = wandering_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for offer in wandering_offers(super::config::wandering_trader_offers()) {
+    if !super::config::wandering_trader_offers() {
+        return Ok(());
+    }
+    for offer in wandering_offers(&super::trade_spawns::Weights::load()) {
         trades.register(reg, &offer)?;
     }
     Ok(())
