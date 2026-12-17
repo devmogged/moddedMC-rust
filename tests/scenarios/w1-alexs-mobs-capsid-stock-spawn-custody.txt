@@ -1,6 +1,7 @@
 # -Seed 23410 -SimulationDistance 4
 # A real stock two-click conversion: observe the first frozen publication,
 # then track the tagged unit in a sealed arena through an ordinary save/reboot.
+# At publication the Java constructor requires X/Z in [-0.1,0.1) and Y = 0.2.
 # The stock multi-recipe fixture's late radius checks are intentionally unchanged.
 mods target/mods/alexs-mobs.mmc
 start
@@ -44,7 +45,7 @@ await-cmd 15 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"al
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Age:0s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
 await-cmd 15 following entity data: \[1030\.5d, 185\.5d, 1029\.5d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Pos
-await-cmd 10 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Motion
+await-cmd 10 following entity data: \[(?:-0\.1|-?0(?:\.0[0-9]*)?)d, 0\.2d, (?:-0\.1|-?0(?:\.0[0-9]*)?)d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Motion
 await-cmd 10 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] UUID
 cmd tick sprint 60t
 await 60 commands\.tick\.sprint\.report

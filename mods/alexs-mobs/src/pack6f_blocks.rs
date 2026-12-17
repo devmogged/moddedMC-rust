@@ -800,6 +800,29 @@ fn capsid_recipe_with(
     }
 }
 
+/// Route a conversion through either its direct cell update or one native
+/// positioned output. Vanilla ItemEntity(Level, x, y, z, stack) draws X, then
+/// Z, from the level stream and uses a fixed upward kick.
+fn commit_capsid_conversion<T>(
+    remainder: Option<T>,
+    mut sample: impl FnMut() -> Option<f64>,
+    write_cell: impl FnOnce() -> bool,
+    write_positioned: impl FnOnce(T, [f64; 3]) -> bool,
+) -> bool {
+    let Some(remainder) = remainder else {
+        return write_cell();
+    };
+    let Some(x) = sample() else {
+        return false;
+    };
+    let Some(z) = sample() else {
+        return false;
+    };
+    // A rejected exact-state transaction never publishes an item. The world
+    // RNG is not transactional: an attempt may have already drawn X and Z.
+    write_positioned(remainder, [x * 0.2 - 0.1, 0.2, z * 0.2 - 0.1])
+}
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
@@ -910,29 +933,36 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some(after) = converted.replacement(&snapshot) else {
             continue;
         };
-        if let Some(remainder) = remainder {
+        let output = if let Some(remainder) = remainder {
             let (Ok(output), Ok(stack)) = (
                 block_output::require_positioned(),
                 fastnbt::to_bytes(&remainder),
             ) else {
                 continue;
             };
-            // The exact cell and its tagged remainder share one durable decision.
-            // A rejected decision leaves the original slot available for retry.
-            output.item(
-                world,
-                BlockEntityEdit {
-                    position: pos,
-                    expected: &snapshot,
-                    replacement: &after,
-                },
-                &stack,
-                center(pos),
-                [0.; 3],
-            );
+            Some((output, stack))
         } else {
-            world.compare_entity(pos, &snapshot, &after);
-        }
+            None
+        };
+        commit_capsid_conversion(
+            output,
+            || world.random_double(),
+            || world.compare_entity(pos, &snapshot, &after),
+            |(output, stack), motion| {
+                // The exact cell and its tagged remainder share one durable decision.
+                output.item(
+                    world,
+                    BlockEntityEdit {
+                        position: pos,
+                        expected: &snapshot,
+                        replacement: &after,
+                    },
+                    &stack,
+                    center(pos),
+                    motion,
+                )
+            },
+        );
     }
     if !positions.is_empty() {
         LOADED
@@ -969,6 +999,74 @@ mod capsid_conservation_tests {
             transform: 121,
             capsid_recipe: None,
         }
+    }
+
+    #[test]
+    fn positioned_remainder_draws_x_then_z_with_the_java_constructor_bounds() {
+        let highest = f64::from_bits(1.0_f64.to_bits() - 1);
+        let mut samples = [0.0, highest].into_iter();
+        assert!(commit_capsid_conversion(
+            Some("unchanged-tagged-stack"),
+            || samples.next(),
+            || panic!("positioned output must not also write the cell independently"),
+            |stack, [x, y, z]| {
+                assert_eq!(stack, "unchanged-tagged-stack");
+                assert_eq!(x.to_bits(), (-0.1_f64).to_bits());
+                assert_eq!(y.to_bits(), 0.2_f64.to_bits());
+                assert!((0.0..0.1).contains(&z));
+                assert_eq!(z.to_bits(), (highest * 0.2 - 0.1).to_bits());
+                true
+            },
+        ));
+        assert!(samples.next().is_none());
+    }
+
+    #[test]
+    fn one_item_conversion_writes_the_cell_without_drawing_or_publishing() {
+        let (_converted, remainder) = input(1).conversion("alexsmobs:mysterious_worm", 1).unwrap();
+        let writes = std::cell::Cell::new(0);
+        assert!(commit_capsid_conversion(
+            remainder,
+            || panic!("no remainder must not consume random draws"),
+            || {
+                writes.set(writes.get() + 1);
+                true
+            },
+            |_, _| panic!("no remainder must not request an item spawn"),
+        ));
+        assert_eq!(writes.get(), 1);
+    }
+
+    #[test]
+    fn rejected_publication_does_not_fall_back_to_a_cell_write_or_retry_in_place() {
+        let attempts = std::cell::Cell::new(0);
+        let mut samples = [0.25, 0.75, 0.5].into_iter();
+        assert!(!commit_capsid_conversion(
+            Some(1),
+            || samples.next(),
+            || panic!("a rejected positioned output must not debit the slot separately"),
+            |original_count, [x, y, z]| {
+                attempts.set(attempts.get() + 1);
+                assert_eq!(original_count, 1);
+                assert!((-0.1..0.0).contains(&x));
+                assert_eq!(y.to_bits(), 0.2_f64.to_bits());
+                assert!((0.0..0.1).contains(&z));
+                false
+            },
+        ));
+        assert_eq!(attempts.get(), 1);
+        assert_eq!(samples.next().map(f64::to_bits), Some(0.5_f64.to_bits()));
+    }
+
+    #[test]
+    fn unavailable_randomness_leaves_both_outputs_unattempted() {
+        let mut samples = [0.25].into_iter();
+        assert!(!commit_capsid_conversion(
+            Some(1),
+            || samples.next(),
+            || panic!("no valid motion must not debit the slot"),
+            |_, _| panic!("no valid motion must not request an item spawn"),
+        ));
     }
 
     #[test]
