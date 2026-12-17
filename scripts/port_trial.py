@@ -179,7 +179,14 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
         # Retain the server pack just long enough to read its actual model allocations.
         run.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="catalog-", dir=run.parent) as tmp:
-            run_script(shell, "scenario.ps1", [*params, "-RunDir", Path(tmp).relative_to(ROOT), "-Keep"], log, env)
+            try:
+                run_script(shell, "scenario.ps1", [*params, "-RunDir", Path(tmp).relative_to(ROOT), "-Keep"], log, env)
+            except RuntimeError:
+                # Keep the raw startup evidence even when an assertion stopped the run before capture.
+                raw = Path(tmp) / "scenario.log"
+                if raw.is_file():
+                    shutil.copyfile(safe_path(raw), directory / "server.log")
+                raise
             capture(Path(tmp))
     else:
         run_script(shell, "scenario.ps1", [*params, "-RunDir", run.relative_to(ROOT)], log, env)

@@ -1037,7 +1037,7 @@ Use `--pack-boot` on current releases to test the selected packages together. It
 ports and explicit package additions. A neighboring archive never grants permission to run it.
 For repeated server runs, `--with-pack` expands a trusted local JSON array of unique package
 names into `--with-package` arguments. Replay records the expanded names, so edits to the
-list cannot change a saved command. Use the [32-package BUJA set](../tests/fixtures/port-import/buja-integrated.json)
+list cannot change a saved command. Use the [33-package BUJA set](../tests/fixtures/port-import/buja-integrated.json)
 with either `--pack-boot` or the same scenario that passed in isolation. It needs an assembled
 directory including private packages. It covers the listed packages only.
 Use `--list-scenarios --json` first to read package IDs and dependencies without launching anything.
@@ -1046,7 +1046,13 @@ providers explicitly and inspect the reported graph before running trusted nativ
 
 The generated scenario requires every package to load on each of two boots. The same player joins
 both times. Three marked emeralds must survive the stop and restart, with their data intact on the
-server and the correct count in the client's hotbar. A pass checks startup and player persistence.
+server and the correct count in the client's hotbar. This check always runs fresh and
+retains the raw server log as `server.log` beside the scenario transcript. Each boot must
+stage the selected package hashes and report the same loaded IDs. New WARN, ERROR or FATAL
+messages fail with the boot number and log line. The reviewed exceptions cover Pumpkin's
+development banner, noninteractive logging, creating the first world and one specific offline
+key-fetch error for disabled Bedrock. They do not apply to other scenarios.
+A pass checks startup and player persistence.
 Run the individual mechanics and client checks separately.
 
 Quote a wildcard to discover scenarios by the packages they actually load. A shared fixture runs once, even when several subjects or patterns match. `--list-scenarios` checks the fixture declarations and package availability without starting a server. A missing package or an old cache path leaves that discovered case blocked and returns a nonzero status. Other runnable cases still run when the listing flag is removed. An exact name must be a valid native fixture, and each pattern must match a subject. Use a current release manifest without `against` for scenario selection.

@@ -4,6 +4,7 @@ import graphlib
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 import time
 import zipfile
@@ -139,6 +140,52 @@ def boot_scenario(names):
              "await 12 expect inventory ok slot 36 emerald 3", "bot quit", "stop",
              r"reject-log (?i)panicked|\[bot\] error|moddedmc: .*failed to register|registration failed, dependents skipped"]
     return ("\n".join(lines) + "\n").encode()
+
+
+# Exact messages observed in the isolated offline Java harness. Bedrock is disabled in
+# scenario.ps1. Don't mask other key failures, asset lookup errors or carrier exhaustion.
+BOOT_NOTICES = {
+    "WARN Pumpkin is currently under heavy development!",
+    "WARN The input is not a TTY; falling back to simple logger and ignoring `use_tty` setting",
+    "ERROR Failed to fetch Bedrock OIDC keys: Public key build failed: error sending request for url "
+    "(https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0)",
+}
+
+
+def audit_boot(log, expected):
+    """Check the raw server log, not the runner's selected excerpts or an old cached pass."""
+    notices = BOOT_NOTICES | {f"WARN No level.dat in world, creating a new world with seed {port_trial.DEFAULT_SEED}"}
+    boots = []
+    staging = False
+    with log.open(encoding="utf-8-sig", errors="replace") as lines:
+        for number, line in enumerate(lines, 1):
+            # scenario.ps1 queues one contiguous block of actual file hashes before each launch.
+            if line.startswith("[mods] SHA256 "):
+                if not staging:
+                    boots.append(dict(packages={}, loaded=[], allowed=0))
+                    staging = True
+                hit = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) ([a-z][a-z0-9_-]{0,62})\.mmc", line.rstrip())
+                if not hit or hit[2] in boots[-1]["packages"]:
+                    raise ValueError(f"boot {len(boots)}, line {number}: invalid or duplicate package")
+                boots[-1]["packages"][hit[2]] = hit[1].lower()
+                continue
+            staging = False
+            if not boots:
+                raise ValueError("missing package hashes before the first server launch")
+            if hit := re.search(r"\bINFO +moddedmc: loaded (\S+) \S+ from ", line):
+                boots[-1]["loaded"].append(hit[1])
+            message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
+            if re.match(r"^(?:WARN|ERROR|FATAL)\b", message):
+                if message not in (notices if len(boots) == 1 else BOOT_NOTICES):
+                    raise ValueError(f"boot {len(boots)}, line {number}: {message[:300]}")
+                boots[-1]["allowed"] += 1
+    if len(boots) != 2:
+        raise ValueError(f"expected two boots, recorded {len(boots)}")
+    for index, boot in enumerate(boots, 1):
+        boot["loaded"].sort()
+        if boot["packages"] != expected or boot["loaded"] != sorted(expected):
+            raise ValueError(f"boot {index}: staged or loaded packages differ from the selection")
+    return boots
 
 
 def discover(patterns, subjects):
@@ -500,7 +547,15 @@ def run(root, row, args, report):
         seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
         row["seed"] = int(seed[1]) if seed else port_trial.DEFAULT_SEED
         jars = [r["jar"] for r in report["releases"]]
-        port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache, fail_fast=True)
+
+        def capture_boot(world):
+            server_log = directory / "server.log"
+            shutil.copyfile(port_jar.safe_path(world / "scenario.log"), server_log)
+            row["boots"] = audit_boot(server_log, row["hashes"])
+
+        capture = capture_boot if report.get("pack_boot") else None
+        port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
+                                 fail_fast=True, capture=capture)
         if current_digest() != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))

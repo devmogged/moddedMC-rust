@@ -195,6 +195,56 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "native packages"):
             port_checks.boot_scenario(["demo\nstart"])
 
+    def test_boot_audits_both_runs_and_rejects_new_diagnostics(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64, "other": "b" * 64}
+        staged = [f"[mods] SHA256 {sha.upper()} {name}.mmc" for name, sha in expected.items()]
+        loaded = [f"11:22:33  INFO moddedmc: loaded {name} 1.0 from mods/{name}.mmc" for name in expected]
+        notice = "11:22:33  WARN Pumpkin is currently under heavy development!"
+        world = "11:22:33  WARN No level.dat in world, creating a new world with seed 12345"
+        lines = [*staged, *loaded, notice, "[bot] chat: WARN is a word"]
+
+        def check(first, second):
+            log.write_text("\n".join(first + second) + "\n", encoding="utf-8-sig")
+            return port_checks.audit_boot(log, expected)
+
+        boots = check([*lines, world], lines)
+        self.assertEqual([b["loaded"] for b in boots], [["demo", "other"]] * 2)
+        self.assertEqual([b["allowed"] for b in boots], [2, 1])
+        for diagnostic in ("11:22:33  WARN 19000 custom block states exceed the stock carrier pool",
+                           "11:22:33 ERROR failed to load data", notice + " different", world,
+                           "WARN new warning", "ERROR Failed to fetch Bedrock OIDC keys: different cause"):
+            with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(ValueError, r"boot 2, line .*:"):
+                check(lines, [*lines, diagnostic])
+        with self.assertRaisesRegex(ValueError, "boot 1, line"):
+            check([*lines, "11:22:33 ERROR data loss"], lines)
+        with self.assertRaisesRegex(ValueError, "expected two boots"):
+            check(lines, [])
+        for incomplete in (lines[1:], [*staged, loaded[0]], [staged[0], *lines],
+                           [staged[0].replace("A" * 64, "B" * 64), *lines[1:]]):
+            with self.subTest(incomplete=incomplete), self.assertRaisesRegex(ValueError, "boot 2"):
+                check(lines, incomplete)
+
+    def test_failed_boot_keeps_raw_evidence_after_the_temporary_world_is_removed(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        directory = self.root / "trial"
+        directory.mkdir()
+
+        def fail(shell, script, params, *args):
+            world = self.root / params[params.index("-RunDir") + 1]
+            self.assertIn("-NoCache", params)
+            (world / "scenario.log").write_text("12:15:43 ERROR failed registration")
+            raise RuntimeError("scenario failure")
+
+        with patch.object(trial, "run_script", side_effect=fail), self.assertRaisesRegex(RuntimeError, "scenario failure"):
+            trial.build_and_run(directory, [], self.fixture, SimpleNamespace(port_number=25566), [],
+                                reuse=True, capture=lambda _: self.fail("failed trial cannot be a receipt"))
+        self.assertEqual((directory / "server.log").read_text(), "12:15:43 ERROR failed registration")
+        self.assertEqual(list((self.root / "run").iterdir()), [])
+
     def test_boot_rejects_bad_graphs_and_mislabelled_packages_before_launch(self):
         for deps in (["demo"], ["a", "a"], [None], "a", ["../other"], [f"p{i}" for i in range(33)]):
             self.package("demo", dependencies=deps)
