@@ -276,7 +276,9 @@ fn plan(
     existing_only: bool,
 ) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>, bool)> {
     let container = Container::load(world, position)?;
-    if !shulkers::accepts(container.storage, stack) {
+    if crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || !shulkers::accepts(container.storage, stack)
+    {
         return None;
     }
     let mut inventory = container.inventory()?;

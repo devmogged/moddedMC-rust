@@ -41,7 +41,7 @@ pub(crate) const TINTS: &str = "sophisticatedstorage:decoration_tints";
 pub(crate) const PAINTBRUSH: &str = "sophisticatedstorage:paintbrush";
 pub(crate) const CUSTOM: &str = "minecraft:custom_data";
 pub(crate) const DYE_TAGS: [&str; 3] = ["c:dyes/red", "c:dyes/green", "c:dyes/blue"];
-const DYES: [(&str, &str, i32); 16] = [
+pub(crate) const DYES: [(&str, &str, i32); 16] = [
     ("white", "White", 0xf9fffe),
     ("orange", "Orange", 0xf9801d),
     ("magenta", "Magenta", 0xc74ebd),
@@ -241,7 +241,7 @@ pub(crate) fn item_colors(item: &Compound) -> Option<[i32; 2]> {
     colors(data, TINTS)
 }
 
-fn tint_item(item: &mut Compound, tints: [i32; 2]) -> Option<()> {
+pub(crate) fn tint_item(item: &mut Compound, tints: [i32; 2]) -> Option<()> {
     let comps = compound_at_mut(item, "components")?;
     let data = compound_at_mut(comps, CUSTOM)?;
     set_array(data, TINTS, tints);
