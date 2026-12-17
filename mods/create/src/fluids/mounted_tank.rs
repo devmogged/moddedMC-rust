@@ -74,6 +74,17 @@ fn tanks(blocks: &Blocks) -> impl Iterator<Item = &StructureBlockInfo> {
     })
 }
 
+/// Inspect every mounted controller once, including tanks of different fluids.
+pub(crate) fn visit_fluids(blocks: &Blocks, mut emit: impl FnMut(&FluidStack)) {
+    for block in &blocks.block_list {
+        if let Some(tank) = mounted_inventory(blocks, block, FluidPort::Standard)
+            && let Some(fluid) = tank.fluid()
+        {
+            emit(fluid);
+        }
+    }
+}
+
 pub(crate) fn first_fluid(blocks: &Blocks) -> Option<FluidStack> {
     // Train.tickOccupiedObservers repeatedly simulates the same one-millibucket drain.
     find_fluid(blocks, FluidPort::Standard, |_| true)

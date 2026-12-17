@@ -13,6 +13,7 @@ import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.lang.constant.MethodTypeDesc;
+import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -146,12 +147,21 @@ class ReadPortHooks {
         if (!refs.isEmpty()) links.put(method.methodName().stringValue() + method.methodType().stringValue(), refs);
     }
 
-    static Map<String, Object> method(MethodModel method) {
+    static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts) {
+        var signature = method.methodName().stringValue() + method.methodType().stringValue();
+        var overrides = new ArrayList<String>();
+        if (method.code().isPresent() && !method.flags().has(AccessFlag.PRIVATE)
+                && !method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.BRIDGE)) {
+            for (var parent : parents) {
+                var target = parent + "." + signature;
+                if (contracts.contains(target)) overrides.add(target);
+            }
+        }
         var annotations = annotations(method);
         var calls = new LinkedHashSet<String>();
         var listeners = new ArrayList<List<String>>();
         var registrations = new LinkedHashMap<String, Integer>();
-        boolean hooked = !annotations.isEmpty();
+        boolean hooked = !annotations.isEmpty() || !overrides.isEmpty();
         if (method.code().isPresent()) {
             String event = "", handle = "", parameter = "";
             for (var op : method.code().get()) {
@@ -202,7 +212,8 @@ class ReadPortHooks {
         }
         if (!hooked && registrations.isEmpty() && listeners.isEmpty()) return null;
         var row = new LinkedHashMap<String, Object>();
-        row.put("method", method.methodName().stringValue() + method.methodType().stringValue());
+        row.put("method", signature);
+        if (!overrides.isEmpty()) row.put("overrides", overrides);
         if (hooked) {
             row.put("annotations", annotations);
             row.put("calls", calls);
@@ -212,14 +223,17 @@ class ReadPortHooks {
         return row;
     }
 
-    static String read(byte[] bytes, boolean trace) {
+    static String read(byte[] bytes, Set<String> contracts) {
         var model = ClassFile.of().parse(bytes);
         var annotations = annotations(model);
+        var parents = new ArrayList<String>();
+        model.superclass().ifPresent(base -> parents.add(base.asInternalName()));
+        for (var base : model.interfaces()) parents.add(base.asInternalName());
         var methods = new ArrayList<Map<String, Object>>();
         var links = new LinkedHashMap<String, Object>();
         for (var method : model.methods()) {
-            if (trace && method.code().isPresent()) dependencies(method, links);
-            var row = method(method);
+            if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
+            var row = method(method, parents, contracts);
             if (row != null) methods.add(row);
         }
         var result = new LinkedHashMap<String, Object>();
@@ -242,6 +256,7 @@ class ReadPortHooks {
     }
 
     public static void main(String[] args) throws IOException {
+        var contracts = Set.of(args);
         var input = new DataInputStream(new BufferedInputStream(System.in));
         int emitted = 0;
         for (int size; (size = input.readInt()) != 0; ) {
@@ -250,7 +265,7 @@ class ReadPortHooks {
             input.readFully(bytes);
             String line;
             try {
-                line = read(bytes, args.length == 1 && args[0].equals("trace"));
+                line = read(bytes, contracts);
             } catch (RuntimeException | StackOverflowError unsupported) {
                 line = "{\"review\":true}";
             }

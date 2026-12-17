@@ -1,0 +1,13 @@
+{
+  "com/railwayteam/railways/content/schedule/StationLoadedCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/schedule.rs",
+    "mechanic": [
+      "Steam 'n' Rails",
+      "Rolling stock and schedules"
+    ],
+    "scenarios": [
+      "railways-chunk-waits"
+    ],
+    "review": "Resume a saved wait outside simulation and return to release the train."
+  }
+}

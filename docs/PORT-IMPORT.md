@@ -921,6 +921,11 @@ For a release pair, `releases[].hooks.changes.impact` in the plan traces changed
 
 To reuse a review, copy the exact owner and method descriptor into a local [hook-checks.json](../mods/quark/hook-checks.json). Record the action boundary in `review`. Add the Rust module relative to the port under `rust`, and test names without extensions under `scenarios` or `client`. Leave unknowns as review notes. The plan flags missing handlers or files and suggests relevant checks. It never runs paths from a JAR or treats a link as a passing test. Run the suggested checks against the packaged mod and cover any other affected actions before accepting an update.
 
+A reviewed [hook mapping](../mods/create/hook-checks.json) can include `"mechanic": ["Create", "Trains, tracks, stations and schedules"]`. Use the exact heading and checkbox text. A missing or duplicate match needs review. The JSON plan joins a generated factory to its direct override, SDK candidate, current checklist line, Rust handler and scenarios. Unobserved, ambiguous, client-only and unlinked methods remain visible. A linked method still needs a server run.
+
+Add direct superclass or interface methods to [the candidate catalog](../scripts/port_hook_candidates.json) with `"kind": "override"` and the full JVM descriptor. This matches concrete instance methods declared on a direct subtype. It does not infer indirect inheritance or runtime registration. Use `--verify-actions` with `--select create:schedule_conditions.register` to select the reviewed train conditions for both Create and Steam 'n' Rails.
+
+
 The TSV mode uses the recompiler's frozen manifest and an existing cache. It checks each local file's SHA-512, reports missing releases separately and never downloads a JAR.
 
 ### Run the server checks linked to a change

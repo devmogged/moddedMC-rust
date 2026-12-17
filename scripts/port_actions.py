@@ -15,6 +15,20 @@ def key(hook):
     return hook["owner"] + "." + hook["method"]
 
 
+def mechanics():
+    """Index named checkboxes. A moved line remains valid, a renamed or ambiguous gap needs review."""
+    result = defaultdict(list)
+    heading = None
+    path = safe_path(TESTS.parent / "docs/MECHANICS.md")
+    for line, text in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        if text.startswith("## "):
+            heading = text[3:].strip()
+        elif heading and (match := re.fullmatch(r"- \[([ xX])\] (.+)", text)):
+            result[heading, match[2].strip()].append(
+                dict(heading=heading, label=match[2].strip(), line=line, checked=match[1] != " "))
+    return result
+
+
 def bind(row):
     """Bindings are local review notes. An archive cannot choose a path to run."""
     port = Path(row["port"])
@@ -26,10 +40,22 @@ def bind(row):
         raise ValueError(f"{path}: expected a nonempty map of JVM handlers")
     sites = {key(hook) for hook in row["hooks"]}
     stale = []
+    checklist = None
     for site, action in rules.items():
-        if (not isinstance(action, dict) or action.keys() - {"rust", "scenarios", "client", "review"}
+        if (not isinstance(action, dict) or action.keys() - {"rust", "scenarios", "client", "review", "mechanic"}
                 or not isinstance(action.get("review"), str) or not action["review"].strip()):
             raise ValueError(f"{path}: expected review notes for {site}")
+        if "mechanic" in action:
+            gap = action["mechanic"]
+            if not isinstance(gap, list) or len(gap) != 2 or not all(isinstance(x, str) and x for x in gap):
+                raise ValueError(f"{path}: expected a heading and a checkbox for {site}")
+            if checklist is None:
+                checklist = mechanics()
+            matches = checklist[tuple(gap)]
+            if len(matches) != 1:
+                stale.append(f"{site}: missing or ambiguous mechanic {gap}")
+            else:
+                action["mechanic"] = matches[0]
         if site not in sites:
             stale.append(f"{site}: handler not found")
         paths = []

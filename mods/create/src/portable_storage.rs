@@ -311,36 +311,49 @@ pub(crate) fn output_candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32
         return;
     };
     let _ = access(query.world, kinetics, query.position, true, |body| {
-        let mut base = 0;
-        for block in &body.block_list {
-            let entry = body.palette.get(block.palette_index())?;
-            let Some(tag) = &block.nbt else { continue };
-            let mut slot = |slot: usize| emit(base + slot as u32);
-            match entry.name.as_str() {
-                crate::item_vault::ID => crate::item_vault::mounted::occupied_slots(tag, &mut slot),
-                crate::creative_crate::ID
-                    if crate::creative_crate::mounted_sample(tag).is_some() =>
-                {
-                    slot(0)
-                }
-                crate::depot::ID if tag.contains_key("HeldItem") => slot(0),
-                name if crate::toolbox::blocks().any(|id| id == name) => {
-                    crate::toolbox::mounted_occupied_slots(tag, &mut slot)
-                }
-                _ if entry.is_simple_mounted_storage() => {
-                    if let Some(Value::List(items)) = tag.get("Items") {
-                        items
-                            .iter()
-                            .filter(|item| count(item) > 0)
-                            .filter_map(physical_slot)
-                            .filter(|&n| n < CHEST_SLOTS)
-                            .for_each(slot);
-                    }
-                }
-                _ => {}
-            }
-            base += slot_count(entry) as u32;
-        }
+        visit_slots(body, |slot, _, _| emit(slot));
         Some(())
     });
+}
+
+/// The portable interface and train schedule share the exposed item slots.
+/// A creative crate supplies a full stack even when its filter holds a single item.
+pub(crate) fn visit_slots(body: &Blocks, mut emit: impl FnMut(u32, &Value, bool)) {
+    let mut base = 0;
+    for block in &body.block_list {
+        let Some(entry) = body.palette.get(block.palette_index()) else {
+            return;
+        };
+        let Some(tag) = &block.nbt else { continue };
+        let mut slot = |slot: usize, item: &Value| emit(base + slot as u32, item, false);
+        match entry.name.as_str() {
+            crate::item_vault::ID => crate::item_vault::mounted::occupied_slots(tag, &mut slot),
+            crate::creative_crate::ID => {
+                if let Some(sample) = crate::creative_crate::mounted_sample(tag) {
+                    emit(base, sample, true);
+                }
+            }
+            crate::depot::ID => {
+                if let Some(held) = crate::depot::mounted_stack(tag) {
+                    slot(0, &held.item);
+                }
+            }
+            name if crate::toolbox::blocks().any(|id| id == name) => {
+                crate::toolbox::mounted_occupied_slots(tag, &mut slot)
+            }
+            _ if entry.is_simple_mounted_storage() => {
+                if let Some(Value::List(items)) = tag.get("Items") {
+                    for item in items {
+                        if count(item) > 0
+                            && let Some(n) = physical_slot(item).filter(|&n| n < CHEST_SLOTS)
+                        {
+                            slot(n, item);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        base += slot_count(entry) as u32;
+    }
 }

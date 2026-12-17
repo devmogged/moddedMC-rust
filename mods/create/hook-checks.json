@@ -1,0 +1,46 @@
+{
+  "com/simibubi/create/content/trains/schedule/condition/ItemThresholdCondition.test(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_cargo.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-cargo-storage"
+    ],
+    "review": "Hold at ten across restart and deliver the eleventh item with its components."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/FluidThresholdCondition.test(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_cargo.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-cargo-fluids"
+    ],
+    "review": "Count one water bucket in the captured tank and unload it at the next stop."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/StationPoweredCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-station-waits"
+    ],
+    "review": "Check power at the station controller, not the track."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/StationUnloadedCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "railways-chunk-waits"
+    ],
+    "review": "The active station must hold the train while the player edits the schedule."
+  }
+}

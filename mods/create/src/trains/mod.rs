@@ -26,6 +26,7 @@ pub(crate) mod relocation;
 mod runtime;
 mod save;
 pub(super) mod schedule;
+mod schedule_cargo;
 pub(crate) mod schedule_conditions;
 pub(crate) mod schedule_mail;
 mod schedule_wait;

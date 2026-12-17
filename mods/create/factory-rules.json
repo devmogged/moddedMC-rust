@@ -5,6 +5,8 @@
   "labels": "create.schedule.condition",
   "bindings": {
     "delay": "com.simibubi.create.content.trains.schedule.condition.ScheduledDelay",
+    "fluid_threshold": "com.simibubi.create.content.trains.schedule.condition.FluidThresholdCondition",
+    "item_threshold": "com.simibubi.create.content.trains.schedule.condition.ItemThresholdCondition",
     "powered": "com.simibubi.create.content.trains.schedule.condition.StationPoweredCondition",
     "time_of_day": "com.simibubi.create.content.trains.schedule.condition.TimeOfDayCondition",
     "unloaded": "com.simibubi.create.content.trains.schedule.condition.StationUnloadedCondition"

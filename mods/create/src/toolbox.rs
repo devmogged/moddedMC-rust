@@ -896,11 +896,14 @@ pub(crate) fn take_mounted(
     Some(taken)
 }
 
-pub(crate) fn mounted_occupied_slots(tag: &HashMap<String, Stack>, emit: &mut dyn FnMut(usize)) {
+pub(crate) fn mounted_occupied_slots(
+    tag: &HashMap<String, Stack>,
+    emit: &mut dyn FnMut(usize, &Stack),
+) {
     if let Some(inv) = Inventory::load(tag) {
         for (slot, item) in inv.items.iter().enumerate() {
-            if item.is_some() {
-                emit(slot);
+            if let Some(item) = item {
+                emit(slot, item);
             }
         }
     }

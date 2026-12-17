@@ -1,9 +1,13 @@
 //! Create's built-in waits share the same saved progress as add-on conditions.
 use super::{
+    carriage::Train,
+    schedule_cargo::Threshold,
     schedule_conditions::{Progress, Settings},
     station,
 };
-use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY, UNLOADED};
+use crate::release_factories::{
+    DELAY, FLUID_THRESHOLD, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
+};
 use moddedmc_api::{
     Pos,
     content::{Content, World},
@@ -11,6 +15,7 @@ use moddedmc_api::{
 
 pub(super) enum Wait {
     Delay(u32),
+    Cargo(Threshold),
     Time { target: i64, rotation: i64 },
     Powered,
     Unloaded,
@@ -31,6 +36,9 @@ impl Wait {
                 .into_iter()
                 .find_map(|(suffix, unit)| text.strip_suffix(suffix).map(|n| (n, unit)))?;
             return Some(Self::Delay(number(amount, 120)? * unit));
+        }
+        if settings.id == ITEM_THRESHOLD.0 || settings.id == FLUID_THRESHOLD.0 {
+            return Threshold::parse(text, settings.id == FLUID_THRESHOLD.0).map(Self::Cargo);
         }
         if settings.id == POWERED.0 && text.is_empty() {
             return Some(Self::Powered);
@@ -68,6 +76,7 @@ impl Wait {
         self,
         world: World<'_>,
         content: Content,
+        train: &Train,
         station: Option<Pos>,
         progress: &mut Progress,
     ) -> bool {
@@ -92,6 +101,7 @@ impl Wait {
                 clock_status(day.ticks, target, rotation)
             }
             Self::Delay(ticks) => return delay(progress, ticks),
+            Self::Cargo(threshold) => return threshold.tick(train, progress),
         };
         let changed = ready || progress.status != status;
         progress.ready = ready;
@@ -112,14 +122,8 @@ fn clock_status(time: i64, target: i64, rotation: i64) -> (bool, String) {
 }
 
 fn delay(progress: &mut Progress, ticks: u32) -> bool {
-    let elapsed = if progress.saved.is_empty() {
-        0
-    } else if let Ok(n) = progress.saved.parse::<u32>() {
-        n
-    } else {
-        let changed = progress.status != "Invalid schedule delay";
-        progress.status = "Invalid schedule delay".into();
-        return changed;
+    let Some(elapsed) = progress.counter() else {
+        return progress.set_error("Invalid schedule delay");
     };
     // ScheduledDelay tests the previous counter before incrementing.
     if elapsed >= ticks {
