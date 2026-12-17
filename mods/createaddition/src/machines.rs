@@ -1304,7 +1304,7 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
                 }
             }
             if matches!(kind, Kind::Pump { .. }) && old_kind != kind {
-                existing.update_kinetics(world, pos, *kinetics);
+                existing.registered = false;
             }
             return;
         }
@@ -1315,7 +1315,9 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     } else {
         Machine::new(kind, snapshot.incarnation)
     };
-    machine.ensure_kinetics(world, pos, *kinetics);
+    if !matches!(kind, Kind::Pump { .. }) {
+        machine.ensure_kinetics(world, pos, *kinetics);
+    }
     machines.order.push((pos, machine.incarnation));
     machines.by_pos.insert(pos, machine);
 }
@@ -1348,10 +1350,17 @@ pub(crate) fn use_machine(
             {
                 return BlockUseResult::Fail;
             }
-            machine.rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
-            machine.dirty = true;
-            machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
-            flush(args.world, args.position, machine);
+            let rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
+            if matches!(kind, Kind::Pump { .. }) {
+                if !request_pump_rpm(args.world, args.position, machine, rpm) {
+                    return BlockUseResult::Fail;
+                }
+            } else {
+                machine.rpm = rpm;
+                machine.dirty = true;
+                machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
+                flush(args.world, args.position, machine);
+            }
             args.action_bar(&format!("Rotation speed {} RPM", machine.rpm));
             BlockUseResult::Success
         });
@@ -1591,7 +1600,9 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
             let Some(machine) = machines.by_pos.get_mut(&pos) else {
                 continue;
             };
-            if !machine.ensure_kinetics(world, pos, *kinetics) {
+            if !matches!(machine.kind, Kind::Pump { .. })
+                && !machine.ensure_kinetics(world, pos, *kinetics)
+            {
                 continue;
             }
             match machine.kind {
@@ -1620,38 +1631,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         machine.active.then_some(crate::ambient::DYNAMO),
                     );
                 }
-                Kind::Pump {
-                    facing,
-                    powered,
-                    wet,
-                } => {
-                    let signal = world.has_neighbor_signal(pos);
-                    if signal != powered {
-                        let next = Kind::Pump {
-                            facing,
-                            powered: signal,
-                            wet,
-                        };
-                        if let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector()))
-                            && world.write(&[BlockUpdate {
-                                position: pos,
-                                state,
-                                flags: content::UPDATE_ALL,
-                            }]) == 1
-                        {
-                            machine.kind = next;
-                        }
-                    }
-                    if machine.pump_tick(signal) {
-                        machine.update_kinetics(world, pos, *kinetics);
-                    }
-                    crate::ambient::update(
-                        world,
-                        pos,
-                        &mut machine.ambient,
-                        machine.active.then_some(crate::ambient::DYNAMO),
-                    );
-                }
+                Kind::Pump { .. } => tick_pump(world, pos, machine, *kinetics),
                 Kind::Alternator { .. } => {
                     let source = kinetics.read(world, pos).and_then(|reading| {
                         machine.produce(reading.rpm);
@@ -1751,6 +1731,131 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
     for (source, face) in deferred {
         output_external(world, source, face);
     }
+}
+
+// The release projects POWERED in the neighbor callback, then the block
+// entity reads that property, consumes FE and changes its pressure source.
+fn tick_pump(world: World<'_>, pos: Pos, machine: &mut Machine, kinetics: Kinetics) {
+    let Kind::Pump {
+        facing,
+        powered,
+        wet,
+    } = machine.kind
+    else {
+        return;
+    };
+    let Some(content) = CONTENT.get() else { return };
+    let Some(old_state) = content.state(&machine.kind.selector()) else {
+        return;
+    };
+    if !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        old_state,
+        machine.incarnation,
+    ) {
+        return;
+    }
+    let signal = world.has_neighbor_signal(pos);
+    let mut expected = old_state;
+    if signal != powered {
+        let next = Kind::Pump {
+            facing,
+            powered: signal,
+            wet,
+        };
+        let Some(state) = content.state(&next.selector()) else {
+            return;
+        };
+        if !world.compare_transition(
+            BlockUpdate {
+                position: pos,
+                state,
+                flags: content::UPDATE_ALL,
+            },
+            old_state,
+            None,
+        ) {
+            return;
+        }
+        if !matches_power_state(
+            world.entity_snapshot(pos).as_ref(),
+            state,
+            machine.incarnation,
+        ) {
+            return;
+        }
+        machine.kind = next;
+        expected = state;
+    }
+    // Work on a value copy. The existing dirty buffer can already include
+    // same-tick creative FE; a refused debit must preserve that pending
+    // credit, but must not publish the proposed running speed.
+    let mut proposal = *machine;
+    let speed_changed = proposal.pump_tick(signal);
+    if !commit_pump_proposal(world, pos, machine, proposal, expected, true) {
+        return;
+    }
+    if speed_changed || !machine.registered {
+        machine.update_kinetics(world, pos, kinetics);
+    }
+    crate::ambient::update(
+        world,
+        pos,
+        &mut machine.ambient,
+        machine.active.then_some(crate::ambient::DYNAMO),
+    );
+}
+
+// Both the speed-control callback and the command stage a requested
+// speed. Only the next paid owner tick admits that speed to pipe pressure.
+fn request_pump_rpm(world: World<'_>, pos: Pos, machine: &mut Machine, rpm: i32) -> bool {
+    let Some(expected) = CONTENT
+        .get()
+        .and_then(|c| c.state(&machine.kind.selector()))
+    else {
+        return false;
+    };
+    let mut proposal = *machine;
+    proposal.rpm = rpm;
+    proposal.dirty = true;
+    proposal.registered = false;
+    commit_pump_proposal(world, pos, machine, proposal, expected, false)
+}
+
+fn commit_pump_proposal(
+    world: World<'_>,
+    pos: Pos,
+    machine: &mut Machine,
+    mut proposal: Machine,
+    expected: u32,
+    paid_tick: bool,
+) -> bool {
+    if proposal.dirty {
+        let Some(before) = world
+            .entity_snapshot(pos)
+            .filter(|before| before.state == expected && before.incarnation == machine.incarnation)
+        else {
+            return false;
+        };
+        let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt) else {
+            return false;
+        };
+        if paid_tick {
+            proposal.save_fields(&mut data);
+        } else {
+            data.insert("energy".into(), Value::Int(proposal.energy.energy));
+            data.insert("ScrollValue".into(), Value::Int(proposal.rpm));
+        }
+        let Ok(after) = fastnbt::to_bytes(&data) else {
+            return false;
+        };
+        if !world.compare_entity(pos, &before, &after) {
+            return false;
+        }
+        proposal.dirty = false;
+    }
+    *machine = proposal;
+    true
 }
 
 fn output_external(world: World<'_>, source: Pos, face: u8) {
@@ -2215,13 +2320,20 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 command.reply("RPM outside the configured range for this machine");
                 return 0;
             }
-            machine.rpm = rpm;
-            if matches!(machine.kind, Kind::Servo { .. }) {
-                machine.servo.rpm = rpm;
+            if matches!(machine.kind, Kind::Pump { .. }) {
+                if !request_pump_rpm(world, pos, machine, rpm) {
+                    command.reply("Electric pump changed before its speed could be saved");
+                    return 0;
+                }
+            } else {
+                machine.rpm = rpm;
+                if matches!(machine.kind, Kind::Servo { .. }) {
+                    machine.servo.rpm = rpm;
+                }
+                machine.dirty = true;
+                machine.update_kinetics(world, pos, *kinetics);
+                flush(world, pos, machine);
             }
-            machine.dirty = true;
-            machine.update_kinetics(world, pos, *kinetics);
-            flush(world, pos, machine);
         }
         let mut reading = kinetics.read(world, pos).unwrap_or_default();
         if matches!(machine.kind, Kind::Pump { .. }) {

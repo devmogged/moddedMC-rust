@@ -360,6 +360,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::GameTime)?;
     api.require_extension(content::WorldExtension::Signal)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::SupportFaces)?;
     api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
@@ -645,6 +646,7 @@ fn settle_mounted_block(world: World<'_>, position: Pos, _positions: &[Pos]) {
 struct Runtime {
     graph: WireGraph,
     loaded: BTreeMap<BlockPos, Spec>,
+    power_incarnations: BTreeMap<BlockPos, u64>,
     saved: Vec<u8>,
     pending_flush: bool,
     healthy: bool,
@@ -745,6 +747,15 @@ pub(crate) fn relay_readout(
 }
 impl Runtime {
     fn observe(&mut self, p: BlockPos, ep: &Endpoint) {
+        if matches!(ep.spec.block, 1 | 3) {
+            if let Some(previous) = self.power_incarnations.insert(p, ep.snapshot.incarnation)
+                && previous != ep.snapshot.incarnation
+            {
+                self.graph.clear_relay_tick(p);
+            }
+        } else {
+            self.power_incarnations.remove(&p);
+        }
         self.loaded.insert(p, ep.spec);
         self.graph.observe(p, ep.vertex.clone(), true);
     }
@@ -1681,6 +1692,62 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
     })
 }
 
+// Exact Java int arithmetic from SmallLightConnectorBlockEntity. Math.abs
+// keeps Integer.MIN_VALUE negative; the threshold remains positive there.
+fn light_clock(position: BlockPos, before: i32, has_fe: bool) -> (i32, Option<bool>) {
+    let threshold = 10
+        + (position
+            .0
+            .wrapping_mul(31)
+            .wrapping_add(position.1.wrapping_mul(45))
+            .wrapping_add(position.2.wrapping_mul(33))
+            .wrapping_abs()
+            % 7)
+            * 3;
+    let after = before.wrapping_add(if has_fe { 1 } else { -1 });
+    if after >= threshold {
+        (threshold, Some(true))
+    } else if after <= -threshold {
+        (-threshold, Some(false))
+    } else {
+        (after, None)
+    }
+}
+
+fn owns_power_projection(snapshot: &EntitySnapshot, state: u32, incarnation: u64) -> bool {
+    snapshot.state == state && snapshot.incarnation == incarnation
+}
+
+fn publish_wire_power(
+    world: World<'_>,
+    position: Pos,
+    current: Spec,
+    next: Spec,
+    incarnation: u64,
+    flags: u8,
+) -> bool {
+    let (Some(expected), Some(state)) = (current.state(), next.state()) else {
+        return false;
+    };
+    let owns = |state| {
+        world
+            .entity_snapshot(position)
+            .is_some_and(|snapshot| owns_power_projection(&snapshot, state, incarnation))
+    };
+    owns(expected)
+        && (expected == state
+            || world.compare_transition(
+                BlockUpdate {
+                    position,
+                    state,
+                    flags,
+                },
+                expected,
+                None,
+            ))
+        && owns(state)
+}
+
 // The release's scheduled tick is not cancelled when a short input pulse
 // ends. An unpowered relay always turns on when that tick executes.
 fn relay_tick_power(powered: bool, input: bool) -> bool {
@@ -1773,6 +1840,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             let p = bp(event.position);
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&p);
+                r.power_incarnations.remove(&p);
                 r.graph.unload(p);
                 continue;
             }
@@ -1784,9 +1852,10 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     && spec.block == 3
                     && redstone(world, event.position, spec) != spec.powered
                 {
-                    if r.graph.vertex(p).is_none()
-                        && let Some(ep) = endpoint(world, p)
-                    {
+                    let Some(ep) = endpoint(world, p) else {
+                        continue;
+                    };
+                    if r.power_incarnations.get(&p) != Some(&ep.snapshot.incarnation) {
                         r.observe(p, &ep);
                     }
                     r.graph.schedule_relay(p, now.saturating_add(2));
@@ -1829,6 +1898,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
             } else if actual(world, event.position).is_some_and(|id| !states().contains_key(&id)) {
                 r.loaded.remove(&p);
+                r.power_incarnations.remove(&p);
                 r.graph.mark_missing(p);
             }
         }
@@ -1853,26 +1923,56 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
             }
         }
-        r.graph.tick();
+        // Java's graph retains its cached unloaded vertices. A position we
+        // observed live is different: don't forward through that cached relay
+        // after this process has already lost its exact authoritative carrier.
+        let loaded = &r.loaded;
+        let incarnations = &r.power_incarnations;
+        r.graph.tick(|p| {
+            let Some(spec) = loaded.get(&p) else {
+                return true;
+            };
+            let Some(&incarnation) = incarnations.get(&p) else {
+                return false;
+            };
+            spec.block == 3
+                && spec.state().is_some_and(|state| {
+                    world.entity_snapshot(pos(p)).is_some_and(|snapshot| {
+                        owns_power_projection(&snapshot, state, incarnation)
+                    })
+                })
+        });
         r.loaded.keys().copied().collect::<Vec<_>>()
     });
     for p in loaded {
         let active = with_runtime(world, |r| {
             let s = r.loaded.get_mut(&p)?;
+            let power = if matches!(s.block, 1 | 3) {
+                let incarnation = *r.power_incarnations.get(&p)?;
+                let current = endpoint(world, p)?;
+                if !owns_power_projection(&current.snapshot, s.state()?, incarnation) {
+                    // A queued tick does not grant authority over the cell that
+                    // subsequently occupies this address.
+                    return None;
+                }
+                Some((current, incarnation))
+            } else {
+                None
+            };
             if s.block == 3 {
+                let (_, incarnation) = power?;
                 if game_time.is_some_and(|now| r.graph.relay_due(p).is_some_and(|due| now >= due)) {
                     let powered = relay_tick_power(s.powered, redstone(world, pos(p), *s));
                     let mut next = *s;
                     next.powered = powered;
-                    if next == *s
-                        || next.state().is_some_and(|state| {
-                            world.write(&[BlockUpdate {
-                                position: pos(p),
-                                state,
-                                flags: content::UPDATE_CLIENTS,
-                            }]) == 1
-                        })
-                    {
+                    if publish_wire_power(
+                        world,
+                        pos(p),
+                        *s,
+                        next,
+                        incarnation,
+                        content::UPDATE_CLIENTS,
+                    ) {
                         *s = next;
                         r.graph.set_powered(p, powered);
                         r.graph.clear_relay_tick(p);
@@ -1880,53 +1980,46 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 return None;
             }
-            let net = r.graph.network(Port(p, 0))?;
+            let mut net = r.graph.network(Port(p, 0));
             if s.block == 1 {
-                net.demand(1);
-                let has = net.pull(
-                    crate::config::get().small_light_connector_consumption,
-                    false,
-                ) > 0;
-                if let Some(ep) = endpoint(world, p) {
-                    let mut data = ep.data;
-                    let before = match data.get("tick_toggle_timer") {
-                        Some(Value::Int(n)) => *n,
-                        _ => 0,
-                    };
-                    let threshold = 10
-                        + (p.0
-                            .wrapping_mul(31)
-                            .wrapping_add(p.1.wrapping_mul(45))
-                            .wrapping_add(p.2.wrapping_mul(33))
-                            .wrapping_abs()
-                            % 7)
-                            * 3;
-                    let after = before
-                        .saturating_add(if has { 1 } else { -1 })
-                        .clamp(-threshold, threshold);
+                let (ep, incarnation) = power?;
+                let consumption = crate::config::get().small_light_connector_consumption;
+                let mut data = ep.data;
+                let before = match data.get("tick_toggle_timer") {
+                    Some(Value::Int(n)) => *n,
+                    _ => 0,
+                };
+                let mut commit_timer = |has_fe| {
+                    let (after, edge) = light_clock(p, before, has_fe);
                     data.insert("tick_toggle_timer".into(), Value::Int(after));
-                    if let Ok(bytes) = fastnbt::to_bytes(&data)
-                        && world.compare_entity(pos(p), &ep.snapshot, &bytes)
+                    let bytes = fastnbt::to_bytes(&data).ok()?;
+                    world
+                        .compare_entity(pos(p), &ep.snapshot, &bytes)
+                        .then_some(edge)
+                };
+                let edge = match net.as_deref_mut() {
+                    Some(net) => net.settle_light(consumption, commit_timer),
+                    // The release fades/resets its clock even when no network exists.
+                    None => commit_timer(false),
+                }?;
+                if let Some(powered) = edge {
+                    let mut next = *s;
+                    next.powered = powered;
+                    if next != *s
+                        && publish_wire_power(
+                            world,
+                            pos(p),
+                            *s,
+                            next,
+                            incarnation,
+                            content::UPDATE_ALL,
+                        )
                     {
-                        let mut next = *s;
-                        if after >= threshold {
-                            next.powered = true;
-                        } else if after <= -threshold {
-                            next.powered = false;
-                        }
-                        if next != *s
-                            && let Some(state) = next.state()
-                            && world.write(&[BlockUpdate {
-                                position: pos(p),
-                                state,
-                                flags: content::UPDATE_ALL,
-                            }]) == 1
-                        {
-                            *s = next;
-                        }
+                        *s = next;
                     }
                 }
             }
+            net?;
             let adjacent = offset(pos(p), s.face);
             if matches!(s.mode, 1 | 2)
                 && let Some(other) = actual(world, adjacent).and_then(|id| states().get(&id))
@@ -2062,8 +2155,13 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
             .graph
             .network(Port(bp(p), 0))
             .map_or((0, 0), |n| n.stored());
+        let relay_due = if ep.spec.block == 3 {
+            format!(" relay_due={:?}", r.graph.relay_due(bp(p)))
+        } else {
+            String::new()
+        };
         command.reply(&format!(
-            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}",
+            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}{relay_due}",
             ep.spec.props(),
             ep.vertex.slots.len(),
             r.healthy,
@@ -2133,4 +2231,43 @@ pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<
             _ => 0,
         }
     })
+}
+
+#[cfg(test)]
+mod power_ownership_tests {
+    use super::*;
+
+    #[test]
+    fn unpowered_clock_fades_and_keeps_the_java_integer_boundary() {
+        let p = BlockPos(0, 0, 0);
+        assert_eq!(light_clock(p, 0, false), (-1, None));
+        assert_eq!(light_clock(p, -9, false), (-10, Some(false)));
+        assert_eq!(light_clock(p, 9, true), (10, Some(true)));
+        assert_eq!(light_clock(p, i32::MAX, true), (-10, Some(false)));
+        assert_eq!(
+            light_clock(BlockPos(i32::MIN, 0, 0), 3, true),
+            (4, Some(true))
+        );
+    }
+
+    #[test]
+    fn cached_power_cannot_follow_a_reincarnated_or_different_node() {
+        let mut current = EntitySnapshot {
+            state: 57,
+            incarnation: 311,
+            nbt: vec![],
+        };
+        assert!(owns_power_projection(&current, 57, 311));
+        assert!(!owns_power_projection(&current, 56, 311));
+        current.incarnation = 312;
+        assert!(!owns_power_projection(&current, 57, 311));
+    }
+
+    #[test]
+    fn scheduled_short_input_pulse_still_promotes_an_unpowered_relay() {
+        assert!(relay_tick_power(false, false));
+        assert!(relay_tick_power(false, true));
+        assert!(!relay_tick_power(true, false));
+        assert!(relay_tick_power(true, true));
+    }
 }
