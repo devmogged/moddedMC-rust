@@ -322,7 +322,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             };
             if crate::decoration::is_menu(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
-                    let _ = crate::decoration::action(world, &player, entity, tag, current_id, quick);
+                    let _ =
+                        crate::decoration::action(world, &player, entity, tag, current_id, quick);
                 }
                 return;
             }

@@ -331,8 +331,8 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
     let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
     let item = named.or(decorated);
-    let item = crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved)
-        .or(item);
+    let item =
+        crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
     let result = if has_portable_contents(storage, saved) {
         attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
@@ -405,8 +405,8 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
         let decorated = wood::decorate_drop(state, storage, &base);
         let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
         let item = named.or(decorated);
-        let item = crate::decoration::decorate_drop(item.as_deref().unwrap_or(&base), &saved)
-            .or(item);
+        let item =
+            crate::decoration::decorate_drop(item.as_deref().unwrap_or(&base), &saved).or(item);
         if storage.family == Family::Shulker
             && let Some(color) = saved_color(&saved)
         {

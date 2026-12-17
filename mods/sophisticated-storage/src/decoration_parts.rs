@@ -129,15 +129,28 @@ mod tests {
         assert_eq!(first.dye_items, [1, 0, 1]);
         assert_eq!(first.remaining_credit, [6, 0, 18]);
 
-        let reused = plan(before, [NO_TINT, 0xff0000], [true; 2], first.remaining_credit, [1, 0, 0])
-            .unwrap();
+        let reused = plan(
+            before,
+            [NO_TINT, 0xff0000],
+            [true; 2],
+            first.remaining_credit,
+            [1, 0, 0],
+        )
+        .unwrap();
         assert_eq!(reused.dye_items, [0; 3]);
         assert_eq!(reused.remaining_credit, [0, 0, 18]);
     }
 
     #[test]
     fn release_palette_quote_matches_recovery_fixture() {
-        let quote = plan([NO_TINT; 2], [0xb02e26, 0x3c44aa], [true; 2], [7, 10, 0], [2, 1, 1]).unwrap();
+        let quote = plan(
+            [NO_TINT; 2],
+            [0xb02e26, 0x3c44aa],
+            [true; 2],
+            [7, 10, 0],
+            [2, 1, 1],
+        )
+        .unwrap();
         assert_eq!(quote.parts, [13, 4, 7]);
         assert_eq!(quote.dye_items, [1, 0, 1]);
         assert_eq!(quote.remaining_credit, [18, 6, 17]);
@@ -146,19 +159,43 @@ mod tests {
     #[test]
     fn shortage_and_unchanged_never_produce_a_plan() {
         assert_eq!(
-            plan([NO_TINT; 2], [0xff0000, 0x0000ff], [true; 2], [18, 0, 6], [1, 0, 0]),
+            plan(
+                [NO_TINT; 2],
+                [0xff0000, 0x0000ff],
+                [true; 2],
+                [18, 0, 6],
+                [1, 0, 0]
+            ),
             Err(Refusal::MissingSlots([false, false, true]))
         );
         assert_eq!(
-            plan([0xff0000, 0x0000ff], [0xff0000, NO_TINT], [true; 2], [0; 3], [64; 3]),
+            plan(
+                [0xff0000, 0x0000ff],
+                [0xff0000, NO_TINT],
+                [true; 2],
+                [0; 3],
+                [64; 3]
+            ),
             Err(Refusal::Unchanged)
         );
         assert_eq!(
-            plan([NO_TINT; 2], [NO_TINT, 0x0000ff], [true, false], [0; 3], [64; 3]),
+            plan(
+                [NO_TINT; 2],
+                [NO_TINT, 0x0000ff],
+                [true, false],
+                [0; 3],
+                [64; 3]
+            ),
             Err(Refusal::Unchanged)
         );
         assert_eq!(
-            plan([NO_TINT; 2], [0xff0000, NO_TINT], [true; 2], [24, 0, 0], [64; 3]),
+            plan(
+                [NO_TINT; 2],
+                [0xff0000, NO_TINT],
+                [true; 2],
+                [24, 0, 0],
+                [64; 3]
+            ),
             Err(Refusal::InvalidCredit)
         );
     }
