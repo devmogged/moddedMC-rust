@@ -1672,7 +1672,7 @@ pub(crate) fn defend_on_sight(
     world: World<'_>,
     mob: Entity<'_>,
     fresh: Option<(i32, u8)>,
-    in_range: impl Fn(i32) -> bool,
+    in_range: impl Fn(i32, u8) -> bool,
     busy: bool,
 ) -> bool {
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
@@ -1698,7 +1698,7 @@ pub(crate) fn defend_on_sight(
     };
     let Some(id) = mobs
         .by_uuid(world, &threat.source)
-        .filter(|id| in_range(*id))
+        .filter(|id| in_range(*id, threat.priority))
     else {
         clear_unseen_defense(mob.id());
         return false;

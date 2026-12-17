@@ -2,14 +2,14 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd tp tester 1025.5 120 1033.5
 cmd forceload add 1007 1007 1043 1043
-wait 12
+await-cmd 60 ^Test passed && execute if loaded 1007 100 1007 if loaded 1043 100 1007 if loaded 1007 100 1043 if loaded 1043 100 1043
 cmd fill 1007 119 1007 1043 119 1043 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 120 1007 1043 129 1043 minecraft:air
@@ -19,9 +19,11 @@ await 30 Successfully filled|No blocks were filled
 # A Varasuchus is 4.5 blocks wide; leave its entire hitbox clear of the wall.
 cmd saintsdragons spawn varasuchus 1025 120 1023
 await 5 saintsdragons:varasuchus: spawned
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1]
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=120,z=1023,sort=nearest,limit=1] add vara_dragon
-await 5 Added tag
-cmd summon minecraft:iron_golem 1025.5 120 1029.5 {NoAI:1b,Tags:["vara_target"]}
+await 10 Added tag
+# DragonEntity.isAlly excludes village defenders. Use a hostile with the same 100 HP.
+cmd summon minecraft:husk 1025.5 120 1029.5 {NoAI:1b,attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:armor",base:0d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f,Tags:["vara_target"]}
 wait 2
 cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1023.5 0 0
 cmd attribute @e[tag=vara_dragon,limit=1] minecraft:attack_damage base get
@@ -35,12 +37,12 @@ await 5 Applied 1 damage
 wait 1.5
 cmd data get entity @e[tag=vara_target,limit=1] Health
 wait 0.5
-expect Iron Golem has the following entity data: 100(?:\.0)?f
+expect Husk has the following entity data: 100(?:\.0)?f
 cmd fill 1007 120 1027 1043 125 1027 minecraft:air
 await 30 Successfully filled
 cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1025.5 0 0
 # 8 raw horn damage against 17 effective armor gives 3.84 damage.
-await-cmd 5 Iron Golem has the following entity data: 96\.1[56][0-9]*f && data get entity @e[tag=vara_target,limit=1] Health
+await-cmd 5 Husk has the following entity data: 96\.1[56][0-9]*f && data get entity @e[tag=vara_target,limit=1] Health
 # At exactly half health the phase shift is eligible and the wounded water-seeking goal stays idle.
 cmd data merge entity @e[tag=vara_dragon,limit=1] {Health:100.0f}
 await-cmd 8 PhaseTwo: 1b && data get entity @e[tag=vara_dragon,limit=1] data."saintsdragons:varasuchus_combat"

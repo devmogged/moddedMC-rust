@@ -1773,7 +1773,24 @@ fn roost_retains(priority: u8, suspended: bool, recent: bool, intruder: bool) ->
 }
 
 fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
-    let priority = crate::senses::ground_target_priority(mob);
+    retained_from(
+        world,
+        mob,
+        id,
+        at,
+        target,
+        crate::senses::ground_target_priority(mob),
+    )
+}
+
+fn retained_from(
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    at: [f64; 3],
+    target: [f64; 3],
+    priority: u8,
+) -> bool {
     if !roost_retains(
         priority,
         crate::roost::suspends_wandering(world, mob),
@@ -1838,6 +1855,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
+        crate::senses::clear_unseen_defense(mob.id());
         crate::senses::set_combat_target(ai, world, mob, None);
         clear_baby_protection(mob);
         if mobs.passengers(mob).is_empty() {
@@ -1855,39 +1873,60 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::senses::set_combat_target(ai, world, mob, None);
         clear_baby_protection(mob);
     }
-    let mut found = None;
+    let mut defense = None;
     let defending_roost = crate::roost::suspends_wandering(world, mob);
     let usable = |id| target_at(world, mob, id).is_some();
     if !defending_roost && let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
-        found = Some((id, 0, true));
+        defense = Some((id, 0));
     }
-    if found.is_none() && !defending_roost {
-        found = crate::senses::owner_attack(world, mob, usable).map(|id| (id, 1, true));
+    if defense.is_none() && !defending_roost {
+        defense = crate::senses::owner_attack(world, mob, usable).map(|id| (id, 1));
     }
     let mut protecting = false;
-    if found.is_none()
+    if defense.is_none()
         && !defending_roost
         && wild_aggression(mob)
         && let Some(threat) = crate::family::defend(world, mob)
     {
         protecting = true;
-        found = threat.filter(|id| usable(*id)).map(|id| (id, 2, true));
+        defense = threat.filter(|id| usable(*id)).map(|id| (id, 2));
     }
-    if found.is_none()
+    if defense.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
         && usable(id)
         && (!defending_roost || recent_attacker(mob, id))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
-        found = Some((id, 3, true));
+        defense = Some((id, 3));
     }
-    if found.is_none() && wild_aggression(mob) && tick_count() >= s.next_roost_poll {
+    // A fresh defense event has a one-shot timestamp. Preserve its UUID
+    // behind cover without binding an unseen target to native navigation.
+    // Apply the original source's retention rules on every pending tick:
+    // the owner/retaliation distance is doubled, baby defense is not.
+    let in_range = |id, priority| {
+        target_at(world, mob, id)
+            .is_some_and(|(p, _, _)| retained_from(world, mob, id, view.position, p, priority))
+    };
+    if crate::senses::defend_on_sight(world, mob, defense, in_range, s.active.is_some()) {
+        if ai.target(mob).is_some() {
+            state(mob, |s| {
+                s.committed = true;
+                s.baby_protection_target = None;
+            });
+        }
+        return false;
+    }
+    if defense.is_some() {
+        return false;
+    }
+    let mut found = None;
+    if wild_aggression(mob) && tick_count() >= s.next_roost_poll {
         state(mob, |s| s.next_roost_poll = tick_count() + 11);
         found = crate::senses::recognized_player(world, mob, |id| {
             usable(id) && roost_intruder(world, mob, id)
         })
-        .map(|id| (id, ROOST_DEFENSE, false));
+        .map(|id| (id, ROOST_DEFENSE));
     }
     if found.is_none()
         && !defending_roost
@@ -1895,21 +1934,15 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
         if wild_aggression(mob) && has_nearby_wild_baby(world, mob) {
-            found = crate::senses::recognized_player(world, mob, usable).map(|id| (id, 5, false));
+            found = crate::senses::recognized_player(world, mob, usable).map(|id| (id, 5));
         }
         if found.is_none() {
-            found = crate::senses::recognized_raider(world, mob, usable).map(|id| (id, 6, false));
+            found = crate::senses::recognized_raider(world, mob, usable).map(|id| (id, 6));
         }
     }
-    if let Some((id, priority, immediate)) = found {
-        if crate::senses::choose_ground_target(
-            world,
-            mob,
-            id,
-            priority,
-            immediate,
-            s.active.is_some(),
-        ) {
+    if let Some((id, priority)) = found {
+        if crate::senses::choose_ground_target(world, mob, id, priority, false, s.active.is_some())
+        {
             let marked = if crate::senses::ground_target_priority(mob) == 5 {
                 ENTITIES
                     .get()

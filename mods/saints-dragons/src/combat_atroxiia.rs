@@ -404,7 +404,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         None
     };
-    if !crate::senses::defend_on_sight(world, mob, defense, in_range, busy)
+    if !crate::senses::defend_on_sight(world, mob, defense, |id, _| in_range(id), busy)
         && now() >= state.player_poll
     {
         state.player_poll = now() + 10;
