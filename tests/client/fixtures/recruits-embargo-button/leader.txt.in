@@ -1,0 +1,42 @@
+# Opt-in template. Activate only after staging a verified authored leader checkpoint.
+seed 12345
+area -3 145 -3 5 155 6
+properties gamemode=survival
+gamerules deterministic
+world-file fixtures/recruits-embargo-inputs/leader.nbt moddedmc/saved_data.nbt
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -3 149 -3 5 149 6 minecraft:smooth_stone
+cmd fill -3 150 -3 5 154 6 minecraft:air
+client join
+client assert_result {"pointer":"/username","equals":"TestClient"}
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client open_screen {"screen":"chat"}
+client type_text {"text":"/recruits-faction status"}
+client-step 20 screen_key {"key":"enter"}
+client assert_chat {"text":"blue: members [PeerBlue, TestClient]; requests []; leader TestClient;"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/recruits-faction screen"}
+client-step 20 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits factions"}
+client-step 20 screen_click {"label":"red"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"button_label":"Embargo current members"}
+client assert_result {"pointer":"/title","equals":"red"}
+client assert_result {"pointer":"/button/label","equals":"Embargo current members"}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"recruits-red-leader"}
+client-step 20 screen_click {"label":"Embargo current members"}
+client assert_result {"pointer":"/handled","equals":true}
+client assert_chat {"text":"Current faction members embargoed"}
+client assert_result {"pointer":"/message","equals":"Current faction members embargoed"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits factions"}
+client close_screen
+client assert_no_render_errors
+stop

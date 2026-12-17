@@ -25,7 +25,7 @@ an account, real player name, online authentication or a forwarded UUID.
 Only the headless PowerShell runner allows a bot to claim this synthetic
 name; the graphical runner reserves it for its own client.
 
-## Generate and retain checkpoints (not yet run)
+## Generate and retain checkpoints
 
 Use a verified host/bot pair, freshly built Recruits archive from the chosen
 server/API composition and a writable isolated checkout. Record source, package,
@@ -51,13 +51,47 @@ The generated file is `world/moddedmc/saved_data.nbt` in that isolated run.
 Do not stage the full world, account/player data, or any existing user save.
 The fixture source is text only; no generated binary belongs in the PR.
 
-For a later isolated graphical test, place one generated synthetic file at a
-time under its scratch checkout's `tests/` and use the existing
-`world-file <source-under-tests> moddedmc/saved_data.nbt` directive in a
-graphical fixture. Confirm `/recruits-faction status` in the real
-`TestClient` before opening the same `red` detail screen. Confirm
-`Embargo current members` is absent in the ordinary case; in the leader
-case require the exact widget's active and clickable states, click it once,
-and assert the actual server chat reply `Current faction members embargoed`.
-The older graphical smoke test only opens the faction screen. The two
-checkpoint generators do not establish any UI, callback or rendered result.
+## Activate one client template at a time
+
+The [member template](../tests/client/fixtures/recruits-embargo-button/member.txt.in)
+and [leader template](../tests/client/fixtures/recruits-embargo-button/leader.txt.in)
+are intentionally not selectable by normal client fixture discovery. They are
+plain text only. Never use a player world or download an unrelated save.
+
+Only after the matching headless generator and clean stop pass, verify its
+saved-data SHA-256 against the retained receipt and copy **only** that generated
+file to `tests/client/fixtures/recruits-embargo-inputs/<role>.nbt` in a
+disposable scratch checkout. Do not stage or commit the input file or materialized
+scenario. From the frozen source root, materialize **only that role**:
+
+```bash
+role=member # or leader
+case "$role" in member|leader) ;; *) exit 1 ;; esac
+# Set expected_saved_sha256 from this role's clean generator receipt, never the other role.
+input="tests/client/fixtures/recruits-embargo-inputs/$role.nbt"
+scenario="tests/client/recruits-embargo-$role.txt"
+test -f "$input" && test ! -L "$input" && test ! -e "$scenario" || exit 1
+printf '%s  %s\n' "${expected_saved_sha256:?missing checkpoint receipt}" "$input" |
+  sha256sum --check --strict || exit 1
+cp "tests/client/fixtures/recruits-embargo-button/$role.txt.in" "$scenario"
+```
+
+Use the ordinary [isolated real-client runner](CLIENT-HARNESS.md) with only the
+materialized scenario, the same exact Recruits package and verified compatible
+server, then start a **fresh** server and graphical session for the other role.
+The `world-file` directive stages that role's generated save before startup.
+Stop on a wrong/missing input, wrong exact player name, or native leadership
+status mismatch. The packet reply check relies on fresh chat history and the
+leader script sending no embargo command. Archive the two input digests,
+package/client/server identities, reports and screenshots from authorized
+synthetic runs only. Keep local copies out of Git.
+
+Both templates prove the actual `TestClient` identity and live blue membership,
+open the same red details screen by an exact label, and check its title. The
+member expects a present JSON field `button: null` (no matching visible widget).
+The leader requires the exact label plus active and clickable flags, dispatches
+one click, checks handling, and requires the exact native server message
+`Current faction members embargoed` before confirming the faction list reopened.
+A disabled, clipped or ambiguous widget, wrong role, wrong screen, unhandled
+click or missing response is a failure. The existing graphical smoke test stays
+unchanged. These templates have not been activated or run.
