@@ -42,3 +42,46 @@ fn append_ingredient(
     items.extend(tags(value.get("tag")?.as_str()?));
     Some(())
 }
+
+pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, f64)> {
+    let id = value.get("id")?.as_str()?;
+    let count = match value.get("count") {
+        Some(value) => i32::try_from(value.as_i64()?).ok()?,
+        None => 1,
+    };
+    let chance = match value.get("chance") {
+        Some(value) => value.as_f64()?,
+        None => 1.0,
+    };
+    Some((id, count, chance))
+}
+
+pub(crate) struct RecipeEnvelope<'a> {
+    raw: &'a serde_json::Value,
+}
+
+impl<'a> RecipeEnvelope<'a> {
+    pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {
+        (raw.get("type")?.as_str()? == "createaddition:charging").then_some(Self { raw })
+    }
+
+    pub(crate) fn energy(&self) -> Option<i32> {
+        i32::try_from(self.raw.get("energy")?.as_i64()?).ok()
+    }
+
+    pub(crate) fn charge_rate(&self) -> Option<i32> {
+        i32::try_from(self.raw.get("max_charge_rate")?.as_i64()?).ok()
+    }
+
+    pub(crate) fn input(&self) -> Option<&'a serde_json::Value> {
+        match self.raw.get("ingredients")?.as_array()?.as_slice() {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn results(&self) -> Option<&'a [serde_json::Value]> {
+        let results = self.raw.get("results")?.as_array()?.as_slice();
+        (1..=16).contains(&results.len()).then_some(results)
+    }
+}

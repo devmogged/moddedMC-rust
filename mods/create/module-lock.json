@@ -14,9 +14,9 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "4e2aff8817ff055cd98e689cc271db657a6809f5ee8656cfd0164c6934916b00"
+        "machine-rules.json": "e2652e302699a714d0702d638a3fe674243c4806d746e20c1d04325f48dae457"
       },
-      "sha256": "ea9423f281e5460f8b9593e0d142b7611fb16c4ba7c8f8b89e5b33207279fb69"
+      "sha256": "ebdd7884cc9dbc56ddfbed59576f81aaa8d954d014cb243082e20469c9376fd8"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",

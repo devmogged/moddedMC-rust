@@ -94,6 +94,51 @@ class ModuleUpdates(unittest.TestCase):
         self.assertIn(b"append_ingredient(entry, tags, items);", legacy)
         self.assertIn(b"strip_prefix('#')", legacy)
         self.assertIn(b'format!("minecraft:{id}")', legacy)
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, result="coerce"))
+        wrapped = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="legacy_wrapped")))
+        single = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="fields_f32")))
+        double = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="fields_f64")))
+        self.assertIn(b"Wrapped { item: ResultItem }", wrapped)
+        self.assertIn(b'value.as_f64()? as f32', single)
+        self.assertIn(b'Option<(&str, i32, f64)>', double)
+        self.assertNotIn(b'as f32', double)
+        for emitted in (wrapped, single, double):
+            self.assertTrue(emitted.startswith(plain))
+
+    def test_unified_machine_codecs_are_pinned_and_legacy_output_is_stable(self):
+        jar = self.root / "codecs.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            for _, family, _, _ in port_recipes.MACHINE_CODECS.values():
+                ns, name = family.split(":")
+                z.writestr(f"data/{ns}/recipe/machine.json", json.dumps({"type": family}))
+        release = Release(jar, normalize=False)
+        for codec, (loader, family, ingredient, result) in port_recipes.MACHINE_CODECS.items():
+            with self.subTest(codec=codec):
+                old = dict(rust_module="recipes", book="Book", loader=loader,
+                           return_generation=False, types=[family], ingredient=ingredient, result=result)
+                new = {k: v for k, v in old.items() if k not in ("ingredient", "result")}
+                new["codec"] = codec
+                old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
+                rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
+                self.assertTrue(rendered.startswith(old_rust))
+                if codec == "create_processing":
+                    self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
+                    self.assertIn(b'[] => self.ingredient.as_ref()', rendered)
+                else:
+                    self.assertIn(f'== "{family}"'.encode(), rendered)
+                    self.assertIn(b'[one] => Some(one)', rendered)
+                    self.assertIn(b'(1..=16)' if codec == "charging" else b'(1..=4)', rendered)
+                    self.assertEqual(b'None => Some(0)' in rendered, codec == "energising")
+                with self.assertRaisesRegex(ValueError, "one reviewed machine codec"):
+                    port_recipes.machine_recipe_policy(release, dict(new, ingredient=ingredient))
+                other = next(x[1] for x in port_recipes.MACHINE_CODECS.values() if x[1] != family)
+                with self.assertRaisesRegex(ValueError, "released recipe family"):
+                    port_recipes.machine_recipe_policy(release, dict(new, types=[other]))
 
     def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
         def release(name, ticks, remove):

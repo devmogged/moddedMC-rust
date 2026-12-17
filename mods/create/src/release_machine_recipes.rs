@@ -47,3 +47,97 @@ pub(crate) fn append_ingredient(
         items.extend(tags(tag));
     }
 }
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(from = "RawResultStack")]
+pub(crate) struct ResultStack {
+    pub(crate) id: String,
+    pub(crate) count: i32,
+    pub(crate) components: Option<serde_json::Value>,
+    pub(crate) chance: f32,
+    pub(crate) amount: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawResultStack {
+    #[serde(flatten)]
+    identity: ResultIdentity,
+    #[serde(default = "certain")]
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ResultIdentity {
+    Flat(ResultItem),
+    Wrapped { item: ResultItem },
+}
+
+#[derive(serde::Deserialize)]
+struct ResultItem {
+    id: String,
+    #[serde(default = "one")]
+    count: i32,
+    #[serde(default)]
+    components: Option<serde_json::Value>,
+}
+
+impl From<RawResultStack> for ResultStack {
+    fn from(raw: RawResultStack) -> Self {
+        let item = match raw.identity {
+            ResultIdentity::Flat(item) | ResultIdentity::Wrapped { item } => item,
+        };
+        Self {
+            id: item.id,
+            count: item.count,
+            components: item.components,
+            chance: raw.chance,
+            amount: raw.amount,
+        }
+    }
+}
+
+const fn certain() -> f32 {
+    1.0
+}
+
+const fn one() -> i32 {
+    1
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct RawRecipe {
+    #[serde(rename = "type")]
+    pub(crate) recipe_type: String,
+    #[serde(default)]
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    pub(crate) ingredient: Option<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) results: Vec<ResultStack>,
+    pub(crate) result: Option<ResultStack>,
+    #[serde(default, rename = "processing_time")]
+    pub(crate) duration: i32,
+    #[serde(alias = "heatRequirement")]
+    pub(crate) heat_requirement: Option<String>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) wear_held_item: bool,
+}
+
+impl RawRecipe {
+    pub(crate) fn is_tag_input(&self) -> bool {
+        self.single_input().is_some_and(|input| {
+            input.as_str().is_some_and(|id| id.starts_with('#')) || input.get("tag").is_some()
+        })
+    }
+
+    pub(crate) fn single_input(&self) -> Option<&serde_json::Value> {
+        match self.ingredients.as_slice() {
+            [one] => Some(one),
+            [] => self.ingredient.as_ref(),
+            _ => None,
+        }
+    }
+}

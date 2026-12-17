@@ -107,6 +107,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 chosen = port_recipes.machine_recipe_policy(release, policy)
                 expected = port_recipes.machine_recipe_module(chosen)
                 row.update(families=chosen["types"])
+                if codec := chosen.get("codec"):
+                    _, _, ingredient, result = port_recipes.selected_machine_codec(chosen)
+                    row["profiles"] = dict(codec=codec, ingredient=ingredient, result=result)
+                elif profiles := {key: chosen[key] for key in ("ingredient", "result") if key in chosen}:
+                    row["profiles"] = profiles
             elif name == "trade":
                 policy, _ = decode(rules.read_bytes(), rules)
                 report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])

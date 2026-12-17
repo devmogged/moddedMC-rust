@@ -2,13 +2,22 @@
   "type": "create_new_age:energising",
   "energy_needed": 10000,
   "ingredients": [
-    {
-      "tag": "c:gems/diamond"
-    }
+    [
+      {
+        "item": "minecraft:emerald"
+      },
+      [
+        {
+          "tag": "c:gems/diamond"
+        }
+      ]
+    ]
   ],
   "results": [
     {
-      "id": "minecraft:lapis_lazuli"
+      "id": "minecraft:lapis_lazuli",
+      "count": 1,
+      "chance": 1.0
     }
   ]
 }

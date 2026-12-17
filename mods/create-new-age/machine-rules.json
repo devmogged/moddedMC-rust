@@ -6,5 +6,5 @@
   "types": [
     "create_new_age:energising"
   ],
-  "ingredient": "item_tag_union"
+  "codec": "energising"
 }

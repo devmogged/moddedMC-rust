@@ -20,7 +20,7 @@ struct Output {
 
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
-        let id = result.get("id")?.as_str()?;
+        let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
         let id = if id.contains(':') {
             id.to_owned()
         } else {
@@ -29,14 +29,6 @@ impl Output {
         if id == "minecraft:air" {
             return None;
         }
-        let count = match result.get("count") {
-            Some(value) => i32::try_from(value.as_i64()?).ok()?,
-            None => 1,
-        };
-        let chance = match result.get("chance") {
-            Some(value) => value.as_f64()? as f32,
-            None => 1.,
-        };
         // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
         if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
             return None;
@@ -116,24 +108,13 @@ impl Book {
         validate_stack: impl Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != "create_new_age:energising" {
-            return None;
-        }
-        let energy = match raw.get("energy_needed") {
-            Some(v) => i32::try_from(v.as_i64()?).ok()?,
-            None => 0,
-        };
-        let inputs = raw.get("ingredients")?.as_array()?;
-        if inputs.len() != 1 {
-            return None;
-        }
-        let mut items = crate::release_machine_recipes::ingredient_items(&inputs[0], &mut tags)?;
+        let envelope = crate::release_machine_recipes::RecipeEnvelope::decode(&raw)?;
+        let energy = envelope.energy()?;
+        let mut items =
+            crate::release_machine_recipes::ingredient_items(envelope.input()?, &mut tags)?;
         items.sort_unstable();
         items.dedup();
-        let results = raw.get("results")?.as_array()?;
-        if results.is_empty() || results.len() > 4 {
-            return None;
-        }
+        let results = envelope.results()?;
         let results = results
             .iter()
             .map(|result| {
@@ -160,4 +141,92 @@ impl Book {
 
 pub fn current() -> Option<Arc<Book>> {
     crate::release_machine_recipes::current(resources::require().ok()?)
+}
+
+#[cfg(test)]
+mod result_tests {
+    use super::*;
+
+    #[test]
+    fn reload_override_resolves_nested_tag_and_scales_its_result() {
+        let mut book = Book::default();
+        book.add(
+            "create_new_age:energising/overcharged_diamond".into(),
+            include_bytes!(
+                "../../../tests/fixtures/machine-recipe-reload/data/create_new_age/recipe/energising/overcharged_diamond.json"
+            ),
+            |tag| {
+                assert_eq!(tag, "c:gems/diamond");
+                vec!["minecraft:diamond".into()]
+            },
+            |stack| !stack.is_empty(),
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:diamond").unwrap();
+        assert_eq!(required_energy(recipe.energy, 3), 30_000);
+        let output = recipe
+            .roll_stack(3, || panic!("certain output must not roll"))
+            .unwrap();
+        let [data] = output.as_slice() else {
+            panic!("expected exactly one result");
+        };
+        let native: HashMap<String, Nbt> = fastnbt::from_bytes(data).unwrap();
+        assert_eq!(
+            Nbt::Compound(native),
+            fastnbt::nbt!({"id": "minecraft:lapis_lazuli", "count": 3i32})
+        );
+    }
+
+    #[test]
+    fn energising_envelope_defaults_energy_and_keeps_four_result_ceiling() {
+        use crate::release_machine_recipes::RecipeEnvelope;
+
+        let result = serde_json::json!({"id":"create_new_age:overcharged_diamond"});
+        let mut raw = serde_json::json!({
+            "type": "create_new_age:energising",
+            "ingredients": [{"item":"minecraft:diamond"}],
+            "results": vec![result.clone(); 4]
+        });
+        let parsed = RecipeEnvelope::decode(&raw).unwrap();
+        assert_eq!(parsed.energy(), Some(0));
+        assert_eq!(parsed.results().unwrap().len(), 4);
+        raw["results"].as_array_mut().unwrap().push(result);
+        assert!(RecipeEnvelope::decode(&raw).unwrap().results().is_none());
+        raw["energy_needed"] = serde_json::Value::Null;
+        assert!(RecipeEnvelope::decode(&raw).unwrap().energy().is_none());
+    }
+
+    #[test]
+    fn released_diamond_consumes_exact_energy_and_scales_one_default_output() {
+        let mut book = Book::default();
+        let source = br#"{
+            "type":"create_new_age:energising",
+            "energy_needed":10000,
+            "ingredients":[{"tag":"c:gems/diamond"}],
+            "results":[{"id":"create_new_age:overcharged_diamond"}]
+        }"#;
+        book.add(
+            "create_new_age:energising/overcharged_diamond".into(),
+            source,
+            |tag| {
+                assert_eq!(tag, "c:gems/diamond");
+                vec!["minecraft:diamond".into(), "minecraft:diamond".into()]
+            },
+            |encoded| !encoded.is_empty(),
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:diamond").unwrap();
+        assert_eq!(required_energy(recipe.energy, 3), 30_000);
+        let outputs = recipe
+            .roll_stack(3, || panic!("certain result must not roll"))
+            .unwrap();
+        let [bytes] = outputs.as_slice() else {
+            panic!("expected one output stack");
+        };
+        let output: HashMap<String, Nbt> = fastnbt::from_bytes(bytes).unwrap();
+        assert_eq!(
+            Nbt::Compound(output),
+            fastnbt::nbt!({"id": "create_new_age:overcharged_diamond", "count": 3i32})
+        );
+    }
 }
