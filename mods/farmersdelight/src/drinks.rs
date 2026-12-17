@@ -171,8 +171,7 @@ fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemU
 // The SDK exposes the host's effect category, not NeoForge's per-effect MILK
 // cure list or its removal event. Preserve the current milk-bottle scope.
 fn clears_category(drink: &str, category: u64) -> bool {
-    drink == MILK_BOTTLE
-        || (drink == HOT_COCOA && category == EffectCategory::Harmful as u64)
+    drink == MILK_BOTTLE || (drink == HOT_COCOA && category == EffectCategory::Harmful as u64)
 }
 
 #[cfg(test)]
