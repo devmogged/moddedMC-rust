@@ -89,27 +89,29 @@ def annotate(world, boots):
         boot["placeholder_refs"] = report
 
 
-ITEM_MODEL = re.compile(r"assets/([a-z0-9_.-]+)/models/item/([a-z0-9_./-]+)\.json")
+SOURCE_MODEL = re.compile(r"assets/([a-z0-9_.-]+)/models/(item|block)/([a-z0-9_./-]+)\.json")
 MISSING_REF = re.compile(r"^missing (assets/[a-z0-9_.-]+/(?:models|textures)/[a-z0-9_./-]{1,230}\.(?:json|png)) in ")
 
 
-def model_items(models):
+def model_ids(models, *, allow_blocks=False):
     if not 1 <= len(models) <= MAX_EXAMPLES or len(set(models)) != len(models):
         raise ValueError(f"provide 1–{MAX_EXAMPLES} distinct item model paths")
-    items = []
+    ids = []
     for path in models:
-        match = ITEM_MODEL.fullmatch(path) if len(path) <= 256 else None
-        if not match or not all(port_jar.identifier(p) for p in [match[1], *match[2].split("/")]):
-            raise ValueError("expected a safe assets/<namespace>/models/item/<name>.json path")
-        items.append(f"{match[1]}:{match[2]}")
-    return items
+        match = SOURCE_MODEL.fullmatch(path) if len(path) <= 256 else None
+        if (not match or (match[2] != "item" and not allow_blocks)
+                or not all(port_jar.identifier(p) for p in [match[1], *match[3].split("/")])):
+            kinds = "item or block" if allow_blocks else "item"
+            raise ValueError(f"expected a safe assets/<namespace>/models/{kinds}/<name>.json path")
+        ids.append((match[1], match[2], match[3]))
+    return ids
 
 
-def source_review(jar, sha256, models):
+def source_review(jar, sha256, models, *, allow_blocks=False):
     """Explain an item-model example, not which provider the server actually chose."""
     import port_art
 
-    items = model_items(models)
+    ids = model_ids(models, allow_blocks=allow_blocks)
     if not re.fullmatch("[0-9a-f]{64}", sha256):
         raise ValueError("expected a lowercase SHA-256 for the local release")
     jar = port_jar.safe_path(jar)
@@ -123,11 +125,15 @@ def source_review(jar, sha256, models):
 
     verify_hash()
     rows = []
-    for path, item in zip(models, items, strict=True):
+    for path, (namespace, kind, name) in zip(models, ids, strict=True):
         row = {"path": path, "status": "source-references-present"}
         try:
             # The resolver reads model JSON and checks other entries by filename only.
-            port_art.resolve({"items": {item: {}}, "blocks": {}}, [jar], [], [])
+            if kind == "block":
+                port_art.resolve({"items": {}, "blocks": {}}, [jar], [], [],
+                                 explicit_models=(f"{namespace}:block/{name}",))
+            else:
+                port_art.resolve({"items": {f"{namespace}:{name}": {}}, "blocks": {}}, [jar], [], [])
         except (OSError, ValueError, RuntimeError, EOFError, KeyError, zipfile.BadZipFile, zlib.error) as error:
             # Do not include exception payloads, archive paths, or untrusted model content.
             match = MISSING_REF.match(str(error))
@@ -155,7 +161,7 @@ def manifest_pairs(pairs):
 
 def manifest_review(manifest, models):
     """Join served example names to explicit local pins, not runtime providers."""
-    items = model_items(models)
+    ids = model_ids(models, allow_blocks=True)
     try:
         manifest = port_jar.safe_path(manifest)
         if not manifest.is_file():
@@ -190,8 +196,7 @@ def manifest_review(manifest, models):
         releases[name] = (manifest.parent / jar, sha)
 
     grouped = {}
-    for item, model in zip(items, models, strict=True):
-        namespace = item.split(":", 1)[0]
+    for (namespace, _, _), model in zip(ids, models, strict=True):
         if namespace not in releases:
             raise ValueError(f"no pinned release for model namespace: {namespace}")
         grouped.setdefault(namespace, []).append(model)
@@ -200,7 +205,7 @@ def manifest_review(manifest, models):
     for namespace, paths in grouped.items():
         jar, sha = releases[namespace]
         try:
-            source = source_review(jar, sha, paths)
+            source = source_review(jar, sha, paths, allow_blocks=True)
         except (OSError, ValueError) as error:
             if str(error) == "release JAR SHA-256 does not match":
                 raise ValueError(f"release JAR SHA-256 does not match for {namespace}") from None
@@ -221,7 +226,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sha256", help="exact local release SHA-256")
     mode.add_argument("--source-manifest", action="store_true", help="match model namespaces to local release pins")
-    parser.add_argument("models", nargs="+", help="item model paths from placeholder_refs.examples")
+    parser.add_argument("models", nargs="+", help="item or (manifest only) block model paths from placeholder_refs.examples")
     args = parser.parse_args(argv)
     try:
         report = (manifest_review(args.source, args.models) if args.source_manifest

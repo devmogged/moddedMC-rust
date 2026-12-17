@@ -95,9 +95,14 @@ def namespaces(archive):
     return {name.split("/", 2)[1] for name in names if name.startswith("assets/")}
 
 
-def resolve(report, sources, dependencies, library):
+def resolve(report, sources, dependencies, library, *, explicit_models=()):
     """Match the host's exact shipped-file lookup, then its first JAR per namespace."""
-    pending = sorted(set(roots(report)), reverse=True)
+    initial = set(roots(report))
+    for model in explicit_models:
+        if not (path := location(model)):
+            raise ValueError("expected an explicit non-vanilla model root")
+        initial.add(path)
+    pending = sorted(initial, reverse=True)
     if not pending:
         return []
     shipped = {}

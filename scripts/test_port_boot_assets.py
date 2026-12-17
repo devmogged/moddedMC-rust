@@ -207,3 +207,31 @@ class BootAssets(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "exceeds size limit"):
                     assets.manifest_review(path, [model])
             review.assert_not_called()
+
+    def test_manifest_review_uses_exact_block_roots_without_an_item_wrapper(self):
+        jar = self.world / "blocks.jar"
+        block = "assets/demo/models/block/"
+        valid, alias, parent, texture = [block + n + ".json" for n in ("valid", "alias", "parent", "texture")]
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr(valid, '{"textures":{"all":"demo:block/present"}}')
+            archive.writestr("assets/demo/textures/block/present.png", b"not read")
+            archive.writestr("assets/demo/models/item/alias.json", "{}")
+            archive.writestr("assets/other/models/block/alias.json", "{}")
+            archive.writestr(parent, '{"parent":"demo:block/not_a_parent"}')
+            archive.writestr(texture, '{"textures":{"all":"demo:block/not_a_texture"}}')
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        manifest = self.world / "pins.json"
+        manifest.write_text(json.dumps({"schema": 1, "releases": [
+            {"namespace": "demo", "jar": jar.name, "sha256": digest}
+        ]}))
+        result = assets.manifest_review(manifest, [valid, alias, parent, texture])
+        self.assertEqual([(row["status"], row.get("reference")) for row in result["models"]], [
+            ("source-references-present", None),
+            ("missing-source-reference", alias),
+            ("missing-source-reference", block + "not_a_parent.json"),
+            ("missing-source-reference", "assets/demo/textures/block/not_a_texture.png"),
+        ])
+        with self.assertRaisesRegex(ValueError, "no pinned release for model namespace"):
+            assets.manifest_review(manifest, ["assets/other/models/block/alias.json"])
+        with self.assertRaisesRegex(ValueError, "safe assets/"):
+            assets.source_review(jar, digest, [valid])
