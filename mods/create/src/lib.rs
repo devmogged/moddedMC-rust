@@ -339,6 +339,7 @@ impl Mod for Create {
         press::require()?;
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::EntityTicking)?;
         content.require_extension(WorldExtension::BestNeighborSignal)?;
         content.require_extension(WorldExtension::Signal)?;
         content.require_extension(WorldExtension::Destroy)?;

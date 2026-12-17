@@ -82,6 +82,11 @@ def scan(jar, *, digest=None, owner=None):
 
 def select(jar, port, *, digest=None):
     rule = decode(safe_path(port / RULES).read_bytes(), RULES)[0]
+    return resolve(jar, rule, digest=digest)
+
+
+def resolve(jar, rule, *, digest, additions=()):
+    """Validate all bindings, including explicitly requested paths on the locked release."""
     if (not isinstance(rule, dict) or rule.keys() != {"owner", "method", "namespace", "labels", "bindings"}
             or not all(isinstance(rule[key], str) and rule[key] for key in ("owner", "method", "namespace", "labels"))
             or not isinstance(rule["bindings"], dict) or not rule["bindings"]):
@@ -97,6 +102,12 @@ def select(jar, port, *, digest=None):
         if key in found:
             raise ValueError(f"ambiguous factory {key}")
         found[key] = row
+    for key in additions:
+        if key not in rule["bindings"]:
+            row = found.get(key, {})
+            if row.get("shape") != "reference":
+                raise ValueError(f"review missing or indirect factory {key}")
+            rule["bindings"][key] = row["constructor"].replace("/", ".")
     selected, sources = {}, {}
     for key, target in sorted(rule["bindings"].items()):
         row = found.pop(key, None)

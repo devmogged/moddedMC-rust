@@ -51,7 +51,8 @@ param(
     [switch]$Vanilla,      # configure a clean vanilla Java server when benchmarking
     [switch]$FailFast,     # stop after the first failed step in an isolated gameplay check
     [switch]$NoCache,       # rerun even if this exact experiment already passed (see Get-ScenarioKey)
-    [long]$DefaultSeed      # deterministic fallback for trials without a fixture seed
+    [long]$DefaultSeed,     # deterministic fallback for trials without a fixture seed
+    [ValidateRange(3, 32)] [int]$DefaultSimulationDistance
 )
 $ErrorActionPreference = 'Stop'
 
@@ -121,6 +122,9 @@ if (-not $Vanilla) {
             $SimulationDistance = [int]$Matches[1]
         }
     }
+}
+if (-not $SimulationDistance -and $PSBoundParameters.ContainsKey('DefaultSimulationDistance')) {
+    $SimulationDistance = $DefaultSimulationDistance
 }
 if (-not $hasSeed -and $PSBoundParameters.ContainsKey('DefaultSeed')) {
     $Seed = $DefaultSeed

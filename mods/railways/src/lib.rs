@@ -33,8 +33,10 @@ mod paint_projectile;
 mod painting;
 mod palettes;
 mod radiator;
+mod release_factories;
 mod release_hardware;
 mod release_items;
+mod schedule;
 mod semaphores;
 mod server_config;
 mod smokestacks;
@@ -113,6 +115,7 @@ impl Mod for Railways {
         tracks.require_seated_controls()?;
         moddedmc_api::services::create_train_relocation::require()?;
         moddedmc_api::services::create_signal_displays::require()?;
+        moddedmc_api::services::create_schedule_conditions::require_station()?;
         moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
@@ -148,6 +151,7 @@ impl Mod for Railways {
         paint_projectile::publish(registry)?;
         carts::register(registry)?;
         handcar::register(*tracks)?;
+        schedule::register()?;
         if !moddedmc_api::services::create_train_relocation::require()
             .map_err(unavailable)?
             .configure_railways(server_config::CONFIG.unlimited_creative_relocation)
