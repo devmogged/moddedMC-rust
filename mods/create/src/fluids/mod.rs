@@ -8,6 +8,7 @@ pub mod blocks;
 pub(crate) mod boiler;
 mod boiler_gauge;
 mod cei_blaze;
+mod cei_classic_capacity;
 mod cei_drain;
 mod cei_lantern;
 mod cei_printer;

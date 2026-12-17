@@ -357,6 +357,10 @@ impl Server {
             ServerProgram::Pumpkin(_) => None,
         };
         let mut command = program.command();
+        if matches!(program, ServerProgram::Pumpkin(_)) {
+            // Console freeze can arrive after the ticker has already admitted a game tick.
+            command.env("MODDEDMC_HARNESS_START_FROZEN", "1");
+        }
         if isolated_client {
             command
                 .env_remove("MODDEDMC_PACK_URL")

@@ -9,6 +9,8 @@
   "doors/framed_glass_door/block_top": "create:block/framed_glass_door/block_top",
   "doors/train_door/block_bottom": "create:block/train_door/block_bottom",
   "doors/train_door/block_top": "create:block/train_door/block_top",
+  "gui/elevator_contact": "create:block/elevator_contact/block",
+  "gui/elevator_train_door": "create:item/train_door",
   "analog_lever/handle": "create:block/analog_lever/handle",
   "logistics/postbox_flag": "create:block/package_postbox/flag",
   "logistics/keeper_hat": "create:entity/logistics_hat",

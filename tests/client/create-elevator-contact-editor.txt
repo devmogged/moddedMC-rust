@@ -1,0 +1,55 @@
+# Edit the two names and scroll the door setting through the real screen.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:elevator_contact[facing=north]
+cmd data merge block 0 150 0 {ShortName:"G",LongName:"Ground floor"}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":18}
+client wait_chunks
+client-step 6 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Elevator Contact"}
+client screenshot {"name":"elevator-contact-initial"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"B2"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Boiler / pumps"}
+client scroll {"amount":1,"screen_offset":[-47,24]}
+client scroll {"amount":1,"screen_offset":[-47,24]}
+client screenshot {"name":"elevator-contact-edited"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+cmd data get block 0 150 0 ShortName
+expect block data: "B2"
+cmd data get block 0 150 0 LongName
+expect block data: "Boiler / pumps"
+cmd data get block 0 150 0 DoorControl
+expect block data: "EAST"
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":18}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client wait_chunks
+cmd data get block 0 150 0 ShortName
+expect block data: "B2"
+cmd data get block 0 150 0 LongName
+expect block data: "Boiler / pumps"
+cmd data get block 0 150 0 DoorControl
+expect block data: "EAST"
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Elevator Contact"}
+client screenshot {"name":"elevator-contact-restored"}
+stop
