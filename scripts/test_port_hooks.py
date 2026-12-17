@@ -123,6 +123,37 @@ class BindingSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scenario:typo"):
             port_hooks.select(rows(), ["scenario:sit", "scenario:typo"])
 
+    def test_site_links_preserve_targets_flags_and_side_without_inventing_scenario_evidence(self):
+        owner = "demo/Gate"
+        hooks = [dict(owner=owner, kind="subscriber", phase="play", targets=["click"], method=method)
+                 for method in ("use()V", "use(I)V", "missing()V", "setup()V", "render()V")]
+        hooks[3]["phase"] = "load"
+        hooks[4].update(kind="mixin", client_only=True, targets=["net/minecraft/client/Screen.render"])
+        hooks.append(dict(hooks[0], kind="mixin", targets=["click", "other"]))
+        gap = dict(heading="Demo", label="Check click", line=9, checked=False)
+        action = dict(scenarios=["click"], client=["visual"], mechanic=gap)
+        row = dict(hooks=hooks, modules={owner: dict(enabledByDefault=False, category="items")},
+                   config={owner: {"range:I": {}, "allow:Z": {}}},
+                   actions={port_actions.key(h): action for h in hooks if h["method"] != "use(I)V"},
+                   stale=["demo/Gate.missing()V: missing check"])
+        sites = port_hooks.triage(row, {"click": dict(candidate="sdk.use")})
+        first, overload, stale, load, client = [sites[port_actions.key(h)] for h in hooks[:5]]
+        self.assertEqual(first["targets"], ["click", "other"])
+        self.assertEqual(first["kinds"], ["mixin", "subscriber"])
+        self.assertEqual(first["module"], dict(enabledByDefault=False))
+        self.assertEqual(first["config_fields"], ["allow:Z", "range:I"])
+        self.assertEqual(first["sdk_review"], "ambiguous")
+        self.assertEqual(first["activity"], "disabled")
+        self.assertEqual(first["mechanic"], gap)
+        self.assertEqual(port_hooks.server_scenarios(first), ["click"])
+        self.assertEqual(overload["evidence"], "unobserved")
+        self.assertEqual(stale["evidence"], "stale")
+        self.assertEqual(client["client"], ["visual"])
+        for excluded in (overload, stale, load, client):
+            self.assertEqual(port_hooks.server_scenarios(excluded), [])
+        self.assertNotIn("mechanic", stale)
+        self.assertNotIn("mechanic", overload)
+
 
 class HookTest(JavaFixture):
     def test_override_contract_binds_only_the_exact_parent_and_signature(self):
@@ -175,6 +206,20 @@ class HookTest(JavaFixture):
             checklist.write_text("## Train\n- [x] Cargo\n- [ ] Cargo\n")
             port_actions.bind(row)
             self.assertIn("ambiguous mechanic", row["stale"][0])
+            row["hooks"] = [dict(hook, client_only=False)]
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "stale")
+            self.assertNotIn("scenarios", output["checks"]["limit"])
+            del row["stale"]
+            row["hooks"][0]["phase"] = "play"
+            row["modules"]["demo/Limit"] = dict(enabledByDefault=False)
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "disabled")
+            self.assertNotIn("scenarios", output["checks"]["limit"])
+            del row["modules"]["demo/Limit"]
+            row["hooks"][0]["targets"] = [contract, "unsupported"]
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "ambiguous")
 
     def test_zeta_update_follows_helpers_lambdas_and_removed_field_writes(self):
         zeta = "org/violetmoon/zeta/"
@@ -246,6 +291,16 @@ class HookTest(JavaFixture):
         selected, = json.loads(output.call_args.args[0])["releases"]
         self.assertEqual(list(selected["triage"]), [handler])
         self.assertEqual(list(selected["actions"]), [handler])
+        with patch.object(port_actions, "TESTS", self.root), patch("builtins.print") as output:
+            self.assertEqual(port_batch.main([new, "--port-dir", str(self.root), "--plan", "--json"]), 0)
+        planned, = json.loads(output.call_args.args[0])["releases"]
+        sites = planned["hooks"]["sites"]
+        self.assertEqual(sites[handler], selected["triage"][handler])
+        self.assertEqual(sites[handler]["scenarios"], ["click"])
+        self.assertEqual(sites[handler]["operations"], [CANDIDATE])
+        client = sites[f"demo/Client.render(L{event};)V"]
+        self.assertEqual(client["module"], dict(clientReplacement=True))
+        self.assertEqual(client["config_fields"], ["enabled:Z"])
         self.assertFalse(row["changes"]["added"] or row["changes"]["removed"])
         self.assertEqual(report["totals"]["play"], 6)
         self.assertEqual(report["totals"]["client_only"], 1)

@@ -257,16 +257,18 @@ def goal_report(row, port, gaps, outputs):
     return result
 
 
-def factory_checks(outputs, events):
+def factory_checks(outputs, events, sites_by_key=None):
     """Join constructor owners to exact override sites. A linked test has not necessarily run."""
     by_owner = defaultdict(list)
+    mapping = port_hooks.aliases()
+    if sites_by_key is None:
+        sites_by_key = port_hooks.triage(events, mapping)
     for hook in events["hooks"]:
         if hook["kind"] == "override":
             by_owner[hook["owner"] + ".class"].append(hook)
     for output in outputs:
         if output.get("family") != "factory" or "sources" not in output:
             continue
-        mapping = port_hooks.aliases()
         checks = {}
         for key, path in output["sources"].items():
             sites = by_owner[path]
@@ -276,6 +278,17 @@ def factory_checks(outputs, events):
                 continue
             hook, = sites
             handler = port_actions.key(hook)
+            # Resolve declaration gates before joining runnable checks. A partial
+            # target match cannot turn an unresolved handler into a linked one.
+            site = sites_by_key[handler]
+            gate = site["activity"]
+            if site["evidence"] == "stale":
+                gate = "stale"
+            elif gate not in {"client_only", "disabled", "load", "ambiguous"}:
+                gate = "ambiguous" if "sdk_review" in site and not site.get("native_operation") else None
+            if gate:
+                checks[key] = dict(status=gate, handler=handler, sdk=site["operations"])
+                continue
             action = events.get("actions", {}).get(handler, {})
             sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
             status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
@@ -299,7 +312,7 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         outputs = list(generated(entry, ai, peers=peers))
-        factory_checks(outputs, events)
+        factory_checks(outputs, events, events["triage"])
         if check := entry.get("patch_check"):
             outputs.append(check)
         if audit := port_modules.audit(entry, outputs):
@@ -308,6 +321,7 @@ def build(data, native, entries):
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
         event_counts["triage"] = port_hooks.triage_counts(events)
+        event_counts["sites"] = events["triage"]
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
@@ -439,6 +453,11 @@ def summary(report, limit):
             print(f"    {len(affected)} changed diet records. See --json for tag and method evidence.")
         if affected := row["breeding"].get("changed"):
             print(f"    {len(affected)} changed breeding records. Check births with --verify-actions and --breeding.")
+        gates = {(site.partition(".")[0], detail["mechanic"]["line"]): detail["config_fields"]
+                 for site, detail in row["hooks"]["sites"].items()
+                 if detail.get("config_fields") and detail.get("mechanic", {}).get("checked") is False}
+        for (owner, line), fields in sorted(gates.items())[:limit]:
+            print(f"    MECHANICS.md:{line}  {owner}  module config: {', '.join(fields)}")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

@@ -1,0 +1,15 @@
+name = "quark-parrot-eggs"
+mods = ["quark"]
+
+[actor]
+projectile = "quark:parrot_egg"
+result = "minecraft:parrot"
+field = "Variant"
+advancement = "quark:content/throw_parrot_egg"
+
+[actor.variants]
+"quark:egg_parrot_red_blue" = 0
+"quark:egg_parrot_blue" = 1
+"quark:egg_parrot_green" = 2
+"quark:egg_parrot_yellow_blue" = 3
+"quark:egg_parrot_gray" = 4

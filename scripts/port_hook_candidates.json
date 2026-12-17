@@ -29,6 +29,7 @@
     "targets": [
       "net/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteract",
       "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract",
+      "org/violetmoon/zeta/event/play/entity/ZEntityInteract",
       "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteract",
       "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteractSpecific",
       "net/fabricmc/fabric/api/event/player/UseEntityCallback.EVENT",
@@ -226,6 +227,33 @@
       "net/neoforged/neoforge/event/entity/player/PlayerSleepInBedEvent",
       "net/minecraftforge/event/entity/player/PlayerWakeUpEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerWakeUpEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:item_transfer_hooks.on_pickup",
+    "review": "Compare the offered ground stack and pickup delay. Check cancellation, partial transfer and exact journaling.",
+    "targets": [
+      "org/violetmoon/zeta/event/play/entity/ZItemEntityPickup",
+      "net/minecraftforge/event/entity/player/EntityItemPickupEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:content.on_tick",
+    "review": "A world tick is not a living entity callback. Check loaded entity scope, phase, throttling and persistence separately.",
+    "targets": [
+      "org/violetmoon/zeta/event/play/entity/living/ZLivingTick",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerTick$Start",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerTick$End",
+      "net/minecraftforge/event/entity/living/LivingEvent$LivingTickEvent"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.on_item_use_stages",
+    "review": "Check owned item dispatch, phase, hand, consumption, creative mode and fallback; the declaration alone does not establish the item's module.",
+    "targets": [
+      "net/minecraft/world/item/Item.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;",
+      "org/violetmoon/zeta/item/ZetaItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;"
     ]
   },
   {
