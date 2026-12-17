@@ -275,6 +275,13 @@ impl Selection {
             .targets
             .iter()
             .filter(|id| {
+                // Both releases reserve @ for the source alone. Native registries
+                // expose the namespace, not the NeoForge client mod display name.
+                if let Some(source) = self.filter.strip_prefix('@') {
+                    return id
+                        .split_once(':')
+                        .is_some_and(|(ns, _)| ns.contains(source));
+                }
                 matches(id)
                     || matches(&id.replace('_', " "))
                     || self
@@ -305,7 +312,9 @@ impl Selection {
                     opts.costs.quote(config::SearchIntent::Target(id)).levels
                 })
             }),
-            TargetSort::Group => targets.sort_by_key(|id| group_id(id)),
+            TargetSort::Group => {
+                targets.sort_by_cached_key(|id| group_search::sort_key(&self.groups, id));
+            }
         }
         targets
     }

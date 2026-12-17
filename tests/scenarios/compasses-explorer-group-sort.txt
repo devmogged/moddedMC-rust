@@ -24,6 +24,11 @@ bot click-label Sort: Dimension
 await 10 \[bot\] dialog button: Sort: XP cost ->
 bot click-label Sort: XP cost
 await-all 10 \[bot\] dialog button: Sort: Group -> && \[bot\] dialog button: aaa_compass_test:far_ring -> compasses:pick/[0-9a-f]+/0$ && \[bot\] dialog button: aaa_compass_test:near_ring -> compasses:pick/[0-9a-f]+/1$ && \[bot\] dialog button: aaa_compass_test:never_eligible -> compasses:pick/[0-9a-f]+/2$ && \[bot\] dialog button: aaa_compass_test:unplaced -> compasses:pick/[0-9a-f]+/3$ && \[bot\] dialog button: aaa_compass_test:member_a -> compasses:pick/[0-9a-f]+/4$ && \[bot\] dialog button: aaa_compass_test:member_b -> compasses:pick/[0-9a-f]+/5$
+# Source queries must not match a structure path. Changing the filter keeps Group order.
+bot cmd compasses filter @near_ring
+await 10 \[bot\] dialog: (?!.*compasses:pick/).*Filter: @near_ring\.
+bot cmd compasses filter @AaA_CoMpAsS
+await-all 10 \[bot\] dialog: (?!.*label minecraft:).*Filter: @aaa_compass\. && \[bot\] dialog button: Sort: Group -> && \[bot\] dialog button: aaa_compass_test:near_ring -> compasses:pick/[0-9a-f]+/1$
 bot click-label aaa_compass_test:near_ring
 await 10 Compass search started
 await 30 Found aaa_compass_test:near_ring at X 0, Z 0 in minecraft:overworld
