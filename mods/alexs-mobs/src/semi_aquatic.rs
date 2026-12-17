@@ -96,6 +96,40 @@ pub(super) fn steer_sink(
     )
 }
 
+// Both bottom walkers move and collide first. Jumping amplifies only lobster velocity;
+// unlike swimming fish, they sink even while pursuing a target.
+fn bottom_motion(motion: [f64; 3], jumping: bool, jump_scale: f64) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * if jumping { jump_scale } else { 0.4 });
+    motion[1] += if jumping { 0.72 } else { -0.08 };
+    motion
+}
+
+pub(super) fn bottom_travel(mob: Entity<'_>, input: [f64; 3], jump_scale: f64) -> bool {
+    let (Ok(physics), Ok(lifecycle)) = (mobs::require_physics(), mobs::require_lifecycle()) else {
+        return false;
+    };
+    if lifecycle.no_ai(mob) != Some(false) || !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
+        return false;
+    }
+    let Some(state) = physics.travel_state(mob) else {
+        return false;
+    };
+    if !physics.move_relative(mob, input, f64::from(state.speed)) {
+        return false;
+    }
+    if let Some(view) = mob.view() {
+        mob.move_by(view.motion);
+    }
+    if let Some(view) = mob.view() {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: bottom_motion(view.motion, state.jumping, jump_scale),
+            ..Default::default()
+        });
+    }
+    true
+}
+
 pub(super) fn sink_travel(mob: Entity<'_>) -> bool {
     if !mob.water_contact().is_some_and(|wet| wet.0) {
         return false;
@@ -343,5 +377,20 @@ impl StatefulGoal for LeaveWater {
                 ..Default::default()
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bottom_motion;
+
+    #[test]
+    fn bottom_walkers_sink_but_lobsters_jump_harder() {
+        let start = [1., 0., -1.];
+        for jump_scale in [1., 1.4] {
+            assert_eq!(bottom_motion(start, false, jump_scale), [0.4, -0.08, -0.4]);
+        }
+        assert_eq!(bottom_motion(start, true, 1.), [1., 0.72, -1.]);
+        assert_eq!(bottom_motion(start, true, 1.4), [1.4, 0.72, -1.4]);
     }
 }
