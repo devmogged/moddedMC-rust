@@ -55,7 +55,9 @@ await 15 Select your own loaded recruit
 bot cmd recruits admin unitsManager setUnitsCount bob 100
 await 15 bob has 100 recruits
 bot cmd recruits transfer @e[tag=handoff,limit=1] bob
-await 15 Select your own loaded recruit
+await 15 Recruit transfer failed. Check the recipient's recruit limit or try again.
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 100 recruits
 bot cmd recruits admin unitsManager getUnitsCount alice
 await 15 alice has 1 recruits
 bot cmd recruits admin unitsManager setUnitsCount bob 0

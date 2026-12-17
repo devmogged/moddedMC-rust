@@ -145,23 +145,23 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             {
                 return None;
             }
+            // Keep invalid selection/authority distinct from a valid request
+            // whose limit or journal guard refused the ownership exchange.
             let changed = entities.with_entity(world, id, |mob| {
-                let Some((image, mut state)) = read_state_image(mob) else {
-                    return false;
-                };
+                let (image, mut state) = read_state_image(mob)?;
                 let previous = state.clone();
-                if mob.flags() & ENTITY_ALIVE == 0
-                    || !state.transfer(owner, recipient_uuid)
-                    || !crate::unit_counts::commit_state_transition(
-                        world, mob, &image, &previous, &state,
-                    )
-                {
-                    return false;
+                if mob.flags() & ENTITY_ALIVE == 0 || !state.transfer(owner, recipient_uuid) {
+                    return None;
+                }
+                if !crate::unit_counts::commit_state_transition(
+                    world, mob, &image, &previous, &state,
+                ) {
+                    return Some(false);
                 }
                 clear_movement_target(world, mob);
                 ai.stop(mob);
-                true
-            })?;
+                Some(true)
+            })??;
             if changed {
                 let _ = entities.with_entity(world, recipient_id, |recipient| {
                     notify(Some(recipient), "A recruit has been transferred to you");
@@ -169,16 +169,24 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             }
             Some(changed)
         })
-        .flatten()
-        .unwrap_or(false);
-    if transferred {
-        command.reply("Recruit transferred");
-        1
-    } else {
-        command.reply(
-            "Select your own loaded recruit within 64 blocks and another player in this dimension",
-        );
-        0
+        .flatten();
+    match transferred {
+        Some(true) => {
+            command.reply("Recruit transferred");
+            1
+        }
+        Some(false) => {
+            command.reply(
+                "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+            );
+            0
+        }
+        None => {
+            command.reply(
+                "Select your own loaded recruit within 64 blocks and another player in this dimension",
+            );
+            0
+        }
     }
 }
 
