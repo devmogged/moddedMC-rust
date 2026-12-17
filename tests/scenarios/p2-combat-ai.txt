@@ -28,7 +28,9 @@ await 5 Applied 1 damage to Ravager
 cmd tick step 3t
 await 5 Stepping 3 tick\(s\)
 await-cmd 10 cindervane: found 1: [^;]*attack=none[^;]*target=husk; && cindervane find 1025 120 1025
-cmd fill 1007 120 1027 1051 129 1027 minecraft:stone
+# Leave clearance for the dragon's body after three pursuit ticks. A wall
+# at z=1027 could suffocate the carrier, masking the next hit.
+cmd fill 1007 120 1030 1051 129 1030 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 # Obstruction outlasts RECENT_SIGHT_TICKS: lose direct aim, do not attack.
 cmd tick step 20t
@@ -37,7 +39,7 @@ wait 1.25
 await-cmd 10 cindervane: found 1: [^;]*attack=none[^;]*target=none; && cindervane find 1025 120 1025
 cmd data get entity @e[tag=combat_target,limit=1] Health
 await 10 Husk has the following entity data: 512f
-cmd fill 1007 120 1027 1051 129 1027 minecraft:air
+cmd fill 1007 120 1030 1051 129 1030 minecraft:air
 await 30 Successfully filled
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 cmd tp @e[tag=combat_target,limit=1] 1025.5 120 1028.5

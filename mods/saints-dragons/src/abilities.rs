@@ -377,18 +377,20 @@ impl Abilities {
     // These branches do not roll the weighted attack table or require
     // facing; the caller checks sight and the decision timer.
     pub(crate) fn ground_bite(&mut self, now: u64, target: i32, gap: f64) -> bool {
-        let Some(i) = ATTACKS.iter().position(|&attack| attack == Attack::Bite) else {
+        let Some(i) = self.ready_ground_bite(now, gap) else {
             return false;
         };
-        if gap > GROUND_BITE_RANGE
-            || self.busy()
-            || now < self.cadence
-            || now < self.cooldown[i]
-            || !configured_enabled(Attack::Bite)
-        {
-            return false;
-        }
         self.begin_ai_attack(now, target, i)
+    }
+
+    pub(super) fn ready_ground_bite(&self, now: u64, gap: f64) -> Option<usize> {
+        let i = ATTACKS.iter().position(|&attack| attack == Attack::Bite)?;
+        (gap <= GROUND_BITE_RANGE
+            && !self.busy()
+            && now >= self.cadence
+            && now >= self.cooldown[i]
+            && configured_enabled(Attack::Bite))
+        .then_some(i)
     }
 
     fn begin_ai_attack(&mut self, now: u64, target: i32, i: usize) -> bool {
@@ -1517,12 +1519,15 @@ mod bite_tests {
     #[test]
     fn prey_and_water_require_the_bite_range_and_respect_the_same_cooldown() {
         let mut a = Abilities::default();
+        assert!(a.ready_ground_bite(100, 4.51).is_none());
+        assert!(a.ready_ground_bite(100, 4.5).is_some());
         assert!(!a.ground_bite(100, 7, 4.51));
         assert!(a.ground_bite(100, 7, 4.5));
         assert_eq!(a.active(), Some(Attack::Bite));
         assert!(!a.ground_bite(200, 7, 1.0));
         a.running = None;
         assert!(!a.ground_bite(119, 7, 2.0));
+        assert!(a.ready_ground_bite(126, 2.0).is_none());
         assert!(!a.ground_bite(126, 7, 2.0));
         assert!(a.ground_bite(127, 7, 2.0));
         assert_eq!(a.active(), Some(Attack::Bite));

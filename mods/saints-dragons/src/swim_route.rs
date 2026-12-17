@@ -856,6 +856,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         escape_supported(name)
             && (!fighting || matches!(name, "cindervane" | "raevyx" | "ignivorus"))
     };
+    if key == ESCAPE
+        && name == "cindervane"
+        && water
+        && eligible
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && crate::combat::water_bite_claims_movement(world, mob, v.position)
+    {
+        return false;
+    }
     let wanted = eligible
         && water
         && if key == ESCAPE {
