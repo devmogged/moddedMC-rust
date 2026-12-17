@@ -242,6 +242,14 @@ fn update_active(world: World<'_>, pos: Pos, active: bool) {
     }
 }
 
+// The release scales each horizontal draw by a widened Java float.
+fn cooked_output_motion(mut gaussian: impl FnMut() -> Option<f64>) -> [f64; 3] {
+    let scale = f64::from(0.01_f32);
+    let x = gaussian().unwrap_or(0.0) * scale;
+    let z = gaussian().unwrap_or(0.0) * scale;
+    [x, 0.1, z]
+}
+
 fn position(pos: Pos) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
@@ -383,8 +391,9 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
     }
     if !dropped.is_empty() {
         for item in dropped {
-            host.stacks
-                .spawn(world, position(pos), [0.0, 0.1, 0.0], &item.bytes()?);
+            let bytes = item.bytes()?;
+            let motion = cooked_output_motion(|| world.random_gaussian());
+            host.stacks.spawn(world, position(pos), motion, &bytes);
         }
         display(world, pos, direction, Some(&stove));
     }
@@ -560,5 +569,29 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
             host.stacks
                 .spawn(world, position(event.position), [0.0, 0.1, 0.0], &bytes);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cooked_output_motion;
+
+    #[test]
+    fn cooked_output_maps_independent_draws_to_x_then_z() {
+        let mut draws = [Some(-2.0), Some(3.0)].into_iter();
+        let motion = cooked_output_motion(|| draws.next().expect("two horizontal samples"));
+        let scale = f64::from(0.01_f32);
+        assert_eq!(motion, [-2.0 * scale, 0.1, 3.0 * scale]);
+        assert_eq!(draws.next(), None);
+    }
+
+    #[test]
+    fn missing_sampler_keeps_vertical_motion_and_does_not_reuse_other_axis() {
+        let mut draws = [None, Some(-1.0)].into_iter();
+        assert_eq!(
+            cooked_output_motion(|| draws.next().expect("two horizontal samples")),
+            [0.0, 0.1, -f64::from(0.01_f32)]
+        );
+        assert_eq!(cooked_output_motion(|| None), [0.0, 0.1, 0.0]);
     }
 }
