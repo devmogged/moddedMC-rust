@@ -590,12 +590,15 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let (data, mut slots) = Saved::decode(&before.nbt)?;
     let slot = slots.get_mut(take.slot as usize)?;
     let current = slot.as_ref()?;
-    if let Some(expected) = take.expected
-        && !current.same_item(&Stack::read(expected)?)
-    {
+    let extracted = current.clone().with_count(1).bytes()?;
+    // Hoppers inspect candidates before checking destination capacity and
+    // event cancellation. Only the second call supplies the selected item.
+    let Some(expected) = take.expected else {
+        return Some(extracted);
+    };
+    if !current.same_item(&Stack::read(expected)?) {
         return None;
     }
-    let extracted = current.clone().with_count(1).bytes()?;
     *slot = (current.count > 1).then(|| current.clone().with_count(current.count - 1));
     commit(take.world, take.position, &before, data, &slots)?;
     Some(extracted)
