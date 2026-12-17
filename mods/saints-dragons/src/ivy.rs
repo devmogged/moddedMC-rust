@@ -1326,6 +1326,19 @@ impl DownedState {
         self.downed_revive_progress = (self.downed_revive_progress + 5).min(60);
     }
 
+    // IvyTheDragonMerchant.reviveFromDowned. A failed health write must
+    // not release the downed state or run any of the successful cleanups.
+    fn try_revive(&mut self, max: f32, set_health: impl FnOnce(f32) -> bool) -> bool {
+        if !self.downed || self.hit_pending || !set_health((max * 0.35).max(6.0).min(max)) {
+            return false;
+        }
+        *self = Self {
+            arise: 30,
+            ..Self::default()
+        };
+        true
+    }
+
     fn finish_hit(&mut self) {
         self.downed_finish_hits += 1;
         self.downed_bleed_ticks = (self.downed_bleed_ticks - 100).max(0);
@@ -1365,17 +1378,18 @@ fn revive(world: World<'_>, ivy: Entity<'_>, state: &mut DownedState) {
     if let (Some(vitals), Some((_, max))) = (
         crate::MOB_HEALTH.get(),
         MOBS.get().and_then(|mobs| mobs.health(ivy)),
-    ) && vitals.set(ivy, (max * 0.35).max(6.0).min(max))
+    ) && state.try_revive(max, |health| vitals.set(ivy, health))
     {
-        *state = DownedState {
-            arise: 30,
-            ..DownedState::default()
-        };
         clear_chatter(world, ivy);
+        ivy.remove_effect("minecraft:slowness");
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(ivy);
+            ai.set_target(world, ivy, None);
+        }
     }
 }
 
-/// IvyTheDragonMerchant.hurtDowned.
+/// IvyTheDragonMerchant.heal replaces the pending heal with the revive health.
 pub fn heal(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
     let mut state = downed_state(ivy);
     if state.hit_pending {
@@ -1912,8 +1926,9 @@ pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
                 });
             }
         }
-        // shortcut: clearing last-hurt/brain memories and observing heal events
-        // directly needs host calls; clear active targets and observe health changes.
+        // shortcut: clearing last-hurt/brain memories needs host calls.
+        // The heal callback above handles actual healing; this tick also
+        // recognizes health restored directly through entity data.
     }
     let arising = state.arise == 1;
     if state.tick() {
@@ -4633,5 +4648,80 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
     } else {
         click.cooldown(40);
         UseResult::Success
+    }
+}
+
+#[cfg(test)]
+mod downed_tests {
+    use super::DownedState;
+
+    fn downed() -> DownedState {
+        DownedState {
+            downed: true,
+            downed_bleed_ticks: 1800,
+            ..DownedState::default()
+        }
+    }
+
+    #[test]
+    fn revive_uses_the_health_floor_and_consumes_the_transition_once() {
+        for (max, expected) in [(4.0, 4.0), (16.0, 6.0), (20.0, 7.0), (40.0, 14.0)] {
+            let mut state = downed();
+            let mut restored = None;
+            assert!(state.try_revive(max, |hp| {
+                restored = Some(hp);
+                true
+            }));
+            assert_eq!(restored, Some(expected));
+            assert!(!state.downed);
+            assert!(!state.try_revive(max, |_| panic!("already revived")));
+            for ticks in (1..=30).rev() {
+                assert!(state.active());
+                assert_eq!(state.arise, ticks);
+                assert!(!state.tick());
+            }
+            assert!(!state.active());
+        }
+    }
+
+    #[test]
+    fn unacknowledged_damage_and_failed_health_writes_preserve_recovery() {
+        let mut state = downed();
+        state.hit_pending = true;
+        assert!(!state.acknowledge_hit(20.0));
+        assert!(!state.try_revive(20.0, |_| panic!("damage not written")));
+        assert!(state.acknowledge_hit(1.0));
+        state.interact();
+        state.finish_hit();
+        assert!(!state.try_revive(20.0, |_| false));
+        assert!(state.downed);
+        assert_eq!(state.downed_finish_hits, 1);
+        assert_eq!(state.downed_bleed_ticks, 1700);
+        assert_eq!(state.downed_revive_progress, 5);
+        assert_eq!(state.grace, 8);
+        assert!(state.try_revive(20.0, |_| true));
+        assert_eq!(state.downed_finish_hits, 0);
+        assert_eq!(state.downed_bleed_ticks, 0);
+        assert_eq!(state.downed_revive_progress, 0);
+        assert_eq!(state.grace, 0);
+    }
+
+    #[test]
+    fn owner_interaction_grace_lasts_eight_ticks_then_progress_decays() {
+        let mut state = downed();
+        state.interact();
+        for _ in 0..8 {
+            assert!(!state.tick());
+            assert_eq!(state.downed_revive_progress, 5);
+        }
+        assert!(!state.tick());
+        assert_eq!(state.downed_revive_progress, 4);
+        for _ in 0..11 {
+            state.interact();
+        }
+        assert_eq!(state.downed_revive_progress, 59);
+        state.interact();
+        assert_eq!(state.downed_revive_progress, 60);
+        assert_eq!(state.grace, 8);
     }
 }
