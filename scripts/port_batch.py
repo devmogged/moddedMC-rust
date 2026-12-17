@@ -213,6 +213,8 @@ def parse_args(argv):
                         help="disable release JAR and cache fallback during --pack-boot")
     assets.add_argument("--pinned-asset-sources-only", action="store_true",
                         help="refuse unpinned JAR candidates in ancestor caches before a release-asset boot")
+    parser.add_argument("--require-resource-pack-fetch", action="store_true",
+                        help="require the pack boot bot to fetch the exact served SHA-1 on both joins")
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
@@ -260,6 +262,8 @@ def parse_args(argv):
         parser.error("--packaged-assets-only requires --pack-boot")
     if args.pinned_asset_sources_only and not args.pack_boot:
         parser.error("--pinned-asset-sources-only requires --pack-boot")
+    if args.require_resource_pack_fetch and not args.pack_boot:
+        parser.error("--require-resource-pack-fetch requires --pack-boot")
     if args.scenario and not (args.verify_actions or args.verify_client):
         parser.error("--scenario requires --verify-actions or --verify-client")
     if args.retry_from and not args.scenario:

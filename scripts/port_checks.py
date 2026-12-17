@@ -162,6 +162,10 @@ BOOT_NOTICES = {
 }
 
 
+PACK_FETCH_PREFIX = "[bot] fetched content resource pack SHA-1"
+PACK_FETCH = re.compile(re.escape(PACK_FETCH_PREFIX) + r" ([0-9a-f]{40})")
+
+
 SHUTDOWN_START = "INFO Stopped accepting incoming connections"
 SHUTDOWN_QUEUE = re.compile(r"INFO schedule: waiting for ([0-9]{1,9}) generation tasks to finish")
 SHUTDOWN_WAIT = re.compile(r"WARN Still waiting for [0-9]{1,9} tasks to complete \(waited [0-9]{1,9}ms\)")
@@ -219,6 +223,14 @@ def boot_receipts(log, *, max_boots=None):
                     raise ValueError(f"boot {len(boots)}, line {number}: duplicate process-exit receipt")
                 boots[-1]["process_exit"] = dict(line=number, code=int(exited[1]))
                 continue
+            if line.startswith(PACK_FETCH_PREFIX):
+                boot = boots[-1]
+                match = PACK_FETCH.fullmatch(line.rstrip("\r\n"))
+                if not match or "pack_fetch" in boot:
+                    boot["pack_fetch"] = None  # malformed or repeated; never guess
+                else:
+                    boot["pack_fetch"] = dict(line=number, sha1=match[1])
+                continue
             if hit := re.search(r"\bINFO +moddedmc: loaded (\S+) \S+ from ", line):
                 boots[-1]["loaded"].append(hit[1])
             message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
@@ -268,7 +280,7 @@ def retain_partial_boot(row, log):
     row.update(boots=boots, boot_evidence=dict(status="partial", recorded=len(boots)))
 
 
-def audit_boot(boots, expected, *, require_process_exit=False):
+def audit_boot(boots, expected, *, require_process_exit=False, require_resource_pack_fetch=False):
     """Validate after recording both launches, even when the first warning fails the run."""
     if len(boots) != 2:
         raise ValueError(f"expected two boots, recorded {len(boots)}")
@@ -283,6 +295,13 @@ def audit_boot(boots, expected, *, require_process_exit=False):
             raise ValueError(f"boot {index}: missing normal-stop process-exit receipt")
         if exited is not None and exited["code"] != 0:
             raise ValueError(f"boot {index}, line {exited['line']}: server exited with {exited['code']}")
+        if require_resource_pack_fetch:
+            if not (served := boot.get("served_sha1")):
+                raise ValueError(f"boot {index}: missing or ambiguous server resource pack SHA-1")
+            if not (fetched := boot.get("pack_fetch")):
+                raise ValueError(f"boot {index}: missing or ambiguous bot resource pack fetch")
+            if fetched["sha1"] != served:
+                raise ValueError(f"boot {index}, line {fetched['line']}: bot resource pack SHA-1 differs from server")
 
 
 def discover(patterns, subjects):
@@ -469,7 +488,10 @@ def select(entries, args):
             asset_mode = "pinned-sources-preflight"
         else:
             asset_mode = "packaged-only" if getattr(args, "packaged_assets_only", False) else "default-discovery"
-        return dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
+        report = dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
+        if getattr(args, "require_resource_pack_fetch", False):
+            report["require_resource_pack_fetch"] = True
+        return report
     patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
     for name in explicit | discover(patterns, references):
@@ -657,7 +679,8 @@ def run(root, row, args, report):
             row["boots"] = boot_receipts(server_log)
             if len(row["boots"]) == 2:
                 port_boot_assets.annotate(world, row["boots"])
-            audit_boot(row["boots"], row["hashes"], require_process_exit=True)
+            audit_boot(row["boots"], row["hashes"], require_process_exit=True,
+                       require_resource_pack_fetch=report.get("require_resource_pack_fetch", False))
 
         capture = capture_boot if report.get("pack_boot") else None
         preflight = {}
@@ -820,6 +843,8 @@ def replay(args, report):
         command.append("--" + family)
     if report.get("pack_boot"):
         command.append("--pack-boot")
+        if report.get("require_resource_pack_fetch"):
+            command.append("--require-resource-pack-fetch")
         if report.get("asset_mode") == "packaged-only":
             command.append("--packaged-assets-only")
         elif report.get("asset_mode") == "pinned-sources-preflight":

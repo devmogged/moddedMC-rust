@@ -385,6 +385,66 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(env["MODDEDMC_PACKAGED_ASSETS_ONLY"], "0")
         self.assertEqual(env["MODDEDMC_ASSET_JARS"], str(self.jar))
 
+    def test_pack_fetch_gate_is_opt_in_and_replayed(self):
+        self.package("demo")
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--require-resource-pack-fetch"])
+        self.assertIn("--require-resource-pack-fetch requires --pack-boot", error.getvalue())
+        reports = []
+        for flags in ([], ["--require-resource-pack-fetch"]):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([*argv, "--pack-boot", *flags]), 0)
+            reports.append(json.loads(output.getvalue()))
+        self.assertNotIn("require_resource_pack_fetch", reports[0])
+        self.assertTrue(reports[1]["require_resource_pack_fetch"])
+        self.assertEqual(reports[0]["cases"], reports[1]["cases"])
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertNotIn("--require-resource-pack-fetch", port_checks.replay(args, reports[0]))
+        self.assertIn("--require-resource-pack-fetch", port_checks.replay(args, reports[1]))
+
+    def test_fresh_pack_fetch_receipts_match_each_boot_without_weakening_prior_gates(self):
+        log = self.root / "pack-fetch.log"
+        package = "a"*64
+        alpha, beta = "b"*40, "c"*40
+        packages = {"demo": package}
+
+        def stage(served=None, fetch=None, warning=None, exit=0):
+            lines = [f"[mods] SHA256 {package} demo.mmc",
+                     "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+            for digest in served or ():
+                lines.append(f"11:22:33  INFO moddedmc: serving resource pack on port 25565 (SHA-1 {digest})")
+            for digest in fetch or ():
+                lines.append(f"[bot] fetched content resource pack SHA-1 {digest}")
+            if warning:
+                lines.append(warning)
+            lines.append(f"[scenario] normal-stop exit-code={exit}")
+            return "\n".join(lines) + "\n"
+
+        def receipts(second):
+            log.write_text(stage([alpha], [alpha]) + second)
+            return port_checks.boot_receipts(log)
+
+        both = receipts(stage([beta], [beta]))
+        port_checks.audit_boot(both, packages, require_process_exit=True, require_resource_pack_fetch=True)
+        self.assertEqual([boot["pack_fetch"]["sha1"] for boot in both], [alpha, beta])
+        port_checks.audit_boot(receipts(stage()), packages, require_process_exit=True)
+        for second, error in [
+            (stage(), "boot 2: missing or ambiguous server"),
+            (stage([alpha, beta], [beta]), "boot 2: missing or ambiguous server"),
+            (stage([beta]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], [beta, beta]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], ["short"]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], [alpha]), "bot resource pack SHA-1 differs"),
+            (stage([beta], [beta], port_checks.port_boot_assets.WARNING), "using a placeholder"),
+            (stage([beta], [beta], "WARN Timed out waiting for threads to join for world."), "Timed out waiting"),
+            (stage([beta], [beta], exit=1), "server exited with 1"),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                port_checks.audit_boot(receipts(second), packages, require_process_exit=True,
+                                       require_resource_pack_fetch=True)
+
     def test_boot_audits_both_runs_and_rejects_new_diagnostics(self):
         log = self.root / "server.log"
         expected = {"demo": "a" * 64, "other": "b" * 64}
