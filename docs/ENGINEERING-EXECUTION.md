@@ -31,6 +31,17 @@ Run `scripts\preflight.ps1 -Build` (`-Client` for client work). Use one Cargo ta
 
 In PowerShell 5.1 pass child options through the build wrapper’s `-Rest` array, for example `& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')`. Avoid redirecting native stderr under `$ErrorActionPreference = 'Stop'`. Use `$PSScriptRoot` after the parameter block.
 
+For a Windows runner handoff, record the tracked `engine` tree (mode `040000`) separately from the `engine/pumpkin` submodule gitlink (mode `160000`, declared in `.gitmodules`), plus the SDK tree and accepted host/bot hashes. Compare the checkout's actual nested HEAD with its own root gitlink before building. Launch only from the verified, versioned handoff path, never the rotating Cargo output. From the artifact owner's repo root, run `python scripts/verify_runtime_receipt.py <receipt.json> --base <target-commit>`. Rerun after a host-affecting base change; docs-only and separately packaged mod changes do not establish a new host build requirement, and matching host bytes do not certify mod or visual acceptance.
+
+For a runner preflight, use the same accepted receipt for both the check and the launch paths:
+
+```powershell
+python scripts/verify_runtime_receipt.py handoff.json --base origin/main
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+The receipt names the full build commit, submodule pin, SDK tree, versioned target directory and expected host/bot SHA-256 values. See the script's header for optional mod archive and DLL fields. The check reports JSON phase `artifact_preflight`: `ready` (exit 0), `stale_inputs` (1) or `blocked` (2). It never runs gameplay. Keep setup timeouts and gameplay failures separate from preflight results.
+
 ## 5. Diagnose failures
 
 Find the first failing boundary and record its error, relevant log lines and observed state. Check the launched binary, mod hashes, fixture prerequisites and world before changing code. Write down one hypothesis, the smallest test that distinguishes it, what changed since the last attempt and the result. Rerun after a changed input or to verify reproducibility. Fix the cause and rerun the regression and affected checks. Never relax an assertion to make a failure disappear.
