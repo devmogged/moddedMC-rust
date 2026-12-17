@@ -249,6 +249,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Vine shearing, ladder extension, water petals, stool use and harvesting
   - [Shearing vines](../tests/scenarios/quark-cut-vines.txt), [extending ladders](../tests/scenarios/quark-ladder-extension.txt), [placing petals](../tests/scenarios/quark-water-petals.txt), [sitting on stools](../tests/scenarios/quark-stools.txt) and [harvesting crops](../tests/scenarios/quark-simple-harvest-crops.txt) have [release handler links](../mods/quark/hook-checks.json).
 - [x] Crabs and Endermosh
+  - An [expert fisherman](../tests/scenarios/quark-fisherman-legs.txt) rejects plain cod, accepts four crab legs for one emerald and remembers the sale after a restart. [Disabling the trade](../tests/scenarios/quark-fisherman-legs-disabled.txt) leaves only the control offer.
 - [x] [Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)
 - [x] [Piston push and sticky pull](../tests/scenarios/quark-stool-piston.txt) keep the original stool and rider together across a chunk boundary. The [26.3 client check](../tests/client/quark-stools.txt) covers both directions, dismount and comparator reset (#2092).
 - [ ] Remaining default modules (#2092)

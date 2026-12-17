@@ -10,6 +10,13 @@
         "goal-rules.json": "ef032cf11703a7f525cbf98f161b78d6c855b12d581ec0cedd4719da0466d568"
       },
       "sha256": "e958e61ecea5c4a88e99b09e78407a4ee2bcc45814c33d5a2a1e35ef6e0c4fda"
+    },
+    "trade": {
+      "path": "src/release_trades.rs",
+      "rules": {
+        "trade-rules.json": "cab8f5acf01fa16285ffbc0f20fb1870033f24d84ab790a2a0525b2335a07538"
+      },
+      "sha256": "260fcfb815874bba6edae62a55ba3a23da2000368736765a94050209d4cbabd6"
     }
   },
   "package": "quark",

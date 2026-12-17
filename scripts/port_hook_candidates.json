@@ -93,6 +93,22 @@
     ]
   },
   {
+    "candidate": "moddedmc:villager_trades.register",
+    "review": "Verify profession, career level, direction, item counts and demand. Fixed offers do not cover every trade factory.",
+    "targets": [
+      "net/neoforged/neoforge/event/village/VillagerTradesEvent",
+      "org/violetmoon/zeta/event/play/loading/ZVillagerTrades"
+    ]
+  },
+  {
+    "candidate": "moddedmc:wandering_trades.register",
+    "review": "Check common and uncommon pools, configuration and random selection independently.",
+    "targets": [
+      "net/neoforged/neoforge/event/village/WandererTradesEvent",
+      "org/violetmoon/zeta/event/play/loading/ZWandererTrades"
+    ]
+  },
+  {
     "candidate": "moddedmc:interaction.on_item_use_stages",
     "review": "Match the use stage and interrupted item consumption.",
     "targets": [
