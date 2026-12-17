@@ -11,7 +11,7 @@ from pathlib import Path
 
 from port_classfile import constructor
 from port_crafting import item
-from port_items import NEO, PROPS, Registrations, method_groups, registries
+from port_items import NEO, PROPS, Registrations, method_groups, properties, registries
 from port_jar import Release, changed_files, decode, safe_path, write_files
 from port_native import literal
 
@@ -49,15 +49,34 @@ GETTERS = {"java/util/function/Supplier": "INVOKEINTERFACE",
               for kind in ("Holder", "Block", "Item")}}
 
 
+def trailing_item_components(code):
+    """Only literal setters on the fresh builder passed to a custom constructor."""
+    tail = code[3:]
+    # stacksTo and rarity take one operand each; fireResistant takes none.
+    arity = {"INT": 2, "GETSTATIC": 4, "INVOKEVIRTUAL": 4}
+    if len(tail) > 5 or any(not op or len(op) != arity.get(op[0]) for op in tail):
+        return None
+    try:
+        components, _ = properties(code, {}, {})
+    except ValueError:
+        return None
+    # Never infer last-write-wins for a repeated setter, or silently expand
+    # the supported surface when the general item reader gains new features.
+    if (len(components) != sum(op[0] == "INVOKEVIRTUAL" for op in tail)
+            or components.keys() - {"minecraft:rarity", "minecraft:max_stack_size", "minecraft:damage_resistant"}):
+        return None
+    return components
+
+
 def constructor_arguments(code, descriptor):
     """Require a complete, in-order stack of simple operands for one direct new."""
     types = PARAMETER.findall(descriptor)
     if (not types or len(types) > 32 or "(" + "".join(types) + ")V" != descriptor
-            or not len(types) <= len(code) <= 3 * len(types) or any("?" in op for op in code)):
+            or not len(types) <= len(code) <= 3 * len(types) + 5 or any(not op or "?" in op for op in code)):
         return None
     result = []
     i = 0
-    for expected in types:
+    for index, expected in enumerate(types):
         if i >= len(code):
             return None
         op = code[i]
@@ -67,8 +86,16 @@ def constructor_arguments(code, descriptor):
             if expected == "Z" and op[1] not in ("0", "1"):
                 return None
             value["literal"] = op[1]
+        elif expected.startswith("L") and op == ("ACONST_NULL",):
+            # An explicit null argument is distinct from an unreadable one.
+            value["literal"] = None
         elif expected.startswith("L") and code[i:i+3] == constructor(expected[1:-1]):
             value["new"] = expected[1:-1]
+            if expected == f"L{PROPS};" and index == len(types) - 1 and i + 3 < len(code):
+                if not (components := trailing_item_components(code[i:])):
+                    return None
+                value["components"] = components
+                return result + [value]
             i += 2
         elif expected.startswith("L") and op[0] == "GETSTATIC" and len(op) == 4:
             holder = op[3][1:-1]

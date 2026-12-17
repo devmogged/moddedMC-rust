@@ -7,12 +7,83 @@ from unittest.mock import patch
 import port_actions
 import port_factories
 import port_hooks
+import port_items
 import port_modules
 import port_plan
 from port_test_fixture import JavaFixture
 
 
 class Factories(JavaFixture):
+    def test_custom_item_supplier_keeps_checked_properties_as_evidence_only(self):
+        self.compile_fixture({
+            port_items.RARITY: "public enum Rarity { EPIC }",
+            port_items.ITEM: """
+                public class Item {
+                    public static class Properties {
+                        public Properties stacksTo(int n) { throw new AssertionError(); }
+                        public Properties rarity(Rarity r) { throw new AssertionError(); }
+                        public Properties fireResistant() { throw new AssertionError(); }
+                    }
+                }
+            """,
+            "demo/Custom": """
+                import net.minecraft.world.item.*;
+                import java.util.function.Supplier;
+                public class Custom {
+                    static int count;
+                    Custom(int n, Item.Properties p) { throw new AssertionError(); }
+                    static void define(String id, Supplier<Custom> factory) { throw new AssertionError(); }
+                    static {
+                        define("all", () -> new Custom(1, new Item.Properties().rarity(Rarity.EPIC)
+                            .fireResistant().stacksTo(16)));
+                        define("dynamic", () -> new Custom(1, new Item.Properties().stacksTo(count)));
+                        define("duplicate", () -> new Custom(1, new Item.Properties().stacksTo(2).stacksTo(3)));
+                    }
+                }
+            """})
+        jar = self.root / "custom.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.rglob("*.class"):
+                archive.write(path, path.relative_to(self.root))
+        report, _ = port_factories.scan(jar)
+        rows = {row["path"]: row for row in report["factories"]}
+        self.assertIn("arguments", rows["all"])
+        self.assertEqual(rows["all"]["arguments"], [
+            dict(descriptor="I", literal="1"),
+            dict(descriptor=f"L{port_items.PROPS};", new=port_items.PROPS, components={
+                "minecraft:rarity": "epic", "minecraft:max_stack_size": 16,
+                "minecraft:damage_resistant": {"types": "#minecraft:is_fire"}})])
+        self.assertFalse(port_factories.reviewed(rows["all"], "demo.Custom", "define", "demo"))
+        for name in ("dynamic", "duplicate"):
+            self.assertEqual(rows[name]["shape"], "supplier")
+            self.assertNotIn("arguments", rows[name])
+
+    def test_property_chain_requires_a_fresh_final_builder_and_exact_setters(self):
+        props = port_items.PROPS
+        prefix = port_factories.constructor(props)
+        desc = f"(L{props};)V"
+        setter = ("INVOKEVIRTUAL", props, "m_41487_", f"(I)L{props};")
+        stack = ("INT", "64")
+        parse = port_factories.constructor_arguments
+        args = parse([*prefix, stack, setter], desc)
+        self.assertIsNotNone(args)
+        self.assertEqual(args[0]["components"], {"minecraft:max_stack_size": 64})
+        nullable = [("ACONST_NULL",), *prefix, stack, setter]
+        self.assertEqual(parse(nullable, f"(Ldemo/Key;L{props};)V"),
+                         [dict(descriptor="Ldemo/Key;", literal=None), *args])
+        self.assertIsNone(parse(nullable, f"(IL{props};)V"))
+        for tail in (
+                [("INT", "0"), setter], [("INT", "100"), setter], [("LOAD", "0"), setter],
+                [stack, ("INVOKEVIRTUAL", "demo/Other", *setter[2:])],
+                [stack, (*setter[:3], "(I)V")], [stack, setter, ("INT", "1")],
+                [stack, setter, ("INVOKEVIRTUAL", props, "custom", f"()L{props};")],
+                [("GETSTATIC", "demo/Other", "EPIC", f"L{port_items.RARITY};"),
+                 ("INVOKEVIRTUAL", props, "rarity", f"(L{port_items.RARITY};)L{props};")]):
+            with self.subTest(tail=tail):
+                self.assertIsNone(parse(prefix + tail, desc))
+        self.assertIsNone(parse([*prefix, stack, setter, stack], f"(L{props};I)V"))
+        self.assertIsNone(parse([("GETSTATIC", "demo/C", "P", f"L{props};"), stack, setter], desc))
+
     def test_supplier_arguments_are_complete_symbolic_evidence_not_bindings(self):
         self.compile_fixture({"demo/Makers": """
             import java.util.function.Supplier;
