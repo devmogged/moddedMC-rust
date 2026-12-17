@@ -631,6 +631,29 @@ enum Supply {
     Food(u32),
 }
 
+// AbstractInventoryEntity.wantsToPickUp checks for armor, an empty slot and
+// absence of that item type in the reserve. A wearable head or elytra that
+// the owner may place manually is not an automatic upkeep pickup.
+fn accepts_armor(state: &Recruit, stack: &[u8], id: &str, slot: usize) -> bool {
+    let (tag, suffix) = match slot {
+        2 => ("minecraft:foot_armor", "_boots"),
+        3 => ("minecraft:leg_armor", "_leggings"),
+        4 => ("minecraft:chest_armor", "_chestplate"),
+        5 => ("minecraft:head_armor", "_helmet"),
+        _ => return false,
+    };
+    let armor = stacks::require()
+        .ok()
+        .and_then(|api| api.in_tag(stack, tag))
+        .unwrap_or_else(|| id.ends_with(suffix));
+    armor
+        && !state
+            .spare_equipment
+            .iter()
+            .chain(&state.food_reserve)
+            .any(|held| item_id(held).as_deref() == Some(id))
+}
+
 fn credit(state: &mut Recruit, stack: &[u8], info: stacks::StackInfo, supply: Supply) -> u32 {
     let Some(id) = item_id(stack) else {
         return 0;
@@ -662,12 +685,13 @@ fn credit(state: &mut Recruit, stack: &[u8], info: stacks::StackInfo, supply: Su
             let Some(slot) = units::spare_slot(state.class, &item) else {
                 return 0;
             };
-            if state.equipment[slot].is_none() {
-                state.equipment[slot] = Some(item);
-                1
-            } else {
-                0
+            if state.equipment[slot].is_some()
+                || (slot >= 2 && !accepts_armor(state, stack, &id, slot))
+            {
+                return 0;
             }
+            state.equipment[slot] = Some(item);
+            1
         }
         _ => 0,
     }
@@ -1030,6 +1054,54 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upkeep_skips_a_reserved_armor_type_but_not_the_next_eligible_stack() {
+        use crate::model::{Class, stack};
+        let mut guard = Recruit::new(Class::Recruit, [0.; 3]);
+        let same_type = stack("minecraft:iron_chestplate").unwrap();
+        let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+            fastnbt::from_bytes(&same_type).unwrap();
+        fields.insert(
+            "components".into(),
+            fastnbt::Value::Compound(std::collections::HashMap::from([(
+                "minecraft:damage".into(),
+                fastnbt::Value::Int(17),
+            )])),
+        );
+        let spare = fastnbt::to_bytes(&fields).unwrap();
+        assert!(guard.stock_equipment(spare.clone()));
+        let mut guard = Recruit::decode(&guard.encode()).unwrap();
+        let offer = |guard: &mut Recruit, item: &[u8]| {
+            credit(
+                guard,
+                item,
+                stacks::StackInfo {
+                    count: 1,
+                    max_count: 1,
+                    block: false,
+                },
+                Supply::Equipment,
+            )
+        };
+        for id in [
+            "minecraft:carved_pumpkin",
+            "minecraft:elytra",
+            "minecraft:skeleton_skull",
+        ] {
+            assert_eq!(offer(&mut guard, &stack(id).unwrap()), 0);
+        }
+        assert_eq!(offer(&mut guard, &same_type), 0);
+        assert!(guard.equipment[4].is_none());
+        let alternate = stack("minecraft:golden_chestplate").unwrap();
+        assert_eq!(offer(&mut guard, &alternate), 1);
+        assert_eq!(offer(&mut guard, &alternate), 0);
+        assert_eq!(guard.spare_equipment, [spare]);
+        assert_eq!(
+            item_id(guard.equipment[4].as_ref().unwrap()).as_deref(),
+            Some("minecraft:golden_chestplate")
+        );
+    }
 
     fn source(entity: Option<[u8; 16]>) -> Upkeep {
         Upkeep {
