@@ -1157,7 +1157,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
-        Some(giant_squid::KIND) => damage != "minecraft:in_wall",
+        Some(giant_squid::KIND) => giant_squid::hurt_allowed(world, mob, damage),
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(skreecher::KIND) => skreecher::hurt(mob, damage),

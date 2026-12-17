@@ -37,6 +37,18 @@
       "Remaining overworld species"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onStruckByLightning(Lnet/minecraftforge/event/entity/EntityStruckByLightningEvent;)V": {
+    "rust": "src/giant_squid.rs",
+    "native_operation": "moddedmc:lightning.on_first_strike",
+    "scenarios": [
+      "alexs-mobs-squid-lightning"
+    ],
+    "review": "Ordinary squid in the first strike become persistent blue giants. The named squid survives the original bolt unharmed, takes normal damage on the next one and keeps its identity across restart. Also check an unnamed animal, glow squid, other carriers and range. No claim about later lightning flashes, styled text or name visibility.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Aquatic species"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onTradeSetup(Lnet/minecraftforge/event/village/VillagerTradesEvent;)V": {
     "rust": "src/cachalot_echo.rs",
     "native_operation": "moddedmc:villager_trades.register",
