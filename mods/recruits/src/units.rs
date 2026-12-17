@@ -2683,8 +2683,13 @@ impl Formation {
     }
 }
 
-fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
-    states.iter().all(|state| air_states.contains(state))
+pub(crate) fn formation_air_states() -> Option<[u32; 3]> {
+    let content = moddedmc_api::content::require().ok()?;
+    Some([
+        content.state("minecraft:air")?,
+        content.state("minecraft:cave_air")?,
+        content.state("minecraft:void_air")?,
+    ])
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2704,23 +2709,19 @@ fn valid_formation_point(point: [f64; 3]) -> bool {
         .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
 }
 
-fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
-    let column = [
-        pos,
-        Pos {
-            y: pos.y + 1,
-            ..pos
-        },
-        Pos {
-            y: pos.y + 2,
-            ..pos
-        },
-    ];
+/// FormationUtils.getPositionOrSurface checks the three blocks from the
+/// reference position upward. A reporting point does not need walkability.
+pub(crate) fn formation_column_is_air(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<bool> {
+    let column = [pos, pos.offset(0, 1, 0), pos.offset(0, 2, 0)];
     let mut states = [0; 3];
     if !world.read(&column, &mut states) {
         return None;
     }
-    if formation_column_is_air(states, air) {
+    Some(states.iter().all(|state| air.contains(state)))
+}
+
+fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
+    if formation_column_is_air(world, air, pos)? {
         return Some(pos.y);
     }
     let y = world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)?;
@@ -2848,12 +2849,7 @@ pub(crate) fn formation_command(
                     (body.min, body.max)
                 });
             let (min, max) = army_command_bounds(body_min, body_max);
-            let content = moddedmc_api::content::require().ok()?;
-            let air_states = [
-                content.state("minecraft:air")?,
-                content.state("minecraft:cave_air")?,
-                content.state("minecraft:void_air")?,
-            ];
+            let air_states = formation_air_states()?;
             let mut members = Vec::new();
             let mut forward_distance = 10_f64;
             for id in entities.entities_matching(
