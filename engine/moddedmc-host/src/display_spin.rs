@@ -25,6 +25,7 @@ const MIN_THETA: f32 = 1e-4;
 const MAX_AXIS_COS_DIFF: f32 = 0.9995;
 const MAX_RATE_DIFF: f32 = 5e-4;
 const MAX_TRANS_ERROR: f32 = 2e-3;
+const MIN_QUAT_DOT: f32 = 0.9998;
 
 #[derive(Clone, Copy, Debug)]
 struct ActiveSpin {
@@ -38,6 +39,17 @@ struct ActiveSpin {
 static ACTIVE_SPINS: LazyLock<RwLock<HashMap<i32, ActiveSpin>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SpinOutcome {
+    /// Not currently offloaded; caller should apply a normal diff update.
+    PassThrough,
+    /// Offloaded via `moddedmc:display_spin`; caller should elide `set_entity_data`.
+    Offloaded,
+    /// Was previously offloaded and just stopped; caller must apply the full requested pose
+    /// before/when restoring normal updates so the client never falls back to a stale pose.
+    StoppedAndRestore,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct SpinTracker {
     prev_tick: i64,
@@ -47,9 +59,10 @@ pub struct SpinTracker {
     prev_q: [f32; 4],
     prev_scale: [f32; 3],
     prev_brightness: i32,
+    prev_transform_interp: i32,
+    prev_position_interp: i32,
     candidate: Option<([f32; 3], f32)>,
-    streaming: bool,
-    last_sent_tick: i64,
+    active: Option<ActiveSpin>,
 }
 
 #[derive(Clone, Copy)]
@@ -59,12 +72,89 @@ pub struct PoseSample {
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
     pub brightness: i32,
+    pub transform_interpolation: i32,
+    pub position_interpolation: i32,
 }
 
 impl SpinTracker {
-    /// Observe a display pose update. Returns `true` if the update was offloaded via
-    /// `moddedmc:display_spin` to all viewers and normal `set_entity_data` should be elided.
-    pub fn observe(&mut self, world: &World, entity_id: i32, now: i64, pose: PoseSample) -> bool {
+    #[must_use]
+    pub const fn is_streaming(&self) -> bool {
+        self.active.is_some()
+    }
+
+    /// Observe a display pose update.
+    pub fn observe(
+        &mut self,
+        world: &World,
+        entity_id: i32,
+        now: i64,
+        pose: PoseSample,
+    ) -> SpinOutcome {
+        let matched_spin = self.detect_candidate(now, pose);
+        let Some((axis, rad_per_tick)) = matched_spin else {
+            return self.stop_or_pass(world, entity_id);
+        };
+        let Some(tracked) = world.entity_tracker.get_tracked_entity(entity_id) else {
+            return self.stop_or_pass(world, entity_id);
+        };
+
+        let players = world.players.load();
+        let mut any_viewer = false;
+        for player in players.iter() {
+            if !tracked.is_seen_by(&player.gameprofile.id) {
+                continue;
+            }
+            any_viewer = true;
+            let supports = player
+                .client
+                .java()
+                .is_some_and(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION != 0);
+            if !supports {
+                return self.stop_or_pass(world, entity_id);
+            }
+        }
+        if !any_viewer {
+            if self.active.take().is_some() {
+                remove_active(entity_id);
+                return SpinOutcome::StoppedAndRestore;
+            }
+            return SpinOutcome::PassThrough;
+        }
+
+        // Verify accumulated pose against the transmitted spin trajectory so slow axial drift
+        // or rounding error cannot accumulate unboundedly while offloaded.
+        let mut needs_send = true;
+        if let Some(current) = self.active {
+            if trajectory_matches(current, now, pose.rotation, pose.translation) {
+                needs_send = now.saturating_sub(current.start_tick) >= REFRESH_TICKS;
+            } else {
+                self.stop(world, entity_id);
+                return SpinOutcome::StoppedAndRestore;
+            }
+        }
+
+        if needs_send {
+            let spin = ActiveSpin {
+                axis,
+                rad_per_tick,
+                start_q: normalize_q(pose.rotation),
+                start_trans: pose.translation,
+                start_tick: now,
+            };
+            insert_active(entity_id, spin);
+            let bytes = encode_start(entity_id, spin);
+            let packet = CCustomPayload::new(CHANNEL, &bytes);
+            for player in players.iter() {
+                if tracked.is_seen_by(&player.gameprofile.id) {
+                    player.try_send_client_packet(&packet);
+                }
+            }
+            self.active = Some(spin);
+        }
+        SpinOutcome::Offloaded
+    }
+
+    fn detect_candidate(&mut self, now: i64, pose: PoseSample) -> Option<([f32; 3], f32)> {
         let mut matched_spin: Option<([f32; 3], f32)> = None;
         if self.has_prev {
             let dt = now - self.prev_tick;
@@ -72,6 +162,8 @@ impl SpinTracker {
                 && f64_eq(self.prev_pos, pose.position)
                 && f32_eq(self.prev_scale, pose.scale)
                 && self.prev_brightness == pose.brightness
+                && self.prev_transform_interp == pose.transform_interpolation
+                && self.prev_position_interp == pose.position_interpolation
                 && let Some((axis, rate)) = detect_rigid_rotation(
                     self.prev_q,
                     pose.rotation,
@@ -100,80 +192,28 @@ impl SpinTracker {
         self.prev_q = pose.rotation;
         self.prev_scale = pose.scale;
         self.prev_brightness = pose.brightness;
-
-        let Some((axis, rad_per_tick)) = matched_spin else {
-            if self.streaming {
-                self.stop(world, entity_id);
-            }
-            return false;
-        };
-
-        let Some(tracked) = world.entity_tracker.get_tracked_entity(entity_id) else {
-            if self.streaming {
-                self.stop(world, entity_id);
-            }
-            return false;
-        };
-
-        let players = world.players.load();
-        let mut any_viewer = false;
-        for player in players.iter() {
-            if !tracked.is_seen_by(&player.gameprofile.id) {
-                continue;
-            }
-            any_viewer = true;
-            let supports = player
-                .client
-                .java()
-                .is_some_and(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION != 0);
-            if !supports {
-                if self.streaming {
-                    self.stop(world, entity_id);
-                }
-                return false;
-            }
-        }
-        if !any_viewer {
-            if self.streaming {
-                remove_active(entity_id);
-                self.streaming = false;
-            }
-            return false;
-        }
-
-        let needs_send =
-            !self.streaming || now.saturating_sub(self.last_sent_tick) >= REFRESH_TICKS;
-        if needs_send {
-            let spin = ActiveSpin {
-                axis,
-                rad_per_tick,
-                start_q: normalize_q(pose.rotation),
-                start_trans: pose.translation,
-                start_tick: now,
-            };
-            insert_active(entity_id, spin);
-            let bytes = encode_start(entity_id, spin);
-            let packet = CCustomPayload::new(CHANNEL, &bytes);
-            for player in players.iter() {
-                if tracked.is_seen_by(&player.gameprofile.id) {
-                    player.try_send_client_packet(&packet);
-                }
-            }
-            self.streaming = true;
-            self.last_sent_tick = now;
-        }
-        true
+        self.prev_transform_interp = pose.transform_interpolation;
+        self.prev_position_interp = pose.position_interpolation;
+        matched_spin
     }
 
-    pub fn stop(&mut self, world: &World, entity_id: i32) {
-        if !self.streaming {
-            return;
+    fn stop_or_pass(&mut self, world: &World, entity_id: i32) -> SpinOutcome {
+        if self.stop(world, entity_id) {
+            SpinOutcome::StoppedAndRestore
+        } else {
+            SpinOutcome::PassThrough
         }
-        self.streaming = false;
+    }
+
+    /// Stops an active spin and returns `true` if the entity was previously offloaded.
+    pub fn stop(&mut self, world: &World, entity_id: i32) -> bool {
+        if self.active.take().is_none() {
+            return false;
+        }
         self.candidate = None;
         remove_active(entity_id);
         let Some(tracked) = world.entity_tracker.get_tracked_entity(entity_id) else {
-            return;
+            return true;
         };
         let bytes = encode_stop(entity_id);
         let packet = CCustomPayload::new(CHANNEL, &bytes);
@@ -187,6 +227,7 @@ impl SpinTracker {
                 player.try_send_client_packet(&packet);
             }
         }
+        true
     }
 }
 
@@ -222,6 +263,25 @@ pub fn send_on_pairing(client: &JavaClient, entity: &dyn EntityBase) {
     if let Ok(packet) = client.serialize_packet(&payload) {
         client.try_enqueue_packet(packet);
     }
+}
+
+fn trajectory_matches(spin: ActiveSpin, now: i64, q: [f32; 4], trans: [f32; 3]) -> bool {
+    let elapsed = now.saturating_sub(spin.start_tick) as f32;
+    let dq = quat_from_axis_angle(spin.axis, spin.rad_per_tick * elapsed);
+    let pred_q = normalize_q(quat_mul(dq, spin.start_q));
+    let actual_q = normalize_q(q);
+    let q_dot = (pred_q[0] * actual_q[0]
+        + pred_q[1] * actual_q[1]
+        + pred_q[2] * actual_q[2]
+        + pred_q[3] * actual_q[3])
+        .abs();
+    if q_dot < MIN_QUAT_DOT {
+        return false;
+    }
+    let pred_trans = rotate_vec(dq, spin.start_trans);
+    (pred_trans[0] - trans[0]).abs() <= MAX_TRANS_ERROR
+        && (pred_trans[1] - trans[1]).abs() <= MAX_TRANS_ERROR
+        && (pred_trans[2] - trans[2]).abs() <= MAX_TRANS_ERROR
 }
 
 fn insert_active(id: i32, spin: ActiveSpin) {
@@ -346,7 +406,9 @@ fn f64_eq(a: [f64; 3], b: [f64; 3]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{detect_rigid_rotation, quat_from_axis_angle, rotate_vec};
+    use super::{
+        ActiveSpin, detect_rigid_rotation, quat_from_axis_angle, rotate_vec, trajectory_matches,
+    };
 
     #[test]
     fn detects_constant_windmill_rotation_around_y() -> Result<(), &'static str> {
@@ -368,5 +430,23 @@ mod tests {
         let q0 = quat_from_axis_angle([0.0, 1.0, 0.0], 0.0);
         let q1 = quat_from_axis_angle([0.0, 1.0, 0.0], 0.2);
         assert!(detect_rigid_rotation(q0, q1, [1.0, 0.0, 0.0], [1.0, 0.5, 0.0], 4.0).is_none());
+    }
+
+    #[test]
+    fn trajectory_check_rejects_slow_axial_drift() {
+        let rate = 0.05f32;
+        let start_q = quat_from_axis_angle([0.0, 1.0, 0.0], 0.0);
+        let spin = ActiveSpin {
+            axis: [0.0, 1.0, 0.0],
+            rad_per_tick: rate,
+            start_q,
+            start_trans: [1.0, 0.0, 0.0],
+            start_tick: 0,
+        };
+        let q100 = quat_from_axis_angle([0.0, 1.0, 0.0], rate * 100.0);
+        let exact_t100 = rotate_vec(q100, [1.0, 0.0, 0.0]);
+        assert!(trajectory_matches(spin, 100, q100, exact_t100));
+        let drifted_t100 = [exact_t100[0], exact_t100[1] + 0.01, exact_t100[2]];
+        assert!(!trajectory_matches(spin, 100, q100, drifted_t100));
     }
 }

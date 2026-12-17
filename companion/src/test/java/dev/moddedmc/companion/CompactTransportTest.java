@@ -120,6 +120,19 @@ class CompactTransportTest {
         assertEquals(d, CompactEntityAnimation.stepPrediction(map, 42, 13));
         CompactEntityAnimation.recordLinearMove(map, 42, new VecDelta.Linear((short) 0, (short) 0, (short) 0), true, 14);
         assertNull(CompactEntityAnimation.stepPrediction(map, 42, 15));
+
+        // Batched identical seeds in the same client tick must arm prediction.
+        CompactEntityAnimation.recordLinearMove(map, 99, d, true, 20);
+        CompactEntityAnimation.recordLinearMove(map, 99, d, true, 20);
+        assertEquals(d, CompactEntityAnimation.stepPrediction(map, 99, 21));
+
+        // Periodic refresh after 120 suppressed moves must preserve the confirmed run.
+        for (int t = 22; t <= 140; t++) {
+            assertEquals(d, CompactEntityAnimation.stepPrediction(map, 99, t));
+        }
+        assertNull(CompactEntityAnimation.stepPrediction(map, 99, 141));
+        CompactEntityAnimation.recordLinearMove(map, 99, d, true, 141);
+        assertEquals(d, CompactEntityAnimation.stepPrediction(map, 99, 142));
     }
 
     @Test

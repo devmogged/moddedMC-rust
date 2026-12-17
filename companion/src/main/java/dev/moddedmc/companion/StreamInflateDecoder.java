@@ -49,6 +49,9 @@ public final class StreamInflateDecoder extends ByteToMessageDecoder {
                     break;
                 }
             }
+            if (inflater.finished()) {
+                throw new DecoderException("Unexpected end of raw DEFLATE Play stream");
+            }
             if (inflated != null) {
                 out.add(inflated);
                 inflated = null;

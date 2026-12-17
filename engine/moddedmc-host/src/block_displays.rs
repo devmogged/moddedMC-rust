@@ -265,13 +265,24 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisp
         rotation: shown.rotation,
         scale: shown.scale,
         brightness: shown.brightness,
+        transform_interpolation: shown.transform_interpolation,
+        position_interpolation: shown.position_interpolation,
     };
-    if !same_pose {
+    if !same_pose || state.block_spin.is_streaming() {
         let block_id = entity.block.get_entity().entity_id;
-        if !state.block_spin.observe(&world, block_id, now, sample) {
-            apply_diff(&entity.block.display, &prev, &shown);
-            if pos_changed {
+        match state.block_spin.observe(&world, block_id, now, sample) {
+            crate::display_spin::SpinOutcome::Offloaded => {}
+            crate::display_spin::SpinOutcome::StoppedAndRestore => {
+                apply(&entity.block.display, &shown);
                 entity.block.get_entity().set_pos(position);
+            }
+            crate::display_spin::SpinOutcome::PassThrough => {
+                if !same_pose {
+                    apply_diff(&entity.block.display, &prev, &shown);
+                    if pos_changed {
+                        entity.block.get_entity().set_pos(position);
+                    }
+                }
             }
         }
     }
@@ -283,13 +294,22 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisp
             {
                 entity.draw(&world, block, &shown, &mut state.visual);
             }
-        } else if !same_pose {
+        } else if !same_pose || state.visual_spin.is_streaming() {
             let item_id = item.get_entity().entity_id;
             let item_arc = item.clone();
-            if !state.visual_spin.observe(&world, item_id, now, sample) {
-                apply_diff(&item_arc.display, &prev, &shown);
-                if pos_changed {
+            match state.visual_spin.observe(&world, item_id, now, sample) {
+                crate::display_spin::SpinOutcome::Offloaded => {}
+                crate::display_spin::SpinOutcome::StoppedAndRestore => {
+                    apply(&item_arc.display, &shown);
                     item_arc.get_entity().set_pos(position);
+                }
+                crate::display_spin::SpinOutcome::PassThrough => {
+                    if !same_pose {
+                        apply_diff(&item_arc.display, &prev, &shown);
+                        if pos_changed {
+                            item_arc.get_entity().set_pos(position);
+                        }
+                    }
                 }
             }
         }

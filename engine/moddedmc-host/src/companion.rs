@@ -71,11 +71,17 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         & (PLAYER_ACTIONS
             | CUSTOM_EFFECTS
             | EXTENDED_ENTITY_LEASES
-            | COMPACT_CHUNKS
             | STREAM_COMPRESSION
             | COMPACT_ENTITY_ANIMATION
             | MOB_IDENTITY
             | DISTANT_TERRAIN_LOD);
+    // Earlier companion builds advertised 0x0400 for logical block models before that bit
+    // moved to 0x2000; require 0x2000 alongside 0x0400 so older builds never get compact chunks.
+    if requested & (COMPACT_CHUNKS | LOGICAL_BLOCK_MODELS)
+        == (COMPACT_CHUNKS | LOGICAL_BLOCK_MODELS)
+    {
+        supported |= COMPACT_CHUNKS;
+    }
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;
     }
@@ -225,6 +231,15 @@ mod tests {
                 .map_err(|_| "missing flag bytes")?,
         );
         assert_eq!(legacy_flags & LOGICAL_BLOCK_MODELS, 0);
+
+        let legacy_compact_only = answer(&hello(ASSETS | COMPACT_CHUNKS), Some(&without_overflow))
+            .ok_or("legacy 0x0400 hello rejected when pack has no logical block models")?;
+        let legacy_compact_flags = u32::from_be_bytes(
+            legacy_compact_only[2..6]
+                .try_into()
+                .map_err(|_| "missing flag bytes")?,
+        );
+        assert_eq!(legacy_compact_flags & COMPACT_CHUNKS, 0);
 
         let with_overflow = Catalog {
             logical_block_models: true,

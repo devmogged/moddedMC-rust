@@ -335,9 +335,12 @@ fn decode_block_section(
     Ok(states.into_boxed_slice())
 }
 
-fn skip_compact_biomes(bytes: &mut &[u8]) -> Result<(), String> {
+fn skip_compact_biomes(bytes: &mut &[u8], section_index: usize) -> Result<(), String> {
     let tag = bytes.get_u8().map_err(|e| e.to_string())?;
     if tag == BIOME_REPEAT_TAG {
+        if section_index == 0 {
+            return Err("compact_chunk biome repeat tag on section 0".into());
+        }
         return Ok(());
     }
     let bits = usize::from(tag);
@@ -390,7 +393,7 @@ pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, S
             return Err(format!("compact chunk has {num_sections} sections"));
         }
         let mut sections = Vec::with_capacity(num_sections);
-        for _ in 0..num_sections {
+        for section_index in 0..num_sections {
             let mode = bytes.get_u8().map_err(|e| e.to_string())?;
             let section = match mode {
                 0 => {
@@ -454,7 +457,7 @@ pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, S
                 other => return Err(format!("invalid compact chunk block mode {other}")),
             };
             sections.push(section);
-            skip_compact_biomes(&mut bytes)?;
+            skip_compact_biomes(&mut bytes, section_index)?;
         }
 
         let be_count = count(&mut bytes, 65_536)?;

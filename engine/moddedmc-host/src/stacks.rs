@@ -2092,9 +2092,9 @@ fn live_with_previous(
         return None;
     };
     let prev_pos = entry.last_position;
-    let prev_display = entry.last_display;
     let shared_world = entity.display.entity.world.load();
-    entry.spin.stop(&shared_world, id);
+    let stopped_spin = entry.spin.stop(&shared_world, id);
+    let prev_display = (!stopped_spin).then_some(entry.last_display).flatten();
     if position_changed(prev_pos, new_pos) {
         entry.last_position = new_pos;
     }
@@ -2155,7 +2155,7 @@ unsafe extern "C" fn update_item_interpolated(
     if !(0..=1200).contains(&duration) {
         return false;
     }
-    let Some((entity, spin_offloaded, prev_display, pos_changed)) = ({
+    let Some((entity, spin_outcome, prev_display, pos_changed)) = ({
         let mut displays = crate::lock(&DISPLAYS);
         let Some(entry) = displays.get_mut(&id) else {
             return false;
@@ -2183,24 +2183,35 @@ unsafe extern "C" fn update_item_interpolated(
             rotation: shown.rotation,
             scale: [shown.scale, shown.scale, shown.scale],
             brightness: i32::from(shown.context),
+            transform_interpolation: duration,
+            position_interpolation: shown.interpolation,
         };
-        let spin_offloaded = entry.spin.observe(&shared_world, id, now, sample);
+        let spin_outcome = entry.spin.observe(&shared_world, id, now, sample);
         entry.last_position = position;
         entry.last_display = Some(shown);
-        Some((entity, spin_offloaded, prev_display, pos_changed))
+        Some((entity, spin_outcome, prev_display, pos_changed))
     }) else {
         return false;
     };
-    if !spin_offloaded {
-        if let Some(prev) = prev_display {
-            apply_diff(&entity, &prev, &shown);
-        } else {
+    match spin_outcome {
+        crate::display_spin::SpinOutcome::Offloaded => {}
+        crate::display_spin::SpinOutcome::StoppedAndRestore => {
             apply(&entity, &shown);
-        }
-        entity.display.set_interpolation_duration(duration);
-        entity.display.restart_interpolation();
-        if pos_changed {
+            entity.display.set_interpolation_duration(duration);
+            entity.display.restart_interpolation();
             entity.display.entity.set_pos(position);
+        }
+        crate::display_spin::SpinOutcome::PassThrough => {
+            if let Some(prev) = prev_display {
+                apply_diff(&entity, &prev, &shown);
+            } else {
+                apply(&entity, &shown);
+            }
+            entity.display.set_interpolation_duration(duration);
+            entity.display.restart_interpolation();
+            if pos_changed {
+                entity.display.entity.set_pos(position);
+            }
         }
     }
     true

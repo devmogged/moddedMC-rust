@@ -115,10 +115,10 @@ impl World {
                 self.chunks.insert((x, z), chunk);
             }
             p::CUSTOM_PAYLOAD => {
-                let channel = bytes
-                    .get_str_borrowed()
-                    .map_err(|error| error.to_string())?;
-                if channel == crate::compact_chunk::CHANNEL {
+                if let Ok(channel) = bytes.get_str_borrowed()
+                    && channel == crate::compact_chunk::CHANNEL
+                {
+                    let mut decoded = Vec::new();
                     for (x, z, sections) in crate::compact_chunk::decode_batch(bytes)? {
                         let min_section = match sections.len() {
                             24 => -4,
@@ -129,13 +129,16 @@ impl World {
                                 ));
                             }
                         };
-                        self.chunks.insert(
+                        decoded.push((
                             (x, z),
                             Chunk {
                                 min_section,
                                 sections,
                             },
-                        );
+                        ));
+                    }
+                    for (coords, chunk) in decoded {
+                        self.chunks.insert(coords, chunk);
                     }
                 }
             }

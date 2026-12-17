@@ -87,7 +87,7 @@ public final class CompactEntityAnimation {
         }
         Entry entry = map.get(entityId);
         if (entry != null
-                && tick == entry.lastTick + 1
+                && (tick == entry.lastTick || tick == entry.lastTick + 1)
                 && entry.streak >= 1
                 && entry.onGround == onGround
                 && entry.delta.equals(linear)) {
@@ -113,7 +113,9 @@ public final class CompactEntityAnimation {
             return null;
         }
         if (entry.predictedTicks >= MAX_PREDICTED_TICKS) {
-            map.remove(entityId);
+            if (tick - entry.lastTick > 2) {
+                map.remove(entityId);
+            }
             return null;
         }
         entry.predictedTicks++;
@@ -141,7 +143,10 @@ public final class CompactEntityAnimation {
                 continue;
             }
             if (entry.predictedTicks >= MAX_PREDICTED_TICKS) {
-                iter.remove();
+                // Keep the confirmed run briefly so the server's 120-tick refresh packet renews it.
+                if (tick - entry.lastTick > 2) {
+                    iter.remove();
+                }
                 continue;
             }
             Entity entity = level.getEntity(entityId);

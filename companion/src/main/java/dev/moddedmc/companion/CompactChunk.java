@@ -150,12 +150,21 @@ final class CompactChunk {
                         sh = new ParsedSectionHeader(1, bits, pal, null, null);
                     } else if (mode == 2) {
                         int bits = in.readUnsignedByte();
+                        if (bits < 1 || bits > 16) {
+                            throw new IllegalArgumentException("Invalid compact_chunk mode-2 block width: " + bits);
+                        }
                         int palLen = readBoundedVarInt(in, 4096);
                         int[] pal = new int[palLen];
                         for (int pi = 0; pi < palLen; pi++) {
                             pal[pi] = in.readVarInt();
                         }
+                        int perLong = 64 / bits;
+                        int expectedLongs = (SECTION_VOLUME + perLong - 1) / perLong;
                         int packedLen = readBoundedVarInt(in, 4096);
+                        if (packedLen != expectedLongs) {
+                            throw new IllegalArgumentException(
+                                    "compact_chunk mode-2 packed length " + packedLen + " != expected " + expectedLongs);
+                        }
                         long[] packed = new long[packedLen];
                         for (int wi = 0; wi < packedLen; wi++) {
                             packed[wi] = in.readLong();
@@ -218,6 +227,9 @@ final class CompactChunk {
             byte[] escapes = new byte[escapesLen];
             in.readBytes(escapes);
             int rcLen = readBoundedVarInt(in, 16 * 1024 * 1024);
+            if (rcLen < 4) {
+                throw new IllegalArgumentException("compact_chunk range-coded stream shorter than 4-byte seed: " + rcLen);
+            }
             byte[] rcBytes = new byte[rcLen];
             in.readBytes(rcBytes);
 
@@ -244,7 +256,11 @@ final class CompactChunk {
                         if (sh.palette.length > 0) {
                             for (int i = 0; i < SECTION_VOLUME; i++) {
                                 int idx = states[i];
-                                states[i] = idx < sh.palette.length ? sh.palette[idx] : 0;
+                                if (idx < 0 || idx >= sh.palette.length) {
+                                    throw new IllegalArgumentException(
+                                            "compact_chunk mode-2 palette index " + idx + " out of bounds " + sh.palette.length);
+                                }
+                                states[i] = sh.palette[idx];
                             }
                         }
                         decodedSecs.add(new DecodedSection(false, 0, sh.bits, sh.palette, states, sh.biomeNoLen));
