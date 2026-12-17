@@ -111,6 +111,7 @@ mod release_armor;
 mod release_catalog;
 mod release_factories;
 mod release_machine_recipes;
+mod release_saved_fields;
 mod sequenced_gearshift;
 mod signal_displays;
 mod toolbox;

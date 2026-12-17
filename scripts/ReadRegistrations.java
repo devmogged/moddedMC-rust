@@ -434,7 +434,7 @@ class ReadRegistrations {
         }
     }
 
-    static void read(byte[] bytes, String mode) throws IOException {
+    static void read(byte[] bytes, String mode, boolean privateMembers) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
@@ -461,7 +461,7 @@ class ReadRegistrations {
             return;
         }
         if (mode.equals("--tables") || mode.equals("--settings")) {
-            tables(model, owner, mode.equals("--settings"));
+            tables(model, owner, mode.equals("--settings"), privateMembers);
             return;
         }
         if (mode.equals("--factory-receivers")) {
@@ -708,7 +708,8 @@ class ReadRegistrations {
 
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
-    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
+    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings,
+                       boolean privateMembers) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -746,6 +747,11 @@ class ReadRegistrations {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
+            if (privateMembers && !name.startsWith("<") && method.code().isPresent()
+                    && method.flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
+                emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
             if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
@@ -949,6 +955,7 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
+        boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
         for (int size; (size = input.readInt()) != 0; ) {
             // A frame boundary separates releases, including ones with no methods.
             if (size == -1) {
@@ -958,7 +965,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 ? args[0] : "");
+            read(bytes, args.length == 1 || privateMembers ? args[0] : "", privateMembers);
         }
     }
 }

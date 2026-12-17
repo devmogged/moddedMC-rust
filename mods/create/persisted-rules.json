@@ -1,0 +1,27 @@
+{
+  "owner": "com/simibubi/create/content/fluids/tank/FluidTankBlockEntity",
+  "read": [
+    "read",
+    "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+  ],
+  "write": [
+    "write",
+    "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+  ],
+  "map": "HashMap",
+  "fields": {
+    "window": {
+      "name": "window",
+      "missing": "zero"
+    },
+    "width": {
+      "name": "width",
+      "missing": "required"
+    },
+    "height": {
+      "name": "height",
+      "missing": "required"
+    }
+  },
+  "guard": "isController"
+}

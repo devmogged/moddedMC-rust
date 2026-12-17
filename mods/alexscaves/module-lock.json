@@ -45,6 +45,13 @@
       },
       "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
     },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "a3340cf2034989ee9498d6fbe29431ba1253de6e5bb130914b595e2d8165db9d"
+      },
+      "sha256": "02d6983299644239de0b6e52e9639d422431b95f51e3a0e5aa90da3a222b9f48"
+    },
     "sound": {
       "path": "src/release_sounds.rs",
       "rules": {
