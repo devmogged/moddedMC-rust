@@ -22,6 +22,9 @@ pub struct MultiCellPlayerPlacement(&'static abi::MultiEntityCasV2Placement);
 pub struct AdmittedCellPlacement(&'static abi::AdmittedCellPlacementV1);
 
 #[derive(Clone, Copy)]
+pub struct ArchivedCellPickup(&'static abi::AdmittedCellPlacementV2);
+
+#[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
 #[derive(Clone, Copy)]
@@ -167,6 +170,11 @@ pub fn require_admitted_placement() -> Result<AdmittedCellPlacement, InterfaceUn
     unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 1) }.map(AdmittedCellPlacement)
 }
 
+pub fn require_archived_pickup() -> Result<ArchivedCellPickup, InterfaceUnavailable> {
+    // SAFETY: v2 includes the complete archive-backed removal operation.
+    unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 2) }.map(ArchivedCellPickup)
+}
+
 pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {
     // SAFETY: request the complete append-only replacement table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerReplacement)
@@ -175,6 +183,39 @@ pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, Interf
 pub fn require_player_removal() -> Result<MultiCellPlayerRemoval, InterfaceUnavailable> {
     // SAFETY: require the complete append-only removal table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerRemoval)
+}
+
+impl ArchivedCellPickup {
+    /// Recover an owned multiblock into exact player slots in one decision.
+    /// Include the existing archive and every cell's snapshot. The caller
+    /// accounts for the returned stacks. No world drops are generated.
+    pub fn remove(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        archive.expected.is_some()
+            && valid_removals(cells)
+            && compare_player_states(
+                self.0.remove_archived,
+                world,
+                player,
+                slots,
+                cells,
+                Some(archive),
+            )
+    }
+}
+
+fn valid_removals(cells: &[crate::block_output::CellEdit<'_>]) -> bool {
+    cells.iter().all(|cell| {
+        (cell.incarnation == 0) == cell.expected.is_none()
+            && cell.replacement.is_none()
+            && cell.state != cell.replacement_state
+    })
 }
 
 impl MultiCellPlayerRemoval {
@@ -188,14 +229,8 @@ impl MultiCellPlayerRemoval {
         slots: &[crate::player_transactions::SlotEdit<'_>],
         cells: &[crate::block_output::CellEdit<'_>],
     ) -> bool {
-        if cells.iter().any(|cell| {
-            (cell.incarnation == 0) != cell.expected.is_none()
-                || cell.replacement.is_some()
-                || cell.state == cell.replacement_state
-        }) {
-            return false;
-        }
-        compare_player_states(self.0.remove_player, world, player, slots, cells, None)
+        valid_removals(cells)
+            && compare_player_states(self.0.remove_player, world, player, slots, cells, None)
     }
 }
 

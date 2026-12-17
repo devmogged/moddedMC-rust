@@ -137,7 +137,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
-| [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1 | `place_player` |
+| [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2 | `remove_archived` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
@@ -1517,6 +1517,14 @@ holds the relevant native entity-position checkpoints and world-border
 guard through the exact cell, slot and archive journal decision. A stale,
 invalid, obstructed or contended plan returns false without committing.
 Existing `multi_entity_cas` v2 placement retains its behavior. See `tests/scenarios/host-admitted-cell-placement.txt`.
+
+V2 adds `multi_entity_cas::require_archived_pickup()?.remove(...)`.
+Return a custom group to inventory using one decision for one to eight exact cells,
+player slots and a changed, existing archive owned by the same mod as every
+cell. The server checks player reach, build limits, protection, state, block
+entity incarnation and NBT. Each cell returns to air or its water source.
+The mod accounts for returned stacks. No world drops are produced.
+Archive-free removal still refuses protected cells.
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 

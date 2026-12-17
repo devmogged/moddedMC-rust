@@ -7063,10 +7063,40 @@ pub unsafe extern "C" fn compare_player_removal(
     cell_count: usize,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
-    if !archive.is_null()
-        || cells.is_null()
-        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
-    {
+    if !archive.is_null() {
+        return false;
+    }
+    // SAFETY: retain the legacy prohibition on protected source cells.
+    unsafe { remove_player_cells(raw, actor, slots, slot_count, cells, cell_count, archive) }
+}
+
+pub unsafe extern "C" fn compare_player_archived_removal(
+    raw: WorldRef,
+    actor: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: a non-null descriptor is lent for this call.
+    if !unsafe { archive.as_ref() }.is_some_and(|edit| edit.expected_present) {
+        return false;
+    }
+    // SAFETY: each cell is checked against this archive before settlement.
+    unsafe { remove_player_cells(raw, actor, slots, slot_count, cells, cell_count, archive) }
+}
+
+unsafe fn remove_player_cells(
+    raw: WorldRef,
+    actor: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count) {
         return false;
     }
     // SAFETY: the handles and bounded cell descriptors are borrowed for this call.
@@ -7079,10 +7109,35 @@ pub unsafe extern "C" fn compare_player_removal(
     }) else {
         return false;
     };
+    // SAFETY: both entry points lend the descriptor until this transaction ends.
+    let owner = if let Some(edit) = unsafe { archive.as_ref() } {
+        let Some(key) = saved_data::transfer_key_name(edit.key) else {
+            return false;
+        };
+        let Some((owner, _)) = key.split_once(':') else {
+            return false;
+        };
+        Some(owner.to_owned())
+    } else {
+        None
+    };
     if !std::ptr::eq(world, player.world().as_ref())
         || !player.may_build()
         || cells.iter().any(|cell| {
             let position = crate::content::block_pos(cell.position);
+            if let Some(owner) = owner.as_deref() {
+                let Some(state) = BlockStateId::from_runtime_id(cell.state) else {
+                    return true;
+                };
+                if !player.living_entity.is_alive()
+                    || !world.is_in_build_limit(position)
+                    || !player.can_interact_with_block_at(&position, 0.0)
+                    || crate::content::block_owner(pumpkin_data::Block::from_state_id(state))
+                        != Some(owner)
+                {
+                    return true;
+                }
+            }
             !crate::lock(&world.worldborder).contains_block(cell.position.x, cell.position.z)
                 || world.is_in_spawn_protection(player, &position)
                 || BlockStateId::from_runtime_id(cell.state).is_none_or(|state| {
@@ -7104,7 +7159,16 @@ pub unsafe extern "C" fn compare_player_removal(
             cells.as_ptr(),
             cell_count,
             archive,
-            decode_player_removal,
+            |cells| {
+                if owner.is_none() {
+                    return decode_player_removal(cells);
+                }
+                cells
+                    .iter()
+                    .map(menu_checkpoint::transfer::block::decode_break_output_removal)
+                    .collect::<Option<Vec<_>>>()
+                    .map(PlayerCellPlan::Replacement)
+            },
         )
     }
 }
