@@ -1,0 +1,55 @@
+# Candicorn owner defence: close stab and a distinct charge across a loaded aisle.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1031 150 1031 if loaded 1047 150 1031
+cmd fill 1025 149 1026 1054 155 1036 minecraft:stone
+cmd fill 1026 150 1027 1053 154 1035 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+# The same offline UUID as the existing pet-command acceptance, not a fake owner.
+cmd summon minecraft:horse 1030.5 150 1031.5 {PersistenceRequired:1b,Tags:["candy_guard"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137],data:{moddedmc:{mob:"alexscaves:candicorn"}}}
+cmd summon minecraft:cow 1032.0 150 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_near"]}
+cmd attribute @e[tag=candy_near,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=candy_near,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=candy_near,limit=1] {Health:80f}
+await-cmd 10 following entity data: "alexscaves:candicorn"$ && data get entity @e[tag=candy_guard,limit=1] data.moddedmc.mob
+await-cmd 10 following entity data: 80f$ && data get entity @e[tag=candy_near,limit=1] Health
+cmd tp keeper 1032.0 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.0.*1029\.5
+bot attack minecraft:cow 1032.0 150 1031.5
+await 10 \[bot\] did: attack minecraft:cow
+# A bare fist costs at most one; a hit below 79 actually exercised the pet.
+await-cmd 12 following entity data: (?:7[0-8]|[1-6][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_near,limit=1] Health
+cmd kill @e[tag=candy_near]
+cmd kill @e[tag=candy_guard]
+cmd summon minecraft:horse 1032.5 150 1031.5 {PersistenceRequired:1b,Tags:["candy_charge"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137],data:{moddedmc:{mob:"alexscaves:candicorn"}}}
+cmd summon minecraft:cow 1041.5 150 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_far"]}
+cmd attribute @e[tag=candy_far,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=candy_far,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=candy_far,limit=1] {Health:80f}
+# This second animal is never struck by the owner. An ordinary stab only acts
+# on the chosen target; collateral damage is independent proof of the charge.
+cmd summon minecraft:cow 1040.5 150 1033.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_charge_bystander"]}
+cmd attribute @e[tag=candy_charge_bystander,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=candy_charge_bystander,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=candy_charge_bystander,limit=1] {Health:80f}
+await-cmd 10 following entity data: 80f$ && data get entity @e[tag=candy_charge_bystander,limit=1] Health
+await-cmd 10 following entity data: 80f$ && data get entity @e[tag=candy_far,limit=1] Health
+await-cmd 5 ^Test passed\. Count: 1$ && execute positioned 1032.5 150 1031.5 if entity @e[tag=candy_charge,distance=..1]
+cmd tp keeper 1041.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1041\.5.*1029\.5
+bot attack minecraft:cow 1041.5 150 1031.5
+await 10 \[bot\] did: attack minecraft:cow
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1041.5 150 1031.5 if entity @e[tag=candy_charge,distance=..3]
+# Direct health on both the owner-selected target and untouched collateral.
+await-cmd 10 following entity data: (?:[1-6][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_far,limit=1] Health
+await-cmd 10 following entity data: (?:[1-7][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_charge_bystander,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

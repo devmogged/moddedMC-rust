@@ -9,6 +9,7 @@ mod aquatic_life;
 mod attached_plants;
 mod barrels;
 mod bone;
+mod candicorn;
 mod candy_decor;
 mod candy_shapes;
 mod caramel_cube;
@@ -155,6 +156,7 @@ impl Mod for AlexsCaves {
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
         caramel_cube::require(content)?;
+        candicorn::require()?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
@@ -279,6 +281,7 @@ impl Mod for AlexsCaves {
         mob_catalog::register(registry)?;
         magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
+        candicorn::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
