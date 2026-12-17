@@ -45,7 +45,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
     entities::require()
         .map_err(missing)?
-        .on_entity_inside(registry, acid_contact)
+        .on_entity_inside(registry, fluid_contact)
 }
 
 struct Acid;
@@ -209,13 +209,15 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
     true
 }
 
-fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
-    if !world
-        .fluid_id(pos)
-        .is_some_and(|fluid| matches!(fluid.as_str(), ACID | "alexscaves:acid_flowing"))
-    {
-        return;
+fn fluid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
+    match world.fluid_id(pos).as_deref() {
+        Some(ACID | "alexscaves:acid_flowing") => acid_contact(world, pos, entity),
+        Some(SODA | "alexscaves:purple_soda_flowing") => entity.reset_fall_distance(),
+        _ => {}
     }
+}
+
+fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     let (Some(body), Ok(geometry), Ok(tags), Ok(equipment)) = (
         entity.body(),
         fluid_world::require_geometry(),
