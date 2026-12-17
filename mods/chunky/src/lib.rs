@@ -162,6 +162,14 @@ impl Selection {
         };
     }
 
+    fn select_square_border(&mut self, center_x: f64, center_z: f64, diameter: f64) {
+        self.center_x = center_x;
+        self.center_z = center_z;
+        self.radius = (diameter / 2.0).clamp(0.0, MAX_RADIUS);
+        self.radius_z = None;
+        self.shape = Shape::Square;
+    }
+
     fn effective_pattern(self) -> Pattern {
         if self.shape.uses_both_radii() && !matches!(self.pattern, Pattern::Loop | Pattern::World) {
             Pattern::Strip
@@ -624,6 +632,32 @@ fn launch(chunks: Chunks, world: &str, saved: SavedTask, csv_name: Option<String
     }
     tasks.running.insert(world.to_owned(), task);
     true
+}
+
+#[cfg(test)]
+#[test]
+fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
+    let mut selection = Selection {
+        center_x: -16.,
+        center_z: 32.,
+        radius: 32.,
+        radius_z: Some(16.),
+        shape: Shape::Ellipse,
+        ..Selection::default()
+    };
+    assert!(!selection.contains(ChunkPos(1, 4)));
+
+    selection.select_square_border(-16., 32., 64.);
+    assert_eq!(selection.center_chunk(), (-1, 2));
+    assert_eq!(selection.radius, 32.);
+    assert!(selection.radius_z.is_none());
+    assert_eq!(selection.shape, Shape::Square);
+    for corner in [ChunkPos(-3, 0), ChunkPos(-3, 4), ChunkPos(1, 0), ChunkPos(1, 4)] {
+        assert!(selection.contains(corner));
+    }
+    assert!(!selection.contains(ChunkPos(2, 4)));
+    assert!(!selection.contains(ChunkPos(1, 5)));
+    assert_eq!(selection.total(), 25);
 }
 
 fn task_file_name(world: &str) -> String {
@@ -1926,11 +1960,11 @@ impl Mod for Chunky {
                     }
                     (
                         update_selection(name, |s| {
-                            s.center_x = bounds.border_center_x;
-                            s.center_z = bounds.border_center_z;
-                            let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
-                            s.radius = radius;
-                            s.radius_z = None;
+                            s.select_square_border(
+                                bounds.border_center_x,
+                                bounds.border_center_z,
+                                bounds.border_diameter,
+                            );
                         }),
                         1,
                     )
