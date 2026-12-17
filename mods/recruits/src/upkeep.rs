@@ -6,7 +6,7 @@ use moddedmc_api::{
     commands::{Argument, Commands, Node},
     containers::{self, Container, Containers, EntityMobExtract, MobExtract, NO_FACE},
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityBody},
     mob_ai::goal_phase,
     stacks,
 };
@@ -211,17 +211,41 @@ fn mobile_id(world: World<'_>, uuid: &[u8; 16]) -> Option<i32> {
     MOBS.get()?.by_uuid(world, uuid)
 }
 
-fn target_position(world: World<'_>, target: &Upkeep) -> Option<[f64; 3]> {
+// RecruitUpkeepEntityGoal.findEntity searches the recruit's collision box
+// inflated by 100 on each axis. This is not the stationary goal's sphere.
+fn mobile_in_range(observer: EntityBody, source: EntityBody) -> bool {
+    let (min, max) = units::army_command_bounds(observer.min, observer.max);
+    (0..3).all(|axis| source.max[axis] > min[axis] && source.min[axis] < max[axis])
+}
+
+// The command and the visiting recruit each search from their own body.
+// The commander's waypoint check supplies its own stricter range instead.
+fn target_position(
+    world: World<'_>,
+    target: &Upkeep,
+    observer: Option<Entity<'_>>,
+) -> Option<[f64; 3]> {
     if world.dimension_id() != Some(target.dimension.as_str()) {
         return None;
     }
     let Some(uuid) = &target.entity else {
-        return Some(center(target.position));
+        let location = center(target.position);
+        if let Some(actor) = observer
+            && distance(actor.view()?.position, location) > 10000.0
+        {
+            return None;
+        }
+        return Some(location);
     };
     ENTITIES
         .get()?
         .with_entity(world, mobile_id(world, uuid)?, |source| {
             if ENTITY_EXTRACT.get()?.slots(source) == 0 {
+                return None;
+            }
+            if let Some(actor) = observer
+                && !mobile_in_range(actor.body()?, source.body()?)
+            {
                 return None;
             }
             Some(source.view()?.position)
@@ -318,7 +342,7 @@ pub(crate) fn commander_target(
     target: &Upkeep,
     at: [f64; 3],
 ) -> Option<Upkeep> {
-    let location = target_position(world, target)?;
+    let location = target_position(world, target, None)?;
     if distance(at, location) >= 5000.0
         || !target_allowed(world, owner, target, location)
         || (target.entity.is_none() && !native_container(world, target.position))
@@ -407,21 +431,23 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     food_collected: 0,
                     entity: Some(uuid),
                 };
-                let location = target_position(world, &target)?;
+                let location = target_position(world, &target, Some(sender))?;
                 target.position = block_at(location);
-                if distance(at, location) > 10000.0
-                    || !claim_protection::upkeep_allowed(world, owner, target.position)
-                {
+                if !claim_protection::upkeep_allowed(world, owner, target.position) {
                     return None;
                 }
                 Some(target)
             } else {
                 None
             };
+            // Both MessageUpkeepPos and MessageUpkeepEntity select recruits
+            // using the player's expanded body, including its outer edges.
+            let body = sender.body()?;
+            let (min, max) = units::army_command_bounds(body.min, body.max);
             let nearby = entities.entities_matching(
                 world,
-                at.map(|n| n - 100.),
-                at.map(|n| n + 100.),
+                min,
+                max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
                     | moddedmc_api::entities::ENTITY_PUSH_IGNORED
@@ -499,14 +525,10 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let Some(upkeep) = &mut state.upkeep else {
         return;
     };
-    let Some(at) = mob.view().map(|v| v.position) else {
-        return;
-    };
-    if target_position(world, upkeep).is_none_or(|location| {
-        distance(at, location) > 10000.0
-            || state
-                .owner
-                .is_none_or(|owner| !target_allowed(world, owner, upkeep, location))
+    if target_position(world, upkeep, Some(mob)).is_none_or(|location| {
+        state
+            .owner
+            .is_none_or(|owner| !target_allowed(world, owner, upkeep, location))
     }) {
         let message = if upkeep.entity.is_some() {
             "Cannot reach the assigned upkeep entity"
@@ -541,11 +563,8 @@ pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) ->
                 state.needs_to_eat(health, maximum, api.target(mob).is_some())
             }));
     requested
-        && target_position(world, target).is_some_and(|location| {
-            mob.view()
-                .is_some_and(|v| distance(v.position, location) <= 10000.0)
-                && target_allowed(world, owner, target, location)
-        })
+        && target_position(world, target, Some(mob))
+            .is_some_and(|location| target_allowed(world, owner, target, location))
 }
 
 fn plain(stack: &[u8]) -> bool {
@@ -988,7 +1007,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|v| v.position)) else {
         return false;
     };
-    let Some(target) = target_position(world, upkeep) else {
+    let Some(target) = target_position(world, upkeep, Some(mob)) else {
         return false;
     };
     let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
@@ -1042,7 +1061,8 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: O
     let radius = if upkeep.entity.is_some() { 50. } else { 9. };
     if deferred_food.is_some_and(|pending| pending != upkeep)
         || mob.vehicle().is_some()
-        || target_position(world, upkeep).is_none_or(|target| distance(at, target) > radius)
+        || target_position(world, upkeep, Some(mob))
+            .is_none_or(|target| distance(at, target) > radius)
     {
         return;
     }
@@ -1179,6 +1199,35 @@ mod tests {
                 assert_eq!(resumed.remaining_food(), 3);
             }
         }
+    }
+
+    #[test]
+    fn mobile_search_uses_overlapping_bodies_not_a_sphere_or_a_point() {
+        let observer = EntityBody {
+            min: [-0.3, 0., -0.3],
+            max: [0.3, 1.8, 0.3],
+            ..Default::default()
+        };
+        let mut source = EntityBody {
+            min: [79., 0., 79.],
+            max: [81., 2., 81.],
+            ..Default::default()
+        };
+        assert!(mobile_in_range(observer, source));
+        source.min[0] = 100.2;
+        source.max[0] = 101.2;
+        assert!(mobile_in_range(observer, source));
+        // Touching a face without overlap does not count as an intersection.
+        source.min[0] = 100.3;
+        assert!(!mobile_in_range(observer, source));
+        source.min[0] = -101.3;
+        source.max[0] = -100.3;
+        assert!(!mobile_in_range(observer, source));
+        source.max[0] = -100.2;
+        assert!(mobile_in_range(observer, source));
+        source.min[1] = 102.;
+        source.max[1] = 104.;
+        assert!(!mobile_in_range(observer, source));
     }
 
     #[test]
