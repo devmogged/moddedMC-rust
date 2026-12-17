@@ -7,7 +7,8 @@ use moddedmc_api::{
     block_displays::{self, BlockDisplay, BlockDisplays},
     block_physics::{self, BlockPhysics, StatePredicates},
     content::{
-        self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
+        ShapeBox, State, World,
     },
     effects::{self, Effects},
     services::create_assembly::{self, Assemblies},
@@ -85,6 +86,8 @@ static BLOCK_DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 const HELD_INPUT: &str = "HeldRecipeInput";
 const HELD_RECIPE: &str = "HeldRecipeId";
+const HELD_QUOTE: &str = "HeldRecipeQuote";
+const REFUND: &str = "HeldEnergyRefund";
 const HELD_REFRESH: &str = "HeldRecipeRefresh";
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Kind {
@@ -270,6 +273,22 @@ fn long(tag: &Tag, key: &str) -> i64 {
     }
 }
 
+// An interrupted recipe may own more FE than one tank: external input can
+// refill the liquid store while the recipe is still reserving energy. Keep
+// overflow as saved owner-local credit, not a new externally refillable tank.
+fn restore_energy(tag: &mut Tag, cap: i64, returned: i64) -> i64 {
+    let stored = long(tag, "Energy").clamp(0, cap);
+    let credit = long(tag, REFUND).max(0).saturating_add(returned.max(0));
+    let restored = credit.min(cap - stored);
+    if credit == restored {
+        tag.remove(REFUND);
+    } else {
+        tag.insert(REFUND.into(), Value::Long(credit - restored));
+    }
+    tag.insert("Energy".into(), Value::Long(stored + restored));
+    stored + restored
+}
+
 fn take_completion(tag: &mut Tag) -> bool {
     let pending = matches!(tag.get("shouldCreateParticles"), Some(Value::Byte(n)) if *n != 0);
     if pending {
@@ -322,7 +341,7 @@ pub(crate) fn transfer_energy(
     let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&s.nbt) else {
         return 0;
     };
-    let stored = long(&tag, "Energy").clamp(0, CAPS[k.tier]);
+    let stored = restore_energy(&mut tag, CAPS[k.tier], 0);
     let n = amount.clamp(
         0,
         if receive {
@@ -336,9 +355,36 @@ pub(crate) fn transfer_energy(
             "Energy".into(),
             Value::Long(if receive { stored + n } else { stored - n }),
         );
+        restore_energy(&mut tag, CAPS[k.tier], 0);
         fastnbt::to_bytes(&tag).ok()
     })
 }
+/// A rejected delivery is not a new energy admission. Return its existing
+/// custody to the exact same owner even if deferred credit already filled
+/// the room that the reservation temporarily opened.
+pub(crate) fn refund_delivery(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    owner: &EntitySnapshot,
+    amount: i64,
+) -> bool {
+    let Some(now) = world
+        .entity_snapshot(pos)
+        .filter(|now| now.state == owner.state && now.incarnation == owner.incarnation)
+    else {
+        return false;
+    };
+    let Some(k) = kind(content, now.state) else {
+        return false;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&now.nbt) else {
+        return false;
+    };
+    restore_energy(&mut tag, CAPS[k.tier], amount);
+    fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &now, &bytes))
+}
+
 // Source converts the configured strength to int before multiplying truncated RPM/10.
 fn rate(tier: usize, rpm: f32, multiplier: f64) -> i64 {
     let strength = (4_f64.powi(tier as i32 + 1) * multiplier) as i32;
@@ -362,18 +408,10 @@ fn progress(
     charged: i64,
     needed: i64,
     budget: i64,
-    cap: i64,
-    held: bool,
     capacitor_mode: bool,
 ) -> (i64, i64, i64) {
     if needed <= 0 {
         return (stored, charged, needed);
-    }
-    if !held {
-        // In capacitor mode, charged describes energy already inside the
-        // transported item, not a reservation owned by this block.
-        let refund = if capacitor_mode { 0 } else { charged };
-        return (stored.saturating_add(refund).clamp(0, cap), 0, 0);
     }
     // The release's tick skips extraction in capacitor mode: only the held
     // item callback may move energy into that item's storage.
@@ -391,21 +429,15 @@ fn progress(
 /// the item. A new arrival cannot inherit energy reserved for a previous stack.
 fn reset_reservation(tag: &mut Tag, cap: i64) {
     let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
-    let (stored, _, _) = progress(
-        long(tag, "Energy"),
-        long(tag, "charged"),
-        long(tag, "needed"),
-        0,
-        cap,
-        false,
-        capacitor,
-    );
-    tag.insert("Energy".into(), Value::Long(stored));
+    // Capacitor progress already belongs to the transported item's store.
+    let returned = if capacitor { 0 } else { long(tag, "charged") };
+    restore_energy(tag, cap, returned);
     tag.insert("charged".into(), Value::Long(0));
     tag.insert("needed".into(), Value::Long(0));
     tag.insert("capacitorMode".into(), Value::Byte(0));
     tag.remove(HELD_INPUT);
     tag.remove(HELD_RECIPE);
+    tag.remove(HELD_QUOTE);
     tag.remove(HELD_REFRESH);
     tag.remove("LastCharged");
 }
@@ -435,6 +467,21 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     ) else {
         return Proposal::Pass;
     };
+    if offer.held
+        && matches!(tag.get(HELD_INPUT), Some(Value::Compound(input)) if input == &stack)
+        && let Some(quote) = tag.get(HELD_QUOTE).cloned()
+    {
+        if let Some(recipe) = crate::energising_recipes::Recipe::from_reservation(&quote)
+            && tag.get(HELD_RECIPE) == Some(&Value::String(recipe.id.clone()))
+        {
+            return recipe_proposal(true, k.tier, tag, stack, &recipe);
+        }
+        let mut tag = tag;
+        reset_reservation(&mut tag, CAPS[k.tier]);
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    }
     let Some(Value::String(id)) = stack.get("id") else {
         return Proposal::Pass;
     };
@@ -469,18 +516,29 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
                 None => return Proposal::Pass,
             },
         };
-        return paid_recipe(offer.held, k.tier, tag, stack, &metadata, energy, |count| {
-            let (actual, output) = service.query(ASSEMBLY_PROCESSOR, offer.stack, true)?;
-            if actual != metadata {
-                return None;
-            }
-            let mut output: Tag = fastnbt::from_bytes(&output?).ok()?;
-            let Value::Int(result_count) = output.get_mut("count")? else {
-                return None;
-            };
-            *result_count = result_count.checked_mul(count)?;
-            Some(vec![fastnbt::to_bytes(&output).ok()?])
-        });
+        return paid_recipe(
+            offer.held,
+            k.tier,
+            tag,
+            stack,
+            HeldContract {
+                id: &metadata,
+                energy,
+                quote: None,
+            },
+            |count| {
+                let (actual, output) = service.query(ASSEMBLY_PROCESSOR, offer.stack, true)?;
+                if actual != metadata {
+                    return None;
+                }
+                let mut output: Tag = fastnbt::from_bytes(&output?).ok()?;
+                let Value::Int(result_count) = output.get_mut("count")? else {
+                    return None;
+                };
+                *result_count = result_count.checked_mul(count)?;
+                Some(vec![fastnbt::to_bytes(&output).ok()?])
+            },
+        );
     }
     let Some(book) = crate::energising_recipes::current() else {
         return Proposal::Pass;
@@ -519,7 +577,7 @@ fn capacitor_proposal(
             entity: fastnbt::to_bytes(&tag).ok(),
         };
     }
-    let stored = long(&tag, "Energy").clamp(0, CAPS[tier]);
+    let stored = restore_energy(&mut tag, CAPS[tier], 0);
     let budget = stored
         .min(budget.max(0))
         .min(i64::from(energy.capacity - energy.stored)) as i32;
@@ -549,6 +607,7 @@ fn capacitor_proposal(
         return Proposal::Pass;
     }
     tag.insert("Energy".into(), Value::Long(stored - i64::from(moved)));
+    restore_energy(&mut tag, CAPS[tier], 0);
     let charged = energy.stored + moved;
     if charged == energy.capacity {
         // Commit the last increment with the replacement, then release on
@@ -576,9 +635,24 @@ fn recipe_proposal(
     stack: Tag,
     recipe: &crate::energising_recipes::Recipe,
 ) -> Proposal {
-    paid_recipe(held, tier, tag, stack, &recipe.id, recipe.energy, |count| {
-        recipe.roll_stack(count, rand::random::<f32>)
-    })
+    paid_recipe(
+        held,
+        tier,
+        tag,
+        stack,
+        HeldContract {
+            id: &recipe.id,
+            energy: recipe.energy,
+            quote: Some(recipe.reservation()),
+        },
+        |count| recipe.roll_stack(count, rand::random::<f32>),
+    )
+}
+
+struct HeldContract<'a> {
+    id: &'a str,
+    energy: i32,
+    quote: Option<Value>,
 }
 
 fn paid_recipe(
@@ -586,10 +660,10 @@ fn paid_recipe(
     tier: usize,
     mut tag: Tag,
     stack: Tag,
-    identity: &str,
-    energy: i32,
+    contract: HeldContract<'_>,
     outputs: impl FnOnce(i32) -> Option<Vec<Vec<u8>>>,
 ) -> Proposal {
+    let HeldContract { id, energy, quote } = contract;
     let Some(Value::Int(count)) = stack.get("count") else {
         return Proposal::Pass;
     };
@@ -598,11 +672,18 @@ fn paid_recipe(
         return Proposal::Pass;
     }
     let input = Value::Compound(stack);
-    let recipe_id = Value::String(identity.to_owned());
-    if !held || tag.get(HELD_INPUT) != Some(&input) || tag.get(HELD_RECIPE) != Some(&recipe_id) {
+    let recipe_id = Value::String(id.to_owned());
+    if !held
+        || tag.get(HELD_INPUT) != Some(&input)
+        || tag.get(HELD_RECIPE) != Some(&recipe_id)
+        || tag.get(HELD_QUOTE) != quote.as_ref()
+    {
         reset_reservation(&mut tag, CAPS[tier]);
         tag.insert(HELD_INPUT.into(), input);
         tag.insert(HELD_RECIPE.into(), recipe_id);
+        if let Some(quote) = quote {
+            tag.insert(HELD_QUOTE.into(), quote);
+        }
     }
     if !held {
         return Proposal::Hold {
@@ -616,14 +697,12 @@ fn paid_recipe(
             return Proposal::Pass;
         };
         // Only surplus reserved energy is returned on successful conversion.
-        let stored = long(&tag, "Energy")
-            .saturating_add(charged - needed)
-            .clamp(0, CAPS[tier]);
-        tag.insert("Energy".into(), Value::Long(stored));
+        restore_energy(&mut tag, CAPS[tier], charged - needed);
         tag.insert("charged".into(), Value::Long(0));
         tag.insert("needed".into(), Value::Long(0));
         tag.remove(HELD_INPUT);
         tag.remove(HELD_RECIPE);
+        tag.remove(HELD_QUOTE);
         tag.remove(HELD_REFRESH);
         tag.remove("LastCharged");
         tag.insert("shouldCreateParticles".into(), Value::Byte(1));
@@ -829,30 +908,26 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         let expired = timeout.tick(needed);
         let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
-        let before = long(&tag, "Energy");
-        let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
-        let (stored, charged, needed) = progress(
-            long(&tag, "Energy"),
-            long(&tag, "charged"),
-            needed,
-            rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
-            CAPS[l.kind.tier],
-            !expired,
-            capacitor,
-        );
-        for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
-            tag.insert(key.into(), Value::Long(v));
-        }
+        let cap = CAPS[l.kind.tier];
         if expired {
-            tag.insert("capacitorMode".into(), Value::Byte(0));
-            tag.remove("LastCharged");
-            tag.remove(HELD_INPUT);
-            tag.remove(HELD_RECIPE);
-        } else if !capacitor {
-            tag.insert(
-                "LastCharged".into(),
-                Value::Long(before.saturating_sub(stored).max(0)),
+            reset_reservation(&mut tag, cap);
+        } else {
+            let before = restore_energy(&mut tag, cap, 0);
+            let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
+            let (stored, charged, needed) = progress(
+                before,
+                long(&tag, "charged"),
+                needed,
+                rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
+                capacitor,
             );
+            for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
+                tag.insert(key.into(), Value::Long(v));
+            }
+            restore_energy(&mut tag, cap, 0);
+            if !capacitor {
+                tag.insert("LastCharged".into(), Value::Long(before - stored));
+            }
         }
         if let Ok(b) = fastnbt::to_bytes(&tag)
             && world.compare_entity(pos, &s, &b)
@@ -868,4 +943,62 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         worlds.values().any(|entries| !entries.is_empty()),
         std::sync::atomic::Ordering::Release,
     );
+}
+
+#[cfg(test)]
+mod held_custody_tests {
+    use super::*;
+
+    #[test]
+    fn cancellation_preserves_overflow_credit_across_saved_roundtrip() {
+        let mut machine = Tag::from([
+            ("Energy".into(), Value::Long(10_000)),
+            ("charged".into(), Value::Long(1_500)),
+            ("needed".into(), Value::Long(2_000)),
+        ]);
+        reset_reservation(&mut machine, 10_000);
+        assert_eq!(long(&machine, "Energy"), 10_000);
+        assert_eq!(long(&machine, REFUND), 1_500);
+        assert_eq!(long(&machine, "charged"), 0);
+        let mut restarted: Tag =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&machine).unwrap()).unwrap();
+        assert_eq!(restore_energy(&mut restarted, 10_000, 0), 10_000);
+        restarted.insert("Energy".into(), Value::Long(9_000));
+        assert_eq!(restore_energy(&mut restarted, 10_000, 0), 10_000);
+        assert_eq!(long(&restarted, REFUND), 500);
+        restarted.insert("Energy".into(), Value::Long(9_000));
+        assert_eq!(restore_energy(&mut restarted, 10_000, 0), 9_500);
+        assert!(!restarted.contains_key(REFUND));
+        reset_reservation(&mut restarted, 10_000);
+        assert_eq!(long(&restarted, "Energy"), 9_500);
+    }
+
+    #[test]
+    fn rejected_external_delivery_restores_credit_even_after_tank_refills() {
+        let mut machine = Tag::from([
+            ("Energy".into(), Value::Long(10_000)),
+            (REFUND.into(), Value::Long(1_500)),
+        ]);
+        // Reserve 500; old credit fills the gap in that same transaction.
+        machine.insert("Energy".into(), Value::Long(9_500));
+        assert_eq!(restore_energy(&mut machine, 10_000, 0), 10_000);
+        assert_eq!(long(&machine, REFUND), 1_000);
+        // Target consumed 125 and refused the other 375.
+        assert_eq!(restore_energy(&mut machine, 10_000, 375), 10_000);
+        assert_eq!(long(&machine, REFUND), 1_375);
+    }
+
+    #[test]
+    fn capacitor_progress_is_never_refundable_machine_credit() {
+        let mut machine = Tag::from([
+            ("Energy".into(), Value::Long(10_000)),
+            ("charged".into(), Value::Long(1_500)),
+            ("needed".into(), Value::Long(2_000)),
+            ("capacitorMode".into(), Value::Byte(1)),
+        ]);
+        reset_reservation(&mut machine, 10_000);
+        assert_eq!(long(&machine, "Energy"), 10_000);
+        assert_eq!(long(&machine, "charged"), 0);
+        assert!(!machine.contains_key(REFUND));
+    }
 }
