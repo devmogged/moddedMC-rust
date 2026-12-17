@@ -320,6 +320,12 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some((tag, current_id, quick)) = pending.remove(player.name()) else {
                 return;
             };
+            if crate::decoration::is_menu(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ = crate::decoration::action(world, &player, entity, tag, current_id, quick);
+                }
+                return;
+            }
             if crate::workstation::is_editor(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     let _ =

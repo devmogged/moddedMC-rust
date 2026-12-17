@@ -1,0 +1,89 @@
+# Sophisticated Storage Decoration Table: exact marked stock, credit and result checks.
+mods target/mods/sophisticated-storage.mmc
+start
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1025 100 1023
+cmd difficulty peaceful
+cmd fill 1023 99 1022 1027 99 1027 minecraft:stone
+cmd fill 1023 100 1022 1027 102 1027 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:decoration_table
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"sophisticatedstorage:barrel",count:2,components:{"minecraft:custom_data":{Marker:42101}}},{Slot:1b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{Marker:42102}}},{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42103}}},{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{Marker:42104}}}],"sophisticatedstorage:decoration_credit":[I;7,10,0],"sophisticatedstorage:decoration_selection":[I;-1,-1]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 1025 100 1025
+bot expect inventory-within 10 menu 81
+bot expect inventory-within 10 slot 23 minecraft:red_dye 1
+bot inventory-click 23 left
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_selection":[I;11546150,-1]}
+bot expect inventory-within 10 slot 38 minecraft:blue_dye 1
+bot inventory-click 38 left
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_selection":[I;11546150,3949738]}
+bot expect inventory-within 10 slot 8 sophisticatedstorage:barrel 1
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;7,10,0],"sophisticatedstorage:decoration_selection":[I;11546150,3949738]} if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:2,components:{"minecraft:custom_data":{Marker:42101}}}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{Marker:42102}}}] if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42103}}}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{Marker:42104}}}] unless data block 1025 100 1025 Items[4] positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..5]
+await-cmd 15 No items were found && clear tester minecraft:blue_dye 0
+await-cmd 15 No items were found && clear tester minecraft:green_dye 0
+await-cmd 15 No items were found && clear tester minecraft:red_dye 0
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+bot inventory-close
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1025 100 1023
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;7,10,0],"sophisticatedstorage:decoration_selection":[I;11546150,3949738]} if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:2,components:{"minecraft:custom_data":{Marker:42101}}}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{Marker:42102}}}] if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42103}}}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{Marker:42104}}}] unless data block 1025 100 1025 Items[4] positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..5]
+await-cmd 15 No items were found && clear tester minecraft:blue_dye 0
+await-cmd 15 No items were found && clear tester minecraft:green_dye 0
+await-cmd 15 No items were found && clear tester minecraft:red_dye 0
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+bot hotbar 8
+bot use 1025 100 1025
+bot expect inventory-within 10 menu 81
+bot expect inventory-within 10 slot 8 sophisticatedstorage:barrel 1
+bot inventory-click 8 shift-left
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+start
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1025 100 1023
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;7,10,0],"sophisticatedstorage:decoration_selection":[I;11546150,3949738]} if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:2,components:{"minecraft:custom_data":{Marker:42101}}}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{Marker:42102}}}] if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42103}}}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{Marker:42104}}}] unless data block 1025 100 1025 Items[4] positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..5]
+await-cmd 15 No items were found && clear tester minecraft:blue_dye 0
+await-cmd 15 No items were found && clear tester minecraft:green_dye 0
+await-cmd 15 No items were found && clear tester minecraft:red_dye 0
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+bot quit
+stop
+
+start
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1025 100 1023
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;7,10,0],"sophisticatedstorage:decoration_selection":[I;11546150,3949738]} if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:2,components:{"minecraft:custom_data":{Marker:42101}}}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{Marker:42102}}}] if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42103}}}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{Marker:42104}}}] unless data block 1025 100 1025 Items[4] positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..5]
+await-cmd 15 No items were found && clear tester minecraft:blue_dye 0
+await-cmd 15 No items were found && clear tester minecraft:green_dye 0
+await-cmd 15 No items were found && clear tester minecraft:red_dye 0
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:|That position is not loaded
