@@ -18,11 +18,10 @@ use moddedmc_api::{
 use crate::{
     API, auto_cooking,
     blocks::storage,
-    cooking_menu,
     double_chests::Container,
     filters,
     inventory::{Compound, decode_stack},
-    pages, release_settings as release, stack_upgrades,
+    pages, release_settings as release, stack_upgrades, upgrade_menu,
 };
 
 const DATA: &str = "minecraft:custom_data";
@@ -576,7 +575,7 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
             crate::limited_visual::changed(world, pos);
         }
         pages::schedule_refresh(world, pos);
-        cooking_menu::refresh(world, pos);
+        upgrade_menu::refresh(world, pos);
     }
     if !active {
         changed(world, pos);
