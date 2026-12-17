@@ -41,7 +41,7 @@ cmd datapack enable "file/capsid-recipe-override" last
 await 60 Enabling data pack.*capsid-recipe-override
 cmd tp tester 1027.5 185 1028.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1028.5 if entity @a[name=tester,distance=..1]
-await 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1028\.5
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1028\.5
 bot use 1030 185 1028 west
 await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:2}] if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"minecraft:salmon",count:1,duration:40s}}} if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:20s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
 cmd tick sprint 41t
@@ -55,7 +55,7 @@ cmd datapack enable "file/capsid-recipe-review" last
 await 60 Enabling data pack.*capsid-recipe-review
 cmd tp tester 1027.5 185 1031.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1031.5 if entity @a[name=tester,distance=..1]
-await 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1031\.5
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1031\.5
 bot use 1030 185 1031 west
 await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:1}] if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe
 cmd datapack disable "file/capsid-recipe-review"
@@ -64,7 +64,7 @@ cmd datapack disable "file/capsid-recipe-override"
 await 60 Disabling data pack.*capsid-recipe-override
 cmd tp tester 1027.5 185 1034.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1034.5 if entity @a[name=tester,distance=..1]
-await 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1034\.5
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1034\.5
 bot use 1030 185 1034 west
 await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:cod"}] if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
 cmd tick sprint 59t
