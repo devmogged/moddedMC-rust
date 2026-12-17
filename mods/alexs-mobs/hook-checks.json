@@ -17,9 +17,11 @@
     "scenarios": [
       "alexs-mobs-vine-lasso",
       "alexs-mobs-vine-lasso-restart",
-      "alexs-mobs-vine-lasso-miss"
+      "alexs-mobs-vine-lasso-miss",
+      "alexs-mobs-rainbow-sponge",
+      "alexs-mobs-rainbow-sponge-full"
     ],
-    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. This link alone does not prove the other item branches.",
+    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. Also routes to comb_jelly::remove_rainbow. Wash after restart, in Creative and with the last or a stacked dry sponge in a full inventory. No rabbit conversion or Ender Flu cure claim.",
     "mechanic": [
       "Alex's Mobs",
       "Equipment and special items"
@@ -62,6 +64,17 @@
       "alexs-mobs-kimono-reload"
     ],
     "review": "ServerEvents 1.22.9 cancels a new arthropod target with Bug Pheromones and an undead target wearing the Unsettling Kimono unless the target was the last attacker; ignores_kimono exempts some undead. item_target_veto uses mob_ai::require_target_veto().register (moddedmc:mob_target_veto.register; the table shares mob_ai.rs). The same spider retaliates through the effect or attacks after it clears, and the same zombie retaliates through a worn kimono. Enabling a test ignores_kimono tag also lets the same unprovoked zombie attack without re-equipping. Not all species or stock exceptions are covered.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLootLevelEvent(Lnet/minecraftforge/event/entity/living/LootingLevelEvent;)V": {
+    "rust": "src/snow_leopard.rs",
+    "scenarios": [
+      "alexs-mobs-snow-leopard-looting"
+    ],
+    "review": "1.22.9 adds two levels when a Snow Leopard delivers the killing blow. The host table moddedmc:mob_loot.killer_looting_bonus is exposed by mobs::require_loot() in mobs.rs. A deterministic cow table gives one shard per level above its base: ordinary cat 1 vs leopard 3, then Looting I gives 2 vs 4. Controls the bonus, not natural drop probabilities.",
     "mechanic": [
       "Alex's Mobs",
       "Equipment and special items"
@@ -139,6 +152,18 @@
       "alexs-mobs-elephant-charge"
     ],
     "review": "Both vanilla items use this pre-use dispatch. Check obstructed, flowing and source lava, Survival fire and debit, one overflow drop across reboot, Creative offhand, opt-out and water. Also check wheat via pack3_elephant::use_charge: owner riding, tusks, two hands, charge speed, healing, repeat-use gates and Creative. These are server interactions, not taming or animation evidence.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItemOnBlock(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V": {
+    "rust": "src/pack6j_blocks.rs",
+    "native_operation": "moddedmc:interaction.on_vanilla_use_on_block",
+    "scenarios": [
+      "alexs-mobs-sand-circles"
+    ],
+    "review": "ServerEvents 1.22.9 checks the seasonal switch, a stick and its 30-tick cooldown. use_stick handles the vanilla registry key, not only the qualified NBT id. With superSecretSettings enabled, verify gravel and a bone do nothing, two quick uses honor a common cooldown, both kinds of sand convert with sound, and both circles survive restart. Not a calendar or client rendering check.",
     "mechanic": [
       "Alex's Mobs",
       "Equipment and special items"

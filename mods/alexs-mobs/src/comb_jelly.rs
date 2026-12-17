@@ -158,11 +158,10 @@ pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
     let (Some(target), Some(_)) = (click.mob, click.player) else {
         return UseResult::Pass;
     };
-    let Some(item) = click
-        .stack
-        .read()
-        .and_then(|b| super::pack2_items::item(&b))
-    else {
+    let Some(dry) = click.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Some(item) = super::pack2_items::item(&dry) else {
         return UseResult::Pass;
     };
     let kind = read_rainbow(target);
@@ -182,12 +181,17 @@ pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
     if !set_rainbow(target, 0) {
         return UseResult::Fail;
     }
-    if !click.give(&bytes) {
-        set_rainbow(target, kind);
-        return UseResult::Fail;
-    }
+    // 1.22.9 debits before insertion. If this was the only dry sponge,
+    // the used slot can now take the wet one even in a full inventory.
     if !click.creative {
         click.stack.shrink(1);
+    }
+    if !click.give(&bytes) {
+        if !click.creative {
+            click.stack.write(&dry);
+        }
+        set_rainbow(target, kind);
+        return UseResult::Fail;
     }
     UseResult::Success
 }

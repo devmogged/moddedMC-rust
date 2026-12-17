@@ -1,0 +1,95 @@
+# Apply a default jelly, verify identical types are not wasted, then
+# check the release's case-insensitive name and a sponge after restart.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+cmd summon minecraft:cow 1028.5 185 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["colored"]}
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:cow near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+cmd item replace entity keeper hotbar.0 with alexsmobs:rainbow_jelly 2
+await-cmd 10 following entity data: "alexsmobs:rainbow_jelly" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:rainbow_jelly 2
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper alexsmobs:rainbow_jelly 0
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper alexsmobs:rainbow_jelly 0
+cmd item replace entity keeper weapon.offhand with alexsmobs:rainbow_jelly[minecraft:custom_name={text:"BrAzIl"}] 1
+await-cmd 10 following entity data: "alexsmobs:rainbow_jelly" && data get entity keeper Inventory[{Slot:-106b}].id
+bot expect inventory-within 20 slot 45 alexsmobs:rainbow_jelly 1
+await 25 ^\[bot\] expect inventory ok slot 45
+bot use-entity cow 1028.5 185 1029.5 off
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 7$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 ^Test passed && execute unless data entity keeper Inventory[{Slot:-106b}]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd tick freeze
+await 10 The game is frozen
+bot expect entity-within 20 minecraft:cow near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+await-cmd 8 following entity data: 7$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+cmd item replace entity keeper hotbar.0 with minecraft:sponge 2
+await-cmd 10 following entity data: "minecraft:sponge" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:sponge 2
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper minecraft:wet_sponge 0
+await-cmd 5 Found 1 matching item && clear keeper minecraft:sponge 0
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper minecraft:wet_sponge 0
+await-cmd 5 Found 1 matching item && clear keeper minecraft:sponge 0
+# Creative players keep the dry sponge and jelly; the wet return is still given.
+cmd gamemode creative keeper
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=creative]
+cmd clear keeper
+cmd item replace entity keeper hotbar.1 with alexsmobs:rainbow_jelly 1
+await-cmd 10 following entity data: "alexsmobs:rainbow_jelly" && data get entity keeper Inventory[{Slot:1b}].id
+bot expect inventory-within 20 slot 37 alexsmobs:rainbow_jelly 1
+await 25 ^\[bot\] expect inventory ok slot 37
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper alexsmobs:rainbow_jelly 0
+cmd item replace entity keeper hotbar.0 with minecraft:sponge 1
+await-cmd 10 following entity data: "minecraft:sponge" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:sponge 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=colored,limit=1] data."alexsmobs:rainbow_type".Type
+await-cmd 5 Found 1 matching item && clear keeper minecraft:sponge 0
+await-cmd 5 Found 1 matching item && clear keeper minecraft:wet_sponge 0
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop
