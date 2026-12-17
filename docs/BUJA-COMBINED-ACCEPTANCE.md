@@ -95,9 +95,11 @@ python3 -B scripts/port_batch.py "${common[@]}" --pinned-asset-sources-only
 `--packaged-assets-only` still uses release identities to select packages,
 but sends neither explicit original releases nor ambient cache JARs to the
 host's asset resolver. `--pinned-asset-sources-only` scans the actual run
-directory's ancestor caches before launch and rejects unknown/linked JAR
-candidates; it allows the selected releases to supply assets. It gives a
-prelaunch observation, not proof no one changed cache directories later. Use a
+directory's ancestor caches and rejects unknown/linked JAR candidates. It
+rechecks each selected release's SHA-256 after staging and the ancestor scan,
+and records the digests in `asset_preflight.verified_release_sha256` before
+launch. This is a prelaunch observation, not proof no one changed the release
+files or cache directories later. Use a
 stable isolated workspace; do not delete or rename shared caches to force a
 pass. The legacy default can discover ambient JARs and is not an input-isolation
 control.

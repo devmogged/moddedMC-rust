@@ -303,6 +303,19 @@ class GameplayChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "requires explicit local JARs"):
                 external_pin(world, [])
 
+    def test_pinned_asset_receipt_checks_exact_bytes_again_after_staging(self):
+        release = dict(package="demo", jar=str(self.jar), sha256=port_checks.port_server.digest(self.jar))
+        receipt = dict(caches=0, pinned_candidates=0)
+        self.assertEqual(port_checks.verify_pinned_asset_receipt([release], receipt),
+                         dict(receipt, verified_release_sha256={"demo": release["sha256"]}))
+        self.assertNotIn("verified_release_sha256", receipt)
+        self.jar.write_bytes(b"replacement at the same path")
+        with self.assertRaisesRegex(ValueError, "demo: pinned asset JAR changed before launch"):
+            port_checks.verify_pinned_asset_receipt([release], receipt)
+        self.jar.unlink()
+        with self.assertRaisesRegex(ValueError, "demo: pinned asset JAR unavailable before launch"):
+            port_checks.verify_pinned_asset_receipt([release], receipt)
+
     def test_pinned_asset_preflight_mode_keeps_other_modes_and_runs_before_launch(self):
         self.package("demo")
         trial = port_checks.port_trial

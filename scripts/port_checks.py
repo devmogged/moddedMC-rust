@@ -639,6 +639,18 @@ def result(log, expected):
     return dict(status="passed")
 
 
+def verify_pinned_asset_receipt(releases, receipt):
+    """Recheck release bytes after staging and the ancestor scan, just before launch."""
+    for release in releases:
+        try:
+            digest = port_server.digest(Path(release["jar"]))
+        except OSError:
+            raise ValueError(f"{release['package']}: pinned asset JAR unavailable before launch") from None
+        if digest != release["sha256"]:
+            raise ValueError(f"{release['package']}: pinned asset JAR changed before launch")
+    return dict(receipt, verified_release_sha256={release["package"]: release["sha256"] for release in releases})
+
+
 def run(root, row, args, report):
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=root))
     (directory / "mods").mkdir()
@@ -692,7 +704,10 @@ def run(root, row, args, report):
         capture = capture_boot if report.get("pack_boot") else None
         preflight = {}
         if report.get("asset_mode") == "pinned-sources-preflight":
-            preflight["pinned_asset_preflight"] = lambda receipt: row.update(asset_preflight=receipt)
+            def record_preflight(receipt):
+                row["asset_preflight"] = verify_pinned_asset_receipt(report["releases"], receipt)
+
+            preflight["pinned_asset_preflight"] = record_preflight
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
                                  fail_fast=True, capture=capture, packaged_assets_only=packaged_only, **preflight)
         if current_digest() != row["sha256"]:
