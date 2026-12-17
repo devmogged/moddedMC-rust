@@ -547,12 +547,27 @@ class GameplayChecks(unittest.TestCase):
         self.assertNotIn("shutdown", first)
         self.assertEqual(second["shutdown"], {
             "start_line": 8, "queued_generation_peak": 55, "join_timeouts": 1,
-            "task_wait_notices": 13, "save_completed_line": 25, "stopped_line": 26,
+            "first_join_timeout_line": 11, "task_wait_notices": 13, "save_completed_line": 25, "stopped_line": 26,
         })
         self.assertEqual(second["unexpected"], 15)
         self.assertEqual(len(second["diagnostics"]), 8)
         with self.assertRaisesRegex(ValueError, "boot 2, line 11: WARN Timed out"):
             port_checks.audit_boot([first, second], expected)
+
+    def test_shutdown_receipt_tracks_any_world_join_without_copying_path(self):
+        boot = {}
+        timeout = "WARN Timed out waiting for threads to join for test/with spaces/world_nether."
+        port_checks.shutdown_receipt(boot, timeout, 1)
+        self.assertNotIn("shutdown", boot)
+        port_checks.shutdown_receipt(boot, port_checks.SHUTDOWN_START, 2)
+        port_checks.shutdown_receipt(boot, timeout[:-1], 3)
+        port_checks.shutdown_receipt(boot, timeout, 4)
+        port_checks.shutdown_receipt(boot, timeout.replace("world_nether", "world_end"), 5)
+        port_checks.shutdown_receipt(boot, "INFO The server has stopped.", 6)
+        port_checks.shutdown_receipt(boot, timeout, 7)
+        self.assertEqual(boot["shutdown"]["join_timeouts"], 2)
+        self.assertEqual(boot["shutdown"]["first_join_timeout_line"], 4)
+        self.assertNotIn("world_nether", json.dumps(boot))
 
     def test_process_exit_receipt_is_independent_of_server_save_and_stop(self):
         log = self.root / "server.log"

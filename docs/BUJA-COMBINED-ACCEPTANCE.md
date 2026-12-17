@@ -115,7 +115,11 @@ control.
    a save/stopped log entry is not process exit; require a runner-authored
    normal-stop exit-zero receipt after output drain for each boot. Join
    timeout, worker warnings, loading/registration errors and placeholders stay
-   red even when the process exits zero.
+   red even when the process exits zero. The summary counts exact world-join
+   timeout warnings and points to the first raw line without copying its path.
+   In the historical engine `3e897675`, a three-second wait covers a serial
+   join of the level's tracked threads; the timeout does not name the stuck
+   thread. The separately logged generation queue size is not attribution.
 3. On a placeholder warning, review the served ZIP matched by the emitted
    SHA-1 via `placeholder_refs` while the importer has it. Its bounded examples
    and the explicit local JSON manifest for `port_boot_assets.py --source-manifest`

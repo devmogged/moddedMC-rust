@@ -168,6 +168,7 @@ PACK_FETCH = re.compile(re.escape(PACK_FETCH_PREFIX) + r" ([0-9a-f]{40})")
 
 SHUTDOWN_START = "INFO Stopped accepting incoming connections"
 SHUTDOWN_QUEUE = re.compile(r"INFO schedule: waiting for ([0-9]{1,9}) generation tasks to finish")
+SHUTDOWN_JOIN_TIMEOUT = re.compile(r"WARN Timed out waiting for threads to join for [^\r\n]{1,4096}\.\Z")
 SHUTDOWN_WAIT = re.compile(r"WARN Still waiting for [0-9]{1,9} tasks to complete \(waited [0-9]{1,9}ms\)")
 
 
@@ -182,8 +183,9 @@ def shutdown_receipt(boot, message, line):
         return
     if queued := SHUTDOWN_QUEUE.fullmatch(message):
         shutdown["queued_generation_peak"] = max(shutdown["queued_generation_peak"] or 0, int(queued[1]))
-    elif message == "WARN Timed out waiting for threads to join for world.":
+    elif SHUTDOWN_JOIN_TIMEOUT.fullmatch(message):
         shutdown["join_timeouts"] += 1
+        shutdown.setdefault("first_join_timeout_line", line)
     elif SHUTDOWN_WAIT.fullmatch(message):
         # The wait notice does not itself identify the tasks; keep its count separate.
         shutdown["task_wait_notices"] += 1
