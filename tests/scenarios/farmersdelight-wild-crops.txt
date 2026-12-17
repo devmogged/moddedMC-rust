@@ -52,15 +52,39 @@ cmd setblock 1028 300 1027 minecraft:stone
 cmd setblock 1030 300 1027 minecraft:stone
 cmd setblock 1029 300 1026 minecraft:stone
 cmd setblock 1029 300 1028 minecraft:stone
+cmd setblock 1029 299 1027 minecraft:stone
 cmd setblock 1029 300 1027 minecraft:water
 cmd tp tester 1028.5 301 1027.5
 await 15 \[bot\] teleported to .*1028\.5.*1027\.5
 cmd item replace entity tester hotbar.0 with farmersdelight:wild_rice
 bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 1
 await 10 ^\[bot\] expect inventory ok slot 36 farmersdelight:wild_rice 1$
+# Stone cannot support wild rice. Even on dirt, both cells must be free.
+bot use 1029 299 1027 up
+await 8 ^\[bot\] did: use 1029 299 1027 up$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute if block 1029 300 1027 minecraft:water[level=0] if block 1029 301 1027 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_rice 0
+cmd setblock 1029 299 1027 minecraft:dirt
+cmd setblock 1029 301 1027 minecraft:stone
+bot expect block-within 8 1029 301 1027 minecraft:stone
+await 10 ^\[bot\] expect block ok 1029 301 1027 stone$
+bot use 1029 299 1027 up
+await 8 ^\[bot\] did: use 1029 299 1027 up$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute if block 1029 300 1027 minecraft:water[level=0] if block 1029 301 1027 minecraft:stone
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_rice 0
+cmd setblock 1029 301 1027 minecraft:air
+bot expect block-within 8 1029 301 1027 minecraft:air
+await 10 ^\[bot\] expect block ok 1029 301 1027 air$
 bot use 1029 299 1027 up
 await-cmd 5 Test passed && execute if block 1029 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true]
 await-cmd 5 Test passed && execute if block 1029 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 36 air 0$
+await-cmd 8 No items were found && clear tester farmersdelight:wild_rice 0
 bot quit
 stop
 
