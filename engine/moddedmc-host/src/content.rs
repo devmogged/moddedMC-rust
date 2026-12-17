@@ -139,6 +139,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     trigger_bred_entities,
     set_collision_envelope,
     set_sign_text_color,
+    skip_tick_events,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2120,6 +2121,7 @@ pub struct Registration {
     land: Option<abi::BlockLandFn>,
     landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
+    skip_tick_events: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
@@ -2365,6 +2367,7 @@ impl RuntimeBlock {
     const FLAG_FALLING: u16 = 1 << 7;
     const FLAG_WEATHERING: u16 = 1 << 8;
     const FLAG_ALLOWS_SNEAK_USE: u16 = 1 << 9;
+    const FLAG_SKIP_TICK_EVENTS: u16 = 1 << 10;
 
     fn from_registration(owner: usize, block: &mut Registration) -> Self {
         let mut flags = 0u16;
@@ -2397,6 +2400,9 @@ impl RuntimeBlock {
         }
         if block.allows_sneak_use {
             flags |= Self::FLAG_ALLOWS_SNEAK_USE;
+        }
+        if block.skip_tick_events {
+            flags |= Self::FLAG_SKIP_TICK_EVENTS;
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
@@ -2489,6 +2495,10 @@ impl RuntimeBlock {
     #[inline]
     const fn allows_sneak_use(&self) -> bool {
         (self.flags & Self::FLAG_ALLOWS_SNEAK_USE) != 0
+    }
+
+    const fn skip_tick_events(&self) -> bool {
+        (self.flags & Self::FLAG_SKIP_TICK_EVENTS) != 0
     }
 
     #[inline]
@@ -2623,9 +2633,55 @@ struct NativePlacement {
     schedule_water: bool,
 }
 
+#[derive(Default)]
+struct ObservableStates {
+    min_state: u32,
+    words: Vec<u64>,
+}
+
+impl ObservableStates {
+    fn from_states(states: impl IntoIterator<Item = u32>) -> Self {
+        let mut ids: Vec<u32> = states.into_iter().collect();
+        if ids.is_empty() {
+            return Self::default();
+        }
+        let min_state = ids.iter().copied().min().unwrap_or(0);
+        let max_state = ids.iter().copied().max().unwrap_or(min_state);
+        let len = (max_state - min_state) as usize + 1;
+        let mut words = vec![0u64; len.div_ceil(64)];
+        for id in ids.drain(..) {
+            let offset = (id - min_state) as usize;
+            words[offset >> 6] |= 1u64 << (offset & 63);
+        }
+        Self { min_state, words }
+    }
+
+    #[inline]
+    fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    #[inline]
+    fn contains(&self, state: BlockStateId) -> bool {
+        self.contains_id(state.as_u32())
+    }
+
+    #[inline]
+    fn contains_id(&self, id: u32) -> bool {
+        let Some(offset) = id.checked_sub(self.min_state) else {
+            return false;
+        };
+        let word = (offset as usize) >> 6;
+        self.words
+            .get(word)
+            .is_some_and(|bits| (bits >> (offset & 63)) & 1 != 0)
+    }
+}
+
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: RuntimeBlockTable,
+    observable_states: ObservableStates,
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     landings: HashMap<u32, LandingScales>,
@@ -3006,7 +3062,9 @@ impl WorldState {
         self.clear_rotation(pos);
         self.clear_animation(pos);
         self.door_motions.remove(&pos);
-        if let Some(owner) = owner(previous) {
+        if wants_tick_events(previous)
+            && let Some(owner) = owner(previous)
+        {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             self.events.push((
                 owner,
@@ -3451,6 +3509,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         land: None,
         landing_bounce: None,
         allows_sneak_use: false,
+        skip_tick_events: false,
         fire: None,
         copper_stage: None,
         copper_ids: None,
@@ -5145,6 +5204,19 @@ unsafe extern "C" fn allow_sneak_use(reg: Reg, id: Str) -> i32 {
         return code::INVALID_DEFINITION;
     };
     block.allows_sneak_use = true;
+    code::OK
+}
+
+unsafe extern "C" fn skip_tick_events(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    block.skip_tick_events = true;
     code::OK
 }
 
@@ -8556,6 +8628,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let mut runtime_block_entries = Vec::with_capacity(blocks.len());
     let mut runtime = Runtime {
         blocks: RuntimeBlockTable::default(),
+        observable_states: ObservableStates::default(),
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         landings: HashMap::new(),
@@ -8598,11 +8671,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         carried_item_ticks: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
+    let mut registered_state_ids = Vec::new();
     for ((_, block), runtime_block) in blocks.into_iter().zip(runtime_blocks) {
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in entry.states.iter().zip(&block.states) {
+            registered_state_ids.push(state.id);
             if let Some(scales) = definition.landing {
                 runtime.landings.insert(state.id.as_u32(), scales);
             }
@@ -8704,6 +8779,28 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             })
             .collect::<Vec<_>>(),
     )?;
+    runtime.observable_states = ObservableStates::from_states(
+        registered_state_ids
+            .into_iter()
+            .filter(|&state| {
+                if state.is_vanilla() {
+                    return false;
+                }
+                if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
+                    return content::is_lazy_entity(state);
+                }
+                runtime.overlays.contains_key(state.as_u32())
+                    || runtime
+                        .blocks
+                        .get(state.to_block().id.as_u16())
+                        .is_some_and(|block| {
+                            block.registered_door()
+                                || (!block.skip_tick_events()
+                                    && runtime.ticks.contains_key(&block.owner()))
+                        })
+            })
+            .map(BlockStateId::as_u32),
+    );
     if FLUID_IDENTITIES.set(fluid_identities).is_err() {
         return Err(io::Error::other("fluid identities already installed"));
     }
@@ -10530,14 +10627,22 @@ fn should_keep_pending_block_entity(
     true
 }
 
+#[cfg(test)]
 fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -> usize {
+    prune_and_collect_pending_block_entities(chunk, false).0
+}
+
+fn prune_and_collect_pending_block_entities(
+    chunk: &pumpkin_world::chunk::ChunkData,
+    collect_positions: bool,
+) -> (usize, HashSet<BlockPos>) {
     let mut pending = chunk
         .pending_block_entities
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let before = pending.len();
     if before == 0 {
-        return 0;
+        return (0, HashSet::new());
     }
     pending.retain(|pos, data| {
         data.get_string("id").is_none_or(|id| {
@@ -10554,7 +10659,12 @@ fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -
         pending.shrink_to_fit();
         pumpkin_world::chunk::io::Dirtiable::mark_dirty(chunk, true);
     }
-    dropped
+    let positions = if collect_positions && !pending.is_empty() {
+        pending.keys().copied().collect()
+    } else {
+        HashSet::new()
+    };
+    (dropped, positions)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -10569,8 +10679,10 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
+    let has_observable = !runtime.observable_states.is_empty();
     let Some(blocks) = world.level.read_chunk_sync(&chunk_pos, |chunk| {
-        let dropped = prune_stale_pending_block_entities(chunk);
+        let (dropped, pending_positions) =
+            prune_and_collect_pending_block_entities(chunk, has_observable);
         if dropped > 0 {
             tracing::debug!(
                 chunk_x = chunk_pos.x,
@@ -10579,33 +10691,10 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                 "moddedmc: pruned stale pending block entities on chunk load"
             );
         }
-        let needs_observe = |state: BlockStateId| {
-            if state.is_vanilla() {
-                return false;
-            }
-            // Lazy custom block entities have no block entity yet, so their owner learns of them here.
-            if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
-                return content::is_lazy_entity(state);
-            }
-            runtime.overlays.contains_key(state.as_u32())
-                || runtime
-                    .blocks
-                    .get(state.to_block().id.as_u16())
-                    .is_some_and(|block| {
-                        block.registered_door() || runtime.ticks.contains_key(&block.owner())
-                    })
-        };
-        let pending_positions: HashSet<BlockPos> = {
-            let pending = chunk
-                .pending_block_entities
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if pending.is_empty() {
-                HashSet::new()
-            } else {
-                pending.keys().copied().collect()
-            }
-        };
+        if !has_observable {
+            return Vec::new();
+        }
+        let needs_observe = |state: BlockStateId| runtime.observable_states.contains(state);
         let sections = chunk
             .section
             .block_sections
@@ -10626,7 +10715,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                                 chunk.section.min_y + section as i32 * 16 + y as i32,
                                 chunk.z * 16 + z as i32,
                             ));
-                            if pending_positions.contains(&pos) {
+                            if !pending_positions.is_empty() && pending_positions.contains(&pos) {
                                 continue;
                             }
                             blocks.push((pos, state));
@@ -10671,13 +10760,27 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
         w.track_block(pos, state, has_overlay, false);
         w.clear_animation(pos);
         w.clear_static_offset(pos);
-        HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
-        w.events.push((
-            after,
-            event(pos, BlockStateId::AIR, state, abi::LOADED),
-            None,
-        ));
+        if wants_tick_events(state) {
+            HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
+            w.events.push((
+                after,
+                event(pos, BlockStateId::AIR, state, abi::LOADED),
+                None,
+            ));
+        }
     }
+}
+
+fn wants_tick_events(id: BlockStateId) -> bool {
+    if id.is_vanilla() {
+        return false;
+    }
+    RUNTIME.get().is_some_and(|runtime| {
+        runtime
+            .blocks
+            .get(id.to_block().id.as_u16())
+            .is_some_and(|block| !block.skip_tick_events())
+    })
 }
 
 fn owner(id: BlockStateId) -> Option<usize> {
@@ -10980,28 +11083,47 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         unsafe { callback(raw, &raw const event) };
         REPLACED_ENTITY.with(|current| current.set(previous));
     }
+    let state_info = |id: BlockStateId, is_owned: bool| -> (bool, bool, bool, bool) {
+        if !is_owned {
+            return (false, false, false, false);
+        }
+        RUNTIME
+            .get()
+            .map_or((false, false, false, false), |runtime| {
+                let block = runtime.blocks.get(id.to_block().id.as_u16());
+                let registered_door = block.is_some_and(RuntimeBlock::registered_door);
+                let wants_events = block.is_some_and(|b| !b.skip_tick_events());
+                let has_overlay = runtime.overlays.contains_key(id.as_u32());
+                let active_tick = !runtime.active_entity_tick_types.is_empty()
+                    && content::state(id.as_u32())
+                        .and_then(|entry| entry.entity)
+                        .is_some_and(|entity| runtime.active_entity_tick_types.contains(entity));
+                (registered_door, wants_events, has_overlay, active_tick)
+            })
+    };
+    let (old_door, old_wants_events, old_overlay, old_active_tick) =
+        state_info(old, before.is_some());
+    let (new_door, new_wants_events, new_overlay, new_active_tick) =
+        state_info(state, after.is_some());
+    let old_tracked = old_door || old_wants_events || old_overlay || old_active_tick;
+    let new_tracked = new_door || new_wants_events || new_overlay || new_active_tick;
+    if !old_tracked && !new_tracked {
+        return;
+    }
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
     if reason != abi::NEIGHBOR_CHANGED {
-        if runtime_block(state.to_block().id).is_some_and(RuntimeBlock::registered_door) {
+        if new_door {
             content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
             if !w.door_motions.is_empty() {
                 HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             }
-        } else if runtime_block(old.to_block().id).is_some_and(RuntimeBlock::registered_door) {
+        } else if old_door {
             w.door_motions.remove(&pos);
         }
     }
-    if after.is_some() {
-        let (has_overlay, active_tick) = RUNTIME.get().map_or((false, false), |runtime| {
-            let has_overlay = runtime.overlays.contains_key(state.as_u32());
-            let active_tick = !runtime.active_entity_tick_types.is_empty()
-                && content::state(state.as_u32())
-                    .and_then(|entry| entry.entity)
-                    .is_some_and(|entity| runtime.active_entity_tick_types.contains(entity));
-            (has_overlay, active_tick)
-        });
-        w.track_block(pos, state, has_overlay, active_tick);
+    if new_tracked {
+        w.track_block(pos, state, new_overlay, new_active_tick);
         if Block::from_state_id(old) != Block::from_state_id(state) {
             w.clear_animation(pos);
         }
@@ -11014,11 +11136,13 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         w.clear_rotation(pos);
         w.clear_animation(pos);
     }
-    if let Some(before) = before.filter(|before| Some(*before) != after) {
+    let before_event = before.filter(|_| old_wants_events);
+    let after_event = after.filter(|_| new_wants_events);
+    if let Some(before) = before_event.filter(|before| Some(*before) != after_event) {
         HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
         w.events.push((before, event, None));
     }
-    if let Some(after) = after {
+    if let Some(after) = after_event {
         HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
         w.events.push((after, event, None));
     }
@@ -13608,6 +13732,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     projectile_owner_uuid: crate::entities::projectile_owner_uuid,
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
+    player_has_item_prefix: crate::entities::player_has_item_prefix,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -14508,6 +14633,7 @@ mod carrier_tests {
                 land: None,
                 landing_bounce: None,
                 allows_sneak_use: false,
+                skip_tick_events: false,
                 fire: None,
                 copper_stage: None,
                 copper_ids: None,
@@ -14826,5 +14952,22 @@ mod carrier_tests {
         );
         assert!(!reloaded_again.is_dirty());
         Ok(())
+    }
+
+    #[test]
+    fn observable_states_bitset_handles_sparse_and_empty_ranges() {
+        let empty = ObservableStates::from_states([]);
+        assert!(empty.is_empty());
+        assert!(!empty.contains_id(0));
+        assert!(!empty.contains_id(30_000));
+        let set = ObservableStates::from_states([30_000, 30_063, 30_064, 31_200]);
+        assert!(!set.is_empty());
+        assert!(!set.contains_id(29_999));
+        assert!(set.contains_id(30_000));
+        assert!(!set.contains_id(30_001));
+        assert!(set.contains_id(30_063));
+        assert!(set.contains_id(30_064));
+        assert!(set.contains_id(31_200));
+        assert!(!set.contains_id(31_201));
     }
 }
