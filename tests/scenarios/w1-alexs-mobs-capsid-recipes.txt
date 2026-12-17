@@ -1,0 +1,85 @@
+# Stock Capsid conversions plus two-click tagged remainder across restart.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 20 ^Test passed && execute if block 1030 184 1028 minecraft:stone
+bot hotbar 0
+wait 1
+cmd tp tester 1027.5 185 1026.5
+cmd setblock 1030 185 1026 alexsmobs:capsid[facing=west]
+cmd item replace entity tester hotbar.0 with alexsmobs:mosquito_larva[minecraft:custom_data={CapsidProbe:24}] 2
+bot use 1030 185 1026 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 1$ && data get block 1030 185 1026 stack.count
+bot use 1030 185 1026 west
+await-cmd 8 Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+await-cmd 8 following block data: 2$ && data get block 1030 185 1026 stack.count
+await-cmd 8 following block data: 24$ && data get block 1030 185 1026 stack.components."minecraft:custom_data".CapsidProbe
+cmd tp tester 1027.5 185 1029.5
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidProbe:25}] 2
+bot use 1030 185 1029 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 1$ && data get block 1030 185 1029 stack.count
+bot use 1030 185 1029 west
+await-cmd 8 Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+await-cmd 8 following block data: 2$ && data get block 1030 185 1029 stack.count
+await-cmd 8 following block data: 25$ && data get block 1030 185 1029 stack.components."minecraft:custom_data".CapsidProbe
+cmd tp tester 1027.5 185 1032.5
+cmd setblock 1030 185 1032 alexsmobs:capsid[facing=west]
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver[minecraft:custom_data={CapsidProbe:26}] 1
+bot use 1030 185 1032 west
+await-cmd 8 Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+await-cmd 8 following block data: 1$ && data get block 1030 185 1032 stack.count
+await-cmd 8 following block data: 26$ && data get block 1030 185 1032 stack.components."minecraft:custom_data".CapsidProbe
+cmd tp tester 1027.5 185 1035.5
+cmd setblock 1030 185 1035 alexsmobs:capsid[facing=west]
+cmd item replace entity tester hotbar.0 with minecraft:music_disc_13[minecraft:custom_data={CapsidProbe:27}] 1
+bot use 1030 185 1035 west
+await-cmd 8 Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+await-cmd 8 following block data: 1$ && data get block 1030 185 1035 stack.count
+await-cmd 8 following block data: 27$ && data get block 1030 185 1035 stack.components."minecraft:custom_data".CapsidProbe
+cmd tp tester 1025.5 185 1037.5
+wait 12
+await-cmd 8 following block data: "?alexsmobs:mysterious_worm"?$ && data get block 1030 185 1026 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1026 stack.count
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1030 185 1026 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"alexsmobs:mosquito_larva",count:1,components:{"minecraft:custom_data":{CapsidProbe:24}}}}]
+await-cmd 8 following block data: "?alexsmobs:cosmic_cod"?$ && data get block 1030 185 1029 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1029 stack.count
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1030 185 1029 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidProbe:25}}}}]
+await-cmd 8 following block data: "?alexsmobs:shattered_dimensional_carver"?$ && data get block 1030 185 1032 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1032 stack.count
+await-cmd 10 ^Test passed$ && execute positioned 1030 185 1032 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"alexsmobs:dimensional_carver",components:{"minecraft:custom_data":{CapsidProbe:26}}}}]
+await-cmd 8 following block data: "?alexsmobs:music_disc_daze"?$ && data get block 1030 185 1035 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1035 stack.count
+await-cmd 10 ^Test passed$ && execute positioned 1030 185 1035 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:music_disc_13",components:{"minecraft:custom_data":{CapsidProbe:27}}}}]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 following block data: "?alexsmobs:mysterious_worm"?$ && data get block 1030 185 1026 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1026 stack.count
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1030 185 1026 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"alexsmobs:mosquito_larva",count:1,components:{"minecraft:custom_data":{CapsidProbe:24}}}}]
+await-cmd 8 following block data: "?alexsmobs:cosmic_cod"?$ && data get block 1030 185 1029 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1029 stack.count
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1030 185 1029 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidProbe:25}}}}]
+await-cmd 8 following block data: "?alexsmobs:shattered_dimensional_carver"?$ && data get block 1030 185 1032 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1032 stack.count
+await-cmd 10 ^Test passed$ && execute positioned 1030 185 1032 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"alexsmobs:dimensional_carver",components:{"minecraft:custom_data":{CapsidProbe:26}}}}]
+await-cmd 8 following block data: "?alexsmobs:music_disc_daze"?$ && data get block 1030 185 1035 stack.id
+await-cmd 8 following block data: 1$ && data get block 1030 185 1035 stack.count
+await-cmd 10 ^Test passed$ && execute positioned 1030 185 1035 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:music_disc_13",components:{"minecraft:custom_data":{CapsidProbe:27}}}}]
+bot quit
+stop
+reject-log (?i)panic|panicked|\[bot\] error
