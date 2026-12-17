@@ -26,7 +26,9 @@ def summarize(report):
         results[kind] += count
     return dict(jar_sha256=report["sha256"], prior_rows=len(rows), prior_sha256=fingerprint(rows),
                 variant_sites=len(families), variants=sum(results.values()),
-                return_results=dict(results), variant_sha256=fingerprint(families))
+                return_results=dict(results), variant_sha256=fingerprint(families),
+                item_guards=len(report.get("item_guards", [])),
+                item_guard_sha256=fingerprint(report.get("item_guards", [])))
 
 
 def replay(lock, archives):
@@ -46,12 +48,15 @@ def replay(lock, archives):
         expect_size = release.get("size")
         if type(expect_size) is not int or jar.stat().st_size != expect_size:
             raise ValueError(f"{slug}: archive size does not match lock")
+        pinned = hashlib.sha512()
+        checked = hashlib.sha256()
         with jar.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha512").hexdigest() != sha:
-                raise ValueError(f"{slug}: archive digest does not match lock")
-            stream.seek(0)
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        report, _ = port_factories.scan(jar, digest=digest)
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                pinned.update(chunk)
+                checked.update(chunk)
+        if pinned.hexdigest() != sha:
+            raise ValueError(f"{slug}: archive digest does not match lock")
+        report, _ = port_factories.scan(jar, digest=checked.hexdigest())
         rows[slug] = dict(release_sha512=sha, **summarize(report))
     return dict(format=1, releases=rows)
 

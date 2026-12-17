@@ -25,10 +25,10 @@ class Input(NamedTuple):
     origin: object = None  # Only stable parameter/side-call sites may become captures.
 
 
-def holders(code, fields):
-    """Only final local fields, created once from the real block registry and a literal namespace."""
+def holders(code, fields, builtin=BLOCK):
+    """Only final local fields created from a builtin registry and a literal namespace."""
     for i, entry in enumerate(code):
-        if entry != BLOCK or i == 0 or i + 3 >= len(code):
+        if entry != builtin or i == 0 or i + 3 >= len(code):
             continue
         service = code[i - 1]
         name, call, target = code[i + 1:i + 4]

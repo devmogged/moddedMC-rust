@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import port_factories
 import port_factory_variants as variants
+from port_factory_item_guards import guarded_items
 from port_items import Registrations, method_groups
 from port_jar import Release
 from port_test_fixture import JavaFixture
@@ -18,6 +19,7 @@ class CapturedVariants(JavaFixture):
             "net/minecraft/core/registries/BuiltInRegistries": """
                 public class BuiltInRegistries {
                     public static final net.minecraft.core.DefaultedRegistry BLOCK = null;
+                    public static final net.minecraft.core.DefaultedRegistry ITEM = null;
                 }""",
             "net/minecraft/resources/ResourceLocation": """
                 public class ResourceLocation {
@@ -37,8 +39,11 @@ class CapturedVariants(JavaFixture):
 
                 public class Shapes {
                     interface API { Names create(Registry r, String ns); }
-                    interface Names { <T extends Shape> Entry register(String path, Supplier<T> s); }
-                    static class Entry {}
+                    interface Names {
+                        <T extends Shape> Entry register(String path, Supplier<T> s);
+                        java.util.Collection<Entry> getEntries();
+                    }
+                    interface Entry { ResourceLocation getId(); }
                     static class Style {}
                     static class Finish { Finish smooth() { throw new AssertionError(); } }
                     static Finish finish() { throw new AssertionError(); }
@@ -62,9 +67,11 @@ class CapturedVariants(JavaFixture):
                     }
                     static class Tiny extends Shape {
                         Tiny() { super(1, false, new Style(), new Finish()); }
+                        Tiny(Entry ignored) { this(); }
                     }
                     static API api = null;
                     static final Names PARTS = api.create(BuiltInRegistries.BLOCK, "trial");
+                    static final Names ITEMS = api.create(BuiltInRegistries.ITEM, "trial");
                     static ResourceLocation material(String key) {
                         return ResourceLocation.fromNamespaceAndPath("trial", key);
                     }
@@ -88,6 +95,15 @@ class CapturedVariants(JavaFixture):
                     static Entry changed(String path, int size, boolean dark) {
                         Style style = option(size, dark);
                         return PARTS.<Derived>register(path, () -> (Derived) new Derived(size, dark, style, finish()).tag("fake"));
+                    }
+                    static void item(Names items, Entry holder) {
+                        items.register(holder.getId().getPath(), () -> new Tiny(holder));
+                    }
+                    static void itemList() {
+                        for (Entry holder : PARTS.getEntries()) {
+                            if (NOTES.contains(holder.getId().getPath())) continue;
+                            item(ITEMS, holder);
+                        }
                     }
                     static Entry reference(String path) { return PARTS.<Shape>register(path, Tiny::new); }
                     static Entry noted(String path) {
@@ -143,6 +159,14 @@ class CapturedVariants(JavaFixture):
         note = rows["trial:marked_name"]["side_list_append"]
         self.assertEqual(note, dict(field=("trial/Shapes", "NOTES", "Ljava/util/List;"), argument=0))
         self.assertNotIn("side_list_append", rows["trial:new_acc"])
+        guard, = report["item_guards"]
+        self.assertEqual(guard["kind"], "skip_if_id_path_in_list")
+        self.assertEqual(guard["caller"][:2], ("trial/Shapes", "itemList"))
+        self.assertEqual(guard["block_registry"][1], "PARTS")
+        self.assertEqual(guard["item_registry"][1], "ITEMS")
+        self.assertEqual(guard["helper"][1], "item")
+        self.assertEqual(guard["path_list"], note["field"])
+        self.assertEqual(guard["matched_ids"], ["trial:marked_name"])
         self.assertNotIn("result", rows["trial:swap"])
         self.assertIn("result_review", rows["trial:swap"])
         left = rows["trial:slate_light_3"]
@@ -218,6 +242,31 @@ class CapturedVariants(JavaFixture):
             self.assertNotEqual(body, index[wrapper])
             with self.subTest(role=role):
                 self.assertTrue(good.isdisjoint(check(sites={**index, wrapper: body})))
+
+        good_sites = variants.variant_families(reader, methods, release.hashes)
+        self.assertEqual(len(guarded_items(good_sites, methods, release.hashes)), 1)
+        for family in good_sites:
+            if "side_list_append" in family:
+                variant, = family["variants"]
+                variant["arguments"] = ["different_name"]
+        conditional, = guarded_items(good_sites, methods, release.hashes)
+        self.assertEqual(conditional["matched_ids"], [])
+        key, = (k for k in methods if k[:2] == (owner, "itemList"))
+        code = methods[key]
+        case = {
+            "mask": ("GETSTATIC", owner, "NOTES", "Ljava/util/List;"),
+            "destination": ("GETSTATIC", owner, "ITEMS", "Ltrial/Shapes$Names;"),
+            "selector": ("INVOKEINTERFACE", "java/util/List", "contains", "(Ljava/lang/Object;)Z"),
+        }
+        for label, before in case.items():
+            self.assertIn(before, code)
+            changed = [("GETSTATIC", owner, "OTHER", "Ljava/util/List;") if x == before else x for x in code]
+            with self.subTest(guard=label):
+                self.assertEqual(guarded_items(good_sites, {**methods, key: changed}, release.hashes), [])
+        at = code.index(case["selector"]) + 1
+        cond, pc = code[at]
+        bypassed = [*code[:at], ("IFNE" if cond == "IFEQ" else "IFEQ", pc), *code[at + 1:]]
+        self.assertEqual(guarded_items(good_sites, {**methods, key: bypassed}, release.hashes), [])
 
         factory, = (k for k in methods if k[0] == owner and k[1].startswith("lambda$register$"))
         for op in (("GOTO", "2"), ("?",), ("CHECKCAST", "trial/Wrong")):

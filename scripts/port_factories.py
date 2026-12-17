@@ -139,6 +139,7 @@ def discover(methods):
 
 
 def scan(jar, *, digest=None, owner=None):
+    from port_factory_item_guards import guarded_items
     from port_factory_receivers import returned
     from port_factory_variants import variant_families
 
@@ -159,6 +160,8 @@ def scan(jar, *, digest=None, owner=None):
     if evidence := variant_families(reader, methods, release.hashes):
         returned(evidence, release.source_path, release.hashes)
         report["variant_families"] = evidence
+        if guards := guarded_items(evidence, methods, release.hashes):
+            report["item_guards"] = guards
     return report, reader.labels
 
 
@@ -412,6 +415,8 @@ def main(argv=None):
                 if families := report.get("variant_families"):
                     ids = sum(len(f["variants"]) for f in families)
                     print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
+                if guards := report.get("item_guards"):
+                    print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:
