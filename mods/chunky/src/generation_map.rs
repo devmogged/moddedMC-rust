@@ -104,6 +104,18 @@ struct Raster {
 }
 
 impl Raster {
+    fn write_png(&self, output: impl io::Write) -> io::Result<()> {
+        let mut encoder = png::Encoder::new(output, self.width, self.height);
+        encoder.set_palette(PALETTE.as_slice());
+        encoder.set_color(png::ColorType::Indexed);
+        // GenerationMap.write sets the outside-shape palette entry transparent.
+        encoder.set_trns([255, 255, 255, 255, 0].as_slice());
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&self.pixels)?;
+        writer.finish()?;
+        Ok(())
+    }
+
     fn summary(&self) -> String {
         // The host reports terrain status only. Unlit full chunks are not
         // distinguishable and an unknown status is not proof of invalid NBT.
@@ -184,7 +196,12 @@ fn rasterize(
                 let missing = covered_x * covered_z - present[pixel];
                 if missing > 0 {
                     counts[usize::from(MISSING)] += u64::from(missing);
-                    pixels[pixel] = pixels[pixel].max(MISSING);
+                    // The release ranks incomplete terrain above missing.
+                    // Our palette has no separate unlit-full slot, so its
+                    // numeric indices are not a severity order here.
+                    if pixels[pixel] == FULL {
+                        pixels[pixel] = MISSING;
+                    }
                 }
             } else {
                 counts[usize::from(pixels[pixel])] += 1;
@@ -215,13 +232,7 @@ fn write_map(
     fs::create_dir_all(&dir)?;
     let path = dir.join(patterns::world_file_name(world, "png"));
     let temp = path.with_extension("png.tmp");
-    let mut encoder =
-        png::Encoder::new(BufWriter::new(File::create(&temp)?), map.width, map.height);
-    encoder.set_palette(PALETTE.as_slice());
-    encoder.set_color(png::ColorType::Indexed);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&map.pixels)?;
-    writer.finish()?;
+    map.write_png(BufWriter::new(File::create(&temp)?))?;
     fs::rename(temp, &path)?;
     Ok((path, map.summary()))
 }
@@ -259,6 +270,49 @@ mod tests {
         );
         assert_eq!(map.counts, [1, 1, 2, 1]);
         assert!(!map.scaled);
+    }
+
+    #[test]
+    fn png_is_transparent_only_outside_the_selection() {
+        let map = rasterize(
+            Selection {
+                radius: 16.,
+                shape: Shape::Diamond,
+                ..Selection::default()
+            },
+            Vec::new(),
+            |_| unreachable!(),
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        map.write_png(&mut bytes).unwrap();
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+        decoder.set_transformations(png::Transformations::EXPAND);
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = [0; 3 * 3 * 4];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!(info.color_type, png::ColorType::Rgba);
+        let alphas: Vec<_> = pixels.chunks_exact(4).map(|rgba| rgba[3]).collect();
+        assert_eq!(alphas, [0, 255, 0, 255, 255, 255, 0, 255, 0]);
+    }
+
+    #[test]
+    fn downsampling_keeps_incomplete_chunks_visible_next_to_missing_ones() {
+        let selection = Selection {
+            radius: 32768.,
+            radius_z: Some(0.),
+            shape: Shape::Rectangle,
+            ..Selection::default()
+        };
+        let map = rasterize(selection, vec![(-64, 0)], |_| {
+            let mut status = [REGION_STATUS_EMPTY; 1024];
+            status[0] = REGION_STATUS_PARTIAL;
+            status[2] = REGION_STATUS_FULL;
+            Some(status)
+        })
+        .unwrap();
+        assert_eq!(&map.pixels[..2], &[PARTIAL, MISSING]);
+        assert_eq!(map.counts, [1, 1, 4095, 0]);
     }
 
     #[test]
