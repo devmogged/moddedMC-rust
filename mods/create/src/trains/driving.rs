@@ -532,7 +532,17 @@ impl TrainRuntime {
     }
 
     pub(crate) fn save_dock_cargo(&mut self, world: World<'_>, changed: impl Iterator<Item = i32>) {
-        self.dock_cargo_pending.extend(changed);
+        for id in changed {
+            if let Some(train) = self
+                .trains
+                .iter_mut()
+                .flatten()
+                .find(|train| train.id == id)
+            {
+                train.cargo_exchanged();
+            }
+            self.dock_cargo_pending.insert(id);
+        }
         if !self.flush_dock_cargo(world) {
             moddedmc_api::warn("Could not save docked train fluid cargo");
         }

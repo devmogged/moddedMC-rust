@@ -6,6 +6,7 @@
   "bindings": {
     "delay": "com.simibubi.create.content.trains.schedule.condition.ScheduledDelay",
     "fluid_threshold": "com.simibubi.create.content.trains.schedule.condition.FluidThresholdCondition",
+    "idle": "com.simibubi.create.content.trains.schedule.condition.IdleCargoCondition",
     "item_threshold": "com.simibubi.create.content.trains.schedule.condition.ItemThresholdCondition",
     "powered": "com.simibubi.create.content.trains.schedule.condition.StationPoweredCondition",
     "time_of_day": "com.simibubi.create.content.trains.schedule.condition.TimeOfDayCondition",

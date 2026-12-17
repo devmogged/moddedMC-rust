@@ -98,6 +98,26 @@ fn unknown_transit_times() -> [i32; 2] {
     [-1; 2]
 }
 
+impl Train {
+    // All carriages start together at arrival. The minimum time since an exchange
+    // is therefore the time since the most recent transfer on any carriage.
+    pub(super) fn cargo_exchanged(&mut self) -> Option<Progress> {
+        let wait = self.schedule.as_mut()?.condition.as_mut()?;
+        if wait.ready || wait.settings.id != crate::release_factories::IDLE.0 {
+            return None;
+        }
+        let before = wait.clone();
+        wait.reset();
+        Some(before)
+    }
+
+    pub(super) fn undo_exchange(&mut self, previous: Option<Progress>) {
+        if let (Some(schedule), Some(previous)) = (&mut self.schedule, previous) {
+            schedule.condition = Some(previous);
+        }
+    }
+}
+
 impl Schedule {
     /// Display source reports a delay only while a train is actually waiting.
     pub(super) fn waiting_status(&self) -> Option<String> {

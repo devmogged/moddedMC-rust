@@ -1,0 +1,13 @@
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+cmd tp tester 2440.5 101 2450.5
+await-cmd 10 ^Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+await 8 \[bot\] dialog button: Clear wait condition
+bot click-label Clear wait condition
+await 8 Schedule condition cleared

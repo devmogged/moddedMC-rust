@@ -319,7 +319,7 @@ def select(entries, args):
             continue
         if not owners <= required or not required & references:
             raise ValueError(f"{name}: scenario does not load its subject package")
-        case = dict(scenario=name, sha256=port_server.digest(path),
+        case = dict(scenario=name, sha256=fixture_input(path)[0],
                     packages=sorted(required | set(args.with_package)), status="pending")
         if helpers := required & port_check_fixtures.HELPERS.keys():
             case["fixtures"] = sorted(helpers)
@@ -402,10 +402,32 @@ def first_failure(log, error, species=None, *, steps=None):
     return dict(previous=previous, step=step, reason=exception or str(error)[:400], replies=list(replies), **context)
 
 
-def fixture_steps(path):
-    return [dict(line=i, text=line, phase="server", source=f"tests/scenarios/{path.name}")
-            for i, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1)
-            if (line := raw.strip()) and not line.startswith("#")]
+def fixture_input(path):
+    """Hash shared gameplay steps and retain their own locations for failure reports."""
+    def commands(raw):
+        for i, text in enumerate(raw.decode("utf-8-sig").splitlines(), 1):
+            if (text := text.strip()) and not text.startswith("#"):
+                yield i, text, text.split()[0].lower()
+
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw)
+    steps = []
+    for i, text, verb in commands(raw):
+        if verb != "steps":
+            steps.append(dict(line=i, text=text, phase="server", source=f"tests/scenarios/{path.name}"))
+            continue
+        match = re.fullmatch(r"steps\s+([a-z][a-z0-9_-]{0,79})", text)
+        if not match:
+            raise ValueError(f"{path.name}:{i}: invalid steps directive")
+        source = f"fixtures/scenario-steps/{match[1]}.txt"
+        fragment = port_jar.safe_path(port_actions.TESTS / source).read_bytes()
+        digest.update(b"\0steps\0" + hashlib.sha256(fragment).digest())
+        for n, step, action in commands(fragment):
+            if action not in {"cmd", "wait", "expect", "expect-all", "await", "await-all", "await-cmd",
+                              "reject", "reject-log", "botstart", "botselect", "bot"}:
+                raise ValueError(f"{source}:{n}: invalid gameplay step {action}")
+            steps.append(dict(line=n, text=step, phase="server", source=f"tests/{source}"))
+    return digest.hexdigest(), steps
 
 
 def result(log, expected):
@@ -441,20 +463,26 @@ def run(root, row, args, report):
             (directory / "steps.json").write_text(json.dumps(steps, indent=2) + "\n", encoding="utf-8")
         else:
             scenario = fixture(row["scenario"])
-            steps = fixture_steps(scenario)
+            _, steps = fixture_input(scenario)
         for name in row["packages"]:
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
         if row["dependencies"] != boot_dependencies(directory / "mods", row["packages"]):
             raise ValueError("native dependencies changed after preflight")
-        if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
+
+        def current_digest():
+            if report.get("pack_boot") or report.get("family"):
+                return port_server.digest(scenario)
+            return fixture_input(scenario)[0]
+
+        if current_digest() != row["sha256"] or packages(scenario) - row["hashes"].keys():
             raise ValueError(f"{scenario.name} changed during selection")
         seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
         row["seed"] = int(seed[1]) if seed else port_trial.DEFAULT_SEED
         jars = [r["jar"] for r in report["releases"]]
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache, fail_fast=True)
-        if port_server.digest(scenario) != row["sha256"]:
+        if current_digest() != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
