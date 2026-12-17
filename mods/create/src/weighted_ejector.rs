@@ -570,6 +570,68 @@ pub(crate) fn tick(
     kinetics.recycle_positions(positions);
 }
 
+/// Item Names reads the release Depot handler's 0.25 centered window,
+/// never an airborne stack that only remains saved for custody.
+pub(crate) fn centered_item(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    facing: u8,
+) -> Option<Value> {
+    let expected = world.entity_snapshot(pos)?;
+    let (_, saved) = load(&expected, facing)?;
+    saved
+        .held_item
+        .filter(|item| !item.is_empty() && 0.5 - item.pos <= 0.25)
+        .map(|item| item.item)
+}
+
+fn take_held(
+    context: &moddedmc_api::interaction::UseBlock<'_>,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    fields: Compound,
+    mut next: Saved,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::{
+        interaction::BlockUseResult,
+        player_transactions::{self, BlockEntityEdit, SlotEdit},
+    };
+    let Some(held) = next.held_item.take() else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    let Some(player) = context.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(item) = held.bytes() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(replacement) = encode(fields, &next) else {
+        return BlockUseResult::Fail;
+    };
+    if player_transactions::require().is_ok_and(|tx| {
+        tx.compare(
+            context.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &[],
+                replacement: &item,
+            }],
+            Some(BlockEntityEdit {
+                position: context.position,
+                expected,
+                replacement: &replacement,
+            }),
+        )
+    }) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -703,67 +765,5 @@ mod tests {
         assert_eq!(payout.item, marker);
         assert!(committed.launched_items.is_empty());
         assert_eq!(reopened.launched_items[0].item, marker);
-    }
-}
-
-/// Item Names reads the release Depot handler's 0.25 centered window,
-/// never an airborne stack that only remains saved for custody.
-pub(crate) fn centered_item(
-    world: moddedmc_api::content::World<'_>,
-    pos: moddedmc_api::Pos,
-    facing: u8,
-) -> Option<Value> {
-    let expected = world.entity_snapshot(pos)?;
-    let (_, saved) = load(&expected, facing)?;
-    saved
-        .held_item
-        .filter(|item| !item.is_empty() && 0.5 - item.pos <= 0.25)
-        .map(|item| item.item)
-}
-
-fn take_held(
-    context: &moddedmc_api::interaction::UseBlock<'_>,
-    expected: &moddedmc_api::content::EntitySnapshot,
-    fields: Compound,
-    mut next: Saved,
-) -> moddedmc_api::interaction::BlockUseResult {
-    use moddedmc_api::{
-        interaction::BlockUseResult,
-        player_transactions::{self, BlockEntityEdit, SlotEdit},
-    };
-    let Some(held) = next.held_item.take() else {
-        return BlockUseResult::TryEmptyHand;
-    };
-    let Some(player) = context.player else {
-        return BlockUseResult::Fail;
-    };
-    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
-        return BlockUseResult::Fail;
-    };
-    let Some(item) = held.bytes() else {
-        return BlockUseResult::Fail;
-    };
-    let Some(replacement) = encode(fields, &next) else {
-        return BlockUseResult::Fail;
-    };
-    if player_transactions::require().is_ok_and(|tx| {
-        tx.compare(
-            context.world,
-            player,
-            &[SlotEdit {
-                slot,
-                expected: &[],
-                replacement: &item,
-            }],
-            Some(BlockEntityEdit {
-                position: context.position,
-                expected,
-                replacement: &replacement,
-            }),
-        )
-    }) {
-        BlockUseResult::Success
-    } else {
-        BlockUseResult::Fail
     }
 }
