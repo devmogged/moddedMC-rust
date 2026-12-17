@@ -223,6 +223,7 @@ impl MultiCellPlayerPlacement {
 impl AdmittedCellPlacement {
     /// Journal a custom placement plan with native obstruction checks on the
     /// selected cells, and bounds, border and admission checks on every cell.
+    /// Protected destinations require a changed archive owned by their mod.
     /// Mask bit i selects cell i; at least one bit is required. The caller
     /// chooses the destination plan and owns exact item accounting.
     pub fn place(

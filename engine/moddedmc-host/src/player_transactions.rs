@@ -7193,6 +7193,20 @@ fn decode_player_removal(cells: &[abi::OutputCellEdit]) -> Option<PlayerCellPlan
         .map(PlayerCellPlan::Replacement)
 }
 
+// Protected blocks keep their contents in the owning mod's archive. Only an
+// exact edit of that archive can create them through an admitted placement.
+fn admits_destination(state: BlockStateId, archive: Option<&abi::OutputArchiveEdit>) -> bool {
+    if !pumpkin_core::world::is_protected_cell(state) {
+        return true;
+    }
+    let Some(owner) = crate::content::block_owner(pumpkin_data::Block::from_state_id(state)) else {
+        return false;
+    };
+    archive
+        .and_then(|edit| crate::saved_data::transfer_key_name(edit.key))
+        .is_some_and(|key| key.split_once(':').is_some_and(|(id, _)| id == owner))
+}
+
 fn settle_player_cells(
     world: &World,
     player: &Player,
@@ -7207,7 +7221,7 @@ fn settle_player_cells(
                 !world.is_in_build_limit(cell.position)
                     || world.is_in_spawn_protection(player, &cell.position)
                     || pumpkin_core::world::is_protected_cell(cell.before)
-                    || pumpkin_core::world::is_protected_cell(cell.after)
+                    || !admits_destination(cell.after, archive)
                     || !pumpkin_core::block::registry::player_block_allowed(
                         world,
                         player,

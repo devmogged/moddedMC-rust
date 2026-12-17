@@ -2,13 +2,16 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
-    block_output::CellEdit,
+    block_output::{self, ArchiveEdit, CellEdit},
     content::{self, Block, State},
     interaction::{self, InteractionExtension, PreUseRay},
     multi_entity_cas,
     player_transactions::SlotEdit,
+    saved_data::{self, Key},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
+
+static KEY: OnceLock<Key> = OnceLock::new();
 
 const BLOCK: &str = "abi_admitted_cells:cell";
 
@@ -16,7 +19,7 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
     let Some((clicked, 1)) = ctx.block else {
         return false;
     };
-    if clicked.y != 104 || clicked.z != 1030 || !(1024..=1027).contains(&clicked.x) {
+    if clicked.y != 104 || clicked.z != 1030 || !(1024..=1029).contains(&clicked.x) {
         return false;
     }
     let Ok(Value::Compound(stack)) = fastnbt::from_bytes::<Value>(ctx.stack_nbt) else {
@@ -31,6 +34,7 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
     let secondary = if clicked.x == 1026 {
         Pos {
             x: origin.x - 1,
+            z: origin.z - 1,
             ..origin
         }
     } else {
@@ -47,11 +51,16 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
     let apply = || {
         let api = content::require().ok()?;
         let air = api.state("minecraft:air")?;
-        let state = api.state(BLOCK)?;
+        let id = if clicked.x == 1029 {
+            "abi_multibreak:lower"
+        } else {
+            BLOCK
+        };
+        let state = api.state(id)?;
         let positions = [origin, secondary];
         let images = positions.map(|pos| {
             fastnbt::to_bytes(&HashMap::from([
-                ("id", Value::String(BLOCK.into())),
+                ("id", Value::String(id.into())),
                 ("x", Value::Int(pos.x)),
                 ("y", Value::Int(pos.y)),
                 ("z", Value::Int(pos.z)),
@@ -78,6 +87,14 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
         } else {
             40
         };
+        let key = *KEY.get()?;
+        let before = saved_data::require().ok()?.read(&ctx.world, key);
+        let after = clicked.x.to_le_bytes();
+        let archive = (clicked.x != 1028).then_some(ArchiveEdit {
+            key,
+            expected: before.as_deref(),
+            replacement: &after,
+        });
         Some(multi_entity_cas::require_admitted_placement().ok()?.place(
             ctx.world,
             ctx.player,
@@ -87,7 +104,7 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
                 replacement: &[],
             }],
             &edits,
-            None,
+            archive,
             mask,
         ))
     };
@@ -104,11 +121,17 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
         moddedmc_api::entities::require()?;
+        saved_data::require()?;
+        block_output::require()?.require_protection()?;
         multi_entity_cas::require_admitted_placement()?;
         interaction::require()?.require_extension(InteractionExtension::PreUseRay)
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let _ = KEY.set(saved_data::require().unwrap().register(reg, "admission")?);
+        block_output::require()
+            .unwrap()
+            .protect(reg, |_, _, _| false)?;
         content::require().unwrap().add_block(
             reg,
             &Block {

@@ -1504,7 +1504,10 @@ the same preimages and replacement images as journaled multi-cell placement.
 Each cell must initially be replaceable and have no block entity. The caller
 chooses the destinations and owns item accounting and additional gameplay
 conditions. The host checks native build permissions, spawn protection,
-protected states, build bounds and world border for every destination.
+build bounds and world border for every destination. Protected source states
+are refused. A protected destination requires an exact, changed archive edit
+registered by the same mod that owns the block. Mixing protected destinations
+from different owners fails the entire plan.
 
 The nonzero `collision_mask` selects which cells need native placement
 obstruction checks. Bit i corresponds to cell i in the plan. Bits outside
