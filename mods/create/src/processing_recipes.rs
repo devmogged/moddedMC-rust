@@ -17,7 +17,8 @@ use crate::{
     kinetics::Kinetics,
     press,
     release_machine_recipes::{
-        RawRecipe, ResultStack, append_ingredient as read_ingredient, canonical_item_id as canonical_id,
+        RawRecipe, ResultStack, append_ingredient as read_ingredient,
+        canonical_item_id as canonical_id,
     },
 };
 
@@ -1036,7 +1037,10 @@ mod ingredient_tests {
             },
             &mut tagged_items,
         );
-        assert_eq!(tagged_items, HashSet::from(["minecraft:iron_nugget".into()]));
+        assert_eq!(
+            tagged_items,
+            HashSet::from(["minecraft:iron_nugget".into()])
+        );
         let [output] = raw.results.as_slice() else {
             panic!("expected one result");
         };
