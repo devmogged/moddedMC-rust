@@ -12,6 +12,8 @@ cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1024 105 1024 1028 108 1029 minecraft:air
 await 15 Successfully filled|No blocks were filled
+bot expect block-within 15 1025 104 1027 minecraft:stone
+await 20 ^\[bot\] expect block ok 1025 104 1027
 cmd tick freeze
 await 10 The game is frozen
 cmd setblock 1025 105 1027 minecraft:water
@@ -25,6 +27,9 @@ cmd gamemode survival tester
 bot hotbar 0
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+# A server-side selector can match before the bot has received the spawn.
+bot expect entity-within 15 minecraft:cod near 1025.5 105 1027.5 within 5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
 bot use-entity cod 1025.5 105 1027.5 main
 await-cmd 10 following entity data: "alexsmobs:flying_fish_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:flying_fish]
