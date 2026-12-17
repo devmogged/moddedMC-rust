@@ -438,7 +438,16 @@ class ReadRegistrations {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
-            if (mode.equals("--settings")) throw new IOException("Unsupported settings class name");
+            if (mode.equals("--settings") || mode.startsWith("--config-"))
+                throw new IOException("Unsupported settings class name");
+            return;
+        }
+        if (mode.equals("--config-fields")) {
+            annotatedSettings(model, owner);
+            return;
+        }
+        if (mode.equals("--config-writes")) {
+            settingWrites(model, owner, true);
             return;
         }
         if (mode.equals("--tables") || mode.equals("--settings")) {
@@ -612,15 +621,40 @@ class ReadRegistrations {
         }
     }
 
+    // Only index declarations and the initialization methods. Do not execute a
+    // class initializer or treat the current value of a mutable field as its default.
+    static void annotatedSettings(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var fields = new StringBuilder(owner).append("\t<config>\t-");
+        for (var field : model.fields()) {
+            var metadata = field.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations());
+            if (metadata.isEmpty() || field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+            for (var annotation : metadata.get().annotations()) {
+                String type = annotation.className().stringValue();
+                if (!type.endsWith("/Config;")) continue;
+                fields.append(field.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC " : "\tINSTANCE ")
+                        .append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue())).append(' ').append(symbol(type));
+                if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized config fields");
+            }
+        }
+        emitGoal(fields);
+        for (var method : model.methods()) {
+            var name = method.methodName().stringValue();
+            if (name.equals("<init>") || name.equals("<clinit>"))
+                tableMethod(owner, method, name, symbol(method.methodType().stringValue()), true);
+        }
+    }
+
     // Count writes even in helpers, other constructors and methods with exception handlers.
     // A constant-pool setter can write a field without emitting PUTFIELD in this class.
-    static void settingWrites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void settingWrites(java.lang.classfile.ClassModel model, String owner, boolean statics) throws IOException {
         var writes = new StringBuilder(owner).append("\t<writes>\t-");
         for (var method : model.methods()) {
             if (method.code().isEmpty()) continue;
             for (var element : method.code().get()) {
                 if (element instanceof FieldInstruction field
-                        && field.opcode() == java.lang.classfile.Opcode.PUTFIELD) {
+                        && (field.opcode() == java.lang.classfile.Opcode.PUTFIELD
+                        || statics && field.opcode() == java.lang.classfile.Opcode.PUTSTATIC)) {
                     writes.append('\t').append(describe(field, true));
                     if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
                 }
@@ -628,7 +662,8 @@ class ReadRegistrations {
         }
         for (var entry : model.constantPool()) {
             if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle
-                    && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField) {
+                    && (handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField
+                    || statics && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putStatic)) {
                 var ref = handle.reference();
                 writes.append("\tSETTER ").append(symbol(ref.owner().asInternalName())).append(' ')
                         .append(symbol(ref.name().stringValue())).append(' ').append(symbol(ref.type().stringValue()));
@@ -667,7 +702,7 @@ class ReadRegistrations {
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
-        if (settings) settingWrites(model, owner);
+        if (settings) settingWrites(model, owner, false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());

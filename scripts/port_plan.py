@@ -228,6 +228,19 @@ def generated(entry, goals, *, products=None, peers=None):
         yield row
 
 
+def item_ray_plan(events):
+    """A review queue, not a list of verified vanilla behaviour."""
+    for site, entry in events.get("triage", {}).items():
+        if "item_ray" not in entry:
+            continue
+        action = events.get("actions", {}).get(site, {})
+        if entry["evidence"] == "stale":
+            action = {}
+        owner = site.partition(".")[0]
+        yield site, dict(**entry, settings=sorted(events["config"].get(owner, {})),
+                         gap=action.get("mechanic"), checks=action.get("scenarios", []))
+
+
 def goal_report(row, port, gaps, outputs):
     supported = 0
     review = {}
@@ -331,6 +344,8 @@ def build(data, native, entries):
             drift.append(dict(problem, port=port))
             outputs.append(problem)
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
+        if rays := dict(item_ray_plan(events)):
+            event_counts["item_rays"] = rays
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
             event_counts["changes"] = events["changes"]

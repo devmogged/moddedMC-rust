@@ -245,6 +245,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks
 - [x] Auto-walk, Back key and elytra indicator
+- [x] Improved Sponges: place a sponge in source water
+  - [Survival](../tests/scenarios/quark-water-sponge-normal.txt) consumes one sponge and drains past vanilla range. [Collision, flowing water and offhand checks](../tests/scenarios/quark-water-sponge-guards.txt) cover the hit and payment. [Recovery](../tests/scenarios/quark-water-sponge-before-transfer-retirement.txt) retries the native neighbour update, not the item use. Waterlogged slab drainage still follows the host, which leaves that water in place.
 - [x] Double doors and stacked gates
 - [x] Vine shearing, ladder extension, water petals, stool use and harvesting
   - [Shearing vines](../tests/scenarios/quark-cut-vines.txt), [extending ladders](../tests/scenarios/quark-ladder-extension.txt), [placing petals](../tests/scenarios/quark-water-petals.txt), [sitting on stools](../tests/scenarios/quark-stools.txt) and [harvesting crops](../tests/scenarios/quark-simple-harvest-crops.txt) have [release handler links](../mods/quark/hook-checks.json).

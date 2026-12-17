@@ -153,6 +153,58 @@ def config(row, name, raw):
         row["review"].append(f"{name}: unreadable mixin configuration")
 
 
+# These are last arguments, not inferred control flow. A different overload,
+# an intervening instruction or a second use of the call is not a unique operand.
+RAY_ARGS = {
+    "item": ("net/minecraft/world/item/ItemStack.is(Lnet/minecraft/world/item/Item;)Z",
+             "net/minecraft/world/item/Items", "net/minecraft/world/item/Item"),
+    "block": ("net/minecraft/world/level/block/state/BlockState.is(Lnet/minecraft/world/level/block/Block;)Z",
+              "net/minecraft/world/level/block/Blocks", "net/minecraft/world/level/block/Block"),
+    "fluid": ("net/minecraft/world/item/Item.getPlayerPOVHitResult(Lnet/minecraft/world/level/Level;"
+              "Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/ClipContext$Fluid;)"
+              "Lnet/minecraft/world/phys/BlockHitResult;", "net/minecraft/world/level/ClipContext$Fluid",
+              "net/minecraft/world/level/ClipContext$Fluid"),
+}
+
+
+def item_ray(method):
+    operands = method.get("operands", {})
+    if RAY_ARGS["fluid"][0] not in operands:
+        return None
+    result = {}
+    for key, (call, owner, kind) in RAY_ARGS.items():
+        target, _, descriptor = operands.get(call, "").partition(":")
+        source, _, name = target.partition(".")
+        if source != owner or descriptor != f"L{kind};" or not re.fullmatch("[A-Z][A-Z0-9_]{0,127}", name):
+            return {"ambiguous": True}
+        result[key] = name
+    return result
+
+
+def ray_operation(row, site):
+    entry = row.get("triage", {}).get(site, {})
+    if entry.get("item_ray") and entry.get("operations") == ["moddedmc:native_item_use.on_use"]:
+        return entry["operations"][0]
+
+
+def bind_item_rays(row):
+    """Narrow the broad event alias only for an exact vanilla item use site."""
+    counts = Counter(port_actions.key(hook) for hook in row["hooks"])
+    for hook in row["hooks"]:
+        if not (ray := hook.get("item_ray")):
+            continue
+        site = port_actions.key(hook)
+        entry = row["triage"][site]
+        if hook["kind"] != "subscriber" or entry["operations"] != ["moddedmc:interaction.on_use_item"]:
+            continue
+        if counts[site] != 1 or hook.get("truncated_calls") or ray.get("ambiguous"):
+            entry.update(item_ray={"ambiguous": True}, sdk_review="ambiguous")
+            continue
+        entry["item_ray"] = ray
+        if entry["activity"] not in ("client_only", "ambiguous"):
+            entry["operations"] = ["moddedmc:native_item_use.on_use"]
+
+
 def record(row, path, result):
     if result.get("review"):
         row["review"].append(f"{path}: unsupported class or annotation")
@@ -196,6 +248,8 @@ def record(row, path, result):
         client = client_only(owner, annotations + active, row["sides"])
         site = {"owner": owner, "method": signature, "client_only": client}
         common = site.copy()
+        if ray := item_ray(method):
+            common["item_ray"] = ray
         calls = method.get("calls", [])
         if calls:
             common["calls"] = calls[:128]
@@ -360,6 +414,8 @@ def rank(rows):
                 targets[kind, target][port].add(site)
                 if group := mapping.get(target):
                     candidate = group["candidate"]
+                    if operation := ray_operation(row, port_actions.key(hook)):
+                        candidate = operation
                     matched[candidate].add(target)
                     candidates[candidate][port].add(site)
         for call in row["registrations"]:
@@ -383,7 +439,7 @@ def rank(rows):
 
 def declarations(release):
     # Compare declarations, not method bodies. --methods handles implementation changes.
-    return Counter(json.dumps({k: v for k, v in hook.items() if k not in {"calls", "truncated_calls"}},
+    return Counter(json.dumps({k: v for k, v in hook.items() if k not in {"calls", "truncated_calls", "item_ray"}},
                               sort_keys=True) for hook in release["hooks"])
 
 
@@ -466,6 +522,9 @@ def select(rows, patterns):
         if hits:
             matched.update(hits)
             return True
+        if operation := ray_operation(row, site):
+            return any(fnmatchcase(name, p) for name in (row["port"], hook["owner"], site, *targets, operation)
+                       for p in patterns)
         names = [row["port"], hook["owner"], site, *targets]
         names.extend(mapping[t]["candidate"] for t in targets if t in mapping)
         return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
@@ -496,6 +555,7 @@ def report(entries, patterns=(), comparisons=None):
     mapping = aliases()
     for row in current + previous:
         row["triage"] = triage(row, mapping)
+        bind_item_rays(row)
     if patterns:
         select(current + previous, patterns)
     for i, old in zip(before, previous, strict=True):

@@ -1,0 +1,36 @@
+name = "quark-water-sponge"
+mods = ["quark"]
+load = '''
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 134 149 134
+'''
+prepare = '''
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 128 148 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 164 143 minecraft:air
+cmd fill 134 149 134 142 149 134 minecraft:water
+'''
+
+[use_item]
+slot = 0
+item = "minecraft:sponge"
+count = 3
+marker = 42
+aim = [134.5, 150.0, 132.5, 0, 39]
+config = "improved-sponges.json"
+disabled = ["module-off", "option-off"]
+
+[[cells]]
+pos = [134, 149, 134]
+before = "minecraft:water[level=0]"
+after = "minecraft:wet_sponge"
+
+[[cells]]
+pos = [135, 149, 134]
+before = "minecraft:water[level=0]"
+after = "minecraft:air"
+
+[[cells]]
+pos = [142, 149, 134]
+before = "minecraft:water[level=0]"
+after = "minecraft:air"

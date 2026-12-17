@@ -159,13 +159,21 @@ class ReadPortHooks {
         }
         var annotations = annotations(method);
         var calls = new LinkedHashSet<String>();
+        // At most one operand per exact JVM call is useful. A repeat (even with
+        // the same constant), a label or another instruction makes it ambiguous.
+        var operands = new LinkedHashMap<String, String>();
         var listeners = new ArrayList<List<String>>();
         var registrations = new LinkedHashMap<String, Integer>();
         boolean hooked = !annotations.isEmpty() || !overrides.isEmpty();
         if (method.code().isPresent()) {
-            String event = "", handle = "", parameter = "";
+            String event = "", handle = "", parameter = "", fieldArg = "";
             for (var op : method.code().get()) {
+                String previous = fieldArg;
+                fieldArg = "";
                 if (op instanceof FieldInstruction field && field.opcode().name().equals("GETSTATIC")) {
+                    if (hooked)
+                        fieldArg = field.owner().asInternalName() + "." + field.name().stringValue() + ":"
+                                + field.type().stringValue();
                     event = field.type().equalsString("Lnet/fabricmc/fabric/api/event/Event;")
                             ? field.owner().asInternalName() + "." + field.name().stringValue() : "";
                     handle = "";
@@ -189,6 +197,9 @@ class ReadPortHooks {
                     var name = call.name().stringValue();
                     String ref = owner + "." + name + call.type().stringValue();
                     if (hooked && calls.size() < 129) calls.add(ref);
+                    if (hooked && (name.equals("getPlayerPOVHitResult") || name.equals("is"))
+                            && (operands.size() < 16 || operands.containsKey(ref)))
+                        operands.merge(ref, previous, (left, right) -> "");
                     if (registration(owner, name)) registrations.merge(ref, 1, Integer::sum);
                     boolean fabric = owner.equals("net/fabricmc/fabric/api/event/Event") && name.equals("register");
                     if (fabric || (BUSES.contains(owner) && (name.equals("addListener")
@@ -217,6 +228,8 @@ class ReadPortHooks {
         if (hooked) {
             row.put("annotations", annotations);
             row.put("calls", calls);
+            if (operands.keySet().stream().anyMatch(k -> k.contains(".getPlayerPOVHitResult(")))
+                row.put("operands", operands);
         }
         if (!listeners.isEmpty()) row.put("listeners", listeners);
         if (!registrations.isEmpty()) row.put("registrations", registrations);
