@@ -78,6 +78,15 @@ pub(crate) fn apply(
     if event.state != saved.state {
         return Some(BlockUseResult::Success);
     }
+    if network
+        && event
+            .player
+            .is_some_and(|player| player.flags() & moddedmc_api::abi::ENTITY_SNEAKING != 0)
+    {
+        // The release paints only the controller's own simple material
+        // while crouched. That holder lifecycle is not implemented here.
+        return Some(BlockUseResult::Success);
+    }
     if network {
         for position in controller::network(event.world, event.position, &saved.nbt) {
             let Some(target) = event.world.entity_snapshot(position) else {

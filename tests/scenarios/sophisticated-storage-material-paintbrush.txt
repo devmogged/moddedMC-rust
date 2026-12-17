@@ -34,6 +34,16 @@ await 15 executed command /say MATERIAL_BRUSH_NOOP
 await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{Marker:42262}}},{Slot:-106b,id:"sophisticatedstorage:paintbrush",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:paintbrush_material_credit":{"minecraft:stone":6}}}}]
 cmd tp tester 1027.5 100 1025.5 90 0
 await 15 [bot] teleported to .*1027.5.*1025.5
+bot input sneak
+bot cmd say MATERIAL_BRUSH_CROUCH
+await 15 executed command /say MATERIAL_BRUSH_CROUCH
+bot use 1025 100 1025 east off
+bot cmd say MATERIAL_BRUSH_CROUCH_CLICK
+await 15 executed command /say MATERIAL_BRUSH_CROUCH_CLICK
+await-cmd 15 ^Test passed$ && execute unless data block 1025 100 1026 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:stone"}} if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{Marker:42262}}}]
+bot input none
+bot cmd say MATERIAL_BRUSH_STAND
+await 15 executed command /say MATERIAL_BRUSH_STAND
 bot use 1025 100 1025 east off
 bot cmd say MATERIAL_BRUSH_NETWORK
 await 15 executed command /say MATERIAL_BRUSH_NETWORK
