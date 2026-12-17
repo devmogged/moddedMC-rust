@@ -980,3 +980,32 @@ fn spill(world: World<'_>, pos: Pos, extra: &Value) {
         stacks.spawn(world, center(pos, 1.0), [0.0; 3], &bytes);
     }
 }
+
+/// Prepare an exact empty-Depot arrival for a cell transaction. Never change the live
+/// Depot or its cache before the caller compares both block-entity preimages.
+pub(crate) fn prepare_weighted_arrival(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
+    if kinetics
+        .depots
+        .get(&pos)
+        .is_some_and(|depot| depot.dirty || depot.is_occupied())
+    {
+        return None;
+    }
+    let mut next = DepotBehaviour::decode(&expected.nbt)?;
+    if next.is_occupied() {
+        return None;
+    }
+    let stack = TransportedItemStack::new(item.clone());
+    let amount = count(item);
+    if amount <= 0 || next.insert_from_side(&stack, UP, stack.max_count()) != amount {
+        return None;
+    }
+    next.dirty = false;
+    let bytes = next.save().ok()?;
+    Some((next, bytes))
+}

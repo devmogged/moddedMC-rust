@@ -1,0 +1,438 @@
+//! Item custody transitions for the Create 6.0.10 Weighted Ejector.
+//!
+//! Each operation prepares a replacement. The caller must compare the *original*
+//! block entity and publish it, or return the unchanged original on rejection.
+mod trajectory;
+
+use crate::belt_inventory::{TransportedItemStack, count};
+use fastnbt::Value;
+use serde::{Deserialize, Serialize};
+
+use trajectory::{FlightSample, Trajectory};
+
+pub(crate) const ID: &str = "create:weighted_ejector";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum Lid {
+    Retracting,
+    Charged,
+    Launching,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+struct Target {
+    horizontal: i32,
+    vertical: i32,
+    facing: u8,
+}
+
+impl Target {
+    fn new(horizontal: i32, vertical: i32, facing: u8, reach: i32) -> Option<Self> {
+        if reach < 1
+            || !(2..=5).contains(&facing)
+            || horizontal < 1
+            || horizontal > reach
+            || !(-reach..=reach).contains(&vertical)
+        {
+            return None;
+        }
+        Some(Self {
+            horizontal,
+            vertical,
+            facing,
+        })
+    }
+
+    fn trajectory(self) -> Option<Trajectory> {
+        Trajectory::new(
+            self.horizontal,
+            self.vertical,
+            self.horizontal.max(self.vertical.checked_abs()?),
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Flight {
+    /// The complete NBT stack image, not a reconstructed id/count pair.
+    item: Value,
+    /// Capture target at launch. A held item can be reconfigured; an in-flight one cannot.
+    target: Target,
+    elapsed: u32,
+}
+
+impl Flight {
+    fn due(&self) -> bool {
+        self.target
+            .trajectory()
+            .is_some_and(|line| f64::from(self.elapsed) >= line.duration())
+    }
+
+    fn sample(&self) -> Option<FlightSample> {
+        Some(self.target.trajectory()?.sample(f64::from(self.elapsed)))
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Saved {
+    target: Target,
+    powered: bool,
+    state: Lid,
+    lid_progress: f32,
+    stack_size: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    held_item: Option<TransportedItemStack>,
+    launched_items: Vec<Flight>,
+}
+
+impl Saved {
+    fn placed(facing: u8) -> Option<Self> {
+        Some(Self {
+            target: Target::new(1, 0, facing, 1)?,
+            powered: false,
+            state: Lid::Retracting,
+            lid_progress: 1.0,
+            stack_size: 1,
+            held_item: None,
+            launched_items: Vec::new(),
+        })
+    }
+
+    fn set_target(&mut self, horizontal: i32, vertical: i32, facing: u8, reach: i32) -> bool {
+        let Some(target) = Target::new(horizontal, vertical, facing, reach) else {
+            return false;
+        };
+        self.target = target;
+        true
+    }
+
+    fn tick_lid(&mut self, rpm: f32) {
+        match self.state {
+            Lid::Charged => self.lid_progress = 0.0,
+            Lid::Launching => {
+                self.lid_progress += (1.0 - self.lid_progress) * 0.8;
+                if self.lid_progress > 15.0 / 16.0 {
+                    self.state = Lid::Retracting;
+                    self.lid_progress = 1.0;
+                }
+            }
+            Lid::Retracting => {
+                if self.lid_progress == 0.0 {
+                    self.state = Lid::Charged;
+                } else {
+                    let distance =
+                        (self.target.horizontal as f32).hypot(self.target.vertical as f32);
+                    self.lid_progress =
+                        (self.lid_progress - (rpm.abs() / 256.0) / distance).clamp(0.0, 1.0);
+                }
+            }
+        }
+    }
+
+    fn launch_centered(&mut self, target_reserved: bool) -> bool {
+        if self.powered || self.state != Lid::Charged || !target_reserved {
+            return false;
+        }
+        let Some(held) = self.held_item.as_ref() else {
+            return false;
+        };
+        if held.pos < 0.49 || count(&held.item) < i32::from(self.stack_size.max(1)) {
+            return false;
+        }
+        let held = self.held_item.take().expect("compared held item");
+        self.state = Lid::Launching;
+        self.launched_items.push(Flight {
+            item: held.item,
+            target: self.target,
+            elapsed: 0,
+        });
+        true
+    }
+
+    fn step_flights(&mut self) {
+        for flight in &mut self.launched_items {
+            if !flight.due() {
+                flight.elapsed = flight.elapsed.saturating_add(1);
+            }
+        }
+    }
+
+    /// Prepare a settlement replacement only. This does *not* publish a target
+    /// deposit or item drop; the common cell transaction must commit both owners.
+    fn prepare_settlement(&self, index: usize) -> Option<(Self, Flight)> {
+        if !self.launched_items.get(index)?.due() {
+            return None;
+        }
+        let mut replacement = self.clone();
+        let retired = replacement.launched_items.remove(index);
+        Some((replacement, retired))
+    }
+}
+pub(crate) fn add_states(content: moddedmc_api::content::Content, states: &mut crate::StateIds) {
+    for facing in 2..=5 {
+        for waterlogged in [false, true] {
+            let props = format!(
+                "facing={},waterlogged={waterlogged}",
+                crate::DIRECTIONS[usize::from(facing)]
+            );
+            states.add(
+                content,
+                ID,
+                &props,
+                Some(crate::kinetics::Kind::WeightedEjector(facing)),
+            );
+        }
+    }
+}
+
+type Compound = std::collections::HashMap<String, Value>;
+const SAVED: &str = "WeightedEjector";
+
+fn load(expected: &moddedmc_api::content::EntitySnapshot, facing: u8) -> Option<(Compound, Saved)> {
+    let fields = fastnbt::from_bytes::<Compound>(&expected.nbt).ok()?;
+    let saved = match fields.get(SAVED) {
+        Some(value) => fastnbt::from_value(value).ok()?,
+        None => Saved::placed(facing)?,
+    };
+    Some((fields, saved))
+}
+
+fn encode(mut fields: Compound, next: &Saved) -> Option<Vec<u8>> {
+    let encoded = fastnbt::to_bytes(next).ok()?;
+    fields.insert(SAVED.into(), fastnbt::from_bytes(&encoded).ok()?);
+    fastnbt::to_bytes(&fields).ok()
+}
+
+pub(crate) fn save_kinetics(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    kinetic: &crate::KineticData,
+) -> bool {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    let Ok(old) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(kinetic) else {
+        return false;
+    };
+    let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&bytes) else {
+        return false;
+    };
+    fields.extend(
+        old.into_iter()
+            .filter(|(key, _)| matches!(key.as_str(), SAVED | "id" | "x" | "y" | "z")),
+    );
+    fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+}
+
+pub(crate) fn use_item(
+    context: &mut moddedmc_api::interaction::UseBlock<'_>,
+    facing: u8,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::interaction::BlockUseResult;
+    if !context.main_hand
+        || context.face != 1
+        || context.sneaking
+        || !context.with_item
+        || !context.player.is_some_and(|player| player.may_build())
+    {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let Some(expected) = context.world.entity_snapshot(context.position) else {
+        return BlockUseResult::Fail;
+    };
+    if expected.state != context.state {
+        return BlockUseResult::Fail;
+    }
+    let Some((fields, mut next)) = load(&expected, facing) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(hand) = context.stack.read() else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    let Ok(mut incoming) = fastnbt::from_bytes::<Value>(&hand) else {
+        return BlockUseResult::Fail;
+    };
+    if crate::processing_recipes::item_id(&incoming) == Some("create:wrench") {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let amount = count(&incoming);
+    let admitted = amount.min(i32::from(next.stack_size.max(1)));
+    if admitted <= 0 || next.held_item.is_some() {
+        return BlockUseResult::Fail;
+    }
+    let remaining = amount - admitted;
+    let rest = if remaining == 0 {
+        Vec::new()
+    } else if let Ok(bytes) =
+        fastnbt::to_bytes(&crate::belt_inventory::with_count(&incoming, remaining))
+    {
+        bytes
+    } else {
+        return BlockUseResult::Fail;
+    };
+    incoming = crate::belt_inventory::with_count(&incoming, admitted);
+    let mut carried = TransportedItemStack::new(incoming);
+    carried.pos = 0.25;
+    carried.prev_pos = 0.25;
+    next.held_item = Some(carried);
+    let Some(replacement) = encode(fields, &next) else {
+        return BlockUseResult::Fail;
+    };
+    if context.compare_hand_block(&hand, &rest, &expected, &replacement) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+impl Target {
+    fn block_pos(self, source: moddedmc_api::Pos) -> Option<moddedmc_api::Pos> {
+        let [x, _, z] = *crate::kinetics::FACES.get(usize::from(self.facing))?;
+        Some(moddedmc_api::Pos {
+            x: source.x.checked_add(x.checked_mul(self.horizontal)?)?,
+            y: source.y.checked_add(self.vertical)?,
+            z: source.z.checked_add(z.checked_mul(self.horizontal)?)?,
+        })
+    }
+}
+
+pub(crate) fn tick(
+    world: moddedmc_api::content::World<'_>,
+    states: &crate::StateIds,
+    kinetics: &mut crate::kinetics::Kinetics,
+) {
+    use crate::kinetics::{Kind, KindBucket};
+    use moddedmc_api::multi_entity_cas::{self, Participant};
+
+    let positions = kinetics.take_positions_of(KindBucket::WeightedEjector);
+    for &pos in &positions {
+        let Some(be) = kinetics.get(pos) else {
+            continue;
+        };
+        let Kind::WeightedEjector(facing) = be.kind else {
+            continue;
+        };
+        let rpm = be.get_speed();
+        let Some(before) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        if states.kind(before.state) != Some(Kind::WeightedEjector(facing)) {
+            continue;
+        }
+        let Some((fields, mut next)) = load(&before, facing) else {
+            continue;
+        };
+        let powered = world.has_neighbor_signal(pos);
+        if next.powered == powered
+            && next.state == Lid::Charged
+            && next.held_item.is_none()
+            && next.launched_items.is_empty()
+        {
+            continue;
+        }
+        next.powered = powered;
+        next.target.facing = facing;
+        next.tick_lid(rpm);
+        if let Some(item) = &mut next.held_item {
+            item.prev_pos = item.pos;
+            item.pos = (item.pos + 0.125).min(0.5);
+        }
+        next.step_flights();
+
+        // A due flight stays in the source if the recipient changed, is unloaded
+        // or cannot accept the entire item. Never retire it via a split write.
+        if let Some(index) = next.launched_items.iter().position(Flight::due)
+            && let Some((settled, flight)) = next.prepare_settlement(index)
+            && let Some(destination) = flight.target.block_pos(pos)
+            && let Some(target) = world.entity_snapshot(destination)
+            && crate::depot::is_depot(states, target.state)
+            && let Some((depot, target_bytes)) =
+                crate::depot::prepare_weighted_arrival(kinetics, destination, &target, &flight.item)
+            && let Some(source_bytes) = encode(fields.clone(), &settled)
+            && let Ok(cells) = multi_entity_cas::require()
+            && cells.compare(
+                world,
+                &[
+                    Participant {
+                        position: pos,
+                        expected: &before,
+                        replacement: &source_bytes,
+                    },
+                    Participant {
+                        position: destination,
+                        expected: &target,
+                        replacement: &target_bytes,
+                    },
+                ],
+            )
+        {
+            kinetics.depots.insert(destination, depot);
+            world.update_comparator_output(destination);
+            continue;
+        }
+
+        // The first supported settlement target is an ordinary native Depot.
+        // A target probe describes acceptance; it never mutates the recipient.
+        let destination_ready = next
+            .target
+            .block_pos(pos)
+            .and_then(|to| world.entity_snapshot(to).map(|target| (to, target)))
+            .is_some_and(|(to, target)| {
+                crate::depot::is_depot(states, target.state)
+                    && next.held_item.as_ref().is_some_and(|held| {
+                        crate::depot::prepare_weighted_arrival(kinetics, to, &target, &held.item)
+                            .is_some()
+                    })
+            });
+        next.launch_centered(destination_ready);
+        if let Some(bytes) = encode(fields, &next)
+            && before.nbt != bytes
+        {
+            world.compare_entity(pos, &before, &bytes);
+        }
+    }
+    kinetics.recycle_positions(positions);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_and_flight_keep_the_full_marked_stack_until_settlement() {
+        let mut state = Saved::placed(5).unwrap();
+        assert!(state.set_target(4, 0, 5, 8));
+        assert!(!state.set_target(9, 0, 5, 8));
+        let marker = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32,
+            "components":{"minecraft:custom_data":{"ejector_proof":17i32}}});
+        let mut stack = TransportedItemStack::new(marker.clone());
+        state.state = Lid::Charged;
+        stack.pos = 0.48;
+        state.held_item = Some(stack);
+        assert!(!state.launch_centered(true));
+        state.held_item.as_mut().unwrap().pos = 0.49;
+        state.powered = true;
+        assert!(!state.launch_centered(true));
+        state.powered = false;
+        assert!(!state.launch_centered(false));
+        assert!(state.launch_centered(true));
+        assert!(state.held_item.is_none());
+        assert_eq!(state.launched_items[0].item, marker);
+        assert!(state.prepare_settlement(0).is_none());
+        assert!(state.launched_items[0].sample().is_some());
+        let saved = fastnbt::to_bytes(&state).unwrap();
+        let mut reopened: Saved = fastnbt::from_bytes(&saved).unwrap();
+        for _ in 0..32 {
+            reopened.step_flights();
+        }
+        let (committed, payout) = reopened.prepare_settlement(0).unwrap();
+        assert_eq!(payout.item, marker);
+        assert!(committed.launched_items.is_empty());
+        assert_eq!(reopened.launched_items[0].item, marker);
+    }
+}

@@ -179,6 +179,7 @@ mod threshold_switch;
 mod train_trapdoor;
 mod trains;
 mod water_wheel;
+mod weighted_ejector;
 mod worldgen;
 mod wrench_rotate;
 mod wrenchable;
@@ -1583,6 +1584,7 @@ fn states() -> Option<&'static StateIds> {
         deployer::add_states(content, &mut ids);
         kinetic_gauge::add_states(content, &mut ids);
         cuckoo_clock::add_states(content, &mut ids);
+        weighted_ejector::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1861,6 +1863,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
+        Some(Kind::WeightedEjector(_)) => return release_catalog::placed(&args),
         Some(Kind::CuckooClock(_, mysterious)) => {
             return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
         }
@@ -2975,6 +2978,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.sliding_doors.tick(world, time);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
+        weighted_ejector::tick(world, states, kinetics);
         fan::tick(world, kinetics);
         crusher::tick(world, states, kinetics, time);
         let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
@@ -3666,6 +3670,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             depot::use_item_on(&mut kinetics.depots, context)
         });
     }
+    if let Some(Kind::WeightedEjector(facing)) = states.kind(context.state) {
+        return weighted_ejector::use_item(context, facing);
+    }
     if basin::is_basin(states, context.state) {
         return basin::use_item_on(context);
     }
@@ -3833,6 +3840,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             display_board::save_kinetics(world, pos, &data)
         } else if kind == Kind::Backtank {
             backtank::save_kinetics(world, pos, &data)
+        } else if matches!(kind, Kind::WeightedEjector(_)) {
+            weighted_ejector::save_kinetics(world, pos, &data)
         } else if let Kind::Gauge(gauge) = kind {
             kinetics
                 .get(pos)

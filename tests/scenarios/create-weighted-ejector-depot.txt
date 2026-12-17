@@ -1,0 +1,37 @@
+# Weighted Ejector first native proof: one component-preserving stack, kinetic
+# charging, redstone guard, logical-flight world save, exact Depot settlement.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2450.5 104 2453.5
+await-cmd 20 ^Test passed && execute if loaded 2448 100 2448 if loaded 2453 105 2453
+cmd fill 2448 100 2448 2453 100 2453 minecraft:stone
+cmd fill 2448 101 2448 2453 106 2453 minecraft:air
+cmd setblock 2450 101 2449 create:creative_motor[facing=south]
+cmd setblock 2450 101 2450 create:weighted_ejector[facing=east]
+cmd setblock 2451 101 2450 create:depot
+cmd setblock 2449 101 2450 minecraft:redstone_block
+cmd tp tester 2450.5 102 2452.5
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 2
+await 5 Replaced a slot on tester
+bot use 2450 101 2450 up
+await-cmd 8 block data: 1$ && data get block 2450 101 2450 WeightedEjector.HeldItem.Item.count
+await-cmd 5 Found 1 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 8 block data: "CHARGED"$ && data get block 2450 101 2450 WeightedEjector.State
+await-cmd 5 block data: 1b$ && data get block 2450 101 2450 WeightedEjector.Powered
+cmd tick freeze
+cmd setblock 2449 101 2450 minecraft:air
+cmd tick step 2
+await-cmd 5 block data: .*iron_ingot && data get block 2450 101 2450 WeightedEjector.LaunchedItems
+stop
+start
+await-cmd 8 block data: 1$ && data get block 2451 101 2450 HeldItem.Item.count
+await-cmd 5 block data: "minecraft:iron_ingot"$ && data get block 2451 101 2450 HeldItem.Item.id
+await-cmd 5 block data: \[\]$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+stop

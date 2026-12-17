@@ -90,7 +90,11 @@ pub(crate) fn register(
             &Block {
                 id: block.id,
                 display_name: block.name,
-                entity: "",
+                entity: if block.id == crate::weighted_ejector::ID {
+                    block.id
+                } else {
+                    ""
+                },
                 item_model: if block.itemless {
                     "minecraft:item/air"
                 } else {

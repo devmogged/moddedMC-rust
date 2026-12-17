@@ -111,6 +111,7 @@ pub enum Kind {
     Gearbox(u8),
     Gauge(crate::kinetic_gauge::Gauge),
     CuckooClock(u8, bool),
+    WeightedEjector(u8),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -177,10 +178,11 @@ pub enum KindBucket {
     PoweredShaft,
     FluidWheel,
     Belt,
+    WeightedEjector,
 }
 
 impl KindBucket {
-    const COUNT: usize = 24;
+    const COUNT: usize = 25;
 }
 
 impl Kind {
@@ -210,6 +212,7 @@ impl Kind {
             Self::PoweredShaft(_) => Some(KindBucket::PoweredShaft),
             Self::WaterWheel(_) | Self::LargeWaterWheel(_) => Some(KindBucket::FluidWheel),
             Self::Belt(_) => Some(KindBucket::Belt),
+            Self::WeightedEjector(_) => Some(KindBucket::WeightedEjector),
             _ => None,
         }
     }
@@ -354,6 +357,7 @@ impl Kind {
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
             Self::DisplayBoard(facing) | Self::CuckooClock(facing, _) => face_axis(facing),
+            Self::WeightedEjector(facing) => 2 - face_axis(facing),
             Self::Saw(block) => block.axis(),
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
@@ -459,7 +463,7 @@ impl Kind {
             | Self::Pulley(_)
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
-            Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
+            Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) | Self::WeightedEjector(_) => 2.0,
             Self::ChainConveyor | Self::CuckooClock(..) => 1.0,
             _ => 0.0,
         }
