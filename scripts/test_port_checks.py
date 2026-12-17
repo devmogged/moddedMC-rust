@@ -253,6 +253,23 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid scenario"):
             port_checks.fixture("../outside")
 
+    def test_select_exact_resource_mentions_and_shared_steps_inside_subject_scenarios(self):
+        shared = self.root / "fixtures/scenario-steps/dock.txt"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("cmd setblock 1 2 3 demo:door[open=true]\n")
+        self.fixture.write_text("mods target/mods/demo.mmc\nsteps dock\n")
+        (self.fixture.parent / "other.txt").write_text("mods target/mods/other.mmc\nsteps dock\n")
+        (self.fixture.parent / "near.txt").write_text(
+            "mods target/mods/demo.mmc\n# demo:door\ncmd give tester demo:door_handle\n"
+            "cmd give tester other_demo:door\ncmd give tester demo:door/handle\n")
+        for selector in ["id:demo:door", "steps:dock"]:
+            args = SimpleNamespace(scenario=[selector], with_package=[])
+            case, = port_checks.select(self.entries, args)["cases"]
+            self.assertEqual(case["scenario"], "place")
+        for selector in ["id:demo:missing", "id:demo:*", "steps:../dock"]:
+            with self.assertRaises(ValueError):
+                port_checks.discover({selector}, {"demo"})
+
     def test_discovery_follows_loaded_packages_and_reports_unusable_cases_without_launching(self):
         directory = self.fixture.parent
         (directory / "demo-other.txt").write_text("mods target/mods/other.mmc\n")

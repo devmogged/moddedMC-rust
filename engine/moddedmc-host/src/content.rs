@@ -3065,7 +3065,7 @@ fn properties(text: &str) -> Option<BTreeMap<String, String>> {
     Some(result)
 }
 
-fn selector(text: &str) -> Option<(&str, BTreeMap<String, String>)> {
+pub fn selector(text: &str) -> Option<(&str, BTreeMap<String, String>)> {
     match text.split_once('[') {
         Some((name, props)) => Some((name, properties(props.strip_suffix(']')?)?)),
         None => Some((text, BTreeMap::new())),

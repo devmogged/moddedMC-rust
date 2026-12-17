@@ -1013,6 +1013,20 @@ python scripts/port_batch.py cache/releases.json --verify-client --release-art -
 
 Use `--list-scenarios` to inspect the subset first. The report only filters the fixtures
 you selected locally. It cannot supply commands, paths, packages or support dependencies.
+To find server cases for an interaction across unrelated scenario names, use
+`--scenario id:create:andesite_door` or `--scenario steps:create-track-and-bogey`.
+Add `--list-scenarios` to preview the selection. Resource matches include literal
+IDs in commands and assertions, including shared steps. Comments and longer IDs
+are excluded. A mention alone says nothing about the behavior tested.
+
+For moving blocks, `moddedmc displays create:andesite_door[open=true] 2450.5 101.5 2449.5 0.125`
+counts matching native states in the overworld within the given radius. Use
+this for server state that must stay the same when the pack assigns different
+vanilla block IDs. To click a rotating part, use `bot use-display x y z local dx dy dz`.
+The bot applies the tracked rotation to that offset. Use `offset` for the
+literal translation sent by the server. See the [train door checks](../tests/scenarios/create-train-door-controls.txt)
+and [rotating double doors](../tests/scenarios/create-moving-sliding-doors.txt).
+
 The selection must include every unresolved name and match the original subject packages
 and mode. The runner checks current dependencies and reruns the subset fresh. It saves
 the previous report digest, each prior status and whether the fixture changed. Earlier

@@ -72,6 +72,7 @@ pub struct Tracked {
     peek: f32,
     block_display_state: Option<BlockStateId>,
     block_display_translation: Option<Vector3<f64>>,
+    block_display_rotation: [f64; 4],
 }
 
 impl Tracked {
@@ -182,8 +183,12 @@ impl Tracked {
                     }
                 }
                 Meta::QUATERNION if self.kind.id == EntityType::BLOCK_DISPLAY.id => {
-                    for _ in 0..4 {
-                        bytes.get_f32_be()?;
+                    let mut rotation = [0.0; 4];
+                    for component in &mut rotation {
+                        *component = f64::from(bytes.get_f32_be()?);
+                    }
+                    if field == display::LEFT_ROTATION.id.get(&version) {
+                        self.block_display_rotation = rotation;
                     }
                 }
                 Meta::BOOLEAN => {
@@ -245,6 +250,7 @@ impl Entities {
                             block_display_state: (kind.id == EntityType::BLOCK_DISPLAY.id)
                                 .then_some(BlockStateId::AIR),
                             block_display_translation: None,
+                            block_display_rotation: [0.0, 0.0, 0.0, 1.0],
                         },
                     );
                 }
@@ -406,11 +412,21 @@ impl Entities {
         &self,
         anchor: Vector3<f64>,
         offset: Vector3<f64>,
+        local: bool,
     ) -> Result<VarInt, String> {
         self.target_matching("minecraft:block_display", anchor, |entity| {
+            // A rotating assembly sends a shared anchor and a rotated local translation.
+            let target = if local {
+                let [x, y, z, w] = entity.block_display_rotation;
+                let axis = Vector3::new(x, y, z);
+                let twice = axis.cross(&offset) * 2.0;
+                offset + twice * w + axis.cross(&twice)
+            } else {
+                offset
+            };
             entity
                 .block_display_translation
-                .is_some_and(|translation| (translation - offset).length_squared() <= 1e-10)
+                .is_some_and(|translation| (translation - target).length_squared() <= 1e-10)
         })
     }
 
