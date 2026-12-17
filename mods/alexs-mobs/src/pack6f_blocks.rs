@@ -577,7 +577,7 @@ impl Capsid {
         let Value::Int(count) = original.get("count")? else {
             return None;
         };
-        if *count < 1 || !(1..=64).contains(&result_count) {
+        if *count < 1 || result_count != 1 {
             return None;
         }
         let remainder = (*count > 1).then(|| {
@@ -999,6 +999,11 @@ mod capsid_conservation_tests {
         assert!(
             input(0)
                 .conversion("alexsmobs:mysterious_worm", 1)
+                .is_none()
+        );
+        assert!(
+            input(1)
+                .conversion("alexsmobs:mysterious_worm", 2)
                 .is_none()
         );
         let mut bad = input(1);

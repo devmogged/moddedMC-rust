@@ -86,8 +86,9 @@ impl Recipe {
             Input::Tag(tag) => (identifier(&tag.tag)?, true),
         };
         let result = identifier(&raw.result.item)?;
-        // The native persisted signed-short counter needs to represent duration + 1.
-        ((1..=64).contains(&raw.result.count)
+        // The reviewed release shape pays one result. Multi-unit recipes may amplify
+        // on automatic re-entry and stay review-only. The counter needs duration + 1.
+        (raw.result.count == 1
             && (1..i16::MAX as u16).contains(&raw.time)
             && result != "minecraft:air")
             .then_some(Self {
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn selected_slot_keeps_old_recipe_and_new_insert_sees_reloaded_declaration() {
         let stock = Book(vec![row("cod", "alexsmobs:cosmic_cod", 1, 120)]);
-        let new = Book(vec![row("minecraft:cod", "minecraft:salmon", 2, 40)]);
+        let new = Book(vec![row("minecraft:cod", "minecraft:salmon", 1, 40)]);
         let none = |_: &str, _: &str| false;
         let selected = stock.select("minecraft:cod", none);
         let bytes = fastnbt::to_bytes(&selected).unwrap();
@@ -204,7 +205,7 @@ mod tests {
         let replaced = new.select("minecraft:cod", none).recipe.unwrap();
         assert_eq!(
             (&*replaced.result, replaced.count, replaced.duration),
-            ("minecraft:salmon", 2, 40)
+            ("minecraft:salmon", 1, 40)
         );
         assert_eq!(stock.select("minecraft:cod", none).recipe.unwrap(), initial);
     }
@@ -246,7 +247,7 @@ mod tests {
             doc(json!({"item":"../outside"}), "minecraft:salmon", 1, 40),
             doc(json!({"item":"cod","tag":"family"}), "minecraft:salmon", 1, 40),
             doc(json!({"item":"cod","tag":null}), "minecraft:salmon", 1, 40),
-            doc(json!({"item":"cod"}), "minecraft:salmon", 65, 40),
+            doc(json!({"item":"cod"}), "minecraft:salmon", 2, 40),
             doc(json!({"item":"cod"}), "minecraft:air", 1, 40),
             doc(json!({"item":"cod"}), "minecraft:salmon", 1, 32767),
             doc(json!({"item":"cod"}), "minecraft:salmon", 1, 0),

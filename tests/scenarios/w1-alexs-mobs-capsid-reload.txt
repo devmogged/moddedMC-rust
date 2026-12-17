@@ -43,14 +43,14 @@ cmd tp tester 1027.5 185 1028.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1028.5 if entity @a[name=tester,distance=..1]
 await 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1028\.5
 bot use 1030 185 1028 west
-await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:2}] if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"minecraft:salmon",count:2,duration:40s}}} if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:20s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:2}] if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"minecraft:salmon",count:1,duration:40s}}} if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:20s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
 cmd tick sprint 41t
 await 60 commands\.tick\.sprint\.report
 await-cmd 15 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:cod"},transform:41s} if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:61s}
 cmd tick sprint 1t
 await 60 commands\.tick\.sprint\.report
-await-cmd 15 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:2},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:62s}
-# A malformed higher-priority winner must not silently reactivate the stock or override recipe.
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:62s}
+# An unsupported higher-priority multi-unit winner must not silently reactivate the stock or override recipe.
 cmd datapack enable "file/capsid-recipe-review" last
 await 60 Enabling data pack.*capsid-recipe-review
 cmd tp tester 1027.5 185 1031.5

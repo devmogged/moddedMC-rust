@@ -1,6 +1,6 @@
 {
   "pack": {
-    "description": "Unsupported Capsid declaration shadows lower priority",
+    "description": "Unsupported multi-unit Capsid declaration shadows lower priority",
     "min_format": [
       97,
       1

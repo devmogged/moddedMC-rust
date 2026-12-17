@@ -96,9 +96,9 @@ def emit_reviewed(reference, directory, expected_sha256, output):
     for path, entry in entries.items():
         if "review" in entry:
             raise ValueError(f"{path}: {entry['review']}")
-        if not (1 <= entry["count"] <= 64 and 1 <= entry["time"] < 32767
+        if not (entry["count"] == 1 and 1 <= entry["time"] < 32767
                 and entry["result"] != "minecraft:air"):
-            raise ValueError(f"{path}: unsupported bounded output count, duration or empty output")
+            raise ValueError(f"{path}: expected exactly one output, a supported duration and a nonempty result")
         key = "tag" if "tag" in entry else "item"
         documents[path] = {
             "ingredients": [{key: entry[key]}],

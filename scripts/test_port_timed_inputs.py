@@ -99,7 +99,7 @@ class TimedInputTest(unittest.TestCase):
             source = release({"a/infusion/valid": ROW})
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 timed.emit_reviewed(source, "infusion", "0" * 64, out)
-            for bad in [dict(ROW, time=32767), dict(ROW, result={"item": "test:juice", "count": 65}),
+            for bad in [dict(ROW, time=32767), dict(ROW, result={"item": "test:juice", "count": 2}),
                         dict(ROW, result={"item": "minecraft:air"}),
                         b'{"time":2,"time":8}']:
                 mixed = release({"a/infusion/valid": ROW, "b/infusion/invalid": bad})
