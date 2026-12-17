@@ -7,6 +7,7 @@ import re
 import tomllib
 from pathlib import Path
 
+import port_wanderer
 from port_classfile import factory_inputs
 from port_crafting import item
 from port_hooks import aliases
@@ -18,7 +19,11 @@ TRADES = "net/minecraft/world/entity/npc/VillagerTrades"
 PROFESSION = "net/minecraft/world/entity/npc/VillagerProfession"
 OFFERS = f"()L{TRADES}$ItemListing;"
 LAMBDA = "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/util/RandomSource;)Lnet/minecraft/world/item/trading/MerchantOffer;"
-ADD = ("INVOKEINTERFACE", "java/util/List", "add", "(Ljava/lang/Object;)Z")
+ADD = port_wanderer.ADD
+GUARDED_EVENTS = {
+    port_wanderer.EVENT: port_wanderer.OPERATION,
+    port_wanderer.NEO + "event/village/VillagerTradesEvent": "moddedmc:villager_trades.register",
+}
 BUY = (TRADES + "$EmeraldForItems", "<init>", "(Lnet/minecraft/world/level/ItemLike;III)V")
 
 
@@ -43,6 +48,7 @@ def events():
 
 def survey(methods):
     targets = {f"(L{event};)V": candidate for event, candidate in events().items()}
+    guarded = {f"(L{event};)V" for event in GUARDED_EVENTS}
     for (owner, name, desc), body in sorted(methods.items()):
         if desc not in targets:
             continue
@@ -60,17 +66,54 @@ def survey(methods):
             result["review"] = "Incomplete method evidence."
         elif not adds:
             result["review"] = "No direct listing. Check helpers, guards or unsupported bytecode."
+        if desc in guarded and "method_sha256" in result:
+            try:
+                _, field = port_wanderer.config_gate(body)
+                result["config_guard"] = dict(field=field, requires=True)
+            except ValueError as error:
+                result["guard_review"] = str(error)
+        if desc == f"(L{port_wanderer.EVENT};)V":
+            try:
+                if "method_sha256" not in result:
+                    raise ValueError("incomplete method evidence")
+                result["fixed_sales"] = port_wanderer.fixed_sales(body)
+            except ValueError as error:
+                result["sales_review"] = str(error)
         yield result
 
 
 def scan(jar, *, expected=None):
     reader = Registrations()
     reader.markers = tuple(event.encode() for event in events())
-    release = Release(jar, reader, normalize=False)
+    versioned = set()
+
+    def visit(kind, name, raw):
+        if kind == "class" and name.startswith("META-INF/versions/"):
+            match = re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", name)
+            if match:
+                versioned.add(match[1])
+        reader(kind, name, raw)
+
+    release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during trade analysis")
     methods = next(method_groups([reader], "--tables"))
-    return dict(sha256=release.sha256, offers=list(survey(methods))), methods
+    offers = list(survey(methods))
+    for entry in offers:
+        if entry["handler"].split(".", 1)[0] in versioned:
+            if entry.pop("config_guard", None):
+                entry["guard_review"] = "review version-specific merchant handler"
+            if entry.pop("fixed_sales", None):
+                entry["sales_review"] = "review version-specific merchant handler"
+    return dict(sha256=release.sha256, offers=offers), methods
+
+
+def sales_receipt(report):
+    """Stable static evidence only. An event-compatible method is not a subscriber."""
+    return dict(sha256=report["sha256"], handlers={
+        row["handler"]: dict(method_sha256=row["method_sha256"], **row["fixed_sales"])
+        for row in report["offers"] if "fixed_sales" in row
+    })
 
 
 def routing(entry, body, add):
@@ -185,11 +228,22 @@ def main():
     parser.add_argument("--port", type=Path, help="verify a port's reviewed trade-rules.json")
     parser.add_argument("--check", type=Path, help="also verify the local trade scenario fixture")
     parser.add_argument("--write", action="store_true", help="create the initial reviewed module")
+    parser.add_argument("--check-sales", type=Path, help="check a reviewed static wandering-trade receipt")
     args = parser.parse_args()
+    if args.check_sales and (args.port or args.check or args.write):
+        parser.error("--check-sales only verifies static survey evidence")
     if (args.check or args.write) and not args.port:
         parser.error("expected --port")
     try:
         report, methods = scan(args.jar)
+        if args.check_sales:
+            receipt, _ = decode(safe_path(args.check_sales).read_bytes(), args.check_sales)
+            actual = sales_receipt(report)
+            if (not actual["handlers"] or not isinstance(receipt, dict)
+                    or json.dumps(actual, sort_keys=True) != json.dumps(receipt, sort_keys=True)):
+                raise ValueError("review changed static wandering-trade evidence")
+            print(f"{sum(len(row['offers']) for row in actual['handlers'].values())} static wandering sales verified")
+            return 0
         if not args.port:
             print(json.dumps(report, indent=2))
             return 0

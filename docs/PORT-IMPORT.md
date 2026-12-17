@@ -280,6 +280,19 @@ The [trade policy](../mods/quark/trade-rules.json) pins a reviewed handler finge
 
 A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers but supplies only one bread sale. The native package must add the other offer. A Survival player tries the plain carrier, then pays the real item for one emerald. The scenario checks exact slots, totals, drops and uses before and after a normal restart. A separate [disabled config](../tests/fixtures/quark-fisherman-legs/disabled.json) leaves just the control. This does not test random selection rates, forced crashes or client art.
 
+A reviewed `static_specs` settings policy selects final booleans and bounded integers from a single Forge-family builder. The importer checks the original receiver, each key and section, all assignments, and the final build. The [Veggies Delight fixture](../tests/fixtures/port-import/veggies-settings/settings-rules.json) reproduces 17 constants. Use `port_settings.py $jar --port $fixture --check` to detect changes. Each reviewed mechanic selects its own merchant handler. The native plan only credits the matching generated file; it does not infer a runtime toggle or a mod port.
+
+For a 1.21.1 NeoForge wandering-trader handler, the survey can also verify an entire guarded series of literal sales. The [loader's listing constructor](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/BasicItemListing.java) takes max uses before XP. The reader checks a positive `BooleanValue` guard, the same event's generic or rare list, direct emerald-price listings and their unmodified item stacks. Computed offers, second prices, mixed lists, and helper factories remain under review. Result fields are JVM references, not resolved item IDs.
+
+```powershell
+$jar = "cache/port-jars/VeggiesDelight-1.21.1-1.9.3.jar"
+$fixture = "tests/fixtures/port-import/veggies-settings"
+python scripts/port_trades.py $jar --check-sales "$fixture/wandering-sales.json"
+python scripts/port_batch.py $jar --port-dir $fixture --hooks --select "mechanic:Veggies Delight/Wandering trader pool and payment"
+```
+
+The [receipt](../tests/fixtures/port-import/veggies-settings/wandering-sales.json) pins both the archive and the handler. The plan's `hooks.merchant_trades` reports the positive config guard at each exact merchant subscriber. For the wandering trader it also records the proven source pool and eight listings. A villager guard does not prove the profession-specific offers. It shows the config path and default only if the generated settings match the release. The [review note](../tests/fixtures/port-import/veggies-settings/hook-checks.json) names the unchecked mechanic, not a passing scenario. A fixed listing proves neither that the Java method runs nor that the native trader samples or saves it correctly.
+
 ## Generate transfer recovery checks
 
 Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.

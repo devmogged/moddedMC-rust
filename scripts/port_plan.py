@@ -32,7 +32,7 @@ import port_triggers
 from port_jar import Release, changed_files, decode, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None):
+def generated(entry, goals, *, products=None, peers=None, settings_bindings=None):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
@@ -224,6 +224,8 @@ def generated(entry, goals, *, products=None, peers=None):
                     products[name] = expected
                     if resources:
                         products[f"{name}_resources"] = resources
+                if name == "settings" and settings_bindings is not None and not changes:
+                    settings_bindings.update(chosen)
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
@@ -240,6 +242,62 @@ def item_ray_plan(events):
         owner = site.partition(".")[0]
         yield site, dict(**entry, settings=sorted(events["config"].get(owner, {})),
                          gap=action.get("mechanic"), checks=action.get("scenarios", []))
+
+
+def setting_read_plan(events, chosen):
+    """Relate inspected field reads to generated values. Never credit a sibling hook."""
+    selected = {f"{row['declaring']}.{row['keys'][0]}:{row['descriptor'].partition(':')[2]}": name
+                for name, row in chosen.items() if "declaring" in row}
+    for site, entry in events.get("triage", {}).items():
+        if "settings_reads" not in entry and "settings_review" not in entry:
+            continue
+        action = events.get("actions", {}).get(site, {}) if entry["evidence"] != "stale" else {}
+        reads = {field: dict(data, generated=field in selected)
+                 for field, data in entry.get("settings_reads", {}).items()}
+        native = {field: selected[field] for field in reads if field in selected}
+        paths = {field: chosen[name]["config_path"] for field, name in native.items() if "config_path" in chosen[name]}
+        checks = action.get("scenarios", []) if "settings_review" not in entry else []
+        yield site, dict(entry, settings_reads=reads, native_fields=native, gap=action.get("mechanic"),
+                         config_paths=paths, checks=checks, review=action.get("review"))
+
+
+def merchant_trade_plan(events, report, setting_reads, settings):
+    """Tie proven guards and fixed sales to exact subscribers, not runtime coverage."""
+    surveyed = {row["handler"]: row for row in report["offers"]}
+    subscribers = Counter(port_actions.key(hook) for hook in events["hooks"] if hook["kind"] == "subscriber")
+    for site, hook in events.get("triage", {}).items():
+        targets = port_trades.GUARDED_EVENTS.keys() & set(hook["targets"])
+        if not targets:
+            continue
+        plan = {key: hook[key] for key in ("activity", "evidence", "operations")}
+        if hook["activity"] in ("client_only", "disabled", "ambiguous"):
+            yield site, dict(plan, status="not_selected")
+            continue
+        if (len(targets) != 1 or subscribers[site] != 1 or hook["kinds"] != ["subscriber"]
+                or hook.get("sdk_review") or hook["operations"] != [port_trades.GUARDED_EVENTS[next(iter(targets))]]):
+            yield site, dict(plan, status="review", reason="expected one exact merchant subscriber")
+            continue
+        body = surveyed.get(site, {})
+        gate = body.get("config_guard")
+        if gate is None:
+            yield site, dict(plan, status="review", reason=body.get("guard_review", "no proven trade guard"))
+            continue
+        field = gate["field"]
+        linked = setting_reads.get(site, {})
+        path = linked.get("config_paths", {}).get(field)
+        setting = settings.get(linked.get("native_fields", {}).get(field), {})
+        value = setting.get("defaults", [])
+        config = dict(gate)
+        if path and len(value) == 1 and type(value[0]) is bool:
+            config.update(path=path, default=value[0])
+        action = events.get("actions", {}).get(site, {}) if hook["evidence"] != "stale" else {}
+        candidate = dict(plan, status="static_only", config=config, method_sha256=body["method_sha256"],
+                         gap=action.get("mechanic"), checks=action.get("scenarios", []))
+        if sales := body.get("fixed_sales"):
+            candidate.update(pool=sales["pool"], offers=sales["offers"], offer_status="fixed_sales")
+        else:
+            candidate.update(offer_status="review", offer_review=body.get("sales_review", "guard only"))
+        yield site, candidate
 
 
 def goal_report(row, port, gaps, outputs):
@@ -326,7 +384,8 @@ def build(data, native, entries):
             if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
-        outputs = list(generated(entry, ai, peers=peers))
+        settings = {}
+        outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)
@@ -347,6 +406,12 @@ def build(data, native, entries):
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
         if rays := dict(item_ray_plan(events)):
             event_counts["item_rays"] = rays
+        bindings = dict(setting_read_plan(events, settings))
+        if bindings:
+            event_counts["setting_reads"] = bindings
+        if any(port_trades.GUARDED_EVENTS.keys() & set(hook["targets"]) for hook in events["triage"].values()):
+            survey, _ = port_trades.scan(entry["jar"], expected=entry["sha256"])
+            event_counts["merchant_trades"] = dict(merchant_trade_plan(events, survey, bindings, settings))
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
             event_counts["changes"] = events["changes"]
