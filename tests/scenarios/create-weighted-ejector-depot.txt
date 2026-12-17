@@ -13,6 +13,9 @@ cmd fill 2448 101 2448 2453 106 2453 minecraft:air
 cmd setblock 2450 101 2449 create:creative_motor[facing=south]
 cmd setblock 2450 101 2450 create:weighted_ejector[facing=east]
 cmd setblock 2451 101 2450 create:depot
+cmd setblock 2451 101 2451 minecraft:comparator[facing=north]
+cmd setblock 2451 101 2452 minecraft:redstone_wire
+await-cmd 8 ^Test passed && execute if block 2451 101 2452 minecraft:redstone_wire[power=0]
 cmd setblock 2449 101 2450 minecraft:redstone_block
 cmd tp tester 2450.5 102 2452.5
 cmd gamemode survival tester
@@ -44,6 +47,7 @@ await-cmd 5 block data: 1$ && data get block 2450 101 2450 WeightedEjector.Launc
 await-cmd 5 ^Test passed && execute unless data block 2451 101 2450 HeldItem
 cmd tick unfreeze
 await-cmd 8 block data: 1$ && data get block 2451 101 2450 HeldItem.Item.count
+await-cmd 8 ^Test passed && execute if block 2451 101 2452 minecraft:redstone_wire[power=1]
 await-cmd 5 block data: "minecraft:iron_ingot"$ && data get block 2451 101 2450 HeldItem.Item.id
 await-cmd 5 block data: 17$ && data get block 2451 101 2450 HeldItem.Item.components."minecraft:custom_data".ejector_proof
 await-cmd 5 block data: \[\]$ && data get block 2450 101 2450 WeightedEjector.LaunchedItems
