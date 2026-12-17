@@ -126,8 +126,9 @@ def generated(entry, goals, *, products=None, peers=None):
                 source = evidence["owners"][policy["owner"]]
                 if proof:
                     pending = source["review"]
+                    names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
                     source = dict(source, provider_sha256=proof["sha256"],
-                                  provider={k: chosen[k] for k in pending if k in chosen},
+                                  provider={k: chosen[k] for k in names},
                                   review={k: v for k, v in pending.items() if k not in chosen})
                 row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
                            owner=policy["owner"], source=source)

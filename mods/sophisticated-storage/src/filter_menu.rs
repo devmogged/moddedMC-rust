@@ -420,6 +420,7 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
             let id = filters::item_id(stack)?;
             if id == xp_pump::ID
                 || crate::cooking::kind(id).is_some()
+                || crate::jukebox::Tier::of(id).is_some()
                 || crate::workstation::Kind::of(id).is_some()
             {
                 Some(0)
@@ -538,9 +539,9 @@ fn open(
         && let Some(kind) = upgrades
             .get(usize::from(editor.upgrade))
             .and_then(Option::as_ref)
-            .and_then(crate::cooking::kind_for_upgrade)
+            .and_then(crate::upgrade_menu::Kind::of)
     {
-        return crate::cooking_menu::open(world, player, editor.view, editor.upgrade, kind);
+        return crate::upgrade_menu::open(world, player, editor.view, editor.upgrade, kind);
     }
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
@@ -1073,12 +1074,12 @@ pub(crate) fn action(
         RETURN => {
             if editor.cooking_filter().is_some() {
                 let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
-                return crate::cooking_menu::open(
+                return crate::upgrade_menu::open(
                     world,
                     player,
                     view,
                     editor.upgrade,
-                    cooking::kind_for_upgrade(upgrade)?,
+                    crate::upgrade_menu::Kind::Cooking(cooking::kind_for_upgrade(upgrade)?),
                 )
                 .then_some(());
             }
@@ -1172,7 +1173,7 @@ pub(crate) fn action(
     refresh_other_views(world, editor);
     if editor.cooking_filter().is_some() {
         cooking::changed(world, position);
-        crate::cooking_menu::refresh(world, position);
+        crate::upgrade_menu::refresh(world, position);
         crate::pages::schedule_refresh(world, position);
     }
     if storage.is_none() {

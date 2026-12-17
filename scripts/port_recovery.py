@@ -140,9 +140,50 @@ def menu_session(x, y, z):
     return load, join
 
 
+def installed_menu(config, site, path, check, view, exact):
+    """Resolve a second managed menu and its inventory inside a single marked carrier."""
+    c = config["installed"]
+    if (not isinstance(c, dict) or set(c) != {"item", "marker", "slot", "path", "saved_slot", "open", "ready"}
+            or not re.fullmatch(r"\w+", path, re.ASCII)
+            or not isinstance(c["path"], str) or len(c["path"]) > 128
+            or not re.fullmatch(r'(?:\w+|"[a-z0-9_.-]+:[a-z0-9_./-]+")(?:\.\w+)*', c["path"], re.ASCII)
+            or any(type(c[k]) is not int or not 0 <= c[k] < 128 for k in ("slot", "saved_slot"))
+            or type(c["marker"]) is not int or not -(2**31) <= c["marker"] < 2**31
+            or c["marker"] == config["marker"] or c["item"] == config["item"]):
+        raise ValueError("expected a separate marked carrier, byte slots and a relative inventory path")
+
+    def item(value):
+        if (not isinstance(value, str) or value == "minecraft:air" or len(value) > 256
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", value)):
+            raise ValueError("invalid installed menu item")
+        return value
+
+    def button(pair, limit):
+        if (not isinstance(pair, list) or len(pair) != 2
+                or type(pair[0]) is not int or not 0 <= pair[0] < limit):
+            raise ValueError("expected a managed slot and its icon")
+        return f"bot expect inventory-within 8 slot {pair[0]} {item(pair[1])} 1"
+
+    carrier = (f'{{Slot:{c["slot"]}b,id:"{item(c["item"])}",count:1,'
+               f'components:{{"minecraft:custom_data":{{Marker:{c["marker"]}}}}}}}')
+    install = f"cmd data merge block {site} {{{path}:[{carrier}]}}"
+    check += (f"if data block {site} {path}[{carrier}] unless data block {site} {path}[1] "
+              f'unless data entity tester Inventory[{{id:"{c["item"]}"}}] '
+              f"positioned {site} unless entity @e[type=minecraft:item,distance=..4] ")
+    nested = f'{path}[0].components."minecraft:custom_data".{c["path"]}'
+    open_button = button(c["open"], 54)
+    ready = button(c["ready"], config["hotbar"] - 27)
+    if c["ready"][0] == config["slot"]:
+        raise ValueError("the menu readiness icon cannot occupy the destination slot")
+    view = f'{view}\n{open_button}\nbot inventory-click {c["open"][0]} left\n{ready}'
+    return install, nested, check, view, f'Slot:{c["saved_slot"]}b,{exact}'
+
+
 def menu_cases(row):
     """Shift one marked item between the player and an empty persisted slot list."""
-    (x, y, z), block, item, marker = transfer_fixture(row, "menu", "slot", "hotbar", "path")
+    installed = isinstance(row["menu"], dict) and "installed" in row["menu"]
+    extra = ("installed",) if installed else ()
+    (x, y, z), block, item, marker = transfer_fixture(row, "menu", "slot", "hotbar", "path", *extra)
     slot, hotbar, path = (row["menu"][k] for k in ("slot", "hotbar", "path"))
     if (type(slot) is not int or type(hotbar) is not int or not 0 <= slot < hotbar - 27 <= 54
             or not isinstance(path, str) or len(path) > 256 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)):
@@ -152,15 +193,19 @@ def menu_cases(row):
     stack = f"{item}[minecraft:custom_data={{Marker:{marker}}}]"
     exact = f'id:"{item}",count:1,components:{{"minecraft:custom_data":{{Marker:{marker}}}}}'
     check = f"await-cmd 10 ^Test passed$ && execute if block {site} {block} "
+    prepare = row.get("prepare", f"cmd setblock {site} {block}")
+    view = f"bot hotbar 8\nbot use {site}"
+    saved = exact
+    if installed:
+        command, path, check, view, saved = installed_menu(row["menu"], site, path, check, view, exact)
+        prepare += "\n" + command
     player = (f"{check}unless data block {site} {path}[0] if data entity tester Inventory[{{{exact}}}]\n"
               f"await-cmd 10 Found 1 matching item && clear tester {item} 0")
-    stored = (f"{check}if data block {site} {path}[{{{exact}}}] unless data block {site} {path}[1]\n"
+    stored = (f"{check}if data block {site} {path}[{{{saved}}}] unless data block {site} {path}[1]\n"
               f"await-cmd 10 No items were found on player tester && clear tester {item} 0")
     setup = "\n".join([load, f"cmd fill {x} {y-1} {z-2} {x} {y-1} {z} minecraft:stone",
                        f"cmd fill {x} {y} {z-2} {x} {y+2} {z} minecraft:air",
-                       row.get("prepare", f"cmd setblock {site} {block}"), join,
-                       f"cmd item replace entity tester hotbar.0 with {stack}", player])
-    view = f"bot hotbar 8\nbot use {site}"
+                       prepare, join, f"cmd item replace entity tester hotbar.0 with {stack}", player])
 
     def move(index):
         return (f"{view}\nbot expect inventory-within 8 slot {index} {item} 1\n"

@@ -207,6 +207,14 @@ Use `f64` with floating-point bounds for doubles. Check both the serialized
 key and backing field: their names can differ. Computed values, substitutions,
 duplicate keys and unbalanced paths stop generation.
 
+A direct external constructor in `forwarded` may take integer defaults **and**
+declare extra literals itself. Select this profile under `provider.groups`,
+not twice. For example, Storage passes the Advanced Jukebox size (12); its
+library supplies the row width (4). The receipt records the caller argument
+index, not a shared constant. Every argument must reach exactly one ordered
+field, unchanged and within the provider's literal bounds, for every caller.
+Reordered, duplicated, omitted or computed arguments require review.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching
@@ -310,6 +318,23 @@ Set `menu.slot` to the first destination of a shift-click, `hotbar` to the first
 hotbar index and `path` to the block entity's list. The generator exercises
 insert and take independently. It checks the marked stack and both owners
 after each restart. Supply `prepare` when the block needs a neighbor or state.
+
+If the selected inventory belongs to a physical upgrade, add
+`[menu.installed]` as in the [Jukebox fixture](../tests/fixtures/sophisticated-storage-jukebox-disc.toml).
+The parent `menu.path` must name a top-level list in an otherwise empty test
+block. The generator installs one separately marked holder. Name its physical
+byte `slot`, the inner inventory `path` relative to its
+`minecraft:custom_data`, and the inner `saved_slot`. These are independent of
+the visible screen index. The two `[slot, item]` pairs identify the parent
+control (`open`) and a distinct submenu readiness icon (`ready`). Only the
+subsequent shift-click transfers an item. The checks require the same marked
+holder, one marked content stack on exactly one side and no loose drops
+within four blocks. Generate both directions into scratch for ordinary restart
+and all three transfer cuts:
+
+```sh
+python scripts/port_recovery.py tests/fixtures/sophisticated-storage-jukebox-disc.toml --out cache/jukebox-checks --write
+```
 
 For a workstation that shift-crafts into an empty saved stack list, start from
 the [Crafting Upgrade fixture](../tests/fixtures/sophisticated-storage-crafting-overflow.toml).

@@ -26,6 +26,9 @@ pub(crate) const BLASTING_UPGRADE: (f64, f64) = (1.0, 1.0);
 pub(crate) const SMELTING_UPGRADE: (f64, f64) = (1.0, 1.0);
 pub(crate) const SMOKING_UPGRADE: (f64, f64) = (1.0, 1.0);
 
+// size, slotsInRow
+pub(crate) const ADVANCED_JUKEBOX_UPGRADE: (usize, usize) = (12, 4);
+
 // filterSlots, slotsInRow, magnetRange
 pub(crate) const ADVANCED_MAGNET_UPGRADE: (usize, usize, u8) = (16, 4, 5);
 pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
