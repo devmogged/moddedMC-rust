@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     equipment,
     fluid_world::{self, VaporizeBucket},
-    loaded_volume, tags,
+    loaded_volume, stacks, tags,
 };
 
 const ACID: &str = "alexscaves:acid";
@@ -30,6 +30,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
     equipment::require()?.require_living_armor()?;
+    stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
     tags::require()?;
     effects::require()?.require_custom_particles()
 }
@@ -243,7 +244,13 @@ fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
         } else {
             0.0
         };
-        if entity.hurt(ACID, scale + extra)
+        let protected = armor.as_ref().is_some_and(|slots| {
+            slots
+                .iter()
+                .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
+                && player_has_damageable_non_hazmat(entity)
+        });
+        if entity.hurt(ACID, acid_damage(scale, extra, protected))
             && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
         {
             effects.play_sound(
@@ -255,6 +262,38 @@ fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
                 1.0,
             );
         }
+    }
+}
+
+fn player_has_damageable_non_hazmat(entity: Entity<'_>) -> bool {
+    let Ok(stacks) = stacks::require() else {
+        return false;
+    };
+    (36..40).any(|slot| {
+        let Some(id) = entity.player_inventory_item(slot) else {
+            return false;
+        };
+        !HAZMAT.contains(&id.as_str())
+            && entity.player_inventory_stack(slot).is_some_and(|stack| {
+                stacks.component(&stack, "minecraft:max_damage").is_some()
+                    && stacks.component(&stack, "minecraft:unbreakable").is_none()
+            })
+    })
+}
+
+fn acid_damage(scale: f32, weak_bonus: f32, protected: bool) -> f32 {
+    scale * if protected { 0.01 } else { 1.0 } + weak_bonus
+}
+
+#[cfg(test)]
+mod acid_tests {
+    use super::acid_damage;
+
+    #[test]
+    fn ordinary_armor_attenuates_only_the_base_damage() {
+        assert_eq!(acid_damage(1.0, 0.0, false), 1.0);
+        assert_eq!(acid_damage(1.0, 0.0, true), 0.01);
+        assert_eq!(acid_damage(0.5, 10.0, true), 10.005);
     }
 }
 

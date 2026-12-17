@@ -246,6 +246,14 @@
   },
   {
     "kind": "override",
+    "candidate": "moddedmc:entities.on_entity_inside",
+    "review": "Check submerged depth, resistance tags, stack-dependent armor guards and server contact damage separately from wear, advancement and client presentation.",
+    "targets": [
+      "net/minecraft/world/level/block/LiquidBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V"
+    ]
+  },
+  {
+    "kind": "override",
     "candidate": "create:schedule_conditions.register",
     "review": "Check the schedule factory, saved context and completion boundary at a docked train.",
     "targets": [
