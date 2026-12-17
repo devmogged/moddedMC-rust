@@ -623,7 +623,7 @@ impl Store {
         creative: bool,
     ) -> Option<(u64, Vec<Vec<u8>>)> {
         if slots.len() != 41
-            || !(slot < 9 || slot == 40)
+            || !(slot < 36 || slot == 38 || slot == 40)
             || slots.get(slot)? != &placement.stack
             || placement.dimension.is_empty()
             || self.placed.values().any(|existing| {
@@ -4107,11 +4107,7 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if canonical == bag_id
-                    && parent.is_none()
-                    && placed.is_some()
-                    && sleeping::upgrade(raw)
-                {
+                } else if canonical == bag_id && parent.is_none() && sleeping::upgrade(raw) {
                     control(
                         MAX_UPGRADES + slot as u8,
                         sleeping::TOGGLE,

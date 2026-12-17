@@ -38,6 +38,39 @@ def cell_checks(rows):
     return {phase: "\n".join(steps) for phase, steps in checks.items()}
 
 
+def player_item_checks(rows):
+    """Check the player's total, plus an exact source slot when supplied."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 41:
+        raise ValueError("expected one to 41 player items")
+    result = {"before": [], "after": []}
+    items, slots = set(), set()
+    for row in rows:
+        if not isinstance(row, dict) or row.keys() - {"slot"} != {"item", "before", "after"}:
+            raise ValueError("expected a player item and two totals")
+        item = row["item"]
+        if (not isinstance(item, str) or len(item) > 256 or item == "minecraft:air"
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item) or item in items):
+            raise ValueError("invalid or duplicate player item")
+        items.add(item)
+        if "slot" in row:
+            slot = row["slot"]
+            if (type(slot) is not int or not (0 <= slot < 36 or 100 <= slot <= 103 or slot == -106)
+                    or slot in slots):
+                raise ValueError("invalid or duplicate inventory slot")
+            slots.add(slot)
+        for phase, steps in result.items():
+            count = row[phase]
+            if type(count) is not int or not 0 <= count <= (99 if "slot" in row else 41 * 99):
+                raise ValueError(f"invalid {phase} item count")
+            match = f"Found {count} matching item" if count else "No items were found on player tester"
+            steps.append(f"await-cmd 15 {match} && clear tester {item} 0")
+            if "slot" in row:
+                fields = f'Slot:{slot}b' + (f',id:"{item}",count:{count}' if count else "")
+                condition = "if" if count else "unless"
+                steps.append(f"await-cmd 15 ^Test passed$ && execute {condition} data entity tester Inventory[{{{fields}}}]")
+    return {phase: "\n".join(steps) for phase, steps in result.items()}
+
+
 def balance_checks(rows):
     """Check conserved integer block fields, including stores captured inside a moving body."""
     if not isinstance(rows, list) or not 2 <= len(rows) <= 8:
@@ -466,7 +499,7 @@ def render(row, *, settled=None, automatic=False):
     if "machine" in row:
         return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
-                    "names", "balances", "cells", "load", "resume"}
+                    "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger"}
             or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
             or not isinstance(row.get("mods"), list) or not row["mods"]
             or not all(isinstance(p, str) and re.fullmatch("[a-z][a-z0-9_-]{0,62}", p) for p in row["mods"])
@@ -477,9 +510,12 @@ def render(row, *, settled=None, automatic=False):
     if not isinstance(names, dict) or not names.keys() <= set(points):
         raise ValueError("unknown recovery boundary")
     checks = balance_checks(row["balances"]) if "balances" in row else {}
-    if "cells" in row:
-        for phase, steps in cell_checks(row["cells"]).items():
-            checks[phase] = "\n".join(filter(None, (steps, checks.get(phase))))
+    for key, generate_checks in (("cells", cell_checks), ("player_items", player_item_checks)):
+        if key in row:
+            for phase, steps in generate_checks(row[key]).items():
+                checks[phase] = "\n".join(filter(None, (checks.get(phase), steps)))
+    if checks and checks["before"] == checks["after"]:
+        raise ValueError("expected a change to the observed inventory or world")
     resume = row.get("resume", False)
     load = row.get("load", "")
     if (not checks and ("load" in row or "resume" in row)) or not isinstance(load, str) or type(resume) is not bool:
@@ -487,6 +523,11 @@ def render(row, *, settled=None, automatic=False):
 
     def join(*parts):
         return "\n".join(part.strip() for part in parts if part.strip())
+
+    quit_player = ""
+    if "player_items" in row:
+        load = join(load, "botstart tester", r"await 30 \[bot\] joined as tester")
+        quit_player = "bot quit"
 
     blocks = {}
     for field in ("prepare", "trigger", "before", "after", "success"):
@@ -499,9 +540,9 @@ def render(row, *, settled=None, automatic=False):
             if field == "trigger":
                 source = join(load, checks["before"], source)
             elif field == "prepare":
-                source = join(load, source, checks["before"])
+                source = join(load, source, checks["before"], quit_player)
             elif field == "success":
-                source = join(source, checks["after"])
+                source = join(source, checks["after"], quit_player)
             else:
                 source = join(load, source, checks[field])
         if re.search(r"^\s*(?:mods|start|stop|crash|recover-crash|start-crash|await-crash|expect-crash)\b", source, re.I | re.M):
@@ -546,10 +587,25 @@ def render(row, *, settled=None, automatic=False):
                 steps.append(outcome)
                 if settled is not None:
                     outcome = settled
+            if quit_player:
+                steps.append(quit_player)
             steps.append("stop")
         steps.append(r"reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:|That position is not loaded")
         body = ("\n".join(steps) + "\n").encode()
         result[path] = b"# Generated by scripts/port_recovery.py " + hashlib.sha256(body).hexdigest().encode() + b"\n" + body
+    if "reverse_trigger" in row:
+        if not checks or automatic or settled or resume or row.get("drop") or "names" in row:
+            raise ValueError("reverse_trigger requires reversible manual checks")
+        # Save the forward result as setup, then inject only during its inverse.
+        reverse = dict(row, name=f"{row['name']}-reverse",
+                       prepare=join(row["prepare"], checks["before"], row["trigger"], row.get("success", "")),
+                       trigger=row["reverse_trigger"], success=row.get("before", ""),
+                       before=row.get("after", ""), after=row.get("before", ""))
+        del reverse["reverse_trigger"]
+        for key in ("cells", "player_items", "balances"):
+            if key in row:
+                reverse[key] = [dict(r, before=r["after"], after=r["before"]) for r in row[key]]
+        result.update(render(reverse))
     return result
 
 

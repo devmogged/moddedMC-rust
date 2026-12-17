@@ -1,0 +1,84 @@
+# One player debit and three new cells must survive the same journal decision.
+name = "sophisticated-backpacks-deploy-carried"
+mods = ["sophisticated-backpacks"]
+load = '''
+cmd forceload add 3005 3005
+await-cmd 30 ^Test passed$ && execute if loaded 3005 300 3005
+'''
+prepare = '''
+cmd op tester
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+await-cmd 15 ^Test passed$ && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd gamemode survival tester
+cmd spawnpoint tester 3002 300 3002
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
+'''
+trigger = '''
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+wait 0.5
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:red_bed 1
+await 10 expect inventory ok slot 10 red_bed 1
+bot inventory-click 10 left
+'''
+success = '''
+await-cmd 8 ^Test passed$ && execute if data block 3005 300 3004 {color:7308696}
+'''
+after = '''
+await-cmd 8 ^Test passed$ && execute if data block 3005 300 3003 {color:7308696}
+await-cmd 8 ^Test passed$ && execute if data block 3005 300 3004 {color:7308696}
+'''
+
+# Test the inverse from its own saved setup, including both recovery boots.
+reverse_trigger = '''
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+bot hotbar 0
+bot input sneak
+await 10 did: input sneak
+await-cmd 12 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}]
+wait 0.5
+bot use 3005 300 3005 south
+'''
+
+[[player_items]]
+item = "sophisticatedbackpacks:netherite_backpack"
+slot = 0
+before = 1
+after = 0
+
+[[cells]]
+pos = [3005, 300, 3005]
+before = "minecraft:air"
+after = "sophisticatedbackpacks:netherite_backpack_block"
+
+[[cells]]
+pos = [3005, 300, 3004]
+before = "minecraft:air"
+after = "sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false]"
+
+[[cells]]
+pos = [3005, 300, 3003]
+before = "minecraft:air"
+after = "sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false]"

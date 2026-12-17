@@ -267,6 +267,42 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(cells=cells), self.assertRaises(ValueError):
                 port_recovery.render(row | {"cells": cells})
 
+    def test_carried_placement_observes_slot_and_global_count_on_both_boots(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-deploy-carried.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 8)
+        for name, raw in cases.items():
+            reverse = "-reverse-" in name
+            carried = ("before-transfer-commit" in name) != reverse
+            body = raw.decode()
+            if reverse:
+                setup, action = body.split("cmd save-all flush")
+                self.assertIn("bot inventory-click 10 left", setup)
+                self.assertNotIn("bot input sneak", setup)
+                self.assertIn("bot input sneak", action)
+            for boot in body.rsplit("\nstart\n", 2)[1:]:
+                self.assertEqual(boot.count("botstart tester"), 1)
+                self.assertEqual(boot.count("bot quit"), 1)
+                if carried:
+                    self.assertIn("Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0", boot)
+                    self.assertIn('Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}]', boot)
+                    self.assertIn("if block 3005 300 3005 minecraft:air", boot)
+                else:
+                    self.assertIn("No items were found on player tester && clear tester", boot)
+                    self.assertIn("unless data entity tester Inventory[{Slot:0b}]", boot)
+                    self.assertIn("part=head,occupied=false", boot)
+                    self.assertIn("part=foot,occupied=false", boot)
+        for change in ({"reverse_trigger": "start"}, {"reverse_trigger": ""}, {"resume": True}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | change)
+        item, = row["player_items"]
+        for items in ([], [item, item], [item, dict(item, item="demo:other")],
+                      [dict(item, item="demo:bag\ncmd stop")], [dict(item, slot=True)],
+                      [dict(item, slot=36)], [dict(item, before=100)], [dict(item, after=-1)]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                port_recovery.render(row | {"player_items": items})
+
     def test_balances_and_automatic_retry(self):
         for kind in ("stationary", "mounted"):
             spec = TESTS / f"fixtures/create-new-age-{kind}-transfer.toml"

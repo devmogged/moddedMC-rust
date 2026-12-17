@@ -140,6 +140,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let content = content::require().map_err(invalid)?;
     world_lifecycle::require_temporary_beds().map_err(invalid)?;
     multi_entity_cas::require_admitted_placement().map_err(invalid)?;
+    multi_entity_cas::require_archived_pickup().map_err(invalid)?;
     multi_entity_cas::require_archived_states().map_err(invalid)?;
     block_output::require()
         .map_err(invalid)?
@@ -331,18 +332,116 @@ fn target(world: World<'_>, player: Entity<'_>, pos: Pos) -> Option<u32> {
     .then_some(state)
 }
 
+struct Carried {
+    id: u64,
+    state: u32,
+    origins: Vec<Pos>,
+    inventory: Vec<Vec<u8>>,
+}
+
+fn plan_carried(
+    world: World<'_>,
+    actor: Entity<'_>,
+    ctx: Context,
+    store: &mut Store,
+    snapshot: &player_transactions::InventorySnapshot,
+    facing: HorizontalFacing,
+) -> Option<Carried> {
+    let creative = HOST.get()?.mobs.game_mode(actor)? == 1;
+    if creative && ctx.link.is_some() {
+        return None;
+    }
+    let slot = snapshot
+        .slots
+        .iter()
+        .position(|raw| single_bag(raw) == Some((ctx.bag, ctx.carrier_tier())))?;
+    let range = actor.attribute_value("minecraft:block_interaction_range")?;
+    let Some((_, hit)) = placed_transfer::aimed_block(world, actor, range) else {
+        actor
+            .as_player()?
+            .action_bar("Look at the ground to deploy the sleeping bag.");
+        return None;
+    };
+    let first = if placed_transfer::replaceable_cell(world, hit.block) {
+        hit.block
+    } else {
+        placed_transfer::adjacent(hit.block, hit.face)?
+    };
+    let state = content::require()
+        .ok()?
+        .state(&placed_transfer::state_selector(
+            ctx.carrier_tier(),
+            facing,
+            false,
+        )?)?;
+    let origins: Vec<_> = std::iter::once(first)
+        .chain(DIRECTIONS.map(|d| offset(first, d)))
+        .filter(|&pos| {
+            target(world, actor, pos).is_some()
+                && world.can_survive(pos, state) == Some(true)
+                && placed_transfer::clear_placement(actor, pos)
+        })
+        .collect();
+    let Some(&pos) = origins.first() else {
+        actor
+            .as_player()?
+            .action_bar("No space to deploy the sleeping bag.");
+        return None;
+    };
+    let placed = PlacedCarrier {
+        dimension: world.dimension_id()?.into(),
+        position: [pos.x, pos.y, pos.z],
+        facing,
+        waterlogged: false,
+        stack: snapshot.slots[slot].clone(),
+    };
+    let (id, inventory) =
+        store.plan_placement_mode(placed, &snapshot.slots, slot, &snapshot.cursor, creative)?;
+    Some(Carried {
+        id,
+        state,
+        origins,
+        inventory,
+    })
+}
+
+fn clear_above(world: World<'_>, pos: Pos, air: u32) -> bool {
+    [1, 2].into_iter().all(|h| {
+        world.block_state(Pos {
+            y: pos.y + h,
+            ..pos
+        }) == Some(air)
+    })
+}
+
+// A carried bag is debited in the placement decision. When the bed itself
+// lacks headroom, require a loaded standing site outside all three cells.
+fn has_exit(world: World<'_>, origin: Pos, head: Pos, foot: Pos, air: u32) -> bool {
+    if clear_above(world, head, air) || clear_above(world, foot, air) {
+        return true;
+    }
+    [head, foot].into_iter().any(|part| {
+        DIRECTIONS.into_iter().any(|dir| {
+            let pos = offset(part, dir);
+            ![origin, head, foot].contains(&pos)
+                && matches!(world.safe_landing_near_loaded(pos.x, pos.z, pos.y),
+                content::SafeLanding::StandingAt(y) if y == pos.y)
+        })
+    })
+}
+
 pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Option<bool> {
     let player = actor.as_player()?;
     let host = HOST.get()?;
-    let id = ctx.bag;
-    let cell = ctx.placed?;
     if ctx.page != UPGRADES
         || ctx.parent.is_some()
         || !ctx.owner.matches(actor)
         || !active(ctx)
         || !authorized_context(world, actor, ctx)
         || !actor.may_build()
-        || !accessible(world, actor, cell.pos())
+        || ctx
+            .placed
+            .is_some_and(|cell| !accessible(world, actor, cell.pos()))
         || !host.cursor.get(&player, *KIND.get()?, ctx.menu)?.is_empty()
     {
         return None;
@@ -351,35 +450,61 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     let key = *KEY.get()?;
     let mut before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if !store.live_context(world, ctx) || store.canonical(id) != id {
+    if !store.live_context(world, ctx) || !active(ctx) || store.canonical(ctx.bag) != ctx.bag {
         return None;
     }
-    if store.sleeping.contains_key(&id) {
-        pack(world, &mut store, &before, id, Some(actor))?;
+    if store.sleeping.contains_key(&ctx.bag) {
+        ctx.placed?;
+        pack(world, &mut store, &before, ctx.bag, Some(actor))?;
         return Some(true);
     }
-    let rgb = color(store.bags.get(&id)?)?;
+    let rgb = color(store.bags.get(&ctx.bag)?)?;
     let snapshot = host.transfers.snapshot(actor)?;
-    let selected = snapshot.selected;
-    let held = snapshot.slots.get(usize::from(selected))?;
-    let slots = [SlotEdit {
-        slot: u32::from(selected),
-        expected: held,
-        replacement: held,
-    }];
-    let preferred = opposite(placed_transfer::placement_facing(actor.view()?.yaw));
+    if !snapshot.cursor.is_empty() {
+        return None;
+    }
+    let facing = placed_transfer::placement_facing(actor.view()?.yaw);
+    let carried = if ctx.placed.is_none() {
+        Some(plan_carried(
+            world, actor, ctx, &mut store, &snapshot, facing,
+        )?)
+    } else {
+        None
+    };
+    let id = carried.as_ref().map_or(ctx.bag, |plan| plan.id);
+    let slots = if let Some(plan) = &carried {
+        placed_transfer::inventory_edits(&snapshot, &plan.inventory)
+    } else {
+        let held = snapshot.slots.get(usize::from(snapshot.selected))?;
+        vec![SlotEdit {
+            slot: u32::from(snapshot.selected),
+            expected: held,
+            replacement: held,
+        }]
+    };
+    let preferred = opposite(facing);
     let air = content::require().ok()?.state("minecraft:air")?;
     store.transfer_revision = store.transfer_revision.checked_add(1)?;
-    let mut candidates = layouts(cell.pos(), preferred, store.transfer_revision);
-    candidates.sort_by_key(|d| {
-        !d.positions(cell.pos()).into_iter().all(|p| {
-            [1, 2]
+    let origins = match &carried {
+        Some(plan) => plan.origins.as_slice(),
+        None => &[ctx.placed?.pos()],
+    };
+    let mut candidates: Vec<_> = origins
+        .iter()
+        .flat_map(|&pos| {
+            layouts(pos, preferred, store.transfer_revision)
                 .into_iter()
-                .all(|h| world.block_state(Pos { y: p.y + h, ..p }) == Some(air))
+                .map(move |bed| (pos, bed))
         })
+        .collect();
+    // Preserve position and direction order within each headroom pass.
+    candidates.sort_by_cached_key(|(pos, bed)| {
+        !bed.positions(*pos)
+            .into_iter()
+            .all(|p| clear_above(world, p, air))
     });
-    for bed in candidates {
-        let [head, foot] = bed.positions(cell.pos());
+    for (pos, bed) in candidates {
+        let [head, foot] = bed.positions(pos);
         let (Some(head_old), Some(foot_old)) =
             (target(world, actor, head), target(world, actor, foot))
         else {
@@ -389,7 +514,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
         let foot_state = bed.state(1, false)?;
         let head_data = fastnbt::to_bytes(&bed.fields(id, head, rgb)).ok()?;
         let foot_data = fastnbt::to_bytes(&bed.fields(id, foot, rgb)).ok()?;
-        let cells = [
+        let mut cells = vec![
             CellEdit {
                 position: head,
                 state: head_old,
@@ -407,6 +532,29 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
                 replacement: Some(&foot_data),
             },
         ];
+        let carrier_data;
+        if let Some(plan) = &carried {
+            let Some(old) = target(world, actor, pos) else {
+                continue;
+            };
+            if !has_exit(world, pos, head, foot, air) {
+                continue;
+            }
+            let placed = store.placed.get_mut(&id)?;
+            placed.position = [pos.x, pos.y, pos.z];
+            carrier_data = fastnbt::to_bytes(&placed_transfer::entity_fields(placed)).ok()?;
+            if !store.placements_valid() {
+                continue;
+            }
+            cells.push(CellEdit {
+                position: pos,
+                state: old,
+                incarnation: 0,
+                expected: None,
+                replacement_state: plan.state,
+                replacement: Some(&carrier_data),
+            });
+        }
         store.sleeping.insert(id, bed);
         let after = store.encode()?;
         let archive = ArchiveEdit {
@@ -420,7 +568,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
             &slots,
             &cells,
             Some(archive),
-            0b11,
+            (1 << cells.len()) - 1,
         ) {
             continue;
         }
@@ -430,10 +578,60 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
             head_state,
             foot_state,
         };
-        if world_lifecycle::require_temporary_beds()
+        let safe = world_lifecycle::require_temporary_beds()
             .ok()?
-            .safe(&player, place)
-        {
+            .safe(&player, place);
+        if carried.is_some() {
+            if !safe {
+                // Sleep checks require real bed states. Reverse the complete
+                // decision before trying another layout, including creative copies.
+                let mut parts = halves(world, &store, id)?;
+                let placed = store.placed.get(&id)?;
+                let (_, tier) = single_bag(&placed.stack)?;
+                let carrier = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    id,
+                    tier,
+                    placed.position,
+                )?;
+                parts.push((pos, carrier));
+                let reverse = slots
+                    .iter()
+                    .map(|edit| SlotEdit {
+                        slot: edit.slot,
+                        expected: edit.replacement,
+                        replacement: edit.expected,
+                    })
+                    .collect::<Vec<_>>();
+                if parts.len() == 3
+                    && unoccupied(world, &store, id)?
+                    && multi_entity_cas::require_archived_pickup().ok()?.remove(
+                        world,
+                        actor,
+                        &reverse,
+                        &removals(&parts)?,
+                        ArchiveEdit {
+                            key,
+                            expected: Some(&after),
+                            replacement: &before,
+                        },
+                    )
+                {
+                    continue;
+                }
+                // A conflicting change leaves the carrier in the world.
+                // Never replay its inventory debit against another candidate.
+                player.action_bar("Sleeping area changed. Pick up the backpack and try again.");
+            }
+            if let Ok(mut views) = ACTIVE.lock()
+                && views.get(&ctx.bag).is_some_and(|view| view.context == ctx)
+            {
+                views.remove(&ctx.bag);
+            }
+            return Some(safe);
+        }
+        if safe {
             return Some(true);
         }
         pack(world, &mut store, &after, id, None)?;
