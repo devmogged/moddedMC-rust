@@ -7311,101 +7311,264 @@ fn non_cube_ordinary_carriers() -> io::Result<NonCubeCarriers> {
 }
 
 type ShapeBits = (Vec<[u64; 6]>, Vec<[u64; 6]>);
-type CarrierLook = (
-    String,
-    Option<String>,
-    bool,
-    i16,
-    i16,
-    Option<u32>,
-    BTreeMap<u8, content_pack::ModelTint>,
-    Option<String>,
-    Option<ShapeBits>,
-);
 
-fn make_carrier_look(
-    block: &Registration,
-    state: &RegisteredState,
-    is_connected: bool,
-) -> CarrierLook {
-    let shape_key = state.outline_shape.as_ref().map(|outline| {
-        let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
-            boxes
-                .iter()
-                .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits))
-                .collect()
-        };
-        (bits(&state.shape), bits(outline))
-    });
-    let visual = &state.visual;
-    (
-        visual.model.clone(),
-        is_connected.then(|| block.id.clone()),
-        visual.rotating_model.is_empty(),
-        visual.x.rem_euclid(360),
-        visual.y.rem_euclid(360),
-        visual.beacon_color,
-        block.model_tints.clone(),
-        block.sound_profile.as_ref().map(|_| block.id.clone()),
-        shape_key,
-    )
+struct CarrierLookOwned {
+    model: String,
+    connected: Option<String>,
+    is_static: bool,
+    x: i16,
+    y: i16,
+    beacon: Option<u32>,
+    tints: BTreeMap<u8, content_pack::ModelTint>,
+    sound: Option<String>,
+    shape: Option<ShapeBits>,
 }
 
-fn carrier_look_key(look: &CarrierLook) -> String {
-    use sha2::{Digest, Sha256};
+struct CarrierLookRef<'a> {
+    model: &'a str,
+    connected: Option<&'a str>,
+    is_static: bool,
+    x: i16,
+    y: i16,
+    beacon: Option<u32>,
+    tints: &'a BTreeMap<u8, content_pack::ModelTint>,
+    sound: Option<&'a str>,
+    shape: Option<(
+        &'a [pumpkin_util::math::boundingbox::BoundingBox],
+        &'a [pumpkin_util::math::boundingbox::BoundingBox],
+    )>,
+}
 
-    let (model, connected, is_static, x, y, beacon, tints, sound, shape) = look;
-    if connected.is_none()
-        && *is_static
-        && beacon.is_none()
-        && tints.is_empty()
-        && sound.is_none()
-        && shape.is_none()
-    {
-        return format!("{model}|{x}|{y}");
+#[inline]
+fn bbox_bits(b: &pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 6] {
+    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
+}
+
+struct FnvHasher(u64);
+impl std::hash::Hasher for FnvHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
     }
-    let mut hasher = Sha256::new();
-    let feed_str = |h: &mut Sha256, s: &str| {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for &b in bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+        self.0 = h;
+    }
+}
+
+impl<'a> CarrierLookRef<'a> {
+    #[inline]
+    fn from_state(
+        block_id: &'a str,
+        tints: &'a BTreeMap<u8, content_pack::ModelTint>,
+        has_sound: bool,
+        state: &'a RegisteredState,
+        is_connected: bool,
+    ) -> Self {
+        let v = &state.visual;
+        Self {
+            model: v.model.as_str(),
+            connected: is_connected.then_some(block_id),
+            is_static: v.rotating_model.is_empty(),
+            x: v.x.rem_euclid(360),
+            y: v.y.rem_euclid(360),
+            beacon: v.beacon_color,
+            tints,
+            sound: has_sound.then_some(block_id),
+            shape: state
+                .outline_shape
+                .as_deref()
+                .map(|o| (state.shape.as_slice(), o)),
+        }
+    }
+    fn hash_u64(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = FnvHasher(0xcbf2_9ce4_8422_2325);
+        self.model.hash(&mut h);
+        self.connected.hash(&mut h);
+        self.is_static.hash(&mut h);
+        self.x.hash(&mut h);
+        self.y.hash(&mut h);
+        self.beacon.hash(&mut h);
+        self.tints.hash(&mut h);
+        self.sound.hash(&mut h);
+        match self.shape {
+            None => 0u8.hash(&mut h),
+            Some((c, o)) => {
+                1u8.hash(&mut h);
+                c.len().hash(&mut h);
+                for b in c {
+                    bbox_bits(b).hash(&mut h);
+                }
+                o.len().hash(&mut h);
+                for b in o {
+                    bbox_bits(b).hash(&mut h);
+                }
+            }
+        }
+        h.finish()
+    }
+    fn matches(&self, o: &CarrierLookOwned) -> bool {
+        if self.x != o.x
+            || self.y != o.y
+            || self.is_static != o.is_static
+            || self.beacon != o.beacon
+            || self.model != o.model
+            || self.connected != o.connected.as_deref()
+            || self.sound != o.sound.as_deref()
+            || self.tints != &o.tints
+        {
+            return false;
+        }
+        match (self.shape, &o.shape) {
+            (None, None) => true,
+            (Some((c, out)), Some((oc, oout))) => {
+                c.len() == oc.len()
+                    && out.len() == oout.len()
+                    && c.iter().zip(oc).all(|(a, b)| bbox_bits(a) == *b)
+                    && out.iter().zip(oout).all(|(a, b)| bbox_bits(a) == *b)
+            }
+            _ => false,
+        }
+    }
+    fn to_owned(&self) -> CarrierLookOwned {
+        CarrierLookOwned {
+            model: self.model.to_owned(),
+            connected: self.connected.map(str::to_owned),
+            is_static: self.is_static,
+            x: self.x,
+            y: self.y,
+            beacon: self.beacon,
+            tints: self.tints.clone(),
+            sound: self.sound.map(str::to_owned),
+            shape: self.shape.map(|(c, o)| {
+                (
+                    c.iter().map(bbox_bits).collect(),
+                    o.iter().map(bbox_bits).collect(),
+                )
+            }),
+        }
+    }
+}
+
+enum CarrierBucket {
+    One(u32),
+    Many(Vec<u32>),
+}
+
+#[derive(Default)]
+struct CarrierLookTable {
+    entries: Vec<(CarrierLookOwned, (BlockStateId, BlockStateId))>,
+    buckets: HashMap<u64, CarrierBucket>,
+}
+
+impl CarrierLookTable {
+    fn get_with_hash(
+        &self,
+        hash: u64,
+        look: &CarrierLookRef<'_>,
+    ) -> Option<(BlockStateId, BlockStateId)> {
+        match self.buckets.get(&hash)? {
+            CarrierBucket::One(i) => {
+                let (k, v) = &self.entries[*i as usize];
+                look.matches(k).then_some(*v)
+            }
+            CarrierBucket::Many(is) => is.iter().find_map(|&i| {
+                let (k, v) = &self.entries[i as usize];
+                look.matches(k).then_some(*v)
+            }),
+        }
+    }
+    #[inline]
+    fn get(&self, look: &CarrierLookRef<'_>) -> Option<(BlockStateId, BlockStateId)> {
+        self.get_with_hash(look.hash_u64(), look)
+    }
+    fn insert_with_hash(
+        &mut self,
+        hash: u64,
+        look: CarrierLookOwned,
+        value: (BlockStateId, BlockStateId),
+    ) {
+        let idx = self.entries.len() as u32;
+        self.entries.push((look, value));
+        match self.buckets.entry(hash) {
+            Entry::Vacant(s) => {
+                s.insert(CarrierBucket::One(idx));
+            }
+            Entry::Occupied(mut s) => match s.get_mut() {
+                CarrierBucket::One(f) => {
+                    let f = *f;
+                    *s.get_mut() = CarrierBucket::Many(vec![f, idx]);
+                }
+                CarrierBucket::Many(v) => v.push(idx),
+            },
+        }
+    }
+}
+
+fn write_carrier_look_key(buf: &mut String, look: &CarrierLookRef<'_>) {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    buf.clear();
+    let _ = write!(buf, "{}|{}|{}", look.model, look.x, look.y);
+    if look.connected.is_none()
+        && look.is_static
+        && look.beacon.is_none()
+        && look.tints.is_empty()
+        && look.sound.is_none()
+        && look.shape.is_none()
+    {
+        return;
+    }
+    let mut h = Sha256::new();
+    let feed = |h: &mut Sha256, s: &str| {
         h.update((s.len() as u32).to_le_bytes());
         h.update(s.as_bytes());
     };
-    feed_str(&mut hasher, model);
-    hasher.update([u8::from(connected.is_some())]);
-    if let Some(id) = connected {
-        feed_str(&mut hasher, id);
+    feed(&mut h, look.model);
+    h.update([u8::from(look.connected.is_some())]);
+    if let Some(id) = look.connected {
+        feed(&mut h, id);
     }
-    hasher.update([u8::from(*is_static)]);
-    hasher.update(x.to_le_bytes());
-    hasher.update(y.to_le_bytes());
-    hasher.update([u8::from(beacon.is_some())]);
-    if let Some(color) = beacon {
-        hasher.update(color.to_le_bytes());
+    h.update([u8::from(look.is_static)]);
+    h.update(look.x.to_le_bytes());
+    h.update(look.y.to_le_bytes());
+    h.update([u8::from(look.beacon.is_some())]);
+    if let Some(c) = look.beacon {
+        h.update(c.to_le_bytes());
     }
-    hasher.update((tints.len() as u32).to_le_bytes());
-    if let Ok(bytes) = serde_json::to_vec(tints) {
-        hasher.update(bytes);
+    h.update((look.tints.len() as u32).to_le_bytes());
+    if let Ok(bytes) = serde_json::to_vec(look.tints) {
+        h.update(bytes);
     }
-    hasher.update([u8::from(sound.is_some())]);
-    if let Some(id) = sound {
-        feed_str(&mut hasher, id);
+    h.update([u8::from(look.sound.is_some())]);
+    if let Some(id) = look.sound {
+        feed(&mut h, id);
     }
-    hasher.update([u8::from(shape.is_some())]);
-    if let Some((collision, outline)) = shape {
-        hasher.update((collision.len() as u32).to_le_bytes());
-        for b in collision {
-            for coord in b {
-                hasher.update(coord.to_le_bytes());
+    h.update([u8::from(look.shape.is_some())]);
+    if let Some((col, out)) = look.shape {
+        h.update((col.len() as u32).to_le_bytes());
+        for b in col {
+            for c in bbox_bits(b) {
+                h.update(c.to_le_bytes());
             }
         }
-        hasher.update((outline.len() as u32).to_le_bytes());
-        for b in outline {
-            for coord in b {
-                hasher.update(coord.to_le_bytes());
+        h.update((out.len() as u32).to_le_bytes());
+        for b in out {
+            for c in bbox_bits(b) {
+                h.update(c.to_le_bytes());
             }
         }
     }
-    let digest: [u8; 32] = hasher.finalize().into();
-    format!("{model}|{x}|{y}#{}", content_pack::hex(&digest[..12]))
+    let digest: [u8; 32] = h.finalize().into();
+    buf.push('#');
+    for byte in &digest[..12] {
+        let _ = write!(buf, "{byte:02x}");
+    }
 }
 
 const CARRIER_ASSIGNMENTS: &str = "moddedmc/carriers.json";
@@ -7493,13 +7656,23 @@ fn glass_carrier_slots(blocks: &[(usize, Registration)]) -> (usize, Vec<Vec<Opti
 
 /// Engine definitions for the staged blocks. States with the same model and rotation share a
 /// carrier, since the carrier only decides what a stock client draws.
+#[cfg(test)]
+fn block_definitions(
+    blocks: &mut [(usize, Registration)],
+    saved_carriers: &mut BTreeMap<String, u16>,
+) -> io::Result<Vec<BlockDefinition>> {
+    let mut dirty = false;
+    block_definitions_tracked(blocks, saved_carriers, &mut dirty)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "allocate stock carriers alongside physical states"
 )]
-fn block_definitions(
+fn block_definitions_tracked(
     blocks: &mut [(usize, Registration)],
     saved_carriers: &mut BTreeMap<String, u16>,
+    carriers_dirty: &mut bool,
 ) -> io::Result<Vec<BlockDefinition>> {
     let mut full_cube: Vec<_> = full_cube_carriers().collect();
     // Reserve one opaque full-cube carrier for zero-entity logical-model overflow of solid cubes
@@ -7520,12 +7693,16 @@ fn block_definitions(
     let (non_cube, overflow_non_solid_dry, overflow_non_solid_wet) = non_cube_ordinary_carriers()?;
     let dry_leaves_list: Vec<_> = reserve_dry_leaves().collect();
 
-    let available_dry_leaves: HashMap<BlockStateId, BlockStateId> =
-        dry_leaves_list.iter().copied().collect();
-    let available_full_cube: HashMap<BlockStateId, BlockStateId> =
-        full_cube.iter().copied().collect();
-    let available_non_cube: HashMap<BlockStateId, BlockStateId> =
-        non_cube.iter().copied().collect();
+    let (available_dry_leaves, available_full_cube, available_non_cube) =
+        if saved_carriers.is_empty() {
+            (HashMap::new(), HashMap::new(), HashMap::new())
+        } else {
+            (
+                dry_leaves_list.iter().copied().collect::<HashMap<_, _>>(),
+                full_cube.iter().copied().collect::<HashMap<_, _>>(),
+                non_cube.iter().copied().collect::<HashMap<_, _>>(),
+            )
+        };
 
     let mut dry_leaves = dry_leaves_list.into_iter();
     let mut full_cube_iter = full_cube.into_iter();
@@ -7568,7 +7745,8 @@ fn block_definitions(
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
-    let mut assigned = HashMap::new();
+    let mut assigned = CarrierLookTable::default();
+    let mut key_buf = String::with_capacity(128);
     let mut claimed = HashSet::new();
     let mut beacon_carriers = HashMap::new();
     let mut model_tint_carriers = HashMap::new();
@@ -7640,6 +7818,12 @@ fn block_definitions(
     // Pre-claim saved carrier assignments from previous boots so existing worlds keep stable
     // carrier identities across restarts and mod additions.
     if !saved_carriers.is_empty() {
+        let mut saved_lookup = HashMap::with_capacity(saved_carriers.len());
+        let mut saved_models = HashSet::with_capacity(saved_carriers.len());
+        for (key, &raw) in saved_carriers.iter() {
+            saved_lookup.insert(key.as_str(), raw);
+            saved_models.insert(key.split_once('|').map_or(key.as_str(), |(m, _)| m));
+        }
         for &index in &order {
             let block = &blocks[index].1;
             let uses_special_carrier = matches!(
@@ -7659,21 +7843,32 @@ fn block_definitions(
                     && block
                         .states
                         .iter()
-                        .all(|state| state.visual.rotating_model.is_empty()));
+                        .all(|s| s.visual.rotating_model.is_empty()));
             if uses_special_carrier {
                 continue;
             }
             let is_connected = connected.contains(&index);
+            let has_sound = block.sound_profile.is_some();
             for (state_index, state) in block.states.iter().enumerate() {
-                if state.visual.multipart || glass_slots[index][state_index].is_some() {
+                if state.visual.multipart
+                    || glass_slots[index][state_index].is_some()
+                    || !saved_models.contains(state.visual.model.as_str())
+                {
                     continue;
                 }
-                let look = make_carrier_look(block, state, is_connected);
-                if assigned.contains_key(&look) {
+                let look = CarrierLookRef::from_state(
+                    &block.id,
+                    &block.model_tints,
+                    has_sound,
+                    state,
+                    is_connected,
+                );
+                let hash = look.hash_u64();
+                if assigned.get_with_hash(hash, &look).is_some() {
                     continue;
                 }
-                let key = carrier_look_key(&look);
-                let Some(&saved_raw) = saved_carriers.get(&key) else {
+                write_carrier_look_key(&mut key_buf, &look);
+                let Some(&saved_raw) = saved_lookup.get(key_buf.as_str()) else {
                     continue;
                 };
                 let Some(candidate) = BlockStateId::new(saved_raw) else {
@@ -7699,7 +7894,7 @@ fn block_definitions(
                 };
                 if let Some(&replacement) = replacement {
                     claimed.insert(candidate);
-                    assigned.insert(look, (candidate, replacement));
+                    assigned.insert_with_hash(hash, look.to_owned(), (candidate, replacement));
                 }
             }
         }
@@ -7777,32 +7972,6 @@ fn block_definitions(
             if has_gate_properties(state.physical.id.to_block()) {
                 visual.uvlock = true;
             }
-            let make_look = |state: &RegisteredState| {
-                let shape_key = state.outline_shape.as_ref().map(|outline| {
-                    let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
-                        boxes
-                            .iter()
-                            .map(|b| {
-                                [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
-                                    .map(f64::to_bits)
-                            })
-                            .collect()
-                    };
-                    (bits(&state.shape), bits(outline))
-                });
-                let visual = &state.visual;
-                (
-                    visual.model.clone(),
-                    is_connected.then(|| block_id.clone()),
-                    visual.rotating_model.is_empty(),
-                    visual.x.rem_euclid(360),
-                    visual.y.rem_euclid(360),
-                    visual.beacon_color,
-                    block.model_tints.clone(),
-                    block_has_sound.then(|| block_id.clone()),
-                    shape_key,
-                )
-            };
             let (carrier, replacement) = if sign_carrier.is_some() {
                 visual.model.clear();
                 (state.physical.id, state.physical.id)
@@ -7866,7 +8035,16 @@ fn block_definitions(
                 let shared_cube = (props.r#type
                     == pumpkin_data::block_properties::SlabType::Double
                     && !props.waterlogged)
-                    .then(|| assigned.get(&make_look(state)).copied())
+                    .then(|| {
+                        let look = CarrierLookRef::from_state(
+                            &block_id,
+                            &block.model_tints,
+                            block_has_sound,
+                            state,
+                            is_connected,
+                        );
+                        assigned.get(&look)
+                    })
                     .flatten();
                 let visual = &mut state.visual;
                 shared_cube.unwrap_or_else(|| {
@@ -7885,29 +8063,42 @@ fn block_definitions(
                 })
             } else {
                 let solid_cube = is_plain_solid_cube(state);
-                let look = make_look(state);
-                let visual = &mut state.visual;
-                match assigned.entry(look) {
-                    Entry::Occupied(entry) => *entry.get(),
-                    Entry::Vacant(entry) => {
-                        let carrier = if solid_cube {
-                            if block_default_entity {
-                                next_unclaimed(&mut dry_leaves, &mut claimed)
-                                    .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
-                                    .or_else(|| next_unclaimed(&mut non_cube_iter, &mut claimed))
-                            } else {
-                                next_unclaimed(&mut full_cube_iter, &mut claimed)
-                                    .or_else(|| next_unclaimed(&mut non_cube_iter, &mut claimed))
-                            }
-                        } else {
-                            next_unclaimed(&mut non_cube_iter, &mut claimed)
+                let look = CarrierLookRef::from_state(
+                    &block_id,
+                    &block.model_tints,
+                    block_has_sound,
+                    state,
+                    is_connected,
+                );
+                let hash = look.hash_u64();
+                if let Some(existing) = assigned.get_with_hash(hash, &look) {
+                    existing
+                } else {
+                    let carrier = if solid_cube {
+                        if block_default_entity {
+                            next_unclaimed(&mut dry_leaves, &mut claimed)
                                 .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
-                        };
-                        if let Some(carrier) = carrier {
-                            let key = carrier_look_key(entry.key());
-                            saved_carriers.insert(key, carrier.0.as_u16());
-                            *entry.insert(carrier)
-                        } else if visual.rotating_model.is_empty()
+                                .or_else(|| next_unclaimed(&mut non_cube_iter, &mut claimed))
+                        } else {
+                            next_unclaimed(&mut full_cube_iter, &mut claimed)
+                                .or_else(|| next_unclaimed(&mut non_cube_iter, &mut claimed))
+                        }
+                    } else {
+                        next_unclaimed(&mut non_cube_iter, &mut claimed)
+                            .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
+                    };
+                    if let Some(carrier) = carrier {
+                        write_carrier_look_key(&mut key_buf, &look);
+                        let raw = carrier.0.as_u16();
+                        if saved_carriers.get(key_buf.as_str()).copied() != Some(raw) {
+                            saved_carriers.insert(key_buf.clone(), raw);
+                            *carriers_dirty = true;
+                        }
+                        assigned.insert_with_hash(hash, look.to_owned(), carrier);
+                        carrier
+                    } else {
+                        let visual = &mut state.visual;
+                        if visual.rotating_model.is_empty()
                             && !block_has_tints
                             && visual.beacon_color.is_none()
                             && !is_connected
@@ -8056,11 +8247,33 @@ fn open_registry(
 ) -> io::Result<content::Registry> {
     let carriers_path = path.join(CARRIER_ASSIGNMENTS);
     let mut saved_carriers = read_saved_carriers(&carriers_path);
-    let initial_carriers = saved_carriers.clone();
-    let definitions = block_definitions(blocks, &mut saved_carriers)?;
-    if saved_carriers != initial_carriers {
+    let mut carriers_dirty = false;
+    let definitions = block_definitions_tracked(blocks, &mut saved_carriers, &mut carriers_dirty)?;
+    if carriers_dirty {
         save_carriers(&carriers_path, &saved_carriers)?;
     }
+    let find_block_index = |cursor: &std::cell::Cell<usize>, name: &str| -> Option<usize> {
+        let cur = cursor.get();
+        if let Some((_, b)) = blocks.get(cur)
+            && b.id == name
+        {
+            return Some(cur);
+        }
+        let next = cur + 1;
+        if let Some((_, b)) = blocks.get(next)
+            && b.id == name
+        {
+            cursor.set(next);
+            return Some(next);
+        }
+        let found = blocks
+            .binary_search_by(|(_, b)| b.id.as_str().cmp(name))
+            .ok()?;
+        cursor.set(found);
+        Some(found)
+    };
+    let comparator_cursor = std::cell::Cell::new(0usize);
+    let physics_cursor = std::cell::Cell::new(0usize);
     let mut registry = content::Registry::open_with_saved_ids(
         &path.join(REGISTRY_IDS),
         saved_ids,
@@ -8068,21 +8281,12 @@ fn open_registry(
         items,
         fluids,
         |name, state_index| {
-            let index = blocks
-                .binary_search_by(|(_, block)| block.id.as_str().cmp(name))
-                .ok()?;
-            let block = &blocks[index].1;
-            // A zero placeholder advertises analog support for every dynamic state.
+            let block = &blocks[find_block_index(&comparator_cursor, name)?].1;
             block
                 .comparator_output
                 .map_or(block.states[state_index].comparator_output, |_| Some(0))
         },
-        |name| {
-            let index = blocks
-                .binary_search_by(|(_, block)| block.id.as_str().cmp(name))
-                .ok()?;
-            blocks[index].1.physics
-        },
+        |name| blocks[find_block_index(&physics_cursor, name)?].1.physics,
     )?;
     for (_, block) in blocks.iter() {
         if block.potted_plant {
@@ -8335,10 +8539,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         })
         .collect();
     // Geometry classification uses the properties and shapes that move into the registry.
-    let runtime_blocks: Vec<_> = blocks
-        .iter_mut()
-        .map(|(owner, block)| RuntimeBlock::from_registration(*owner, block))
-        .collect();
+    let runtime_blocks: Vec<_> = {
+        use rayon::prelude::*;
+        blocks
+            .par_iter_mut()
+            .map(|(owner, block)| RuntimeBlock::from_registration(*owner, block))
+            .collect()
+    };
     let saved_ids = saved_ids
         .join()
         .map_err(|_| io::Error::other("saved registry id reader panicked"))??;
