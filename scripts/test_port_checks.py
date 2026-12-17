@@ -80,6 +80,38 @@ class GameplayChecks(unittest.TestCase):
             self.assertEqual(port_batch.main(command), 1)
         self.assertEqual(json.loads(log.getvalue())["cases"], [broken, ready])
 
+    def test_workspace_pack_finds_a_renamed_crate_without_adopting_manifest_paths(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text('{"port-chunky":["demo"]}')
+        port = self.root / "mods/chunky"
+        other = self.root / "mods/demo"
+        for path, package in ((port, "port-chunky"), (other, "demo")):
+            path.mkdir(parents=True)
+            (path / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+        names = ["demo", "port-chunky"]
+        graph = {"port-chunky": ["demo"], "demo": []}
+        self.assertEqual(port_checks.workspace_dependencies([dict(port=port)], names), graph)
+        self.assertEqual(port_checks.workspace_dependencies([dict(port=other)], names), graph)
+        with patch.object(trial.shutil, "which", return_value="pwsh"), patch.object(trial, "run_script") as run:
+            batch = self.root / "trial"
+            batch.mkdir()
+            self.assertEqual(trial.build_workspace_mods(batch, names), {})
+            direct, alias = (call.args[2] for call in run.call_args_list)
+            self.assertNotIn("-ManifestPath", direct)
+            self.assertEqual(alias[alias.index("-ManifestPath") + 1], port / "Cargo.toml")
+        outside = self.root / "external"
+        outside.mkdir()
+        (outside / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "expected workspace port"):
+            port_checks.workspace_dependencies([dict(port=outside)], names)
+        duplicate = self.root / "mods/duplicate"
+        duplicate.mkdir()
+        (duplicate / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "ambiguous workspace package"):
+            port_checks.workspace_dependencies([], names)
+
     def test_only_local_scenarios_can_request_a_reviewed_fixture_build(self):
         self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
         subject = self.root / "mods/create"

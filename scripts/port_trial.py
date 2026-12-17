@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
-from port_jar import write_files
+from port_jar import safe_path, write_files
 from port_native import crate, evidence, outputs, release_pairs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +96,23 @@ def binaries(args):
     return server, bot
 
 
+def workspace_port(name):
+    """Use only direct, checked-out workspace members, never a path supplied by a release."""
+    mods = ROOT / "mods"
+    direct = mods / name
+    if safe_path(direct / "Cargo.toml").is_file():
+        return direct
+    # A Cargo package can differ from its folder (port-chunky in mods/chunky).
+    matches = []
+    for manifest in mods.glob("*/Cargo.toml"):
+        with safe_path(manifest).open("rb") as source:
+            if tomllib.load(source).get("package", {}).get("name") == name:
+                matches.append(manifest.parent)
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous workspace package {name}")
+    return matches[0] if matches else direct
+
+
 def build_workspace_mods(directory, names):
     """Build each selected workspace crate once into a new trial, using normal pack defaults."""
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -105,8 +123,11 @@ def build_workspace_mods(directory, names):
     failures = {}
     for name in sorted(names):
         try:
-            run_script(shell, "pack-mod.ps1", ["-Crate", name, "-OutDir", mods],
-                       directory / f"{name}.log", os.environ.copy())
+            port = workspace_port(name)
+            params = ["-Crate", name, "-OutDir", mods]
+            if port.name != name:
+                params.extend(["-ManifestPath", port / "Cargo.toml"])
+            run_script(shell, "pack-mod.ps1", params, directory / f"{name}.log", os.environ.copy())
         except RuntimeError as error:
             failures[name] = str(error)
     return failures

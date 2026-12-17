@@ -73,21 +73,22 @@ def packages(path):
 
 def workspace_dependencies(entries, names, helpers=()):
     """Only local scenarios can select reviewed test helpers alongside workspace mods."""
-    root = port_trial.ROOT / "mods"
-    for entry in entries:
-        port = Path(entry["port"])
-        name = port_probe.package_name(port)
-        if name in names and (name in helpers or port.absolute() != root / name):
-            raise ValueError(f"expected workspace port {root / name}, got {port}")
+    ports = {}
     for name in names:
         if not valid_package(name):
             raise ValueError(f"invalid workspace package {name!r}")
         if name in helpers:
             port_check_fixtures.source(name)
             continue
-        path = port_jar.safe_path(root / name / "Cargo.toml")
+        ports[name] = port_trial.workspace_port(name)
+        path = port_jar.safe_path(ports[name] / "Cargo.toml")
         if not path.is_file() or port_probe.package_name(path.parent) != name:
             raise ValueError(f"missing workspace package {name} at {path}")
+    for entry in entries:
+        port = Path(entry["port"])
+        name = port_probe.package_name(port)
+        if name in names and (name in helpers or port.absolute() != ports[name]):
+            raise ValueError(f"expected workspace port {ports.get(name, name)}, got {port}")
     path = port_trial.ROOT / "scripts/mod-dependencies.json"
     deps = port_jar.decode(path.read_bytes(), path)[0]
     if not isinstance(deps, dict):
