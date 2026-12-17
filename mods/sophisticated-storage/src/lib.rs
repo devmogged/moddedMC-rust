@@ -8,6 +8,7 @@ mod cooking;
 mod decoration;
 mod decoration_parts;
 mod double_chests;
+mod dye_crafting;
 mod feeding;
 mod filter_menu;
 mod filters;
@@ -172,6 +173,7 @@ impl Mod for SophisticatedStorage {
         storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         release_catalog::register(api.content, registry)?;
+        dye_crafting::register(registry)?;
         packing::register(registry)?;
         group_packing::register(registry)?;
         tiers::register(registry)?;
