@@ -243,6 +243,24 @@ Keep performance changes in handwritten Rust or in the generator that emits a re
 
 The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired. Repeat the checks after a Minecraft update even if the mod JAR is unchanged.
 
+## Verify a fixed merchant payment
+
+Start with a local JAR and the [fisherman fixture](../tests/fixtures/quark-fisherman-legs.toml).
+
+```powershell
+$jar = "cache/port-jars/Quark-4.1-490.jar"
+python scripts/port_trades.py $jar --port mods/quark --check tests/fixtures/quark-fisherman-legs.toml
+python scripts/port_batch.py $jar --port-dir mods/quark --modules
+python scripts/port_recovery.py tests/fixtures/quark-fisherman-legs.toml --out tests/scenarios
+python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/mods --select "*CrabsModule.onTradesLoaded*"
+```
+
+Without `--port`, the survey lists methods taking a merchant event and the operands of direct list additions. It reads constructors, static factory calls and uncaptured offer lambdas, never executes the JAR and never treats a field name as an item ID. Match the full JVM handler to `--hooks` before linking a test. A helper can have the same event parameter without being a subscriber. A recipe with computed operands, a destination map or an enchanted book still needs review.
+
+The [trade policy](../mods/quark/trade-rules.json) pins a reviewed handler fingerprint and binds one Java field to a custom item. A single direct `EmeraldForItems` call supplies the profession and level references, payment count, max uses and XP for [the native offer](../mods/quark/src/release_trades.rs). Use `--port` with `--write` to create the initial module, then `--modules --adopt trade --write` to record it. A changed handler requires review. The optional `--check` compares the generated payment to the independent fixture. Review the field-to-item mapping, flag, carrier and price multiplier separately. Only the local `[trade]` table supplies scenario values. Use `--write` on the recovery command to regenerate the pair. Omit `config` for an offer without an off switch.
+
+A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers but supplies only one bread sale. The native package must add the other offer. A Survival player tries the plain carrier, then pays the real item for one emerald. The scenario checks exact slots, totals, drops and uses before and after a normal restart. A separate [disabled config](../tests/fixtures/quark-fisherman-legs/disabled.json) leaves just the control. This does not test random selection rates, forced crashes or client art.
+
 ## Generate transfer recovery checks
 
 Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.

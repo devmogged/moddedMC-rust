@@ -27,6 +27,7 @@ import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_trades
 import port_triggers
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -81,6 +82,12 @@ def generated(entry, goals, *, products=None, peers=None):
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "trade":
+                policy, _ = decode(rules.read_bytes(), rules)
+                report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])
+                chosen = port_trades.select(report, methods, policy)
+                expected = port_trades.module(chosen)
+                row.update(registrations=len(chosen), handlers=sorted(v["handler"] for v in policy.values()))
             elif name == "trigger":
                 files = port_triggers.generate(entry["jar"], port, digest=entry["sha256"], peers=peers)
                 expected = files.pop(output)

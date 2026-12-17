@@ -815,6 +815,9 @@ def render(row, *, settled=None, automatic=False):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
     if "menu" in row:
         return menu_cases(row)
+    if "trade" in row:
+        from port_trade_checks import trade_checks
+        return {name: encode_steps(steps) for name, steps in trade_checks(row, player_item_checks).items()}
     if "result" in row:
         return result_cases(row)
     if "break_inventory" in row:
