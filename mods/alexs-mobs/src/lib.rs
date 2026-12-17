@@ -1298,6 +1298,9 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::CombatRandom)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        // The entity prefix through vertical collision also contains the
+        // horizontal query. Both are needed: a landing is not a wall hit.
+        entities.require_extension(EntitiesExtension::VerticalCollision)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         entities.require_extension(EntitiesExtension::Arthropod)?;
