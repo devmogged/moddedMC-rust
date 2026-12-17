@@ -9,6 +9,10 @@ MAX_OBJ = 2 << 20
 MAX_FACES = 8192
 MAX_MATERIALS = 32
 EMPTY_ITEM = {"model": {"type": "minecraft:model", "model": "moddedmc:block/empty"}}
+ITEM_CONTEXTS = {
+    "gui", "ground", "fixed", "head", "firstperson_lefthand", "firstperson_righthand",
+    "thirdperson_lefthand", "thirdperson_righthand",
+}
 
 
 def asset(value, folder, suffix):
@@ -124,3 +128,86 @@ def check(part, namespace, key, read, visit, served, client):
                 raise ValueError(f"missing stock OBJ texture {texture}")
         else:
             visit(texture, source)
+
+
+def item_transforms(model):
+    """Normalize authored context vectors without changing rotation, UV or scale."""
+    if not isinstance(model, dict):
+        raise ValueError("invalid OBJ item model")
+    display = model.get("display", {})
+    if not isinstance(display, dict) or not display.keys() <= ITEM_CONTEXTS:
+        raise ValueError("invalid OBJ item display contexts")
+    for transform in display.values():
+        if not isinstance(transform, dict) or not transform.keys() <= {"rotation", "translation", "scale"}:
+            raise ValueError("invalid OBJ item display transform")
+        for key, vector in transform.items():
+            limit = {"rotation": 360, "translation": 80, "scale": 4}[key]
+            if (not isinstance(vector, list) or len(vector) != 3
+                    or any(type(value) not in (int, float) or not -limit <= value <= limit
+                           for value in vector)):
+                raise ValueError("invalid OBJ item display vector")
+    return display
+
+
+def check_items(namespace, read, visit, served, client, selected=None):
+    """An opt-in inventory mesh must resolve to a shared native part and a vanilla fallback."""
+    base = f"assets/{namespace}"
+    name = f"{base}/moddedmc/item_meshes.json"
+    native = read(name, optional=True, definition=True)
+    if native is None:
+        return 0
+    items = decode(native, name)[0]
+    if not isinstance(items, dict) or not 1 <= len(items) <= 256:
+        raise ValueError(f"invalid item mesh catalog {name}")
+    if selected is not None:
+        items = {key: value for key, value in items.items() if key == selected}
+        if not items:
+            return 0
+    parts_name = f"{base}/moddedmc/display_parts.json"
+    parts = decode(read(parts_name, definition=True), parts_name)[0]
+    if not isinstance(parts, dict):
+        raise ValueError(f"invalid display parts {parts_name}")
+    for item, row in sorted(items.items()):
+        if not valid_id(f"{namespace}:{item}") or not isinstance(row, dict) or set(row) != {
+                "part", "source", "fallback"}:
+            raise ValueError(f"invalid item mesh entry in {name}: {item}")
+        key = row["part"]
+        if key != item:
+            raise ValueError(f"invalid item mesh part in {name}: {item}")
+        if row["fallback"] != f"{namespace}:block/moddedmc/mesh_item/{item}":
+            raise ValueError(f"item mesh fallback must use the opt-in path in {name}: {item}")
+        part = parts.get(key)
+        if not isinstance(part, dict) or "obj" not in part:
+            raise ValueError(f"unknown OBJ item mesh part in {name}: {key}")
+        refs = []
+        for field in ("source", "fallback"):
+            value = row[field]
+            if not valid_id(value) or not value.startswith(namespace + ":"):
+                raise ValueError(f"invalid item mesh {field} in {name}: {item}")
+            refs.append(f"{base}/models/{value.split(':', 1)[1]}.json")
+        source, fallback = refs
+        stock = decode(read(fallback, definition=True), fallback)[0]
+        transforms = item_transforms(stock)
+        if "loader" in stock:
+            raise ValueError(f"non-vanilla item mesh fallback {fallback}")
+        if served:
+            item_name = f"{base}/items/{item}.json"
+            expected = {"model": {"type": "minecraft:model", "model": row["fallback"]}}
+            if decode(read(item_name), item_name)[0] != expected:
+                raise ValueError(f"server substituted OBJ item fallback in {item_name}")
+            if item_transforms(decode(read(fallback), fallback)[0]) != transforms:
+                raise ValueError(f"server substituted OBJ item transforms in {fallback}")
+        else:
+            # Upstream loader JSON verifies provenance, but is never staged into a
+            # vanilla resource pack. The fallback retains its authored transforms.
+            wrapper = f"{base}/models/item/{item}.json"
+            reference = decode(read(wrapper, stage=False), wrapper)[0]
+            if not isinstance(reference, dict) or reference.get("parent") != row["source"]:
+                raise ValueError(f"release item does not reference {source}")
+            model = decode(read(source, stage=False), source)[0]
+            if (item_transforms(model) != transforms or model.get("model") != part["obj"]
+                    or model.get("loader") not in {"forge:obj", "neoforge:obj"} or model.get("flip_v") is not True):
+                raise ValueError(f"release OBJ item source or transforms differ in {source}")
+        check(part, namespace, key, read, visit, served, client)
+        visit(fallback, name)
+    return len(items)

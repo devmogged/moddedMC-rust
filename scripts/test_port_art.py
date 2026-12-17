@@ -89,6 +89,56 @@ class ArtTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "substituted OBJ texture"):
             port_art.stage(self.port, [self.jar], served=True)
 
+    def test_obj_item_mesh_keeps_vanilla_fallback_and_exact_release_transforms(self):
+        display = {"gui": {"rotation": [30, 225, 0], "scale": [0.45, 0.45, 0.45]},
+                   "fixed": {"rotation": [90, 0, 0], "scale": [0.45, 0.45, 0.45]}}
+        rows = {"rotor": {"part": "rotor", "source": "demo:block/release_rotor",
+                          "fallback": "demo:block/moddedmc/mesh_item/rotor"}}
+        fallback = {"parent": "minecraft:block/block", "display": display}
+        self.native("models/block/moddedmc/mesh_item/rotor.json", fallback)
+        self.native("moddedmc/item_meshes.json", rows)
+        self.native("moddedmc/display_parts.json", {"rotor": {
+            "obj": "demo:models/block/rotor.obj", "textures": {"rotor": "demo:textures/block/rotor.png"}}})
+        obj = "assets/demo/models/block/rotor.obj"
+        texture = "assets/demo/textures/block/rotor.png"
+        source = "assets/demo/models/block/release_rotor.json"
+        wrapper = "assets/demo/models/item/rotor.json"
+        release = {obj: b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+                        b"usemtl rotor\nf 1/1 2/2 3/3\n",
+                   texture: PIXEL, wrapper: {"parent": "demo:block/release_rotor"},
+                   source: {"loader": "neoforge:obj", "model": "demo:models/block/rotor.obj",
+                            "flip_v": True, "display": display}}
+        self.release(release)
+        report, staged = port_art.stage(self.port, [self.jar])
+        self.assertEqual(report["obj_items"], 1)
+        self.assertEqual(set(staged), {obj, texture})
+        registered = self.registered(items={"demo:rotor": "demo:block/moddedmc/mesh_item/rotor"})
+        scoped, _ = port_art.stage(self.port, [self.jar], registered=registered,
+                                   select=["demo:rotor"], only_registered=True)
+        self.assertEqual(scoped["obj_items"], 1)
+        release[source]["display"] = {"gui": {"rotation": [30, 45, 0]}}
+        self.release(release)
+        with self.assertRaisesRegex(ValueError, "source or transforms differ"):
+            port_art.stage(self.port, [self.jar])
+        triangle = [[0, 0, 0, 0, 1], [1, 0, 0, 1, 1], [0, 1, 0, 0, 0], [0, 1, 0, 0, 0]]
+        served = {
+            "assets/demo/items/moddedmc/parts/rotor.json":
+                {"model": {"type": "minecraft:model", "model": "moddedmc:block/empty"}},
+            "assets/demo/items/rotor.json":
+                {"model": {"type": "minecraft:model", "model": "demo:block/moddedmc/mesh_item/rotor"}},
+            "assets/demo/models/block/moddedmc/mesh_item/rotor.json": fallback,
+            "assets/demo/moddedmc/meshes/moddedmc/parts/rotor.json":
+                {"version": 1, "layers": [{"texture": "demo:textures/block/rotor.png", "quads": [triangle]}]},
+            texture: PIXEL,
+        }
+        self.release(served)
+        report, _ = port_art.stage(self.port, [self.jar], served=True)
+        self.assertEqual(report["obj_items"], 1)
+        served["assets/demo/items/rotor.json"]["model"]["model"] = "minecraft:block/stone"
+        self.release(served)
+        with self.assertRaisesRegex(ValueError, "substituted OBJ item fallback"):
+            port_art.stage(self.port, [self.jar], served=True)
+
     def test_targeted_trial_still_requires_each_selected_parent(self):
         self.native("moddedmc/display_parts.json", {"unrelated": "other:missing"})
         self.native("models/unused.json", {"parent": "other:missing"})

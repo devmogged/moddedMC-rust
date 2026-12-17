@@ -1,0 +1,7 @@
+{
+  "crushing_wheel": {
+    "part": "crushing_wheel",
+    "source": "create:block/crushing_wheel/item",
+    "fallback": "create:block/moddedmc/mesh_item/crushing_wheel"
+  }
+}

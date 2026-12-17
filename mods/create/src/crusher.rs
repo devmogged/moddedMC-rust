@@ -72,7 +72,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             id: ID,
             display_name: "Crushing Wheel",
             entity: ID,
-            item_model: "minecraft:block/polished_deepslate",
+            item_model: "create:block/moddedmc/mesh_item/crushing_wheel",
             states: &states,
         },
         Some(crate::placed_state),

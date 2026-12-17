@@ -270,6 +270,7 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     size = 0
     parts = 0
     obj_parts = 0
+    obj_items = 0
     roots = {}
     screen_roots, recipes = {}, {}
     chest_catalog = {}
@@ -405,6 +406,9 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                             roots[root] = f"{name} {key}"
                     except ValueError as error:
                         raise ValueError(f"{name} {key}: {error}") from error
+        if assets is not None and not only_registered:
+            for path in sorted(assets.glob("*/moddedmc/item_meshes.json")):
+                obj_items += port_obj_art.check_items(path.parent.parent.name, read, visit, served, client)
         for value in models:
             if root := location(value, client=client):
                 roots[root] = "--model"
@@ -488,6 +492,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                         for _, descriptor in descriptors:
                             port_rig_art.check(descriptor, read, visit, served, files, client)
                         rigs[key] = [model for model, _ in descriptors]
+                    if only_registered and key in row["items"]:
+                        obj_items += port_obj_art.check_items(ns, read, visit, served, client, selected=path)
                     roots.update(dict.fromkeys(names, key))
                     if (not chest and ids and all(value.startswith("minecraft:") for value in ids)
                             and key not in row["special"] and key not in rigs):
@@ -509,6 +515,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
         report["virtual_fluid_sprites"] = len(virtual_fluids)
     if obj_parts:
         report["obj_display_parts"] = obj_parts
+    if obj_items:
+        report["obj_items"] = obj_items
     if client:
         report["client"] = client.identity
     if screens:
