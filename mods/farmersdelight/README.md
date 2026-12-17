@@ -85,3 +85,30 @@ constructor argument, **not** a registry ID, a tick count or proof of
 crafting. Check those against the source Minecraft version. The six
 1.3.4 rows match the release's `minecraft:small_flowers` item additions;
 wild rice isn't one of them.
+
+## Check what villagers pick up and eat
+
+`CommonSetup.registerItemSetAdditions` changes two different 1.21.1 tables.
+For an offline review of that exact release, use:
+
+```powershell
+python -B mods/farmersdelight/verify_villager_diet.py $jar
+```
+
+A number under `nutrition` is the villager food value, not player hunger.
+`null` means pickup only, e.g. a rice panicle. This mod-local reader
+requires the pinned JAR, verifies the two literal collection updates and
+resolves the suppliers against the item registry. It neither executes the
+JAR nor infers the results of arbitrary setup code.
+
+To compare all seven registrations, pickup memberships and effective
+food components with a trusted package, reuse the isolated item probe:
+
+```powershell
+python -B mods/farmersdelight/verify_villager_diet.py $jar `
+  --verify-items cache/fd-pack --bin-dir engine/target/pack --port-number 28644
+```
+
+This checks the effective `minecraft:villager_picks_up` tag and
+`minecraft:villager_food` component (including its absence), not whether
+the AI picked an item up, bred or planted a crop.
