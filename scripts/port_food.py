@@ -6,8 +6,11 @@ from port_classfile import builder_call, constructor, initializers
 
 FOOD = "net/minecraft/world/food/FoodProperties"
 BUILDER = FOOD + "$Builder"
+ITEM = "net/minecraft/world/item/Item"
 EFFECT = "net/minecraft/world/effect/MobEffect"
 EFFECT_INSTANCE = EFFECT + "Instance"
+# Direct named vanilla fields with verified registry IDs; no legacy guesses.
+NAMED_REMAINDERS = {"BOWL", "BUCKET", "GLASS_BOTTLE", "NAUTILUS_SHELL", "STICK", "TURTLE_SCUTE"}
 # Vanilla fields in Mojang mappings and Forge 1.20.1 SRG mappings. Mod effect
 # holders need a port of their own and must never fall through to these IDs.
 EFFECT_IDS = {name: "minecraft:" + key for named, srg, key in (
@@ -64,13 +67,33 @@ def effect_instance(body, holders=None):
                 ambient=bool(ambient), show_particles=bool(visible), show_icon=bool(visible))
 
 
+def effect_supplier(supplier, methods, holders):
+    body = methods.get(supplier, [])
+    if supplier[2] != f"()L{EFFECT_INSTANCE};" or body[-1:] != [("ARETURN",)]:
+        raise ValueError("unresolved food effect supplier")
+    body = body[:-1]
+    if body and body[-1][0] == "INVOKESTATIC":
+        # javac may emit a literal-only call to a same-class constructor helper.
+        # Evaluate one call, with no control flow or computed arguments; pass the
+        # substituted body back through the same strict effect/holder checks.
+        target = body[-1][1:]
+        args = body[:-1]
+        if (len(target) != 3 or target[0] != supplier[0] or not 1 <= len(args) <= 4
+                or target[2] != f"({'I' * len(args)})L{EFFECT_INSTANCE};"
+                or any(len(op) != 2 or op[0] != "INT" for op in args)):
+            raise ValueError("unresolved food effect helper")
+        helper = methods.get(target, [])
+        if helper[-1:] != [("ARETURN",)]:
+            raise ValueError("unresolved food effect helper")
+        loads = {(f"ILOAD_{slot}",): value for slot, value in enumerate(args)}
+        loads.update({("ILOAD", str(slot)): value for slot, value in enumerate(args)})
+        body = [loads.get(op, op) for op in helper[:-1]]
+    return effect_instance(body, holders)
+
+
 def food_effect(code, i, methods, holders=None):
     if code[i][0] == "SUPPLIER":
-        supplier = code[i][1:]
-        body = methods.get(supplier, [])
-        if supplier[2] != f"()L{EFFECT_INSTANCE};" or body[-1:] != [("ARETURN",)]:
-            raise ValueError("unresolved food effect supplier")
-        effect = effect_instance(body[:-1], holders)
+        effect = effect_supplier(code[i][1:], methods, holders)
         argument = "Ljava/util/function/Supplier;"
         i += 1
     else:
@@ -86,14 +109,24 @@ def food_effect(code, i, methods, holders=None):
     return dict(type="apply_effects", probability=float(code[i][1]), effects=[effect]), i + 1
 
 
-def food_profile(nutrition, saturation, always, seconds, meat=False, effects=()):
+def named_remainder(op):
+    if (len(op) == 4 and op[:2] == ("GETSTATIC", ITEM + "s")
+            and op[2] in NAMED_REMAINDERS and op[3] == f"L{ITEM};"):
+        return "minecraft:" + op[2].lower()
+    return None
+
+
+def food_profile(nutrition, saturation, always, seconds, meat=False, effects=(), use_remainder=None):
     if not 0 <= nutrition <= 100 or not 0 <= saturation <= 20_000 or not 0 < seconds <= 30:
         raise ValueError("invalid food values")
     consumable = {"consume_seconds": seconds, "animation": "eat", "has_consume_particles": True}
     if effects:
         consumable["on_consume_effects"] = effects
-    return {"minecraft:food": {"nutrition": nutrition, "saturation": saturation, "can_always_eat": always},
-            "minecraft:consumable": consumable}, meat
+    components = {"minecraft:food": {"nutrition": nutrition, "saturation": saturation, "can_always_eat": always},
+                  "minecraft:consumable": consumable}
+    if use_remainder:
+        components["minecraft:use_remainder"] = {"id": use_remainder, "count": 1}
+    return components, meat
 
 
 def food(code, methods, holders=None):
@@ -109,6 +142,7 @@ def food(code, methods, holders=None):
     if code[:3] != constructor(BUILDER):
         raise ValueError("custom food factory")
     nutrition = modifier = None
+    use_remainder = None
     fast = always = meat = False
     effects = []
     i = 3
@@ -131,6 +165,12 @@ def food(code, methods, holders=None):
             always = True
         elif builder_call(op, BUILDER, {"fast", "m_38766_"}):
             fast = True
+        elif (i + 1 < len(code) and (target := named_remainder(op))
+              and builder_call(code[i + 1], BUILDER, {"usingConvertsTo"}, "Lnet/minecraft/world/level/ItemLike;")):
+            if use_remainder:
+                raise ValueError("duplicate food conversion")
+            use_remainder = target
+            i += 1
         elif (op[:2] == ("INVOKEVIRTUAL", BUILDER) and op[2] in {"build", "m_38767_"}
               and op[3] == f"()L{FOOD};" and i == len(code) - 1):
             if nutrition is None or modifier is None:
@@ -149,7 +189,7 @@ def food(code, methods, holders=None):
                 return struct.unpack(">f", struct.pack(">f", value))[0]
 
             return food_profile(nutrition, f32(nutrition * f32(modifier) * 2), always,
-                                0.8 if fast else 1.6, meat, effects)
+                                0.8 if fast else 1.6, meat, effects, use_remainder)
         else:
             raise ValueError("food effects or extra properties")
         i += 1

@@ -384,6 +384,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Folding Locometal doors](../tests/scenarios/railways-mounted-folding-doors.txt) move together, preserve the open state across restart and return both halves on disassembly.
   - [Chunk Loaded](../tests/scenarios/railways-chunk-waits.txt) waits across a restart, then releases the train when a player returns to simulation range. Use `powered | railways:loaded & delay 3s` for a [timed alternative](../tests/scenarios/railways-wait-alternatives.txt). Waypoints and the redstone link instruction remain open.
 
+## Veggies Delight
+- [ ] Wandering trader pool and payment
+  - The locked 1.9.3 Java release adds eight [fixed sales](../tests/fixtures/port-import/veggies-settings/wandering-sales.json) to the generic pool when its [trade flag](../tests/fixtures/port-import/veggies-settings/settings-rules.json) is on. A native package still needs to bind the items and test the disabled pool, Survival payment, offer usage and restart.
+- [ ] Farmer trades and payment
+  - The [farmer trade flag](../tests/fixtures/port-import/veggies-settings/settings-rules.json) guards a separate handler. Its profession-specific lists and offer factories still need review, native wiring and gameplay checks.
+
 ## Waystones
 - [x] Placement and travel
 - [ ] Release port public distribution (#16)

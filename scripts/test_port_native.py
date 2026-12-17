@@ -290,7 +290,7 @@ class NativeTest(JavaFixture):
         self.assertNotIn("demo:choice", rust)
         script = port_native.scenario(["demo"], items, eat=True).decode()
         self.assertIn("with demo:cup 16", script)
-        self.assertEqual(script.count("bot use-item main"), 1)
+        self.assertEqual(script.split("cmd tick rate 100\n", 1)[1].count("bot use-item main"), 1)
         self.assertIn("foodSaturationLevel", script)
 
     def test_shared_registration_reader_keeps_versions_and_empty_releases_separate(self):
@@ -546,7 +546,7 @@ class NativeTest(JavaFixture):
         self.assertEqual(components["minecraft:use_remainder"], {"id": "minecraft:turtle_scute", "count": 1})
         self.assertIn('("demo:stew", "minecraft:turtle_scute")', port_native.module(items).decode())
         script = port_native.scenario(["demo"], items, eat=True).decode()
-        self.assertEqual(script.count("bot use-item main"), 5)
+        self.assertEqual(script.split("cmd tick rate 100\n", 1)[1].count("bot use-item main"), 5)
         self.assertIn("Found 2 matching item && clear tester minecraft:turtle_scute 0", script)
 
     def test_paired_block_helper_uses_constructor_even_with_one_model(self):

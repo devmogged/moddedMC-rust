@@ -6,18 +6,21 @@ import json
 import os
 import re
 import struct
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
 from port_classfile import read_classes
+from port_config_static import SPECS
 from port_jar import MAX_TOTAL, RESERVED, Release, decode, safe_path
 
 ZETA = "Lorg/violetmoon/zeta/"
 ZETA_EVENTS = {ZETA + "event/bus/PlayEvent;": "play", ZETA + "event/bus/LoadEvent;": "load"}
 ZETA_MODULE = ZETA + "module/ZetaLoadModule;"
-MARKERS = (b"org/spongepowered/asm/mixin/", b"com/llamalad7/mixinextras/", b"/SubscribeEvent;",
+SPEC_SCALARS = tuple(f"L{spec}${kind}Value;" for spec in SPECS for kind in ("Boolean", "Int"))
+MARKERS = (*(f"L{spec}$Builder;".encode() for spec in SPECS),
+           b"org/spongepowered/asm/mixin/", b"com/llamalad7/mixinextras/", b"/SubscribeEvent;",
            *(marker.encode() for marker in (*ZETA_EVENTS, ZETA_MODULE, ZETA + "config/Config;")),
            b"/IEventBus", b"net/fabricmc/fabric/api/event/Event",
            b"registries/DeferredRegister", b"net/minecraft/core/Registry", b"net/minecraft/class_2378",
@@ -221,6 +224,9 @@ def record(row, path, result):
     if not symbol(owner) or owner + ".class" != path:
         row["review"].append(f"{path}: invalid class name")
         return
+    for method, refs in result.pop("access", {}).items():
+        if symbol(method):
+            row.setdefault("_access", {})[owner + "." + method] = refs
     for method, refs in result.pop("links", {}).items():
         if row["edges"] >= MAX_LINKS:
             if row["edges"] == MAX_LINKS:
@@ -336,7 +342,8 @@ class Batch:
     def finish(self):
         if not self.pending:
             return
-        lines = read_classes("ReadPortHooks", self.frames, *self.overrides, *(["trace"] if self.trace else []))
+        lines = read_classes("ReadPortHooks", self.frames, *SPEC_SCALARS, *self.overrides,
+                             *(["trace"] if self.trace else []))
         for (row, name), line in zip(self.pending, lines, strict=True):
             row["raw"].append((name, json.loads(line)))
         self.pending.clear()
@@ -459,7 +466,11 @@ def activity(row, hook):
         # Zeta gates play-bus subscriptions separately from loading.
         return "load"
     module = row.get("modules", {}).get(hook["owner"])
-    if not module or hook.get("phase") != "play":
+    return module_default(module) if hook.get("phase") == "play" else "unknown"
+
+
+def module_default(module):
+    if not module:
         return "unknown"
     enabled = module.get("enabledByDefault", True)
     if type(enabled) is not bool or type(module.get("clientReplacement", False)) is not bool:
@@ -488,7 +499,9 @@ def triage(row, mapping):
             if any(reason.startswith(key + ":") for reason in row.get("stale", ())):
                 evidence = "stale"
         entry = dict(activity=next(iter(modes)) if len(modes) == 1 else "ambiguous",
-                     evidence=evidence, operations=operations)
+                     evidence=evidence, operations=operations,
+                     kinds=sorted({hook.get("kind", "unknown") for hook in hooks}),
+                     targets=sorted({t for hook in hooks for t in hook["targets"]}))
         if any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys():
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
         if (entry["activity"] not in {"client_only", "disabled", "ambiguous", "load"}
@@ -501,6 +514,54 @@ def triage(row, mapping):
             entry["category"] = category
         result[key] = entry
     return result
+
+
+def bind_settings(row):
+    """Representative shortest literal-read paths, not registration or execution evidence."""
+    source = row.pop("_access", {})
+    fields = {owner + "." + name: module_default(row["modules"].get(owner))
+              for owner, names in row.get("config", {}).items() for name in names}
+    if not fields:
+        return
+    # Retain only exact links between inspected classes. No virtual dispatch,
+    # unrelated registrations, writes, inferred callbacks or class-name heuristics.
+    graph = {}
+    budget = 16_384
+    for method, refs in source.items():
+        local = [r for r in refs if r in fields or r in source]
+        if len(refs) > 64 or any(not symbol(r) for r in refs):
+            graph[method] = None
+            continue
+        budget -= len(local)
+        if budget < 0:
+            row["review"].append("too many candidate configuration reads")
+            return
+        if local:
+            graph[method] = local
+    for site, entry in row["triage"].items():
+        if site not in graph:
+            continue
+        reads, via = {}, {site: []}
+        pending = deque([site])
+        while pending:
+            method = pending.popleft()
+            if graph[method] is None:
+                entry["settings_review"] = "incomplete"
+                break
+            for ref in graph[method]:
+                if ref in fields:
+                    reads.setdefault(ref, dict(via=via[method], module_default=fields[ref]))
+                elif ref in graph and ref not in via:
+                    if len(via[method]) == 3:
+                        entry["settings_review"] = "incomplete"
+                        continue
+                    via[ref] = [*via[method], ref]
+                    pending.append(ref)
+            if len(via) > 32 or len(reads) > 24:
+                entry["settings_review"] = "incomplete"
+                break
+        if reads and "settings_review" not in entry:
+            entry["settings_reads"] = reads
 
 
 def triage_counts(row):
@@ -570,6 +631,7 @@ def report(entries, patterns=(), comparisons=None):
     for row in current + previous:
         row["triage"] = triage(row, mapping)
         bind_item_rays(row)
+        bind_settings(row)
     if patterns:
         select(current + previous, patterns)
     for i, old in zip(before, previous, strict=True):

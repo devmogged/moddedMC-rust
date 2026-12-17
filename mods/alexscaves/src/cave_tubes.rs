@@ -7,7 +7,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    galena::{Material, register_block, whole_block},
+    galena::{Material, register_passive_block, whole_block},
     neodymium::{FACES, relative},
 };
 
@@ -137,7 +137,7 @@ pub(crate) fn register(
             }
         }
     }
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

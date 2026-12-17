@@ -10,7 +10,7 @@ use moddedmc_api::{
 use crate::{
     CONTENT,
     catalog::Food,
-    galena::{Material, register_block, whole_block},
+    galena::{Material, register_passive_block, whole_block},
     neodymium::{FACES, relative},
 };
 
@@ -100,7 +100,7 @@ pub(crate) fn register(
         (variant.x, variant.y) = (x, y);
         variant
     });
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -141,7 +141,7 @@ pub(crate) fn register(
             berries.push(variant);
         }
     }
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -204,7 +204,7 @@ pub(crate) fn register(
                 }
             }
         }
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,

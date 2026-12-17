@@ -8,13 +8,14 @@ import re
 from collections import Counter
 from pathlib import Path
 
+import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
 OUTPUT = "src/release_settings.rs"
-SPECS = ("net/neoforged/neoforge/common/ModConfigSpec", "net/minecraftforge/common/ForgeConfigSpec")
+SPECS = port_config_static.SPECS
 LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 2**31 - 1}
 STRING = "Ljava/lang/String;"
 # JVM method descriptors allow 255 slots including the instance, builder, label and path.
@@ -33,10 +34,11 @@ def constructor(methods, owner, desc):
     return code, {name: kind for name, kind in fields if writes[name] == 1}
 
 
-def definition(code, i, spec, *, parameter=False):
+def definition(code, i, spec, *, parameter=False, receiver=None):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
+    minimum = 1 if receiver is not None else 2
     boolean = kind == f"L{spec}$BooleanValue;"
     if boolean and not parameter:
         call = ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){kind}")
@@ -44,26 +46,30 @@ def definition(code, i, spec, *, parameter=False):
     elif kind == f"L{spec}$IntValue;":
         call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III){kind}")
         start = i - 5
-        if start < 2 or any(op[0] != "INT" for op in code[i-3:i-1]):
+        if start < minimum or any(op[0] != "INT" for op in code[i-3:i-1]):
             raise ValueError(f"{name}: nonliteral bounds")
         bounds = [int(code[i-3][1]), int(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < 2 or code[i-1] != call or code[start] != ("STRING", name)
+    if (start < minimum or code[i-1] != call or len(code[start]) != 2 or code[start][0] != "STRING"
+            or receiver is None and code[start][1] != name
             or code[start+1][0] != ("LOAD" if parameter else "INT")):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
-    value = int(code[start+1][1])
+    key, value = code[start][1], int(code[start+1][1])
     while start >= 2 and code[start-1] in (
             ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
             ("INVOKEVIRTUAL", builder, "translation", f"({STRING})L{builder};")):
         if code[start-2][0] not in ("TEXT", "STRING"):
             raise ValueError(f"{name}: computed builder metadata")
         start -= 2
-    if start < 2 or code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
+    if receiver is not None:
+        if code[:start] != [receiver]:
+            raise ValueError(f"{name}: expected original static builder")
+    elif start < 2 or code[start-2:start] != [("LOAD", "0"), ("LOAD", "1")]:
         raise ValueError(f"{name}: unknown builder")
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
         raise ValueError(f"{name}: default outside declared range")
-    return dict(key=name, operand=value if bounds else bool(value), bounds=bounds)
+    return dict(key=key, operand=value if bounds else bool(value), bounds=bounds)
 
 
 def group(methods, child, spec, desc, slots=(3, 4)):
@@ -363,6 +369,7 @@ def scan(jar, expected=None):
         if owner in owners:
             raise ValueError(f"{owner}: ambiguous builder and annotated settings")
         owners[owner] = config
+    port_config_static.attach(owners, jar, release.sha256, reg, methods, definition)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -415,7 +422,8 @@ def select_forwarded(row, child, schema):
 
 def select(report, policy, *, proof=None):
     import port_config_fields
-    maps = ("groups", "values", "initializers", "literals", "additional_values", "forwarded", "additional_forwarded")
+    maps = ("groups", "values", "initializers", "literals", "static_specs",
+            "additional_values", "forwarded", "additional_forwarded")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -476,6 +484,10 @@ def select(report, policy, *, proof=None):
                 raise ValueError(f"{declaring}.{name}: {reason}")
             value = config[source][name]
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for name, field in port_config_static.select(owner, row, policy.get("static_specs", {}), native_type):
+        if name in chosen:
+            raise ValueError(f"{owner}.{name}: duplicate settings field")
+        chosen[name] = field
     for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
         if name in chosen:
             raise ValueError(f"{name}: duplicate settings field")
@@ -491,8 +503,12 @@ def check_update(before, after):
     for name in sorted(before.keys() | after.keys()):
         if name not in before or name not in after:
             raise ValueError(f"review new or retired settings field {name}")
+        provider.check_lists(name, before[name], after[name])
         old, new = before[name], after[name]
-        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory", "parameters")):
+        identity = ("group", "label", "descriptor", "factory", "parameters")
+        if "config_path" in old or "config_path" in new:
+            identity += ("declaring", "keys", "types", "config_path", "builder", "spec")
+        if any(old.get(key) != new.get(key) for key in identity):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
             raise ValueError(f"review saved data before reducing {name}")
@@ -512,6 +528,9 @@ def module(chosen):
             if previous != row["group"]:
                 previous = row["group"]
                 lines.extend(["", "// " + ", ".join(row["keys"])])
+            if "&[&str]" in row["types"]:
+                lines.append(provider.render_lists(name, row))
+                continue
         if len(values) > 1:
             kind, title = "(" + ", ".join(row["types"]) + ")", "(" + ", ".join(values) + ")"
         else:

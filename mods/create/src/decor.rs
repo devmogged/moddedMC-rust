@@ -135,10 +135,11 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             state.rotating_model = model;
         }
         let states = [state];
+        let id = format!("create:{path}");
         content.add_block(
             registry,
             &Block {
-                id: &format!("create:{path}"),
+                id: &id,
                 display_name: name,
                 entity: "",
                 item_model: &format!("create:item/{path}"),
@@ -146,6 +147,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, vertical, horizontal) in data::PILLARS {
         let states = [
@@ -153,10 +155,11 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             state(AXIS_PROPERTIES[0], physical, horizontal, 90, 90),
             state(AXIS_PROPERTIES[2], physical, horizontal, 90, 0),
         ];
+        let id = format!("create:{path}");
         content.add_block(
             registry,
             &Block {
-                id: &format!("create:{path}"),
+                id: &id,
                 display_name: name,
                 entity: "",
                 item_model: &format!("create:item/{path}"),
@@ -164,6 +167,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(crate::placed_state),
         )?;
+        content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, double) in slab_data::SLABS {
         let material = stone_material(path).ok_or(RegistrationError::InvalidDefinition)?;
@@ -546,6 +550,7 @@ fn register_slab(
         },
         None,
     )?;
+    content.skip_tick_events(registry, &id)?;
     content.set_block_material(registry, &id, material)
 }
 
@@ -601,6 +606,7 @@ fn register_stairs(
         },
         None,
     )?;
+    content.skip_tick_events(registry, &id)?;
     content.set_block_material(registry, &id, material)
 }
 
@@ -653,6 +659,7 @@ fn register_wall(
         },
         None,
     )?;
+    content.skip_tick_events(registry, &id)?;
     content.set_block_material(registry, &id, material)
 }
 

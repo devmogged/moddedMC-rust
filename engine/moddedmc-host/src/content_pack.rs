@@ -10,7 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use axum::{Router, extract::Path, http::StatusCode, routing::get};
+use axum::{
+    Router,
+    body::Body,
+    extract::Path,
+    http::{StatusCode, header},
+    response::IntoResponse,
+    routing::get,
+};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
@@ -22,6 +29,8 @@ use pumpkin_protocol::{
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
+use tokio_util::io::ReaderStream;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::content_walls::{self, WallSelector};
@@ -43,7 +52,7 @@ const PLACEHOLDER: &str = "moddedmc:block/placeholder";
 const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
 const MAX_CREATIVE_BYTES: usize = 512 * 1024;
 const MAX_CREATIVE_ENTRIES: usize = 4096;
-const MAX_ASSET: u64 = 8 * 1024 * 1024;
+pub const MAX_ASSET: u64 = 8 * 1024 * 1024;
 const MAX_CATALOG_FILES: usize = 120_000;
 const MAX_CATALOG_MANIFEST: usize = 24 * 1024 * 1024;
 
@@ -71,15 +80,38 @@ static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
     by_namespace: BTreeMap::new(),
 });
 
+type ArchiveBatch = (Arc<crate::mmc_archive::MmcArchive>, Vec<(String, usize)>);
+
+#[derive(Clone)]
+pub enum AssetRoot {
+    Dir(PathBuf),
+    Mmc(Arc<crate::mmc_archive::MmcArchive>),
+}
+
+#[derive(Clone)]
+pub enum ShippedAsset {
+    File(PathBuf),
+    Archive(Arc<crate::mmc_archive::MmcArchive>, usize, u64),
+}
+
+impl ShippedAsset {
+    fn len(&self) -> Option<u64> {
+        match self {
+            Self::File(path) => fs::metadata(path).ok().map(|meta| meta.len()),
+            Self::Archive(_, _, size) => Some(*size),
+        }
+    }
+}
+
 #[derive(Default)]
 struct AssetRoots {
-    all: Vec<PathBuf>,
+    all: Vec<AssetRoot>,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
 
 impl AssetRoots {
-    fn push(&mut self, root: PathBuf) {
+    fn push(&mut self, root: AssetRoot) {
         self.all.push(root);
         self.by_namespace.clear();
     }
@@ -96,33 +128,63 @@ impl AssetRoots {
             .collect()
     }
 
-    fn find(&mut self, path: &str) -> Option<PathBuf> {
+    fn find(&mut self, path: &str) -> Option<ShippedAsset> {
         let Some((namespace, _)) = path
             .strip_prefix("assets/")
             .and_then(|path| path.split_once('/'))
         else {
-            return self
-                .all
-                .iter()
-                .map(|root| root.join(path))
-                .find(|file| file.is_file());
+            for root in &self.all {
+                match root {
+                    AssetRoot::Dir(dir) => {
+                        let file = dir.join(path);
+                        if file.is_file() {
+                            return Some(ShippedAsset::File(file));
+                        }
+                    }
+                    AssetRoot::Mmc(archive) => {
+                        if let Some((index, size)) = archive.entry_meta(path) {
+                            return Some(ShippedAsset::Archive(Arc::clone(archive), index, size));
+                        }
+                    }
+                }
+            }
+            return None;
         };
-        // The pack build looks up about 100k paths, most of them absent. One directory walk per
+        // The pack build looks up about 100k paths, most of them absent. One index per
         // namespace replaces a filesystem probe per lookup.
         let files = self
             .by_namespace
             .entry(namespace.to_owned())
             .or_insert_with(|| {
                 let mut files = HashMap::new();
+                let ns_prefix = format!("assets/{namespace}/");
                 for (index, root) in self.all.iter().enumerate() {
-                    let mut prefix = format!("assets/{namespace}");
-                    list_asset_files(&root.join(&prefix), &mut prefix, &mut |file| {
-                        files.entry(file.to_owned()).or_insert(index);
-                    });
+                    match root {
+                        AssetRoot::Dir(dir) => {
+                            let mut prefix = format!("assets/{namespace}");
+                            list_asset_files(&dir.join(&prefix), &mut prefix, &mut |file| {
+                                files.entry(file.to_owned()).or_insert(index);
+                            });
+                        }
+                        AssetRoot::Mmc(archive) => {
+                            for file in archive.asset_paths() {
+                                if file.starts_with(&ns_prefix) {
+                                    files.entry(file.clone()).or_insert(index);
+                                }
+                            }
+                        }
+                    }
                 }
                 files
             });
-        files.get(path).map(|&root| self.all[root].join(path))
+        let &root_idx = files.get(path)?;
+        match &self.all[root_idx] {
+            AssetRoot::Dir(dir) => Some(ShippedAsset::File(dir.join(path))),
+            AssetRoot::Mmc(archive) => {
+                let (index, size) = archive.entry_meta(path)?;
+                Some(ShippedAsset::Archive(Arc::clone(archive), index, size))
+            }
+        }
     }
 }
 
@@ -158,7 +220,28 @@ pub fn add_asset_root(root: PathBuf) {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(root);
+        .push(AssetRoot::Dir(root));
+}
+
+pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
+    crate::text_localization::add_languages_from_archive(&archive);
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(AssetRoot::Mmc(archive));
+}
+
+pub fn close_archive_readers() {
+    let roots = ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .all
+        .clone();
+    for root in roots {
+        if let AssetRoot::Mmc(archive) = root {
+            archive.close_reader();
+        }
+    }
 }
 
 pub struct Catalog {
@@ -168,7 +251,34 @@ pub struct Catalog {
     pub logical_block_models: bool,
 }
 
-type CatalogFiles = (Bytes, Arc<BlobIndex>);
+const MANIFEST_PREFIX: &str = "resource-pack-manifest-";
+const BLOB_INDEX_PREFIX: &str = "resource-pack-blobs-";
+const BLOB_INDEX_MAGIC: &[u8; 8] = b"MMBLB01\0";
+const MAX_BLOB_INDEX: u64 = 64 * 1024 * 1024;
+
+#[derive(Clone)]
+struct CatalogFiles {
+    manifest_hash: [u8; 32],
+    manifest_size: u64,
+    manifest_path: PathBuf,
+    blob_index_path: PathBuf,
+    blob_index_size: u64,
+}
+
+fn manifest_file_name(manifest_hash: &[u8; 32]) -> String {
+    format!("{MANIFEST_PREFIX}{}.json", hex(manifest_hash))
+}
+
+fn blob_index_file_name(manifest_hash: &[u8; 32]) -> String {
+    format!("{BLOB_INDEX_PREFIX}{}.bin", hex(manifest_hash))
+}
+
+fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Result<()> {
+    let mut temp = NamedTempFile::new_in(dir)?;
+    temp.write_all(bytes)?;
+    temp.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
@@ -1036,18 +1146,9 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let offered_manifest = if let Some((manifest, blob_index)) = catalog {
-        let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
-        app = app
-            .route(
-                &format!("/manifest-{}.json", hex(&manifest_hash)),
-                get(move || async move { ([("content-type", "application/json")], manifest) }),
-            )
-            .route("/assets/{hash}", asset_route(&asset_zip, blob_index)?);
-        Some(manifest_hash)
-    } else {
-        None
-    };
+    let offered_manifest = catalog
+        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat))
+        .transpose()?;
     let logical_block_models = blocks
         .iter()
         .any(|block| block.states.iter().any(|state| state.logical_model));
@@ -1084,6 +1185,7 @@ pub fn configure(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .by_namespace = BTreeMap::new();
+    close_archive_readers();
     Ok(display_models)
 }
 
@@ -1104,16 +1206,75 @@ impl BlobIndex {
         }
     }
 
-    fn len(&self) -> usize {
-        self.entries.len()
+    fn encode(&self) -> io::Result<Vec<u8>> {
+        let count = u32::try_from(self.entries.len()).map_err(io::Error::other)?;
+        let paths_len = u32::try_from(self.paths.len()).map_err(io::Error::other)?;
+        let mut out = Vec::with_capacity(
+            BLOB_INDEX_MAGIC.len() + 8 + self.paths.len() + self.entries.len() * 40,
+        );
+        out.extend_from_slice(BLOB_INDEX_MAGIC);
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&paths_len.to_le_bytes());
+        out.extend_from_slice(self.paths.as_bytes());
+        for &(digest, start, len) in &self.entries {
+            out.extend_from_slice(&digest);
+            out.extend_from_slice(&start.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+        }
+        Ok(out)
     }
 
-    fn iter(&self) -> impl Iterator<Item = ([u8; 32], &str)> + '_ {
-        self.entries.iter().map(|&(digest, start, len)| {
-            let start = start as usize;
-            let end = start + len as usize;
-            (digest, &self.paths[start..end])
+    fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid blob index");
+        let rest = bytes.strip_prefix(BLOB_INDEX_MAGIC).ok_or_else(invalid)?;
+        let (header, rest) = rest.split_at_checked(8).ok_or_else(invalid)?;
+        let count = u32::from_le_bytes(header[0..4].try_into().map_err(|_| invalid())?) as usize;
+        let paths_len =
+            u32::from_le_bytes(header[4..8].try_into().map_err(|_| invalid())?) as usize;
+        let (path_bytes, rest) = rest.split_at_checked(paths_len).ok_or_else(invalid)?;
+        let expected_entries = count.checked_mul(40).ok_or_else(invalid)?;
+        if rest.len() != expected_entries {
+            return Err(invalid());
+        }
+        let paths = std::str::from_utf8(path_bytes)
+            .map_err(|_| invalid())?
+            .to_owned();
+        let mut entries = Vec::with_capacity(count);
+        let mut prev_digest: Option<[u8; 32]> = None;
+        for chunk in rest.as_chunks::<40>().0 {
+            let digest: [u8; 32] = chunk[0..32].try_into().map_err(|_| invalid())?;
+            if prev_digest.is_some_and(|prev| digest <= prev) {
+                return Err(invalid());
+            }
+            prev_digest = Some(digest);
+            let start = u32::from_le_bytes(chunk[32..36].try_into().map_err(|_| invalid())?);
+            let len = u32::from_le_bytes(chunk[36..40].try_into().map_err(|_| invalid())?);
+            let end = (start as usize)
+                .checked_add(len as usize)
+                .ok_or_else(invalid)?;
+            if paths.get(start as usize..end).is_none() {
+                return Err(invalid());
+            }
+            entries.push((digest, start, len));
+        }
+        Ok(Self {
+            entries: entries.into_boxed_slice(),
+            paths: paths.into_boxed_str(),
         })
+    }
+
+    fn load(path: &FilePath) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_BLOB_INDEX.saturating_add(1))
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BLOB_INDEX {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "blob index exceeds size limit",
+            ));
+        }
+        Self::decode(&bytes)
     }
 
     fn get(&self, hash: &str) -> Option<&str> {
@@ -1153,24 +1314,91 @@ const fn hex_nibble(byte: u8) -> Option<u8> {
     }
 }
 
+fn attach_catalog_routes(
+    app: &mut Router,
+    asset_zip: &FilePath,
+    catalog: &CatalogFiles,
+) -> io::Result<[u8; 32]> {
+    let router = std::mem::take(app)
+        .route(
+            &format!("/manifest-{}.json", hex(&catalog.manifest_hash)),
+            manifest_route(&catalog.manifest_path, catalog.manifest_size)?,
+        )
+        .route(
+            "/assets/{hash}",
+            asset_route(asset_zip, &catalog.blob_index_path)?,
+        );
+    *app = router;
+    Ok(catalog.manifest_hash)
+}
+
+fn manifest_route(
+    manifest_path: &FilePath,
+    manifest_size: u64,
+) -> io::Result<axum::routing::MethodRouter> {
+    File::open(manifest_path)?;
+    let manifest_path = Arc::<FilePath>::from(manifest_path);
+    Ok(get(move || {
+        let manifest_path = Arc::clone(&manifest_path);
+        async move {
+            let file = tokio::fs::File::open(manifest_path.as_ref())
+                .await
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot serve resource pack manifest: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            let stream = ReaderStream::with_capacity(file, 64 * 1024);
+            Ok::<_, StatusCode>(
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/json".to_owned()),
+                        (header::CONTENT_LENGTH, manifest_size.to_string()),
+                    ],
+                    Body::from_stream(stream),
+                )
+                    .into_response(),
+            )
+        }
+    }))
+}
+
 fn asset_route(
     zip_path: &FilePath,
-    blob_index: Arc<BlobIndex>,
+    blob_index_path: &FilePath,
 ) -> io::Result<axum::routing::MethodRouter> {
-    // The generated archive is immutable for the lifetime of the listener.
-    // Verify it is readable now, but defer parsing its central directory until
-    // a companion client actually requests `/assets/{hash}` so idle servers do
-    // not retain tens of thousands of zip metadata entries in RAM.
+    // The generated archive and blob index are immutable for the lifetime of the
+    // listener. Verify both are readable now, but defer loading the blob index
+    // and parsing the zip central directory until a companion client actually
+    // requests `/assets/{hash}` so idle servers keep zero catalog tables in RAM.
     File::open(zip_path)?;
+    File::open(blob_index_path)?;
     let zip_path = Arc::<FilePath>::from(zip_path);
+    let blob_index_path = Arc::<FilePath>::from(blob_index_path);
+    let blob_index: Arc<tokio::sync::OnceCell<Arc<BlobIndex>>> =
+        Arc::new(tokio::sync::OnceCell::new());
     let archive: Arc<tokio::sync::Mutex<Option<AssetArchive>>> =
         Arc::new(tokio::sync::Mutex::new(None));
     Ok(get(move |Path(hash): Path<String>| {
         let blob_index = Arc::clone(&blob_index);
+        let blob_index_path = Arc::clone(&blob_index_path);
         let archive = Arc::clone(&archive);
         let zip_path = Arc::clone(&zip_path);
         async move {
-            let entry_path = blob_index
+            let index = blob_index
+                .get_or_try_init(|| {
+                    let path = Arc::clone(&blob_index_path);
+                    async move {
+                        tokio::task::spawn_blocking(move || BlobIndex::load(&path).map(Arc::new))
+                            .await
+                            .map_err(io::Error::other)?
+                    }
+                })
+                .await
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot read resource pack blob index: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            let entry_path = index
                 .get(hash.as_str())
                 .map(str::to_owned)
                 .ok_or(StatusCode::NOT_FOUND)?;
@@ -1304,7 +1532,7 @@ fn build_and_snapshot(
     let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
     let archive = started_archive.elapsed();
     let (catalog, catalog_warnings) =
-        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
+        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256), cache));
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
     #[cfg(test)]
@@ -1370,6 +1598,41 @@ pub fn hex(bytes: &[u8]) -> String {
         let _ = write!(result, "{byte:02x}");
     }
     result
+}
+
+fn hex_sha256(digest: &[u8; 32]) -> [u8; 64] {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = [0u8; 64];
+    for (i, &byte) in digest.iter().enumerate() {
+        out[i * 2] = DIGITS[usize::from(byte >> 4)];
+        out[i * 2 + 1] = DIGITS[usize::from(byte & 0x0f)];
+    }
+    out
+}
+
+#[cfg(test)]
+#[test]
+fn blob_index_binary_codec_round_trips_and_validates() -> io::Result<()> {
+    let d1: [u8; 32] = Sha256::digest(b"first").into();
+    let d2: [u8; 32] = Sha256::digest(b"second").into();
+    let mut paths = String::new();
+    let mut entries = Vec::new();
+    for (d, p) in [(d1, "assets/a/one.json"), (d2, "assets/b/two.png")] {
+        let start = u32::try_from(paths.len()).map_err(io::Error::other)?;
+        let len = u32::try_from(p.len()).map_err(io::Error::other)?;
+        paths.push_str(p);
+        entries.push((d, start, len));
+    }
+    let index = BlobIndex::from_parts(entries, paths);
+    let bytes = index.encode()?;
+    let decoded = BlobIndex::decode(&bytes)?;
+    assert_eq!(decoded.get(&hex(&d1)), Some("assets/a/one.json"));
+    assert_eq!(decoded.get(&hex(&d2)), Some("assets/b/two.png"));
+    assert_eq!(decoded.get(&hex(&[0u8; 32])), None);
+    let mut corrupt = bytes;
+    corrupt[0] ^= 0xff;
+    assert!(BlobIndex::decode(&corrupt).is_err());
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1875,7 +2138,14 @@ fn has_overlay_descriptors(namespace: &str) -> bool {
     let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
     ["rigs", "meshes"].iter().any(|kind| {
         let directory = format!("assets/{namespace}/moddedmc/{kind}/moddedmc/display");
-        roots.all.iter().any(|root| root.join(&directory).is_dir())
+        let prefix = format!("{directory}/");
+        roots.all.iter().any(|root| match root {
+            AssetRoot::Dir(dir) => dir.join(&directory).is_dir(),
+            AssetRoot::Mmc(archive) => archive
+                .asset_paths()
+                .iter()
+                .any(|path| path.starts_with(&prefix)),
+        })
     })
 }
 
@@ -3982,9 +4252,9 @@ impl Pack {
         let Some(file) = shipped_asset(&descriptor) else {
             return Ok(false);
         };
-        let Some(definition) = fs::metadata(&file)
-            .ok()
-            .filter(|meta| meta.len() <= MAX_ITEM_DEFINITION_BYTES as u64)
+        let Some(definition) = file
+            .len()
+            .filter(|&len| len <= MAX_ITEM_DEFINITION_BYTES as u64)
             .and_then(|_| read_shipped_asset(&file))
             .filter(|bytes| bytes.len() <= MAX_ITEM_DEFINITION_BYTES)
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
@@ -5215,13 +5485,26 @@ impl Pack {
                 keys.insert(format!("assets/{namespace}/models/{path}.json"));
             }
         }
-        let mut files = Vec::new();
+        let mut disk_files = Vec::new();
+        let mut archive_batches: HashMap<usize, ArchiveBatch> = HashMap::new();
         let mut unshipped = BTreeMap::<String, Vec<String>>::new();
         {
             let mut roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
             for key in keys {
-                if let Some(file) = roots.find(&key) {
-                    files.push((file, key));
+                if let Some(asset) = roots.find(&key) {
+                    match asset {
+                        ShippedAsset::File(file) => disk_files.push((file, key)),
+                        ShippedAsset::Archive(archive, index, size) => {
+                            if size <= MAX_ASSET {
+                                let ptr = Arc::as_ptr(&archive) as usize;
+                                archive_batches
+                                    .entry(ptr)
+                                    .or_insert_with(|| (archive, Vec::new()))
+                                    .1
+                                    .push((key, index));
+                            }
+                        }
+                    }
                 } else if let Some((namespace, _)) = key
                     .strip_prefix("assets/")
                     .and_then(|path| path.split_once('/'))
@@ -5230,10 +5513,14 @@ impl Pack {
                 }
             }
         }
-        self.prefetched = files
+        self.prefetched = disk_files
             .into_par_iter()
-            .filter_map(|(file, key)| Some((key, read_shipped_asset(&file)?)))
+            .filter_map(|(file, key)| Some((key, read_shipped_file(&file)?)))
             .collect();
+        for (_, (archive, items)) in archive_batches {
+            self.prefetched
+                .extend(archive.read_batch_capped(&items, MAX_ASSET));
+        }
         for (namespace, keys) in unshipped {
             let Some(jar) = self.jar(&namespace) else {
                 continue;
@@ -5314,7 +5601,7 @@ impl Pack {
         Ok(zip.finish()?)
     }
 
-    fn catalog(self, version: &str) -> io::Result<Option<CatalogFiles>> {
+    fn catalog(self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
         #[derive(serde::Serialize)]
         struct AssetEntry<'a> {
             path: &'a str,
@@ -5337,28 +5624,34 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let mut entries = Vec::with_capacity(self.files.len());
-        let mut seen_digests = HashSet::with_capacity(self.files.len());
+        let file_count = self.files.len();
+        let files: Vec<(String, Vec<u8>)> = self.files.into_iter().collect();
+        let hashed: Vec<(String, [u8; 32], [u8; 64], usize)> = files
+            .into_par_iter()
+            .map(|(path, bytes)| {
+                let digest: [u8; 32] = Sha256::digest(&bytes).into();
+                let sha256 = hex_sha256(&digest);
+                let size = bytes.len();
+                (path, digest, sha256, size)
+            })
+            .collect();
+        let mut seen_digests = HashSet::with_capacity(file_count);
         let mut blob_paths = String::new();
-        let mut blob_entries = Vec::with_capacity(self.files.len());
-        for (path, bytes) in self.files {
-            let digest: [u8; 32] = Sha256::digest(&bytes).into();
-            let sha256 = hex(&digest);
-            let size = bytes.len();
-            if seen_digests.insert(digest)
+        let mut blob_entries = Vec::with_capacity(file_count);
+        for (path, digest, _, _) in &hashed {
+            if seen_digests.insert(*digest)
                 && let (Ok(start), Ok(len)) =
                     (u32::try_from(blob_paths.len()), u32::try_from(path.len()))
             {
-                blob_paths.push_str(&path);
-                blob_entries.push((digest, start, len));
+                blob_paths.push_str(path);
+                blob_entries.push((*digest, start, len));
             }
-            entries.push((path, sha256, size));
         }
-        let assets: Vec<AssetEntry<'_>> = entries
+        let assets: Vec<AssetEntry<'_>> = hashed
             .iter()
-            .map(|(path, sha256, size)| AssetEntry {
+            .map(|(path, _, sha256, size)| AssetEntry {
                 path,
-                sha256,
+                sha256: std::str::from_utf8(sha256).unwrap_or(""),
                 size: *size,
             })
             .collect();
@@ -5370,8 +5663,22 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let blob_index = Arc::new(BlobIndex::from_parts(blob_entries, blob_paths));
-        Ok(Some((Bytes::from(manifest), blob_index)))
+        let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
+        let manifest_size = manifest.len() as u64;
+        let blob_index = BlobIndex::from_parts(blob_entries, blob_paths);
+        let blob_bytes = blob_index.encode()?;
+        let blob_index_size = blob_bytes.len() as u64;
+        let manifest_path = cache.join(manifest_file_name(&manifest_hash));
+        let blob_index_path = cache.join(blob_index_file_name(&manifest_hash));
+        write_atomic_file(cache, &manifest_path, &manifest)?;
+        write_atomic_file(cache, &blob_index_path, &blob_bytes)?;
+        Ok(Some(CatalogFiles {
+            manifest_hash,
+            manifest_size,
+            manifest_path,
+            blob_index_path,
+            blob_index_size,
+        }))
     }
 }
 
@@ -5427,20 +5734,41 @@ pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
 
 // Add-ons can provide display parts without adding a block or item of their own.
 fn display_asset_namespaces() -> BTreeSet<String> {
-    ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .iter()
-        .flat_map(|root| fs::read_dir(root.join("assets")).into_iter().flatten())
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().join("moddedmc/display_parts.json").is_file())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|namespace| valid_model(&format!("{namespace}:display")))
-        .collect()
+    let mut namespaces = BTreeSet::new();
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for root in &roots.all {
+        match root {
+            AssetRoot::Dir(dir) => {
+                for entry in fs::read_dir(dir.join("assets"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    if entry.path().join("moddedmc/display_parts.json").is_file()
+                        && let Ok(namespace) = entry.file_name().into_string()
+                        && valid_model(&format!("{namespace}:display"))
+                    {
+                        namespaces.insert(namespace);
+                    }
+                }
+            }
+            AssetRoot::Mmc(archive) => {
+                for path in archive.asset_paths() {
+                    if let Some(rest) = path.strip_prefix("assets/")
+                        && let Some((namespace, tail)) = rest.split_once('/')
+                        && tail == "moddedmc/display_parts.json"
+                        && valid_model(&format!("{namespace}:display"))
+                    {
+                        namespaces.insert(namespace.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    namespaces
 }
 
-fn shipped_asset(path: &str) -> Option<PathBuf> {
+fn shipped_asset(path: &str) -> Option<ShippedAsset> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -5468,18 +5796,37 @@ fn sound_references(event: &Value) -> impl Iterator<Item = (&str, bool)> {
 }
 
 fn shipped_languages(directory: &str) -> BTreeSet<String> {
-    ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .iter()
-        .flat_map(|root| fs::read_dir(root.join(directory)).into_iter().flatten())
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            language_path(directory, &name)
-        })
-        .collect()
+    let mut languages = BTreeSet::new();
+    let prefix = format!("{directory}/");
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for root in &roots.all {
+        match root {
+            AssetRoot::Dir(dir) => {
+                for entry in fs::read_dir(dir.join(directory))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    if let Ok(name) = entry.file_name().into_string()
+                        && let Some(path) = language_path(directory, &name)
+                    {
+                        languages.insert(path);
+                    }
+                }
+            }
+            AssetRoot::Mmc(archive) => {
+                for path in archive.asset_paths() {
+                    if let Some(name) = path.strip_prefix(&prefix)
+                        && !name.contains('/')
+                        && let Some(lang) = language_path(directory, name)
+                    {
+                        languages.insert(lang);
+                    }
+                }
+            }
+        }
+    }
+    languages
 }
 
 fn valid_word_list(namespace: &str, path: &str) -> bool {
@@ -5513,7 +5860,19 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
     .then(|| format!("{directory}/{name}"))
 }
 
-pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
+pub fn read_shipped_asset(asset: &ShippedAsset) -> Option<Vec<u8>> {
+    match asset {
+        ShippedAsset::File(file) => read_shipped_file(file),
+        ShippedAsset::Archive(archive, index, size) => {
+            if *size > MAX_ASSET {
+                return None;
+            }
+            archive.read_index_capped(*index, MAX_ASSET)
+        }
+    }
+}
+
+pub fn read_shipped_file(file: &std::path::Path) -> Option<Vec<u8>> {
     let file = File::open(file).ok()?;
     let len = file.metadata().ok()?.len();
     if len > MAX_ASSET {

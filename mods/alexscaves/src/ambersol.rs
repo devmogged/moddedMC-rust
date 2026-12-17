@@ -10,7 +10,7 @@ use moddedmc_api::{
     worldgen_configured_features::{Context, Region},
 };
 
-use crate::galena::{Material, register_block, whole_block};
+use crate::galena::{Material, register_passive_block, whole_block};
 
 pub(crate) const AMBERSOL: &str = "alexscaves:ambersol";
 const AMBER: &str = "alexscaves:amber";
@@ -59,7 +59,7 @@ pub(crate) fn register(
     light: BlockLight,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -89,7 +89,7 @@ pub(crate) fn register(
         )
         .with_properties(properties)
     });
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

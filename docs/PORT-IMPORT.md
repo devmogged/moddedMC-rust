@@ -215,6 +215,22 @@ index, not a shared constant. Every argument must reach exactly one ordered
 field, unchanged and within the provider's literal bounds, for every caller.
 Reordered, duplicated, omitted or computed arguments require review.
 
+A provider may forward an unchanged prefix to a parent before assigning
+its own fields. For example, the Magnet constructor forwards two slot
+settings, then assigns the third argument to its range. A concatenated
+display label is allowed only as a comment. A Boolean field such as
+`["voidAlwaysEnabled", "bool"]` requires a literal `define(String, boolean)`
+and a final field. The receipt records a JSON boolean and null bounds;
+numeric substitutes and inherited fields assigned twice fail review.
+
+A final `ConfigValue<List<String>>` (or `? extends String`) can use a
+`["key", "strings"]` rule. The reader accepts `List::of` for an empty
+default, or a local, capture-free supplier returning `List.of` with up to
+ten short literal tokens. The example supplier and validation predicate
+are checked as separate, unbound arguments, never run or treated as
+defaults. Review changes to a list before regenerating. Storage's Compacting
+Upgrade reads its hollow 3×3 pattern and empty per-item overrides this way.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching
@@ -279,6 +295,19 @@ Without `--port`, the survey lists methods taking a merchant event and the opera
 The [trade policy](../mods/quark/trade-rules.json) pins a reviewed handler fingerprint and binds one Java field to a custom item. A single direct `EmeraldForItems` call supplies the profession and level references, payment count, max uses and XP for [the native offer](../mods/quark/src/release_trades.rs). Use `--port` with `--write` to create the initial module, then `--modules --adopt trade --write` to record it. A changed handler requires review. The optional `--check` compares the generated payment to the independent fixture and checks that both scenarios are linked to the same handler. Review the field-to-item mapping, flag, carrier and price multiplier separately. Only the local `[trade]` table supplies scenario values. Use `--write` on the recovery command to regenerate the pair. Omit `config` for an offer without an off switch.
 
 A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers but supplies only one bread sale. The native package must add the other offer. A Survival player tries the plain carrier, then pays the real item for one emerald. The scenario checks exact slots, totals, drops and uses before and after a normal restart. A separate [disabled config](../tests/fixtures/quark-fisherman-legs/disabled.json) leaves just the control. This does not test random selection rates, forced crashes or client art.
+
+A reviewed `static_specs` settings policy selects final booleans and bounded integers from a single Forge-family builder. The importer checks the original receiver, each key and section, all assignments, and the final build. The [Veggies Delight fixture](../tests/fixtures/port-import/veggies-settings/settings-rules.json) reproduces 17 constants. Use `port_settings.py $jar --port $fixture --check` to detect changes. Each reviewed mechanic selects its own merchant handler. The native plan only credits the matching generated file; it does not infer a runtime toggle or a mod port.
+
+For a 1.21.1 NeoForge wandering-trader handler, the survey can also verify an entire guarded series of literal sales. The [loader's listing constructor](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/BasicItemListing.java) takes max uses before XP. The reader checks a positive `BooleanValue` guard, the same event's generic or rare list, direct emerald-price listings and their unmodified item stacks. Computed offers, second prices, mixed lists, and helper factories remain under review. Result fields are JVM references, not resolved item IDs.
+
+```powershell
+$jar = "cache/port-jars/VeggiesDelight-1.21.1-1.9.3.jar"
+$fixture = "tests/fixtures/port-import/veggies-settings"
+python scripts/port_trades.py $jar --check-sales "$fixture/wandering-sales.json"
+python scripts/port_batch.py $jar --port-dir $fixture --hooks --select "mechanic:Veggies Delight/Wandering trader pool and payment"
+```
+
+The [receipt](../tests/fixtures/port-import/veggies-settings/wandering-sales.json) pins both the archive and the handler. The plan's `hooks.merchant_trades` reports the positive config guard at each exact merchant subscriber. For the wandering trader it also records the proven source pool and eight listings. A villager guard does not prove the profession-specific offers. It shows the config path and default only if the generated settings match the release. The [review note](../tests/fixtures/port-import/veggies-settings/hook-checks.json) names the unchecked mechanic, not a passing scenario. A fixed listing proves neither that the Java method runs nor that the native trader samples or saves it correctly.
 
 ## Generate transfer recovery checks
 
@@ -1191,6 +1220,8 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
+Before the hungry-player checks, the generated scenario tests up to one food for each full-hunger policy, preferring a food with a return container. A normal food must still occupy the original slot after its complete use window, with no extra inventory item or guaranteed effect. An always-edible food must consume successfully at full hunger, apply its guaranteed effects lasting at least 100 ticks, and return exactly the declared container, if any.
+
 ## Find shared gameplay hooks
 
 Use the release manifest above to find the methods to inspect first. A port path can name a planned crate. Each Java class is read as data by a JDK 25+ class-file reader. Each process compiles the local reader once per source revision in a temporary directory. The JVM class path contains only that reader.
@@ -1547,7 +1578,19 @@ Some registries pass a resource ID through a helper or also put every item in cr
 
 For food, the reader distinguishes older saturation multipliers from the absolute saturation and eating duration in 1.21 records. It recognizes single-serving bowl returns and literal vanilla status effects, including simple effect suppliers. Legacy `meat()` foods contribute to `minecraft/tags/item/meat.json`. Check this file alongside the generated module. The writer refuses to replace local edits. The Survival trial checks tag membership and bowl returns. It checks guaranteed effects that last at least 100 ticks and leaves chance-based behavior to the component tests.
 
+For a food that naturally grants an effect which permits eating at full hunger, also test the effect and untouched food stack across an ordinary restart:
+
+```powershell
+python scripts/port_food_gate.py --mod farmersdelight --item farmersdelight:beef_stew --effect farmersdelight:nourishment --remainder minecraft:bowl --out cache/beef-stew-gate.txt
+```
+
+Run the generated scenario with the corresponding native package. It checks refusal without the effect, one successful use of the original stack at full hunger after restart, exact container return, and refusal again after removing the effect. It does not treat provider-gated use as an always-edible item default or prove expiry timing.
+
 A literal `craftRemainder(Items.…)` on a supported factory registers a crafting remainder for a reviewed named vanilla item such as a bottle, bucket or stick. Plain items do not inherit an eating return from that property. The reviewed Farmer's Delight `ConsumableItem` also returns its crafting remainder after eating; the importer records that separately as `minecraft:use_remainder`. Unmapped legacy symbols, dynamic remainder suppliers and other item subclasses stay in review.
+
+A named food-builder `usingConvertsTo(Items.…)` on a plain item sets only its use remainder. If the item declares a separate crafting remainder, both returns keep their source values. Conflicting conversions, unrecognized targets and food classes that override use completion stay in review.
+
+An effect supplier may forward literal integer arguments through one same-class static helper to a supported effect constructor. Computed arguments, multiple helper calls and unknown effect holders remain in review. Farmer's Delight 1.3.4's `RABBIT_STEW_BUFF` demonstrates both shapes: the explicit Bowl conversion and the literal 6,000-tick Nourishment declaration. Reading that source field does not port its vanilla stew hook or install the effect provider.
 
 The reader also follows short chains of static property factories and direct Farmer's Delight `ConsumableItem` constructors. With a known vanilla crafting container, it registers both the crafting remainder and the item returned after eating. The server probe checks the crafting API. For stackable meals the bot eats twice, checks the remaining meal and counts the returned containers after each use. Subclasses, custom tooltip requests, unsupported effects and unrecognized containers stay in review. Check the client tooltip and any interactions supplied by other mods separately.
 

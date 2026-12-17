@@ -6,7 +6,7 @@ import struct
 import port_registrate
 import port_wrappers
 from port_classfile import builder_call, constructor, initializers, read_classes
-from port_food import BUILDER, FOOD, food, foods
+from port_food import BUILDER, FOOD, food, foods, named_remainder
 from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
 
@@ -15,9 +15,6 @@ NEO = port_wrappers.NEO
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 BOWL = "net/minecraft/world/item/BowlFoodItem"
-# Direct named vanilla fields whose registered item IDs are known. Legacy
-# SRG names and custom holders need a separate mapping or adapter.
-VANILLA_REMAINDERS = {"BOWL", "BUCKET", "GLASS_BOTTLE", "NAUTILUS_SHELL", "STICK", "TURTLE_SCUTE"}
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
@@ -196,12 +193,11 @@ def property_chain(code, methods, values, *, holders=None):
                 raise ValueError("invalid stack limit")
             components["minecraft:max_stack_size"] = int(op[1])
             i += 1
-        elif (i + 1 < len(code) and op[:2] == ("GETSTATIC", ITEM + "s")
-              and op[2] in VANILLA_REMAINDERS and op[3] == f"L{ITEM};"
+        elif (i + 1 < len(code) and (target := named_remainder(op))
               and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
             if remainder is not None:
                 raise ValueError("repeated crafting remainder")
-            remainder = "minecraft:" + op[2].lower()
+            remainder = target
             i += 1
         elif i + 1 < len(code) and op[0] == "GETSTATIC" and builder_call(
                 code[i + 1], PROPS, {"food", "m_41489_"}, f"L{FOOD};"):
@@ -209,6 +205,7 @@ def property_chain(code, methods, values, *, holders=None):
             if not value:
                 raise ValueError("unresolved food properties")
             profile, meat = value
+            components.pop("minecraft:use_remainder", None)
             components.update(profile)
             i += 1
         elif op in {("NEW", BUILDER), ("NEW", FOOD)}:
@@ -217,6 +214,7 @@ def property_chain(code, methods, values, *, holders=None):
             if end is None:
                 raise ValueError("custom food properties")
             profile, meat = food(code[i:end], methods, holders)
+            components.pop("minecraft:use_remainder", None)
             components.update(profile)
             i = end
         else:
@@ -283,6 +281,8 @@ def item_components(factory, modifiers, methods, values, holders=None, *, drinks
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
     components, meat, remainder = property_chain(chain, methods, values, holders=holders)
+    if owner != ITEM and "minecraft:use_remainder" in components:
+        raise ValueError("review food conversion on custom consumption factory")
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
             raise ValueError("custom bowl food")
