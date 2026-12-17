@@ -7,4 +7,8 @@ This port adapts the MIT-licensed [Create More Recipes](https://github.com/iglee
 - Code, crafting recipe, loot tables and item tags in this port: MIT.
 - No textures, sounds, models, Minecraft JARs or downloaded mod binaries are committed. To see original assets with a stock client, supply a legal local copy of the original addon jar in `MODDEDMC_ASSET_JARS`.
 
-The port is still incomplete. Only its cooler and adjacent data work today; the Create basin/mixer integrations and snow-golem capture require host interfaces that are not yet available.
+See [the mechanics checklist](../../docs/MECHANICS.md#create-more-recipes) for port coverage.
+The [cooler capture checks](../../tests/fixtures/cmr-cooler-capture.toml) cover Survival
+root removal, clicked-hand debit and filled-cooler delivery as one transaction.
+Creative keeps the empty cooler as in the release; its no-debit path and capture
+from a spawner are outside that transaction.

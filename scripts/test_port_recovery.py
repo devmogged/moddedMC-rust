@@ -156,6 +156,42 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(held=held), self.assertRaises(ValueError):
                 port_recovery.render(row | {"delivery": row["delivery"] | dict(held=held)})
 
+    def test_delivery_checks_offhand_without_reducing_inventory_capacity(self):
+        spec = TESTS / "fixtures/cmr-cooler-capture.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 15)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            self.assertEqual(setup.count(row["trigger"].strip()), 1)
+            self.assertNotIn("bot hotbar 0", setup)
+            overflow = "-overflow-" in path
+            in_hand = "-hand-" in path
+            count = 1 if in_hand else 2
+            self.assertIn(f"weapon.offhand with cmr:empty_snowman_cooler {count}", setup)
+            self.assertEqual("cmd give tester minecraft:cobblestone 2304" in setup, overflow)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                self.assertEqual("^Found 2304 matching item" in boot, overflow)
+                held = "snowman_cooler" if committed and in_hand else "empty_snowman_cooler"
+                remaining = 1 if committed else count
+                self.assertIn(f'Slot:-106b,id:"cmr:{held}",count:{remaining}', boot)
+                self.assertIn(f"^Found {remaining} matching item && clear tester cmr:{held} 0", boot)
+                self.assertEqual('Item:{id:"cmr:snowman_cooler",count:1}' in boot, committed and overflow)
+                self.assertEqual("^Found 1 matching item && clear tester cmr:snowman_cooler 0" in boot,
+                                 committed and not overflow)
+
+        for value in ("true", 1, None):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(offhand=value)})
+        row["delivery"]["modes"] = ["overflow"]
+        del row["delivery"]["held"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
+
     def test_delivery_checks_hand_replacement_and_existing_stack_across_replay(self):
         row = tomllib.loads((TESTS / "fixtures/cei-blaze-fuel.toml").read_text(encoding="utf-8"))
         cases = port_recovery.render(row)

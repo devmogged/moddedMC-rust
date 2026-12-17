@@ -62,6 +62,7 @@ const CREATIVE_BLAZE_CAKE: &str = "create:creative_blaze_cake";
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static MOB_CONTAINERS: OnceLock<interaction::MobContainers> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
@@ -111,6 +112,7 @@ impl Mod for CreateMoreRecipes {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::LivingItemUse)?;
+        let _ = MOB_CONTAINERS.set(interaction::require_mob_containers()?);
         let _ = INTERACTION.set(interaction);
         let _ = TAGS.set(tags::require()?);
         custom_fan::start()?;
@@ -1066,33 +1068,33 @@ fn capture_living(context: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let (Some(view), Some(filled)) = (target.view(), item_nbt(COOLER)) else {
+    let Some(view) = target.view() else {
         return UseResult::Fail;
     };
-    if !STACKS
-        .get()
-        .is_some_and(|stacks| stacks.info(&filled).is_some())
-    {
-        return UseResult::Fail;
-    }
-    let replace_hand = !context.creative && context.stack.count() == 1;
-    if replace_hand && !context.stack.write(&filled) {
-        return UseResult::Fail;
-    }
-    // The host's living-use guard serializes attempts on the same live target.
-    // Only a successful removal claim can credit a filled cooler. Fail leaves
-    // the original hand unpublished if the target has already disappeared.
-    if !target.discard() {
-        return UseResult::Fail;
-    }
-    if !replace_hand {
-        if !context.creative {
-            context.stack.shrink(1);
+    if context.creative {
+        // EmptyCoolerBlockItem keeps the Creative input. The container
+        // transaction always debits the clicked hand, even in Creative.
+        let Some(filled) = item_nbt(COOLER) else {
+            return UseResult::Fail;
+        };
+        if !STACKS
+            .get()
+            .is_some_and(|stacks| stacks.info(&filled).is_some())
+            || !target.discard()
+        {
+            return UseResult::Fail;
         }
         if !context.give(&filled) {
             moddedmc_api::error("CMR: failed to credit a captured snowman cooler");
             return UseResult::Fail;
         }
+    } else if !MOB_CONTAINERS
+        .get()
+        .is_some_and(|containers| containers.capture(context, |_| item_nbt(COOLER)))
+    {
+        // The host owns root removal, clicked-hand debit and the filled
+        // cooler (including overflow). Never fall back to a split capture.
+        return UseResult::Fail;
     }
     capture_effects(context.world, view.position, Some(player.id()));
     UseResult::Consume

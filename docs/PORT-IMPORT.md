@@ -266,6 +266,12 @@ destinations as in the [Blaze fuel fixture](../tests/fixtures/cei-blaze-fuel.tom
 `merge` checks an existing matching stack in slot eight even when earlier
 slots are free. For a non-stackable input, select just `["hand"]`.
 
+Set `delivery.offhand = true` with a held input to target the offhand instead.
+The [Snowman Cooler fixture](../tests/fixtures/cmr-cooler-capture.toml) checks
+the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
+inventory and ground counts with the captured mob's UUID. A surviving nearby
+mob confirms that an unloaded area cannot satisfy the disappearance check.
+
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
 ```

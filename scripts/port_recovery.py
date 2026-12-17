@@ -313,7 +313,7 @@ def delivery_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip()
                    for k in ("prepare", "trigger", "before", "after"))
             or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held", "modes"} != {"pos", "item", "count"}):
+            or row["delivery"].keys() - {"held", "modes", "offhand"} != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
     pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
@@ -336,14 +336,19 @@ def delivery_cases(row):
             or len(modes) != len(set(modes)) or "hand" in modes and "held" not in row["delivery"]
             or "merge" in modes and count == 99):
         raise ValueError("invalid delivery modes")
+    offhand = row["delivery"].get("offhand", False)
+    if type(offhand) is not bool or "offhand" in row["delivery"] and "held" not in row["delivery"]:
+        raise ValueError("delivery offhand requires a held input and a boolean flag")
+    hand, index = ("weapon.offhand", -106) if offhand else ("hotbar.0", 0)
     held = None
     if "held" in row["delivery"]:
         held = row["delivery"]["held"]
         if (not isinstance(held, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", held)
                 or held in (item, "minecraft:cobblestone", "minecraft:air")):
             raise ValueError("invalid delivery hand input")
-        capacity_count -= 64
-        join += "\nbot hotbar 0"
+        if not offhand:
+            capacity_count -= 64
+            join += "\nbot hotbar 0"
 
     def slot(index, key, n):
         return (f'await-cmd 10 ^Test passed$ && execute if data entity tester '
@@ -366,13 +371,13 @@ def delivery_cases(row):
         prior, credit = empty, received
         if held:
             n = 1 if mode == "hand" else 2
-            setup += f"\ncmd item replace entity tester hotbar.0 with {held} {n}"
-            initial += "\n" + slot(0, held, n)
+            setup += f"\ncmd item replace entity tester {hand} with {held} {n}"
+            initial += "\n" + slot(index, held, n)
             if mode == "hand":
                 final += f"\nawait-cmd 10 No items were found on player tester && clear tester {held} 0"
-                credit = slot(0, item, count)
+                credit = slot(index, item, count)
             else:
-                final += "\n" + slot(0, held, 1)
+                final += "\n" + slot(index, held, 1)
         if mode == "merge":
             # Leave earlier slots empty so a second stack cannot pass the check.
             setup += f"\ncmd item replace entity tester hotbar.8 with {item} 1"
