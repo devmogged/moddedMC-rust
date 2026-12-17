@@ -79,6 +79,10 @@ def nbt(value):
     return f"{int(value)}b" if type(value) is bool else str(value)
 
 
+def remaining(row, ticks):
+    return '{data:{"' + row["counter"] + '":{remaining:' + str(ticks) + '}}}'
+
+
 def render(spec):
     validate(spec)
     rows = spec["case"]
@@ -136,12 +140,29 @@ def render(spec):
                   "cmd tick freeze", "await 10 The game is frozen"])
     for entity in subjects:
         steps.append(f"cmd data merge entity {entity} {{NoAI:0b}}")
-    previous = 0
-    for tick in sorted({row["ticks"] - offset for row in rows for offset in (1, 0)}):
-        steps.extend([f"cmd tick sprint {tick - previous}t", r"await 90 commands\.tick\.sprint\.report"])
-        for entity, row in zip(subjects, rows):
+    # server_ai_step alternates full selection with running-goals-only ticks by
+    # entity ID and age. A previously disabled goal can miss the first update.
+    # Record that phase once; never infer it again or write to a live counter.
+    steps.extend(["# Mark a skipped initial goal-selection tick per actor, at most once.",
+                  "cmd tick sprint 1t", r"await 90 commands\.tick\.sprint\.report"])
+    for slot, row in enumerate(rows):
+        parked = remaining(row, row["ticks"])
+        steps.append(f"cmd execute if entity @e[tag=care_{slot},nbt={parked}] "
+                     f"run tag @e[tag=care_{slot}] add care_warmup")
+    previous = 1
+    boundaries = {row["ticks"] + offset for row in rows for offset in (-1, 0, 1)}
+    for tick in sorted(boundaries | {1}):
+        if tick > previous:
+            steps.extend([f"cmd tick sprint {tick - previous}t", r"await 90 commands\.tick\.sprint\.report"])
+        for slot, row in enumerate(rows):
             if tick <= row["ticks"]:
-                steps.append(read(entity, row["counter"], "remaining", row["ticks"] - tick))
+                active = remaining(row, row["ticks"] - tick)
+                delayed = remaining(row, row["ticks"] - tick + 1)
+                steps.append(f"await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_{slot}] "
+                             f"unless entity @e[tag=care_{slot},tag=!care_warmup,nbt=!{active}] "
+                             f"unless entity @e[tag=care_{slot},tag=care_warmup,nbt=!{delayed}]")
+            elif tick == row["ticks"] + 1:
+                steps.append(read(subjects[slot], row["counter"], "remaining", 0))
         previous = tick
     steps.extend(["cmd tick unfreeze", "await 10 The game is running normally",
                   r"reject-log (?i)panicked|failed to register|\[bot\] error", "bot quit", "stop"])

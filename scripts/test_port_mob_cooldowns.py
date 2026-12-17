@@ -47,11 +47,30 @@ class CooldownTests(unittest.TestCase):
         for section in sections:
             tick += int(section.split("t\n", 1)[0])
             observed[tick] = section
-        self.assertEqual(set(observed), {22, 23, 39, 40, 43, 44})
+        self.assertEqual(set(observed), {1, 22, 23, 24, 39, 40, 41, 43, 44, 45})
+        self.assertEqual(script.count("add care_warmup"), 3)
         for slot, row in enumerate(self.spec["case"]):
-            for count in (1, 0):
-                self.assertIn(checks.read(f"@e[tag=care_{slot},limit=1]", row["counter"],
-                                          "remaining", count), observed[row["ticks"] - count])
+            tag = f"tag=care_{slot}"
+            self.assertIn(f"if entity @e[{tag},nbt={checks.remaining(row, row['ticks'])}] "
+                          f"run tag @e[{tag}] add care_warmup", observed[1])
+            for tick, section in observed.items():
+                if tick <= row["ticks"]:
+                    self.assertIn(f"if entity @e[{tag}] unless entity ", section)
+                    for offset, prefix in ((0, "!"), (1, "")):
+                        expected = row["ticks"] - tick + offset
+                        nbt = '{data:{"' + row["counter"] + '":{remaining:' + str(expected) + '}}}'
+                        self.assertIn(f"unless entity @e[{tag},tag={prefix}care_warmup,nbt=!{nbt}]", section)
+            self.assertIn(checks.read(f"@e[{tag},limit=1]", row["counter"], "remaining", 0),
+                          observed[row["ticks"] + 1])
+
+    def test_shortest_clock_can_stop_at_one_without_zero_sprint_or_reseeding(self):
+        self.spec["case"] = self.spec["case"][:1]
+        self.spec["case"][0]["ticks"] = 2
+        script = checks.render(self.spec).decode().split("cmd tick freeze", 1)[1]
+        self.assertNotIn("sprint 0t", script)
+        self.assertEqual(script.count("sprint 1t"), 3)
+        self.assertNotIn("data merge", script.split("cmd tick sprint", 1)[1])
+        self.assertNotIn("data modify", script)
 
     def test_single_unrelated_actor_has_no_inferred_seed_or_species_defaults(self):
         self.spec.update(name="care", mod="example", carrier="minecraft:cat",
