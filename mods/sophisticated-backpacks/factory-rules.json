@@ -1,0 +1,22 @@
+{
+  "owner": "net.p3pp3rf1y.sophisticatedbackpacks.init.ModItems",
+  "method": "registerItem",
+  "labels": "item.sophisticatedbackpacks",
+  "bindings": {
+    "sleeping_upgrade": "net.p3pp3rf1y.sophisticatedbackpacks.upgrades.sleeping.SleepingUpgradeItem"
+  },
+  "namespace": "sophisticatedbackpacks",
+  "groups": {
+    "block": {
+      "owner": "net.p3pp3rf1y.sophisticatedbackpacks.init.ModBlocks",
+      "method": "registerBlock",
+      "labels": "block.sophisticatedbackpacks",
+      "bindings": {
+        "sleeping_bag": {
+          "constructor": "net.p3pp3rf1y.sophisticatedbackpacks.upgrades.sleeping.SleepingBagBlock",
+          "code_sha256": "c70023a0d8676d0818ced180b923e8db271bf8f304c4e9c0e29055d86cb64577"
+        }
+      }
+    }
+  }
+}

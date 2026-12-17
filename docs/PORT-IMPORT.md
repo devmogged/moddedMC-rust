@@ -113,6 +113,8 @@ Start with the first two commands when an item, machine or entity is missing fro
 
 The last two commands bootstrap and lock a reviewed set of IDs and English names. [Create's policy](../mods/create/factory-rules.json) selects direct zero-argument constructor references passed to a static `(String, Supplier)` registration method in the same class initializer. The label, expected owner, constructor and namespace must agree with the release. Bring the generated `release_factories` module into the crate. Keep the handler implementation separate. On updates, `--plan --against` lists changed implementation methods in the factory row and reports the unbound paths. Check the server behavior before refreshing with `--modules`.
 
+[Backpacks](../mods/sophisticated-backpacks/factory-rules.json) also binds NeoForge DeferredRegister item and block factories. Specify the declaring owner per group when registrations live in different classes. Direct references must take the matching Minecraft properties type. For a configured lambda, inspect the constructor, field reads and method body in the release first. Pin its constructor and the normalized `code_sha256` from the factory report. Any code change requires review. Automatic additions refuse indirect constructors. These bindings provide identifiers and labels only.
+
 To add a reviewed path, use `python scripts/port_batch.py cache/release.jar --port-dir mods/demo --modules --bind-factory unloaded`. Pass one or more literal paths and inspect the proposed files before adding `--write`. The importer looks up each constructor and updates the policy, Rust constants and lock together. This requires the recorded release and an exact match for previously reviewed files. Repeating an existing binding makes no changes.
 
 When the same owner registers several kinds of entries, bind each additional
@@ -214,6 +216,8 @@ python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --ou
 ```
 
 Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
+
+Use `[[cells]]` for [multi-block placement and removal](../tests/fixtures/sophisticated-backpacks-deploy.toml). Supply each position once with its before and after block selectors. Include unchanged neighbors when the operation must preserve them. Set load to wait for all affected chunks. Add explicit data or inventory checks for identity and contents. The generated cases check the live result and both recovery boots at every transfer boundary.
 
 For a menu with an initially empty saved stack list, use the [cable rack fixture](../tests/fixtures/storagenetwork-upgrade-rack.toml).
 Set `menu.slot` to the first destination of a shift-click, `hotbar` to the first

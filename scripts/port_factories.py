@@ -1,6 +1,7 @@
 """Find named Java factories and bind reviewed constructor references to Rust."""
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -9,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from port_crafting import item
-from port_items import Registrations, method_groups
+from port_items import NEO, PROPS, Registrations, method_groups, registries
 from port_jar import Release, changed_files, decode, safe_path, write_files
 from port_native import literal
 
@@ -17,6 +18,15 @@ RULES = "factory-rules.json"
 OUTPUT = "src/release_factories.rs"
 SUPPLIER = "Ljava/util/function/Supplier;"
 SIGNATURE = f"(Ljava/lang/String;{SUPPLIER})V"
+PROPERTY_TYPES = {"registerItem": PROPS,
+                  "registerBlock": "net/minecraft/world/level/block/state/BlockBehaviour$Properties"}
+
+
+def deferred(method):
+    kind = method.removeprefix("register")
+    package = NEO.rsplit("/", 1)[0]
+    return (f"{NEO}${kind}s", method,
+            f"(Ljava/lang/String;Ljava/util/function/Function;)L{package}/Deferred{kind};")
 
 
 def straight(code):
@@ -24,11 +34,18 @@ def straight(code):
                and not op[0].startswith(("IF", "GOTO")) for op in code)
 
 
+def inputs(body):
+    """Keep exact field reads so a settings change can be traced back to sibling factories."""
+    return sorted({op[1:] for op in body if op[0] in {"GETSTATIC", "GETFIELD"}})
+
+
 def implementation(handle, methods):
     kind, owner, name, desc = handle[3:]
     if kind == "CONSTRUCTOR" and name == "<init>":
         return dict(constructor=owner, descriptor=desc, shape="reference")
-    if kind != "STATIC" or not desc.startswith("()"):
+    parameter = re.fullmatch(r"\(L([^;]+);\)L[^;]+;", desc)
+    function = parameter and handle[1:3] == ("apply", "()Ljava/util/function/Function;")
+    if kind != "STATIC" or not (desc.startswith("()") or function):
         return dict(review="captured or parameterized factory")
     body = methods.get((owner, name, desc))
     if not body:
@@ -37,6 +54,13 @@ def implementation(handle, methods):
         return dict(review="conditional or unknown factory body")
     if (len(body) >= 5 and body[0] == ("STATIC",) and body[1][0] == "NEW" and body[2] == ("DUP",)
             and body[-2][:3] == ("INVOKESPECIAL", body[1][1], "<init>") and body[-1] == ("ARETURN",)):
+        if function:
+            if ("LOAD", "0") not in body or any(op[0] in {"STORE", "ARETURN"} for op in body[3:-2]):
+                return dict(review="unverified factory input")
+            return dict(constructor=body[1][1], descriptor=body[-2][3], shape="function",
+                        parameter=parameter[1], reads=inputs(body),
+                        code_sha256=hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest(),
+                        review="review properties and constructor arguments")
         return dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
     # A builder can capture an entity or block-entity constructor. Keep the
     # distinction from construction of the registry entry itself.
@@ -49,6 +73,8 @@ def implementation(handle, methods):
 
 def discover(methods):
     """Report evidence only. A name/supplier pair alone does not establish a registry or behavior."""
+    holders = {method: registries(methods, method.removeprefix("register").upper())
+               for method in PROPERTY_TYPES}
     for caller, code in sorted(methods.items()):
         for i, handle in enumerate(code):
             if handle[0] != "LAMBDA" or i < 2 or i + 1 == len(code) or code[i - 1][0] != "STRING":
@@ -60,6 +86,9 @@ def discover(methods):
                 continue
             row = dict(path=code[i - 1][1], caller=caller, register=call[1:], opcode=call[0],
                        factory=handle[4:], **implementation(handle, methods))
+            if (call[2] in holders and call[1:] == deferred(call[2]) and code[i - 2][0] == "GETSTATIC"
+                    and (namespace := holders[call[2]].get(code[i - 2][1:]))):
+                row["namespace"] = namespace
             if caller[1:] != ("<clinit>", "()V") or not straight(code):
                 row["review"] = "outside an unconditional class initializer"
             yield row
@@ -77,6 +106,7 @@ def scan(jar, *, digest=None, owner=None):
     for row in rows:
         if "constructor" in row:
             row["source"] = release.hashes.get(("class", row["constructor"] + ".class"))
+            row["factory_source"] = release.hashes.get(("class", row["factory"][0] + ".class"))
     return dict(jar=str(jar), sha256=release.sha256, factories=rows), reader.labels
 
 
@@ -107,20 +137,26 @@ def resolve(jar, rule, *, digest, additions=(), factory_group=()):
             or not isinstance(rule.get("groups", {}), dict)):
         raise ValueError(f"invalid {RULES}")
     owner = rule["owner"].replace(".", "/")
-    report, labels = scan(jar, digest=digest, owner=owner)
+    # Loader registries and sibling groups may be declared in another class.
+    external = rule.get("method") in PROPERTY_TYPES or any(
+        isinstance(g, dict) and ("owner" in g or g.get("method") in PROPERTY_TYPES)
+        for g in rule.get("groups", {}).values())
+    report, labels = scan(jar, digest=digest, owner=None if external else owner)
     active = group(rule, factory_group)
     selected, remaining, sources, methods = {}, [], {}, set()
     for name, family in [("", rule), *sorted(rule.get("groups", {}).items())]:
         if (not isinstance(family, dict) or (family is not rule and (
                 not re.fullmatch("[a-z][a-z0-9_]*", name)
-                or family.keys() != {"method", "labels", "bindings"}))
+                or family.keys() - {"owner"} != {"method", "labels", "bindings"}
+                or not isinstance(family.get("owner", owner), str) or not family.get("owner", owner)))
                 or not all(isinstance(family.get(k), str) and family[k] for k in ("method", "labels"))
                 or not isinstance(family.get("bindings"), dict)
                 or not (family["bindings"] or (family is active and additions))
                 or family["method"] in methods):
             raise ValueError(f"invalid or repeated factory group in {RULES}")
         methods.add(family["method"])
-        bound, other, owners = resolve_group(report, labels, owner, rule["namespace"], family,
+        caller = family.get("owner", owner).replace(".", "/")
+        bound, other, owners = resolve_group(report, labels, caller, rule["namespace"], family,
                                              additions if family is active else ())
         prefix = name + "_" if name else ""
         for path in [*bound, *other]:
@@ -135,8 +171,34 @@ def resolve(jar, rule, *, digest, additions=(), factory_group=()):
     return selected, sorted(remaining), sources
 
 
+def reviewed(row, target, method, namespace):
+    """Bind identifiers and labels only. Configured factories require a reviewed method fingerprint."""
+    if not row or not row.get("source"):
+        return False
+    if method in PROPERTY_TYPES and row["register"] == deferred(method):
+        if row.get("namespace") != namespace or row["opcode"] != "INVOKEVIRTUAL":
+            return False
+        parameter = PROPERTY_TYPES[method]
+        if isinstance(target, dict):
+            return (row.get("shape") == "function" and row.get("parameter") == parameter
+                    and row.get("review") == "review properties and constructor arguments"
+                    and target == {"constructor": row["constructor"].replace("/", "."),
+                                   "code_sha256": row["code_sha256"]})
+        descriptor = f"(L{parameter};)V"
+    else:
+        if row["opcode"] != "INVOKESTATIC":
+            return False
+        descriptor = "()V"
+    return (isinstance(target, str) and not row.get("review") and row.get("shape") == "reference"
+            and row["factory"] == (target.replace(".", "/"), "<init>", descriptor))
+
+
 def resolve_group(report, labels, owner, namespace, rule, additions):
-    candidates = [row for row in report["factories"] if row["register"] == (owner, rule["method"], SIGNATURE)
+    method = rule["method"]
+    registrations = {(owner, method, SIGNATURE)}
+    if method in PROPERTY_TYPES:
+        registrations.add(deferred(method))
+    candidates = [row for row in report["factories"] if row["register"] in registrations
                   and row["caller"][0] == owner]
     found = {}
     for row in candidates:
@@ -153,10 +215,7 @@ def resolve_group(report, labels, owner, namespace, rule, additions):
     selected, sources = {}, {}
     for key, target in sorted(rule["bindings"].items()):
         row = found.pop(key, None)
-        if (not re.fullmatch("[a-z][a-z0-9_]*", key) or not isinstance(target, str)
-                or not row or not row.get("source") or row.get("review") or row["opcode"] != "INVOKESTATIC"
-                or row["factory"] != (target.replace(".", "/"), "<init>", "()V")
-                or row.get("shape") != "reference"):
+        if not re.fullmatch("[a-z][a-z0-9_]*", key) or not reviewed(row, target, method, namespace):
             raise ValueError(f"review missing, conditional or changed constructor for {key}")
         label = labels.get(namespace, {}).get(f"{rule['labels']}.{key}")
         if not isinstance(label, str) or not label or not label.isprintable():

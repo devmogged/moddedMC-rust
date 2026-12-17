@@ -172,7 +172,7 @@ pub(super) fn allows(id: &str, raw: &[u8]) -> bool {
     })
 }
 
-pub(super) fn group_limits() -> [usize; 9] {
+pub(super) fn group_limits() -> [usize; 10] {
     let config = config();
     [
         config.limit("stack_upgrades"),
@@ -184,6 +184,7 @@ pub(super) fn group_limits() -> [usize; 9] {
         1,
         2,
         1,
+        config.limit("sleeping").min(1),
     ]
 }
 

@@ -18,7 +18,7 @@ pub(super) struct Session {
 }
 
 impl Session {
-    fn pos(self) -> Pos {
+    pub(super) fn pos(self) -> Pos {
         let [x, y, z] = self.position;
         Pos { x, y, z }
     }
@@ -225,7 +225,7 @@ fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
     })
 }
 
-fn placement_facing(yaw: f32) -> HorizontalFacing {
+pub(super) fn placement_facing(yaw: f32) -> HorizontalFacing {
     // Vanilla Direction.fromYRot rounds ties toward positive infinity.
     match ((f64::from(yaw) / 90.0 + 0.5).floor() as i32).rem_euclid(4) {
         0 => HorizontalFacing::North,
@@ -364,6 +364,9 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
     else {
         return BlockUseResult::Fail;
     };
+    if sleeping::is_bed(event.state) {
+        return sleeping::use_bed(event, player);
+    }
     if event.sneaking && (!event.main_hand || event.with_item && event.stack.count() != 0) {
         return BlockUseResult::Pass;
     }
@@ -518,7 +521,10 @@ fn protected_break(event: moddedmc_api::block_output::BreakContext<'_>) -> bool 
         let before = host.transfers.read(world, key)??;
         let observed = world.entity_snapshot(pos)?;
         let content = content::require().ok()?;
-        let store = Store::decode(&before)?;
+        let mut store = Store::decode(&before)?;
+        if sleeping::is_bed(state) {
+            return sleeping::break_bed(world, &mut store, &before, pos, state, &observed);
+        }
         let policy = BreakPolicy {
             natural: event.player.is_none(),
             admin: event
@@ -542,6 +548,7 @@ fn protected_break(event: moddedmc_api::block_output::BreakContext<'_>) -> bool 
             );
             return Some(false);
         }
+        let halves = sleeping::remove_with_carrier(world, &mut store, pos)?;
         let plan = plan_protected_break(
             store,
             world.dimension_id()?,
@@ -556,20 +563,29 @@ fn protected_break(event: moddedmc_api::block_output::BreakContext<'_>) -> bool 
             expected: Some(&before),
             replacement: &plan.archive,
         };
-        let committed = if event.drop_items {
-            block_output::require().ok()?.item(
+        let carrier = CellEdit {
+            position: pos,
+            state,
+            incarnation: observed.incarnation,
+            expected: Some(&observed.nbt),
+            replacement_state: plan.replacement_state,
+            replacement: None,
+        };
+        let committed = if !halves.is_empty() {
+            let mut cells = vec![carrier];
+            cells.extend(sleeping::removals(&halves)?);
+            let drops = [plan.stack.as_slice()];
+            block_output::require().ok()?.break_cells(
                 world,
-                CellEdit {
-                    position: pos,
-                    state,
-                    incarnation: observed.incarnation,
-                    expected: Some(&observed.nbt),
-                    replacement_state: plan.replacement_state,
-                    replacement: None,
-                },
+                &cells,
+                0,
+                if event.drop_items { &drops } else { &[] },
                 Some(archive),
-                &plan.stack,
             )
+        } else if event.drop_items {
+            block_output::require()
+                .ok()?
+                .item(world, carrier, Some(archive), &plan.stack)
         } else {
             world.compare_replace_entity_archive(
                 pos,
@@ -590,7 +606,7 @@ fn protected_break(event: moddedmc_api::block_output::BreakContext<'_>) -> bool 
 }
 
 impl HorizontalFacing {
-    fn property(self) -> &'static str {
+    pub(super) fn property(self) -> &'static str {
         match self {
             Self::North => "north",
             Self::East => "east",
@@ -806,7 +822,7 @@ fn empty_state(content: content::Content, waterlogged: bool) -> Option<u32> {
     })
 }
 
-fn replaceable_cell(world: World<'_>, position: Pos) -> bool {
+pub(super) fn replaceable_cell(world: World<'_>, position: Pos) -> bool {
     world
         .block_movement_properties(position)
         .is_some_and(|properties| properties.replaceable && !properties.has_block_entity)
@@ -943,10 +959,18 @@ pub(super) fn take(
         }
         return None;
     }
-    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     if carries_id(world, player, id) || !no_foreign_carrier(world, Some(player), id) {
         return None;
     }
+    let before = if store.sleeping.contains_key(&id) {
+        // Packing leaves the original carrier in the world. If pickup is interrupted,
+        // retry against that carrier and the already packed archive.
+        sleeping::pack(world, &mut store, &before, id, Some(player))?;
+        store.encode()?
+    } else {
+        before
+    };
+    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     let item = item_id(&placed.stack)?;
     drop(views);
     let committed = commit(

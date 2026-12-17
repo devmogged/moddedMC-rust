@@ -12,6 +12,32 @@ TRANSFER = ("host_before_transfer_commit", "host_after_transfer_commit", "host_b
 DROP = ("host_before_drop_entity_persist", "host_after_drop_entity_persist", "host_after_drop_retirement")
 
 
+def cell_checks(rows):
+    """Check every distinct world position in a placement or teardown decision."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 8:
+        raise ValueError("expected one to eight cells")
+    checks = {"before": [], "after": []}
+    seen = set()
+    selector = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+(?:\[[a-z0-9_]+=[a-z0-9_-]+(?:,[a-z0-9_]+=[a-z0-9_-]+)*\])?")
+    for row in rows:
+        if not isinstance(row, dict) or row.keys() != {"pos", "before", "after"}:
+            raise ValueError("invalid cell")
+        pos = row["pos"]
+        if (not isinstance(pos, list) or len(pos) != 3
+                or any(type(n) is not int or not -(2**31) <= n < 2**31 for n in pos)
+                or tuple(pos) in seen):
+            raise ValueError("invalid or duplicate cell position")
+        seen.add(tuple(pos))
+        for phase, steps in checks.items():
+            state = row[phase]
+            if not isinstance(state, str) or len(state) > 512 or not selector.fullmatch(state):
+                raise ValueError(f"invalid {phase} block selector")
+            steps.append(f"await-cmd 15 ^Test passed$ && execute if block {' '.join(map(str, pos))} {state}")
+    if checks["before"] == checks["after"]:
+        raise ValueError("expected a change to at least one cell")
+    return {phase: "\n".join(steps) for phase, steps in checks.items()}
+
+
 def balance_checks(rows):
     """Check conserved integer block fields, including stores captured inside a moving body."""
     if not isinstance(rows, list) or not 2 <= len(rows) <= 8:
@@ -440,7 +466,7 @@ def render(row, *, settled=None, automatic=False):
     if "machine" in row:
         return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
-                    "names", "balances", "load", "resume"}
+                    "names", "balances", "cells", "load", "resume"}
             or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
             or not isinstance(row.get("mods"), list) or not row["mods"]
             or not all(isinstance(p, str) and re.fullmatch("[a-z][a-z0-9_-]{0,62}", p) for p in row["mods"])
@@ -451,10 +477,13 @@ def render(row, *, settled=None, automatic=False):
     if not isinstance(names, dict) or not names.keys() <= set(points):
         raise ValueError("unknown recovery boundary")
     checks = balance_checks(row["balances"]) if "balances" in row else {}
+    if "cells" in row:
+        for phase, steps in cell_checks(row["cells"]).items():
+            checks[phase] = "\n".join(filter(None, (steps, checks.get(phase))))
     resume = row.get("resume", False)
     load = row.get("load", "")
     if (not checks and ("load" in row or "resume" in row)) or not isinstance(load, str) or type(resume) is not bool:
-        raise ValueError("expected balance checks, load steps and a boolean resume flag")
+        raise ValueError("expected generated checks, load steps and a boolean resume flag")
 
     def join(*parts):
         return "\n".join(part.strip() for part in parts if part.strip())
