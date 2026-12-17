@@ -1,5 +1,7 @@
 //! Live CMR smithing press. Create owns belt stacks and kinetic network;
 //! the press proposes complete machine NBT and exact smithing results.
+mod inventory_break;
+
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -78,6 +80,7 @@ pub(super) fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     c.require_extension(content::WorldExtension::Survival)?;
     c.require_replaced()?;
+    moddedmc_api::block_output::require()?.require_non_player_break()?;
     let _ = CONTENT.set(c);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require_v2()?);
@@ -232,7 +235,7 @@ pub(super) fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), Registr
     let io = ITEM_IO.get().ok_or(RegistrationError::InvalidDefinition)?;
     io.register(reg, &[ID], insert)?;
     io.register_output(reg, ID, 1, extract)?;
-    Ok(())
+    inventory_break::register(reg)
 }
 
 fn count(stack: &Tag) -> i32 {
@@ -589,19 +592,18 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     else {
         return;
     };
+    // Plain replacement (for example /setblock without destroy) has no
+    // destruction callback. Journaled breaks have already removed the entity.
+    let Some(items) = inventory_break::contents(&data).filter(|items| !items.is_empty()) else {
+        return;
+    };
     let mut drops = DROPS.lock().unwrap_or_else(PoisonError::into_inner);
     let pending = drops
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_default();
-    for which in [Slot::Template, Slot::Addition] {
-        if let Some(Some(item)) = slot(&data, which)
-            && let Ok(bytes) = fastnbt::to_bytes(&item)
-        {
-            pending.push((event.position, bytes));
-            HAS_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
+    pending.extend(items.into_iter().map(|bytes| (event.position, bytes)));
+    HAS_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn flush_drops(world: World<'_>) {

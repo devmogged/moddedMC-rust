@@ -238,6 +238,15 @@ the click as `[slot, item, count]`. Set `product` to the total stored output and
 checks the saved list, grid and single nearby item, then repeats the checks
 after two restarts. Use an isolated site and an output list with just one stack.
 
+For machines that return their block and one or more stored stacks when destroyed,
+use the [Smithing Press fixture](../tests/fixtures/cmr-smithing-break.toml).
+Give each one-slot list in `[break_inventory].contents` its NBT path and a
+distinct integer `Marker` in `minecraft:custom_data`. Leave the area clear of
+players and loose items. The generator destroys the block, tests all six
+transfer and publication crash points, and checks each stack and the total
+number of item entities after two cold starts. Use this only when the normal
+block loot is exactly one known item.
+
 For a transfer that pays one stack to a player or drops it, use the
 [Feeding fixture](../tests/fixtures/sophisticated-storage-feeding-return.toml).
 Leave `tester` logged in with an empty inventory after setup. Keep the source

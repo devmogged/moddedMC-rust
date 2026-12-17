@@ -41,6 +41,44 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_inventory_break_recovers_every_marked_stack_and_no_duplicates(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 7)
+        for path, raw in cases.items():
+            action, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(action.count("minecraft:air destroy"), 1)
+            self.assertEqual(len(boots), 2)
+            for boot in boots:
+                self.assertNotIn("minecraft:air destroy", boot)
+                if path.endswith("-before-transfer-commit.txt"):
+                    self.assertIn("unless entity @e[type=minecraft:item", boot)
+                    self.assertIn("Template.Items[", boot)
+                    self.assertIn("Addition.Items[", boot)
+                else:
+                    self.assertIn("if block 132 150 132 minecraft:air", boot)
+                    self.assertIn('Item:{id:"cmr:smithing_press",count:1}', boot)
+                    self.assertEqual(boot.count("Count: 1$"), 3)
+                    self.assertIn("Count: 3$", boot)
+                for marker in (2688, 2689):
+                    self.assertEqual(boot.count(f"Marker:{marker}"), 1)
+
+    def test_inventory_break_rejects_overlapping_or_invalid_stacks(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cfg = row["break_inventory"]
+        left, right = cfg["contents"]
+        for change in (dict(path=left["path"]), dict(marker=left["marker"]), dict(count=True),
+                       dict(path="A\nstop"), dict(item="minecraft:air"), dict(count=100),
+                       dict(item=cfg["drop"], count=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=dict(cfg, contents=[left, right | change])))
+        for change in (dict(contents=[]), dict(pos=[0, 1]), dict(drop="x:bad\ncrash"), dict(block="air")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=cfg | change))
+
     def test_result_recovery_accounts_for_grid_destination_and_world(self):
         spec = TESTS / "fixtures/sophisticated-storage-crafting-overflow.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))
