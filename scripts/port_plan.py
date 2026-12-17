@@ -277,7 +277,15 @@ def factory_checks(outputs, events):
             handler = port_actions.key(hook)
             action = events.get("actions", {}).get(handler, {})
             sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
-            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
+            task = events.get("triage", {}).get(handler, {})
+            if task.get("evidence") == "stale":
+                checks[key] = dict(status="stale", handler=handler, sdk=sdk)
+                continue
+            native = task.get("native_operation")
+            if native:
+                sdk = [native]
+            unresolved = len(sdk) != 1 or (not native and task.get("sdk_review"))
+            status = ("client_only" if hook["client_only"] else "ambiguous" if unresolved
                       else "linked" if action.get("scenarios") else "unlinked")
             checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
         output["checks"] = checks
@@ -412,7 +420,9 @@ def summary(report, limit):
                 print(f"      {site} [{task['activity']}/{task['evidence']}]")
                 if gap := task.get("mechanic"):
                     print(f"        MECHANICS.md:{gap['line']} {gap['heading']} / {gap['label']}")
-                if task["operations"]:
+                if native := task.get("native_operation"):
+                    print("        Reviewed SDK operation: " + native)
+                elif task["operations"]:
                     print("        SDK candidates: " + ", ".join(task["operations"]))
                 if task.get("scenarios"):
                     print("        Linked scenarios: " + ", ".join(task["scenarios"]))

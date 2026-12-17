@@ -991,6 +991,21 @@ python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/
 
 Zeta play handlers use the declaring module's annotation. `default_on` assumes the release default, `disabled` is explicitly off and `conditional` has an overlap rule. Category requirements, installed mods, settings and runtime subscriptions can still change activation. Load events, client-only hooks, ambiguous declarations and handlers without a known gate have separate groups (`load`, `client_only`, `ambiguous`, `unknown`). On updates the selector keeps the same site on both sides so a change of default does not manufacture a removed handler.
 
+Use `--plan --json` and look up the exact JVM handler under `releases[].hooks.sites` for its targets, module flags,
+SDK candidates and any reviewed Rust path, `MECHANICS.md` checkbox and checks.
+A linked scenario is a candidate to run, not proof that it passed or that the checkbox is complete.
+Keep disabled and client-only sites separate from active server work, and review ambiguous SDK mappings before relying on them.
+For unobserved sites, `name_only_scenarios` lists at most five same-port filename matches; these do not create bindings,
+select runnable checks or change the evidence status.
+
+A reviewed `hook-checks.json` entry may name a `native_operation` such as `moddedmc:equipment.on_blocking_hurt`.
+Use the complete owner, method and JVM descriptor as the key. Include review notes, a Rust path and at least one
+server or client scenario. The importer checks the public SDK module, ABI table, method and a call in that source file;
+it does not infer receiver types or prove runtime behavior. Java event-class hints remain under `operations`.
+Reviewed calls rank separately instead of counting again as event-class guesses.
+Use `--select 'native:moddedmc:equipment.on_blocking_hurt'` to find reviewed calls only. An outdated handler,
+method, call or test cannot provide that link.
+
 ### Find checks affected by an update
 
 ```console

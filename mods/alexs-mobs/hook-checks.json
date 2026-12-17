@@ -1,6 +1,7 @@
 {
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onProjectileHit(Lnet/minecraftforge/event/entity/ProjectileImpactEvent;)V": {
     "rust": "src/pack3_emu.rs",
+    "native_operation": "moddedmc:mobs.on_projectile_impact",
     "scenarios": [
       "alexs-mobs-emu-ground-step",
       "w1-alexs-mobs-emu-dodge-advancement"
