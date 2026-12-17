@@ -12,7 +12,9 @@ PROBE = "port-tag-probe"
 RESULTS = {"Y": "present", "N": "missing membership", "T": "unknown tag", "U": "unknown member",
            "R": "unregistered nested member", "E": "empty nested tag", "P": "partly registered nested tag"}
 ENTITY_MEMBER = "entity membership only"
-ACCEPT = {"present", "optional absent", "registered subset", ENTITY_MEMBER}
+BIOME_MEMBER = "biome membership only"
+MEMBERSHIP_ONLY = {"entity_type": ENTITY_MEMBER, "worldgen/biome": BIOME_MEMBER}
+ACCEPT = {"present", "optional absent", "registered subset", *MEMBERSHIP_ONLY.values()}
 
 
 @cache
@@ -92,6 +94,8 @@ def collect(release, paths, budget):
         if len(checks) + len(value["values"]) > budget:
             raise ValueError("more than 250000 tag entries, narrow the selection")
         namespace, _, registry, name = path[:-5].split("/", 3)
+        if registry == "worldgen" and name.startswith("biome/"):
+            registry, name = "worldgen/biome", name.removeprefix("biome/")
         tag = f"{namespace}:{name}"
         for member in value["values"]:
             entry, required = tag_member(member)
@@ -103,20 +107,22 @@ def prepare(entries, directory, packages, patterns):
     reports = []
     total = 0
 
-    # Only an explicit --select '*/tags/entity_type/*' (or a narrower
-    # selector) opts in. A default run or broad tags/* retains its old scope.
-    entity_patterns = [p for p in patterns if "/tags/entity_type/" in p]
+    # Only an explicit registry selector opts in. Neither default, tags/*
+    # nor worldgen/* should silently expand to membership-only checks.
+    scopes = {registry: [p for p in patterns if f"/tags/{registry}/" in p]
+              for registry in MEMBERSHIP_ONLY}
 
     def accepts(path):
-        registry = path.split("/")[1:3]
-        if registry == ["tags", "entity_type"]:
-            return any(fnmatchcase(path, p) for p in entity_patterns)
-        return registry in (["tags", "block"], ["tags", "item"])
+        relative = path.partition("/")[2]
+        if relative.startswith(("tags/item/", "tags/block/")):
+            return True
+        return any(relative.startswith(f"tags/{registry}/") and any(fnmatchcase(path, p) for p in selected)
+                   for registry, selected in scopes.items())
 
     for report, release, paths in port_probe.stage(entries, directory, packages, patterns, PROBE, accepts):
         # This read-only membership probe may resolve a comment-only alias
         # when the caller names that exact entity tag. Wildcards stay review.
-        release.resolve_entity_tag_comments(entity_patterns)
+        release.resolve_entity_tag_comments(scopes["entity_type"])
         checks, review = collect(release, paths, 250_000 - total)
         reports.append(dict(report, checks=checks, review=review))
         total += len(checks)
@@ -150,11 +156,11 @@ def apply_results(log, queries):
     for group, status in port_probe.responses("tags", log, queries, RESULTS):
         for check in group:
             result = member_status(status, check["required"])
-            if check.get("registry") == "entity_type":
-                # No registry lookup exists for every built-in and custom
-                # entity kind. Presence proves the tag, not the entity.
+            if label := MEMBERSHIP_ONLY.get(check.get("registry")):
+                # Membership does not prove entity registration, biome
+                # generation, or that the natural spawn callback will fire.
                 if result == "present":
-                    result = ENTITY_MEMBER
+                    result = label
                 elif result == "unknown member":
                     result = "unknown nested tag"
             check["status"] = result

@@ -46,14 +46,15 @@ impl Mod for Probe {
                 "block" => blocks.state(id).is_some(),
                 _ => false,
             };
+            let membership_only = matches!(registry, "entity_type" | "worldgen/biome");
             let check = |id: &str| {
-                // Entity tags are opt-in membership probes, not registration.
+                // Membership-only probes make no registration or spawn claim.
                 // Check both views of the active pack, including nested tags.
-                if registry != "entity_type" && !registered(id) {
+                if !membership_only && !registered(id) {
                     'U'
                 } else if let Some(ids) = &members {
                     if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok()
-                        && (registry != "entity_type" || tags.contains(registry, tag, id))
+                        && (!membership_only || tags.contains(registry, tag, id))
                     {
                         'Y'
                     } else {

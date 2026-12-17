@@ -88,6 +88,43 @@ class TagProbeTest(unittest.TestCase):
             self.assertEqual(len(report["review"]), 1)
             self.assertNotIn("stop", rows)
 
+    def test_biome_probes_require_registry_scope_and_distinguish_absent_and_replaced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "demo.mmc").write_bytes(b"fixture")
+            jar = root / "demo.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("data/demo/tags/items/food.json", '{"values":["minecraft:cod"]}')
+                archive.writestr("data/demo/tags/worldgen/structure/not_biome.json", '{"values":["a:b"]}')
+                archive.writestr("data/demo/tags/worldgen/biome/has/animal.json",
+                                 '{"values":["a:b","#c:jungle",{"id":"#ext:warm","required":false}]}')
+                archive.writestr("data/demo/tags/worldgen/biome/override.json",
+                                 '{"values":["b:c"],"replace":true}')
+
+            def stage(label, patterns):
+                directory = root / label
+                directory.mkdir()
+                reports, queries = port_tags.prepare([{"port": "mods/demo", "jar": str(jar)}],
+                                                     directory, root, patterns)
+                tsv = directory / "crates" / port_tags.PROBE / "src/tags.tsv"
+                return reports[0], queries, tsv.read_text()
+
+            for label, patterns in (("default", []), ("broad", ["*/tags/*"])):
+                report, _, tsv = stage(label, patterns)
+                self.assertEqual(tsv, "item\tdemo:food\tminecraft:cod\n")
+                self.assertFalse(report["review"])
+            with self.assertRaisesRegex(ValueError, "no release path matched"):
+                stage("unscoped-worldgen", ["*/tags/worldgen/*"])
+            report, queries, tsv = stage("biomes", ["*/tags/worldgen/biome/*"])
+            self.assertEqual(tsv, "worldgen/biome\tdemo:has/animal\ta:b\t#c:jungle\t#ext:warm\n")
+            self.assertEqual(report["review"][0]["reason"], "review tag replacement")
+            for code, expected in (("TNU", ["unknown tag", "missing membership", "optional absent"]),
+                                   ("YUU", ["biome membership only", "unknown nested tag", "optional absent"]),
+                                   ("YYY", ["biome membership only"] * 3)):
+                port_tags.apply_results(f"  ok: port_tags 0 {code}\n", queries)
+                self.assertEqual([c["status"] for c in report["checks"]], expected)
+                self.assertEqual(all(s in port_tags.ACCEPT for s in expected), code == "YYY")
+
     def test_exact_entity_probe_can_review_comment_alias_without_hiding_real_conflicts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
