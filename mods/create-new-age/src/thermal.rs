@@ -139,6 +139,13 @@ impl Kind {
     fn same_type(self, other: Self) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
+    fn same_loaded_kind(self, other: Self) -> bool {
+        if matches!(self, Self::Stirling(_)) {
+            self == other
+        } else {
+            self.same_type(other)
+        }
+    }
 }
 fn kinds() -> impl Iterator<Item = Kind> {
     (0..64)
@@ -1246,6 +1253,48 @@ struct Loaded {
     restore: bool,
     flywheel: Flywheel,
 }
+impl Loaded {
+    fn owns(&self, saved: &Saved) -> bool {
+        self.incarnation == saved.snapshot.incarnation && self.kind.same_loaded_kind(saved.kind)
+    }
+}
+
+fn reconcile_stirling_drive(
+    world: World<'_>,
+    me: &Saved,
+    loaded: &mut Loaded,
+    kinetics: Kinetics,
+) -> bool {
+    let Some(drive) = me.kind.drive(number(&me.tag, "gSpeed")) else {
+        return true;
+    };
+    if !loaded.owns(me) {
+        return false;
+    }
+    if loaded.drive == Some(drive) {
+        return true;
+    }
+    if !world.entity_snapshot(me.pos).is_some_and(|snapshot| {
+        snapshot.state == me.snapshot.state
+            && snapshot.incarnation == me.snapshot.incarnation
+            && fastnbt::from_bytes::<Tag>(&snapshot.nbt)
+                .is_ok_and(|tag| number(&tag, "gSpeed") == drive.generated_rpm)
+    }) {
+        return false;
+    }
+    let applied = if loaded.drive.is_none() {
+        kinetics.register(world, me.pos, drive, loaded.restore)
+    } else {
+        kinetics.update(world, me.pos, drive)
+    };
+    if applied {
+        loaded.drive = Some(drive);
+        loaded.restore = false;
+    }
+    // A loaded or unpublished saved drive gets its own reconciliation step,
+    // without charging for another thermal cycle on that same scheduled tick.
+    false
+}
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
 static HAS_WORLDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1341,14 +1390,7 @@ fn process(
         }
         return;
     }
-    if let Some(drive) = me.kind.drive(number(&me.tag, "gSpeed"))
-        && loaded.drive.is_none()
-    {
-        if !kinetics.register(world, me.pos, drive, loaded.restore) {
-            return;
-        }
-        loaded.drive = Some(drive);
-        loaded.restore = false;
+    if !reconcile_stirling_drive(world, &me, loaded, kinetics) {
         return;
     }
     let phase = if me.kind.phased() {
@@ -1376,6 +1418,11 @@ fn process(
     let Some(me) = Saved::get(content, world, me.pos) else {
         return;
     };
+    if (matches!(me.kind, Kind::Stirling(_)) || matches!(loaded.kind, Kind::Stirling(_)))
+        && !loaded.owns(&me)
+    {
+        return;
+    }
     let mut heat = me.heat();
     let mut tag = me.tag.clone();
     let mut next = me.kind;
@@ -1443,11 +1490,16 @@ fn process(
         world.compare_replace_entity(me.pos, &me.snapshot, target, Some(&bytes))
     };
     if success {
-        if let Some(drive) = drive
-            && loaded.drive != Some(drive)
-            && kinetics.update(world, me.pos, drive)
-        {
-            loaded.drive = Some(drive);
+        if let Some(drive) = drive {
+            if loaded.drive != Some(drive)
+                && let Some(saved) = Saved::get(content, world, me.pos)
+                && saved.kind == me.kind
+                && saved.snapshot.incarnation == me.snapshot.incarnation
+                && saved.kind.drive(number(&saved.tag, "gSpeed")) == Some(drive)
+            {
+                reconcile_stirling_drive(world, &saved, loaded, kinetics);
+            }
+            return;
         }
         if let Some(snapshot) = world.entity_snapshot(me.pos) {
             loaded.incarnation = snapshot.incarnation;
@@ -1518,11 +1570,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         let Some(me) = Saved::get(content, world, pos) else {
             continue;
         };
-        if loaded.get(&k).is_some_and(|l| {
-            l.incarnation == me.snapshot.incarnation
-                && l.kind.same_type(me.kind)
-                && (!matches!(l.kind, Kind::Stirling(_)) || l.kind == me.kind)
-        }) {
+        if loaded.get(&k).is_some_and(|l| l.owns(&me)) {
             continue;
         }
         let mut previous = loaded.remove(&k);
@@ -1595,7 +1643,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             }
             return false;
         };
-        if me.snapshot.incarnation != entry.incarnation || !entry.kind.same_type(me.kind) {
+        if !entry.owns(&me) {
             entry.flywheel.clear(world);
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
@@ -1632,6 +1680,27 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 #[cfg(test)]
 mod saved_heat_tests {
     use super::*;
+
+    #[test]
+    fn only_the_same_stirling_axis_retains_a_loaded_kinetic_owner() {
+        assert!(Kind::Stirling(0).same_loaded_kind(Kind::Stirling(0)));
+        assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Stirling(2)));
+        assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Pipe(0)));
+        assert!(Kind::Pipe(0).same_loaded_kind(Kind::Pipe(1)));
+        assert!(Kind::Heater(0).same_loaded_kind(Kind::Heater(3)));
+    }
+
+    #[test]
+    fn stirling_keeps_strict_release_tiers_and_axis_specific_shaft_faces() {
+        assert_eq!(stirling_step(50.), (50., 0.));
+        assert_eq!(stirling_step(51.), (1., 16.));
+        assert_eq!(stirling_step(100.), (50., 16.));
+        assert_eq!(stirling_step(101.), (1., 32.));
+        let x = Kind::Stirling(0).drive(32.).unwrap();
+        let z = Kind::Stirling(2).drive(32.).unwrap();
+        assert_eq!((x.shaft_faces, z.shaft_faces), (0b110000, 0b001100));
+        assert_eq!((x.generated_rpm, z.generated_rpm), (32., 32.));
+    }
 
     #[test]
     fn heater_preserves_exact_floats_and_rejects_wrong_or_nonfinite_values() {
