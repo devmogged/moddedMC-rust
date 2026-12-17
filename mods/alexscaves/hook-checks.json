@@ -1,4 +1,10 @@
 {
+  "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_6227_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;": {
+    "mechanic": ["Alex's Caves", "Geothermal vent Radon bottling"],
+    "rust": "src/formations.rs",
+    "scenarios": ["alexscaves-vent-radon-exchange"],
+    "review": "Pinned release tries to give or drop one Radon bottle before shrinking the actual glass bottle hand, and creative skips shrink. Other items/states fall through. Verified real main/offhand, closed and wrong smoke, unrelated target, denied adventure, exact counts and positive full-inventory overflow. Sound, Radon chemistry and crash recovery are separate."
+  },
   "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_7417_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;": {
     "mechanic": ["Alex's Caves", "Geothermal vent neighbor-derived smoke state"],
     "rust": "src/formations.rs",
