@@ -34,6 +34,8 @@ mod dinosaur_breeding;
 mod dinosaur_chops;
 mod discovery;
 mod discs;
+mod diving_helmet;
+mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
 mod formations;
@@ -45,6 +47,7 @@ mod magnetic_light;
 mod magnetic_nodes;
 mod marine_snow;
 mod mob_catalog;
+mod muck;
 mod neodymium;
 mod nuclear_furnace;
 mod nuclear_siren;
@@ -135,6 +138,9 @@ impl Mod for AlexsCaves {
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
+        drowned_diving_gear::require(content)?;
+        diving_helmet::require(content)?;
+        muck::require(content)?;
         dinosaur_chops::require(content)?;
         abyssmarine::require()?;
         abyssal_altar::require(content)?;
@@ -208,6 +214,7 @@ impl Mod for AlexsCaves {
         static_materials::register(items, registry)?;
         cave_supplies::register(registry)?;
         cave_armor::register(registry)?;
+        drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         cave_fluids::register(items, registry)?;
@@ -292,6 +299,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
     discovery::tick(world);
+    diving_helmet::tick(world);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
