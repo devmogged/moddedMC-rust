@@ -327,6 +327,15 @@ fn follow_swim_speed(volitans: bool, base_speed: f64, distance_squared: f64) -> 
     base_speed * modifier * if distance_squared > 225.0 { 1.5 } else { 1.0 }
 }
 
+/// VolitansUnderwaterBreedBehaviour uses an ordinary water waypoint, not
+/// the combat chase's distance boost or its handoff to shore.
+pub(crate) fn volitans_courtship(world: World<'_>, mob: Entity<'_>, target: Point) {
+    let Some(view) = mob.view() else { return };
+    let mut course = take(mob);
+    swim(world, mob, view, &mut course, target, 1.42 * 0.20, 8.0);
+    put(mob, course);
+}
+
 /// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
 pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point) -> bool {
     let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
