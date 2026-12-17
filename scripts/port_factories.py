@@ -141,6 +141,7 @@ def discover(methods):
 def scan(jar, *, digest=None, owner=None):
     from port_arch_factories import REGISTER_MARKER, links
     from port_factory_block_entities import resolve as block_entity_evidence
+    from port_factory_components import resolve as component_evidence
     from port_factory_compost import evidence as compost_evidence
     from port_factory_item_guards import guarded_items
     from port_factory_receivers import returned
@@ -168,6 +169,8 @@ def scan(jar, *, digest=None, owner=None):
             report["item_guards"] = guards
         if builders := block_entity_evidence(release, methods, rows, evidence):
             report["block_entity_factory_links"] = builders
+    if components := component_evidence(release, methods, rows):
+        report["component_codec_fields"] = components
     if paired := links(rows, methods, release.hashes):
         report["block_item_links"] = paired
         if conditional := compost_evidence(release, methods, paired):
@@ -427,6 +430,8 @@ def main(argv=None):
                     print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
                 if guards := report.get("item_guards"):
                     print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
+                if components := report.get("component_codec_fields"):
+                    print(entry.get("port", entry["jar"]), f"{len(components)} component codec sets (review only)")
                 if pairs := report.get("block_item_links"):
                     print(entry.get("port", entry["jar"]), f"{len(pairs)} exact block-item holder links (review only)")
                 if entities := report.get("block_entity_factory_links"):

@@ -5,10 +5,9 @@ import hashlib
 import re
 import zipfile
 
-from port_arch_factories import final_fields
+from port_factory_named_sources import registrations, sealed_initializer
 from port_factory_receivers import ClassIndex, MAX_DEPTH, OWNER
-from port_factory_variants import REFERENCE, STRING, SUPPLIER, holders
-from port_jar import identifier
+from port_factory_variants import REFERENCE
 
 BLOCK = "net/minecraft/world/level/block/Block"
 ENTITY = "net/minecraft/world/level/block/entity/BlockEntity"
@@ -62,50 +61,6 @@ def builder(code, blocks):
         selected.append(blocks[read[1:]])
     if len({block["id"] for block in selected}) == count:
         return code[1][1:], code[2][1:], selected
-
-
-def class_literals(code, sparse):
-    """Only reify known constant instructions, keeping all other opaque instructions."""
-    code = list(code)
-    for site in sparse:
-        if len(site) == 3 and site[0] == "LITERAL" and re.fullmatch(REFERENCE, site[2]):
-            i = 1 + int(site[1])
-            if 1 <= i < len(code) and code[i] == ("?",):
-                code[i] = ("CLASS", site[2])
-    return code
-
-
-def sealed_initializer(methods, sites, key):
-    code = class_literals(methods.get(key, ()), sites.get(key, ()))
-    marker = key[0], "<fields>", "-"
-    fields = set() if any(op[0].startswith(("JSR", "RET")) for op in code[1:-1]) else final_fields(
-        {key: code, marker: methods.get(marker, ())}, key)
-    return code, fields
-
-
-def registrations(methods, sites, rows):
-    """Require the original supplier to feed a loader-registry field created for this key."""
-    for row in rows:
-        factory, caller, register = row["factory"], row["caller"], row["register"]
-        if (factory[2] != FACTORY_DESC or factory[0] != caller[0]
-                or row["opcode"] != "INVOKEINTERFACE"
-                or not all(identifier(part) for part in row["path"].split("/"))):
-            continue
-        body, fields = sealed_initializer(methods, sites, caller)
-        exact = []
-        for at, registry, namespace in holders(body, fields, ROOT):
-            entry = re.fullmatch(rf"\({STRING}{SUPPLIER}\)({REFERENCE})", register[2])
-            if not entry or registry[2] != f"L{register[0]};" or register[1] != "register":
-                continue
-            sequence = [("GETSTATIC", *registry), ("STRING", row["path"]),
-                        ("LAMBDA", "get", "()" + SUPPLIER, "STATIC", *factory), ("INVOKEINTERFACE", *register)]
-            for i in range(at + 1, len(body) - 4):
-                put = body[i + 4]
-                if (body[i:i + 4] == sequence and put[0] == "PUTSTATIC" and put[1:] in fields
-                        and put[3] == entry[1]):
-                    exact.append((i + 1, f"{namespace}:{row['path']}", put[1:]))
-        if len(exact) == 1:
-            yield row, *exact[0]
 
 
 def literal_provider(archive, hashes, interface):
@@ -198,7 +153,7 @@ def resolve(release, methods, rows, families):
         index.add({name for factory, (field, invoke, _) in builders.items() for name in (factory[0], field[0], invoke[0])})
         tables, sites = index.tables["--tables"], index.tables["--factory-services"]
         callers = {factory[0] for factory in builders}
-        candidates = list(registrations(methods, sites, [r for r in rows if r["caller"][0] in callers]))
+        candidates = list(registrations(methods, sites, [r for r in rows if r["caller"][0] in callers], ROOT, FACTORY_DESC))
         counts = Counter(name for _, _, name, _ in candidates)
         for row, pc, name, field in candidates:
             if row["factory"] not in builders:

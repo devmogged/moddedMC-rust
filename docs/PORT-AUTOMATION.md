@@ -75,6 +75,8 @@ Return analysis proves that 84 of these suppliers return the allocation after a 
 
 The separate `block_entity_factory_links` section follows two of those builder sites to precise source inputs. In Storage Drawers 13.11.4, `trim` passes the actual `framed_trim` block holder and references `PlatformBlockEntityTrim`; `framing_table` passes the framing-table holder and references `BlockEntityFramingTable`. Each has a literal block array, an exact supplier method reference and a single hash-pinned local service declaration. This records the archive's declared provider, not which provider an external classpath selects. Dynamic drawer-block lists, persistence and native block-entity behavior remain unproven.
 
+A `component_codec_fields` witness identifies the actual final fields passed to a literal `DataComponentType.builder()` before `build()`. The same Drawers release has five persistent fields (`controller_binding`, `drawer_count`, `keyring_content`, `frame_data`, `detached_drawer_content`); only the first and fourth explicitly pass a network codec. Although the keyring class exports a stream codec, this builder does not pass it. This distinction is source-only: no codec schema, wire fallback, NBT compatibility or native behavior is inferred.
+
 The locked archives retain all 221 original factory rows. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
 
 ```sh
