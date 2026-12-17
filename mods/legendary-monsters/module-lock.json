@@ -12,10 +12,10 @@
     "egg": {
       "path": "src/release_eggs.rs",
       "rules": {
-        "egg-rules.json": "65d57d9fc7461a58d858e7ebe18a6a8321fdd96b6a63d56195424404c753ed05",
+        "egg-rules.json": "a45c62b145f245a5f67c734ed3eb2d4ad948eb89d14c28e2397984b31bbe2433",
         "entity-rules.json": "4a2fad1ee51e6fe55d642df7cf8ea3b235ff40d845cdf389e58c3d265a76b9b2"
       },
-      "sha256": "3114729dcd18d981658796a137a487267b19202fb4b1a7cb93133f8ddb955bfa"
+      "sha256": "6075c7867c2b99d27eb6b09b3070538e8bfbdb1c614d0654e64bc538760dc386"
     },
     "entity": {
       "path": "src/release_entities.rs",

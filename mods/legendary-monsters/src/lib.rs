@@ -18,6 +18,7 @@ mod encounters;
 mod endersent;
 mod entity_catalog;
 mod equipment;
+mod flame_drifter;
 mod flameborn_guard;
 mod flameborn_warrior;
 mod flavor;

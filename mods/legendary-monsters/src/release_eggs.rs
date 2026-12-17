@@ -65,6 +65,10 @@ pub(crate) const EGGS: &[Egg] = &[
         id: "legendary_monsters:wandering_eye_spawn_egg", display_name: "Wandering Eye Spawn Egg",
         carrier: "minecraft:blaze_spawn_egg", model: "minecraft:item/blaze_spawn_egg",
     } },
+    Egg { kind: "legendary_monsters:flame_drifter", rarity: "common", item: Item {
+        id: "legendary_monsters:flame_drifter_spawn_egg", display_name: "Flame Drifter Spawn Egg",
+        carrier: "minecraft:blaze_spawn_egg", model: "minecraft:item/blaze_spawn_egg",
+    } },
     Egg { kind: "legendary_monsters:warped_fungussus", rarity: "common", item: Item {
         id: "legendary_monsters:warped_fungussus_spawn_egg", display_name: "Warped Fungussus Spawn Egg",
         carrier: "minecraft:wither_skeleton_spawn_egg", model: "minecraft:item/wither_skeleton_spawn_egg",
