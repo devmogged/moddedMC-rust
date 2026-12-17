@@ -1,5 +1,6 @@
-//! Portable dye payment for a programmed brush on one placed Storage entity.
+//! Portable dye payment for a programmed brush on placed Storage entities.
 use moddedmc_api::{
+    Pos,
     content::EntitySnapshot,
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
@@ -7,17 +8,17 @@ use moddedmc_api::{
 };
 
 use crate::{
-    cooking,
+    blocks, controller, cooking,
     decoration::{self, CUSTOM, DYE_TAGS, PAINTBRUSH, TINTS},
     decoration_parts::{self, NO_TINT},
     filters,
     inventory::{Compound, decode_stack},
-    workstation,
+    packing, workstation,
 };
 
 const BRUSH_CREDIT: &str = "sophisticatedstorage:paintbrush_credit";
 
-pub(crate) fn apply(event: &UseBlock<'_>, saved: &EntitySnapshot) -> Option<BlockUseResult> {
+fn programmed(event: &UseBlock<'_>) -> Option<(Vec<u8>, [i32; 2])> {
     if !event.with_item {
         return None;
     }
@@ -27,23 +28,52 @@ pub(crate) fn apply(event: &UseBlock<'_>, saved: &EntitySnapshot) -> Option<Bloc
         return None;
     }
     let selected = decoration::item_colors(&brush)?;
-    if selected == [NO_TINT; 2] {
-        return None;
+    (selected != [NO_TINT; 2]).then_some((held, selected))
+}
+
+pub(crate) fn apply(event: &UseBlock<'_>, saved: &EntitySnapshot) -> Option<BlockUseResult> {
+    let (held, selected) = programmed(event)?;
+    // A programmed brush owns this click even if no payment can clear.
+    if saved.state == event.state {
+        let _ = commit(event, event.position, saved, &held, selected);
     }
-    // An eligible brush owns this action even when the exact payment cannot clear,
-    // rather than falling through to the storage's empty-hand UI.
-    let _ = commit(event, saved, held, brush, selected);
+    Some(BlockUseResult::Success)
+}
+
+pub(crate) fn apply_network(
+    event: &UseBlock<'_>,
+    saved: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    let (mut held, selected) = programmed(event)?;
+    if saved.state != event.state {
+        return Some(BlockUseResult::Success);
+    }
+    // The release paints one connected storage at a time, not an all-or-none
+    // network mutation. Advance the exact hand preimage only after a cell's
+    // journal commits; a refused cell cannot spend parts for the next one.
+    for position in controller::network(event.world, event.position, &saved.nbt) {
+        let Some(target) = event.world.entity_snapshot(position) else {
+            continue;
+        };
+        if let Some(next) = commit(event, position, &target, &held, selected) {
+            held = next;
+        }
+    }
     Some(BlockUseResult::Success)
 }
 
 fn commit(
     event: &UseBlock<'_>,
+    position: Pos,
     saved: &EntitySnapshot,
-    held: Vec<u8>,
-    mut brush: Compound,
+    held: &[u8],
     selected: [i32; 2],
-) -> Option<()> {
-    if saved.state != event.state || cooking::count(&brush)? != 1 {
+) -> Option<Vec<u8>> {
+    if blocks::storage(saved.state).is_none() || packing::is_packed_bytes(&saved.nbt) {
+        return None;
+    }
+    let mut brush = decode_stack(held)?;
+    if cooking::count(&brush)? != 1 {
         return None;
     }
     let player = event.player?;
@@ -132,11 +162,11 @@ fn commit(
             player,
             &slots,
             &[Participant {
-                position: event.position,
+                position,
                 expected: saved,
                 replacement: &new_target,
             }],
             None,
         )
-        .then_some(())
+        .then_some(new_brush)
 }
