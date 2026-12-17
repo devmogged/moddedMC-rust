@@ -1,6 +1,6 @@
 //! Create 6.0.10's moving Redstone Contact actor for native contraptions.
 //!
-//! A lease is a projection of a live piston actor, not an independently saved
+//! A lease is a projection of a live moving actor, not an independently saved
 //! source of power. The actor retains its last admitted visit for reload; the
 //! projection coordinates overlapping owners and one-tick shutdown.
 use std::{
@@ -51,6 +51,8 @@ pub(crate) enum Owner {
     RopePulley(Pos),
     Gantry(Pos),
     Bearing(Pos),
+    ClockworkHour(Pos),
+    ClockworkMinute(Pos),
 }
 
 #[derive(Default)]
