@@ -1,4 +1,10 @@
 {
+  "com/github/alexmodguy/alexscaves/server/entity/ACEntityRegistry.spawnPlacements(Lnet/minecraftforge/event/entity/SpawnPlacementRegisterEvent;)V": {
+    "mechanic": ["Alex's Caves", "Grounded natural spawns in Magnetic and Toxic Caves"],
+    "rust": "src/release_spawns.rs",
+    "scenarios": ["alexscaves-magnetic-grounded-spawns", "alexscaves-toxic-grounded-spawns"],
+    "review": "Exact 2.0.2 Forge registration plus biome JSON: Teletor, Boundroid, Brainiac and Nucleeper select the approved default ground/dark monster predicate. Seeded native habitats verify no selected mobs in the lit sample and direct logical-ID witnesses after darkness. This does not establish custom categories, other spawn predicates, initialization, AI or client behavior."
+  },
   "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_6227_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;": {
     "mechanic": ["Alex's Caves", "Geothermal vent Radon bottling"],
     "rust": "src/formations.rs",

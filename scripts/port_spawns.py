@@ -92,8 +92,10 @@ def entries(release, categories):
                 if not isinstance(entry, dict) or not resource(entry.get("type")):
                     raise ValueError(f"{name}: missing namespaced spawn type")
                 for biome in biomes:
-                    yield name, biome, categories.get(entry["type"], "unknown"), entry, (
-                        biome is None or value.keys() != {"type", "biomes", "spawners"})
+                    reason = ("biome tag or selector" if biome is None else
+                              "modifier conditions or keys" if value.keys() != {"type", "biomes", "spawners"}
+                              else None)
+                    yield name, biome, categories.get(entry["type"], "unknown"), entry, reason
             continue
         match = BIOME.fullmatch(name)
         if not match:
@@ -115,7 +117,9 @@ def entries(release, categories):
             for entry in entries:
                 if not isinstance(entry, dict) or not resource(entry.get("type")):
                     raise ValueError(f"{name}: missing namespaced spawn type")
-                yield name, biome, category, entry, entry["type"] in costs or bool(CONDITIONS.intersection(value))
+                reason = ("spawn cost" if entry["type"] in costs else
+                          "biome conditions" if CONDITIONS.intersection(value) else None)
+                yield name, biome, category, entry, reason
 
 
 def extract(release, profile, categories=None):
@@ -132,8 +136,12 @@ def checked(records, profile):
         key = biome, category, mob
         if category not in CATEGORIES:
             raise ValueError(f"{name}: unsupported category {category} for {mob}")
-        if unsupported or entry.keys() != {"type", "weight", "minCount", "maxCount"} or key in pools:
-            raise ValueError(f"{name}: unsupported constraints or duplicate spawn for {mob}")
+        if unsupported:
+            raise ValueError(f"{name}: unsupported {unsupported} for {mob}")
+        if entry.keys() != {"type", "weight", "minCount", "maxCount"}:
+            raise ValueError(f"{name}: unsupported spawn entry fields for {mob}")
+        if key in pools:
+            raise ValueError(f"{name}: unsupported duplicate spawn for {mob}")
         weight, low, high = (entry[k] for k in ("weight", "minCount", "maxCount"))
         if (not all(type(v) is int for v in (weight, low, high))
                 or not 1 <= weight <= 2**31 - 1 or not 1 <= low <= high <= 1024):
@@ -148,13 +156,30 @@ def checked(records, profile):
 def candidates(release, analysis):
     """Keep the source of every supported predicate even when its pool can't be generated."""
     by_mob = {}
+    pool_review = {}
+    seen = set()
     try:
         for record in entries(release, analysis["categories"]):
-            by_mob.setdefault(record[3]["type"], []).append(record)
+            name, biome, category, entry, reason = record
+            mob = entry["type"]
+            by_mob.setdefault(mob, []).append(record)
+            key = biome, category, mob
+            if mob in analysis["placements"] or mob in analysis["categories"]:
+                reasons = [
+                    reason,
+                    f"custom or unresolved category {category}" if category not in CATEGORIES else None,
+                    "duplicate pool" if key in seen else None,
+                    "spawn entry fields" if entry.keys() != {"type", "weight", "minCount", "maxCount"} else None,
+                ]
+                if blocked := [problem for problem in reasons if problem]:
+                    pool_review.setdefault(mob, []).append(
+                        dict(source=name, biome=biome, category=category, reasons=blocked))
+            seen.add(key)
     except ValueError as error:
         analysis["unresolved"].append(dict(reason=str(error)))
         analysis["suggestions"].clear()
         return analysis
+    analysis["pool_review"] = pool_review
     for mob in list(analysis["suggestions"]):
         rows = by_mob.get(mob, [])
         placement, = analysis["placements"][mob]

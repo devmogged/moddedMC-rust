@@ -1,5 +1,14 @@
 [
   {
+    "kind": "event",
+    "candidate": "moddedmc:mobs.add_spawn",
+    "review": "Combine the effective registration operation with exact biome weights/groups and placement predicate. A supported predicate is not proof of custom category, spawn initialization or goals.",
+    "targets": [
+      "net/minecraftforge/event/entity/SpawnPlacementRegisterEvent",
+      "net/neoforged/neoforge/event/entity/RegisterSpawnPlacementsEvent"
+    ]
+  },
+  {
     "kind": "override",
     "candidate": "moddedmc:interaction.exchange_at_use_ray",
     "review": "Match real hand, exact target state and permissions before debit. Review insertion-versus-debit order, creative and overflow behavior separately from fallthrough and sound.",

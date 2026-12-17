@@ -25,6 +25,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
+- [ ] Grounded natural spawns in Magnetic and Toxic Caves
 - [ ] Tremorzilla and the other boss creatures
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 
