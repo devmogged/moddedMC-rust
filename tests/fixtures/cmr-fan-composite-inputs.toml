@@ -1,0 +1,55 @@
+# Named and nested NeoForge item predicates; no upstream binaries required.
+name = "cmr-fan-composite-inputs"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd tp tester 2206.5 100 2220.5 0 0
+cmd forceload add 2199 2216 2220 2244
+await-cmd 30 Test passed && execute if loaded 2199 99 2216 if loaded 2220 104 2244
+cmd fill 2199 99 2216 2220 99 2244 minecraft:stone
+cmd fill 2199 100 2216 2220 104 2244 minecraft:air
+cmd setblock 2202 101 2220 create:creative_motor[facing=east]
+cmd setblock 2203 101 2220 create:encased_fan[facing=east]
+cmd setblock 2204 101 2220 minecraft:soul_campfire[lit=true]
+cmd setblock 2206 100 2220 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2220
+cmd setblock 2202 101 2224 create:creative_motor[facing=east]
+cmd setblock 2203 101 2224 create:encased_fan[facing=east]
+cmd setblock 2204 101 2224 minecraft:soul_campfire[lit=true]
+cmd setblock 2206 100 2224 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2224
+cmd setblock 2202 101 2228 create:creative_motor[facing=east]
+cmd setblock 2203 101 2228 create:encased_fan[facing=east]
+cmd setblock 2204 101 2228 minecraft:campfire[lit=true]
+cmd setblock 2206 100 2228 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2228
+cmd setblock 2202 101 2232 create:creative_motor[facing=east]
+cmd setblock 2203 101 2232 create:encased_fan[facing=east]
+cmd setblock 2204 101 2232 minecraft:oak_fence
+cmd setblock 2206 100 2232 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2232
+cmd setblock 2202 101 2236 create:creative_motor[facing=east]
+cmd setblock 2203 101 2236 create:encased_fan[facing=east]
+cmd setblock 2204 101 2236 minecraft:campfire[lit=true]
+cmd setblock 2206 100 2236 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2236
+cmd setblock 2202 101 2240 create:creative_motor[facing=east]
+cmd setblock 2203 101 2240 create:encased_fan[facing=east]
+cmd setblock 2204 101 2240 minecraft:soul_campfire[lit=true]
+cmd setblock 2206 100 2240 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2203 101 2240
+'''
+
+[machine.catalyst]
+carrier = "create:depot"
+held = "HeldItem.Item"
+buffer = "OutputBuffer.Items"
+datapack = "cmr-fan-composite-inputs"
+stations = [
+  {pos=[2206,100,2220], site=[2204,101,2220], block="minecraft:soul_campfire[lit=true]", input="minecraft:sand", count=1, marker=7701, repair=4, retain=true},
+  {pos=[2206,100,2224], site=[2204,101,2224], block="minecraft:soul_campfire[lit=true]", input="minecraft:red_sand", count=1, marker=7709, retain=true},
+  {pos=[2206,100,2228], site=[2204,101,2228], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=1, marker=7702, repair=3, retain=true},
+  {pos=[2206,100,2232], site=[2204,101,2232], block="minecraft:oak_fence", input="minecraft:gravel", count=1, retain=true},
+  {pos=[2206,100,2236], site=[2204,101,2236], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=2, marker=7702, output="minecraft:gold_ingot", per_input=2, result_marker=7802},
+  {pos=[2206,100,2240], site=[2204,101,2240], block="minecraft:soul_campfire[lit=true]", input="minecraft:sand", count=2, marker=7701, repair=3, output="minecraft:diamond", per_input=2, result_marker=7801},
+]

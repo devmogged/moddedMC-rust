@@ -5,7 +5,6 @@ mod compacting;
 mod connectors;
 mod controller;
 mod cooking;
-mod cooking_menu;
 mod double_chests;
 mod feeding;
 mod filter_menu;
@@ -15,6 +14,7 @@ mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
+mod jukebox;
 mod limited;
 mod limited_config;
 mod limited_visual;
@@ -37,6 +37,7 @@ mod tape_visual;
 mod tier_visual;
 mod tiers;
 mod upgrade_limits;
+mod upgrade_menu;
 mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
@@ -134,6 +135,7 @@ impl Mod for SophisticatedStorage {
         magnets::require()?;
         feeding::require()?;
         cooking::require()?;
+        jukebox::require()?;
         workstation::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
@@ -207,12 +209,12 @@ impl Mod for SophisticatedStorage {
             valid_menu,
             |context, slot, stack| {
                 workstation::accepts(context, slot, stack)
-                    .or_else(|| cooking_menu::accepts(context, slot, stack))
+                    .or_else(|| upgrade_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
                 workstation::route(context)
-                    .or_else(|| cooking_menu::route(context, stack))
+                    .or_else(|| upgrade_menu::route(context, stack))
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
@@ -229,7 +231,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     magnets::tick(world, time, events);
     feeding::tick(world, time, events);
     cooking::tick(world, time, events);
-    cooking_menu::tick(world, time);
+    jukebox::tick(world);
+    upgrade_menu::tick(world, time);
     workstation::tick(world, time);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
@@ -485,8 +488,8 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if workstation::is_editor(event.inventory) {
         return workstation::valid(&event);
     }
-    if cooking_menu::is_editor(event.inventory) {
-        return cooking_menu::valid(&event);
+    if upgrade_menu::is_editor(event.inventory) {
+        return upgrade_menu::valid(&event);
     }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
@@ -513,8 +516,8 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         workstation::change(event);
         return;
     }
-    if cooking_menu::is_editor(event.change.inventory) {
-        cooking_menu::change(event);
+    if upgrade_menu::is_editor(event.change.inventory) {
+        upgrade_menu::change(event);
         return;
     }
     let Some(view) = View::decode(event.context) else {

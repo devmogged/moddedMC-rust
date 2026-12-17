@@ -2496,6 +2496,19 @@ impl<'a> Entity<'a> {
         (id >= 0).then_some(id)
     }
 
+    /// Whether any nonempty slot in a player's inventory (0–40) has a namespaced
+    /// item ID starting with `prefix`. Returns `None` on older hosts.
+    pub fn player_has_item_prefix(self, prefix: &str) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_has_item_prefix
+        ))?;
+        // SAFETY: the field is size checked, and the borrowed entity and prefix live for the call.
+        Some(unsafe {
+            ((&raw const (*api).player_has_item_prefix).read())(self.raw, crate::s(prefix))
+        })
+    }
+
     /// Namespaced item ID: 0–35 main inventory, 36–39 armor (feet to head),
     /// 40 offhand. None for empty slots, invalid slots, nonplayers or older hosts.
     pub fn player_inventory_item(self, slot: u32) -> Option<String> {

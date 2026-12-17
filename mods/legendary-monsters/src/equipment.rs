@@ -157,6 +157,9 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             if !player.age().is_some_and(|age| age % TRAIL_CADENCE == 0) {
                 return;
             }
+            if player.player_has_item_prefix("legendary_monsters:") == Some(false) {
+                return;
+            }
             let head = player.player_inventory_item(39);
             let chest = player.player_inventory_item(38);
             let feet = player.player_inventory_item(36);

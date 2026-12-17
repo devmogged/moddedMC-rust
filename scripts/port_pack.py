@@ -36,6 +36,7 @@ class Providers:
     packages: frozenset
     aliases: dict
     registered: set
+    tag_paths: set
 
 
 def catalog(entries, basin_bucket, rules=(), effects=None):
@@ -66,10 +67,11 @@ def catalog(entries, basin_bucket, rules=(), effects=None):
 
 def providers(releases, active, dependencies):
     # Java IDs govern loader predicates. Only actual declarations supply items.
-    aliases, registered = {}, set()
+    aliases, registered, tag_paths = {}, set(), set()
     if conflict := releases.keys() & dependencies.keys():
         raise ValueError(f"supplied dependency conflicts with {min(conflict)}")
-    for package, (source, (_, _, declarations, _)) in releases.items():
+    for package, (source, (_, release, declarations, _)) in releases.items():
+        tag_paths.update(p for p in release.data if "/tags/item/" in p)
         for key in source.get("mods", ()):
             if key in aliases or key in dependencies or key in releases or key == "minecraft":
                 raise ValueError(f"ambiguous provider of {key}")
@@ -79,7 +81,7 @@ def providers(releases, active, dependencies):
             if conflict := registered & keys:
                 raise ValueError(f"duplicate native item {min(conflict)}")
             registered.update(keys)
-    return Providers(active, aliases, registered)
+    return Providers(active, aliases, registered, tag_paths)
 
 
 def overlaps(releases, group, dependencies):
@@ -160,7 +162,7 @@ def machines(cases):
 def combine(directory, dependencies, reports, selected):
     grouped = port_project.Selection({}, {}, [], {})
     shared = dict(items={}, blocks={}, crops={}, creatures={}, unlocks=[], cases=[], filters=[], materials=[],
-                  dependencies={k: v.sha256 for k, v in dependencies.items()})
+                  recipe_unions={}, dependencies={k: v.sha256 for k, v in dependencies.items()})
     for package, selection in selected.items():
         report = reports[package]
         grouped.files.update(selection.files)
@@ -168,6 +170,7 @@ def combine(directory, dependencies, reports, selected):
         shared["blocks"].update(report["blocks"])
         shared["crops"].update(report.get("crops", {}))
         shared["materials"].extend(report.get("materials", ()))
+        shared["recipe_unions"].update(report.get("recipe_unions", {}))
         shared["creatures"].update(report.get("creatures", {}))
         shared["unlocks"].extend(report["unlocks"])
         shared["cases"].extend(report["cases"])

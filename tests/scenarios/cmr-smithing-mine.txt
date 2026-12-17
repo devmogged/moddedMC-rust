@@ -1,0 +1,54 @@
+# CMR: real Survival inserts and mining, followed by a cold verification.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 142 149 136 minecraft:stone
+cmd fill 128 150 128 142 154 136 minecraft:air
+cmd setblock 132 150 132 cmr:smithing_press[facing=east]
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+await 15 \[bot\] teleported to .*132\.5.*129\.5
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:netherite_upgrade_smithing_template[minecraft:custom_data={Marker:771}] 2
+await-cmd 8 Found 2 matching item && clear tester minecraft:netherite_upgrade_smithing_template 0
+bot use 132 150 132 up
+await-cmd 10 ^Test passed$ && execute if data block 132 150 132 Template.Items[{count:2,components:{"minecraft:custom_data":{Marker:771}}}]
+await-cmd 8 No items were found on player tester && clear tester minecraft:netherite_upgrade_smithing_template 0
+cmd item replace entity tester hotbar.0 with minecraft:netherite_ingot[minecraft:custom_data={Marker:772}] 3
+await-cmd 8 Found 3 matching item && clear tester minecraft:netherite_ingot 0
+bot use 132 150 132 north
+await-cmd 10 ^Test passed$ && execute if data block 132 150 132 Addition.Items[{count:3,components:{"minecraft:custom_data":{Marker:772}}}]
+await-cmd 8 No items were found on player tester && clear tester minecraft:netherite_ingot 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+await-cmd 8 Found 1 matching item && clear tester minecraft:iron_pickaxe 0
+bot dig start 132 150 132 north
+wait 1
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3]
+bot quit
+stop
+
+start
+cmd forceload add 128 128 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3,nbt={Item:{id:"cmr:smithing_press",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3,nbt={Item:{id:"minecraft:netherite_upgrade_smithing_template",count:2,components:{"minecraft:custom_data":{Marker:771}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3,nbt={Item:{id:"minecraft:netherite_ingot",count:3,components:{"minecraft:custom_data":{Marker:772}}}}]
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3]
+# A malformed second slot must not publish the first stack or remove the block.
+cmd setblock 140 150 132 cmr:smithing_press[facing=east]
+cmd data merge block 140 150 132 {Template:{Size:1,Items:[{Slot:0,id:"minecraft:paper",count:2}]},Addition:{Size:1,Items:[{Slot:1,id:"minecraft:stick",count:3}]}}
+await-cmd 10 ^Test passed$ && execute if data block 140 150 132 Addition.Items[{Slot:1,count:3}]
+cmd setblock 140 150 132 minecraft:air destroy
+wait 1
+await-cmd 10 ^Test passed$ && execute if block 140 150 132 cmr:smithing_press[facing=east] if data block 140 150 132 Template.Items[{Slot:0,count:2}] if data block 140 150 132 Addition.Items[{Slot:1,count:3}]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=140.5,y=150.5,z=132.5,distance=..3]
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:

@@ -327,8 +327,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 }
                 return;
             }
-            if crate::cooking_menu::is_editor(current_id) {
-                let _ = crate::cooking_menu::action(world, &player, tag, current_id);
+            if crate::upgrade_menu::is_editor(current_id) {
+                let _ = crate::upgrade_menu::action(world, &player, tag, current_id);
                 return;
             }
             if filter_menu::is_editor(current_id) {

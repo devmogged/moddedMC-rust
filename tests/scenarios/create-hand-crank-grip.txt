@@ -1,0 +1,56 @@
+# Create 6.0.10: turning with the interacting Extendo Grip still powers the
+# crank, but only ordinary interaction pays food exhaustion.
+mods target/mods/create.mmc
+start
+expect registered content block create:hand_crank \(12 states\)
+cmd difficulty peaceful
+botstart cranktester
+await 12 \[bot\] joined as cranktester
+cmd gamemode creative cranktester
+cmd tp cranktester 2449.5 102 2445.5 0 25
+wait 4
+cmd fill 2444 102 2444 2453 109 2453 minecraft:air
+cmd fill 2444 101 2444 2453 101 2453 minecraft:stone
+cmd gamemode survival cranktester
+cmd setblock 2448 103 2448 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity cranktester weapon.mainhand with create:hand_crank
+wait 0.5
+bot place 2448 103 2448 east
+await-cmd 5 create:hand_crank\[facing=east,waterlogged=false\] at 2449 103 2448 Speed=0 && kinetics 2449 103 2448
+await-cmd 5 entity data: 0f$ && data get entity cranktester foodExhaustionLevel
+
+# A normal held item charges 32 RPM x the released 0.01 multiplier.
+cmd item replace entity cranktester weapon.mainhand with minecraft:stick
+wait 0.35
+bot use 2449 103 2448 north
+wait 0.15
+cmd kinetics 2448 103 2448
+await 3 at 2448 103 2448 Speed=32 Stress=0 Capacity=256
+await-cmd 5 entity data: 0\.3[12][0-9]*f$ && data get entity cranktester foodExhaustionLevel
+await-cmd 5 at 2448 103 2448 Speed=0 && kinetics 2448 103 2448
+
+# The grip interacts from the main hand. Its components do not affect identity.
+cmd item replace entity cranktester weapon.mainhand with create:extendo_grip[minecraft:custom_data={CrankControl:1}]
+wait 0.5
+bot use 2449 103 2448 north
+wait 0.15
+cmd kinetics 2448 103 2448
+await 3 at 2448 103 2448 Speed=32 Stress=0 Capacity=256
+await-cmd 5 entity data: 0\.3[12][0-9]*f$ && data get entity cranktester foodExhaustionLevel
+cmd execute if data entity cranktester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{CrankControl:1}}}]
+await 3 Test passed
+await-cmd 5 at 2448 103 2448 Speed=0 && kinetics 2448 103 2448
+
+# An unused offhand Grip must not exempt an ordinary main-hand turn.
+cmd item replace entity cranktester weapon.mainhand with minecraft:stick
+cmd item replace entity cranktester weapon.offhand with create:extendo_grip
+wait 0.5
+bot use 2449 103 2448 north
+wait 0.15
+cmd kinetics 2448 103 2448
+await 3 at 2448 103 2448 Speed=32 Stress=0 Capacity=256
+await-cmd 5 entity data: 0\.6[34][0-9]*f$ && data get entity cranktester foodExhaustionLevel
+await-cmd 5 at 2448 103 2448 Speed=0 && kinetics 2448 103 2448
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

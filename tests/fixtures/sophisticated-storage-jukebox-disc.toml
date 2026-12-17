@@ -1,0 +1,21 @@
+name = "sophisticated-storage-jukebox-disc"
+mods = ["sophisticated-storage"]
+prepare = "cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]"
+
+[menu]
+pos = [1025, 100, 1025]
+block = "sophisticatedstorage:barrel"
+item = "minecraft:music_disc_cat"
+marker = 704
+slot = 9
+hotbar = 63
+path = "UpgradeItems"
+
+[menu.installed]
+item = "sophisticatedstorage:advanced_jukebox_upgrade"
+marker = 703
+slot = 0
+path = '"sophisticatedstorage:jukebox".Items'
+saved_slot = 0
+open = [33, "minecraft:redstone"]
+ready = [1, "minecraft:jukebox"]

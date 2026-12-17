@@ -1,0 +1,48 @@
+# Item predicates see a default block-item stack, not the block state's payload.
+name = "cmr-block-spout-default-inputs"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+# -Seed 1798114744109725866: controlled terrain for marked fluid checks.
+cmd difficulty peaceful
+cmd forceload add 1216 1216 1247 1231
+await-cmd 30 ^Test passed$ && execute if loaded 1218 200 1218 if loaded 1238 202 1218
+cmd fill 1216 199 1216 1247 199 1231 minecraft:stone
+cmd fill 1216 200 1216 1247 204 1231 minecraft:air
+cmd setblock 1218 200 1218 minecraft:stripped_oak_log[axis=x]
+cmd setblock 1218 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}}]}
+cmd setblock 1222 200 1218 minecraft:stripped_oak_log[axis=z]
+cmd setblock 1222 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]}
+cmd setblock 1226 200 1218 minecraft:stripped_oak_log[axis=y]
+cmd setblock 1226 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:249}}}]}
+cmd setblock 1230 200 1218 minecraft:stripped_oak_log[axis=x]
+cmd setblock 1230 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:lava",amount:500}}}]}
+cmd setblock 1234 200 1218 minecraft:birch_log[axis=x]
+cmd setblock 1234 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1238 200 1218 minecraft:dark_oak_log[axis=z]
+cmd setblock 1238 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+await-cmd 20 ^Storage moddedmc:typed-spout-fresh has the following contents: && execute if data block 1218 202 1218 {ProcessingTicks:-1} if data block 1222 202 1218 {ProcessingTicks:-1} if data block 1226 202 1218 {ProcessingTicks:-1} if data block 1230 202 1218 {ProcessingTicks:-1} if data block 1234 202 1218 {ProcessingTicks:-1} if data block 1238 202 1218 {ProcessingTicks:-1} run data get storage moddedmc:typed-spout-fresh
+'''
+
+[machine.fluid_recipe]
+owner = "cmr:block_spout"
+tank = "Tanks[0].TankContent.Fluid"
+clock = "ProcessingTicks"
+fluid = "minecraft:water"
+capacity = 1000
+cost = 250
+input = "minecraft:stripped_oak_log"
+output = "minecraft:stripped_spruce_log"
+stations = [
+  {pos=[1218,202,1218], target=[1218,200,1218], amount=750, block="minecraft:stripped_oak_log[axis=x]", result="minecraft:stripped_spruce_log[axis=x]"},
+  {pos=[1222,202,1218], target=[1222,200,1218], amount=250, block="minecraft:stripped_oak_log[axis=z]", result="minecraft:stripped_spruce_log[axis=z]"},
+  {pos=[1226,202,1218], target=[1226,200,1218], amount=249, block="minecraft:stripped_oak_log[axis=y]"},
+  {pos=[1230,202,1218], target=[1230,200,1218], amount=500, block="minecraft:stripped_oak_log[axis=x]", fluid="minecraft:lava"},
+  {pos=[1234,202,1218], target=[1234,200,1218], amount=500, block="minecraft:birch_log[axis=x]"},
+  {pos=[1238,202,1218], target=[1238,200,1218], amount=500, block="minecraft:dark_oak_log[axis=z]"},
+]
+
+[machine.checkpoint]
+datapack = "cmr-block-spout-default-inputs"
+ticks = [25, 130]
+intermediate = 76
+idle = -1

@@ -5,14 +5,14 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
 };
 
 use moddedmc_api::abi::{
     self, MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_STACK_BYTES,
     MAX_RESOURCE_STACK_ENTRIES, Sink, Str,
 };
-use pumpkin_core::data::datapack::LoadedDatapack;
+use pumpkin_core::data::datapack::{DatapackArchive, LoadedDatapack};
 use pumpkin_data::recipes::{
     CookingRecipe, CookingRecipeType, RECIPES_COOKING, RECIPES_STONECUTTING, RecipeCategoryTypes,
     RecipeIngredientTypes, RecipeResultStruct, StonecutterRecipe,
@@ -183,13 +183,44 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
         ids.extend(vanilla_recipes().keys().cloned());
     }
     for pack in &packs {
-        list_in_root(&pack.root_path, directory, &mut ids);
+        if let Some(archive) = &pack.archive {
+            list_in_paths(&archive.paths(), directory, &mut ids);
+        } else {
+            list_in_root(&pack.root_path, directory, &mut ids);
+        }
     }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
     }
     true
+}
+
+pub fn list_in_paths(paths: &[String], directory: &str, ids: &mut BTreeSet<String>) {
+    for path in paths {
+        if ids.len() >= MAX_LISTED {
+            return;
+        }
+        let Some(after_data) = path.strip_prefix("data/") else {
+            continue;
+        };
+        let Some((namespace, rest)) = after_data.split_once('/') else {
+            continue;
+        };
+        if !valid_namespace(namespace) {
+            continue;
+        }
+        let Some(tail) = rest
+            .strip_prefix(directory)
+            .and_then(|s| s.strip_prefix('/'))
+        else {
+            continue;
+        };
+        if !valid_path(tail) || tail.matches('/').count() > MAX_DEPTH {
+            continue;
+        }
+        ids.insert(format!("{namespace}:{directory}/{tail}"));
+    }
 }
 
 pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
@@ -207,15 +238,34 @@ pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
     }
 }
 
-fn resolve(packs: &[LoadedDatapack], id: &str) -> Option<PathBuf> {
+fn read_pack_resource(packs: &[LoadedDatapack], id: &str) -> Option<Vec<u8>> {
     let (namespace, path) = id.split_once(':')?;
     if !valid_namespace(namespace) || !valid_path(path) {
         return None;
     }
-    packs.iter().rev().find_map(|pack| {
+    let rel = format!("data/{namespace}/{path}");
+    for pack in packs.iter().rev() {
+        if let Some(archive) = &pack.archive {
+            if let Some(bytes) = archive.read(&rel) {
+                return (bytes.len() <= MAX_RESOURCE_BYTES).then_some(bytes);
+            }
+            continue;
+        }
         let file = pack.root_path.join("data").join(namespace).join(path);
-        file.is_file().then_some(file)
-    })
+        if !file.is_file() {
+            continue;
+        }
+        let handle = fs::File::open(file).ok()?;
+        let mut bytes = Vec::new();
+        let limit = u64::try_from(MAX_RESOURCE_BYTES).unwrap_or(u64::MAX);
+        if handle.take(limit + 1).read_to_end(&mut bytes).is_err()
+            || bytes.len() > MAX_RESOURCE_BYTES
+        {
+            return None;
+        }
+        return Some(bytes);
+    }
+    None
 }
 
 unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
@@ -224,7 +274,7 @@ unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     let Some(packs) = packs() else {
         return false;
     };
-    let Some(file) = resolve(&packs, id) else {
+    let Some(bytes) = read_pack_resource(&packs, id) else {
         let Some(recipe) = vanilla_recipes().get(id) else {
             return false;
         };
@@ -233,14 +283,6 @@ unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
         unsafe { (out.put)(out.ctx, 0, Str::new(json.as_bytes())) };
         return true;
     };
-    let Ok(handle) = fs::File::open(file) else {
-        return false;
-    };
-    let mut bytes = Vec::new();
-    let limit = u64::try_from(MAX_RESOURCE_BYTES).unwrap_or(u64::MAX);
-    if handle.take(limit + 1).read_to_end(&mut bytes).is_err() || bytes.len() > MAX_RESOURCE_BYTES {
-        return false;
-    }
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -273,7 +315,15 @@ fn collect_stack(packs: &[LoadedDatapack], id: &str) -> Option<Vec<(String, Vec<
     if let Some(recipe) = vanilla_recipes().get(id) {
         append("vanilla", recipe.source().into_bytes())?;
     }
+    let rel = format!("data/{namespace}/{path}");
     for pack in packs {
+        if let Some(archive) = &pack.archive {
+            let Some(bytes) = archive.read(&rel) else {
+                continue;
+            };
+            append(&pack.id, bytes)?;
+            continue;
+        }
         let file = pack.root_path.join("data").join(namespace).join(path);
         match fs::metadata(&file) {
             Ok(meta) if !meta.is_file() => continue,
@@ -426,5 +476,21 @@ pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
         return Ok(source.to_owned());
     };
     crate::pack_item_filter::materialize(source, &filters.items, &filters.resources)
+        .map_err(|error| error.to_string())
+}
+
+pub fn filtered_archive(
+    mod_id: &str,
+    archive: Arc<crate::mmc_archive::MmcArchive>,
+) -> Result<Arc<dyn DatapackArchive>, String> {
+    let ids = PACK_FILTERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(mod_id)
+        .cloned();
+    let Some(filters) = ids else {
+        return Ok(archive);
+    };
+    crate::pack_item_filter::filter_archive(archive, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
 }

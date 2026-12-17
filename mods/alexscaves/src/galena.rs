@@ -114,7 +114,7 @@ pub(crate) fn register(
         ("packed_galena", "Packed Galena"),
         ("galena_bricks", "Galena Bricks"),
     ] {
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -134,7 +134,7 @@ pub(crate) fn register(
             (&slab, format!("{name} Slab"), slabs(&slab, double)),
             (&stairs, format!("{name} Stairs"), stair_variants(&stairs)),
         ] {
-            register_block(
+            register_passive_block(
                 content,
                 physics,
                 registry,
@@ -145,7 +145,7 @@ pub(crate) fn register(
             )?;
         }
     }
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -197,7 +197,7 @@ pub(crate) fn register_strata(
     }
 
     let ore = "galena_iron_ore";
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -211,7 +211,7 @@ pub(crate) fn register_strata(
         ("energized_galena_scarlet", "Scarlet Energized Galena"),
         ("energized_galena_azure", "Azure Energized Galena"),
     ] {
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -226,7 +226,7 @@ pub(crate) fn register_strata(
         ("block_of_scarlet_neodymium", "Block of Scarlet Neodymium"),
         ("block_of_azure_neodymium", "Block of Azure Neodymium"),
     ] {
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -237,7 +237,7 @@ pub(crate) fn register_strata(
         )?;
         light.set_emission(registry, &format!("alexscaves:{path}"), 3)?;
     }
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -433,6 +433,21 @@ pub(crate) fn register_block(
         material.tool_required,
         material.sound_from,
     )
+}
+
+pub(crate) fn register_passive_block(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    block: (&str, &str),
+    variants: &[Variant],
+    placement: Option<Place>,
+    material: Material,
+) -> Result<(), RegistrationError> {
+    register_block(
+        content, physics, registry, block, variants, placement, material,
+    )?;
+    content.skip_tick_events(registry, &format!("alexscaves:{}", block.0))
 }
 
 pub(crate) fn slabs(path: &str, double: &str) -> Vec<Variant> {

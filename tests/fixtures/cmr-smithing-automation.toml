@@ -1,0 +1,15 @@
+# The released automation banks accept any stack. Vertical sides feed the
+# template inventory; a horizontal dropper feeds the independent addition.
+name = "cmr-smithing-automation"
+mods = ["create", "create-more-recipes"]
+
+[hopper]
+pos = [136, 150, 136]
+block = "cmr:smithing_press"
+item = "minecraft:paper"
+marker = 2688
+
+[hopper.sides]
+vertical = "Template.Items"
+horizontal = "Addition.Items"
+slot_type = "int"

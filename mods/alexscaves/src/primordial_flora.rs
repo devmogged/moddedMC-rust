@@ -15,7 +15,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    galena::{Material, register_block, whole_block},
+    galena::{Material, register_passive_block, whole_block},
     neodymium::relative,
     primordial_plants::{bush_soil, register_pot},
 };
@@ -94,7 +94,7 @@ pub(crate) fn register(
             })
         })
         .collect::<Vec<_>>();
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -141,7 +141,7 @@ pub(crate) fn register(
             max: [1.0, 0.625, 1.0],
         },
     ];
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -194,7 +194,7 @@ pub(crate) fn register(
             })
         })
         .collect::<Vec<_>>();
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

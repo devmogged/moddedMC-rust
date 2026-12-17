@@ -1,0 +1,86 @@
+# Pull and push tag samples are ghosts, not separate physical inventories.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 6 158 6
+gamerules deterministic
+world-file ../fixtures/sophisticated-storage-filter-tags/pack.mcmeta datapacks/storage-filter-samples/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-filter-tags/data/aa/tags/item/shared_sample.json datapacks/storage-filter-samples/data/aa/tags/item/shared_sample.json
+world-file ../fixtures/sophisticated-storage-hopper-tags/pack.mcmeta datapacks/storage-hopper-tags/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-hopper-tags/data/ab/tags/item/output.json datapacks/storage-hopper-tags/data/ab/tags/item/output.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 148 0 minecraft:chest
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 150 0 minecraft:chest
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{input_filter:{filter_by_storage:1b,filter_items:{"0":{id:"minecraft:stone",count:1}}},output_filter:{is_allow_list:1b}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald 3
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond 4
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Hopper Upgrade"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client-step 16 slot_click {"slot":6,"button":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:name_tag"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:name_tag"}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":10,"button":0}
+client-step 16 slot_click {"slot":11,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"storage-hopper-private-tag-samples"}
+client close_screen
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:lime_dye"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:4}]
+expect Test passed
+cmd item replace block 0 150 0 container.0 with minecraft:gold_ingot 2
+cmd item replace block 0 150 0 container.1 with minecraft:emerald 3
+cmd item replace block 0 150 0 container.2 with minecraft:diamond[minecraft:custom_data={Marker:2091}] 4
+client-step 44 wait_ticks {"ticks":40}
+cmd execute if data block 0 148 0 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 0 148 0 Items[1] if data block 0 149 0 Items[{id:"minecraft:emerald",count:3}] unless data block 0 149 0 Items[1] if data block 0 150 0 Items[{id:"minecraft:gold_ingot",count:2}] unless data block 0 150 0 Items[1]
+expect Test passed
+client assert_no_render_errors
+stop

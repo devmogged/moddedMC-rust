@@ -207,6 +207,7 @@ impl Mod for CreateNewAge {
             )?;
             // Released ImplementedMagnetBlock constructor overrides strength to 5/7.
             physics.set(registry, id, 5.0, 7.0, true, "minecraft:stone")?;
+            content.skip_tick_events(registry, id)?;
         }
         for (name, display_name, physical, hardness) in [
             (
@@ -258,6 +259,9 @@ impl Mod for CreateNewAge {
                 "minecraft:stone"
             };
             physics.set(registry, &id, hardness, hardness, true, sound)?;
+            if name == "thorium_ore" {
+                content.skip_tick_events(registry, &id)?;
+            }
         }
         crate::wiring::register(*items, *content, registry)?;
         crate::value_settings::register(registry)?;
