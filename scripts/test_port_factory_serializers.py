@@ -7,10 +7,47 @@ from port_factory_serializers import NEO, SERIALIZER
 from port_test_fixture import JavaFixture
 
 
+def consumer_class(name, root, preferred, fallback):
+    return f"""
+        import net.minecraft.core.*;
+        import net.minecraft.network.syncher.*;
+        public class {name} extends BaseMob {{
+            static final EntityDataAccessor<Holder> VARIANT = SynchedEntityData.defineId({name}.class, Data.FIELD);
+            protected void defineSynchedData(SynchedEntityData.Builder b) {{
+                super.defineSynchedData(b);
+                RegistryAccess access = registryAccess();
+                Registry variants = access.registryOrThrow(Keys.{root});
+                b.define(VARIANT, variants.getHolder(Defaults.{preferred}).or(variants::{fallback}).orElseThrow());
+            }}
+        }}"""
+
+
 class SerializerHolderFields(JavaFixture):
     def fixture(self):
         self.compile_fixture({
-            "net/minecraft/core/Registry": "public class Registry {}",
+            "net/minecraft/core/Registry": """
+                import java.util.Optional;
+                import net.minecraft.resources.ResourceKey;
+                public interface Registry {
+                    Optional<Holder> getHolder(ResourceKey key);
+                    Optional<Holder> getAny();
+                    Optional<Holder> getOther();
+                }""",
+            "net/minecraft/core/Holder": "public class Holder {}",
+            "net/minecraft/core/RegistryAccess": """
+                import net.minecraft.resources.ResourceKey;
+                public interface RegistryAccess { Registry registryOrThrow(ResourceKey key); }
+                """,
+            "net/minecraft/network/syncher/EntityDataAccessor": "public class EntityDataAccessor<T> {}",
+            "net/minecraft/network/syncher/SynchedEntityData": """
+                public class SynchedEntityData {
+                    public static <T> EntityDataAccessor<T> defineId(Class<?> owner, EntityDataSerializer<T> ser) {
+                        throw new AssertionError();
+                    }
+                    public static class Builder {
+                        public <T> Builder define(EntityDataAccessor<T> field, T value) { throw new AssertionError(); }
+                    }
+                }""",
             "net/minecraft/resources/ResourceLocation": """
                 public class ResourceLocation {
                     public static ResourceLocation fromNamespaceAndPath(String ns, String key) { throw new AssertionError(); }
@@ -18,6 +55,7 @@ class SerializerHolderFields(JavaFixture):
             "net/minecraft/resources/ResourceKey": """
                 public class ResourceKey {
                     public static ResourceKey createRegistryKey(ResourceLocation id) { throw new AssertionError(); }
+                    public static ResourceKey create(ResourceKey root, ResourceLocation id) { throw new AssertionError(); }
                 }""",
             "net/minecraft/network/codec/StreamCodec": "public interface StreamCodec {}",
             "net/minecraft/network/codec/ByteBufCodecs": """
@@ -27,8 +65,8 @@ class SerializerHolderFields(JavaFixture):
                 }""",
             SERIALIZER: """
                 import net.minecraft.network.codec.StreamCodec;
-                public interface EntityDataSerializer {
-                    static EntityDataSerializer forValueType(StreamCodec c) { throw new AssertionError(); }
+                public interface EntityDataSerializer<T> {
+                    static <T> EntityDataSerializer<T> forValueType(StreamCodec c) { throw new AssertionError(); }
                 }""",
             NEO: """
                 import java.util.function.Supplier;
@@ -73,12 +111,13 @@ class SerializerHolderFields(JavaFixture):
                     public static void change() { KeyWriter.SOURCE = Keys.UNUSED; }
                 }""",
             "demo/Data": """
+                import net.minecraft.core.Holder;
                 import net.minecraft.network.syncher.EntityDataSerializer;
                 import net.minecraft.network.codec.*;
                 public class Data {
                     public static final StreamCodec DIRECT = null;
                     public static final StreamCodec CHOSEN = ByteBufCodecs.holder(Keys.SOURCE, DIRECT);
-                    public static final EntityDataSerializer FIELD = EntityDataSerializer.forValueType(CHOSEN);
+                    public static final EntityDataSerializer<Holder> FIELD = EntityDataSerializer.forValueType(CHOSEN);
                     public static EntityDataSerializer MUTABLE = EntityDataSerializer.forValueType(CHOSEN);
                     public static void init() {
                         Hook.wrapper("serializer_spelling", () -> FIELD);
@@ -86,6 +125,28 @@ class SerializerHolderFields(JavaFixture):
                         Hook.other("wrong_root", () -> FIELD);
                     }
                 }""",
+            "demo/BaseMob": """
+                import net.minecraft.core.RegistryAccess;
+                import net.minecraft.network.syncher.SynchedEntityData;
+                public class BaseMob {
+                    public RegistryAccess registryAccess() { throw new AssertionError(); }
+                    protected void defineSynchedData(SynchedEntityData.Builder b) {}
+                }""",
+            "demo/Defaults": """
+                import net.minecraft.resources.*;
+                public class Defaults {
+                    static final ResourceKey PREFERRED = make("preserved");
+                    static final ResourceKey ALIAS = PREFERRED;
+                    static final ResourceKey WRONG = ResourceKey.create(Keys.UNUSED,
+                        ResourceLocation.fromNamespaceAndPath("other", "preserved"));
+                    private static ResourceKey make(String id) {
+                        return ResourceKey.create(Keys.SOURCE, ResourceLocation.fromNamespaceAndPath("other", id));
+                    }
+                }""",
+            "demo/Consumer": consumer_class("Consumer", "SOURCE", "ALIAS", "getAny"),
+            "demo/WrongRegistry": consumer_class("WrongRegistry", "UNUSED", "ALIAS", "getAny"),
+            "demo/WrongDefault": consumer_class("WrongDefault", "SOURCE", "WRONG", "getAny"),
+            "demo/WrongFallback": consumer_class("WrongFallback", "SOURCE", "ALIAS", "getOther"),
         })
 
     def archive(self, *, include_writer=False, target=True, fabric=False):
@@ -111,6 +172,12 @@ class SerializerHolderFields(JavaFixture):
         self.assertEqual(list(row["packaged_entries"]), ["other:preserved"])
         self.assertEqual(row["stream"][1], "CHOSEN")
         self.assertTrue(row["mutable_key"])
+        [use] = row["consumers"]
+        self.assertEqual(use["entity_class"], "demo/Consumer")
+        self.assertEqual(use["preferred"], "other:preserved")
+        self.assertEqual(use["preferred_alias"][1], "PREFERRED")
+        self.assertEqual(use["fallback"]["operation"][1], "getAny")
+        self.assertEqual(use["fallback"]["order"], "unresolved")
         self.assertEqual({r["path"] for r in data["factories"]}, {"mutable", "serializer_spelling", "wrong_root"})
 
     def test_untracked_writer_absent_data_and_mixed_loader_decline(self):

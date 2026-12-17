@@ -170,6 +170,8 @@ def packaged_entries(release, namespace, path):
 
 
 def resolve(release, rows):
+    from port_factory_serializer_consumers import attach
+
     if (("other", "META-INF/neoforge.mods.toml") not in release.hashes
             or ("other", "fabric.mod.json") in release.hashes):
         return []
@@ -202,6 +204,8 @@ def resolve(release, rows):
                                 packaged_entries=data, sources=source,
                                 review="registered source operands only; no wire ID, payload or runtime selection inferred"))
         guarded = direct_writes(archive, release.hashes, {r["holder_key"] for r in matches if r["mutable_key"]})
-    counts = Counter(r["id"] for r in matches)
-    return sorted((r for r in matches if counts[r["id"]] == 1
-                   and (not r["mutable_key"] or r["holder_key"] in guarded)), key=lambda r: r["id"])
+        counts = Counter(r["id"] for r in matches)
+        selected = sorted((r for r in matches if counts[r["id"]] == 1
+                           and (not r["mutable_key"] or r["holder_key"] in guarded)), key=lambda r: r["id"])
+        attach(archive, release, index, selected)
+        return selected
