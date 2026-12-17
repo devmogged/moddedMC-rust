@@ -28,6 +28,8 @@ class CapturedVariants(JavaFixture):
                     public String getNamespace() { throw new AssertionError(); }
                 }""",
             "trial/Shapes": """
+                import java.util.ArrayList;
+                import java.util.List;
                 import java.util.function.Supplier;
                 import net.minecraft.core.Registry;
                 import net.minecraft.core.registries.BuiltInRegistries;
@@ -58,6 +60,9 @@ class CapturedVariants(JavaFixture):
                         Derived(int size, boolean dark, Style style, Finish finish) { super(size, dark, style, finish); }
                         public Object tag(String label) { return new Object(); }
                     }
+                    static class Tiny extends Shape {
+                        Tiny() { super(1, false, new Style(), new Finish()); }
+                    }
                     static API api = null;
                     static final Names PARTS = api.create(BuiltInRegistries.BLOCK, "trial");
                     static ResourceLocation material(String key) {
@@ -84,6 +89,21 @@ class CapturedVariants(JavaFixture):
                         Style style = option(size, dark);
                         return PARTS.<Derived>register(path, () -> (Derived) new Derived(size, dark, style, finish()).tag("fake"));
                     }
+                    static Entry reference(String path) { return PARTS.<Shape>register(path, Tiny::new); }
+                    static Entry noted(String path) {
+                        NOTES.add(path);
+                        return PARTS.<Shape>register(path, () -> new Tiny());
+                    }
+                    static Entry unknown(String path) {
+                        ordinary.add(path);
+                        return PARTS.<Shape>register(path, () -> new Tiny());
+                    }
+                    static final Entry TOO_EARLY = noted("early");
+                    static final List<String> NOTES = new ArrayList<>();
+                    static List<String> ordinary = new ArrayList<>();
+                    static final Entry DIRECT_REF = reference("new_acc");
+                    static final Entry NOTED = noted("marked_name");
+                    static final Entry UNKNOWN = unknown("mutable_side");
                     static final Entry DECOR = decorated("accent", 6, true);
                     static final Entry SWAP = changed("swap", 6, true);
                     static final Entry LEFT = part(material("slate"), 3, false);
@@ -99,7 +119,8 @@ class CapturedVariants(JavaFixture):
         with zipfile.ZipFile(jar, "w") as archive:
             for path in self.root.rglob("*.class"):
                 archive.write(path, path.relative_to(self.root))
-            for name in ("accent", "slate_light_3", "slate_dark_8", "spare", "swap", "twin_light_7", "loose_dark_2"):
+            for name in ("accent", "slate_light_3", "slate_dark_8", "spare", "swap", "twin_light_7", "loose_dark_2",
+                         "new_acc", "marked_name", "mutable_side", "early"):
                 archive.writestr(f"assets/trial/blockstates/{name}.json", "{}")
             archive.writestr("assets/other/blockstates/flint_dark_1.json", "{}")
         return jar
@@ -108,10 +129,20 @@ class CapturedVariants(JavaFixture):
         report, _ = port_factories.scan(self.assemble())
         self.assertEqual(report["factories"], [])
         families = report["variant_families"]
-        self.assertEqual(len(families), 4)
+        self.assertEqual(len(families), 6)
         rows = {row["id"]: {**site, **row} for site in families for row in site["variants"]}
-        self.assertEqual(sorted(rows), ["trial:accent", "trial:slate_dark_8", "trial:slate_light_3",
-                                        "trial:spare", "trial:swap"])
+        self.assertEqual(sorted(rows), ["trial:accent", "trial:marked_name", "trial:new_acc",
+                                        "trial:slate_dark_8", "trial:slate_light_3", "trial:spare", "trial:swap"])
+        for key in ("trial:new_acc", "trial:marked_name"):
+            self.assertEqual(rows[key]["captures"], [])
+            result = rows[key]["result"]
+            self.assertEqual(result["flow"], "new")
+            self.assertEqual(result["type"], "trial/Shapes$Tiny")
+            self.assertEqual(result["assignable_to"], "trial/Shapes$Shape")
+            self.assertEqual([x[0] for x in result["hierarchy"]], ["trial/Shapes$Tiny", "trial/Shapes$Shape"])
+        note = rows["trial:marked_name"]["side_list_append"]
+        self.assertEqual(note, dict(field=("trial/Shapes", "NOTES", "Ljava/util/List;"), argument=0))
+        self.assertNotIn("side_list_append", rows["trial:new_acc"])
         self.assertNotIn("result", rows["trial:swap"])
         self.assertIn("result_review", rows["trial:swap"])
         left = rows["trial:slate_light_3"]

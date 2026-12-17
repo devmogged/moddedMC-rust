@@ -8,7 +8,7 @@ from port_items import Registrations, method_groups
 
 STRING = "Ljava/lang/String;"
 LOCATION = "net/minecraft/resources/ResourceLocation"
-MAX_DEPTH = 4
+MAX_DEPTH = 6
 MAX_CLASSES = 32
 MAX_RECEIVER_CLASS = 256 << 10
 OWNER = re.compile(r"[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*")
@@ -89,12 +89,14 @@ def returned(families, jar, hashes):
     for row in families:
         site = row["allocation"]
         owner = site["type"]
-        if "then" not in site:
+        if ("class", owner + ".class") not in hashes:
+            row["result_review"] = "allocation class absent from release"
+        elif "then" not in site and "declared_return" not in site:
             row["result"] = dict(type=owner, flow="new")
         else:
-            row["result_review"] = "receiver return could not be proved"
-            if site["then"][0] == owner:
-                lookups.append((row, owner, set()))
+            row["result_review"] = "receiver or declared type could not be proved"
+            if "declared_return" in site or site["then"][0] == owner:
+                lookups.append((row, owner, ()))
     if not lookups:
         return
     with zipfile.ZipFile(jar) as archive:
@@ -106,19 +108,27 @@ def returned(families, jar, hashes):
             next_lookups = []
             for row, owner, seen in lookups:
                 site = row["allocation"]
-                name, desc = site["then"][1:]
-                key = owner, name, desc
-                if key in index.methods:
-                    # An unknown, inaccessible, overridden or conditional declaration
-                    # is not permission to fall through to an ancestor implementation.
-                    writes = writes_this(index.methods[key], owner, desc)
-                    if writes is not None:
-                        row["result"] = dict(type=site["type"], flow="same_receiver", declaration=key,
-                                             source_sha256=hashes["class", owner + ".class"], writes=writes)
+                if "declared_return" in site:
+                    parent = site["declared_return"]
+                    if owner == parent and (owner, "<receiver>", "-") in index.methods:
+                        row["result"] = dict(type=site["type"], flow="new", assignable_to=parent,
+                                             hierarchy=[(c, hashes["class", c + ".class"]) for c in (*seen, owner)])
                         del row["result_review"]
+                        continue
                 else:
-                    info = index.methods.get((owner, "<receiver>", "-"))
-                    parent = info[0][1] if info else None
-                    if parent and parent not in seen and ("class", parent + ".class") in hashes:
-                        next_lookups.append((row, parent, {*seen, owner}))
+                    name, desc = site["then"][1:]
+                    key = owner, name, desc
+                    if key in index.methods:
+                        # An unknown, inaccessible, overridden or conditional declaration
+                        # is not permission to fall through to an ancestor implementation.
+                        writes = writes_this(index.methods[key], owner, desc)
+                        if writes is not None:
+                            row["result"] = dict(type=site["type"], flow="same_receiver", declaration=key,
+                                                 source_sha256=hashes["class", owner + ".class"], writes=writes)
+                            del row["result_review"]
+                        continue
+                info = index.methods.get((owner, "<receiver>", "-"))
+                parent = info[0][1] if info else None
+                if parent and parent not in seen and ("class", parent + ".class") in hashes:
+                    next_lookups.append((row, parent, (*seen, owner)))
             lookups = next_lookups

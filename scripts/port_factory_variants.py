@@ -1,4 +1,4 @@
-"""Review-only paths from literal arguments forwarded into a captured registry supplier."""
+"""Review-only paths from literal arguments forwarded into a registry supplier."""
 
 import re
 from collections import Counter
@@ -10,6 +10,8 @@ from port_jar import identifier
 STRING = "Ljava/lang/String;"
 LOCATION = "Lnet/minecraft/resources/ResourceLocation;"
 SUPPLIER = "Ljava/util/function/Supplier;"
+BLOCK_PROPERTIES = "net/minecraft/world/level/block/state/BlockBehaviour$Properties"
+LIST = "Ljava/util/List;"
 BLOCK = ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "BLOCK",
          "Lnet/minecraft/core/DefaultedRegistry;")
 REFERENCE = r"L[\w$/]+;"
@@ -36,6 +38,14 @@ def holders(code, fields):
                 and call == ("INVOKEINTERFACE", service[3][1:-1], "create",
                              f"(Lnet/minecraft/core/Registry;{STRING}){target[3]}")):
             yield i + 3, target[1:], name[1]
+
+
+def literal_lists(code, fields):
+    """A side-list append is evidence, not evidence of what its consumers do."""
+    init = [("NEW", "java/util/ArrayList"), ("DUP",), ("INVOKESPECIAL", "java/util/ArrayList", "<init>", "()V")]
+    return {put[1:]: i for i, put in enumerate(code)
+            if i >= len(init) and put[0] == "PUTSTATIC" and put[3] == LIST and put[1:] in fields
+            and code[i - len(init):i] == init}
 
 
 def arguments(methods, code, i, owner, namespace, result):
@@ -73,7 +83,8 @@ def allocation(methods, factory, captures):
             or code[2] != ("DUP",) or code[-1] != ("ARETURN",)):
         return
     cls = code[1][1]
-    if not factory[2].endswith(f")L{cls};") or any("?" in op for op in code):
+    expected = factory[2].partition(")")[2]
+    if not re.fullmatch(REFERENCE, expected) or any("?" in op for op in code):
         return
     reads = {("LOAD", str(i)): v.kind for i, v in enumerate(captures)}
     ops, row = code[3:-1], dict(type=cls)
@@ -95,11 +106,16 @@ def allocation(methods, factory, captures):
             return
         row["then"] = then[1:]
         ops = ops[:-2]
+    if expected != f"L{cls};":
+        if "then" in row:
+            return
+        row["declared_return"] = expected[1:-1]
     types, calls = [], []
     for op in ops[:-1]:
         if op in reads:
             types.append(reads[op])
-        elif op[:2] == ("INVOKESTATIC", factory[0]) and re.fullmatch(rf"\(\){REFERENCE}", op[3]):
+        elif (op == ("INVOKESTATIC", BLOCK_PROPERTIES, "of", f"()L{BLOCK_PROPERTIES};")
+              or op[:2] == ("INVOKESTATIC", factory[0]) and re.fullmatch(rf"\(\){REFERENCE}", op[3])):
             types.append(op[3][2:])
             calls.append(op[1:])
         elif (op[0] == "INVOKEVIRTUAL" and types and types[-1] == f"L{op[1]};" and op[3] == "()" + types[-1]):
@@ -110,11 +126,11 @@ def allocation(methods, factory, captures):
         return dict(row, descriptor=ops[-1][3], calls=calls)
 
 
-def path_inputs(ops, sites, params, registry):
+def path_inputs(ops, sites, params, registry, start=0):
     """Bounded straight-line helper prefix. A side input is a call site, never an evaluated config."""
     stack = []
     slots = {str(i): v for i, v in enumerate(params)}
-    i = 0
+    i = start
     while i < len(ops):
         op = ops[i]
         if "?" in op[1:]:
@@ -161,8 +177,8 @@ def path_inputs(ops, sites, params, registry):
     return stack
 
 
-def trace(methods, index, registry, method, args, result):
-    """Follow at most one exact same-owner forwarding overload, then a captured Supplier.get."""
+def trace(methods, index, registry, method, args, result, lists, caller_pc):
+    """Follow at most one same-owner forwarding overload, then an exact Supplier.get."""
     owner, _, desc = method
     code = methods.get(method, ())
     forward = [("STATIC",), ("GETSTATIC", *registry), *(("LOAD", str(i)) for i in range(len(args)))]
@@ -172,13 +188,18 @@ def trace(methods, index, registry, method, args, result):
         method = code[-2][1:]
         code = methods.get(method, ())
         params = [Input(registry[2], registry), *args]
-    if (not 7 <= len(code) <= 40 or code[0] != ("STATIC",) or code[-1] != ("ARETURN",)
+    if (not 6 <= len(code) <= 40 or code[0] != ("STATIC",) or code[-1] != ("ARETURN",)
             or code[-2] != ("INVOKEINTERFACE", registry[2][1:-1], "register", f"({STRING}{SUPPLIER}){result}")
-            or code[-3][:2] != ("LAMBDA", "get") or code[-3][3:5] != ("STATIC", owner)):
+            or code[-3][:2] != ("LAMBDA", "get")):
         return
+    start, append = 0, None
+    if (params[0].kind == STRING and code[1][0] == "GETSTATIC" and lists.get(code[1][1:], caller_pc) < caller_pc
+            and code[2:5] == [("LOAD", "0"), ("INVOKEINTERFACE", "java/util/List", "add", "(Ljava/lang/Object;)Z"),
+                              ("POP",)]):
+        start, append = 4, code[1][1:]
     sites = {op[:2]: op[2:] for op in index.get(method, ())}
-    stack = path_inputs(code[1:-3], sites, params, registry)
-    if (not stack or len(stack) < 3 or stack[0] != Input(registry[2], registry) or stack[1].kind != STRING
+    stack = path_inputs(code[1:-3], sites, params, registry, start)
+    if (not stack or len(stack) < 2 or stack[0] != Input(registry[2], registry) or stack[1].kind != STRING
             or not all(identifier(part) for part in stack[1].value.split("/"))):
         return
     captures = stack[2:]
@@ -188,13 +209,23 @@ def trace(methods, index, registry, method, args, result):
     factory = code[-3][4:]
     target = sites.get(("GET", str(len(code) - 4)))
     if (not target or not re.fullmatch(rf"\(\){REFERENCE}", target[0])
-            or code[-3][2] != signature + SUPPLIER or factory[2] != signature + target[0][2:]):
+            or code[-3][2] != signature + SUPPLIER):
         return
-    site = allocation(methods, factory, captures)
+    if (code[-3][3] == "CONSTRUCTOR" and not captures and factory[1:] == ("<init>", "()V")):
+        site = dict(type=factory[0], descriptor="()V", calls=[])
+        if target[0] != f"()L{factory[0]};":
+            site["declared_return"] = target[0][3:-1]
+    elif code[-3][3:5] == ("STATIC", owner) and factory[2] == signature + target[0][2:]:
+        site = allocation(methods, factory, captures)
+    else:
+        return
     if site:
-        return stack[1].value, dict(helper=method, register=code[-2][1:], factory=factory,
-                                    captures=[v.origin for v in captures], allocation=site,
-                                    review="check captured inputs, registry service and any post-construction call")
+        row = dict(helper=method, register=code[-2][1:], factory=factory,
+                   captures=[v.origin for v in captures], allocation=site,
+                   review="check captured inputs, registry service and any post-construction call")
+        if append:
+            row["side_list_append"] = dict(field=append, argument=0)
+        return stack[1].value, row
 
 
 def variant_families(reader, methods, hashes):
@@ -211,6 +242,7 @@ def variant_families(reader, methods, hashes):
         writes = Counter(op[1:] for op in code if op[0] == "PUTSTATIC")
         fields = {(owner, *x[1:]) for x in methods.get((owner, "<fields>", "-"), ())
                   if x[0] == "STATIC" and writes[(owner, *x[1:])] == 1}
+        lists = literal_lists(code, fields)
         registries = list(holders(code, fields))
         if len(registries) > 4:  # Bound repeated scans of large initializer tables.
             continue
@@ -226,7 +258,7 @@ def variant_families(reader, methods, hashes):
                 if not args:
                     continue
                 wrapper = code[i][1:]
-                result = trace(methods, index, registry, wrapper, args, field[3])
+                result = trace(methods, index, registry, wrapper, args, field[3], lists, i)
                 if not result:
                     continue
                 path, site = result

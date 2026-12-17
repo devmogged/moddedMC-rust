@@ -27,12 +27,12 @@
       "prior_sha256": "83e08a35928d0b03a77055ef06204a31589037c450728fa6ecda0e4b7d35cf23",
       "release_sha512": "df97b8b5053a902264a236a71e7585b78d9d48a0bce585033aa8b169896d775f6fda462cfc77431af79cc596ab356eb9642e0c69a205a46b02d4d6f7ab3e74e9",
       "return_results": {
-        "new": 8,
-        "same_receiver": 83
+        "new": 54,
+        "same_receiver": 84
       },
-      "variant_sha256": "274232af04c2a23cc64d5d3bba9491564ff4c42846e1097fe798dc49dc93f1c9",
-      "variant_sites": 5,
-      "variants": 91
+      "variant_sha256": "0f43e5922711fc2e89343b9a7b5f70fd5856c64795d645c833dfec170719c523",
+      "variant_sites": 17,
+      "variants": 138
     },
     "veggies-delight": {
       "jar_sha256": "0bc502a2aa6816ceadce6192f159e2472aced936fa2b6375d03fc609190f90d0",

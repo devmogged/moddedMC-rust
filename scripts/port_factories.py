@@ -411,7 +411,7 @@ def main(argv=None):
             else:
                 if families := report.get("variant_families"):
                     ids = sum(len(f["variants"]) for f in families)
-                    print(entry.get("port", entry["jar"]), f"{ids} captured block IDs at {len(families)} review sites")
+                    print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:
