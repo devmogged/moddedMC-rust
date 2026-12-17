@@ -1009,6 +1009,14 @@ passes do not count toward the new result. Rerun the full selection without the 
 for acceptance after changing the runtime, packages or harness. Server failures include
 the matching fixture line, preceding command and recent responses when available.
 
+Share repeated gameplay setup with `steps create-track-and-bogey` as in the
+[delay test](../tests/scenarios/create-train-wait-delay.txt). Each name selects
+a local UTF-8 file under [scenario-steps](../tests/fixtures/scenario-steps/).
+Keep package, config, start, crash and stop directives in the main scenario.
+Shared files may use bot actions, console commands, waits and assertions. They
+cannot include other files. A changed step file invalidates its consumers and
+a failure points to the original step file and line.
+
 The runner honors a fixture’s `# ... -Seed 20261120` comment and otherwise uses seed 12345. A direct `scenario.ps1 -Seed` overrides both. Its cache key includes the resolved seed, runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
 
 ## Run a batch on the real client

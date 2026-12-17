@@ -300,9 +300,11 @@ pub(super) fn transfer_mail(world: World<'_>, train: &mut Train, position: Pos) 
                 continue;
             }
             let original = std::mem::replace(&mut train.carriages[index].blocks, cargo);
+            let prior_wait = train.cargo_exchanged();
             if !save_running_trains(world, std::iter::once(&*train), &[train.id]) {
                 if exchange.rollback(world) {
                     train.carriages[index].blocks = original;
+                    train.undo_exchange(prior_wait);
                 } else {
                     // A rejected compensation must not silently discard the
                     // already transferred cargo. Retain it and try saving again.
@@ -385,11 +387,14 @@ fn transfer_offline_mail(world: World<'_>, train: &mut Train, station: Pos) {
                 return;
             };
             let original_cargo = std::mem::replace(&mut saved.blocks, cargo.clone());
+            let prior_wait = data.trains[train_index].cargo_exchanged();
             if mail::commit_offline_mail(world, &updated, || write(world, &data)) {
                 train.carriages[index].blocks = cargo;
+                train.cargo_exchanged();
             } else {
                 data.mail[port_index] = original;
                 data.trains[train_index].carriages[index].blocks = original_cargo;
+                data.trains[train_index].undo_exchange(prior_wait);
             }
         }
     }

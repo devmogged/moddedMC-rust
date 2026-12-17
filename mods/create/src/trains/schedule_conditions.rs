@@ -13,7 +13,7 @@ use std::{
 
 use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
 use crate::release_factories::{
-    DELAY, FLUID_THRESHOLD, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
+    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
 };
 
 #[derive(Clone, Copy)]
@@ -43,6 +43,7 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
     Mutex::new(
         [
             (DELAY, "minecraft:repeater", "5s"),
+            (IDLE, "minecraft:hopper", "5s"),
             (ITEM_THRESHOLD, "minecraft:chest", ">10"),
             (FLUID_THRESHOLD, "minecraft:bucket", ">10"),
             (TIME_OF_DAY, "minecraft:clock", "08:00 2h"),

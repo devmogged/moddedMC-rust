@@ -11,6 +11,7 @@
 #   start-crash <boundary>   start with an opt-in host crash injection point
 #   recover-crash <boundary> start and require a crash during startup recovery
 #   await-crash [seconds]    require the injected process to exit unsuccessfully (default 15s)
+#   steps <name>             reuse gameplay steps from tests/fixtures/scenario-steps/<name>.txt
 #   cmd <console line>       send a console line
 #   wait <seconds>
 #   expect <regex>           fail unless a log line since the previous expect/start matches
@@ -138,6 +139,26 @@ $pathCmp = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { [String
 if (-not $RunDir.StartsWith($runRoot, $pathCmp)) { throw "RunDir must be a folder under $runRoot" }
 $script:configRoot = [IO.Path]::GetFullPath((Join-Path $RunDir 'config')).TrimEnd($sep) + $sep
 
+# Keep boot, package and fixture declarations in the scenario itself so the
+# importer can discover all inputs without executing or expanding a release.
+$script:stepFiles = [Collections.Generic.List[string]]::new()
+$script:scenarioLines = foreach ($line in Get-Content -LiteralPath $script:scenarioPath -Encoding UTF8) {
+    if ($line.Trim() -notmatch '^steps(?:\s|$)') { $line; continue }
+    if ($line.Trim() -cnotmatch '^steps\s+([a-z][a-z0-9_-]{0,79})$') { throw "Invalid steps directive: $line" }
+    $file = Join-Path $script:testsRoot "fixtures/scenario-steps/$($Matches[1]).txt"
+    $item = Get-Item -LiteralPath $file -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Expected a regular steps file: $file"
+    }
+    $script:stepFiles.Add($file)
+    foreach ($step in Get-Content -LiteralPath $file -Encoding UTF8) {
+        if ($step.Trim() -notmatch '^(?:#|$|(?:cmd|wait|expect|expect-all|await|await-all|await-cmd|reject|reject-log|botstart|botselect|bot)(?:\s|$))') {
+            throw "Invalid gameplay step in $file - $step"
+        }
+        $step
+    }
+}
+
 function Resolve-ScenarioFixture([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { throw "config-file source must be relative to the scenario: $Path" }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:scenarioDirectory $Path))
@@ -204,7 +225,10 @@ function Get-ScenarioKey {
         $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName) explicit $($explicitArchives.Contains($archive.Name))")
     }
     $parts.Add("scenario $(& $fileHash $script:scenarioPath)")
-    foreach ($line in Get-Content -LiteralPath $script:scenarioPath) {
+    foreach ($file in $script:stepFiles) {
+        $parts.Add("steps $file $(& $fileHash $file)")
+    }
+    foreach ($line in $script:scenarioLines) {
         $words = -split $line
         if ($words.Count -lt 2) { continue }
         if ($words[0] -eq 'config-file') {
@@ -527,7 +551,7 @@ $timers = @{}
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
-    foreach ($raw in Get-Content -LiteralPath $script:scenarioPath) {
+    foreach ($raw in $script:scenarioLines) {
         $line = $raw.Trim()
         if (-not $line -or $line.StartsWith('#')) { continue }
         $verb, $arg = $line -split '\s+', 2

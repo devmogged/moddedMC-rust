@@ -6,7 +6,7 @@ use super::{
     station,
 };
 use crate::release_factories::{
-    DELAY, FLUID_THRESHOLD, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
+    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
 };
 use moddedmc_api::{
     Pos,
@@ -15,6 +15,7 @@ use moddedmc_api::{
 
 pub(super) enum Wait {
     Delay(u32),
+    Idle(u32),
     Cargo(Threshold),
     Time { target: i64, rotation: i64 },
     Powered,
@@ -31,11 +32,16 @@ fn number(text: &str, max: u32) -> Option<u32> {
 impl Wait {
     pub(super) fn parse(settings: &Settings) -> Option<Self> {
         let text = settings.value.trim();
-        if settings.id == DELAY.0 {
+        if settings.id == DELAY.0 || settings.id == IDLE.0 {
             let (amount, unit) = [("t", 1), ("s", 20), ("min", 1200)]
                 .into_iter()
                 .find_map(|(suffix, unit)| text.strip_suffix(suffix).map(|n| (n, unit)))?;
-            return Some(Self::Delay(number(amount, 120)? * unit));
+            let ticks = number(amount, 120)? * unit;
+            return Some(if settings.id == IDLE.0 {
+                Self::Idle(ticks)
+            } else {
+                Self::Delay(ticks)
+            });
         }
         if settings.id == ITEM_THRESHOLD.0 || settings.id == FLUID_THRESHOLD.0 {
             return Threshold::parse(text, settings.id == FLUID_THRESHOLD.0).map(Self::Cargo);
@@ -101,6 +107,7 @@ impl Wait {
                 clock_status(day.ticks, target, rotation)
             }
             Self::Delay(ticks) => return delay(progress, ticks),
+            Self::Idle(ticks) => return idle(progress, ticks),
             Self::Cargo(threshold) => return threshold.tick(train, progress),
         };
         let changed = ready || progress.status != status;
@@ -130,16 +137,33 @@ fn delay(progress: &mut Progress, ticks: u32) -> bool {
         progress.ready = true;
     } else {
         progress.saved = (elapsed + 1).to_string();
-        let left = ticks - elapsed - 1;
-        let (n, unit) = if left >= 1200 {
-            (left / 1200, "minute")
-        } else {
-            (left.div_ceil(100) * 5, "second")
-        };
-        let plural = if n == 1 { "" } else { "s" };
-        progress.status = format!("Departs in {n} {unit}{plural}");
+        progress.status = format!("Departs in {}", remaining(ticks - elapsed - 1));
     }
     true
+}
+
+fn idle(progress: &mut Progress, ticks: u32) -> bool {
+    let Some(elapsed) = progress.counter() else {
+        return progress.set_error("Invalid cargo idle time");
+    };
+    // IdleCargoCondition reads the minimum before the runtime advances each carriage clock.
+    if elapsed > ticks {
+        progress.ready = true;
+    } else {
+        progress.status = format!("Cargo Idle for {}", remaining(ticks - elapsed));
+        progress.saved = (elapsed + 1).to_string();
+    }
+    true
+}
+
+fn remaining(left: u32) -> String {
+    let (n, unit) = if left >= 1200 {
+        (left / 1200, "minute")
+    } else {
+        (left.div_ceil(100) * 5, "second")
+    };
+    let plural = if n == 1 { "" } else { "s" };
+    format!("{n} {unit}{plural}")
 }
 
 #[cfg(test)]
@@ -170,6 +194,20 @@ mod tests {
         for value in ["121s", "-1t", "NaN", "0.1min", "1m"] {
             assert!(Wait::parse(&settings(DELAY.0, value)).is_none());
         }
+    }
+
+    #[test]
+    fn cargo_idle_has_a_strict_boundary_and_exchange_resets_the_saved_counter() {
+        let mut progress = Progress::new(settings(IDLE.0, "2t"));
+        for _ in 0..3 {
+            assert!(idle(&mut progress, 2) && !progress.ready);
+        }
+        let bytes = fastnbt::to_bytes(&progress).unwrap();
+        let mut resumed: Progress = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(idle(&mut resumed, 2) && resumed.ready);
+        progress.reset();
+        assert!(idle(&mut progress, 0) && !progress.ready);
+        assert!(idle(&mut progress, 0) && progress.ready);
     }
 
     #[test]

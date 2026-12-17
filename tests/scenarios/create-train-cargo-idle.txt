@@ -1,0 +1,42 @@
+# -Seed 20261126
+# A real transfer must restart the idle wait even after the original deadline.
+
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-cargo
+steps create-open-schedule
+await 10 \[bot\] dialog button: Cargo Inactivity
+bot click-label Cargo Inactivity
+await 8 Schedule condition saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd tick freeze
+await 5 The game is frozen
+bot use 2451 100 2450
+await 8 Waiting for schedule condition
+cmd tick sprint 70t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Cargo Idle for 5 seconds$ && station 2451 100 2450
+await-cmd 8 block data: 10$ && data get block 2451 102 2446 Items[0].count
+cmd setblock 2450 101 2446 minecraft:air
+cmd tick sprint 90t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 block data: \[\]$ && data get block 2451 102 2446 Items
+# 160 ticks since arrival but fewer than 100 since the last exchange.
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Cargo Idle for 5 seconds$ && station 2451 100 2450
+cmd tick unfreeze
+await-cmd 35 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd setblock 2441 101 2446 create:portable_storage_interface[facing=south]
+cmd setblock 2441 102 2446 minecraft:redstone_block
+cmd setblock 2441 99 2446 minecraft:barrel
+cmd setblock 2441 100 2446 minecraft:hopper[facing=down]
+await-cmd 8 block data: \[\]$ && data get block 2441 99 2446 Items
+cmd setblock 2441 102 2446 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true]
+await-cmd 12 block data: 10$ && data get block 2441 99 2446 Items[0].count
+await-cmd 8 block data: 19$ && data get block 2441 99 2446 Items[0].components."minecraft:custom_data".TrainCargo
+steps create-reclaim-schedule
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error|kicked for floating
+bot quit
+stop

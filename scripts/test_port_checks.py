@@ -34,6 +34,26 @@ class GameplayChecks(unittest.TestCase):
         with zipfile.ZipFile(self.root / f"{name}.mmc", "w") as archive:
             archive.writestr("mod.json", json.dumps({"id": name, **manifest}))
 
+    def test_shared_steps_pin_inputs_and_report_the_failing_fragment_line(self):
+        shared = self.root / "fixtures/scenario-steps/dock.txt"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("# Shared\ncmd station 1 2 3\nexpect Docked\n")
+        self.fixture.write_text("start\nsteps dock\nstop\n")
+        digest, steps = port_checks.fixture_input(self.fixture)
+        log = self.root / "error.log"
+        log.write_text("> start\n> cmd station 1 2 3\n> expect Docked\n  FAIL: missing\n")
+        first = port_checks.first_failure(log, "failed", steps=steps)
+        self.assertEqual((first["source"], first["line"]), ("tests/fixtures/scenario-steps/dock.txt", 3))
+        shared.write_text("cmd station 4 5 6\nexpect Docked\n")
+        self.assertNotEqual(digest, port_checks.fixture_input(self.fixture)[0])
+        for step in ["steps dock", "start", "MODS target/mods/different.mmc", "config-file source dest"]:
+            shared.write_text(step)
+            with self.assertRaisesRegex(ValueError, "invalid gameplay step"):
+                port_checks.fixture_input(self.fixture)
+        self.fixture.write_text("steps ../dock\n")
+        with self.assertRaisesRegex(ValueError, "invalid steps directive"):
+            port_checks.fixture_input(self.fixture)
+
     def test_source_listing_checks_each_fixture_without_compiling_or_adopting_other_ports(self):
         self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
         for name in ("demo", "food"):
@@ -299,7 +319,7 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(port_checks.first_failure(log, "scenario.ps1 exited with 1"),
                          dict(previous="cmd test", step="await-crash", reason="crashed server did not exit", replies=[]))
         self.fixture.write_text("# two repeated waits\ncmd test\n\n  await-crash\nawait-crash\n")
-        step = port_checks.first_failure(log, "error", steps=port_checks.fixture_steps(self.fixture))
+        step = port_checks.first_failure(log, "error", steps=port_checks.fixture_input(self.fixture)[1])
         self.assertEqual((step["line"], step["source"]), (4, "tests/scenarios/place.txt"))
         before = dict(harness="a", packages={"base": "1", "addon": "2"})
         after = dict(harness="b", packages={"base": "1", "addon": "3"})

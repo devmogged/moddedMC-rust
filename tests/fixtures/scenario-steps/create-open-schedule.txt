@@ -1,0 +1,7 @@
+cmd gamemode survival tester
+cmd tp tester 2440.5 101 2451.5 180 35
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+wait 0.75
+bot use 2440 100 2450
+await 6 Destination selected
+bot use-item main

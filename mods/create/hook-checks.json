@@ -42,5 +42,62 @@
       "railways-chunk-waits"
     ],
     "review": "The active station must hold the train while the player edits the schedule."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/IdleCargoCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-cargo-idle"
+    ],
+    "review": "Check that a transfer restarts the timer before ten tagged ingots arrive."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/TimeOfDayCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-wait-clock"
+    ],
+    "review": "Keep the scheduled time across restart and depart at the end of the grace period."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/ScheduledDelay.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-wait-delay"
+    ],
+    "review": "Observe the delay before departure and reclaim the editable schedule."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/LazyTickedScheduleCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_cargo.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-cargo-storage",
+      "create-train-cargo-fluids"
+    ],
+    "review": "Poll cargo on arrival and every twenty ticks on the dock."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/CargoThresholdCondition.lazyTickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_cargo.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-cargo-storage",
+      "create-train-cargo-fluids"
+    ],
+    "review": "Observe changed cargo and check both units. Storage version skipping remains an optimization."
   }
 }
