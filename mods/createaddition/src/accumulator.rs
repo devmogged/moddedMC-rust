@@ -216,6 +216,34 @@ fn canonical(world: World<'_>, p: Pos) -> Option<(Pos, EntitySnapshot, Tag, Accu
     contains(owner, a, p).then_some((owner, s, tag, a))
 }
 
+// The released block reads a single-precision fill ratio from its shared FE
+// capability, then Create floors the scaled double-precision signal.
+fn comparator_level(energy: i32, capacity: i32) -> u8 {
+    if energy <= 0 || capacity <= 0 {
+        return 0;
+    }
+    let fraction = f64::from(energy as f32 / capacity as f32);
+    (fraction * 14.0 + 1.0).clamp(0.0, 15.0).floor() as u8
+}
+
+fn comparator_output(world: World<'_>, p: Pos, state: u32) -> u8 {
+    if !states().contains(&state) {
+        return 0;
+    }
+    canonical(world, p).map_or(0, |(_, _, _, a)| comparator_level(a.energy, a.capacity()))
+}
+
+fn refresh_comparator(
+    levels: &mut HashMap<Pos, u8>,
+    position: Pos,
+    level: u8,
+    notify: impl FnOnce() -> bool,
+) {
+    if levels.get(&position) != Some(&level) && notify() {
+        levels.insert(position, level);
+    }
+}
+
 /// Released ModularAccumulatorBlockItem.tryMultiPlace: extend a complete
 /// top/bottom layer if the remaining cells are replaceable and affordable.
 /// Otherwise let vanilla place the originally clicked block only.
@@ -322,6 +350,8 @@ pub(crate) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_dynamic_comparator_output()?;
+    api.require_extension(content::WorldExtension::ComparatorOutputUpdate)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::MovementProperties)?;
@@ -374,6 +404,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    c.on_comparator_output(registry, &[ID], comparator_output)?;
     let settings = crate::config::get();
     if !MOUNTED
         .get()
@@ -407,6 +438,7 @@ struct Runtime {
     splits: HashMap<Pos, Option<Accumulator>>,
     loaded: HashSet<Pos>,
     charge_audio: HashMap<Pos, ChargeAudio>,
+    comparator_levels: HashMap<Pos, u8>,
     dirty: bool,
     healthy: bool,
 }
@@ -832,15 +864,16 @@ fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec
 }
 
 pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let (loaded, mut charge_audio) = with_runtime(world, |r| {
+    let (loaded, mut charge_audio, mut comparator_levels) = with_runtime(world, |r| {
         if !r.healthy {
-            return (Vec::new(), HashMap::new());
+            return (Vec::new(), HashMap::new(), HashMap::new());
         }
         let mut seeds = Vec::new();
         for event in events {
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&event.position);
                 r.charge_audio.remove(&event.position);
+                r.comparator_levels.remove(&event.position);
                 continue;
             }
             if !matches!(
@@ -876,6 +909,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             } else {
                 r.loaded.remove(&event.position);
                 r.charge_audio.remove(&event.position);
+                r.comparator_levels.remove(&event.position);
             }
         }
         if r.dirty || !seeds.is_empty() || time.is_multiple_of(20) {
@@ -893,12 +927,22 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         form(world, &r.splits, seeds);
         let mut positions: Vec<_> = r.loaded.iter().copied().collect();
         positions.sort_by_key(|&p| part_order(p));
-        (positions, std::mem::take(&mut r.charge_audio))
+        (
+            positions,
+            std::mem::take(&mut r.charge_audio),
+            std::mem::take(&mut r.comparator_levels),
+        )
     });
     // Source actively sends only from the top and bottom of each column.
     // Release the topology mutex before entering other machine handlers.
     for p in loaded {
         let accumulator = canonical(world, p);
+        let level = accumulator
+            .as_ref()
+            .map_or(0, |(_, _, _, a)| comparator_level(a.energy, a.capacity()));
+        refresh_comparator(&mut comparator_levels, p, level, || {
+            world.update_comparator_output(p)
+        });
         if let Some((owner, _, _, a)) = &accumulator
             && *owner == p
             && crate::config::get().audio_enabled
@@ -950,8 +994,11 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             );
         }
     }
-    if !charge_audio.is_empty() {
-        with_runtime(world, |r| r.charge_audio = charge_audio);
+    if !charge_audio.is_empty() || !comparator_levels.is_empty() {
+        with_runtime(world, |r| {
+            r.charge_audio = charge_audio;
+            r.comparator_levels = comparator_levels;
+        });
     }
 }
 pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
@@ -1083,5 +1130,49 @@ pub(crate) fn transfer(
         n
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod comparator_tests {
+    use super::*;
+
+    #[test]
+    fn matches_create_fraction_conversion_at_charge_boundaries() {
+        let capacity = 8_000_000;
+        assert_eq!(comparator_level(0, capacity), 0);
+        assert_eq!(comparator_level(1, capacity), 1);
+        assert_eq!(comparator_level(3_999_999, capacity), 7);
+        assert_eq!(comparator_level(4_000_000, capacity), 8);
+        assert_eq!(comparator_level(7_500_000, capacity), 14);
+        assert_eq!(comparator_level(capacity, capacity), 15);
+        assert_eq!(comparator_level(1, 0), 0);
+    }
+
+    #[test]
+    fn notifies_zero_and_nonzero_edges_without_spam_and_retries_refusal() {
+        let mut levels = HashMap::new();
+        let p = Pos { x: 1, y: 2, z: 3 };
+        let mut calls = 0;
+        refresh_comparator(&mut levels, p, 0, || {
+            calls += 1;
+            true
+        });
+        refresh_comparator(&mut levels, p, 0, || panic!("duplicate notification"));
+        refresh_comparator(&mut levels, p, 8, || {
+            calls += 1;
+            false
+        });
+        assert_eq!(levels.get(&p), Some(&0));
+        refresh_comparator(&mut levels, p, 8, || {
+            calls += 1;
+            true
+        });
+        refresh_comparator(&mut levels, p, 0, || {
+            calls += 1;
+            true
+        });
+        assert_eq!(levels.get(&p), Some(&0));
+        assert_eq!(calls, 4);
     }
 }

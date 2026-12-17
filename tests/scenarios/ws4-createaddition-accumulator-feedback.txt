@@ -1,0 +1,49 @@
+# Two far-apart members report one shared FE owner, including after reload.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1020 99 1020 if loaded 1032 104 1032
+cmd fill 1020 99 1020 1032 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1032 104 1032 minecraft:air
+cmd fill 1025 100 1025 1026 100 1026 createaddition:modular_accumulator
+await-cmd 12 ^1025, 100, 1025 has the following block data: 8000000$ && data get block 1025 100 1025 EnergyCapacity
+await-cmd 12 ^1026, 100, 1026 has the following block data: .*1025.*100.*1025 && data get block 1026 100 1026 Controller
+cmd setblock 1025 100 1024 minecraft:comparator[facing=south]
+cmd setblock 1026 100 1027 minecraft:comparator[facing=north]
+cmd setblock 1025 100 1023 minecraft:redstone_wire
+cmd setblock 1026 100 1028 minecraft:redstone_wire
+await-cmd 10 ^1025, 100, 1024 has the following block data: 0$ && data get block 1025 100 1024 OutputSignal
+await-cmd 10 ^1026, 100, 1027 has the following block data: 0$ && data get block 1026 100 1027 OutputSignal
+# One genuine FE producer raises both outputs without touching their blocks.
+cmd setblock 1025 99 1025 createaddition:creative_energy
+await-cmd 10 ^1025, 100, 1025 has the following block data: [1-9][0-9]+$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 10 ^1025, 100, 1024 has the following block data: 1$ && data get block 1025 100 1024 OutputSignal
+await-cmd 10 ^1026, 100, 1027 has the following block data: 1$ && data get block 1026 100 1027 OutputSignal
+cmd setblock 1025 99 1025 minecraft:stone
+# Use an exact saved charge only for the deterministic mid-scale boundary;
+# no producer remains to mask incorrect reloading or a stale signal.
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:4000000}}
+await-cmd 10 ^1025, 100, 1024 has the following block data: 8$ && data get block 1025 100 1024 OutputSignal
+await-cmd 10 ^1026, 100, 1027 has the following block data: 8$ && data get block 1026 100 1027 OutputSignal
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1023 minecraft:redstone_wire[power=8] if block 1026 100 1028 minecraft:redstone_wire[power=8]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026
+await-cmd 12 ^1025, 100, 1025 has the following block data: 4000000$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 12 ^1025, 100, 1024 has the following block data: 8$ && data get block 1025 100 1024 OutputSignal
+await-cmd 12 ^1026, 100, 1027 has the following block data: 8$ && data get block 1026 100 1027 OutputSignal
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:0}}
+await-cmd 10 ^1025, 100, 1024 has the following block data: 0$ && data get block 1025 100 1024 OutputSignal
+await-cmd 10 ^1026, 100, 1027 has the following block data: 0$ && data get block 1026 100 1027 OutputSignal
+# Remove the actual queried member while it is powered. A stale cached
+# controller cannot keep that member's comparator or wire lit.
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:4000000}}
+await-cmd 10 ^1026, 100, 1027 has the following block data: 8$ && data get block 1026 100 1027 OutputSignal
+cmd setblock 1026 100 1026 minecraft:air
+await-cmd 10 ^1026, 100, 1027 has the following block data: 0$ && data get block 1026 100 1027 OutputSignal
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1026 minecraft:air if block 1026 100 1028 minecraft:redstone_wire[power=0]
+reject-log (?i)panicked|trapped|failed to register|accumulator rollback failed
+stop
