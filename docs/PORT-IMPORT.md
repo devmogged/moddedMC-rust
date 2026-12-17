@@ -406,6 +406,18 @@ the forced restart check the same partial state, including unchanged
 controls. The final restart verifies the debit and target did not repeat.
 The fixture owns local setup commands; do not put release input in them.
 
+To exercise a local recipe pack, set `machine.checkpoint.datapack` to a
+single directory name under `tests/fixtures`. The generator stages the
+pack and enables it before setup. For one guaranteed item stack per
+successful work cell, add `drop = {item = "...", count = 2, marker = 2688}`
+to `machine.fluid_recipe` as in [this fixture](../tests/fixtures/cmr-block-spout-results.toml).
+Set a distinct integer `Marker` in the byproduct's `minecraft:custom_data`.
+Separate targets by more than six blocks and contain the dropped stacks
+inside their three-block observation radii. The generator checks one
+matching stack per successful target, the total number of marked stacks
+and no other loose stacks in the work area, both before and after reload.
+Naturally dropped items in distant chunks or deep caves are not outputs.
+
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
 Describe each source once and give its destination in `to` with `pos`, `path`,

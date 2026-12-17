@@ -12,9 +12,10 @@ def block_recipe_checkpoint(row, checkpoint_case):
         raise ValueError("expected a fluid block recipe and one checkpoint")
     recipe, checkpoint = machine["fluid_recipe"], machine["checkpoint"]
     if (not isinstance(recipe, dict)
-            or set(recipe) != {"owner", "tank", "clock", "input", "output", "fluid",
+            or set(recipe) - {"drop"} != {"owner", "tank", "clock", "input", "output", "fluid",
                               "capacity", "cost", "stations"}
-            or not isinstance(checkpoint, dict) or set(checkpoint) != {"ticks", "intermediate", "idle"}):
+            or not isinstance(checkpoint, dict)
+            or set(checkpoint) - {"datapack"} != {"ticks", "intermediate", "idle"}):
         raise ValueError("missing recipe, tank or checkpoint settings")
 
     def identifier(value):
@@ -40,6 +41,16 @@ def block_recipe_checkpoint(row, checkpoint_case):
     stations = recipe["stations"]
     if not isinstance(stations, list) or not 1 <= len(stations) <= 8:
         raise ValueError("expected one to eight stations")
+    byproduct = None
+    if "drop" in recipe:
+        drop = recipe["drop"]
+        if (not isinstance(drop, dict) or set(drop) != {"item", "count", "marker"}
+                or type(drop["count"]) is not int or not 1 <= drop["count"] <= 99
+                or type(drop["marker"]) is not int or not -(2**31) <= drop["marker"] < 2**31):
+            raise ValueError("expected one counted byproduct with a signed component marker")
+        item = identifier(drop["item"])
+        byproduct = ('{Item:{id:"%s",count:%d,components:{"minecraft:custom_data":{Marker:%d}}}}'
+                     % (item, drop["count"], drop["marker"]))
     loaded = {}
 
     def position(pos):
@@ -52,7 +63,8 @@ def block_recipe_checkpoint(row, checkpoint_case):
 
     labels = ("ready", "partial", "restored", "done", "reloaded")
     checks = {label: [] for label in labels}
-    productive = False
+    productive = 0
+    targets = []
     for index, station in enumerate(stations):
         if not isinstance(station, dict) or station.keys() - {"fluid", "block"} != {"pos", "target", "amount"}:
             raise ValueError("expected a tank position, target and amount")
@@ -62,7 +74,11 @@ def block_recipe_checkpoint(row, checkpoint_case):
         if type(amount) is not int or not 1 <= amount <= capacity:
             raise ValueError("expected a positive in-capacity fill")
         runs = block == source and liquid == fluid and amount >= cost
-        productive |= runs
+        productive += int(runs)
+        if byproduct:
+            if any(sum((x - y) ** 2 for x, y in zip(station["target"], other)) <= 36 for other in targets):
+                raise ValueError("byproduct observation areas must not overlap")
+            targets.append(station["target"])
         for label in labels:
             finished = runs and label in ("done", "reloaded")
             left = amount - cost if finished else amount
@@ -76,11 +92,28 @@ def block_recipe_checkpoint(row, checkpoint_case):
                 ticks = partial if runs and not finished else idle
                 tests.append(f"if data block {pos} {{{clock}:{ticks}}}")
             x, y, z = station["target"]
-            tests.append(f"unless entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..2]")
+            if finished and byproduct:
+                tests.append(f"if entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..3,nbt={byproduct}]")
+            else:
+                tests.append(f"unless entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..2]")
             tests.append(f"run data get storage {marker}")
             checks[label].append(f"await-cmd 20 ^Storage {marker} has the following contents: && execute "
                                  + " ".join(tests))
     if not productive:
         raise ValueError("expected at least one recipe that can run")
+    if byproduct:
+        # Do not count natural drops elsewhere in a loaded chunk. Reject any
+        # stray stack near the work cells and count all marked drops globally;
+        # each active cell already has a separate, non-overlapping witness.
+        bounds = [(min(axis) - 3, max(axis) - min(axis) + 6) for axis in zip(*targets)]
+        area = ",".join(f"{axis}={start},d{axis}={span}" for axis, (start, span) in zip("xyz", bounds))
+        marked = '{Item:{components:{"minecraft:custom_data":{Marker:%d}}}}' % drop["marker"]
+        for label in ("done", "reloaded"):
+            marker = f"moddedmc:byproduct-{label}"
+            checks[label].append(f"await-cmd 20 ^Storage {marker} has the following contents: && execute "
+                                 f"unless entity @e[type=minecraft:item,{area},nbt=!{byproduct}] "
+                                 f"run data get storage {marker}")
+            checks[label].append(rf"await-cmd 20 ^Test passed\. Count: {productive}$ && "
+                                 f"execute if entity @e[type=minecraft:item,nbt={marked}]")
     load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
     return checkpoint_case(row, load, *("\n".join(checks[label]) for label in labels))

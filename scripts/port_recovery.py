@@ -632,6 +632,13 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
     if not isinstance(ticks, list) or len(ticks) != 2 or not all(type(n) is int and 1 <= n <= 1000 for n in ticks):
         raise ValueError("expected two positive checkpoint tick budgets")
     steps = [package_line(row)]
+    enable = []
+    if "datapack" in checkpoint:
+        pack = checkpoint["datapack"]
+        if not isinstance(pack, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", pack):
+            raise ValueError("expected a single local datapack fixture name")
+        steps.append(f"datapack tests/fixtures/{pack} {pack}")
+        enable = [f'cmd datapack enable "file/{pack}" last', f"await 30 Loaded datapack '{pack}'|already enabled"]
     if "config" in checkpoint:
         pair = checkpoint["config"]
         if (not isinstance(pair, list) or len(pair) != 2 or not all(
@@ -639,7 +646,7 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
             raise ValueError("expected a fixture and config JSON path")
         steps.append(f"config-file ../fixtures/{pair[0]} {pair[1]}")
     steps += [
-        "start frozen", fixture_steps("prepare", row["prepare"]), load, ready,
+        "start frozen", *enable, fixture_steps("prepare", row["prepare"]), load, ready,
         f"cmd tick step {ticks[0]}", frozen, "cmd tick freeze", "cmd save-all flush", "await 30 Saved the game",
         "crash", "", "start frozen", load, resumed, f"cmd tick step {ticks[1]}", settled, "cmd tick unfreeze",
         "stop", "", "start", load, reloaded, "stop",
@@ -768,7 +775,7 @@ def machine_cases(row):
     if "checkpoint" in machine:
         spec = machine["checkpoint"]
         if ("drop" in machine or not machine.get("exact_slots") or not isinstance(spec, dict)
-                or spec.keys() - {"ticks", "intermediate", "config", "settled_guard"}
+                or spec.keys() - {"ticks", "intermediate", "config", "settled_guard", "datapack"}
                 or not isinstance(spec.get("intermediate"), list) or not spec["intermediate"]):
             raise ValueError("expected a saved checkpoint of exact machine slots without drops")
         settled_guard = block_guard(spec.get("settled_guard", ""))

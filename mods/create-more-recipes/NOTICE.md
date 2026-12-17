@@ -43,3 +43,18 @@ An unreadable tank is not an empty tank. The [refusal and repair case](../../tes
 keeps malformed, oversized and ambiguous saves intact. A partial debit
 changes only the fluid amount and maintains its numeric width, including
 on legacy saves. Exhausting a valid tank removes its fluid entry.
+
+The [recipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/BlockSpoutingRecipe.java#L30-L78)
+uses one block ingredient and one sized fluid. The first block result
+transforms the work cell; remaining rolls produce items. The spout accepts
+`fluid_stack` / `fluid_tag` and `neoforge:single` / `neoforge:tag`, not
+arbitrary NeoForge predicates. It shares flat and wrapped result decoding
+with CMR fan processing. Before matching a spout recipe, the host must
+accept every result stack and return its requested components. A malformed
+component or count cannot be discarded to make a cheaper valid recipe.
+
+The [synthetic result fixture](../../tests/fixtures/cmr-block-spout-results.toml)
+uses a local datapack, not an additional shipped recipe. It tests two
+component-bearing byproducts across a saved checkpoint and final restart,
+an underfilled tank and five unsupported or malformed recipe controls.
+These checks do not claim atomic world edits, tank debits and item drops.
