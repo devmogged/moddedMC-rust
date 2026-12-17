@@ -1,0 +1,81 @@
+# Quark 4.1-490 ImprovedSpongesModule.onUse. Ordinary item packets only.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 134 150 132
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot physics manual
+cmd fill 128 148 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 164 143 minecraft:air
+cmd tp tester 134.5 150 132.5 0 39
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:sponge[minecraft:custom_data={Marker:21}] 3
+cmd item replace entity tester weapon.offhand with minecraft:sponge[minecraft:custom_data={Marker:89}] 2
+bot hotbar 0
+bot expect inventory-within 10 slot 36 minecraft:sponge 3
+await 10 \[bot\] expect inventory ok
+bot look 0 39
+cmd tick freeze
+
+# A flowing cell isn't a water source, and a closer solid face blocks the ray.
+cmd setblock 134 149 134 minecraft:water[level=3]
+bot use-item main
+await 5 \[bot\] did: use-item
+wait 0.2
+await-cmd 5 ^Test passed && execute if block 134 149 134 minecraft:water[level=3]
+cmd setblock 134 149 134 minecraft:water
+cmd setblock 134 150 133 minecraft:glass
+bot use-item main
+await 5 \[bot\] did: use-item
+wait 0.2
+await-cmd 5 ^Test passed && execute if block 134 149 134 minecraft:water[level=0] if block 134 150 133 minecraft:glass
+cmd setblock 134 150 133 minecraft:air
+
+# Native placement must reject a colliding mob and a player without build permission.
+cmd summon minecraft:cow 134.5 149 134.5 {Tags:["occupant"],NoAI:1b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=occupant]
+bot use-item main
+await 5 \[bot\] did: use-item
+wait 0.2
+await-cmd 5 ^Test passed && execute if block 134 149 134 minecraft:water[level=0]
+cmd tp @e[tag=occupant] 141.5 150 141.5
+cmd gamemode adventure tester
+bot use-item main
+await 5 \[bot\] did: use-item
+wait 0.2
+await-cmd 5 ^Test passed && execute if block 134 149 134 minecraft:water[level=0]
+await-cmd 5 ^Found 5 matching item && clear tester minecraft:sponge 0
+
+# Survival consumes only the hand that actually used the sponge. With no
+# neighbouring water, replacing this one source leaves a dry sponge.
+cmd gamemode survival tester
+bot use-item off
+await-cmd 5 ^Test passed && execute if block 134 149 134 minecraft:sponge
+await-cmd 5 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:sponge",count:1,components:{"minecraft:custom_data":{Marker:89}}}]
+await-cmd 5 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:sponge",count:3,components:{"minecraft:custom_data":{Marker:21}}}]
+await-cmd 5 ^Found 4 matching item && clear tester minecraft:sponge 0
+
+# The same action in Creative keeps the original main-hand stack. Replacing
+# a wet cluster delegates drainage to native sponge behavior.
+# Control: native sponge placement drains free water but not the waterlogged slab.
+cmd gamemode creative tester
+cmd fill 134 149 139 136 149 139 minecraft:water
+cmd setblock 137 149 139 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 134 149 139 minecraft:sponge
+await-cmd 8 ^Test passed && execute if block 134 149 139 minecraft:wet_sponge if block 136 149 139 minecraft:air
+await-cmd 8 ^Test passed && execute if block 137 149 139 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd fill 134 149 134 136 149 134 minecraft:water
+cmd setblock 137 149 134 minecraft:oak_slab[type=bottom,waterlogged=true]
+bot use-item main
+await-cmd 8 ^Test passed && execute if block 134 149 134 minecraft:wet_sponge if block 136 149 134 minecraft:air
+await-cmd 8 ^Test passed && execute if block 137 149 134 minecraft:oak_slab[type=bottom,waterlogged=true]
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:sponge",count:3,components:{"minecraft:custom_data":{Marker:21}}}]
+await-cmd 8 ^Found 4 matching item && clear tester minecraft:sponge 0
+await-cmd 8 ^Test passed && execute positioned 134 149 134 unless entity @e[type=minecraft:item,distance=..6]
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|invalid pending sponge|\[bot\] error:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract literal Forge and NeoForge configuration defaults for reviewed native ports."""
+"""Extract reviewed Forge, NeoForge and annotated primitive configuration defaults."""
 
 import argparse
 import json
@@ -314,6 +314,9 @@ def nested_profiles(jar, digest, sections):
 
 
 def scan(jar, expected=None):
+    import port_config_fields
+    annotated = Registrations()
+    annotated.markers = port_config_fields.MARKERS
     sections = Registrations()
     sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
     reg = Registrations()
@@ -323,10 +326,11 @@ def scan(jar, expected=None):
     def visit(kind, name, raw):
         if kind != "class":
             return
-        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers):
+        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers + annotated.markers):
             raise ValueError(f"{name}: review version-specific settings")
         reg(kind, name, raw)
         sections(kind, name, raw)
+        annotated(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
@@ -355,6 +359,10 @@ def scan(jar, expected=None):
             raise ValueError(f"{owner}: ambiguous configuration section")
         for key in ("forwarded", "review"):
             config[key].update(row[key])
+    for owner, config in port_config_fields.profiles(jar, release.sha256, annotated).items():
+        if owner in owners:
+            raise ValueError(f"{owner}: ambiguous builder and annotated settings")
+        owners[owner] = config
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -406,7 +414,8 @@ def select_forwarded(row, child, schema):
 
 
 def select(report, policy, *, proof=None):
-    maps = ("groups", "values", "initializers", "additional_values", "forwarded", "additional_forwarded")
+    import port_config_fields
+    maps = ("groups", "values", "initializers", "literals", "additional_values", "forwarded", "additional_forwarded")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -467,6 +476,10 @@ def select(report, policy, *, proof=None):
                 raise ValueError(f"{declaring}.{name}: {reason}")
             value = config[source][name]
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
+        if name in chosen:
+            raise ValueError(f"{name}: duplicate settings field")
+        chosen[name] = field
     if not chosen:
         raise ValueError("select at least one settings field")
     if "blocks" in policy:

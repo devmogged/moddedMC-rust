@@ -90,6 +90,38 @@
       "Vine shearing, ladder extension, water petals, stool use and harvesting"
     ]
   },
+  "org/violetmoon/quark/content/tweaks/module/ImprovedSpongesModule.onUse(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickItem;)V": {
+    "rust": "src/water_sponge.rs",
+    "scenarios": [
+      "quark-water-sponge-after-transfer-commit",
+      "quark-water-sponge-before-transfer-commit",
+      "quark-water-sponge-before-transfer-retirement",
+      "quark-water-sponge-guards",
+      "quark-water-sponge-module-off",
+      "quark-water-sponge-normal",
+      "quark-water-sponge-option-off"
+    ],
+    "review": "Require a water source on the eye ray. Check collision and both hands, one debit, native absorption after recovery and both placement switches.",
+    "mechanic": [
+      "Quark",
+      "Improved Sponges: place a sponge in source water"
+    ]
+  },
+  "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnAir(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickItem;)V": {
+    "rust": "src/petals.rs",
+    "scenarios": [
+      "quark-water-petals",
+      "quark-water-petals-disabled"
+    ],
+    "client": [
+      "quark-water-petals"
+    ],
+    "review": "Check the use-in-air source ray separately from a block click. Confirm stacking and cancellation from the event hand.",
+    "mechanic": [
+      "Quark",
+      "Vine shearing, ladder extension, water petals, stool use and harvesting"
+    ]
+  },
   "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnBlock(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "rust": "src/petals.rs",
     "scenarios": [

@@ -67,6 +67,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod release_goals;
+mod release_settings;
 mod release_trades;
 mod renewable_spore_blossoms;
 mod rope;
@@ -91,6 +92,7 @@ mod variant_furnaces;
 mod vertical_planks;
 mod vertical_slabs;
 mod villagers_follow_emeralds;
+mod water_sponge;
 mod wood_controls;
 mod wood_fences;
 mod wood_hinges;
@@ -488,6 +490,7 @@ impl Mod for Quark {
         trowel::require()?;
         torch_arrow::require(content)?;
         environmental_rules::require()?;
+        water_sponge::require(content)?;
         if module_enabled("dragon-scales.json") {
             moddedmc_api::mobs::require_dragon_fight_drops()?;
             moddedmc_api::crafting::require()?.require_native_exact_remainders()?;
@@ -644,6 +647,7 @@ impl Mod for Quark {
         variant_furnaces::register(content, physics, registry)?;
         anvil_tweaks::register(registry)?;
         environmental_rules::register(registry)?;
+        water_sponge::register(registry)?;
         if module_enabled("slimes-to-magma-cubes.json") {
             moddedmc_api::mobs::require_slime_splits()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -708,11 +712,15 @@ impl Mod for Quark {
         if petals::active() {
             native_uses.push(petals::ITEM);
         }
+        if environmental_rules::place_on_water() {
+            native_uses.push(water_sponge::ITEM);
+        }
         if !native_uses.is_empty() {
             moddedmc_api::native_item_use::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .on_use(registry, &native_uses, |action| {
                     match item_id(action.stack_nbt).as_deref() {
+                        Some(water_sponge::ITEM) => water_sponge::place(action).is_some(),
                         Some(petals::ITEM) => petals::use_on_air(action).is_some(),
                         Some(bottled_cloud::BOTTLE) => bottled_cloud::collect(action),
                         _ => false,
@@ -880,6 +888,7 @@ impl Mod for Quark {
             monster_box::forget_removed(world, events);
             mob_catalogue::clean_up(world, tick);
             mob_catalogue::soul_bead::tick(world);
+            water_sponge::tick(world, tick);
             campfire_flight::tick(world);
             animal_interactions::tick(world);
             wood_signs::tick(world, events);
