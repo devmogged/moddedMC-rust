@@ -60,6 +60,7 @@ cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantmen
 wait 0.5
 expect following entity data: 1b$
 reject-log (?i)panicked|failed to register|\[bot\] error
+reject-log (?i)some content pack assets are missing|using a placeholder
 bot quit
 stop
 start
@@ -109,5 +110,6 @@ cmd data get entity @e[tag=binder_probe,limit=1] UUID
 wait 0.5
 expect Ember has the following entity data: \[I;
 reject-log (?i)panicked|failed to register|\[bot\] error
+reject-log (?i)some content pack assets are missing|using a placeholder
 bot quit
 stop
