@@ -5,10 +5,10 @@ import unittest
 from port_native import eating_steps
 
 
-def food(always, *, bottle=None, duration=1.6):
+def food(always, *, bottle=None, duration=1.6, effects=()):
     components = {
         "minecraft:food": {"nutrition": 4, "saturation": 2.0, "can_always_eat": always},
-        "minecraft:consumable": {"consume_seconds": duration},
+        "minecraft:consumable": {"consume_seconds": duration, "on_consume_effects": effects},
     }
     if bottle:
         components["minecraft:use_remainder"] = {"id": bottle, "count": 1}
@@ -51,3 +51,23 @@ class FoodUseTest(unittest.TestCase):
         guard = self.guard({"fixture:plain": food(True)})
         self.assertIn("await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]", guard)
         self.assertIn("await-cmd 3 ^No items were found on player tester && clear tester * 0", guard)
+
+    def test_full_hunger_matches_every_guaranteed_effect_and_denies_effect_leaks(self):
+        effects = [
+            {"type": "apply_effects", "probability": 1.0, "effects": [
+                {"id": "minecraft:night_vision", "duration": 400},
+                {"id": "minecraft:regeneration", "duration": 100},
+                {"id": "minecraft:speed", "duration": 20},
+            ]},
+            {"type": "apply_effects", "probability": 0.3, "effects": [
+                {"id": "minecraft:hunger", "duration": 400},
+            ]},
+        ]
+        guard = self.guard({"fixture:normal": food(False, effects=effects),
+                            "fixture:always": food(True, effects=effects)})
+        for condition in ("if", "unless"):
+            command = ("await-cmd 3 ^Test passed$ && execute "
+                       f'{condition} data entity tester active_effects[{{id:"minecraft:night_vision"}}] '
+                       f'{condition} data entity tester active_effects[{{id:"minecraft:regeneration"}}]')
+            self.assertIn(command, guard)
+        self.assertFalse(any("minecraft:speed" in line or "minecraft:hunger\"" in line for line in guard))

@@ -1191,7 +1191,7 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
-Before the hungry-player checks, the generated scenario tests up to one food for each full-hunger policy, preferring a food with a return container. A normal food must still occupy the original slot after its complete use window, with no extra inventory item. An always-edible food must consume successfully at full hunger and return exactly the declared container, if any.
+Before the hungry-player checks, the generated scenario tests up to one food for each full-hunger policy, preferring a food with a return container. A normal food must still occupy the original slot after its complete use window, with no extra inventory item or guaranteed effect. An always-edible food must consume successfully at full hunger, apply its guaranteed effects lasting at least 100 ticks, and return exactly the declared container, if any.
 
 ## Find shared gameplay hooks
 

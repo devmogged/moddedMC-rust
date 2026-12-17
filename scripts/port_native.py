@@ -300,6 +300,26 @@ def evidence(release, items, skipped, blocks=False):
             "nested_jars": sorted(path for kind, path in release.hashes if kind == "nested")}
 
 
+def food_effect_check(components, *, consumed):
+    """Check durable, guaranteed effects together after the use decision."""
+    actions = components.get("minecraft:consumable", {}).get("on_consume_effects", [])
+    effects = {
+        effect["id"]
+        for action in actions
+        if action.get("type") == "apply_effects" and type(action.get("probability")) in (int, float)
+        and action["probability"] == 1
+        for effect in action.get("effects", [])
+        if type(effect.get("duration")) is int and effect["duration"] >= 100
+        and isinstance(effect.get("id"), str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", effect["id"])
+    }
+    if effects:
+        check = "if" if consumed else "unless"
+        return "await-cmd 3 ^Test passed$ && execute " + " ".join(
+            f'{check} data entity tester active_effects[{{id:"{effect}"}}]' for effect in sorted(effects)
+        )
+    return None
+
+
 def full_hunger_steps(items):
     """Check one representative per explicit full-hunger policy."""
     samples = {}
@@ -346,6 +366,8 @@ def full_hunger_steps(items):
         else:
             yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
             yield empty
+        if effects := food_effect_check(components, consumed=always):
+            yield effects
     yield from ["cmd clear tester", "cmd effect clear tester"]
 
 
@@ -392,13 +414,9 @@ def eating_steps(items):
             yield "cmd clear tester"
         else:
             yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
-        effects = components["minecraft:consumable"].get("on_consume_effects", [])
-        for action in effects:
-            effect = action["effects"][0]
-            if action["probability"] == 1 and effect["duration"] >= 100:
-                yield ('await-cmd 3 ^Test passed$ && execute if data entity tester active_effects'
-                       f'[{{id:"{effect["id"]}"}}]')
-        if effects:
+        if effects := food_effect_check(components, consumed=True):
+            yield effects
+        if components["minecraft:consumable"].get("on_consume_effects"):
             yield "cmd effect clear tester"
         yield from [
             f"await-cmd 3 tester has the following entity data: {level}$ && data get entity tester foodLevel",
