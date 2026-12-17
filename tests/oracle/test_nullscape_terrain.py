@@ -20,6 +20,19 @@ def probes(**changes):
     return [f"[probe] {name}={value}" for name, value in values.items()]
 
 
+def logged_run(*, java):
+    version = ("Starting minecraft server version 26.3" if java else
+               "Starting Pumpkin 0.2.2+26.3-26.63 Java Minecraft (Protocol 777)")
+    packs = ("[vanilla (built-in)], [file/nullscape (world)]" if java else
+             "[vanilla], [file/nullscape]")
+    enabled = f"There are 2 data pack(s) enabled: {packs}"
+    lines = [version]
+    for restart in (False, True):
+        lines.extend((version, enabled))
+        lines.extend(line for line in probes() if ("_restart_" in line) == restart)
+    return lines
+
+
 class NullscapeTerrain(unittest.TestCase):
     def test_reject_incomplete_ambiguous_or_unsupported_probes(self):
         good = probes()
@@ -39,13 +52,32 @@ class NullscapeTerrain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inconclusive"):
                 oracle.parse(probes(**changes))
 
+    def test_requires_actual_enabled_replies_on_the_right_26_3_boots(self):
+        for java in (True, False):
+            good = logged_run(java=java)
+            oracle.check_phases(good, java=java)
+            for damage in ("warning", "duplicate", "extra_pack", "wrong_release", "late_list"):
+                lines = good.copy()
+                if damage == "warning":
+                    lines[2] = "WARNING: java.lang.System::load .../nullscape/jna.jar"
+                elif damage == "duplicate":
+                    lines.insert(2, lines[2])
+                elif damage == "extra_pack":
+                    lines[2] += ", [file/extra]"
+                elif damage == "wrong_release":
+                    lines[1] = lines[1].replace("26.3", "26.4")
+                elif damage == "late_list":
+                    lines.append(lines.pop(2))
+                with self.subTest(java=java, damage=damage), self.assertRaises(ValueError):
+                    oracle.check_phases(lines, java=java)
+
     def test_distinguish_reference_and_report_the_different_sample(self):
         with TemporaryDirectory() as tmp:
             native, java = Path(tmp).resolve() / "native", Path(tmp).resolve() / "java"
             pack = {"pack.mcmeta": b"example"}
             for run in (native, java):
                 oracle.stage(run / "world/datapacks/nullscape", pack)
-                (run / "scenario.log").write_text("\n".join(probes()), encoding="utf-8")
+                (run / "scenario.log").write_text("\n".join(logged_run(java=run == java)), encoding="utf-8")
             (native / "pumpkin.toml").write_text('seed = "12345"', encoding="utf-8")
             props = java / "server.properties"
             props.write_text("level-seed=54321", encoding="utf-8")

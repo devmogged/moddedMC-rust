@@ -4,11 +4,11 @@
 datapack cache/nullscape/pack-26-3 nullscape
 start
 cmd datapack enable "file/nullscape" last
-await 30 Loaded datapack 'nullscape'|already enabled|Enabled data pack.*nullscape
+await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape
 stop
 start
 cmd datapack list enabled
-await 30 nullscape
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
 cmd execute in minecraft:the_end run forceload add 8 8
 cmd execute in minecraft:the_end run forceload add 1952 -272
 cmd execute in minecraft:the_end run forceload add -4096 2304
@@ -95,7 +95,7 @@ probe north_stone_96 execute in minecraft:the_end if block -6384 96 -1232 minecr
 stop
 start
 cmd datapack list enabled
-await 30 nullscape
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
 cmd execute in minecraft:the_end run forceload add 8 8
 cmd execute in minecraft:the_end run forceload add 1952 -272
 cmd execute in minecraft:the_end run forceload add -4096 2304

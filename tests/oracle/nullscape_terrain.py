@@ -101,6 +101,30 @@ def parse(lines):
     return values
 
 
+def check_phases(lines, *, java):
+    """Require the actual list response on both observed boots, not a path in a warning."""
+    version = (r"Starting minecraft server version 26\.3$" if java else
+               r"Starting Pumpkin \S+\+26\.3-\S+ Java Minecraft \(Protocol 777\)")
+    enabled = ({"[vanilla (built-in)], [file/nullscape (world)]"} if java else
+               {"[vanilla], [file/nullscape]", "[vanilla], [pumpkin-unit-test], [file/nullscape]"})
+    boots = 0
+    lists = []
+    for line in lines:
+        if re.search(version, line):
+            boots += 1
+        match = re.search(r"There are (\d+) data pack\(s\) enabled: (.+)$", line)
+        if match:
+            if match[2] not in enabled or int(match[1]) != len(match[2].split(", ")):
+                raise ValueError(f"unexpected enabled data packs: {line}")
+            lists.append(boots)
+        if line.startswith("[probe] "):
+            expected = 3 if "_restart_" in line else 2
+            if boots != expected or lists != list(range(2, expected + 1)):
+                raise ValueError(f"unverified Nullscape activation before {line}")
+    if boots != 3 or lists != [2, 3]:
+        raise ValueError("expected three 26.3 starts with Nullscape enabled on both sampled boots")
+
+
 def read_run(run, pack, *, java):
     packs = run / "world/datapacks"
     if {p.name for p in packs.iterdir()} != {"nullscape"} or any((run / "mods").glob("*")):
@@ -116,7 +140,9 @@ def read_run(run, pack, *, java):
         valid = not java_config.exists() and str(config.get("seed")) == "12345"
     if not valid:
         raise ValueError(f"{run}: ambiguous server or wrong seed")
-    return parse((run / "scenario.log").read_text(encoding="utf-8-sig").splitlines())
+    lines = (run / "scenario.log").read_text(encoding="utf-8-sig").splitlines()
+    check_phases(lines, java=java)
+    return parse(lines)
 
 
 def compare(native, java):
