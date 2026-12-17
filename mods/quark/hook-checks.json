@@ -234,5 +234,53 @@
       "Quark",
       "Parrot egg feeding, laying and named bird rendering (#2092)"
     ]
+  },
+  "org/violetmoon/quark/content/mobs/item/SoulBeadItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "rust": "src/mob_catalogue/soul_bead.rs",
+    "scenarios": [
+      "quark-soul-bead"
+    ],
+    "review": "Check a failed structure search without payment, a saved Nether trail, Creative offhand use and independent expiry.",
+    "mechanic": [
+      "Quark",
+      "Utility item overrides and recipe unlocks"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/item/BottledCloudItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "rust": "src/bottled_cloud.rs",
+    "scenarios": [
+      "quark-bottled-cloud-placement",
+      "quark-bottled-cloud-placement-crash",
+      "quark-bottled-cloud-use-rules"
+    ],
+    "client": [
+      "quark-bottled-cloud-interaction"
+    ],
+    "review": "Check the filled bottle: an outline miss, water and solid hits, cooldown, Creative and the returned bottle across recovery. Empty-bottle collection is a separate event.",
+    "mechanic": [
+      "Quark",
+      "Utility item overrides and recipe unlocks"
+    ]
+  },
+  "org/violetmoon/quark/base/item/boat/QuarkBoatItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "review": "Verify the hand, fluid ray, obstructed eye and placement bounds before spawning a boat or chest boat of the chosen wood. Recipe checks do not test placement.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/item/PathfindersQuillItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "review": "Check a missing target and an already active quill before writing the search flag and source X/Z. Item registration is not a search.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/item/PickarangItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "review": "Check removal from the physical hand, launch with the exact stack and owner, slot-aware return, advancement and cooldown. Crafting either variant does not test a throw.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
   }
 }

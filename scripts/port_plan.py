@@ -260,8 +260,9 @@ def goal_report(row, port, gaps, outputs):
 def factory_checks(outputs, events, sites_by_key=None):
     """Join constructor owners to exact override sites. A linked test has not necessarily run."""
     by_owner = defaultdict(list)
+    mapping = port_hooks.aliases()
     if sites_by_key is None:
-        sites_by_key = port_hooks.triage(events, port_hooks.aliases())
+        sites_by_key = port_hooks.triage(events, mapping)
     for hook in events["hooks"]:
         if hook["kind"] == "override":
             by_owner[hook["owner"] + ".class"].append(hook)
@@ -277,13 +278,22 @@ def factory_checks(outputs, events, sites_by_key=None):
                 continue
             hook, = sites
             handler = port_actions.key(hook)
-            action = events.get("actions", {}).get(handler, {})
+            # Resolve declaration gates before joining runnable checks. A partial
+            # target match cannot turn an unresolved handler into a linked one.
             site = sites_by_key[handler]
-            status = (site["activity"] if site["activity"] in {"client_only", "disabled", "ambiguous", "load"}
-                      else "stale" if site["evidence"] == "stale"
-                      else "ambiguous" if "sdk_review" in site
-                      else "linked" if port_hooks.server_scenarios(site) else "unlinked")
-            checks[key] = dict(status=status, handler=handler, sdk=site["operations"], **action)
+            gate = site["activity"]
+            if site["evidence"] == "stale":
+                gate = "stale"
+            elif gate not in {"client_only", "disabled", "load", "ambiguous"}:
+                gate = "ambiguous" if "sdk_review" in site and not site.get("native_operation") else None
+            if gate:
+                checks[key] = dict(status=gate, handler=handler, sdk=site["operations"])
+                continue
+            action = events.get("actions", {}).get(handler, {})
+            sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
+            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
+                      else "linked" if action.get("scenarios") else "unlinked")
+            checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
         output["checks"] = checks
 
 

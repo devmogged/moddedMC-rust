@@ -209,7 +209,14 @@ class HookTest(JavaFixture):
             row["hooks"] = [dict(hook, client_only=False)]
             port_plan.factory_checks([output], row)
             self.assertEqual(output["checks"]["limit"]["status"], "stale")
+            self.assertNotIn("scenarios", output["checks"]["limit"])
             del row["stale"]
+            row["hooks"][0]["phase"] = "play"
+            row["modules"]["demo/Limit"] = dict(enabledByDefault=False)
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "disabled")
+            self.assertNotIn("scenarios", output["checks"]["limit"])
+            del row["modules"]["demo/Limit"]
             row["hooks"][0]["targets"] = [contract, "unsupported"]
             port_plan.factory_checks([output], row)
             self.assertEqual(output["checks"]["limit"]["status"], "ambiguous")
