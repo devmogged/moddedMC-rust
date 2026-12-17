@@ -1,7 +1,7 @@
 # Craft a knife, harvest straw from cultivated rice, and turn it into rope in Survival.
 mods target\mods\farmersdelight.mmc
 start
-expect Loaded built-in datapack 'mod/farmersdelight': 178 recipe\(s\), 123 loot table\(s\), 200 tag\(s\), 218 advancement\(s\), 0 function\(s\)
+expect Loaded built-in datapack 'mod/farmersdelight': 179 recipe\(s\), 123 loot table\(s\), 201 tag\(s\), 218 advancement\(s\), 0 function\(s\)
 cmd forceload add 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester

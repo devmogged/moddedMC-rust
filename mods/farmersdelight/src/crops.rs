@@ -225,6 +225,17 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             None,
         )?;
         if kind == RICE {
+            // The raw rice block item supplies two villager food points.
+            // Rice panicles can be picked up but have no food component.
+            let defaults = fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {"minecraft:villager_food": {"nutrition": 2i32}}
+            });
+            let bytes =
+                fastnbt::to_bytes(&defaults).map_err(|_| RegistrationError::InvalidDefinition)?;
+            moddedmc_api::items::require_block_defaults()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set(registry, NAMES[RICE], &bytes)?;
             // Only the submerged stalk overrides wheat strength, not the panicles.
             block_physics::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?

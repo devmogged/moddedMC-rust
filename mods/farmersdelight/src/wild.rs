@@ -1,3 +1,5 @@
+mod stew;
+
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -94,6 +96,7 @@ pub(super) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    stew::register(registry)?;
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, display_name) in PLANTS {
         let path = id
