@@ -1,4 +1,10 @@
 {
+  "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_7417_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;": {
+    "mechanic": ["Alex's Caves", "Geothermal vent neighbor-derived smoke state"],
+    "rust": "src/formations.rs",
+    "scenarios": ["alexscaves-geothermal-neighbor-state"],
+    "review": "Exact 2.0.2 updates smoke from below (vent state first, then fluid), opening from above, and preserves the other properties of the existing state. The authoritative state scenario checks acid/cap, cap removal, unrelated side, source removal, and waterlogging. Keep bottle extraction, particles and synchronous update order separate."
+  },
   "com/github/alexmodguy/alexscaves/server/block/PurpleSodaBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
     "mechanic": ["Alex's Caves", "Purple Soda resets accumulated fall distance on living contact"],
     "rust": "src/cave_fluids/reactions.rs",

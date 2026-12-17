@@ -1,6 +1,14 @@
 [
   {
     "kind": "override",
+    "candidate": "moddedmc:block_ticks.register_neighbor",
+    "review": "Review which neighboring cells are read, properties preserved by the update, and whether synchronous updateShape ordering matters before claiming parity.",
+    "targets": [
+      "net/minecraft/world/level/block/BaseEntityBlock.m_7417_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"
+    ]
+  },
+  {
+    "kind": "override",
     "candidate": "moddedmc:block_ticks.register",
     "review": "Check superclass side effects, placement and neighbor scheduling order, and whether a successful replacement suppresses a separate effect.",
     "targets": [

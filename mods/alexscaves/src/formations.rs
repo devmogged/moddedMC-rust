@@ -1,10 +1,11 @@
 use moddedmc_api::{
-    RegistrationError, Registry,
-    abi::CollisionBox,
+    Pos, RegistrationError, Registry,
+    abi::{CollisionBox, UNLOADED_STATE},
     block_light::BlockLight,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Content, placement},
-    items,
+    block_ticks::{self, ScheduledBlock},
+    content::{Content, World, placement},
+    fluid_world, items, loaded_volume, tags,
 };
 
 use crate::{
@@ -145,6 +146,10 @@ fn register_vents(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let ticks = block_ticks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    ticks
+        .require_neighbor()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, label, width) in VENTS {
         let thin = width != 16;
         let mut variants = Vec::with_capacity(if thin { 16 } else { 8 });
@@ -184,10 +189,12 @@ fn register_vents(
         )?;
         let id = format!("alexscaves:{path}");
         content.set_block_entityless(registry, &id)?;
+        ticks.register::<Vent>(registry, &id)?;
+        // Retain the thin variants' existing waterlogged-neighbor scheduling.
+        placement.set(registry, &id, crate::native_place, crate::can_replace, thin)?;
         if !thin {
             continue;
         }
-        placement.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         let edge = f64::from(16 - width) / 32.0;
         let shape = CollisionBox {
             min: [edge, 0.0, edge],
@@ -213,15 +220,119 @@ fn register_vents(
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
     let state = content.describe_state(context.hit.default_state)?;
-    let (id, _) = state.split_once('[')?;
-    if !matches!(
+    let (id, _) = vent_properties(&state)?;
+    let wet = (id != "alexscaves:geothermal_vent").then_some(context.hit.water_source);
+    vent_state(content, context.world, context.hit.position, id, wet)
+}
+
+struct Vent;
+
+impl ScheduledBlock for Vent {
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(update_vent);
+    fn tick(_: World<'_>, _: Pos, _: u32) {}
+}
+
+fn update_vent(world: World<'_>, pos: Pos, expected: u32) {
+    let (Some(&content), Ok(cells)) = (CONTENT.get(), loaded_volume::require_cell_replace()) else {
+        return;
+    };
+    let Some(state) = content.describe_state(expected) else {
+        return;
+    };
+    let Some((id, properties)) = vent_properties(&state) else {
+        return;
+    };
+    let wet = property(properties, "waterlogged").map(|value| value == "true");
+    if let Some(next) = vent_state(content, world, pos, id, wet)
+        && next != expected
+    {
+        cells.replace_state(world, pos, expected, next);
+    }
+}
+
+fn vent_properties(state: &str) -> Option<(&str, &str)> {
+    let (id, properties) = state.split_once('[')?;
+    matches!(
         id,
-        "alexscaves:geothermal_vent_medium" | "alexscaves:geothermal_vent_thin"
-    ) {
+        "alexscaves:geothermal_vent"
+            | "alexscaves:geothermal_vent_medium"
+            | "alexscaves:geothermal_vent_thin"
+    )
+    .then_some((id, properties.strip_suffix(']')?))
+}
+
+fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
+    properties
+        .split(',')
+        .filter_map(|entry| entry.split_once('='))
+        .find_map(|(key, value)| (key == name).then_some(value))
+}
+
+fn vent_state(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    id: &str,
+    wet: Option<bool>,
+) -> Option<u32> {
+    let [below, above] = [
+        Pos {
+            y: pos.y.checked_sub(1)?,
+            ..pos
+        },
+        Pos {
+            y: pos.y.checked_add(1)?,
+            ..pos
+        },
+    ];
+    let mut states = [UNLOADED_STATE; 2];
+    if !world.read(&[below, above], &mut states) || states.contains(&UNLOADED_STATE) {
         return None;
     }
+    let below_state = content.describe_state(states[0])?;
+    let above_state = content.describe_state(states[1])?;
+    let inherited = vent_properties(&below_state)
+        .and_then(|(_, properties)| property(properties, "smoke_type"))
+        .and_then(|value| value.parse::<u8>().ok());
+    let smoke = inherited.unwrap_or_else(|| {
+        let Some(fluid) = world.fluid_id(below) else {
+            return 0;
+        };
+        if matches!(
+            fluid.as_str(),
+            "alexscaves:acid" | "alexscaves:acid_flowing"
+        ) {
+            return 3;
+        }
+        let Ok(tags) = tags::require() else { return 0 };
+        if tags.contains("fluid", "minecraft:water", &fluid) {
+            1
+        } else if tags.contains("fluid", "minecraft:lava", &fluid) {
+            2
+        } else {
+            0
+        }
+    });
+    let cap = above_state
+        .split_once('[')
+        .map_or(above_state.as_str(), |(id, _)| id);
+    // A waterlogged solid still caps the vent. Compare the actual block to
+    // the registered fluid block rather than accepting any fluid-bearing state.
+    let open = matches!(
+        cap,
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:lava"
+    ) || world.fluid_id(above).is_some_and(|fluid| {
+        fluid_world::require_placement()
+            .ok()
+            .and_then(|registry| registry.definition(&fluid))
+            .is_some_and(|info| info.block == cap)
+    });
+    let waterlogged = wet.map_or_else(String::new, |wet| format!(",waterlogged={wet}"));
     content.state(&format!(
-        "{id}[smoke_type=0,spawning_particles=true,waterlogged={}]",
-        context.hit.water_source
+        "{id}[smoke_type={smoke},spawning_particles={open}{waterlogged}]"
     ))
 }
