@@ -53,15 +53,32 @@ await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1024.5 100 1023.5 0 0
 await 15 \[bot\] teleported to .*1024\.5.*1023\.5
-cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+# Seed marked physical cargo, then prove actual tape, one portable drop and restored custody.
+cmd data merge block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity tester hotbar.1 with minecraft:iron_axe
 bot hotbar 0
+bot use 1024 100 1025 north
+bot cmd say BARREL_MATERIAL_PACKED
+await 15 executed command /say BARREL_MATERIAL_PACKED
+await-cmd 15 ^Test passed$ && execute if data block 1024 100 1025 {packed:1b}
+bot hotbar 1
 bot dig start 1024 100 1025 north
 wait 3
 bot dig finish
 await-cmd 15 ^Test passed$ && execute if block 1024 100 1025 minecraft:air
 cmd tp tester 1024.5 100 1025.5
-await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:stone"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:stone"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}}}}]
 await-cmd 15 Found 1 matching item && clear tester sophisticatedstorage:barrel 0
+await-cmd 15 No items were found && clear tester minecraft:diamond 0
+cmd tp tester 1024.5 100 1023.5 0 25
+await 15 \[bot\] teleported to .*1024\.5.*1023\.5
+bot hotbar 2
+bot use 1024 99 1025 up main
+bot cmd say BARREL_MATERIAL_RESTORED
+await 15 executed command /say BARREL_MATERIAL_RESTORED
+await-cmd 15 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:barrel if data block 1024 100 1025 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:stone"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
 bot quit
 stop
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
