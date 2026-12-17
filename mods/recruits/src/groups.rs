@@ -357,6 +357,7 @@ impl ArmyOrder {
                         dimension: world.dimension_id()?.to_owned(),
                         cooldown: 0,
                         forced: true,
+                        food_collected: 0,
                         entity,
                     },
                 );

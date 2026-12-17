@@ -20,6 +20,11 @@ use crate::{
 const FIRST: u64 = 1290;
 const COOLDOWN: u16 = 3000;
 const FORCED_FLAG: u16 = 1 << 15;
+// RecruitUpkeepPosGoal.tick takes at most three items per visit. Each
+// extraction journals one stack, so a crash can split that visit.
+const FOOD_PER_VISIT: u8 = 3;
+const FOOD_SHIFT: u32 = 13;
+const FOOD_MASK: u16 = 0b11 << FOOD_SHIFT;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
 static EXTRACT: OnceLock<MobExtract> = OnceLock::new();
 static ENTITY_EXTRACT: OnceLock<EntityMobExtract> = OnceLock::new();
@@ -30,6 +35,7 @@ pub(crate) struct Upkeep {
     pub dimension: String,
     pub cooldown: u16,
     pub forced: bool,
+    pub food_collected: u8,
     pub entity: Option<[u8; 16]>,
 }
 
@@ -37,13 +43,34 @@ impl Upkeep {
     pub(crate) fn finish_visit(&mut self) {
         self.cooldown = COOLDOWN;
         self.forced = false;
+        self.food_collected = 0;
+    }
+
+    fn remaining_food(&self) -> u32 {
+        u32::from(FOOD_PER_VISIT - self.food_collected)
+    }
+
+    fn record_food(&mut self, amount: u32) -> bool {
+        if amount == 0 || amount > self.remaining_food() {
+            return false;
+        }
+        self.food_collected += amount as u8;
+        if self.food_collected == FOOD_PER_VISIT {
+            // Publish completion in the very same image as the last debit.
+            self.finish_visit();
+        }
+        true
     }
 
     pub fn encode(&self, bytes: &mut Vec<u8>) {
         for value in [self.position.x, self.position.y, self.position.z] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        let flags = self.cooldown | if self.forced { FORCED_FLAG } else { 0 };
+        // Existing saves used only 0..=3000 and the forced flag. Their
+        // representation stays identical until a partial visit is committed.
+        let flags = self.cooldown
+            | (u16::from(self.food_collected) << FOOD_SHIFT)
+            | if self.forced { FORCED_FLAG } else { 0 };
         bytes.extend_from_slice(&flags.to_le_bytes());
         bytes.extend_from_slice(self.dimension.as_bytes());
         if let Some(entity) = self.entity {
@@ -64,7 +91,8 @@ impl Upkeep {
             z: coordinate(8)?,
         };
         let flags = u16::from_le_bytes(bytes.get(12..14)?.try_into().ok()?);
-        let cooldown = flags & !FORCED_FLAG;
+        let cooldown = flags & !(FORCED_FLAG | FOOD_MASK);
+        let food_collected = ((flags & FOOD_MASK) >> FOOD_SHIFT) as u8;
         let tail = bytes.get(14..)?;
         let (dimension, entity) = match tail.iter().position(|byte| *byte == 0) {
             Some(index) => (
@@ -74,6 +102,7 @@ impl Upkeep {
             None => (std::str::from_utf8(tail).ok()?, None),
         };
         if cooldown > COOLDOWN
+            || food_collected >= FOOD_PER_VISIT
             || dimension.is_empty()
             || dimension.len() > 128
             || !dimension.contains(':')
@@ -91,6 +120,7 @@ impl Upkeep {
             dimension: dimension.to_owned(),
             cooldown,
             forced: flags & FORCED_FLAG != 0,
+            food_collected,
             entity,
         })
     }
@@ -289,6 +319,7 @@ pub(crate) fn commander_target(
     let mut target = target.clone();
     target.cooldown = 0;
     target.forced = true;
+    target.food_collected = 0;
     Some(target)
 }
 
@@ -355,6 +386,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
                     forced: true,
+                    food_collected: 0,
                     entity: None,
                 })
             } else if let Some(uuid) = mobile {
@@ -363,6 +395,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
                     forced: true,
+                    food_collected: 0,
                     entity: Some(uuid),
                 };
                 let location = target_position(world, &target)?;
@@ -491,6 +524,7 @@ pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) ->
         return false;
     }
     let requested = target.forced
+        || target.food_collected != 0
         || wages_due(state)
         || (target.cooldown == 0
             && state.food_reserve.is_empty()
@@ -751,6 +785,14 @@ fn debit(
         return 0;
     };
     let amount = credit(&mut next, stack, info, supply);
+    if matches!(supply, Supply::Food(_))
+        && !next
+            .upkeep
+            .as_mut()
+            .is_some_and(|visit| visit.record_food(amount))
+    {
+        return 0;
+    }
     if amount == 0 || !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
         return 0;
     }
@@ -826,8 +868,11 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
         }
     }
-    let mut remaining = 3u32;
-    let mut found_food = false;
+    let Some(visit) = state.upkeep.as_ref() else {
+        return;
+    };
+    let mut remaining = visit.remaining_food();
+    let mut found_food = visit.food_collected != 0;
     for slot in 0..slots {
         if remaining == 0 {
             break;
@@ -857,12 +902,12 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     if remaining != 0 {
         let message = if !found_food {
             "No edible food in the upkeep inventory".to_owned()
-        } else if remaining == 3 {
+        } else if remaining == u32::from(FOOD_PER_VISIT) {
             "Could not store food from the upkeep inventory".to_owned()
         } else {
             format!(
                 "Could only collect {} of 3 food items from the upkeep inventory",
-                3 - remaining
+                u32::from(FOOD_PER_VISIT) - remaining
             )
         };
         notify_owner(world, mob, state.owner, &message);
@@ -978,6 +1023,72 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
         }
         if mobs.set_state(mob, &state.encode()) && replacement.is_none() {
             notify_owner(world, mob, state.owner, "The upkeep container is missing");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(entity: Option<[u8; 16]>) -> Upkeep {
+        Upkeep {
+            position: Pos {
+                x: -11,
+                y: 65,
+                z: 404,
+            },
+            dimension: "minecraft:overworld".to_owned(),
+            cooldown: 0,
+            forced: true,
+            food_collected: 0,
+            entity,
+        }
+    }
+
+    fn encoded(visit: &Upkeep) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        visit.encode(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn partial_visit_resumes_its_quota_and_finishes_with_the_last_debit() {
+        for entity in [None, Some([4; 16])] {
+            for first in 1..=3 {
+                let mut visit = source(entity);
+                assert!(visit.record_food(first));
+                let mut resumed = Upkeep::decode(&encoded(&visit)).unwrap();
+                assert_eq!(resumed, visit);
+                if first < 3 {
+                    assert_eq!(resumed.remaining_food(), 3 - first);
+                    assert!(!resumed.record_food(4 - first));
+                    assert_eq!(resumed, visit);
+                    assert!(resumed.record_food(3 - first));
+                }
+                let mut finished = source(entity);
+                finished.finish_visit();
+                assert_eq!(Upkeep::decode(&encoded(&resumed)), Some(finished));
+                assert_eq!(resumed.remaining_food(), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_upkeep_keeps_its_layout_and_invalid_progress_is_rejected() {
+        let mut visit = source(None);
+        visit.cooldown = COOLDOWN;
+        let mut legacy = Vec::new();
+        for value in [-11_i32, 65, 404] {
+            legacy.extend_from_slice(&value.to_le_bytes());
+        }
+        legacy.extend_from_slice(&(3000_u16 | 0x8000).to_le_bytes());
+        legacy.extend_from_slice(b"minecraft:overworld");
+        assert_eq!(encoded(&visit), legacy);
+        assert_eq!(Upkeep::decode(&legacy), Some(visit));
+        for invalid in [COOLDOWN + 1, 1 << 12, FOOD_MASK, FOOD_MASK | FORCED_FLAG] {
+            legacy[12..14].copy_from_slice(&invalid.to_le_bytes());
+            assert!(Upkeep::decode(&legacy).is_none());
         }
     }
 }

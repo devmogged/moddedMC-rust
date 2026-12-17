@@ -328,7 +328,11 @@ fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_stat
     if newly_assigned {
         member.set_aggression(leader_state.aggression);
         if let Some(upkeep) = &leader_state.upkeep {
-            member.upkeep = Some(upkeep.clone());
+            // Share the supply point, not a debit from the leader's visit.
+            member.upkeep = Some(crate::upkeep::Upkeep {
+                food_collected: 0,
+                ..upkeep.clone()
+            });
         }
     }
     // Forced supply visits take precedence over protection, then members

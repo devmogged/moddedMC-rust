@@ -166,6 +166,7 @@ fn restored(
                 .or_else(|| int("upkeepTimer", 3000))
                 .unwrap_or_default() as u16,
             forced: false,
+            food_collected: 0,
             entity: id("UpkeepUUID"),
         });
     }
