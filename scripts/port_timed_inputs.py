@@ -85,19 +85,63 @@ def compare(reference, candidate, directory):
                 counts=dict(Counter(row["status"] for row in records)), records=records)
 
 
+def emit_reviewed(reference, directory, expected_sha256, output):
+    """Materialize only the bounded portable one-slot shape into a new data tree."""
+    if reference.sha256 != expected_sha256:
+        raise ValueError("release SHA-256 does not match the reviewed pin")
+    entries = family(reference, directory)
+    if not entries:
+        raise ValueError(f"no data/*/{directory}/**.json in reference")
+    documents = {}
+    for path, entry in entries.items():
+        if "review" in entry:
+            raise ValueError(f"{path}: {entry['review']}")
+        if not (1 <= entry["count"] <= 64 and 1 <= entry["time"] < 32767
+                and entry["result"] != "minecraft:air"):
+            raise ValueError(f"{path}: unsupported bounded output count, duration or empty output")
+        key = "tag" if "tag" in entry else "item"
+        documents[path] = {
+            "ingredients": [{key: entry[key]}],
+            "result": {"item": entry["result"], "count": entry["count"]},
+            "time": entry["time"],
+        }
+
+    output.mkdir(exist_ok=False)
+    for path, doc in documents.items():
+        # Release canonical paths have already rejected traversal and non-portable names.
+        dest = output / "data" / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(doc, indent=2) + "\n")
+    return dict(reference_sha256=reference.sha256, directory=directory,
+                emitted=sorted(documents), scope="package declarations only; native behavior unobserved")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
-    parser.add_argument("candidate", type=Path)
+    parser.add_argument("candidate", type=Path, nargs="?")
     parser.add_argument("--directory", required=True, help="custom data folder, e.g. capsid_recipes")
+    parser.add_argument("--emit-reviewed", type=Path,
+                        help="write bounded one-slot declarations to a new output directory")
+    parser.add_argument("--expected-sha256", help="required exact release pin when emitting")
     args = parser.parse_args()
+    if args.emit_reviewed:
+        if args.candidate or not args.expected_sha256:
+            parser.error("emission needs --expected-sha256 and no candidate")
+    elif not args.candidate or args.expected_sha256:
+        parser.error("comparison requires a candidate, without --expected-sha256")
     try:
-        report = compare(Release(args.reference, normalize=False),
-                         Release(args.candidate, normalize=False), args.directory)
+        reference = Release(args.reference, normalize=False)
+        if args.emit_reviewed:
+            report = emit_reviewed(reference, args.directory, args.expected_sha256,
+                                   args.emit_reviewed)
+        else:
+            report = compare(reference, Release(args.candidate, normalize=False), args.directory)
     except (OSError, ValueError, zipfile.BadZipFile) as e:
         parser.error(str(e))
     print(json.dumps(report, indent=2, sort_keys=True))
-    return int(any(row["status"] != "matched" for row in report["records"]))
+    return int(any(row["status"] != "matched" for row in report.get("records", ())))
 
 
 if __name__ == "__main__":

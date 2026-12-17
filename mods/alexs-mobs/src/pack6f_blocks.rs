@@ -41,6 +41,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     physics.require_step()?;
     physics.require_land()?;
     item_input::require()?;
+    moddedmc_api::resources::require()?;
+    tags::require()?;
     Ok(())
 }
 
@@ -556,6 +558,8 @@ struct Capsid {
     #[serde(skip_serializing_if = "Option::is_none")]
     stack: Option<super::MobNbt>,
     transform: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capsid_recipe: Option<super::capsid_recipes::Binding>,
 }
 impl Capsid {
     fn replacement(&self, snapshot: &EntitySnapshot) -> Option<Vec<u8>> {
@@ -564,15 +568,16 @@ impl Capsid {
             return None;
         };
         current.remove("stack");
+        current.remove("capsid_recipe");
         current.extend(fields);
         fastnbt::to_bytes(&current).ok()
     }
-    fn conversion(&self, result: &str) -> Option<(Self, Option<super::MobNbt>)> {
+    fn conversion(&self, result: &str, result_count: i32) -> Option<(Self, Option<super::MobNbt>)> {
         let original = self.stack.as_ref()?;
         let Value::Int(count) = original.get("count")? else {
             return None;
         };
-        if *count < 1 {
+        if *count < 1 || !(1..=64).contains(&result_count) {
             return None;
         }
         let remainder = (*count > 1).then(|| {
@@ -583,11 +588,27 @@ impl Capsid {
         let converted = Self {
             stack: Some(super::MobNbt::from([
                 ("id".into(), Value::String(result.into())),
-                ("count".into(), Value::Int(1)),
+                ("count".into(), Value::Int(result_count)),
             ])),
             transform: 0,
+            capsid_recipe: None,
         };
         Some((converted, remainder))
+    }
+
+    fn item_id(&self) -> Option<&str> {
+        match self.stack.as_ref()?.get("id")? {
+            Value::String(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    fn bind_current_stack(&mut self) -> bool {
+        let Some(binding) = self.item_id().and_then(super::capsid_recipes::bind) else {
+            return false;
+        };
+        self.capsid_recipe = Some(binding);
+        true
     }
 
     fn stack_limit(&self, stacks: stacks::ItemStacks, incoming_limit: u32) -> u32 {
@@ -613,6 +634,7 @@ impl Capsid {
         } else {
             self.stack = Some(incoming);
             self.transform = 0;
+            self.capsid_recipe = None;
         }
         true
     }
@@ -652,6 +674,9 @@ pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
     {
         let maximum = capsid.stack_limit(st, info.max_count);
         if capsid.insert(item.clone(), maximum) {
+            if !capsid.bind_current_stack() {
+                return BlockUseResult::Fail;
+            }
             let Some(after) = capsid.replacement(&snapshot) else {
                 return BlockUseResult::Fail;
             };
@@ -680,6 +705,7 @@ pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if let Some(item) = capsid.stack.take() {
         capsid.transform = 0;
+        capsid.capsid_recipe = None;
         let (Ok(output), Ok(stack), Some(after)) = (
             block_output::require_positioned(),
             fastnbt::to_bytes(&item),
@@ -721,6 +747,7 @@ fn receive(offer: Offer<'_>) -> u32 {
     let maximum = capsid.stack_limit(st, info.max_count);
     u32::from(
         capsid.insert(item, maximum)
+            && capsid.bind_current_stack()
             && (offer.simulate
                 || capsid.replacement(&snapshot).is_some_and(|bytes| {
                     offer
@@ -752,7 +779,8 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
+/// The old table is used only to validate an existing saved counter, never to select work.
+fn legacy_capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
     capsid_recipe_with(item, |id| {
         tags::require().is_ok_and(|t| t.contains("item", "minecraft:music_discs", id))
     })
@@ -806,7 +834,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Ok(mut data) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
             continue;
         };
-        let Some(item) = &data.stack else { continue };
+        if data.item_id().is_none() {
+            continue;
+        }
         let above = Pos {
             y: pos.y + 1,
             ..pos
@@ -815,20 +845,68 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         if !world.read(&[above], &mut state) || is_block(c, state[0], CAPSID) {
             continue;
         }
-        let Some((result, duration)) = capsid_recipe(item) else {
+        let migrating = data.capsid_recipe.is_none();
+        if migrating {
+            let legacy = data.stack.as_ref().and_then(legacy_capsid_recipe);
+            if !data.bind_current_stack() {
+                continue;
+            }
+            let planned = data
+                .capsid_recipe
+                .as_ref()
+                .and_then(|binding| binding.recipe.as_ref())
+                .map(|recipe| (recipe.result.as_str(), recipe.count, recipe.duration));
+            if legacy.map(|(result, duration)| (result, 1, duration)) != planned {
+                data.transform = 0;
+            }
+        }
+        let selected = data
+            .capsid_recipe
+            .as_ref()
+            .and_then(|binding| binding.recipe.as_ref())
+            .filter(|recipe| {
+                data.item_id()
+                    .is_some_and(|item| recipe.still_matches(item))
+            });
+        let Some(recipe) = selected else {
+            if migrating || data.transform != 0 {
+                data.transform = 0;
+                if let Some(after) = data.replacement(&snapshot) {
+                    world.compare_entity(pos, &snapshot, &after);
+                }
+            }
             continue;
         };
         // The source converts when transformTime exceeds the recipe duration.
-        if data.transform <= duration {
+        if data.transform <= recipe.duration {
             data.transform += 1;
             if let Some(after) = data.replacement(&snapshot) {
                 world.compare_entity(pos, &snapshot, &after);
             }
             continue;
         }
-        let Some((converted, remainder)) = data.conversion(result) else {
+        let Some((mut converted, remainder)) = data.conversion(&recipe.result, recipe.count) else {
             continue;
         };
+        // Java assigns a new lastRecipe through setItem after replacing the contents.
+        // Don't mutate the input cell or output item if the resource view isn't ready.
+        if !converted.bind_current_stack() {
+            continue;
+        }
+        let Some(raw_result) = converted
+            .stack
+            .as_ref()
+            .and_then(|v| fastnbt::to_bytes(v).ok())
+        else {
+            continue;
+        };
+        if !stacks::require().is_ok_and(|items| {
+            items.info(&raw_result).is_some_and(|output| {
+                output.count == recipe.count as u32 && output.count <= output.max_count
+            })
+        }) {
+            continue;
+        }
         let Some(after) = converted.replacement(&snapshot) else {
             continue;
         };
@@ -889,13 +967,14 @@ mod capsid_conservation_tests {
                 ),
             ])),
             transform: 121,
+            capsid_recipe: None,
         }
     }
 
     #[test]
     fn conversion_keeps_all_components_on_the_original_remainder_only() {
         let original = input(3);
-        let (converted, remainder) = original.conversion("alexsmobs:mysterious_worm").unwrap();
+        let (converted, remainder) = original.conversion("alexsmobs:mysterious_worm", 1).unwrap();
         assert_eq!(converted.transform, 0);
         assert_eq!(
             converted.stack.unwrap(),
@@ -914,15 +993,19 @@ mod capsid_conservation_tests {
 
     #[test]
     fn single_units_have_no_ground_output_and_malformed_counts_are_refused() {
-        let (converted, remainder) = input(1).conversion("alexsmobs:mysterious_worm").unwrap();
+        let (converted, remainder) = input(1).conversion("alexsmobs:mysterious_worm", 1).unwrap();
         assert_eq!(converted.stack.unwrap().get("count"), Some(&Value::Int(1)));
         assert!(remainder.is_none());
-        assert!(input(0).conversion("alexsmobs:mysterious_worm").is_none());
+        assert!(
+            input(0)
+                .conversion("alexsmobs:mysterious_worm", 1)
+                .is_none()
+        );
         let mut bad = input(1);
         bad.stack
             .as_mut()
             .unwrap()
             .insert("count".into(), Value::Byte(1));
-        assert!(bad.conversion("alexsmobs:mysterious_worm").is_none());
+        assert!(bad.conversion("alexsmobs:mysterious_worm", 1).is_none());
     }
 }

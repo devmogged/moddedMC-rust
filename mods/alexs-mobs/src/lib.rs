@@ -18,6 +18,7 @@ mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
+mod capsid_recipes;
 mod carver;
 mod catfish;
 mod centipede;

@@ -75,3 +75,34 @@ class TimedInputTest(unittest.TestCase):
         for folder in ["", "recipe", "tags", "recipes", "../infusion", "missing"]:
             with self.subTest(folder=folder), self.assertRaises(ValueError):
                 timed.compare(source, source, folder)
+
+    def test_emit_normalizes_only_reviewed_paths_and_preserves_tag_identity(self):
+        source = release({"a/infusion/x": ROW,
+                          "b/infusion/sub/x": dict(ROW, ingredients=[{"tag": "test:fruit"}]),
+                          "a/recipe/ignored": ROW})
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "staged"
+            report = timed.emit_reviewed(source, "infusion", source.sha256, out)
+            self.assertEqual(report["emitted"], ["a/infusion/x.json", "b/infusion/sub/x.json"])
+            expected = dict(ROW, result={"item": "test:juice", "count": 1})
+            self.assertEqual(json.loads((out / "data/a/infusion/x.json").read_text()), expected)
+            tagged = json.loads((out / "data/b/infusion/sub/x.json").read_text())
+            self.assertEqual(tagged["ingredients"], [{"tag": "test:fruit"}])
+            self.assertFalse((out / "data/a/recipe").exists())
+            self.assertIn("unobserved", report["scope"])
+            with self.assertRaises(FileExistsError):
+                timed.emit_reviewed(source, "infusion", source.sha256, out)
+
+    def test_emit_requires_exact_pin_and_validates_all_rows_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "staged"
+            source = release({"a/infusion/valid": ROW})
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                timed.emit_reviewed(source, "infusion", "0" * 64, out)
+            for bad in [dict(ROW, time=32767), dict(ROW, result={"item": "test:juice", "count": 65}),
+                        dict(ROW, result={"item": "minecraft:air"}),
+                        b'{"time":2,"time":8}']:
+                mixed = release({"a/infusion/valid": ROW, "b/infusion/invalid": bad})
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    timed.emit_reviewed(mixed, "infusion", mixed.sha256, out)
+                self.assertFalse(out.exists())
