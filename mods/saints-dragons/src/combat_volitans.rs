@@ -849,6 +849,10 @@ fn binder_blocked(rt: &Runtime, now: u64) -> bool {
         || rt.rider.movement.locked(now)
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.action.is_some() || rt.rider.action.is_some())
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
         && crate::flight::landing(mob.id()) != Some(true)

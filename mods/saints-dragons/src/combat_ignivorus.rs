@@ -1079,6 +1079,10 @@ fn eligible(mob: Entity<'_>) -> bool {
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    State::load(mob).attack.is_some()
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
         && !State::load(mob).binding_blocked(now())

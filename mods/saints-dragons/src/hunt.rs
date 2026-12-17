@@ -161,6 +161,7 @@ fn eligible(mob: Entity<'_>) -> bool {
     crate::config::gameplay("hungerDecayEnabled")
         && mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
+        && !crate::senses::rescue_active(mob.id())
         && !crate::stun::raevyx_stunned(mob)
         && !crate::stun::volitans_stunned(mob)
         && !crate::stun::ignivorus_stunned(mob)
@@ -212,9 +213,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let now = tick_count();
+    let can_seek = eligible(mob);
     let mut lock = HUNTS.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
-    if !eligible(mob) {
+    if !can_seek {
         if let Some(prey) = all.remove(&mob.id()).and_then(|hunt| hunt.prey)
             && prey.current(mob)
             && entities.with_entity(world, prey.id, |target| prey.matches(target)) == Some(true)
@@ -325,6 +327,17 @@ fn food(item: Entity<'_>, name: &str, fresh: bool) -> Option<(HashMap<String, Va
     Some((stack, item.view()?.position))
 }
 
+fn ability_active(mob: Entity<'_>, species: &str) -> bool {
+    match species {
+        "cindervane" => crate::combat::active_attack(mob).is_some(),
+        "raevyx" => crate::combat_raevyx::ambient_blocks(mob).1,
+        "ignivorus" => crate::combat_ignivorus::ability_active(mob),
+        "varasuchus" => crate::combat_varasuchus::ambient_blocks(mob).1,
+        "volitans" => crate::combat_volitans::ability_active(mob),
+        _ => true,
+    }
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(entities), Some(stacks), Some(view)) = (
         MOB_AI.get(),
@@ -349,6 +362,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let now = tick_count();
+    // Species runtimes can consult the hunt during targeting. Never
+    // take their locks while owning HUNTS.
+    let busy = phase == goal_phase::TICK && ability_active(mob, name);
     let mut lock = HUNTS.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(hunt) = lock.as_mut().and_then(|all| all.get_mut(&mob.id())) else {
         return false;
@@ -450,9 +466,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return;
             }
             ai.stop(mob);
-            if now < hunt.next_eat
-                || (name == "cindervane" && crate::combat::active_attack(mob).is_some())
-            {
+            if now < hunt.next_eat || busy {
                 return;
             }
             let Some(Value::Int(count)) = stack.get_mut("count") else {
@@ -473,10 +487,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if stacks.set_entity_stack(item, &remaining) {
                 hunger::feed(mob, false);
                 if let Some(Value::String(food)) = stack.get("id") {
-                    crate::audio::eat(world, mob, food);
-                }
-                if name == "varasuchus" {
-                    crate::baby::start_eating(mob, 20);
+                    crate::audio::hunt_eat(world, mob, name, food);
                 }
                 hunt.next_eat = now + 20;
                 if remaining.is_empty() {
