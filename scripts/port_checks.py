@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 import time
+import tomllib
 import zipfile
 from collections import Counter, defaultdict, deque
 from copy import copy
@@ -36,6 +37,19 @@ def support_pack(path):
     path = port_jar.safe_path(path)
     if path.stat().st_size > 64 * 1024:
         raise ValueError("package list exceeds 64 KiB")
+    if path.suffix == ".toml":
+        path = path.absolute()
+        if path.name != "pack.toml" or path.parent.parent != port_trial.ROOT / "packs":
+            raise ValueError("expected packs/<name>/pack.toml in this workspace")
+        with path.open("rb") as source:
+            mods = tomllib.load(source).get("mods")
+        if not isinstance(mods, dict) or not mods or not all(map(valid_package, mods)):
+            raise ValueError(f"{path}: expected a nonempty [mods] table of native packages")
+        # Validate declarations against the checkout, without opening or following supplied paths.
+        for name, port in port_trial.workspace_ports(mods).items():
+            if mods[name] != {"path": f"../../mods/{port.name}"}:
+                raise ValueError(f"{path}: expected local workspace path for {name}")
+        return set(mods)
     names, _ = port_jar.decode(path.read_bytes(), path)
     if (not isinstance(names, list) or not names or not all(map(valid_package, names))
             or len(names) != len(set(names))):
@@ -74,17 +88,12 @@ def packages(path):
 
 def workspace_dependencies(entries, names, helpers=()):
     """Only local scenarios can select reviewed test helpers alongside workspace mods."""
-    ports = {}
     for name in names:
         if not valid_package(name):
             raise ValueError(f"invalid workspace package {name!r}")
         if name in helpers:
             port_check_fixtures.source(name)
-            continue
-        ports[name] = port_trial.workspace_port(name)
-        path = port_jar.safe_path(ports[name] / "Cargo.toml")
-        if not path.is_file() or port_probe.package_name(path.parent) != name:
-            raise ValueError(f"missing workspace package {name} at {path}")
+    ports = port_trial.workspace_ports(set(names) - set(helpers))
     for entry in entries:
         port = Path(entry["port"])
         name = port_probe.package_name(port)

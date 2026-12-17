@@ -233,8 +233,8 @@ def parse_args(argv):
                         help="also check direct alternatives and required members of this JAR's item tags")
     parser.add_argument("--with-package", action="append", default=[], metavar="NAME",
                         help="load an additional trusted native dependency without a reference jar")
-    parser.add_argument("--with-pack", type=Path, metavar="JSON",
-                        help="load the trusted package names in this local JSON list for every server case")
+    parser.add_argument("--with-pack", type=Path, metavar="FILE",
+                        help="load a trusted JSON package list or workspace packs/<name>/pack.toml for every server case")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")

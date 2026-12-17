@@ -1035,11 +1035,18 @@ Both modes check dependencies for each selected package set. The source build re
 
 Use `--pack-boot` on current releases to test the selected packages together. It loads only the named
 ports and explicit package additions. A neighboring archive never grants permission to run it.
-For repeated server runs, `--with-pack` expands a trusted local JSON array of unique package
-names into `--with-package` arguments. Replay records the expanded names, so edits to the
-list cannot change a saved command. Use the [33-package BUJA set](../tests/fixtures/port-import/buja-integrated.json)
-with either `--pack-boot` or the same scenario that passed in isolation. It needs an assembled
-directory including private packages. It covers the listed packages only.
+For repeated server runs, `--with-pack` expands a trusted JSON list or a workspace
+`packs/<name>/pack.toml` into `--with-package` arguments. Replay records the expanded names,
+not the file. A workspace pack must use only local `path` entries matching the unique Cargo
+package in `mods/*`. Paths are checked, not followed; registry sources are not supported.
+
+- For the [public BUJA source pack](../packs/buja/pack.toml), use
+  `--verify-actions --pack-boot --with-pack packs/buja/pack.toml --list-scenarios --json`
+  after the release input. This checks the 32-package graph without building or starting a server.
+- The [33-package integrated list](../tests/fixtures/port-import/buja-integrated.json) is a
+  different selection, not a superset. It includes private packages and requires an assembled
+  package directory. Either selection can also accompany a scenario that passed in isolation.
+
 Use `--list-scenarios --json` first to read package IDs and dependencies without launching anything.
 Missing providers, duplicate declarations, self-dependencies and cycles block the run. Supply missing
 providers explicitly and inspect the reported graph before running trusted native code.

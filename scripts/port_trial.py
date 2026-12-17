@@ -96,21 +96,23 @@ def binaries(args):
     return server, bot
 
 
-def workspace_port(name):
-    """Use only direct, checked-out workspace members, never a path supplied by a release."""
-    mods = ROOT / "mods"
-    direct = mods / name
-    if safe_path(direct / "Cargo.toml").is_file():
-        return direct
-    # A Cargo package can differ from its folder (port-chunky in mods/chunky).
-    matches = []
-    for manifest in mods.glob("*/Cargo.toml"):
+def workspace_ports(names):
+    """Resolve Cargo names from checked-out mods/* members, never a manifest's supplied path."""
+    wanted = set(names)
+    ports = {}
+    for manifest in (ROOT / "mods").glob("*/Cargo.toml"):
         with safe_path(manifest).open("rb") as source:
-            if tomllib.load(source).get("package", {}).get("name") == name:
-                matches.append(manifest.parent)
-    if len(matches) > 1:
-        raise ValueError(f"ambiguous workspace package {name}")
-    return matches[0] if matches else direct
+            package = tomllib.load(source).get("package")
+        name = package.get("name") if isinstance(package, dict) else None
+        if not isinstance(name, str) or name not in wanted:
+            continue
+        if name in ports:
+            raise ValueError(f"ambiguous workspace package {name}")
+        ports[name] = manifest.parent
+    missing = wanted - ports.keys()
+    if missing:
+        raise ValueError("missing workspace package " + ", ".join(sorted(missing)))
+    return ports
 
 
 def build_workspace_mods(directory, names):
@@ -121,9 +123,8 @@ def build_workspace_mods(directory, names):
     mods = directory / "mods"
     mods.mkdir()
     failures = {}
-    for name in sorted(names):
+    for name, port in sorted(workspace_ports(names).items()):
         try:
-            port = workspace_port(name)
             params = ["-Crate", name, "-OutDir", mods]
             if port.name != name:
                 params.extend(["-ManifestPath", port / "Cargo.toml"])

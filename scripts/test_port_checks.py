@@ -170,6 +170,58 @@ class GameplayChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 port_checks.support_pack(requested)
 
+    def test_native_manifest_and_explicit_list_select_the_same_workspace_and_replay(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        for folder, name in (("demo", "demo"), ("chunky", "port-chunky")):
+            port = self.root / "mods" / folder
+            port.mkdir(parents=True)
+            (port / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
+        pack = self.root / "packs/demo/pack.toml"
+        pack.parent.mkdir(parents=True)
+        pack.write_text('[mods]\ndemo = { path = "../../mods/demo" }\n'
+                        'port-chunky = { path = "../../mods/chunky" }\n')
+        names = self.root / "names.json"
+        names.write_text('["port-chunky", "demo"]')
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text('{"port-chunky": ["demo"]}')
+        commands = []
+        entries = [dict(port=str(self.root / "mods/demo"), jar=str(self.jar))]
+        for selected in (pack, names):
+            _, args, _ = port_batch.parse_args([str(self.jar), "--port-dir", str(self.root / "mods/demo"),
+                                               "--verify-actions", "--pack-boot", "--with-pack", str(selected),
+                                               "--list-scenarios", "--json"])
+            report = port_checks.select(entries, args)
+            port_checks.preflight(entries, None, report["cases"])
+            self.assertEqual(report["cases"][0]["dependencies"], {"demo": [], "port-chunky": ["demo"]})
+            commands.append(port_checks.replay(args, report))
+        self.assertEqual(commands[0], commands[1])
+        self.assertNotIn(str(pack), commands[0])
+
+    def test_native_manifest_cannot_redirect_crates_or_hide_duplicate_names(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        pack = self.root / "packs/demo/pack.toml"
+        pack.parent.mkdir(parents=True)
+        port = self.root / "mods/demo"
+        port.mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "demo"\n')
+        local = 'demo = { path = "../../mods/demo" }'
+        for entry in ("", 'missing = {path = "../../mods/missing"}', 'demo = {path = "/external/demo"}',
+                      'demo = {path = "../../mods/other"}', 'demo = {path = "../../mods/demo", git = "other"}',
+                      'demo = "external"', local + "\n" + local):
+            pack.write_text("[mods]\n" + entry)
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                port_checks.support_pack(pack)
+        pack.write_text("[mods]\n" + local)
+        outside = self.root / "pack.toml"
+        outside.write_bytes(pack.read_bytes())
+        with self.assertRaisesRegex(ValueError, "packs/"):
+            port_checks.support_pack(outside)
+        duplicate = self.root / "mods/other"
+        duplicate.mkdir()
+        (duplicate / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "ambiguous workspace package"):
+            port_checks.support_pack(pack)
+
     def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
         self.package("demo", dependencies=["storage"])
         self.package("storage")
