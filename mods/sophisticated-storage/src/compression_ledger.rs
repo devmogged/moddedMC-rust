@@ -205,6 +205,9 @@ pub(crate) fn apply_physical_quote(
         Direction::Insert => insert(&bank_shape, selected, amount)?,
         Direction::Extract => extract(&bank_shape, selected, amount)?,
     };
+    if !preserves_mass(&bank_shape, selected, &quote, direction) {
+        return None;
+    }
     let replacement = templates
         .into_iter()
         .zip(quote.counts)
@@ -224,6 +227,38 @@ pub(crate) fn apply_physical_quote(
         replacement.iter().map(Option::as_deref),
     )?;
     Some(paid)
+}
+fn preserves_mass(chain: &[Rung], selected: usize, quote: &Quote, direction: Direction) -> bool {
+    let verify = || {
+        if chain.len() != quote.counts.len() || selected >= chain.len() || quote.moved == 0 {
+            return None;
+        }
+        let weight = chain[selected + 1..]
+            .iter()
+            .try_fold(1u128, |weight, rung| {
+                weight.checked_mul(u128::from(rung.ratio))
+            })?;
+        let moved = weight.checked_mul(u128::from(quote.moved))?;
+        let (before, after) = chain.iter().zip(&quote.counts).try_fold(
+            (0u128, 0u128),
+            |(before, after), (rung, &after_count)| {
+                let ratio = u128::from(rung.ratio);
+                Some((
+                    before
+                        .checked_mul(ratio)?
+                        .checked_add(u128::from(rung.count))?,
+                    after
+                        .checked_mul(ratio)?
+                        .checked_add(u128::from(after_count))?,
+                ))
+            },
+        )?;
+        Some(match direction {
+            Direction::Insert => before.checked_add(moved)? == after,
+            Direction::Extract => after.checked_add(moved)? == before,
+        })
+    };
+    verify() == Some(true)
 }
 #[cfg(test)]
 mod tests {
@@ -353,6 +388,18 @@ mod tests {
         );
         assert!(inventory.preview(1).is_none());
         assert!(inventory.preview(2).is_none());
+    }
+    #[test]
+    fn mass_witness_rejects_one_extra_coarse_or_fine_item() {
+        let chain = [r(1, 64, 1), r(0, 64, 9), r(0, 64, 9)];
+        let good = extract(&chain, 2, 1).unwrap();
+        assert!(preserves_mass(&chain, 2, &good, Direction::Extract));
+        let mut fabricated = good;
+        fabricated.counts[0] += 1;
+        assert!(!preserves_mass(&chain, 2, &fabricated, Direction::Extract));
+        fabricated.counts[0] -= 1;
+        fabricated.counts[2] += 1;
+        assert!(!preserves_mass(&chain, 2, &fabricated, Direction::Extract));
     }
     #[test]
     fn projections_are_overlapping_not_independent_inventories() {
