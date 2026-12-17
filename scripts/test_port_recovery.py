@@ -274,6 +274,58 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 port_recovery.render(row | {"machine": machine | change})
 
+    def test_transfer_keeps_rejected_stack_and_merges_marked_items_once(self):
+        spec = TESTS / "fixtures/sophisticated-storage-hopper-tag-merge.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        for name, raw in cases.items():
+            frozen, done = raw.decode().split("start frozen\n")[1].split("cmd tick unfreeze\n")
+            precommit = "before-transfer-commit" in name
+            for phase, pending in ((frozen, precommit), (done, False)):
+                self.assertIn('Items[{Slot:0b,id:"minecraft:stone",count:2}]', phase)
+                self.assertIn('tag_keys:["minecraft:planks"]', phase)
+                self.assertIn('Items[{Slot:0b,id:"minecraft:oak_planks",count:'
+                              + ('2' if pending else '5') + ',components:{"minecraft:custom_data":{Marker:2091}}}]',
+                              phase)
+                if pending:
+                    self.assertIn('Items[{Slot:1b,id:"minecraft:oak_planks",count:3,', phase)
+                else:
+                    self.assertIn("unless data block 1025 101 1025 Items[{Slot:1b}]", phase)
+            self.assertEqual(done.count('id:"minecraft:oak_planks",count:5'), 2)
+
+    def test_transfer_supports_partial_debits_and_distinct_empty_destinations(self):
+        source = {"pos": [1, 50, 1], "id": "minecraft:iron_ingot",
+                  "path": "Items", "slot": 8, "count": 7, "consume": 2,
+                  "to": {"pos": [1, 50, 1], "path": "Items", "slot": 1}}
+        fluid = {"pos": [1, 50, 2], "id": "minecraft:water", "amount": 500, "consume": 250,
+                 "path": "Tank.Fluid", "to": {"pos": [1, 50, 3], "path": "Fluid", "existing": 100}}
+        row = {"name": "pump", "mods": ["example"], "prepare": "cmd tick freeze",
+               "machine": {"transfers": [source, fluid]}}
+        body = port_recovery.render(row)["pump-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[{Slot:1b}]", body)
+        self.assertIn('Items[{Slot:8b,id:"minecraft:iron_ingot",count:5}]', body)
+        self.assertIn('Items[{Slot:1b,id:"minecraft:iron_ingot",count:2}]', body)
+        self.assertIn('Tank.Fluid{id:"minecraft:water",amount:250}', body)
+        self.assertIn('block 1 50 3 Fluid{id:"minecraft:water",amount:350}', body)
+
+    def test_transfer_rejects_ambiguous_slots_and_invalid_balances(self):
+        dst = {"pos": [1, 49, 1], "path": "Items", "slot": 0}
+        src = {"pos": [1, 50, 1], "path": "Items", "slot": 4}
+        transfer = src | {"id": "minecraft:stone", "count": 3, "to": dst}
+        row = {"name": "push", "mods": ["example"], "prepare": "cmd tick freeze"}
+        for change in (dict(slot=True), dict(slot=-1), dict(slot=128), dict(path="Items[4]"),
+                       dict(consume=4), dict(to=src), dict(to={}), dict(to=dst | {"existing": -1}),
+                       dict(to=dst | {"existing": True}), dict(to=dst | {"existing": 97}),
+                       dict(to=dst | {"count": 1}), dict(to=dst | {"id": "minecraft:diamond"}),
+                       dict(to=dst | {"path": "Items\nstop"}), dict(remainder_path="Other")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": [transfer | change]}})
+        for transfers in (None, {}, [], [None], [transfer, transfer]):
+            with self.subTest(transfers=transfers), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": transfers}})
+
     def test_deployed_pair_and_unchanged_carrier_recover_together(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-deploy.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

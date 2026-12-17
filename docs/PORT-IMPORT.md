@@ -275,6 +275,16 @@ predicate, `guard` for common block assertions and `drop` for a single expected
 ground stack in a clear area. Recovery checks the saved decision before
 allowing a retry, then checks the completed recipe again after restart.
 
+For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
+[filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
+Describe each source once and give its destination in `to` with `pos`, `path`,
+and optional `existing` balance. The generator subtracts `consume` (the full
+source by default), adds the same quantity to the destination and checks the
+same ID and components on both sides. For sparse item lists use `path = "Items"`
+and a byte `slot` on each affected endpoint or catalyst, not a list index.
+Keep rejected stacks in `catalysts` and use `guard` to reject extra stacks.
+Run the normal case and all three injected exits.
+
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
 merging into an existing stack on exit. It starts the first recovery boot frozen,

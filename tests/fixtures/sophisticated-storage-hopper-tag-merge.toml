@@ -1,0 +1,29 @@
+# One eligible stack merges into a marked destination. The leading stone
+# stack must remain even if recovery replays the pull before retirement.
+name = "sophisticated-storage-hopper-tag-merge"
+mods = ["sophisticated-storage"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1024 99 1024 1026 102 1026 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 101 1025 minecraft:chest
+cmd tick freeze
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{primary_match:"tags",is_allow_list:1b,tag_keys:["minecraft:planks"]}}}}}],Items:[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{Marker:2091}}}]}
+cmd item replace block 1025 101 1025 container.0 with minecraft:stone 2
+cmd item replace block 1025 101 1025 container.1 with minecraft:oak_planks[minecraft:custom_data={Marker:2091}] 3
+'''
+
+[machine]
+catalysts = [{pos = [1025, 101, 1025], path = "Items", slot = 0, id = "minecraft:stone", count = 2}]
+guard = 'if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{primary_match:"tags",is_allow_list:1b,tag_keys:["minecraft:planks"]}}}}}] unless data block 1025 101 1025 Items[2] unless data block 1025 100 1025 Items[1]'
+
+[[machine.transfers]]
+pos = [1025, 101, 1025]
+path = "Items"
+slot = 1
+id = "minecraft:oak_planks"
+count = 3
+components = '{"minecraft:custom_data":{Marker:2091}}'
+to = {pos = [1025, 100, 1025], path = "Items", slot = 0, existing = 2}
