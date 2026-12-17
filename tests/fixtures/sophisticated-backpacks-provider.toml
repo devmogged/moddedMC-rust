@@ -1,0 +1,24 @@
+# Install the selected transfer upgrade. The generator opens the menu and supplies
+# the carrier, upgrade and marked stack, then verifies both sides on each boot.
+name = "sophisticated-backpacks-provider"
+mods = ["sophisticated-backpacks", "sophisticated-storage"]
+prepare = '''
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1
+'''
+
+[portable]
+pos = [1024, 101, 1024]
+block = "sophisticatedstorage:barrel"
+carrier = "sophisticatedbackpacks:netherite_backpack"
+menu = 90
+slot = 0
+push = "sophisticatedbackpacks:deposit_upgrade"
+pull = "sophisticatedbackpacks:restock_upgrade"
+action = "sophisticatedbackpacks:inventory_interaction"
+item = "minecraft:diamond"
+count = 7
+marker = 204
