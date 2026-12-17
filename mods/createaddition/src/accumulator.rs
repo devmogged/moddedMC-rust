@@ -558,13 +558,40 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     });
 }
 
+fn same_tag(actual: &Tag, expected: &Tag) -> bool {
+    actual.len() == expected.len()
+        && actual.iter().all(|(key, value)| {
+            expected
+                .get(key)
+                .is_some_and(|other| same_value(value, other))
+        })
+}
+
+fn same_value(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Compound(actual), Value::Compound(expected)) => same_tag(actual, expected),
+        (Value::List(actual), Value::List(expected)) => {
+            actual.len() == expected.len()
+                && actual.iter().zip(expected).all(|(a, b)| same_value(a, b))
+        }
+        (Value::Float(actual), Value::Float(expected)) => actual.to_bits() == expected.to_bits(),
+        (Value::Double(actual), Value::Double(expected)) => actual.to_bits() == expected.to_bits(),
+        _ => actual == expected,
+    }
+}
+
 fn match_written_member(
     current: &EntitySnapshot,
     old: &EntitySnapshot,
     state: u32,
-    nbt: &[u8],
+    expected: &Tag,
 ) -> bool {
-    current.incarnation == old.incarnation && current.state == state && current.nbt == nbt
+    // Host snapshots canonicalize compound keys; the encoded mutation may
+    // have a different key order. Check the full typed compound, not its wire
+    // order, and leave state/incarnation as exact identity guards.
+    current.incarnation == old.incarnation
+        && current.state == state
+        && fastnbt::from_bytes::<Tag>(&current.nbt).is_ok_and(|tag| same_tag(&tag, expected))
 }
 
 fn matches_written_member(
@@ -572,11 +599,11 @@ fn matches_written_member(
     pos: Pos,
     old: &EntitySnapshot,
     state: u32,
-    nbt: &[u8],
+    expected: &Tag,
 ) -> bool {
     world
         .entity_snapshot(pos)
-        .is_some_and(|current| match_written_member(&current, old, state, nbt))
+        .is_some_and(|current| match_written_member(&current, old, state, expected))
 }
 
 /// Each affected entity is preflighted and compare-written. Preserve unrelated
@@ -586,6 +613,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
         p: Pos,
         old: EntitySnapshot,
         new: Vec<u8>,
+        written_tag: Tag,
         state: u32,
     }
     let mut changes = Vec::new();
@@ -617,7 +645,13 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
             let Ok(new) = fastnbt::to_bytes(&tag) else {
                 return false;
             };
-            changes.push(Change { p, old, new, state });
+            changes.push(Change {
+                p,
+                old,
+                new,
+                written_tag: tag,
+                state,
+            });
         }
     }
     // Record each step separately. A member with accepted NBT but refused
@@ -632,7 +666,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
         if c.old.state != c.state {
             // The member may have moved or been replaced since its NBT edit.
             // Never publish the old accumulator projection into another block.
-            if !matches_written_member(world, c.p, &c.old, c.old.state, &c.new)
+            if !matches_written_member(world, c.p, &c.old, c.old.state, &c.written_tag)
                 || !world.compare_transition(
                     BlockUpdate {
                         position: c.p,
@@ -650,7 +684,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
             }
             // The transition itself checks state, not entity generation. Pin
             // the same edited incarnation before considering the cell complete.
-            if !matches_written_member(world, c.p, &c.old, c.state, &c.new) {
+            if !matches_written_member(world, c.p, &c.old, c.state, &c.written_tag) {
                 break;
             }
         }
@@ -661,7 +695,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
     }
 
     for (c, published) in written.into_iter().rev() {
-        let restored_state = matches_written_member(world, c.p, &c.old, published, &c.new)
+        let restored_state = matches_written_member(world, c.p, &c.old, published, &c.written_tag)
             && (published == c.old.state
                 || world.compare_transition(
                     BlockUpdate {
@@ -674,7 +708,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
                 ));
         if !restored_state
             || !world.entity_snapshot(c.p).is_some_and(|current| {
-                match_written_member(&current, &c.old, c.old.state, &c.new)
+                match_written_member(&current, &c.old, c.old.state, &c.written_tag)
                     && world.compare_entity(c.p, &current, &c.old.nbt)
             })
         {
@@ -1186,22 +1220,49 @@ mod comparator_tests {
     use super::*;
 
     #[test]
-    fn topology_projection_rejects_a_replacement_or_divergent_edit() {
+    fn topology_projection_rejects_replacements_but_accepts_nbt_key_order() {
+        #[derive(Serialize)]
+        struct Written {
+            second: i32,
+            first: i32,
+        }
+        #[derive(Serialize)]
+        struct Canonical {
+            first: i32,
+            second: i32,
+        }
+        let staged = fastnbt::to_bytes(&Written {
+            second: 2,
+            first: 1,
+        })
+        .unwrap();
+        let canonical = fastnbt::to_bytes(&Canonical {
+            first: 1,
+            second: 2,
+        })
+        .unwrap();
+        assert_ne!(staged, canonical);
+        let mut expected: Tag = fastnbt::from_bytes(&staged).unwrap();
         let old = EntitySnapshot {
             state: 3,
             incarnation: 41,
-            nbt: vec![1],
+            nbt: vec![],
         };
         let mut current = EntitySnapshot {
             state: 4,
             incarnation: 41,
-            nbt: vec![2],
+            nbt: canonical,
         };
-        assert!(match_written_member(&current, &old, 4, &[2]));
-        assert!(!match_written_member(&current, &old, 3, &[2]));
-        assert!(!match_written_member(&current, &old, 4, &[1]));
+        assert!(match_written_member(&current, &old, 4, &expected));
+        assert!(!match_written_member(&current, &old, 3, &expected));
+        expected.insert("second".into(), Value::Long(2));
+        assert!(!match_written_member(&current, &old, 4, &expected));
+        expected.insert("second".into(), Value::Int(2));
+        assert!(!same_value(&Value::Float(-0.0), &Value::Float(0.0)));
+        let nan = Value::Double(f64::from_bits(0x7ff8_0000_0000_0042));
+        assert!(same_value(&nan, &nan));
         current.incarnation = 42;
-        assert!(!match_written_member(&current, &old, 4, &[2]));
+        assert!(!match_written_member(&current, &old, 4, &expected));
     }
 
     #[test]
