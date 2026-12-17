@@ -144,11 +144,21 @@ def select(report, methods, policy):
     return result
 
 
-def check(row, selected):
+def check(row, selected, policy, hooks):
+    """Validate the port's wiring too, not just the numeric fixture values."""
     from port_trade_checks import validated
-    _, _, trade = validated(row)
-    if list(selected.values()).count({k: v for k, v in trade.items() if k not in {"config", "carrier"}}) != 1:
+    name, _, trade = validated(row)
+    wanted = {k: v for k, v in trade.items() if k not in {"config", "carrier"}}
+    matches = [key for key, value in selected.items() if value == wanted]
+    if len(matches) != 1:
         raise ValueError("fixture does not match one reviewed trade")
+    handler = policy[matches[0]]["handler"]
+    action = hooks.get(handler) if isinstance(hooks, dict) else None
+    scenarios = action.get("scenarios") if isinstance(action, dict) else None
+    expected = [name, name + "-disabled"] if "config" in trade else [name]
+    if (not isinstance(scenarios, list) or not all(isinstance(s, str) for s in scenarios)
+            or sorted(scenarios) != expected):
+        raise ValueError(f"{handler}: review linked trade scenarios")
 
 
 def module(selected):
@@ -184,9 +194,12 @@ def main():
             print(json.dumps(report, indent=2))
             return 0
         rules = safe_path(args.port / "trade-rules.json")
-        selected = select(report, methods, decode(rules.read_bytes(), rules)[0])
+        policy, _ = decode(rules.read_bytes(), rules)
+        selected = select(report, methods, policy)
         if args.check:
-            check(tomllib.loads(safe_path(args.check).read_text(encoding="utf-8-sig")), selected)
+            bindings = safe_path(args.port / "hook-checks.json")
+            hooks, _ = decode(bindings.read_bytes(), bindings)
+            check(tomllib.loads(safe_path(args.check).read_text(encoding="utf-8-sig")), selected, policy, hooks)
         changed = changed_files({args.port / OUTPUT: module(selected)}, {}, args.write)
         if args.write:
             write_files(changed)

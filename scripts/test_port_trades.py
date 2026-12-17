@@ -1,5 +1,6 @@
 """Keep merchant operand evidence distinct from reviewed Survival scenarios."""
 
+import hashlib
 import json
 import tomllib
 import unittest
@@ -71,8 +72,10 @@ class MerchantFactories(unittest.TestCase):
         row = offers["offers"][0]
         source = dict(handler=row["handler"], method_sha256=row["method_sha256"], field="sample/Food.ROOT",
                       item="roots:veg/root")
-        selected = trades.select(offers, methods, dict(ROOT=source))
-        trades.check(SAMPLE, selected)
+        policy = dict(ROOT=source)
+        hooks = {source["handler"]: dict(scenarios=["market"])}
+        selected = trades.select(offers, methods, policy)
+        trades.check(SAMPLE, selected, policy, hooks)
         output = trades.module(selected).decode()
         self.assertIn("const ROOT: Trade<'static>", output)
         self.assertIn('cost: "roots:veg/root"', output)
@@ -81,7 +84,7 @@ class MerchantFactories(unittest.TestCase):
         self.assertIn("xp: 2", output)
         for change in (dict(profession="mason"), dict(level=1), dict(count=2), dict(max_uses=8), dict(xp=3)):
             with self.subTest(change=change), self.assertRaises(ValueError):
-                trades.check(dict(SAMPLE, trade=SAMPLE["trade"] | change), selected)
+                trades.check(dict(SAMPLE, trade=SAMPLE["trade"] | change), selected, policy, hooks)
         with self.assertRaisesRegex(ValueError, "field"):
             trades.select(offers, methods, dict(ROOT=dict(source, field="sample/Food.OTHER")))
         for policy in (dict(A=source, B=source), dict(ROOT=dict(source, item='roots:bad"')),
@@ -124,13 +127,12 @@ class MerchantScenarios(unittest.TestCase):
         cases = port_recovery.render(spec)
         name = spec["name"]
         self.assertEqual(set(cases), {name + ".txt", name + "-disabled.txt"})
-        rule = json.loads((ROOT / "mods/quark/trade-rules.json").read_bytes())["CRAB_LEG"]
-        linked = json.loads((ROOT / "mods/quark/hook-checks.json").read_bytes())[rule["handler"]]
-        self.assertEqual(rule["item"], spec["trade"]["item"])
+        # Scripts CI includes the independent fixture, not the native mod tree.
+        # Pin the exact reviewed output here; --port --check also reads the
+        # actual Rust file, field policy and handler-to-scenario bindings.
         fixed = {k: v for k, v in spec["trade"].items() if k not in {"carrier", "config"}}
-        actual = (ROOT / "mods/quark/src/release_trades.rs").read_bytes().replace(b"\r\n", b"\n")
-        self.assertEqual(trades.module(dict(CRAB_LEG=fixed)), actual)
-        self.assertEqual({s + ".txt" for s in linked["scenarios"]}, set(cases))
+        self.assertEqual(hashlib.sha256(trades.module(dict(CRAB_LEG=fixed))).hexdigest(),
+                         "260fcfb815874bba6edae62a55ba3a23da2000368736765a94050209d4cbabd6")
         enabled, disabled = cases[name + ".txt"].decode(), cases[name + "-disabled.txt"].decode()
         for case in (enabled, disabled):
             self.assertNotIn("Offers:{", case)
@@ -144,6 +146,19 @@ class MerchantScenarios(unittest.TestCase):
         self.assertNotIn("buy:", disabled)
         self.assertIn("Offers.Recipes[1]", disabled)
         self.assertEqual(disabled.count('Slot:1b,id:"quark:crab_leg",count:4'), 2)
+
+    def test_binding_requires_both_cases_on_the_right_handler(self):
+        spec = tomllib.loads(SPEC.read_text())
+        entry = {k: v for k, v in spec["trade"].items() if k not in {"carrier", "config"}}
+        handler = ".".join(METHOD[:2]) + METHOD[2]
+        policy = dict(FOOD=dict(handler=handler))
+        selected = dict(FOOD=entry)
+        checks = ["quark-fisherman-legs", "quark-fisherman-legs-disabled"]
+        trades.check(spec, selected, policy, {handler: dict(scenarios=checks[::-1])})
+        for hooks in ({}, {"other": dict(scenarios=checks)}, {handler: dict(scenarios=checks[:1])},
+                      {handler: dict(scenarios=[checks[0], checks[0]])}, {handler: dict(scenarios=None)}):
+            with self.subTest(hooks=hooks), self.assertRaisesRegex(ValueError, "linked trade scenarios"):
+                trades.check(spec, selected, policy, hooks)
 
     def test_control_pool_cannot_inject_the_expected_offer(self):
         path = SPEC.with_suffix("")
