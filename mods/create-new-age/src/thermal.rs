@@ -579,6 +579,11 @@ fn number(tag: &Tag, key: &str) -> f32 {
         _ => 0.,
     }
 }
+fn heater_saved_heat(tag: &Tag) -> f32 {
+    let heat = crate::release_saved_fields::SavedFields::read(tag).heat;
+    if heat.is_finite() { heat } else { 0.0 }
+}
+
 fn overheated(heat: f32, max: f64) -> bool {
     let multiplier = crate::config::get().overheating;
     multiplier > 0. && f64::from(heat) > max * multiplier
@@ -657,7 +662,11 @@ impl Saved {
         })
     }
     fn heat(&self) -> f32 {
-        number(&self.tag, "heat")
+        if matches!(self.kind, Kind::Heater(_)) {
+            heater_saved_heat(&self.tag)
+        } else {
+            number(&self.tag, "heat")
+        }
     }
     fn save(&self, world: World<'_>, tag: &Tag) -> bool {
         fastnbt::to_bytes(tag)
@@ -1417,7 +1426,11 @@ fn process(
         }
         return;
     }
-    tag.insert("heat".into(), Value::Float(heat));
+    if matches!(me.kind, Kind::Heater(_)) {
+        crate::release_saved_fields::SavedFields { heat }.write_to(&mut tag);
+    } else {
+        tag.insert("heat".into(), Value::Float(heat));
+    }
     let Some(target) = content.state(&next.selector()) else {
         return;
     };
@@ -1614,4 +1627,29 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         worlds.values().any(|entries| !entries.is_empty()),
         std::sync::atomic::Ordering::Release,
     );
+}
+
+#[cfg(test)]
+mod saved_heat_tests {
+    use super::*;
+
+    #[test]
+    fn heater_preserves_exact_floats_and_rejects_wrong_or_nonfinite_values() {
+        let mut nbt = Tag::from([("unrelated".into(), Value::Int(17))]);
+        assert_eq!(heater_saved_heat(&nbt), 0.0);
+        for malformed in [
+            Value::Int(499),
+            Value::Float(f32::INFINITY),
+            Value::Float(f32::NAN),
+        ] {
+            nbt.insert("heat".into(), malformed);
+            assert_eq!(heater_saved_heat(&nbt), 0.0);
+        }
+        let heat = 499.125;
+        crate::release_saved_fields::SavedFields { heat }.write_to(&mut nbt);
+        let wire = fastnbt::to_bytes(&nbt).unwrap();
+        let restored = fastnbt::from_bytes::<Tag>(&wire).unwrap();
+        assert_eq!(heater_saved_heat(&restored).to_bits(), heat.to_bits());
+        assert_eq!(restored.get("unrelated"), Some(&Value::Int(17)));
+    }
 }

@@ -107,20 +107,6 @@ impl Recipe {
 #[derive(Default)]
 pub struct Book(HashMap<String, Vec<Arc<Recipe>>>);
 
-fn ingredient(value: &Value, tags: &mut impl FnMut(&str) -> Vec<String>) -> Option<Vec<String>> {
-    if let Some(list) = value.as_array() {
-        let mut items = Vec::new();
-        for value in list {
-            items.extend(ingredient(value, tags)?);
-        }
-        return Some(items);
-    }
-    if let Some(item) = value.get("item").and_then(Value::as_str) {
-        return Some(vec![item.to_owned()]);
-    }
-    value.get("tag").and_then(Value::as_str).map(tags)
-}
-
 impl Book {
     pub fn add(
         &mut self,
@@ -141,7 +127,7 @@ impl Book {
         if inputs.len() != 1 {
             return None;
         }
-        let mut items = ingredient(&inputs[0], &mut tags)?;
+        let mut items = crate::release_machine_recipes::ingredient_items(&inputs[0], &mut tags)?;
         items.sort_unstable();
         items.dedup();
         let results = raw.get("results")?.as_array()?;

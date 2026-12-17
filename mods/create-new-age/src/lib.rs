@@ -16,6 +16,7 @@ mod motors;
 mod radiation;
 mod release_machine_recipes;
 mod release_models;
+mod release_saved_fields;
 mod stationary;
 mod stirling_visual;
 mod street_light;

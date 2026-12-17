@@ -11,3 +11,39 @@ pub(crate) fn current(resources: Resources) -> Option<Arc<RecipeBook>> {
     let (_, book) = CACHE.current(resources, crate::processing_recipes::load)?;
     Some(book)
 }
+
+pub(crate) fn canonical_item_id(id: &str) -> String {
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
+}
+
+pub(crate) fn append_ingredient(
+    value: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+    items: &mut std::collections::HashSet<String>,
+) {
+    if let Some(id) = value.as_str() {
+        if let Some(tag) = id.strip_prefix('#') {
+            items.extend(tags(tag));
+        } else {
+            items.insert(canonical_item_id(id));
+        }
+        return;
+    }
+    if let Some(list) = value.as_array() {
+        for entry in list {
+            append_ingredient(entry, tags, items);
+        }
+        return;
+    }
+    if let Some(item) = value.get("item").and_then(serde_json::Value::as_str) {
+        items.insert(canonical_item_id(item));
+        return;
+    }
+    if let Some(tag) = value.get("tag").and_then(serde_json::Value::as_str) {
+        items.extend(tags(tag));
+    }
+}

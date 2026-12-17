@@ -79,6 +79,21 @@ class ModuleUpdates(unittest.TestCase):
             port_recipes.machine_recipe_policy(release, dict(rules, types=["demo:unobserved"]))
         with self.assertRaisesRegex(ValueError, "reviewed native"):
             port_recipes.machine_recipe_policy(release, dict(rules, rust_module="other::arbitrary"))
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, ingredient="guess"))
+        plain = port_recipes.machine_recipe_module(rules)
+        strict = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, ingredient="item_tag_union")))
+        legacy = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, ingredient="legacy_create_union")))
+        self.assertTrue(strict.startswith(plain))
+        self.assertTrue(legacy.startswith(plain))
+        self.assertIn(b"append_ingredient(entry, tags, items)?;", strict)
+        self.assertIn(b'items.extend(tags(value.get("tag")?.as_str()?));', strict)
+        self.assertNotIn(b"strip_prefix", strict)
+        self.assertIn(b"append_ingredient(entry, tags, items);", legacy)
+        self.assertIn(b"strip_prefix('#')", legacy)
+        self.assertIn(b'format!("minecraft:{id}")', legacy)
 
     def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
         def release(name, ticks, remove):
@@ -329,6 +344,22 @@ class PersistedModules(JavaFixture):
     @staticmethod
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
+        jar = self.fixture_jar("profile")
+        base = self.contract()
+        options = dict(base, profiles={"cloud": self.contract(field="seed", expose_key=True)})
+        digest = self.sha(jar)
+        original = port_blocks.saved_module(port_blocks.select_saved_fields(jar, base, expected=digest), base)
+        selected = port_blocks.select_saved_fields(jar, options, expected=digest)
+        combined = port_blocks.saved_module(selected, options)
+        self.assertTrue(combined.startswith(original))
+        self.assertIn(b'pub(crate) mod cloud {', combined)
+        self.assertIn(b'pub(crate) const SEED_KEY: &str = "Seed";', combined)
+        self.assertIn(b'pub(crate) seed: i64', combined)
+        for profiles in ({"match": base}, {"nested": options}):
+            with self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, dict(base, profiles=profiles), expected=digest)
 
     def test_paired_typed_field_adoption_and_release_key_migration_guard(self):
         jar = self.fixture_jar("original")
