@@ -2,6 +2,10 @@
   "format": 1,
   "releases": {
     "cha-s": {
+      "block_item_links": 0,
+      "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sites": 0,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "item_guards": 0,
       "jar_sha256": "89cdf221aa2f40989f5f22f308015749a082e6043f0f6c6cab97c5771e552afa",
@@ -14,6 +18,10 @@
       "variants": 0
     },
     "moanimals": {
+      "block_item_links": 1,
+      "block_item_sha256": "f85c1f0f730e731bb5b4a43b5abdec7c1e22c6ab6e2550a51b3204da5f079485",
+      "guarded_compost_sha256": "c962f0b0cb269c63f75b68a7690db91171b44a89f884eddaaa84889a77f2c8e8",
+      "guarded_compost_sites": 1,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "item_guards": 0,
       "jar_sha256": "a457cc2b0b989670f5c960c686df757a444ac00c4039b8d15e94213a7f75417b",
@@ -26,6 +34,10 @@
       "variants": 0
     },
     "storagedrawers": {
+      "block_item_links": 0,
+      "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sites": 0,
       "item_guard_sha256": "44a30c9dd2487e84df8cd4e03d6af720b8739c82cc33ac14cbdbb89e1ff81a11",
       "item_guards": 1,
       "jar_sha256": "7d768aaaecbd0228c57d3a3c1fcee0c04469a42ea218925f93763ed33afe566c",
@@ -41,6 +53,10 @@
       "variants": 138
     },
     "veggies-delight": {
+      "block_item_links": 0,
+      "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "guarded_compost_sites": 0,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "item_guards": 0,
       "jar_sha256": "0bc502a2aa6816ceadce6192f159e2472aced936fa2b6375d03fc609190f90d0",
