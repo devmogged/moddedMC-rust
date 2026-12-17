@@ -11,6 +11,19 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerAttackEntityEvent(Lnet/minecraftforge/event/entity/player/AttackEntityEvent;)V": {
+    "rust": "src/equipment.rs",
+    "native_operation": "moddedmc:interaction.on_pre_attack",
+    "scenarios": [
+      "alexs-mobs-moose-headgear",
+      "alexs-mobs-tiger-rally"
+    ],
+    "review": "Distinguish the strength-one Moose Headgear shove on an invulnerable cow from ordinary damage, full knockback resistance and the passive two-point attack modifier. The same callback dispatches to src/tiger.rs: punch a husk without and with Tiger\u2019s Blessing, wake the cub, then wake the nearby adult and observe fear and actual health loss. Controlled server actions, not an assertion about every team or range boundary.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerLoggedIn(Lnet/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent;)V": {
     "rust": "src/pack6n_items.rs",
     "native_operation": "moddedmc:lifecycle.on_player_join",
