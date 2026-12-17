@@ -966,7 +966,7 @@ fn consume_reserved(
     let item = next.food_reserve.get(slot)?;
     let count = crate::model::stack_count(item)?;
     if count == 1 {
-        next.food_reserve.remove(slot);
+        crate::inventory::Reserve::Food.take(&mut next, slot)?;
     } else {
         next.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
     }

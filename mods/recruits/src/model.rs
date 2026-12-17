@@ -1045,7 +1045,9 @@ impl Recruit {
                 break;
             }
             room -= next.len() + 2;
-            self.food_reserve.push(next);
+            if !crate::inventory::Reserve::Food.insert(self, next) {
+                break;
+            }
             remaining -= accepted;
         }
         count - remaining
@@ -1059,8 +1061,7 @@ impl Recruit {
         {
             return false;
         }
-        self.spare_equipment.push(item);
-        true
+        crate::inventory::Reserve::Supply.insert(self, item)
     }
 
     /// Store a consumption remainder in the existing general reserve. The

@@ -142,16 +142,60 @@ pub(crate) fn spend_supply(state: &mut Recruit, matches: impl Fn(&[u8]) -> bool)
     Some(id)
 }
 
-pub(crate) fn take_supply_stack(state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
-    if index >= state.spare_equipment.len() {
-        return None;
+/// Only the category is encoded in the menu layout. Each dense vector is
+/// ordered by physical slot within that category. Update both sides together:
+/// blindly appending a bowl when slot 6 opens can move a potion out of slot 8.
+#[derive(Clone, Copy)]
+pub(crate) enum Reserve {
+    Food = 1,
+    Supply = 2,
+}
+
+impl Reserve {
+    fn entries(self, state: &mut Recruit) -> &mut Vec<Vec<u8>> {
+        match self {
+            Self::Food => &mut state.food_reserve,
+            Self::Supply => &mut state.spare_equipment,
+        }
     }
-    if state.reserve_layout.is_some() {
+
+    pub(crate) fn take(self, state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
+        self.entries(state).get(index)?;
+        if state.reserve_layout.is_some() {
+            let mut slots = layout(state);
+            *slots
+                .iter_mut()
+                .filter(|slot| **slot == self as u8)
+                .nth(index)? = 0;
+            state.reserve_layout = Some(slots);
+        }
+        Some(self.entries(state).remove(index))
+    }
+
+    /// Stack limits and record budget are checked by the caller. Old compact
+    /// records keep their implicit ordering until edited in a menu.
+    pub(crate) fn insert(self, state: &mut Recruit, item: Vec<u8>) -> bool {
+        if state.reserve_layout.is_none() {
+            self.entries(state).push(item);
+            return true;
+        }
         let mut slots = layout(state);
-        *slots.iter_mut().filter(|slot| **slot == 2).nth(index)? = 0;
+        let Some(free) = slots.iter().position(|slot| *slot == 0) else {
+            return false;
+        };
+        let index = slots[..free]
+            .iter()
+            .filter(|slot| **slot == self as u8)
+            .count();
+        slots[free] = self as u8;
+        self.entries(state).insert(index, item);
         state.reserve_layout = Some(slots);
+        true
     }
-    Some(state.spare_equipment.remove(index))
+}
+
+pub(crate) fn take_supply_stack(state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
+    Reserve::Supply.take(state, index)
 }
 
 fn slots(state: &Recruit) -> Vec<Option<Vec<u8>>> {
@@ -407,6 +451,35 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use std::collections::HashMap;
+
+    #[test]
+    fn reserve_insertions_and_withdrawals_follow_physical_slots() {
+        use crate::model::stack;
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        let food = stack("minecraft:golden_apple").unwrap();
+        let potion = stack("minecraft:potion").unwrap();
+        let bowl = stack("minecraft:bowl").unwrap();
+        let apple = stack("minecraft:apple").unwrap();
+        recruit.food_reserve.push(food.clone());
+        recruit.spare_equipment.push(potion.clone());
+        recruit.reserve_layout = Some([0, 1, 2, 0, 0, 0, 0, 0, 0]);
+
+        assert!(recruit.stock_remainder(bowl.clone(), 64));
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(
+            &slots(&recruit)[6..9],
+            &[Some(bowl.clone()), Some(food.clone()), Some(potion.clone())],
+        );
+        assert_eq!(take_supply_stack(&mut recruit, 0), Some(bowl));
+        assert!(Reserve::Food.insert(&mut recruit, apple.clone()));
+        assert_eq!(Reserve::Food.take(&mut recruit, 0), Some(apple));
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(&slots(&recruit)[6..9], &[None, Some(food), Some(potion)]);
+        let before = recruit.clone();
+        assert_eq!(Reserve::Food.take(&mut recruit, 1), None);
+        assert_eq!(take_supply_stack(&mut recruit, 1), None);
+        assert_eq!(recruit, before);
+    }
 
     #[test]
     fn menu_snapshot_allows_only_implicit_empty_kit_components() {
