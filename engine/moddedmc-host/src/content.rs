@@ -8786,18 +8786,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 if state.is_vanilla() {
                     return false;
                 }
-                if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
-                    return content::is_lazy_entity(state);
-                }
-                runtime.overlays.contains_key(state.as_u32())
-                    || runtime
-                        .blocks
-                        .get(state.to_block().id.as_u16())
-                        .is_some_and(|block| {
-                            block.registered_door()
-                                || (!block.skip_tick_events()
-                                    && runtime.ticks.contains_key(&block.owner()))
-                        })
+                should_observe_state(
+                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    content::is_lazy_entity(state),
+                    runtime.overlays.contains_key(state.as_u32()),
+                    runtime.blocks.get(state.to_block().id.as_u16()),
+                    &runtime.ticks,
+                )
             })
             .map(BlockStateId::as_u32),
     );
@@ -10665,6 +10660,25 @@ fn prune_and_collect_pending_block_entities(
         HashSet::new()
     };
     (dropped, positions)
+}
+
+fn should_observe_state(
+    is_custom_entity: bool,
+    is_lazy_entity: bool,
+    has_overlay: bool,
+    block: Option<&RuntimeBlock>,
+    ticks: &BTreeMap<usize, abi::ContentTick>,
+) -> bool {
+    // Non-lazy custom block entities are already tracked via `observe_block_entity`.
+    // Lazy default-entity blocks still obey overlays, doors, and `skip_tick_events`.
+    if is_custom_entity && !is_lazy_entity {
+        return false;
+    }
+    has_overlay
+        || block.is_some_and(|block| {
+            block.registered_door()
+                || (!block.skip_tick_events() && ticks.contains_key(&block.owner()))
+        })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -14970,5 +14984,57 @@ mod carrier_tests {
         assert!(set.contains_id(30_064));
         assert!(set.contains_id(31_200));
         assert!(!set.contains_id(31_201));
+    }
+
+    #[test]
+    fn lazy_default_entity_blocks_respect_skip_tick_events() {
+        unsafe extern "C" fn noop_tick(
+            _: abi::WorldRef,
+            _: u64,
+            _: *const abi::ContentEvent,
+            _: usize,
+        ) {
+        }
+        let ticks = BTreeMap::from([(0usize, noop_tick as abi::ContentTick)]);
+        let mut skipped =
+            test_registration("create:zinc_ore", Block::GOLD_ORE.default_state, 1, true).1;
+        skipped.skip_tick_events = true;
+        let skipped_rt = RuntimeBlock::from_registration(0, &mut skipped);
+        let mut normal =
+            test_registration("create:brass_casing", Block::STONE.default_state, 1, true).1;
+        let normal_rt = RuntimeBlock::from_registration(0, &mut normal);
+
+        // Passive lazy default-entity block with skip_tick_events must not be observed.
+        assert!(!super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Still observed if it has an overlay.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            true,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Lazy default-entity block without skip_tick_events is still observed when mod ticks.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&normal_rt),
+            &ticks
+        ));
+        // Non-lazy custom block entities are tracked via block-entity load, never chunk scan.
+        assert!(!super::should_observe_state(
+            true,
+            false,
+            true,
+            Some(&normal_rt),
+            &ticks
+        ));
     }
 }
