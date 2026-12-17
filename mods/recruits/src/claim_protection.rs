@@ -203,6 +203,52 @@ fn explosion_blocks(ctx: &mut ExplosionBlocks<'_>) {
     });
 }
 
+// ClaimEvents.onBucketInteract checks the point where the player's ray
+// meets the surface. A host block hit instead identifies the supporting
+// block, which can be in the adjacent chunk from the bucket destination.
+fn across_border(pos: Pos, face: u8) -> Option<Pos> {
+    let neighbor = match face {
+        2 => pos.offset(0, 0, -1),
+        3 => pos.offset(0, 0, 1),
+        4 => pos.offset(-1, 0, 0),
+        5 => pos.offset(1, 0, 0),
+        _ => return None, // Vertical faces cannot cross a claim boundary.
+    };
+    (Chunk::from_block(pos.x, pos.z) != Chunk::from_block(neighbor.x, neighbor.z))
+        .then_some(neighbor)
+}
+
+fn waterlogs_support(description: &str) -> bool {
+    // A modded block may explicitly opt out of filling. Do not infer that
+    // a custom carrier can hold water from its state string alone.
+    description.starts_with("minecraft:")
+        && description.contains("waterlogged=false")
+        && !description.contains("type=double")
+}
+
+fn fills_support(ctx: &PreUseRay<'_>, id: &str, pos: Pos) -> bool {
+    let mut state = [0];
+    if !ctx.world.read(&[pos], &mut state) {
+        return false;
+    }
+    match id {
+        "minecraft:powder_snow_bucket" => moddedmc_api::content::state_properties::require()
+            .ok()
+            .and_then(|properties| properties.get(state[0]))
+            .is_some_and(|properties| properties.replaceable),
+        "minecraft:lava_bucket" | "minecraft:sulfur_cube_bucket" => false,
+        // Water and aquatic mobs use the same placement route. Sneaking
+        // skips a waterloggable support and pours into the next cell.
+        _ => {
+            !ctx.sneaking
+                && CONTENT
+                    .get()
+                    .and_then(|content| content.describe_state(state[0]))
+                    .is_some_and(|description| waterlogs_support(&description))
+        }
+    }
+}
+
 fn use_ray(ctx: &PreUseRay<'_>) -> bool {
     if !crate::config::claims().enabled || ctx.world.dimension_id() != Some("minecraft:overworld") {
         return false;
@@ -221,12 +267,19 @@ fn use_ray(ctx: &PreUseRay<'_>) -> bool {
         && id.starts_with("minecraft:")
         && (id == "minecraft:bucket" || id.ends_with("_bucket"))
     {
-        let pick = if id == "minecraft:bucket" {
-            crate::units::pick_fluid_source(ctx.world, ctx.eye, ctx.end, hit)
-        } else {
-            hit
+        if id == "minecraft:bucket" {
+            return crate::units::pick_fluid_source(ctx.world, ctx.eye, ctx.end, hit)
+                .is_some_and(|pos| !permits(ctx.world, ctx.player, pos, Action::Bucket));
+        }
+        let Some((pos, face)) = ctx.block else {
+            return false;
         };
-        return pick.is_some_and(|pos| !permits(ctx.world, ctx.player, pos, Action::Bucket));
+        return !permits(ctx.world, ctx.player, pos, Action::Bucket)
+            || (id != "minecraft:milk_bucket"
+                && across_border(pos, face).is_some_and(|next| {
+                    !permits(ctx.world, ctx.player, next, Action::Bucket)
+                        && !fills_support(ctx, &id, pos)
+                }));
     }
     let Some(pos) = hit else {
         return false;
@@ -282,4 +335,41 @@ fn protected_block(id: &str) -> bool {
             | "minecraft:chiseled_bookshelf"
             | "minecraft:decorated_pot"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Pos, across_border, waterlogs_support};
+
+    #[test]
+    fn bucket_checks_the_neighbor_only_across_a_horizontal_chunk_boundary() {
+        let p = Pos {
+            x: -16,
+            y: 64,
+            z: 15,
+        };
+        assert_eq!(across_border(p, 4), Some(p.offset(-1, 0, 0)));
+        assert_eq!(across_border(p, 3), Some(p.offset(0, 0, 1)));
+        for face in [0, 1, 2, 5] {
+            assert_eq!(across_border(p, face), None);
+        }
+        let q = Pos { x: -1, y: 64, z: 0 };
+        assert_eq!(across_border(q, 5), Some(q.offset(1, 0, 0)));
+        assert_eq!(across_border(q, 2), Some(q.offset(0, 0, -1)));
+    }
+
+    #[test]
+    fn only_dry_non_double_vanilla_supports_can_absorb_water() {
+        assert!(waterlogs_support(
+            "minecraft:stone_slab[type=bottom,waterlogged=false]"
+        ));
+        assert!(!waterlogs_support(
+            "minecraft:stone_slab[type=double,waterlogged=false]"
+        ));
+        assert!(!waterlogs_support(
+            "minecraft:stone_slab[type=bottom,waterlogged=true]"
+        ));
+        assert!(!waterlogs_support("other:valve[waterlogged=false]"));
+        assert!(!waterlogs_support("minecraft:stone"));
+    }
 }
