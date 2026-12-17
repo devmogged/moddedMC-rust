@@ -22,7 +22,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             if profile != "ancient_tome_lore" {
                 return Err(RegistrationError::InvalidDefinition);
             }
-            fields.insert("minecraft:lore".into(), crate::ancient_tomes::blank_tooltip());
+            fields.insert(
+                "minecraft:lore".into(),
+                crate::ancient_tomes::blank_tooltip(),
+            );
             Ok(())
         },
     )?;
