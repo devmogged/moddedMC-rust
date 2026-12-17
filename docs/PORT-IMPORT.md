@@ -1549,6 +1549,14 @@ Some registries pass a resource ID through a helper or also put every item in cr
 
 For food, the reader distinguishes older saturation multipliers from the absolute saturation and eating duration in 1.21 records. It recognizes single-serving bowl returns and literal vanilla status effects, including simple effect suppliers. Legacy `meat()` foods contribute to `minecraft/tags/item/meat.json`. Check this file alongside the generated module. The writer refuses to replace local edits. The Survival trial checks tag membership and bowl returns. It checks guaranteed effects that last at least 100 ticks and leaves chance-based behavior to the component tests.
 
+For a food that naturally grants an effect which permits eating at full hunger, also test the effect and untouched food stack across an ordinary restart:
+
+```powershell
+python scripts/port_food_gate.py --mod farmersdelight --item farmersdelight:beef_stew --effect farmersdelight:nourishment --remainder minecraft:bowl --out cache/beef-stew-gate.txt
+```
+
+Run the generated scenario with the corresponding native package. It checks refusal without the effect, one successful use of the original stack at full hunger after restart, exact container return, and refusal again after removing the effect. It does not treat provider-gated use as an always-edible item default or prove expiry timing.
+
 A literal `craftRemainder(Items.…)` on a supported factory registers a crafting remainder for a reviewed named vanilla item such as a bottle, bucket or stick. Plain items do not inherit an eating return from that property. The reviewed Farmer's Delight `ConsumableItem` also returns its crafting remainder after eating; the importer records that separately as `minecraft:use_remainder`. Unmapped legacy symbols, dynamic remainder suppliers and other item subclasses stay in review.
 
 A named food-builder `usingConvertsTo(Items.…)` on a plain item sets only its use remainder. If the item declares a separate crafting remainder, both returns keep their source values. Conflicting conversions, unrecognized targets and food classes that override use completion stay in review.
