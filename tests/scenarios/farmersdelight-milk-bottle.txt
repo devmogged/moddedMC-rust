@@ -2,35 +2,51 @@
 mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1027
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+await-cmd 8 Test passed && execute if block 1025 105 1027 minecraft:crafting_table
 botstart tester
 await 30 \[bot\] joined as tester
-wait 2
 cmd gamemode survival tester
 cmd tp tester 1025.5 105 1025.5
-wait 2
-cmd fill 1020 105 1020 1030 109 1030 minecraft:air
-cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
-cmd setblock 1025 105 1027 minecraft:crafting_table
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot expect block-within 20 1025 105 1027 minecraft:crafting_table
+await 22 \[bot\] expect block ok 1025 105 1027 crafting_table
 cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
 cmd item replace entity tester hotbar.1 with minecraft:glass_bottle 4
 wait 0.5
 bot use 1025 105 1027
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:milk_bucket 1
+await 10 expect inventory ok slot 37 milk_bucket 1
 bot inventory-click 37 left
 bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:milk_bucket 1
+await 10 expect inventory ok slot 1 milk_bucket 1
 bot inventory-click 38 left
+bot expect inventory-within 8 cursor minecraft:glass_bottle 4
+await 10 expect inventory ok cursor glass_bottle 4
 bot inventory-click 2 right
 bot inventory-click 3 right
 bot inventory-click 4 right
-wait 0.5
+bot expect inventory-within 8 slot 4 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 4 glass_bottle 1
+bot expect inventory-within 8 cursor minecraft:glass_bottle 1
+await 10 expect inventory ok cursor glass_bottle 1
 bot expect slot 0 minecraft:air 0
 await 5 \[bot\] expect inventory ok slot 0 air 0
 bot inventory-click 5 left
-wait 0.5
+bot expect inventory-within 8 slot 0 farmersdelight:milk_bottle 4
+await 10 expect inventory ok slot 0 farmersdelight:milk_bottle 4
 bot inventory-click 0 left
+bot expect inventory-within 8 cursor farmersdelight:milk_bottle 4
+await 10 expect inventory ok cursor farmersdelight:milk_bottle 4
 bot inventory-click 37 left
+bot expect inventory-within 8 slot 37 farmersdelight:milk_bottle 4
+await 10 expect inventory ok slot 37 farmersdelight:milk_bottle 4
 bot inventory-close
-wait 0.5
 await-cmd 5 tester has the following entity data: "farmersdelight:milk_bottle" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 tester has the following entity data: 4$ && data get entity tester Inventory[{Slot:0b}].count
 await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
@@ -65,5 +81,6 @@ await-cmd 5 Found 3 matching item && clear tester minecraft:glass_bottle 0
 bot use-item main
 await-cmd 10 tester has the following entity data: "minecraft:glass_bottle" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 Found 4 matching item && clear tester minecraft:glass_bottle 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

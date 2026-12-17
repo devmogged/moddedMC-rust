@@ -58,12 +58,24 @@ cmd tp tester 1027.5 106 1025.5
 await 20 \[bot\] teleported to Vector3 \{ x: 1027.5, y: 106.0, z: 1025.5 \}
 await-cmd 10 Test passed && execute if block 1027 107 1027 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
 bot use 1027 107 1027 north
-wait 0.5
+# Confirm each ingredient reached its own slot before closing the menu.
+bot expect inventory-within 8 slot 47 farmersdelight:milk_bottle 1
+await 10 expect inventory ok slot 47 farmersdelight:milk_bottle 1
 bot inventory-click 47 shift-left
+await-cmd 8 has the following block data: "farmersdelight:milk_bottle"$ && data get block 1027 107 1027 Inventory.Items[{Slot:0L}].id
 bot inventory-click 48 left
+bot expect inventory-within 8 cursor minecraft:cocoa_beans 2
+await 10 expect inventory ok cursor cocoa_beans 2
 bot inventory-click 1 right
+bot expect inventory-within 8 slot 1 minecraft:cocoa_beans 1
+await 10 expect inventory ok slot 1 cocoa_beans 1
 bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:cocoa_beans 1
+await 10 expect inventory ok slot 2 cocoa_beans 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
 bot inventory-click 49 shift-left
+await-cmd 8 has the following block data: "minecraft:sugar"$ && data get block 1027 107 1027 Inventory.Items[{Slot:3L}].id
 bot inventory-close
 await-cmd 65 has the following block data: "farmersdelight:hot_cocoa"$ && data get block 1027 107 1027 Inventory.Items[{Slot:6L}].id
 await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=107,z=1027.5,distance=..10,nbt={Item:{id:"minecraft:glass_bottle",count:1}}]
