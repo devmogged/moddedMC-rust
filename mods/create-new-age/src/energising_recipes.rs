@@ -80,6 +80,66 @@ pub fn required_energy(energy: i32, count: i32) -> i64 {
 }
 
 impl Recipe {
+    /// Snapshot the effective standalone recipe, not its reloadable resource id.
+    /// Create's Java behaviour retains the selected recipe while the item is held.
+    pub(crate) fn reservation(&self) -> Nbt {
+        let results = self
+            .results
+            .iter()
+            .map(|result| {
+                Nbt::Compound(HashMap::from([
+                    ("Stack".into(), Nbt::Compound(result.stack.clone())),
+                    ("Count".into(), Nbt::Int(result.count)),
+                    ("Chance".into(), Nbt::Float(result.chance)),
+                ]))
+            })
+            .collect();
+        Nbt::Compound(HashMap::from([
+            ("Version".into(), Nbt::Byte(1)),
+            ("Id".into(), Nbt::String(self.id.clone())),
+            ("Energy".into(), Nbt::Int(self.energy)),
+            ("Results".into(), Nbt::List(results)),
+        ]))
+    }
+
+    pub(crate) fn from_reservation(reservation: &Nbt) -> Option<Self> {
+        let Nbt::Compound(quote) = reservation else {
+            return None;
+        };
+        if quote.get("Version") != Some(&Nbt::Byte(1)) {
+            return None;
+        }
+        let Nbt::String(id) = quote.get("Id")? else {
+            return None;
+        };
+        let Nbt::Int(energy) = quote.get("Energy")? else {
+            return None;
+        };
+        let Nbt::List(results) = quote.get("Results")? else {
+            return None;
+        };
+        if id.is_empty() || *energy < 0 || !(1..=4).contains(&results.len()) {
+            return None;
+        }
+        let results = results.iter().map(|raw| {
+            let Nbt::Compound(raw) = raw else { return None };
+            let Nbt::Compound(stack) = raw.get("Stack")? else { return None };
+            let Nbt::Int(count) = raw.get("Count")? else { return None };
+            let Nbt::Float(chance) = raw.get("Chance")? else { return None };
+            if !matches!(stack.get("id"), Some(Nbt::String(id)) if id.contains(':') && id != "minecraft:air")
+                || stack.keys().any(|key| key != "id" && key != "components")
+                || stack.get("components").is_some_and(|v| !matches!(v, Nbt::Compound(_)))
+                || !(1..=99).contains(count) || !chance.is_finite() || *chance <= 0.
+            { return None }
+            Some(Output { stack: stack.clone(), count: *count, chance: *chance })
+        }).collect::<Option<_>>()?;
+        Some(Self {
+            id: id.clone(),
+            energy: *energy,
+            results,
+        })
+    }
+
     /// The released energiser rolls each result once, then multiplies its
     /// count by the entire transported input stack. Preserve components.
     pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
@@ -228,5 +288,54 @@ mod result_tests {
             Nbt::Compound(output),
             fastnbt::nbt!({"id": "create_new_age:overcharged_diamond", "count": 3i32})
         );
+    }
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[test]
+    fn same_resource_id_can_have_two_distinct_paid_contracts() {
+        let load = |energy, id: &str, marker| {
+            let mut book = Book::default();
+            let json = serde_json::json!({
+                "type": "create_new_age:energising", "energy_needed": energy,
+                "ingredients": [{ "item": "minecraft:amethyst_shard" }],
+                "results": [{ "id": id, "count": 2, "chance": 1.,
+                    "components": { "minecraft:custom_data": { "Proof": marker } } }]
+            });
+            book.add(
+                "test:same_id".into(),
+                json.to_string().as_bytes(),
+                |_| Vec::new(),
+                |_| true,
+            )
+            .unwrap();
+            book.matching("minecraft:amethyst_shard")
+                .unwrap()
+                .reservation()
+        };
+        let old = load(2000, "minecraft:quartz", 181);
+        let new = load(500, "minecraft:lapis_lazuli", 282);
+        assert_ne!(old, new);
+        let quote = Recipe::from_reservation(&old).unwrap();
+        assert_eq!(quote.energy, 2000);
+        let [stack]: [Vec<u8>; 1] = quote.roll_stack(2, || 0.).unwrap().try_into().unwrap();
+        let decoded: HashMap<String, Nbt> = fastnbt::from_bytes(&stack).unwrap();
+        assert_eq!(decoded["id"], Nbt::String("minecraft:quartz".into()));
+        assert_eq!(decoded["count"], Nbt::Int(4));
+        let Nbt::Compound(components) = &decoded["components"] else {
+            panic!("components lost")
+        };
+        let Nbt::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("custom data lost")
+        };
+        assert_eq!(custom["Proof"], Nbt::Int(181));
+        let Nbt::Compound(mut damaged) = new else {
+            unreachable!()
+        };
+        damaged.insert("Version".into(), Nbt::Byte(99));
+        assert!(Recipe::from_reservation(&Nbt::Compound(damaged)).is_none());
     }
 }
