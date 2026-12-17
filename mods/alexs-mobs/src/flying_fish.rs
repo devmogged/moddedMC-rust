@@ -4,7 +4,6 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
-    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
@@ -474,15 +473,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Flying Fish",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Flying Fish")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;

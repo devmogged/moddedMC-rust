@@ -1,6 +1,39 @@
 //! Persistent fish state travels through the native bucket's mod data compound.
-use moddedmc_api::{entities::Entity, mobs};
+use fastnbt::Value;
+use moddedmc_api::{
+    RegistrationError, Registry,
+    entities::Entity,
+    items::{self, Item},
+    mobs,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+/// 1.22.9 creates these buckets with stacksTo(1) and no food. Keep the
+/// modern cod bucket's capture and release behavior, not its nutrition.
+pub(super) fn register_cod_carrier(
+    reg: &mut Registry<'_>,
+    id: &str,
+    display_name: &str,
+) -> Result<(), RegistrationError> {
+    let item = Item {
+        id,
+        display_name,
+        carrier: "minecraft:cod_bucket",
+        model: "minecraft:item/cod_bucket",
+    };
+    let components = crate::MobNbt::from([(
+        "!minecraft:food".into(),
+        Value::Compound(crate::MobNbt::new()),
+    )]);
+    let stack = fastnbt::to_bytes(&crate::MobNbt::from([
+        ("id".into(), Value::String(item.carrier.into())),
+        ("components".into(), Value::Compound(components)),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults_with_removals()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(reg, &item, &stack)
+}
 
 #[derive(Serialize, Deserialize)]
 struct FishState {

@@ -285,15 +285,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Comb Jelly",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Comb Jelly")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;

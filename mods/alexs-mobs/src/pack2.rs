@@ -565,12 +565,6 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:rabbit_foot",
             "minecraft:item/rabbit_foot",
         ),
-        (
-            BUCKET,
-            "Bucket of Mimic Octopus",
-            "minecraft:cod_bucket",
-            "minecraft:item/cod_bucket",
-        ),
     ] {
         items.add_item(
             reg,
@@ -582,6 +576,7 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Mimic Octopus")?;
     let defaults = items::require_defaults().map_err(missing)?;
     let dust = fastnbt::to_bytes(&HashMap::from([
         ("id", string("minecraft:paper")),

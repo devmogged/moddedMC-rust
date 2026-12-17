@@ -1134,15 +1134,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:mudskipper_hurt",
         "alexsmobs:mudskipper_walk",
     )?;
-    moddedmc_api::items::require().map_err(missing)?.add_item(
-        reg,
-        &moddedmc_api::items::Item {
-            id: BUCKET,
-            display_name: "Bucket of Mudskipper",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Mudskipper")?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

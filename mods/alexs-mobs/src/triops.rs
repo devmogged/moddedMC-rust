@@ -7,7 +7,6 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment,
     interaction::{self, UseMob, UseResult},
-    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
@@ -751,15 +750,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_tick),
         None,
     )?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Triops",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Triops")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
