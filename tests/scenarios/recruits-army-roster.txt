@@ -191,6 +191,9 @@ bot physics manual
 await 10 \[bot\] did: physics manual
 await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..2]
 await-cmd 60 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1023 101 1023 unless loaded 1030 101 1025
+# An unknown group must not fall back to the owner's unloaded roster.
+bot cmd recruits group no_such_roster formation-follow line
+await 15 Unknown owned group or banner color
 bot cmd recruits group blue formation-follow line
 await 15 Formation line: updated 0, queued 1 for unloaded recruits \(1 selected\)
 bot quit
