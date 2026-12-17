@@ -2,20 +2,22 @@ mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 # Sustained airborne target, followed by grounded target and combat cleanup.
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 125 1035.5
 cmd forceload add 1000 1000 1060 1060
-wait 12
+await-cmd 60 ^Test passed && execute if loaded 1000 100 1000 if loaded 1000 100 1008 if loaded 1000 100 1024 if loaded 1000 100 1040 if loaded 1000 100 1056 if loaded 1008 100 1000 if loaded 1008 100 1008 if loaded 1008 100 1024 if loaded 1008 100 1040 if loaded 1008 100 1056 if loaded 1024 100 1000 if loaded 1024 100 1008 if loaded 1024 100 1024 if loaded 1024 100 1040 if loaded 1024 100 1056 if loaded 1040 100 1000 if loaded 1040 100 1008 if loaded 1040 100 1024 if loaded 1040 100 1040 if loaded 1040 100 1056 if loaded 1056 100 1000 if loaded 1056 100 1008 if loaded 1056 100 1024 if loaded 1056 100 1040 if loaded 1056 100 1056
 cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd time set midnight
+cmd time set noon
 cmd saintsdragons spawn raevyx 1025 100 1025
 await 30 saintsdragons:raevyx: spawned
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add flight_probe
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["flight_target"]}
+# DragonEntity.isAlly protects village defenders. Use a 100-HP hostile attacker.
+cmd summon minecraft:husk 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Tags:["flight_target"],attributes:[{id:"minecraft:max_health",base:100d}],Health:100f}
+await 10 Summoned new Husk
 cmd damage @e[tag=flight_probe,limit=1] 1 minecraft:mob_attack by @e[tag=flight_target,limit=1]
 await-cmd 20 ^Test passed && execute if entity @e[tag=flight_probe,nbt={NoGravity:1b},limit=1]
 # Sustained combat flight survives a brief ground contact.
