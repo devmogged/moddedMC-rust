@@ -356,6 +356,7 @@ fn supported(stack: &Compound) -> bool {
                 || crate::cooking::kind(id).is_some()
                 || crate::jukebox::Tier::of(id).is_some()
                 || crate::workstation::Kind::of(id).is_some()
+                || crate::alchemy::slots(id).is_some()
         })
 }
 
@@ -550,6 +551,7 @@ pub(crate) fn apply(
         crate::hopper_upgrades::changed(event.world, container.position);
         crate::magnets::changed(event.world, container.position);
         crate::feeding::changed(event.world, container.position);
+        crate::alchemy::changed(event.world, container.position);
         crate::cooking::changed(event.world, container.position);
         container.update_comparators(event.world);
         crate::pages::schedule_refresh(event.world, container.position);
