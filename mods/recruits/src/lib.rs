@@ -198,6 +198,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::BoundedRoutes)?;
         pillagers::initialize(ai)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;

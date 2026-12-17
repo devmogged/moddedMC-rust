@@ -2607,6 +2607,26 @@ fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
     true
 }
 
+// The host's ordinary walk_to may finish one block short of the requested
+// cell. This leaves a guard retrying forever next to its post after a detour.
+// On the final approach only, ask for a path ending inside the hold radius.
+// Keep the normal route for a blocked post, a mount or a distant approach.
+fn finish_hold(ai: MobAi, mob: Entity<'_>, state: &Recruit, current: [f64; 3]) -> bool {
+    if state.order == Order::Return || !near(current, state.anchor, 2.0) || mob.vehicle().is_some()
+    {
+        return false;
+    }
+    let query = moddedmc_api::abi::NavigationQuery {
+        target: moddedmc_api::abi::Vec3(state.anchor),
+        max_nodes: 8,
+        avoid_water: false,
+    };
+    ai.navigation_route(mob, query).is_some_and(|route| {
+        at_order_anchor(state, route.endpoint.0)
+            && ai.follow_navigation_route(mob, query, route.endpoint.0, 1.0)
+    })
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -2720,7 +2740,7 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 hold_retry_due(mob.id(), phase, needs_move)
             };
             if needs_move {
-                if due {
+                if due && !finish_hold(*ai, mob, state, current) {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
                 return false;
