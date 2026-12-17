@@ -8,7 +8,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    blocks, controller, cooking,
+    barrel_material_brush, blocks, controller, cooking,
     decoration::{self, CUSTOM, DYE_TAGS, PAINTBRUSH, TINTS},
     decoration_parts::{self, NO_TINT},
     filters,
@@ -32,6 +32,9 @@ fn programmed(event: &UseBlock<'_>) -> Option<(Vec<u8>, [i32; 2])> {
 }
 
 pub(crate) fn apply(event: &UseBlock<'_>, saved: &EntitySnapshot) -> Option<BlockUseResult> {
+    if let Some(result) = barrel_material_brush::apply(event, saved, false) {
+        return Some(result);
+    }
     let (held, selected) = programmed(event)?;
     // A programmed brush owns this click even if no payment can clear.
     if saved.state == event.state {
@@ -44,6 +47,9 @@ pub(crate) fn apply_network(
     event: &UseBlock<'_>,
     saved: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
+    if let Some(result) = barrel_material_brush::apply(event, saved, true) {
+        return Some(result);
+    }
     let (mut held, selected) = programmed(event)?;
     if saved.state != event.state {
         return Some(BlockUseResult::Success);
@@ -124,6 +130,7 @@ fn commit(
     }
     let plan = decoration_parts::paint_plan(before, selected, credit, stock).ok()?;
     decoration::set_array(custom, BRUSH_CREDIT, plan.remaining_credit.map(i32::from));
+    target.remove(crate::barrel_material::MATERIALS);
     decoration::set_array(&mut target, TINTS, plan.colors);
     let new_brush = cooking::bytes(&brush)?;
     let new_target = cooking::bytes(&target)?;

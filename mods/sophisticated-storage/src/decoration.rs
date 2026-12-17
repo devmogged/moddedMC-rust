@@ -1,6 +1,5 @@
 //! Decoration Table: finite physical slots, fractional dye credit, recoverable output.
-//! The stock menu exposes the 16 named color presets; bespoke overlays and material
-//! inheritance are deliberately separate work.
+//! Stock named-color and uniform-material results share one journal.
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -21,7 +20,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API, BLOCK_REACH_SQUARED, MENU, STORAGE_ACCESS, blocks, cooking,
+    API, BLOCK_REACH_SQUARED, MENU, STORAGE_ACCESS, barrel_material, barrel_material_brush, blocks,
+    cooking,
     decoration_parts::{self, DyePlan, NO_TINT},
     filters,
     inventory::{Compound, Inventory, decode_stack},
@@ -31,11 +31,13 @@ use crate::{
 const MENU_MARKER: u64 = (1 << 62) | (1 << 61);
 const MENU_MASK: u64 = 7 << 61;
 const SLOTS: usize = 45;
-const PHYSICAL: usize = 4;
+const MATERIAL_SAMPLE: usize = 4;
+const PHYSICAL: usize = MATERIAL_SAMPLE + 1;
 const RESULT: usize = 8;
 const MAIN: usize = 9;
 const ACCENT: usize = 27;
 const CREDIT: &str = "sophisticatedstorage:decoration_credit";
+const MATERIAL_CREDIT: &str = "sophisticatedstorage:decoration_material_credit";
 const SELECTION: &str = "sophisticatedstorage:decoration_selection";
 pub(crate) const TINTS: &str = "sophisticatedstorage:decoration_tints";
 pub(crate) const PAINTBRUSH: &str = "sophisticatedstorage:paintbrush";
@@ -163,15 +165,22 @@ pub(crate) fn is_state(state: u32) -> bool {
         .is_some_and(|id| id.split('[').next() == Some(crate::release_catalog::DECORATION_TABLE))
 }
 
-fn accepted(slot: usize, stack: &[u8]) -> Option<bool> {
-    let stack = decode_stack(stack)?;
+fn accepted(slot: usize, raw: &[u8]) -> Option<bool> {
+    let stack = decode_stack(raw)?;
     let id = filters::item_id(&stack)?;
     Some(match slot {
         // Scope: Storage's own registered base and tiered containers.
-        0 => id == PAINTBRUSH || blocks::STORAGE.iter().any(|block| block.id == id),
-        1..PHYSICAL => moddedmc_api::tags::require()
-            .ok()?
-            .contains("item", DYE_TAGS[slot - 1], id),
+        0 => {
+            id == PAINTBRUSH
+                || barrel_material_brush::simple_holder_item(id)
+                || blocks::STORAGE.iter().any(|block| block.id == id)
+        }
+        MATERIAL_SAMPLE => crate::barrel_material::sample(raw).is_some(),
+        1..MATERIAL_SAMPLE => {
+            moddedmc_api::tags::require()
+                .ok()?
+                .contains("item", DYE_TAGS[slot - 1], id)
+        }
         _ => false,
     })
 }
@@ -270,13 +279,15 @@ pub(crate) fn placed(event: &mut BlockItemPlaced<'_>) {
 }
 
 pub(crate) fn decorate_drop(stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
-    let data = fastnbt::from_bytes(saved).ok()?;
+    let data: Compound = fastnbt::from_bytes(saved).ok()?;
     let tints = colors(&data, TINTS)?;
-    if tints == [NO_TINT; 2] {
+    let mut item = decode_stack(stack)?;
+    let materials = crate::barrel_material::decorate_drop(&mut item, &data).is_some();
+    if tints != [NO_TINT; 2] {
+        tint_item(&mut item, tints)?;
+    } else if !materials {
         return None;
     }
-    let mut item = decode_stack(stack)?;
-    tint_item(&mut item, tints)?;
     cooking::bytes(&item)
 }
 
@@ -326,17 +337,105 @@ fn program_brush(before: [i32; 2], selected: [i32; 2], credit: [u8; 3]) -> Optio
     })
 }
 
-fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
+enum ResultPayment {
+    Dye(DyePlan),
+    BrushSample,
+    Material {
+        id: &'static str,
+        blocks: u32,
+        credit: u32,
+    },
+}
+
+fn material_result(
+    inv: &Inventory,
+    mut item: Compound,
+    stock: u32,
+    sample: &[u8],
+) -> Option<(Compound, ResultPayment)> {
+    let id = barrel_material::sample(sample)?;
+    let item_id = filters::item_id(&item)?;
+    let needed;
+    if barrel_material_brush::simple_holder_item(item_id) {
+        match barrel_material::custom(&item)?.and_then(|d| d.get(barrel_material_brush::SIMPLE)) {
+            Some(Value::String(prior)) if prior.as_str() == id => return None,
+            Some(Value::String(prior)) if barrel_material::approved(prior) => {}
+            Some(_) => return None,
+            None => {}
+        }
+        let parts = compound_at_mut(compound_at_mut(&mut item, "components")?, CUSTOM)?;
+        parts.insert(
+            barrel_material_brush::SIMPLE.into(),
+            Value::String(id.into()),
+        );
+        needed = barrel_material_brush::PARTS_PER_BLOCK;
+    } else {
+        let brush = item_id == PAINTBRUSH;
+        if !brush
+            && (item_colors(&item)? != [NO_TINT; 2]
+                || !blocks::STORAGE.iter().any(|b| {
+                    b.id == item_id && b.family == blocks::Family::Barrel && !b.is_limited()
+                }))
+        {
+            return None;
+        }
+        let selected = [Some(id); 7];
+        let previous = match barrel_material::custom(&item)?
+            .and_then(|data| data.get(barrel_material::MATERIALS))
+        {
+            None => [None; 7],
+            Some(Value::Compound(map)) => barrel_material::inflate(map)?,
+            Some(_) => return None,
+        };
+        if previous == selected {
+            return None;
+        }
+        needed = barrel_material_brush::costs(previous, selected)
+            .get(id)
+            .copied()
+            .unwrap_or_default();
+        barrel_material::write_item(&mut item, barrel_material::compact(selected))?;
+        if brush {
+            tint_item(&mut item, [NO_TINT; 2])?;
+            return Some((item, ResultPayment::BrushSample));
+        }
+    }
+    let credit = match inv.entity_data().get(MATERIAL_CREDIT) {
+        None => 0,
+        Some(Value::Compound(data)) => match data.get(id) {
+            None => 0,
+            Some(Value::Int(value)) => u32::try_from(*value).ok()?,
+            Some(_) => return None,
+        },
+        Some(_) => return None,
+    };
+    let (blocks, credit) = barrel_material_brush::payment(needed, credit)?;
+    (blocks <= stock).then_some((item, ResultPayment::Material { id, blocks, credit }))
+}
+
+fn preview(inv: &Inventory) -> Option<(Compound, ResultPayment)> {
     let (_, source) = inv.preview(0)?;
     if accepted(0, &source) != Some(true) {
         return None;
     }
     let mut item = decode_stack(&source)?;
+    if let Some((stock, sample)) = inv.preview(MATERIAL_SAMPLE) {
+        return material_result(inv, item, stock, &sample);
+    }
     let credit = array(inv.entity_data(), CREDIT, [0; 3])?;
     let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
     let before = item_colors(&item)?;
     let selected = colors(inv.entity_data(), SELECTION)?;
-    let plan = if filters::item_id(&item)? == PAINTBRUSH {
+    let id = filters::item_id(&item)?;
+    let brush = id == PAINTBRUSH;
+    if !brush
+        && (barrel_material_brush::simple_holder_item(id)
+            || barrel_material::custom(&item)?
+                .is_some_and(|data| data.contains_key(barrel_material::MATERIALS)))
+    {
+        return None;
+    }
+    let plan = if brush {
         program_brush(before, selected, credit)?
     } else {
         let stock = std::array::from_fn(|i| {
@@ -347,7 +446,11 @@ fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
         decoration_parts::plan(before, selected, [true; 2], credit, stock).ok()?
     };
     tint_item(&mut item, plan.colors)?;
-    Some((item, plan))
+    if brush {
+        compound_at_mut(compound_at_mut(&mut item, "components")?, CUSTOM)?
+            .remove(crate::barrel_material::MATERIALS);
+    }
+    Some((item, ResultPayment::Dye(plan)))
 }
 
 fn access() -> [Access; SLOTS] {
@@ -672,8 +775,7 @@ fn result(
     quick: bool,
 ) -> Option<()> {
     let (item, plan) = preview(inv)?;
-    debug_assert!(plan.parts.iter().sum::<u8>() <= decoration_parts::ITEM_PARTS);
-    debug_assert!(plan.parts != [0; 3] || filters::item_id(&item) == Some(PAINTBRUSH));
+
     let raw = cooking::bytes(&item)?;
     let native = API.get()?.stacks.info(&raw)?.max_count;
     let inventory = player_transactions::require_archive_transfers()
@@ -705,17 +807,39 @@ fn result(
     };
     let (_, source) = inv.preview(0)?;
     inv.take(0, 1, Some(&source))?;
-    for (i, units) in plan.dye_items.into_iter().enumerate() {
-        if units > 0 {
-            let (_, dye) = inv.preview(i + 1)?;
-            inv.take(i + 1, u32::from(units), Some(&dye))?;
+    match plan {
+        ResultPayment::BrushSample => {}
+        ResultPayment::Dye(plan) => {
+            debug_assert!(plan.parts.iter().sum::<u8>() <= decoration_parts::ITEM_PARTS);
+            debug_assert!(plan.parts != [0; 3] || filters::item_id(&item) == Some(PAINTBRUSH));
+            for (i, units) in plan.dye_items.into_iter().enumerate() {
+                if units > 0 {
+                    let (_, dye) = inv.preview(i + 1)?;
+                    inv.take(i + 1, u32::from(units), Some(&dye))?;
+                }
+            }
+            set_array(
+                inv.entity_data_mut(),
+                CREDIT,
+                plan.remaining_credit.map(i32::from),
+            );
+        }
+        ResultPayment::Material { id, blocks, credit } => {
+            if blocks > 0 {
+                let (_, sample) = inv.preview(MATERIAL_SAMPLE)?;
+                if barrel_material::sample(&sample)? != id {
+                    return None;
+                }
+                inv.take(MATERIAL_SAMPLE, blocks, Some(&sample))?;
+            }
+            let data = compound_at_mut(inv.entity_data_mut(), MATERIAL_CREDIT)?;
+            if credit == 0 {
+                data.remove(id);
+            } else {
+                data.insert(id.into(), Value::Int(credit as i32));
+            }
         }
     }
-    set_array(
-        inv.entity_data_mut(),
-        CREDIT,
-        plan.remaining_credit.map(i32::from),
-    );
     let replacement = inv.encode()?;
     let slots = inventory
         .slots
