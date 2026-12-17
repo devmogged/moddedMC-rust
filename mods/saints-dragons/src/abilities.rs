@@ -94,6 +94,8 @@ fn slash_ticks() -> (u64, u64, u64) {
     (mount, hit, dismount)
 }
 
+pub(crate) const GROUND_BITE_RANGE: f64 = 4.5;
+
 /// CindervaneGroundCombatBehaviour.CombatSnapshot.
 #[derive(Clone, Copy)]
 pub struct CombatSnapshot {
@@ -112,7 +114,7 @@ impl CombatSnapshot {
             return None;
         }
         Some(match kind {
-            Attack::Bite if gap <= 4.5 => 56.0 + (4.5 - gap) * 3.0,
+            Attack::Bite if gap <= GROUND_BITE_RANGE => 56.0 + (GROUND_BITE_RANGE - gap) * 3.0,
             Attack::DoubleBite if gap <= 4.75 => {
                 92.0 + (4.75 - gap) * 6.0
                     + self.away_speed.max(0.0) * 18.0
@@ -368,6 +370,28 @@ impl Abilities {
         .max_by(|(_, a), (_, b)| a.total_cmp(b))
         .map(|(i, _)| i);
         let Some(i) = index else { return false };
+        self.begin_ai_attack(now, target, i)
+    }
+
+    // GroundCombatBehaviour.handleWaterMelee and handleBiteOnlyTarget.
+    // These branches do not roll the weighted attack table or require
+    // facing; the caller checks sight and the decision timer.
+    pub(crate) fn ground_bite(&mut self, now: u64, target: i32, gap: f64) -> bool {
+        let Some(i) = ATTACKS.iter().position(|&attack| attack == Attack::Bite) else {
+            return false;
+        };
+        if gap > GROUND_BITE_RANGE
+            || self.busy()
+            || now < self.cadence
+            || now < self.cooldown[i]
+            || !configured_enabled(Attack::Bite)
+        {
+            return false;
+        }
+        self.begin_ai_attack(now, target, i)
+    }
+
+    fn begin_ai_attack(&mut self, now: u64, target: i32, i: usize) -> bool {
         let kind = ATTACKS[i];
         let (_, cadence, cooldown) = kind.timers();
         self.running = Some(Running {
@@ -474,7 +498,7 @@ impl Abilities {
                 ),
             ]
         };
-        let Some((kind, index, _)) = choices
+        let Some((_, index, _)) = choices
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
@@ -502,23 +526,7 @@ impl Abilities {
         else {
             return false;
         };
-        let (_, cadence, cooldown) = kind.timers();
-        self.running = Some(Running {
-            kind,
-            target,
-            strike_target: None,
-            start: now,
-            held: false,
-            slash_hits: 0,
-            rider: None,
-            first_hits: Vec::new(),
-        });
-        self.cadence = now + cadence;
-        self.cooldown[index] = now + cooldown;
-        self.major_until = self.major_until.max(now + kind.major_cooldown());
-        self.previous = self.last;
-        self.last = Some(kind);
-        true
+        self.begin_ai_attack(now, target, index)
     }
 
     pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
@@ -1499,5 +1507,25 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
     }
     for shot in shots.drain(..) {
         crate::effect_actors::fireball(world, mob, shot.position, shot.motion);
+    }
+}
+
+#[cfg(test)]
+mod bite_tests {
+    use super::{Abilities, Attack};
+
+    #[test]
+    fn prey_and_water_require_the_bite_range_and_respect_the_same_cooldown() {
+        let mut a = Abilities::default();
+        assert!(!a.ground_bite(100, 7, 4.51));
+        assert!(a.ground_bite(100, 7, 4.5));
+        assert_eq!(a.active(), Some(Attack::Bite));
+        assert!(!a.ground_bite(200, 7, 1.0));
+        a.running = None;
+        assert!(!a.ground_bite(119, 7, 2.0));
+        assert!(!a.ground_bite(126, 7, 2.0));
+        assert!(a.ground_bite(127, 7, 2.0));
+        assert_eq!(a.active(), Some(Attack::Bite));
+        assert!(!a.fire_active_at(127));
     }
 }

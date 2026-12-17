@@ -16,6 +16,9 @@ pub const GOAL: u64 = 200;
 #[derive(Default)]
 struct Hunt {
     prey: Option<i32>,
+    // DragonEntity.markPassiveHuntTarget is keyed to an actual hunt,
+    // not merely an entity whose type appears in a diet tag.
+    passive: Option<[u8; 16]>,
     site: Option<([f64; 3], u64)>,
     item: Option<i32>,
     next_drop_scan: u64,
@@ -69,6 +72,36 @@ pub(crate) fn tagged_prey(name: &str, target: Entity<'_>) -> bool {
     } else {
         tags.contains("entity_type", tag, &format!("minecraft:{kind}"))
     }
+}
+
+/// DragonTargetingHelper.isBiteOnlyPreyTarget: the hunt target must
+/// still be the same individual and must not have attacked the dragon.
+pub(crate) fn bite_only(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
+    let Some(uuid) = HUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .filter(|h| h.prey == Some(target))
+        .and_then(|h| h.passive)
+    else {
+        return false;
+    };
+    let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
+        return false;
+    };
+    ai.last_hurt_by(mob)
+        .is_none_or(|(attacker, _)| attacker != target)
+        && entities.with_entity(world, target, |e| mobs.uuid(e)) == Some(Some(uuid))
+}
+
+fn passive(target: Entity<'_>) -> bool {
+    // Fish in the release tags are WATER_AMBIENT, not Animal subclasses.
+    target.is_animal() == Some(true)
+        || matches!(
+            target.type_id().trim_start_matches("minecraft:"),
+            "cod" | "salmon" | "pufferfish" | "tropical_fish"
+        )
 }
 
 fn eligible(mob: Entity<'_>) -> bool {
@@ -159,6 +192,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             Some((true, _, _)) if ai.target(mob) == Some(prey) => return,
             _ => hunt.prey = None,
         }
+        hunt.passive = None;
     }
     if hunt.site.is_some()
         && let Some(target) = ai.target(mob)
@@ -215,6 +249,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && crate::senses::set_combat_target(ai, world, mob, Some(id))
     {
         hunt.prey = Some(id);
+        hunt.passive = entities
+            .with_entity(world, id, |e| if passive(e) { mobs.uuid(e) } else { None })
+            .flatten();
     }
 }
 
