@@ -24,6 +24,7 @@ const GRADE_BREED: u64 = 6033;
 const GRADE_WANDER: u64 = 6034;
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
+const LOBSTER_BUCKET: &str = "alexsmobs:lobster_bucket";
 const LOBSTER_VARIANT: &str = "alexsmobs:lobster_variant";
 const LOBSTER_VARIANTS: [&str; 6] = ["red", "blue", "yellow", "redblue", "black", "white"];
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -233,7 +234,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Destroy)?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::CompareState)?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
     items::require()?.require_crafting_remainder()?;
@@ -428,7 +429,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:item/arrow",
         ),
         (
-            "alexsmobs:lobster_bucket",
+            LOBSTER_BUCKET,
             "Bucket of Lobster",
             "minecraft:cod_bucket",
             "minecraft:item/cod_bucket",
@@ -466,11 +467,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults,
     )?;
-    mobs::require_fish_buckets().map_err(missing)?.bind(
-        reg,
-        "alexsmobs:lobster_bucket",
-        LOBSTER,
-    )?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, LOBSTER_BUCKET, LOBSTER)?;
+    // EntityLobster saves BucketVariantTag. The host restores our existing variant
+    // compound before publication; it contains no transient fields to reset.
+    buckets.preserve_data(reg, LOBSTER_BUCKET, LOBSTER_VARIANT, |_| {})?;
     // The source Arrow.isInWater always returns false, retaining ordinary
     // air drag in water. The native binding retains pickup item identity.
     items::require_arrow_ammo().map_err(missing)?.bind(
