@@ -251,6 +251,7 @@ def goal_report(row, port, gaps, outputs):
                                  draft=dict(bind=name, sha256=digest, species=sorted(c["species"] for c in calls))))
     result = dict(methods=len(row["classes"]), supported=supported, adapted=adapted, suggestions=draft, review=review,
                   families=port_goal_bindings.families(review), adapters=adapters, controllers=controllers)
+    result["targets"] = port_goals.target_plans(row)
     if "changes" in row:
         result["changes"] = row["changes"]
     return result
