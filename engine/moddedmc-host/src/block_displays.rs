@@ -68,6 +68,8 @@ fn display(display: *const abi::BlockDisplay) -> Option<(Vector3<f64>, abi::Bloc
 struct DisplayState {
     visual: Option<Arc<ItemDisplayEntity>>,
     last_pose: abi::BlockDisplay,
+    block_spin: crate::display_spin::SpinTracker,
+    visual_spin: crate::display_spin::SpinTracker,
 }
 
 struct TrackedDisplay {
@@ -102,10 +104,12 @@ impl TrackedDisplay {
 
     fn remove(&self, world: &World) {
         let mut state = lock(&self.state);
+        crate::display_spin::remove_entity(self.block.get_entity().entity_id);
         if !self.block.get_entity().removed.load(Ordering::Relaxed) {
             world.remove_entity(self.block.as_ref());
         }
         if let Some(item) = state.visual.take() {
+            crate::display_spin::remove_entity(item.get_entity().entity_id);
             world.remove_entity(item.as_ref());
         }
     }
@@ -225,6 +229,8 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
         state: Mutex::new(DisplayState {
             visual: None,
             last_pose: shown,
+            block_spin: crate::display_spin::SpinTracker::default(),
+            visual_spin: crate::display_spin::SpinTracker::default(),
         }),
     });
     display.draw(&world, block, &shown, &mut lock(&display.state).visual);
@@ -252,23 +258,39 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisp
     let prev = state.last_pose;
     let same_pose = pose_eq(&prev, &shown);
     let pos_changed = !f64_arr_eq(prev.position, shown.position);
+    let now = world.get_world_age();
+    let sample = crate::display_spin::PoseSample {
+        position: shown.position,
+        translation: shown.translation,
+        rotation: shown.rotation,
+        scale: shown.scale,
+        brightness: shown.brightness,
+    };
     if !same_pose {
-        apply_diff(&entity.block.display, &prev, &shown);
-        if pos_changed {
-            entity.block.get_entity().set_pos(position);
+        let block_id = entity.block.get_entity().entity_id;
+        if !state.block_spin.observe(&world, block_id, now, sample) {
+            apply_diff(&entity.block.display, &prev, &shown);
+            if pos_changed {
+                entity.block.get_entity().set_pos(position);
+            }
         }
     }
     if let Some(item) = state.visual.as_ref() {
         if item.get_entity().removed.load(Ordering::Relaxed) {
+            state.visual_spin = crate::display_spin::SpinTracker::default();
             if let Some(block) =
                 BlockStateId::from_runtime_id(entity.block.get_block_state() as u32)
             {
                 entity.draw(&world, block, &shown, &mut state.visual);
             }
         } else if !same_pose {
-            apply_diff(&item.display, &prev, &shown);
-            if pos_changed {
-                item.get_entity().set_pos(position);
+            let item_id = item.get_entity().entity_id;
+            let item_arc = item.clone();
+            if !state.visual_spin.observe(&world, item_id, now, sample) {
+                apply_diff(&item_arc.display, &prev, &shown);
+                if pos_changed {
+                    item_arc.get_entity().set_pos(position);
+                }
             }
         }
     }

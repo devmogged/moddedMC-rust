@@ -56,6 +56,12 @@ impl Capture {
         {
             return Ok(());
         }
+        if packet.id == p::CUSTOM_PAYLOAD.0 {
+            let mut payload = &packet.payload[..];
+            if payload.get_str_borrowed().ok() == Some(crate::compact_chunk::CHANNEL) {
+                return Ok(());
+            }
+        }
         if self.bytes.len() + 8 + packet.payload.len() > MAX_WINDOW {
             return Err("packet capture window exceeds 32 MiB".into());
         }

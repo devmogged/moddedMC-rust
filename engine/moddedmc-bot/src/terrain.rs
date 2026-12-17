@@ -51,7 +51,7 @@ impl<'a> WireState<'a> {
     }
 }
 
-enum Section {
+pub enum Section {
     Uniform(BlockStateId),
     Dense(Box<[BlockStateId]>),
 }
@@ -113,6 +113,31 @@ impl World {
                         .map_err(|error| error.to_string())?,
                 )?;
                 self.chunks.insert((x, z), chunk);
+            }
+            p::CUSTOM_PAYLOAD => {
+                let channel = bytes
+                    .get_str_borrowed()
+                    .map_err(|error| error.to_string())?;
+                if channel == crate::compact_chunk::CHANNEL {
+                    for (x, z, sections) in crate::compact_chunk::decode_batch(bytes)? {
+                        let min_section = match sections.len() {
+                            24 => -4,
+                            16 => 0,
+                            size => {
+                                return Err(format!(
+                                    "unsupported compact chunk height with {size} sections"
+                                ));
+                            }
+                        };
+                        self.chunks.insert(
+                            (x, z),
+                            Chunk {
+                                min_section,
+                                sections,
+                            },
+                        );
+                    }
+                }
             }
             p::FORGET_LEVEL_CHUNK => {
                 let chunk = CUnloadChunk::read(&mut bytes, &CURRENT_MC_VERSION)

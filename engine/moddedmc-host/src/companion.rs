@@ -12,9 +12,12 @@ const ZIP_ASSETS: u32 = 8;
 const PRE_USE_RAY: u32 = 16;
 const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
+const LOGICAL_SHAPE_RUNS: u32 = 128;
 const DISPLAY_VISIBILITY_TAGS: u32 = 256;
 const EXTENDED_ENTITY_LEASES: u32 = 512;
-// The engine interprets 0x0400, 0x0800 and 0x1000 as transport extensions.
+const COMPACT_CHUNKS: u32 = 0x0400;
+const STREAM_COMPRESSION: u32 = 0x0800;
+pub const COMPACT_ENTITY_ANIMATION: u32 = 0x1000;
 const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 pub const MOB_IDENTITY: u32 = 0x4000;
 pub const DISTANT_TERRAIN_LOD: u32 = 0x8000;
@@ -68,6 +71,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         & (PLAYER_ACTIONS
             | CUSTOM_EFFECTS
             | EXTENDED_ENTITY_LEASES
+            | COMPACT_CHUNKS
+            | STREAM_COMPRESSION
+            | COMPACT_ENTITY_ANIMATION
             | MOB_IDENTITY
             | DISTANT_TERRAIN_LOD);
     if crate::visibility_tags::enabled() {
@@ -88,6 +94,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         if catalog.manifest.is_some() || supported & ZIP_ASSETS != 0 {
             supported |= requested & BLOCK_DISPLAY_USE;
             supported |= requested & LOGICAL_SHAPES;
+            if supported & LOGICAL_SHAPES != 0 {
+                supported |= requested & LOGICAL_SHAPE_RUNS;
+            }
             if catalog.logical_block_models {
                 supported |= requested & LOGICAL_BLOCK_MODELS;
             }
@@ -143,9 +152,10 @@ mod tests {
     use crate::content_pack::Catalog;
 
     use super::{
-        ASSETS, DISTANT_TERRAIN_LOD, EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS,
-        LEGACY_ENTITY_REFRESH_TICKS, LOGICAL_BLOCK_MODELS, MOB_IDENTITY, PLAYER_ACTIONS, VERSION,
-        answer, should_refresh_entity_lease,
+        ASSETS, COMPACT_CHUNKS, COMPACT_ENTITY_ANIMATION, DISTANT_TERRAIN_LOD,
+        EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
+        LOGICAL_BLOCK_MODELS, LOGICAL_SHAPE_RUNS, LOGICAL_SHAPES, MOB_IDENTITY, PLAYER_ACTIONS,
+        STREAM_COMPRESSION, VERSION, answer, should_refresh_entity_lease,
     };
 
     fn hello(flags: u32) -> [u8; 6] {
@@ -201,8 +211,6 @@ mod tests {
 
     #[test]
     fn logical_block_models_requires_capability_only_when_used() -> Result<(), &'static str> {
-        // The engine reads this bit directly from the configuration answer.
-        const COMPACT_CHUNKS: u32 = 0x0400;
         let without_overflow = Catalog {
             manifest: Some([1u8; 32]),
             zip_sha1: [2u8; 20],
@@ -226,7 +234,16 @@ mod tests {
         assert!(answer(&hello(ASSETS | COMPACT_CHUNKS), Some(&with_overflow)).is_none());
 
         let updated_ok = answer(
-            &hello(ASSETS | PLAYER_ACTIONS | LOGICAL_BLOCK_MODELS | COMPACT_CHUNKS),
+            &hello(
+                ASSETS
+                    | PLAYER_ACTIONS
+                    | LOGICAL_SHAPES
+                    | LOGICAL_SHAPE_RUNS
+                    | LOGICAL_BLOCK_MODELS
+                    | COMPACT_CHUNKS
+                    | STREAM_COMPRESSION
+                    | COMPACT_ENTITY_ANIMATION,
+            ),
             Some(&with_overflow),
         )
         .ok_or("updated companion hello rejected")?;
@@ -236,7 +253,10 @@ mod tests {
                 .map_err(|_| "missing flag bytes")?,
         );
         assert_ne!(updated_flags & LOGICAL_BLOCK_MODELS, 0);
-        assert_eq!(updated_flags & COMPACT_CHUNKS, 0);
+        assert_ne!(updated_flags & LOGICAL_SHAPE_RUNS, 0);
+        assert_ne!(updated_flags & COMPACT_CHUNKS, 0);
+        assert_ne!(updated_flags & STREAM_COMPRESSION, 0);
+        assert_ne!(updated_flags & COMPACT_ENTITY_ANIMATION, 0);
         Ok(())
     }
 
