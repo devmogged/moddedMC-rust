@@ -45,5 +45,14 @@ cmd setblock 1032 299 1026 minecraft:stone
 await-cmd 8 ^Test passed$ && execute if block 1032 300 1026 minecraft:water[level=0] if block 1032 301 1026 minecraft:air
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:rice",count:1}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
+# The release reports source water by half, not by the waterlogged flag.
+# Imported structures can have the opposite flags; verify both cells.
+cmd tick freeze
+cmd setblock 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=false]
+cmd setblock 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 farmersdelight:wild_rice[half=lower,waterlogged=false] if block 1026 301 1026 farmersdelight:wild_rice[half=upper,waterlogged=true]
+cmd setblock 1026 299 1026 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1026 minecraft:water[level=0] if block 1026 301 1026 minecraft:air
+cmd tick unfreeze
 reject-log (?i)panicked|trapped|failed to register
 stop

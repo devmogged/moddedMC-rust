@@ -85,6 +85,31 @@ await-cmd 5 Test passed && execute if block 1029 301 1027 farmersdelight:wild_ri
 bot expect inventory-within 8 slot 36 minecraft:air 0
 await 10 ^\[bot\] expect inventory ok slot 36 air 0$
 await-cmd 8 No items were found && clear tester farmersdelight:wild_rice 0
+# Neither half can be replaced by placing stone into its cell.
+cmd setblock 1030 301 1027 minecraft:stone
+bot expect block-within 8 1030 301 1027 minecraft:stone
+await 10 ^\[bot\] expect block ok 1030 301 1027 stone$
+cmd item replace entity tester hotbar.0 with minecraft:stone
+bot expect inventory-within 8 slot 36 minecraft:stone 1
+await 10 ^\[bot\] expect inventory ok slot 36 stone 1$
+bot use 1029 299 1027 up
+await 8 ^\[bot\] did: use 1029 299 1027 up$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1029 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1029 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 Found 1 matching item && clear tester minecraft:stone 0
+bot use 1030 301 1027 west
+await 8 ^\[bot\] did: use 1030 301 1027 west$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1029 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1029 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 Found 1 matching item && clear tester minecraft:stone 0
+# The same held block can still be placed just outside the rice.
+bot use 1029 300 1026 up
+await-cmd 8 ^Test passed$ && execute if block 1029 301 1026 minecraft:stone
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 36 air 0$
+await-cmd 8 No items were found && clear tester minecraft:stone 0
 bot quit
 stop
 

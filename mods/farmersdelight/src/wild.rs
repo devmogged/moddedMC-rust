@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED, UNLOADED_STATE},
-    block_fire,
+    block_fire, block_physics,
     content::{Block, Content, NeighborShape, Placement, State, World},
     fluid_world::{self, FluidWorld},
     interaction::BlockItemPlaced,
@@ -51,6 +51,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_state_shapes()?;
     block_fire::require()?;
+    block_physics::require()?;
     let _ = HOST.set(Host {
         tags: tags::require()?,
         fluids: fluid_world::require()?,
@@ -124,25 +125,30 @@ pub(super) fn register(
             fire.set(registry, id, 60, 100, false, false)?;
         }
     }
+    // WildRiceBlock#getFluidState depends on HALF alone, even if a
+    // structure placed a nonstandard WATERLOGGED value. Keep all four
+    // selectors distinct. Unlike seagrass and tall grass, these two
+    // collision-free templates also reject placing another block into
+    // their cells (WildRiceBlock#canBeReplaced returns false).
     let states = [
         state(
             "half=lower,waterlogged=true",
-            "minecraft:seagrass",
+            "minecraft:kelp_plant",
             "farmersdelight:block/wild_rice_bottom",
         ),
         state(
             "half=lower,waterlogged=false",
-            "minecraft:tall_grass[half=lower]",
+            "minecraft:kelp_plant",
             "farmersdelight:block/wild_rice_bottom",
         ),
         state(
             "half=upper,waterlogged=false",
-            "minecraft:tall_grass[half=upper]",
+            "minecraft:rose_bush[half=upper]",
             "farmersdelight:block/wild_rice_top",
         ),
         state(
             "half=upper,waterlogged=true",
-            "minecraft:seagrass",
+            "minecraft:rose_bush[half=upper]",
             "farmersdelight:block/wild_rice_top",
         ),
     ];
@@ -156,7 +162,11 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
-    )
+    )?;
+    // The release copies TALL_GRASS, including its sounds on both halves.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, RICE, 0.0, 0.0, false, "minecraft:tall_grass")
 }
 
 fn soil(state: u32, tag: &str) -> bool {
