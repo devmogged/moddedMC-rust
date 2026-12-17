@@ -442,6 +442,16 @@ class ReadRegistrations {
                 throw new IOException("Unsupported settings class name");
             return;
         }
+        if (mode.equals("--config-static-spec")) {
+            if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && f.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    && f.fieldType().stringValue().endsWith("$Builder;"))) return;
+            for (var method : model.methods()) {
+                if (method.methodName().equalsString("<clinit>"))
+                    tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);
+            }
+            return;
+        }
         if (mode.equals("--config-fields")) {
             annotatedSettings(model, owner);
             return;

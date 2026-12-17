@@ -147,7 +147,8 @@ class ReadPortHooks {
         if (!refs.isEmpty()) links.put(method.methodName().stringValue() + method.methodType().stringValue(), refs);
     }
 
-    static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts) {
+    static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts,
+                                      boolean module, Map<String, Object> access) {
         var signature = method.methodName().stringValue() + method.methodType().stringValue();
         var overrides = new ArrayList<String>();
         if (method.code().isPresent() && !method.flags().has(AccessFlag.PRIVATE)
@@ -165,9 +166,17 @@ class ReadPortHooks {
         var listeners = new ArrayList<List<String>>();
         var registrations = new LinkedHashMap<String, Integer>();
         boolean hooked = !annotations.isEmpty() || !overrides.isEmpty();
+        var reads = new LinkedHashSet<String>();
         if (method.code().isPresent()) {
             String event = "", handle = "", parameter = "", fieldArg = "";
             for (var op : method.code().get()) {
+                // A bounded slice for configuration triage, independent of --methods.
+                // Calls on a virtual receiver cannot identify the implementation.
+                if ((module || hooked) && reads.size() <= 64 && op instanceof FieldInstruction field
+                        && field.opcode().name().startsWith("GET")) {
+                    reads.add(field.owner().asInternalName() + "." + field.name().stringValue()
+                            + ":" + field.type().stringValue());
+                }
                 String previous = fieldArg;
                 fieldArg = "";
                 if (op instanceof FieldInstruction field && field.opcode().name().equals("GETSTATIC")) {
@@ -196,6 +205,8 @@ class ReadPortHooks {
                     var owner = call.owner().asInternalName();
                     var name = call.name().stringValue();
                     String ref = owner + "." + name + call.type().stringValue();
+                    if ((module || hooked) && reads.size() <= 64 && call.opcode().name().equals("INVOKESTATIC"))
+                        reads.add(ref);
                     if (hooked && calls.size() < 129) calls.add(ref);
                     if (hooked && (name.equals("getPlayerPOVHitResult") || name.equals("is"))
                             && (operands.size() < 16 || operands.containsKey(ref)))
@@ -221,6 +232,7 @@ class ReadPortHooks {
                 }
             }
         }
+        if (!reads.isEmpty()) access.put(signature, reads);
         if (!hooked && registrations.isEmpty() && listeners.isEmpty()) return null;
         var row = new LinkedHashMap<String, Object>();
         row.put("method", signature);
@@ -242,26 +254,37 @@ class ReadPortHooks {
         var parents = new ArrayList<String>();
         model.superclass().ifPresent(base -> parents.add(base.asInternalName()));
         for (var base : model.interfaces()) parents.add(base.asInternalName());
-        var methods = new ArrayList<Map<String, Object>>();
-        var links = new LinkedHashMap<String, Object>();
-        for (var method : model.methods()) {
-            if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
-            var row = method(method, parents, contracts);
-            if (row != null) methods.add(row);
-        }
-        var result = new LinkedHashMap<String, Object>();
-        result.put("owner", model.thisClass().asInternalName());
-        result.put("annotations", annotations);
-        var config = new LinkedHashMap<String, Annotation>();
+        var config = new LinkedHashMap<String, Object>();
         for (var field : model.fields()) {
+            // A declaration is a read target, not proof of the default or that
+            // the subscribing method is enabled. The spec reader proves those operands.
+            if (field.flags().has(AccessFlag.STATIC) && field.flags().has(AccessFlag.FINAL)
+                    && contracts.contains(field.fieldType().stringValue())) {
+                config.put(field.fieldName().stringValue() + ":" + field.fieldType().stringValue(),
+                        Map.of("source", "static_final_spec_declaration"));
+            }
             for (var annotation : annotations(field)) {
                 if (annotation.className().equalsString(ZETA + "config/Config;")) {
                     config.put(field.fieldName().stringValue() + ":" + field.fieldType().stringValue(), annotation);
                 }
             }
         }
+        boolean module = !config.isEmpty() || annotations.stream()
+                .anyMatch(a -> a.className().equalsString(ZETA + "module/ZetaLoadModule;"));
+        var access = new LinkedHashMap<String, Object>();
+        var methods = new ArrayList<Map<String, Object>>();
+        var links = new LinkedHashMap<String, Object>();
+        for (var method : model.methods()) {
+            if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
+            var row = method(method, parents, contracts, module, access);
+            if (row != null) methods.add(row);
+        }
+        var result = new LinkedHashMap<String, Object>();
+        result.put("owner", model.thisClass().asInternalName());
+        result.put("annotations", annotations);
         if (!config.isEmpty()) result.put("config", config);
         if (!links.isEmpty()) result.put("links", links);
+        if (!access.isEmpty()) result.put("access", access);
         result.put("methods", methods);
         var line = new StringBuilder();
         json(line, result, 0);
