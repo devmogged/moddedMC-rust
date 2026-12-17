@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stdout
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import port_jar
 from port_basin import basin_steps, case_for, thermal_sources
@@ -15,7 +15,8 @@ from port_crafting import opening
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/port-import/cmr-basin-thermal.json"
-CMR = ROOT / "mods/create-more-recipes/resources/data/cmr/recipe"
+CMR_RECIPES = ROOT / "tests/fixtures/port-import/cmr-basin-recipes.json"
+CMR_PORT = ROOT / "mods/create-more-recipes"
 CMR_SCENARIO = ROOT / "tests/scenarios/cmr-basin-thermal.txt"
 DEMO = {
     "type": "create:mixing",
@@ -30,6 +31,21 @@ class ThermalBasinTest(unittest.TestCase):
     def setUp(self):
         self.providers = thermal_sources(json.loads(FIXTURE.read_text(encoding="utf-8")))
 
+    def cmr_recipes(self, port=None):
+        port = CMR_PORT if port is None else port
+        source = json.loads(CMR_RECIPES.read_text(encoding="utf-8"))
+        recipes = source["recipes"]
+        self.assertEqual(len(recipes), 5)
+        if (port / "Cargo.toml").is_file():
+            # Script CI sparsely checks out tests/ and scripts/. A full
+            # checkout must also agree with the port's packaged recipe data.
+            data = port / "resources/data"
+            path = data / "cmr/recipe"
+            current = {p.relative_to(data).as_posix(): json.loads(p.read_text(encoding="utf-8"))
+                       for family in ("compacting", "mixing") for p in (path / family).glob("*.json")}
+            self.assertEqual(recipes, current)
+        return recipes
+
     def test_requires_explicit_provider_without_changing_input_normalization(self):
         normalized = port_jar.target_recipe(DEMO)
         self.assertEqual(normalized["heat_requirement"], "frozen")
@@ -41,10 +57,10 @@ class ThermalBasinTest(unittest.TestCase):
     def test_audited_cmr_recipes_make_four_thermal_pairs(self):
         totals = {}
         cases = []
-        for path in sorted([*CMR.glob("mixing/*.json"), *CMR.glob("compacting/*.json")]):
-            case = case_for(json.loads(path.read_text(encoding="utf-8")),
-                            {"c:eggs": "minecraft:egg"}, {}, {}, thermal=self.providers)
-            case["path"] = path.relative_to(CMR.parent.parent).as_posix()
+        for name, recipe in sorted(self.cmr_recipes().items()):
+            path = PurePosixPath(name)
+            case = case_for(recipe, {"c:eggs": "minecraft:egg"}, {}, {}, thermal=self.providers)
+            case["path"] = name
             cases.append(case)
             totals[path.stem, path.parent.name] = (case["heat"], case["items"], case["fluids"],
                                                   case["products"][0]["id"])
@@ -70,6 +86,10 @@ class ThermalBasinTest(unittest.TestCase):
             "bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|That position is not loaded",
         ]
         self.assertEqual(CMR_SCENARIO.read_text(encoding="utf-8"), "\n".join(scenario) + "\n")
+
+    def test_sparse_checkout_uses_all_audited_recipes(self):
+        sparse = self.cmr_recipes(CMR_RECIPES.with_name("missing-cmr-port-for-test"))
+        self.assertEqual(sparse, self.cmr_recipes())
 
     def test_both_gallery_images_gated_and_wrong_levels_do_not_pass(self):
         case = case_for(DEMO, {}, {}, {}, thermal=self.providers)
