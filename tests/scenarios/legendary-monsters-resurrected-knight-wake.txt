@@ -52,15 +52,28 @@ cmd damage @e[tag=sleeper,limit=1] 10 minecraft:out_of_world
 await 10 Target is invulnerable to the given damage type
 cmd tick sprint 55t
 await 30 \[bot\].*commands.tick.sprint.report
-cmd gamemode creative keeper
 await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{state:[B;76B,77B,82B,1B,0B,2B,0B,0B,0B]}}}]
 cmd damage @e[tag=sleeper,limit=1] 10 minecraft:fall
 await 10 Target is invulnerable to the given damage type
+# Freeze preserves the selected Survival target while moving it vertically.
+# Both exact boundaries refuse a hit, rather than reducing its amount.
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~4 ~
+cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~-4 ~
+cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
+await 10 Target is invulnerable to the given damage type
 await-cmd 8 following entity data: 190f$ && data get entity @e[tag=sleeper,limit=1] Health
-# Remove armor so the inherited cap can be checked directly.
+# Just inside the lower boundary, the same ordinary hit is capped, not denied.
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~-3.75 ~
 cmd attribute @e[tag=sleeper,limit=1] minecraft:armor base set 0
 cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
 await-cmd 8 following entity data: 169f$ && data get entity @e[tag=sleeper,limit=1] Health
+cmd gamemode creative keeper
+cmd tick sprint 25t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd damage @e[tag=sleeper,limit=1] 22 minecraft:out_of_world
+await-cmd 8 following entity data: 147f$ && data get entity @e[tag=sleeper,limit=1] Health
 cmd tick unfreeze
 cmd save-all flush
 await 60 Saved the game
