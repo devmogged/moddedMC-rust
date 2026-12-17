@@ -21,6 +21,7 @@ use super::{
     save::RailwayData,
     schedule_conditions::{Progress, Settings},
     schedule_groups::Waits,
+    schedule_instructions::Instruction,
     schedule_mail::{ItemData, Program},
     signal::SignalPlan,
     station,
@@ -55,6 +56,16 @@ pub(super) struct Schedule {
     #[serde(rename = "ScheduleHolderIndex", default)]
     holder: usize,
     stops: Vec<Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) instructions: Vec<Instruction>,
+    #[serde(default)]
+    applied: usize,
+    #[serde(
+        default,
+        rename = "CurrentTitle",
+        skip_serializing_if = "String::is_empty"
+    )]
+    title: String,
     next: usize,
     waiting: u16,
     cyclic: bool,
@@ -184,9 +195,13 @@ impl Schedule {
             add(
                 stop,
                 0,
-                destination
-                    .and_then(|destination| names.get(destination))
-                    .map_or("", String::as_str),
+                if self.title.trim().is_empty() {
+                    destination
+                        .and_then(|destination| names.get(destination))
+                        .map_or("", String::as_str)
+                } else {
+                    &self.title
+                },
             );
             if self.waiting_for_condition() {
                 return result;
@@ -214,14 +229,19 @@ impl Schedule {
         let mut index = self.next;
         let mut arrival = ticks;
         let mut stop = destination;
+        let mut title = self.title.as_str();
         for _ in usize::from(dock.is_some())..self.stops.len() {
             let next = self.following(index);
-            add(
-                stop,
-                arrival,
+            if index != self.next || dock.is_some() {
+                title = Instruction::upcoming_title(&self.instructions, index, title);
+            }
+            let text = if title.trim().is_empty() {
                 next.and_then(|i| names.get(&self.stops[i]))
-                    .map_or("", String::as_str),
-            );
+                    .map_or("", String::as_str)
+            } else {
+                title
+            };
+            add(stop, arrival, text);
             let Some(i) = next.filter(|_| self.condition.is_none()) else {
                 break;
             };
@@ -276,6 +296,9 @@ impl Schedule {
             stops,
             next: 1,
             waiting: DEFAULT_WAIT,
+            instructions: Vec::new(),
+            applied: 0,
+            title: String::new(),
             cyclic,
             finished: false,
             mail: None,
@@ -303,6 +326,9 @@ impl Schedule {
             stops: vec![start.clone(), start],
             next: 0,
             waiting: DEFAULT_WAIT,
+            instructions: Vec::new(),
+            applied: 0,
+            title: String::new(),
             cyclic: false,
             finished: false,
             mail: Some(MailProgress {
@@ -393,6 +419,7 @@ impl Schedule {
             } else {
                 self.stops.get(1..)?
             },
+            &self.instructions,
             self.condition.as_ref().map(Waits::settings),
         )
     }
@@ -429,6 +456,7 @@ impl Schedule {
     }
 
     fn arrive(&mut self) {
+        self.applied = 0;
         if let Some(condition) = &mut self.condition {
             condition.reset();
         }
@@ -738,7 +766,9 @@ impl ScheduleRunner {
             .route
             .as_ref()?
             .remaining(train.graph(network)?, train.end_wheel(true)?)?;
-        let speed = (TOP_SPEED + TURN_SPEED) / 2.0;
+        let top = fuel::speed_limit(train, false, TOP_SPEED);
+        let turn = fuel::speed_limit(train, true, TURN_SPEED);
+        let speed = (top * train.throttle).min((top + turn) / 2.0);
         let geometric = (distance / speed) as i32;
         let geometric = geometric.saturating_mul(2);
         if learned > 0 && self.started_distance > 0.0 {
@@ -895,6 +925,19 @@ impl ScheduleRunner {
             schedule.waiting -= 1;
             return (true, false);
         }
+        // ScheduleRuntime advances one immediate instruction per tick, even
+        // when the following leg cannot begin yet.
+        if !schedule.finished
+            && Instruction::run(
+                &schedule.instructions,
+                schedule.next,
+                &mut schedule.applied,
+                &mut schedule.title,
+                &mut train.throttle,
+            )
+        {
+            return (true, false);
+        }
         let Some(destination) = schedule.destination().cloned() else {
             return (false, false);
         };
@@ -998,11 +1041,12 @@ impl ScheduleRunner {
             0.0
         } else {
             fuel::burn(train, false);
-            let turning = fuel::speed_limit(train, true, TURN_SPEED);
+            let top = fuel::speed_limit(train, false, TOP_SPEED) * train.throttle;
+            let turning = fuel::speed_limit(train, true, TURN_SPEED).min(top);
             if turn <= braking - turning.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
                 turning
             } else {
-                fuel::speed_limit(train, false, TOP_SPEED)
+                top
             }
         };
         let acceleration = fuel::acceleration(train, target > self.speed, ACCELERATION);

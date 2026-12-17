@@ -47,6 +47,8 @@ pub(super) struct Train {
     pub(super) stopped_at: Option<Selection>,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
+    #[serde(rename = "Throttle", default = "full_throttle")]
+    pub(super) throttle: f64,
     pub(super) carriages: Vec<Carriage>,
     /// Nominal wheel distances, ordered from the rearmost point forwards.
     /// They survive graph removal so a derailed train can be relocated.
@@ -106,6 +108,10 @@ impl TrainSeat {
 struct CarriageFrame {
     center: [f64; 3],
     yaw: f32,
+}
+
+fn full_throttle() -> f64 {
+    1.0
 }
 
 fn fuel_empty(ticks: &u32) -> bool {
@@ -306,6 +312,7 @@ impl Train {
             name: super::train_names::default_component(),
             stopped_at: None,
             fuel_ticks: 0,
+            throttle: full_throttle(),
             carriages,
             wheel_gaps: Vec::new(),
             schedule: None,
@@ -376,6 +383,7 @@ impl Train {
             name: serde_json::json!({"translate": format!("block.{namespace}.{path}")}).to_string(),
             stopped_at: None,
             fuel_ticks: 0,
+            throttle: full_throttle(),
             carriages: vec![Carriage {
                 anchor: center.map(|coordinate| coordinate.floor() as i32),
                 blocks: Blocks::default(),
@@ -475,6 +483,7 @@ impl Train {
         self.stopped_at.clone_from(&source.stopped_at);
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.throttle = source.throttle;
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.seats.clone_from(&moved.seats);

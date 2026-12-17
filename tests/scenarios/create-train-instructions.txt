@@ -1,0 +1,53 @@
+# -Seed 20261126
+# Two instructions before a destination. The schedule title is independent of the train name.
+mods target/mods/create.mmc
+start
+steps create-long-train-route
+bot use-item main
+await 8 \[bot\] dialog button: Limit Max Speed -> create:mail_schedule/1/throttle$
+bot click create:mail_schedule/1/throttle/0
+await 8 Invalid schedule instruction
+bot use-item main
+await 8 \[bot\] dialog button: Update Schedule Title -> create:mail_schedule/2/rename$
+bot click create:mail_schedule/2/rename/Local Service
+await 8 Schedule instruction saved
+bot use-item main
+await 8 \[bot\] dialog button: Limit Max Speed -> create:mail_schedule/4/throttle$
+bot click create:mail_schedule/4/throttle/5%
+await 8 Schedule instruction saved
+cmd tp tester 2481.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2481\.5.*2451\.5
+bot use 2481 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found on player tester && clear tester create:schedule 0
+await-cmd 3 "schedule_title":"Local Service","ticks":-1,"train_id":1,"train_name":"Unnamed Train" && traindisplay 2481 100 2450
+# At full speed the forty-block run would take fewer than 100 estimated ticks.
+await-cmd 15 "schedule_title":"Local Service","ticks":[1-9][0-9]{2,3},"train_id":1,"train_name":"Unnamed Train".*"present":null && traindisplay 2481 100 2450
+cmd tick freeze
+await 5 The game is frozen
+bot quit
+stop
+
+start
+# Stop the clock while the pack negotiates the login. At full speed the train
+# would already have finished this leg by the end of the next 120 ticks.
+cmd tick freeze
+await 5 The game is frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tick sprint 120t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 12 "schedule_title":"Local Service","ticks":[1-9][0-9]{2,3},"train_id":1,"train_name":"Unnamed Train".*"present":null && traindisplay 2481 100 2450
+cmd tick unfreeze
+await-cmd 55 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot quit
+stop
+reject-log (?i)panicked|failed to register|could not save|\[bot\] error:

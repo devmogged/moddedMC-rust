@@ -4,10 +4,12 @@
 use super::{
     schedule_conditions::{self, Settings},
     schedule_groups::Waits,
+    schedule_instructions::Instruction,
     targeting::Selection,
 };
 use crate::release_factories::{
     INSTRUCTION_DESTINATION, INSTRUCTION_PACKAGE_DELIVERY, INSTRUCTION_PACKAGE_RETRIEVAL,
+    INSTRUCTION_RENAME, INSTRUCTION_THROTTLE,
 };
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player,
@@ -60,6 +62,8 @@ pub(super) struct ItemData {
     pub(super) station: Option<Selection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) following: Vec<Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) instructions: Vec<Instruction>,
     #[serde(default)]
     pub(super) append: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +75,10 @@ impl ItemData {
         if let Ok(data) = fastnbt::from_bytes::<Self>(bytes) {
             if data.program.as_ref().is_none_or(Program::valid)
                 && data.following.len() < MAX_DESTINATIONS
+                && Instruction::check(
+                    &data.instructions,
+                    data.following.len() + usize::from(data.station.is_some()),
+                )
                 && (data.following.is_empty() || data.station.is_some())
                 && (data.program.is_none() || (data.station.is_none() && !data.append))
             {
@@ -99,6 +107,7 @@ impl ItemData {
         } else {
             self.station = Some(destination);
             self.following.clear();
+            self.instructions.clear();
         }
         self.append = false;
         self.program = None;
@@ -108,9 +117,11 @@ impl ItemData {
     pub(super) fn reclaimed(
         program: Option<Program>,
         destinations: &[Selection],
+        instructions: &[Instruction],
         condition: Option<Waits<Settings>>,
     ) -> Option<Vec<u8>> {
         if program.is_none()
+            && instructions.is_empty()
             && condition.is_none()
             && let [station] = destinations
         {
@@ -122,6 +133,7 @@ impl ItemData {
             station: destinations.first().cloned(),
             following: destinations.get(1..).unwrap_or_default().to_vec(),
             append: false,
+            instructions: instructions.to_vec(),
             condition,
         })
         .ok()
@@ -281,19 +293,35 @@ fn show(player: &Player<'_>, data: &ItemData) {
             action: plain,
         });
     }
-    let groups = action("groups");
-    actions.insert(groups.clone(), true);
-    free_text_actions.push(groups.clone());
-    rows.push(serde_json::json!({
-        "label":"Wait groups (powered & delay 5s | delay 1min)",
-        "icon":"create:schedule", "free_text":true,
-        "action":groups, "typed":groups, "close":true
-    }));
-    buttons.push(MenuButton {
-        label: "Wait groups".into(),
-        tooltip: "Use & for steps in order and | for alternatives.".into(),
-        action: groups,
-    });
+    for (op, label, hint) in [
+        ("groups", "Wait groups", "powered & delay 5s | delay 1min"),
+        (
+            "rename",
+            INSTRUCTION_RENAME.1,
+            "Title for this leg, blank to reset",
+        ),
+        (
+            "throttle",
+            INSTRUCTION_THROTTLE.1,
+            "5 to 100% in steps of 5",
+        ),
+    ] {
+        if op != "groups" && (data.station.is_none() || data.append) {
+            continue;
+        }
+        let key = action(op);
+        actions.insert(key.clone(), true);
+        free_text_actions.push(key.clone());
+        rows.push(serde_json::json!({
+            "label":format!("{label} ({hint})"), "icon":"create:schedule", "free_text":true,
+            "action":key, "typed":key, "close":true
+        }));
+        buttons.push(MenuButton {
+            label: label.into(),
+            tooltip: hint.into(),
+            action: key,
+        });
+    }
     let conditions = !definitions.is_empty() || data.condition.is_some();
     if conditions {
         // Conditions are the first visible choices; ordinary mail actions remain available.
@@ -355,7 +383,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             })
         }
         ("condition" | "condition_value" | "groups", Some(_))
-        | ("clear_condition" | "append", None) => None,
+        | ("clear_condition" | "append", None)
+        | ("rename" | "throttle", _) => None,
         _ => return,
     };
     let session = {
@@ -374,8 +403,23 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.program = Some(program);
         data.station = None;
         data.following.clear();
+        data.instructions.clear();
         data.append = false;
         "Mail schedule saved"
+    } else if matches!(op, "rename" | "throttle") {
+        if data.station.is_none()
+            || data.append
+            || !Instruction::edit(
+                &mut data.instructions,
+                data.following.len() + 1,
+                op,
+                text.unwrap_or_default(),
+            )
+        {
+            player.action_bar("Invalid schedule instruction");
+            return;
+        }
+        "Schedule instruction saved"
     } else if op == "append" {
         if data.following.len() + 1 >= MAX_DESTINATIONS {
             player.action_bar("Train Schedule is full");

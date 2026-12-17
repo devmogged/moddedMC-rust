@@ -21,7 +21,9 @@
       "bindings": {
         "destination": "com.simibubi.create.content.trains.schedule.destination.DestinationInstruction",
         "package_delivery": "com.simibubi.create.content.trains.schedule.destination.DeliverPackagesInstruction",
-        "package_retrieval": "com.simibubi.create.content.trains.schedule.destination.FetchPackagesInstruction"
+        "package_retrieval": "com.simibubi.create.content.trains.schedule.destination.FetchPackagesInstruction",
+        "rename": "com.simibubi.create.content.trains.schedule.destination.ChangeTitleInstruction",
+        "throttle": "com.simibubi.create.content.trains.schedule.destination.ChangeThrottleInstruction"
       }
     }
   }
