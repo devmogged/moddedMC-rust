@@ -34,6 +34,7 @@ mod mossy_golem;
 mod overgrown_colossus;
 mod release_eggs;
 mod release_entities;
+mod release_settings;
 mod release_spawns;
 mod resurrected_knight;
 mod sand_cannon;

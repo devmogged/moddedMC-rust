@@ -1,6 +1,6 @@
 # Resurrected Knight: 2.2.4 port review
 
-Source: [Legendary Monsters 2.2.4](https://modrinth.com/mod/legendary-monsters/version/zkH9rSlF), pinned by the [module lock](../module-lock.json). This is a static read of the pinned release and of the official Minecraft 1.21.1 server scheduler, not a NeoForge gameplay recording. The port's [synthetic structure fixture](../../../tests/scenarios/legendary-monsters-resurrected-knight-wake.txt) exercises wake and incoming damage only.
+Source: [Legendary Monsters 2.2.4](https://modrinth.com/mod/legendary-monsters/version/zkH9rSlF), pinned by the [module lock](../module-lock.json). This is a static read of the pinned release and of the official Minecraft 1.21.1 server scheduler, not a NeoForge gameplay recording. The port's [synthetic structure fixture](../../../tests/scenarios/legendary-monsters-resurrected-knight-wake.txt) exercises wake and incoming damage; separate idle-heal fixtures isolate progression.
 
 ## Solo goal timing
 
@@ -40,7 +40,7 @@ refuse fall damage and refuse damage at an active target height delta of
 ±4 or beyond; bypass-tagged damage is uncapped once those guards pass. The
 Beheaded sleep callback also refuses an incoming effect, matching its
 `canBeAffected` and `addEffect` overrides. These checks do not port other
-inherited reactions such as terrain breaking, home return or idle healing.
+inherited reactions such as terrain breaking or home return.
 
 Regenerate or verify both independently authored fixtures with
 `python3 tests/fixtures/legendary-resurrected-knight/generate.py` and
@@ -51,3 +51,29 @@ sleep, wake, effect/damage gates and data across a clean restart. The old
 Resurrected fixture remains unchanged. Neither knight's egg is bound; their
 solo attacks, linked duo, natural structure generation, full death/drop
 lifecycle, settings beyond the tested defaults and graphics remain open.
+
+## Shared natural healing
+
+Both Knights call the release's inherited `IAnimatedMiniBoss.tick` before
+their own attacks. `regainHealthWithoutTarget(20, 15)` resets an unsaved
+60-tick clock while a target exists. Only targetless attack-state-zero
+ticks consume that clock; once it reaches zero, the release's age-mod-15
+check can heal 20 HP even in a later non-idle frame. The constructor starts
+a fresh clock; neither Knight saves progress.
+
+The existing importer now requires an explicit owner, unique literal display
+key, exact Boolean factory and reviewed default for this selected NeoForge
+leaf. Check it using `python3 scripts/port_settings.py <2.2.4.jar> --port
+mods/legendary-monsters --check`, on the exact JAR SHA-256 in the module
+lock. The generated default is enabled. This does not enable live editing
+of the upstream config, prove an alternate value, or infer a nested config
+path. Native healing shares the existing Colossus countdown (not Colossus's
+separate incidental healing or travel), and keeps the Knight save layout.
+
+Tests: [Beheaded](../../../tests/scenarios/legendary-monsters-beheaded-knight-idle-heal.txt)
+and [Resurrected](../../../tests/scenarios/legendary-monsters-resurrected-knight-idle-heal.txt)
+use the original synthetic structures at seed 42. Their state and Health
+checks isolate sleeping, engagement, a target-free heal, and a clean
+restart. Attack state 2 on Beheaded still has unported player active-food
+interruption, hurt-timer reset and shield cooldown semantics; it and the
+spawn egg are not enabled by this patch.

@@ -94,6 +94,35 @@ class Other {
                 with self.subTest(name=name, source=source), self.assertRaisesRegex(ValueError, "review literal"):
                     port_settings.select(scan, {"owner": "demo/Server", source: {name: rule}})
 
+    def test_reviewed_display_leaf_requires_exact_owner_factory_and_boolean_default(self):
+        source = SERVER.replace('define("enabled", true)', 'define("Enable unrelated feature", true)')
+        scan = port_settings.scan(self.jar("display-key", source))
+        spec = port_settings.SPECS[0]
+        rule = dict(key="Enable unrelated feature", expected=True,
+                    factory=[f"{spec}$Builder", "define", f"(Ljava/lang/String;Z)L{spec}$BooleanValue;"])
+        policy = dict(owner="demo/Server", reviewed_leaves={"enabled": rule})
+        selected = port_settings.select(scan, policy)
+        self.assertEqual(selected["enabled"]["defaults"], [True])
+        self.assertEqual(selected["enabled"]["label"], rule["key"])
+        self.assertIn(b"const ENABLED: bool = true;", port_settings.module(selected))
+        for edit in (dict(expected=False), dict(expected=1), dict(key="Enable other feature"),
+                     dict(factory=[f"{spec}$Builder", "define", "(Ljava/lang/String;I)V"])):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(policy, reviewed_leaves={"enabled": rule | edit}))
+        for owner in ("demo/Other", "demo/Server$Box"):
+            with self.assertRaises(ValueError):
+                port_settings.select(scan, dict(policy, owner=owner))
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            port_settings.select(port_settings.scan(self.jar("field-key", SERVER)), policy)
+        duplicate = source.replace('final BooleanValue enabled;', 'final BooleanValue enabled, alias;')
+        duplicate = duplicate.replace('        crate =', '        alias = b.define("Enable unrelated feature", false);\n        crate =')
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            port_settings.select(port_settings.scan(self.jar("shared-display-key", duplicate)), policy)
+        # Existing field-key strict path and resulting source remain unchanged.
+        radius = dict(owner="demo/Server", values={"radius": ["u8", 1, 10]})
+        self.assertEqual(port_settings.module(port_settings.select(scan, radius)),
+                         port_settings.module(port_settings.select(scan, radius | {"reviewed_leaves": {}})))
+
     def test_opaque_keys_computed_operands_and_duplicate_leaf_names_stay_unresolved(self):
         scan = port_settings.scan(self.jar("unsafe-keys", """
 import net.neoforged.neoforge.common.ModConfigSpec.*;

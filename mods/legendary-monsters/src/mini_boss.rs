@@ -1,5 +1,5 @@
-//! Shared IAnimatedMiniBoss behavior used by the Ancient Guardian and
-//! Overgrown Colossus. Their immunities and retaliation remain independent.
+//! Shared IAnimatedMiniBoss behavior. Species immunities and retaliation
+//! remain independent.
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
@@ -7,6 +7,38 @@ use moddedmc_api::{
     tags::Tags,
 };
 use std::{collections::HashMap, sync::OnceLock};
+
+const IDLE_HEAL_DELAY: u8 = 60;
+const IDLE_HEAL_INTERVAL: i32 = 15;
+pub(super) const IDLE_HEAL_AMOUNT: f32 = 20.0;
+
+/// Unsaved countdown from IAnimatedMiniBoss. Only targetless attack-state-zero
+/// ticks drain it; once zero, the release tests age even during an action.
+pub(super) struct IdleHealing(u8);
+
+impl Default for IdleHealing {
+    fn default() -> Self {
+        Self(IDLE_HEAL_DELAY)
+    }
+}
+
+impl IdleHealing {
+    pub(super) fn tick(&mut self, age: i32, engaged: bool, idle: bool) -> bool {
+        if engaged {
+            self.0 = IDLE_HEAL_DELAY;
+            return false;
+        }
+        if idle {
+            self.0 = self.0.saturating_sub(1);
+        }
+        self.0 == 0 && age % IDLE_HEAL_INTERVAL == 0
+    }
+
+    #[cfg(test)]
+    pub(super) fn remaining(&self) -> u8 {
+        self.0
+    }
+}
 
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static TRAVEL: OnceLock<DimensionTravel> = OnceLock::new();
@@ -59,4 +91,43 @@ pub(super) fn first_home(mob: Entity<'_>, position: [f64; 3], key: &str) -> [f64
         });
     let [x, y, z] = block.map(f64::from);
     [x + 0.5, y, z + 0.5]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IdleHealing;
+
+    #[test]
+    fn idle_healing_pauses_before_expiry_and_samples_only_the_native_age_cadence() {
+        let mut healing = IdleHealing::default();
+        for age in 1..=59 {
+            assert!(!healing.tick(age, false, true));
+        }
+        assert_eq!(healing.remaining(), 1);
+        for age in 60..=74 {
+            assert!(!healing.tick(age, false, false));
+        }
+        assert!(healing.tick(75, false, true));
+        assert!(!healing.tick(76, false, true));
+        // The action guard stops countdown, not the age gate after expiry.
+        assert!(healing.tick(90, false, false));
+        assert!(!healing.tick(105, true, false));
+        assert_eq!(healing.remaining(), 60);
+        assert!(!healing.tick(120, false, true));
+        assert_eq!(healing.remaining(), 59);
+    }
+
+    #[test]
+    fn off_cadence_expiry_waits_and_reload_starts_with_a_fresh_clock() {
+        let mut healing = IdleHealing::default();
+        for age in 2..=61 {
+            assert!(!healing.tick(age, false, true));
+        }
+        assert_eq!(healing.remaining(), 0);
+        assert!(!healing.tick(74, false, true));
+        assert!(healing.tick(75, false, true));
+        let mut reloaded = IdleHealing::default();
+        assert!(!reloaded.tick(90, false, true));
+        assert_eq!(reloaded.remaining(), 59);
+    }
 }

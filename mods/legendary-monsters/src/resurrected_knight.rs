@@ -1,4 +1,4 @@
-//! Collapsed Kingdom knight structure wake and inherited damage gates in 2.2.4.
+//! Collapsed Kingdom knight structure wake, damage gates and idle healing in 2.2.4.
 //! Keep separate save identities; neither knight's attack loop or egg is in scope.
 use std::collections::HashMap;
 
@@ -63,6 +63,7 @@ static STATES: arena::Runtime<Runtime> = arena::Runtime::new();
 struct Runtime {
     targeting: arena::TargetState,
     wake_started: Option<i32>,
+    healing: mini_boss::IdleHealing,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -178,6 +179,22 @@ fn wake(knight: Knight, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn idle_heal(knight: Knight, mob: Entity<'_>) {
+    if !crate::release_settings::ALLOW_BOSS_NATURE_HEAL {
+        return;
+    }
+    let (Some(age), Some(mobs)) = (mob.age(), MOBS.get()) else {
+        return;
+    };
+    // The release heals at the start of tick, before choosing a new target.
+    // The pinned default is enabled; there is no ported toggle for it today.
+    let engaged = MOB_AI.get().and_then(|ai| ai.target(mob)).is_some();
+    let idle = !asleep(mob, knight);
+    if STATES.with(mob, |s| s.healing.tick(age, engaged, idle)) == Some(true) {
+        mobs.heal(mob, mini_boss::IDLE_HEAL_AMOUNT);
+    }
+}
+
 fn admitted(
     sleeping: bool,
     kind: &str,
@@ -234,18 +251,19 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             {
                 mobs.make_persistent(mob);
             }
-            if phase == goal_phase::TICK
-                && let Some(previous) = STATES.with(mob, |state| state.targeting)
-            {
-                let next = arena::select_target_in_range(
-                    world,
-                    mob,
-                    previous,
-                    2,
-                    FOLLOW_RANGE,
-                    arena::player_and_golem_priority,
-                );
-                STATES.with(mob, |state| state.targeting = next);
+            if phase == goal_phase::TICK {
+                idle_heal(knight, mob);
+                if let Some(previous) = STATES.with(mob, |state| state.targeting) {
+                    let next = arena::select_target_in_range(
+                        world,
+                        mob,
+                        previous,
+                        2,
+                        FOLLOW_RANGE,
+                        arena::player_and_golem_priority,
+                    );
+                    STATES.with(mob, |state| state.targeting = next);
+                }
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }

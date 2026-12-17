@@ -443,9 +443,31 @@ def select_forwarded(row, child, schema):
         yield name, dict(keys=keys, types=types, **arg)
 
 
+def select_reviewed_leaves(owner, row, schema):
+    """Opt in to exact, uniquely proved direct boolean defaults with display keys."""
+    for name, rule in schema.items():
+        if (not isinstance(rule, dict) or set(rule) != {"key", "factory", "expected"}
+                or not isinstance(rule["key"], str) or not rule["key"]
+                or not isinstance(rule["factory"], list) or len(rule["factory"]) != 3
+                or not all(isinstance(value, str) for value in rule["factory"])
+                or type(rule["expected"]) is not bool):
+            raise ValueError(f"{owner}.{name}: expected reviewed boolean key, factory and default")
+        value = row["review"].get(name, {}).get("literal")
+        spec = next((s for s in SPECS if row["descriptor"] == f"(L{s}$Builder;)V"), None)
+        if (not value or spec is None or not isinstance(value.get("operand"), bool)
+                or value["bounds"] or value["key"] != rule["key"]
+                or value["factory"] != rule["factory"]
+                or value["factory"] != [f"{spec}$Builder", "define",
+                                        f"({STRING}Z)L{spec}$BooleanValue;"]
+                or value["operand"] is not rule["expected"]):
+            raise ValueError(f"{owner}.{name}: missing or changed reviewed boolean leaf")
+        yield name, dict(group=None, keys=[name], types=["bool"], defaults=[value["operand"]],
+                         label=value["key"], descriptor=row["descriptor"], factory=value["factory"])
+
+
 def select(report, policy, *, proof=None):
     import port_config_fields
-    maps = ("groups", "values", "initializers", "literals", "static_specs",
+    maps = ("groups", "values", "initializers", "literals", "static_specs", "reviewed_leaves",
             "additional_values", "forwarded", "additional_forwarded")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
@@ -507,6 +529,10 @@ def select(report, policy, *, proof=None):
                 raise ValueError(f"{declaring}.{name}: {reason}")
             value = config[source][name]
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for name, field in select_reviewed_leaves(owner, row, policy.get("reviewed_leaves", {})):
+        if name in chosen:
+            raise ValueError(f"{owner}.{name}: duplicate settings field")
+        chosen[name] = field
     for name, field in port_config_static.select(owner, row, policy.get("static_specs", {}), native_type):
         if name in chosen:
             raise ValueError(f"{owner}.{name}: duplicate settings field")

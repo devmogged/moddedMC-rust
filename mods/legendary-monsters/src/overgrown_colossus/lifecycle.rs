@@ -12,7 +12,7 @@ pub(super) struct Lifecycle {
     home: Option<[f64; 3]>,
     inactivity: u16,
     return_delay: u8,
-    heal_delay: u8,
+    healing: mini_boss::IdleHealing,
 }
 
 impl Default for Lifecycle {
@@ -21,7 +21,7 @@ impl Default for Lifecycle {
             home: None,
             inactivity: 260,
             return_delay: 100,
-            heal_delay: 60,
+            healing: mini_boss::IdleHealing::default(),
         }
     }
 }
@@ -37,15 +37,10 @@ impl Lifecycle {
         if self.inactivity == 0 && away {
             self.return_delay = self.return_delay.saturating_sub(1);
         }
-        if engaged {
-            self.heal_delay = 60;
-        } else {
-            if idle {
-                self.heal_delay = self.heal_delay.saturating_sub(1);
-            }
+        if !engaged {
             self.inactivity = self.inactivity.saturating_sub(1);
         }
-        let natural = !engaged && self.heal_delay == 0 && age % 15 == 0;
+        let natural = self.healing.tick(age, engaged, idle);
         let go_home = away && self.inactivity == 0 && self.return_delay == 0;
         if go_home {
             self.return_delay = 100;
@@ -77,7 +72,7 @@ pub(super) fn update(world: World<'_>, mob: Entity<'_>, engaged: bool) {
         mini_boss::travel_home(world, mob, home, view.yaw, view.pitch);
     }
     if regenerate {
-        mobs.heal(mob, 20.0);
+        mobs.heal(mob, mini_boss::IDLE_HEAL_AMOUNT);
     }
     // Colossus.tick adds a point even while fighting; this is distinct
     // from the idle heal inherited from IAnimatedMiniBoss.
@@ -102,7 +97,7 @@ mod tests {
         assert!(life.tick(90, false, true, false).0);
         assert!(!life.tick(105, true, true, false).0);
         assert!(!life.tick(120, false, true, false).0);
-        assert_eq!(life.heal_delay, 59);
+        assert_eq!(life.healing.remaining(), 59);
     }
 
     #[test]
