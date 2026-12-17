@@ -1,0 +1,60 @@
+# Real potion admission and post-sleep Licoroot scratch. Only the timer bytes are shortened.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1032 101 1032 if loaded 1040 101 1036
+cmd fill 1026 100 1026 1048 100 1038 minecraft:stone
+cmd fill 1026 101 1026 1048 106 1038 minecraft:air
+cmd setblock 1031 101 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 101 1032 container.0 with alexscaves:spawn_egg_gummy_bear
+cmd setblock 1031 102 1032 minecraft:redstone_block
+await-cmd 12 ^Test passed && execute positioned 1032.5 101 1032.5 if entity @e[type=minecraft:polar_bear,distance=..2,nbt={data:{moddedmc:{mob:"alexscaves:gummy_bear"}}}]
+cmd execute positioned 1032.5 101 1032.5 run data merge entity @e[type=minecraft:polar_bear,distance=..2,limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["digesting_bear"]}
+botstart baker
+await 28 \[bot\] joined as baker
+bot physics manual
+cmd gamemode survival baker
+cmd tp baker 1032.5 101 1035.5
+await 15 \[bot\] teleported to .*1032\.5.*1035\.5
+cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+bot hotbar 0
+bot interact polar_bear 1032.5 101 1032.5 main
+await-cmd 8 Found 1 matching item && clear baker minecraft:potion 0
+await-cmd 8 No items were found && clear baker minecraft:glass_bottle 0
+cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+bot interact polar_bear 1032.5 101 1032.5 main
+await-cmd 10 Found 1 matching item && clear baker minecraft:glass_bottle 0
+await-cmd 8 No items were found && clear baker minecraft:potion 0
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[0]
+# A duplicate offer while digesting must leave the second real potion in hand.
+cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+bot interact polar_bear 1032.5 101 1032.5 main
+await-cmd 8 Found 1 matching item && clear baker minecraft:potion 0
+await-cmd 8 Found 1 matching item && clear baker minecraft:glass_bottle 0
+cmd clear baker minecraft:potion
+cmd clear baker minecraft:glass_bottle
+# Accelerate only the already-admitted little-endian sleep counter; keep its potion, quota and ordinal.
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1] set value 0b
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2] set value 0b
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[3] set value 0b
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[4] set value 0b
+await-cmd 8 following entity data: 0b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
+wait 4
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
+await-cmd 25 ^Test passed && execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..3] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
+wait 4
+cmd tp baker 1038.5 101 1032.5
+await 15 \[bot\] teleported to .*1038\.5.*1032\.5
+await-cmd 12 Found (?:3|4) matching item && clear baker alexscaves:jelly_bean 0
+await-cmd 8 following entity data: 20$ && data get entity baker foodLevel
+bot hotbar 0
+bot use-item main
+wait 2
+await-cmd 8 minecraft:speed && data get entity baker active_effects
+reject (?i)panicked|failed to register|dependencies missing
+bot quit
+stop

@@ -33,6 +33,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
@@ -140,7 +141,9 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
 pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
-    if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
+    if ctx.mob.map(logical_entity_id) == Some(crate::gummy_bear::ID) {
+        crate::gummy_bear::feed(ctx)
+    } else if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
         crate::sea_pig::feed(ctx)
     } else {
         crate::pet_commands::feed(ctx)

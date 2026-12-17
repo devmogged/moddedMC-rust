@@ -47,6 +47,7 @@ mod ferrouslime;
 mod formations;
 mod forsaken;
 mod galena;
+mod gummy_bear;
 mod heart;
 mod hullbreaker;
 mod lanternfish_school;
@@ -155,6 +156,7 @@ impl Mod for AlexsCaves {
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
         caramel_cube::require(content)?;
+        gummy_bear::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
@@ -282,6 +284,7 @@ impl Mod for AlexsCaves {
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
+        gummy_bear::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
