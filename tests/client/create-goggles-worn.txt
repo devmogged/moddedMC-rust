@@ -1,0 +1,52 @@
+# Create 6.0.10 NeoForge GogglesModel: head-only 3D model, flat item in hand or GUI.
+# Stage Create with the private original release JAR in MODDEDMC_ASSET_JARS.
+seed 2607
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:goggles 1
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"create:goggles","context":"gui","expected":"create:goggles","different":"minecraft:paper"}
+client assert_result {"pointer":"/geometry/sprite","equals":"create:item/goggles"}
+client assert_item_context {"slot":"hand","item":"create:goggles","context":"firstperson_righthand","expected":"create:goggles","different":"minecraft:paper"}
+client assert_result {"pointer":"/geometry/sprite","equals":"create:item/goggles"}
+client open_screen {"screen":"inventory"}
+client screen_move {"dx":-30,"dy":-29,"rendered":true}
+client screenshot {"name":"goggles-unequipped"}
+client close_screen
+
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get entity TestClient equipment.head
+expect following entity data:.*create:goggles
+client open_screen {"screen":"inventory"}
+client screen_move {"dx":-30,"dy":-29,"rendered":true}
+client screenshot {"name":"goggles-worn"}
+client close_screen
+client assert_item_context {"slot":"head","item":"create:goggles","context":"head","expected":"create:goggles","different":"minecraft:paper"}
+client assert_result {"pointer":"/geometry/sprite","equals":"create:block/brass_casing"}
+client assert_item_context {"slot":"head","item":"create:goggles","context":"gui","expected":"create:goggles","different":"minecraft:paper"}
+client assert_result {"pointer":"/geometry/sprite","equals":"create:item/goggles"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd data get entity TestClient equipment.head
+expect following entity data:.*create:goggles
+client assert_item_context {"slot":"head","item":"create:goggles","context":"head","expected":"create:goggles","different":"minecraft:paper"}
+client assert_result {"pointer":"/geometry/sprite","equals":"create:block/brass_casing"}
+client assert_no_render_errors
+client disconnect
+stop

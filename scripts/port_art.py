@@ -16,6 +16,10 @@ from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, saf
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
 COMPASS_FRAMES = tuple(f"minecraft:item/compass_{n:02}" for n in range(32))
+DISPLAY_CONTEXTS = frozenset({
+    "none", "thirdperson_lefthand", "thirdperson_righthand", "firstperson_lefthand",
+    "firstperson_righthand", "head", "gui", "ground", "fixed", "on_shelf",
+})
 
 
 class ClientAssets:
@@ -163,6 +167,25 @@ def resolve(report, sources, dependencies, library):
     return selected
 
 
+def check_display_context(node, cases):
+    """Reject selectors the host would silently replace with the registered icon."""
+    if (node.keys() != {"type", "property", "cases", "fallback"}
+            or not 1 <= len(cases) <= len(DISPLAY_CONTEXTS)):
+        raise ValueError("display_context requires a selector with cases and a fallback")
+    seen = set()
+    for case in cases:
+        if case.keys() != {"when", "model"}:
+            raise ValueError("display_context cases require when and model")
+        when = case["when"]
+        contexts = [when] if isinstance(when, str) else when
+        if not isinstance(contexts, list) or not 1 <= len(contexts) <= len(DISPLAY_CONTEXTS):
+            raise ValueError("invalid display_context case")
+        for context in contexts:
+            if not isinstance(context, str) or context not in DISPLAY_CONTEXTS or context in seen:
+                raise ValueError(f"invalid or repeated display_context: {context!r}")
+            seen.add(context)
+
+
 def model_ids(node, depth=0):
     """Visit every branch. A selector's property, tint or case value is not a model ID."""
     if depth > 64 or not isinstance(node, dict) or not isinstance(node.get("type"), str):
@@ -183,6 +206,8 @@ def model_ids(node, depth=0):
         cases = node.get("cases" if kind == "select" else "entries")
         if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
             raise ValueError(f"invalid {kind} branches")
+        if kind == "select" and node.get("property") == "minecraft:display_context":
+            check_display_context(node, cases)
         children = [case.get("model") for case in cases]
         if "fallback" in node:
             children.append(node["fallback"])
