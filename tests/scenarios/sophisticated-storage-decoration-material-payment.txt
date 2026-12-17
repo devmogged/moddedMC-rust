@@ -22,7 +22,7 @@ bot use 1025 100 1025 north
 bot expect inventory-within 10 menu 81
 bot expect slot 8 minecraft:air 0
 bot inventory-click 8 shift-left
-await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{Marker:42321,"sophisticatedstorage:decoration_tints":[I;11546150,-1]}}},{Slot:4b,id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{Sample:42322}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{Marker:42321,"sophisticatedstorage:decoration_tints":[I;11546150,-1]}}}] if data block 1025 100 1025 Items[{Slot:4b,id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{Sample:42322}}}]
 bot inventory-click 0 swap-1
 bot expect inventory-within 10 slot 8 sophisticatedstorage:barrel 1
 bot inventory-click 8 shift-left
