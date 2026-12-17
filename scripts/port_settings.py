@@ -15,6 +15,8 @@ OUTPUT = "src/release_settings.rs"
 SPECS = ("net/neoforged/neoforge/common/ModConfigSpec", "net/minecraftforge/common/ForgeConfigSpec")
 LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 2**31 - 1}
 STRING = "Ljava/lang/String;"
+# JVM method descriptors allow 255 slots including the instance, builder, label and path.
+MAX_FORWARDED = 255 - 4
 
 
 def constructor(methods, owner, desc):
@@ -62,7 +64,7 @@ def definition(code, i, spec, *, parameter=False):
     return dict(key=name, operand=value if bounds else bool(value), bounds=bounds)
 
 
-def group(methods, child, spec, desc):
+def group(methods, child, spec, desc, slots=(3, 4)):
     code, fields = constructor(methods, child, desc)
     params, copies = [], []
     for i, op in enumerate(code):
@@ -75,15 +77,16 @@ def group(methods, child, spec, desc):
             copies.append((op[2], int(code[i-1][1])))
             continue
         params.append(definition(code, i, spec, parameter=True))
-    if [p["operand"] for p in params] != [3, 4]:
-        raise ValueError(f"{child}: expected two ordered integer defaults")
+    if [p["operand"] for p in params] != list(slots):
+        raise ValueError(f"{child}: expected {len(slots)} ordered integer defaults")
     if copies and copies != [(p["key"] + "Default", p["operand"]) for p in params]:
         raise ValueError(f"{child}: unrecognized copies of defaults")
     return dict(descriptor=desc, parameters=params, fields={})
 
 
-def forwarded(methods, code, i, builder):
-    """Report arguments at the call site. Only reviewed policy supplies their meaning and bounds."""
+def forwarded(methods, code, i, spec):
+    """Prove call-site arguments and check local range definitions when available."""
+    builder = spec + "$Builder"
     name, kind = code[i][2:]
     child = kind[1:-1]
     call = code[i-1]
@@ -93,8 +96,8 @@ def forwarded(methods, code, i, builder):
     factory = call[0] == "INVOKESTATIC"
     result = kind if factory else "V"
     suffix = call[-1][len(prefix):]
-    if not re.fullmatch("I{1,3}\\)" + re.escape(result), suffix):
-        raise ValueError(f"{name}: expected one to three forwarded integers")
+    if not re.fullmatch(rf"I{{1,{MAX_FORWARDED}}}\)" + re.escape(result), suffix):
+        raise ValueError(f"{name}: expected forwarded integer defaults")
     count = suffix.index(")")
     desc = prefix + "I" * count + ")V"
     constructor_call = ("INVOKESPECIAL", child, "<init>", desc)
@@ -112,8 +115,11 @@ def forwarded(methods, code, i, builder):
             or code[start][0] != "STRING" or code[start+1] != ("STRING", name)
             or any(op[0] != "INT" for op in code[start+2:i-1])):
         raise ValueError(f"{name}: expected literal label, matching settings path and defaults")
-    return dict(group=child, descriptor=desc, factory=list(call[1:]) if factory else None,
-                label=" ".join(code[start][1:]), defaults=[int(op[1]) for op in code[start+2:i-1]])
+    entry = dict(group=child, descriptor=desc, factory=list(call[1:]) if factory else None,
+                 label=" ".join(code[start][1:]), defaults=[int(op[1]) for op in code[start+2:i-1]])
+    if (child, "<fields>", "-") in methods:
+        entry["parameters"] = group(methods, child, spec, desc, range(4, count + 4))["parameters"]
+    return entry
 
 
 def profiles(methods, owner, spec, writes):
@@ -134,7 +140,7 @@ def profiles(methods, owner, spec, writes):
         child = kind[1:-1]
         try:
             if not scalar:
-                args = forwarded(methods, code, i, builder) if kind.startswith("L") else None
+                args = forwarded(methods, code, i, spec) if kind.startswith("L") else None
                 if args is not None:
                     if fields.get(name) != kind:
                         raise ValueError(f"{name}: expected one final assignment")
@@ -216,7 +222,7 @@ def native_type(param, rule):
 def select_forwarded(row, child, schema):
     if (not isinstance(schema, dict) or schema.keys() != {"fields", "parameters"}
             or not isinstance(schema["fields"], list) or not schema["fields"]
-            or not isinstance(schema["parameters"], list) or not 1 <= len(schema["parameters"]) <= 3):
+            or not isinstance(schema["parameters"], list) or not 1 <= len(schema["parameters"]) <= MAX_FORWARDED):
         raise ValueError(f"{child}: expected reviewed field names and constructor parameters")
     keys, types, bounds = [], [], []
     for rule in schema["parameters"]:
@@ -234,6 +240,10 @@ def select_forwarded(row, child, schema):
         if not arg or arg["group"] != child or len(arg["defaults"]) != len(keys):
             reason = row["review"].get(name, {}).get("reason", "missing or changed settings call")
             raise ValueError(f"{child}.{name}: {reason}")
+        if "parameters" in arg:
+            for param, key, limits in zip(arg["parameters"], keys, bounds, strict=True):
+                if param["key"] != key or param["bounds"] != limits:
+                    raise ValueError(f"{name}.{key}: review local parameter name, order or bounds")
         for key, value, (low, high) in zip(keys, arg["defaults"], bounds, strict=True):
             if not low <= value <= high:
                 raise ValueError(f"{name}.{key}: forwarded value outside reviewed range")
@@ -303,7 +313,7 @@ def check_update(before, after):
         if name not in before or name not in after:
             raise ValueError(f"review new or retired settings field {name}")
         old, new = before[name], after[name]
-        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory")):
+        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory", "parameters")):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
             raise ValueError(f"review saved data before reducing {name}")

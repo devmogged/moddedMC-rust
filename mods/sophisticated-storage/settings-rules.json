@@ -1,6 +1,17 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server",
   "forwarded": {
+    "net/p3pp3rf1y/sophisticatedstorage/upgrades/hopper/HopperUpgradeConfig": {
+      "fields": ["hopperUpgrade", "advancedHopperUpgrade"],
+      "parameters": [
+        ["inputFilterSlots", "usize", 1, 8],
+        ["inputFilterSlotsInRow", "u8", 1, 4],
+        ["outputFilterSlots", "usize", 1, 8],
+        ["outputFilterSlotsInRow", "u8", 1, 4],
+        ["transferSpeedTicks", "u64", 1, 100],
+        ["maxTransferStackSize", "u32", 1, 64]
+      ]
+    },
     "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
       "fields": ["compactingUpgrade"],
       "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]

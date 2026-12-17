@@ -108,6 +108,58 @@ class Width { Width(Builder b, String label, String key, int n) {} }
             with self.assertRaises(ValueError):
                 port_settings.check_update(selected, dict(selected, advanced=selected["advanced"] | changed))
 
+    def test_wide_settings_bind_local_range_definitions_and_factory_arguments(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final Limits low, high, altered;
+    Server(Builder b) {
+        low = new Limits(b, "Small", "low", 1, 2, 3, 4, 5, 6);
+        high = make(b, "Large", "high", 2, 4, 6, 8, 10, 12);
+        altered = swap(b, "Other", "altered", 1, 2, 3, 4, 5, 6);
+    }
+    static Limits make(Builder b, String name, String key, int a, int c, int d, int e, int f, int g) {
+        return new Limits(b, name, key, a, c, d, e, f, g);
+    }
+    static Limits swap(Builder b, String name, String key, int a, int c, int d, int e, int f, int g) {
+        return new Limits(b, name, key, a, c, d, e, g, f);
+    }
+}
+class Limits {
+    final IntValue one, two, three, four, five, six;
+    Limits(Builder b, String label, String key, int a, int c, int d, int e, int f, int g) {
+        one = b.defineInRange("one", a, 1, 16);
+        two = b.defineInRange("two", c, 1, 16);
+        three = b.defineInRange("three", d, 1, 16);
+        four = b.defineInRange("four", e, 1, 16);
+        five = b.defineInRange("five", f, 1, 16);
+        six = b.comment("tail").defineInRange("six", g, 1, 16);
+    }
+}
+"""
+        params = [[k, "u8", 1, 16] for k in ("one", "two", "three", "four", "five", "six")]
+        schema = dict(fields=["low", "high"], parameters=params)
+
+        def read(report, **changes):
+            rules = dict(owner="demo/Server", forwarded={"demo/Limits": schema | changes})
+            return port_settings.select(report, rules)
+
+        report = port_settings.scan(self.jar("wide", source))
+        selected = read(report)
+        self.assertEqual(selected["low"]["defaults"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(selected["high"]["parameters"][-1]["operand"], 9)
+        self.assertEqual(selected["high"]["factory"][1], "make")
+        self.assertIn(b"= (2, 4, 6, 8, 10, 12);", port_settings.module(selected))
+        for change in (dict(fields=["altered"]), dict(parameters=params[:-1]),
+                       dict(parameters=params[:-1] + [["six", "u8", 1, 15]]),
+                       dict(parameters=params[:-1] + [["renamed", "u8", 1, 16]])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                read(report, **change)
+        for arg in ("g+1", "f"):
+            changed = source.replace('"six", g,', f'"six", {arg},')
+            with self.subTest(arg=arg), self.assertRaises(ValueError):
+                read(port_settings.scan(self.jar("computed", changed)))
+
     def test_settings_from_other_builders_keep_owners_and_bounds_separate(self):
         other = """
 class Extra {

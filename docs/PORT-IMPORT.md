@@ -179,12 +179,14 @@ Use `additional_values` when the release splits final settings across several bu
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
 literal arguments supplied by the mod. The path must match the final field
-name. A static factory must pass the builder, label, path and one to three
-integer arguments to a new instance in order. Review the actual parameter
-names and bounds in the library, then select the exact fields and ordered
-`parameters` under the constructor's class in `forwarded`. The scan proves
-the arguments at the call site only. Recheck the library when it changes.
-Updates stop for changed factory routes, renamed fields or smaller values.
+name. A static factory must pass the builder, label, path and every integer
+argument to a new instance in order. Select the exact fields and ordered
+`parameters` under the constructor's class in `forwarded`. When the class is
+in the same archive, the reader checks the actual field names, argument
+order and range definitions too. Storage uses this for the six inputs per
+Hopper tier. For external classes the scan only proves call-site arguments;
+review the names and bounds in the library whenever it changes. Updates
+stop for changed factory routes, renamed fields or smaller values.
 
 This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
