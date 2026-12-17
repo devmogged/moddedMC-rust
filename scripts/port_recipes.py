@@ -36,7 +36,9 @@ MACHINE_MODULE = "src/release_machine_recipes.rs"
 
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) != {"rust_module", "book", "loader", "return_generation", "types"}
+    if (not isinstance(rules, dict) or set(rules) - {"ingredient", "rust_module", "book", "loader", "return_generation", "types"}
+            or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
+            or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
             or rules["loader"] not in ("items", "native")
             or type(rules["return_generation"]) is not bool
             or not isinstance(rules["rust_module"], str)
@@ -55,6 +57,78 @@ def machine_recipe_policy(release, rules):
     if missing := set(kinds) - found:
         raise ValueError(f"machine recipe family missing in pinned release: {min(missing)}")
     return rules
+
+
+def machine_ingredient_module(mode):
+    """Render native item/tag dispatch with the reviewed port's compatibility rules."""
+    if mode is None:
+        return ""
+    strict = mode == "item_tag_union"
+    if not strict and mode != "legacy_create_union":
+        raise ValueError("unknown machine ingredient mode")
+    accumulator = "Vec<String>" if strict else "std::collections::HashSet<String>"
+    returns = " -> Option<()>" if strict else ""
+    normalize = "item.to_owned()" if strict else "canonical_item_id(item)"
+    store = "items.push" if strict else "items.insert"
+    checked = "?" if strict else ""
+    done = "return Some(());" if strict else "return;"
+    string_case = "" if strict else '''    if let Some(id) = value.as_str() {
+        if let Some(tag) = id.strip_prefix('#') {
+            items.extend(tags(tag));
+        } else {
+            items.insert(canonical_item_id(id));
+        }
+        return;
+    }
+'''
+    if strict:
+        tail = """    items.extend(tags(value.get("tag")?.as_str()?));
+    Some(())
+"""
+        wrappers = """pub(crate) fn ingredient_items(
+    value: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<Vec<String>> {
+    let mut items = Vec::new();
+    append_ingredient(value, tags, &mut items)?;
+    Some(items)
+}
+
+"""
+        visibility = ""
+    else:
+        tail = """    if let Some(tag) = value.get("tag").and_then(serde_json::Value::as_str) {
+        items.extend(tags(tag));
+    }
+"""
+        wrappers = """pub(crate) fn canonical_item_id(id: &str) -> String {
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
+}
+
+"""
+        visibility = "pub(crate) "
+    return f"""
+{wrappers}{visibility}fn append_ingredient(
+    value: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+    items: &mut {accumulator},
+){returns} {{
+{string_case}    if let Some(list) = value.as_array() {{
+        for entry in list {{
+            append_ingredient(entry, tags, items){checked};
+        }}
+        {done}
+    }}
+    if let Some(item) = value.get("item").and_then(serde_json::Value::as_str) {{
+        {store}({normalize});
+        {done}
+    }}
+{tail}}}
+"""
 
 
 def machine_recipe_module(rules):
@@ -82,7 +156,7 @@ static CACHE: RecipeCache<{book}> = RecipeCache::new();
 pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
     {body}
 }}
-""".encode()
+{machine_ingredient_module(rules.get("ingredient"))}""".encode()
 
 
 def stage_dependencies(paths, directory, package):

@@ -14,6 +14,15 @@ cmd tp tester 130.5 150 130.5
 wait 1
 cmd tick freeze
 wait 1
+# A present wrong-typed field must not fall through to the missing-value default or expire.
+cmd setblock 134 150 132 quark:cloud{liveTime:2L,profileWitness:17}
+cmd setblock 135 150 132 quark:cloud{liveTime:2}
+await-cmd 10 following block data: 2$ && data get block 135 150 132 liveTime
+cmd tick step 4
+await-cmd 10 ^Test passed$ && execute if block 135 150 132 minecraft:air if block 134 150 132 quark:cloud
+await-cmd 10 following block data: 2L$ && data get block 134 150 132 liveTime
+await-cmd 10 following block data: 17$ && data get block 134 150 132 profileWitness
+cmd setblock 134 150 132 minecraft:air
 # Default initialization, no elapsed time during a frozen server.
 cmd setblock 132 150 132 quark:cloud
 cmd tick step 1

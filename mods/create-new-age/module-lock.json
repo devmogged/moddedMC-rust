@@ -7,9 +7,9 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "6a4d47ee9fa51a81692864a7b168e0165054422cbc4aec4c64a33e7524e1fd20"
+        "machine-rules.json": "9ffd563845e5b66a01b293b71a963078fad86e550bd06cdb1b5b6c770105ca31"
       },
-      "sha256": "210af556c2feb3f7c781d36b710d24a2db06ff3a2e4322eb0efff45df7bae75c"
+      "sha256": "d8eecad89f5d23a551ebd90128f3bee4c63511afa3477d47b6778929e6c9b253"
     },
     "models": {
       "path": "src/release_models.rs",
@@ -17,6 +17,13 @@
         "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
       },
       "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+      },
+      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
     }
   },
   "package": "create-new-age",

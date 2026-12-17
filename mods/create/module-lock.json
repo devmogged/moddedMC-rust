@@ -14,16 +14,16 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "d4994951c485a08d5498888bda8dd8027ac35935ed5adc0d3b5638bcbc0e12b3"
+        "machine-rules.json": "4e2aff8817ff055cd98e689cc271db657a6809f5ee8656cfd0164c6934916b00"
       },
-      "sha256": "7b070e57e27572aa5d89ed4340b81b1ce7b0b500a0e1ac0dff6f34edce5b4e1a"
+      "sha256": "ea9423f281e5460f8b9593e0d142b7611fb16c4ba7c8f8b89e5b33207279fb69"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "c601b23dc51395514bc640f5dc83e77dc0bf919872694b522a6e4b00ba361104"
+        "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
       },
-      "sha256": "a0f8d6a897de69f75c5e2e4a442306a893812e6993f9320d71be9f8e2acf1742"
+      "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
     }
   },
   "package": "create",

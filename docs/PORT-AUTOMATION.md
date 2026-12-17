@@ -35,6 +35,12 @@ The existing `--modules` lock can own a generated `src/release_item_catalog.rs`.
 
 For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
 
+The reviewed loader policy may also generate item ingredient dispatch. Charging and energising
+retain their strict item/tag unions: a malformed nested choice refuses the ingredient, and item
+IDs are not rewritten. Create processing retains legacy string and tag forms, default Minecraft
+namespaces, and skips unknown alternatives. The renderer does not pick candidate stacks, alter
+tag contents, debit power, or write the outputs.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
@@ -44,6 +50,14 @@ Quark trough RNG, and Alex's Caves furnace progress use the resulting Rust acces
 changed keys require migration review; bounds, inventory, and machine transactions stay in the
 handwritten implementation. The native policy decides missing/wrong-type behavior, rather than
 copying Java's coercion rules into the Rust world format.
+
+A port can add a `profiles` map to the existing policy for additional block entities.
+Each named entry is another complete persisted-field policy, emitted in its own Rust module.
+The importer checks one release digest and batches all selected class reads. Create's gauge dial
+and Quark's bottled cloud lifetime now share their ports' existing generated file with the tank
+and trough; New Age uses the same pass for heater temperature. The native caller still owns
+finite-value checks and the distinction between a missing field and a malformed saved value.
+A profile or field change remains part of the saved-state migration review.
 
 ## Capture behavior once
 

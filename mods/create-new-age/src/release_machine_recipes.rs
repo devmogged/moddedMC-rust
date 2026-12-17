@@ -15,3 +15,31 @@ pub(crate) fn current(resources: Resources) -> Option<Arc<Book>> {
     })?;
     Some(book)
 }
+
+pub(crate) fn ingredient_items(
+    value: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<Vec<String>> {
+    let mut items = Vec::new();
+    append_ingredient(value, tags, &mut items)?;
+    Some(items)
+}
+
+fn append_ingredient(
+    value: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+    items: &mut Vec<String>,
+) -> Option<()> {
+    if let Some(list) = value.as_array() {
+        for entry in list {
+            append_ingredient(entry, tags, items)?;
+        }
+        return Some(());
+    }
+    if let Some(item) = value.get("item").and_then(serde_json::Value::as_str) {
+        items.push(item.to_owned());
+        return Some(());
+    }
+    items.extend(tags(value.get("tag")?.as_str()?));
+    Some(())
+}

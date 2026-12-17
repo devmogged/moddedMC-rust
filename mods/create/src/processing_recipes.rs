@@ -17,6 +17,9 @@ use crate::{
     fluids::pipe_connection::FluidStack,
     kinetics::Kinetics,
     press,
+    release_machine_recipes::{
+        append_ingredient as read_ingredient, canonical_item_id as canonical_id,
+    },
 };
 
 #[path = "addon_emptying.rs"]
@@ -1098,39 +1101,34 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
     }
 }
 
-fn canonical_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
+#[cfg(test)]
+mod ingredient_tests {
+    use super::*;
 
-fn read_ingredient(
-    value: &Json,
-    tag_values: &mut impl FnMut(&str) -> Vec<String>,
-    items: &mut HashSet<String>,
-) {
-    match value {
-        Json::String(id) => {
-            if let Some(tag) = id.strip_prefix('#') {
-                items.extend(tag_values(tag));
-            } else {
-                items.insert(canonical_id(id));
-            }
-        }
-        Json::Array(values) => {
-            for value in values {
-                read_ingredient(value, tag_values, items);
-            }
-        }
-        Json::Object(value) => {
-            if let Some(id) = value.get("item").and_then(Json::as_str) {
-                items.insert(canonical_id(id));
-            } else if let Some(tag) = value.get("tag").and_then(Json::as_str) {
-                items.extend(tag_values(tag));
-            }
-        }
-        _ => {}
+    #[test]
+    fn legacy_union_preserves_ids_tags_and_valid_alternatives() {
+        let mut items = HashSet::new();
+        let mut calls = Vec::new();
+        let mut tags = |tag: &str| {
+            calls.push(tag.to_owned());
+            vec!["demo:tagged".to_owned()]
+        };
+        let input = serde_json::json!([
+            ["stone", "#demo:miners"],
+            false,
+            {"item": "demo:explicit", "tag": "demo:ignored"},
+            {"item": false, "tag": "demo:fallback"},
+            {"tag": 42}
+        ]);
+        read_ingredient(&input, &mut tags, &mut items);
+        assert_eq!(calls, ["demo:miners", "demo:fallback"]);
+        assert_eq!(
+            items,
+            HashSet::from([
+                "minecraft:stone".to_owned(),
+                "demo:tagged".to_owned(),
+                "demo:explicit".to_owned(),
+            ])
+        );
     }
 }
