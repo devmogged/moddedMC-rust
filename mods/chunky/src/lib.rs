@@ -757,21 +757,70 @@ fn parse_task(text: &str) -> Option<SavedTask> {
 }
 
 fn read_task(world: &str) -> Option<SavedTask> {
-    let file = task_file(world);
-    let text = match fs::read_to_string(&file) {
-        Ok(text) => text,
+    read_task_at(&task_file(world), || legacy_task_file(world))
+}
+
+fn read_task_at(
+    file: &std::path::Path,
+    legacy_path: impl FnOnce() -> Option<PathBuf>,
+) -> Option<SavedTask> {
+    match fs::read_to_string(file) {
+        Ok(text) => parse_task(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let legacy = legacy_task_file(world)?;
+            let legacy = legacy_path()?;
             let text = fs::read_to_string(&legacy).ok()?;
+            // Only move a checkpoint once it passes structural checks. Otherwise a
+            // read-only progress query could promote a malformed legacy file.
+            let saved = parse_task(&text)?;
             if let Some(parent) = file.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            let _ = fs::rename(&legacy, &file);
-            text
+            let _ = fs::rename(&legacy, file);
+            Some(saved)
         }
-        Err(_) => return None,
-    };
-    parse_task(&text)
+        Err(_) => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_checkpoint_is_only_promoted_after_validation() {
+    let base = std::env::temp_dir().join(format!(
+        "chunky-legacy-checkpoint-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&base).unwrap();
+    let primary = base.join("encoded.properties");
+    let legacy = base.join("minecraft_overworld.properties");
+    let read = || read_task_at(&primary, || Some(legacy.clone()));
+    fs::write(&legacy, "chunks=broken\n").unwrap();
+    assert!(read().is_none());
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "chunks=broken\n");
+
+    let valid = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 3,
+        owner: Some([9; 16]),
+    });
+    fs::write(&legacy, &valid).unwrap();
+    fs::write(&primary, "chunks=bad-current\n").unwrap();
+    assert!(read().is_none());
+    assert_eq!(fs::read_to_string(&primary).unwrap(), "chunks=bad-current\n");
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
+
+    fs::remove_file(&primary).unwrap();
+    let saved = read().unwrap();
+    assert_eq!(saved.done, 3);
+    assert_eq!(saved.owner, Some([9; 16]));
+    assert_eq!(fs::read_to_string(&primary).unwrap(), valid);
+    assert!(!legacy.exists());
+    fs::remove_file(&primary).unwrap();
+    fs::remove_dir(&base).unwrap();
 }
 
 fn remove_saved_task(world: &str) -> std::io::Result<bool> {
