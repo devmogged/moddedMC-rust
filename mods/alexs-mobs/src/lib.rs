@@ -59,6 +59,7 @@ mod jerboa;
 mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
+mod manual_bucket;
 mod mimic_octopus;
 mod mimicube;
 mod moose;
@@ -1331,6 +1332,7 @@ impl Mod for AlexsMobs {
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
+        manual_bucket::require()?;
         mudskipper::require()?;
         guster::require()?;
         gust::require()?;
