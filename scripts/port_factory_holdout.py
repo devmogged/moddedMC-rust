@@ -30,7 +30,9 @@ def summarize(report):
                 item_guards=len(report.get("item_guards", [])),
                 item_guard_sha256=fingerprint(report.get("item_guards", [])),
                 block_item_links=len(report.get("block_item_links", [])),
-                block_item_sha256=fingerprint(report.get("block_item_links", [])))
+                block_item_sha256=fingerprint(report.get("block_item_links", [])),
+                guarded_compost_sites=len(report.get("guarded_compost", [])),
+                guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
 
 
 def replay(lock, archives):

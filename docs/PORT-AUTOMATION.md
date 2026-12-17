@@ -82,7 +82,9 @@ python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
-The same offline factory audit can pair Architectury block and item wrappers by the actual final holder read by the item constructor. The locked MoAnimals release adds one exact source link: `moanimals:duckweed` is a `WaterlilyBlock` with a vanilla lily-pad property copy and `noCollission`, and the `PlaceOnWaterBlockItem` reads that exact holder. The three matching state/model assets are hash-pinned. This does not establish native water placement, loot, composting or world generation. A property factory outside the understood shape remains review-only without invalidating the exact holder link.
+The same offline factory audit can pair Architectury block and item wrappers by the actual final holder read by the item constructor. The locked MoAnimals release adds one exact source link: `moanimals:duckweed` is a `WaterlilyBlock` with a vanilla lily-pad property copy and `noCollission`, and the `PlaceOnWaterBlockItem` reads that exact holder. The three matching state/model assets are hash-pinned. This does not establish native water placement, loot or world generation. A property factory outside the understood shape remains review-only without invalidating the exact holder link.
+
+The duckweed holder also appears in one literal compost Invoker call (0.65f). The common mixin declaration and exact `ComposterBlock.add(float, ItemLike)` target match, but the observed lifecycle only calls it after `Platform.isFabric()`. The frozen release declares NeoForge, so the branch is inactive on that loader. `guarded_compost` reports that source evidence and its condition; it neither enables a compost entry nor guesses precedence over data maps.
 
 #### Isolated creature regression
 

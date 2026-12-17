@@ -140,6 +140,7 @@ def discover(methods):
 
 def scan(jar, *, digest=None, owner=None):
     from port_arch_factories import REGISTER_MARKER, links
+    from port_factory_compost import evidence as compost_evidence
     from port_factory_item_guards import guarded_items
     from port_factory_receivers import returned
     from port_factory_variants import variant_families
@@ -166,6 +167,8 @@ def scan(jar, *, digest=None, owner=None):
             report["item_guards"] = guards
     if paired := links(rows, methods, release.hashes):
         report["block_item_links"] = paired
+        if conditional := compost_evidence(release, methods, paired):
+            report["guarded_compost"] = conditional
     return report, reader.labels
 
 
@@ -423,6 +426,8 @@ def main(argv=None):
                     print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
                 if pairs := report.get("block_item_links"):
                     print(entry.get("port", entry["jar"]), f"{len(pairs)} exact block-item holder links (review only)")
+                if guarded := report.get("guarded_compost"):
+                    print(entry.get("port", entry["jar"]), f"{len(guarded)} platform-guarded compost calls (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:
