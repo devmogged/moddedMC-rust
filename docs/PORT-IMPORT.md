@@ -436,6 +436,13 @@ its initial `amount`. Optional `fluid` and `block` overrides exercise wrong
 inputs. The generator derives the exact remaining amount or checks the
 fluid entry is absent when fully consumed. At least one station must run.
 
+Set a station's `block` to a full state selector to check properties
+before the checkpoint and after restart. The recipe still matches the
+block ID, not the property list. A productive station can specify its
+exact `result` selector; its ID must equal the recipe's `output`.
+This lets one fixture verify copied properties, destination defaults and
+unchanged controls without embedding state-specific commands in the generator.
+
 Use `machine.checkpoint.ticks` for the partial and completion budgets;
 `intermediate` and `idle` are the expected clock values. Both sides of
 the forced restart check the same partial state, including unchanged
