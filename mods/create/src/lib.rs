@@ -2641,6 +2641,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             blaze_burner::event(world, &mut kinetics.blaze_burners, event);
             fluids::spout::event(world, &mut kinetics.spouts, event);
             depot::event(world, &mut kinetics.depots, states, event);
+            weighted_ejector::event(world, states, kinetics, event);
             kinetics.basin_visuals.event(world, states, event);
             chute::event(world, &mut kinetics.chutes, states, event);
             funnel::event(world, &mut kinetics.funnels, states, event);

@@ -927,6 +927,7 @@ pub struct Kinetics {
     pub recipes: Option<std::sync::Arc<crate::processing_recipes::RecipeBook>>,
     /// Every subsystem scans this each tick, so it uses a fast hasher.
     pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,
+    pub(crate) weighted_ejector_views: rustc_hash::FxHashMap<Pos, crate::weighted_ejector::View>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
     /// Reusable tick-order scratch buffer to avoid a per-tick Vec allocation.

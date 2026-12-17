@@ -56,7 +56,9 @@ impl Trajectory {
         FlightSample {
             horizontal: f64::from(x) + f64::from(self.horizontal as f32 - x) * ease,
             vertical: f64::from(y) + f64::from(self.vertical as f32 - y) * ease * 0.5,
+            #[cfg(test)]
             velocity_horizontal: f64::from((self.initial_horizontal * horizontal_drag) as f32),
+            #[cfg(test)]
             velocity_vertical: f64::from(
                 (self.initial_vertical * vertical_drag
                     + (vertical_drag - 1.0) / -0.020000000000000018 * -0.0784)
@@ -70,7 +72,9 @@ impl Trajectory {
 pub(super) struct FlightSample {
     pub horizontal: f64,
     pub vertical: f64,
+    #[cfg(test)]
     pub velocity_horizontal: f64,
+    #[cfg(test)]
     pub velocity_vertical: f64,
 }
 

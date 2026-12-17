@@ -3,6 +3,9 @@
 //! Each operation prepares a replacement. The caller must compare the *original*
 //! block entity and publish it, or return the unchanged original on rejection.
 mod trajectory;
+mod visual;
+
+pub(crate) use visual::View;
 
 use crate::belt_inventory::{TransportedItemStack, count};
 use fastnbt::Value;
@@ -100,6 +103,7 @@ impl Saved {
         })
     }
 
+    #[cfg(test)]
     fn set_target(&mut self, horizontal: i32, vertical: i32, facing: u8, reach: i32) -> bool {
         let Some(target) = Target::new(horizontal, vertical, facing, reach) else {
             return false;
@@ -301,6 +305,23 @@ impl Target {
     }
 }
 
+pub(crate) fn event(
+    world: moddedmc_api::content::World<'_>,
+    states: &crate::StateIds,
+    kinetics: &mut crate::kinetics::Kinetics,
+    event: &moddedmc_api::content::ContentEvent,
+) {
+    use crate::kinetics::Kind;
+    let before = matches!(states.kind(event.previous), Some(Kind::WeightedEjector(_)));
+    let after = matches!(states.kind(event.state), Some(Kind::WeightedEjector(_)));
+    if ((before && !after)
+        || ((before || after) && event.reason == moddedmc_api::content::UNLOADED))
+        && let Some(mut view) = kinetics.weighted_ejector_views.remove(&event.position)
+    {
+        view.clear(world);
+    }
+}
+
 pub(crate) fn tick(
     world: moddedmc_api::content::World<'_>,
     states: &crate::StateIds,
@@ -333,6 +354,10 @@ pub(crate) fn tick(
             && next.held_item.is_none()
             && next.launched_items.is_empty()
         {
+            let view = kinetics.weighted_ejector_views.entry(pos).or_default();
+            if !view.initialized() {
+                view.render(world, pos, &next);
+            }
             continue;
         }
         next.powered = powered;
@@ -373,6 +398,11 @@ pub(crate) fn tick(
         {
             kinetics.depots.insert(destination, depot);
             world.update_comparator_output(destination);
+            kinetics
+                .weighted_ejector_views
+                .entry(pos)
+                .or_default()
+                .render(world, pos, &settled);
             continue;
         }
 
@@ -390,10 +420,18 @@ pub(crate) fn tick(
                     })
             });
         next.launch_centered(destination_ready);
-        if let Some(bytes) = encode(fields, &next)
-            && before.nbt != bytes
+        let compatible = fastnbt::to_bytes(&next)
+            .ok()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+            .is_some_and(|value| fields.get(SAVED) == Some(&value));
+        if compatible
+            || encode(fields, &next).is_some_and(|bytes| world.compare_entity(pos, &before, &bytes))
         {
-            world.compare_entity(pos, &before, &bytes);
+            kinetics
+                .weighted_ejector_views
+                .entry(pos)
+                .or_default()
+                .render(world, pos, &next);
         }
     }
     kinetics.recycle_positions(positions);
