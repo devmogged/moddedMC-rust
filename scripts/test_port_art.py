@@ -423,6 +423,29 @@ class ArtTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             port_art.write_pack(first, {})
 
+    def test_item_context_checks_host_shape_and_does_not_silently_use_icon(self):
+        icon = {"type": "minecraft:model", "model": "demo:item/icon"}
+        worn = {"type": "minecraft:model", "model": "demo:block/head"}
+        valid = {
+            "type": "minecraft:select",
+            "property": "minecraft:display_context",
+            "cases": [{"when": ["head", "fixed"], "model": worn}],
+            "fallback": icon,
+        }
+        self.assertEqual(list(port_art.model_ids(valid)), ["demo:block/head", "demo:item/icon"])
+        for invalid in (
+            {key: value for key, value in valid.items() if key != "fallback"},
+            valid | {"extra": 0},
+            valid | {"cases": []},
+            valid | {"cases": [{"when": "HEAD", "model": worn}]},
+            valid | {"cases": [{"when": ["head", "head"], "model": worn}]},
+            valid | {"cases": [{"when": "head", "model": worn}, {"when": "head", "model": icon}]},
+            valid | {"cases": [{"when": ["head", None], "model": worn}]},
+            valid | {"cases": [{"when": "gui", "model": icon, "extra": 0}]},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "display_context"):
+                list(port_art.model_ids(invalid))
+
     def test_gui_and_atlas_roots_use_native_paths_and_sprite_references(self):
         self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/background.png",
                     "atlases": {"buttons": {"texture": "textures/gui/shared.png"}}}})
@@ -439,6 +462,24 @@ class ArtTest(unittest.TestCase):
         self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/../stray.png"}})
         with self.assertRaisesRegex(ValueError, "invalid screen texture"):
             port_art.stage(self.port, [self.jar], screens=True)
+
+    def test_virtual_fluid_sprite_catalog_traces_release_and_served_atlas(self):
+        self.native("moddedmc/fluid_sprites.json", ["demo:fluid/honey", "demo:block/water"])
+        raw = "assets/demo/textures/fluid/honey.png"
+        atlas = "assets/demo/textures/block/moddedmc/fluid/fluid/honey.png"
+        unchanged = "assets/demo/textures/block/water.png"
+        animation = {"animation": {"frametime": 2}}
+        self.release({raw: PIXEL, raw + ".mcmeta": animation, unchanged: PIXEL})
+        _, staged = port_art.stage(self.port, [self.jar])
+        self.assertEqual(set(staged), {raw, raw + ".mcmeta", unchanged})
+        with self.assertRaisesRegex(ValueError, "missing .*block/moddedmc/fluid"):
+            port_art.stage(self.port, [self.jar], served=True)
+        self.release({atlas: PIXEL, atlas + ".mcmeta": animation, unchanged: PIXEL})
+        report, _ = port_art.stage(self.port, [self.jar], served=True)
+        self.assertEqual(report["virtual_fluid_sprites"], 2)
+        self.native("moddedmc/fluid_sprites.json", ["other:fluid/honey"])
+        with self.assertRaisesRegex(ValueError, "fluid sprite"):
+            port_art.stage(self.port, [self.jar])
 
     def test_tile_composition_is_private_and_cannot_overwrite_or_escape(self):
         self.native("moddedmc/local_client_assets.json", {"textures": ["textures/gui/full.png"]})

@@ -1,0 +1,104 @@
+# Create 6.0.10 stationary SpoutRenderer: nozzle, tank and stream on a live fill.
+# Stage only Create and supply its exact release JAR through MODDEDMC_ASSET_JARS.
+seed 1960
+area -8 96 -8 10 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 10 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 10 111 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 4 100 1 create:depot
+cmd setblock 0 102 1 create:spout
+cmd setblock 4 102 1 create:spout
+cmd setblock 0 100 -1 minecraft:smooth_stone
+cmd setblock 4 100 -1 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":-12}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"core-spouts-idle","hide_hud":true}
+client assert_model {"pos":[0,102,1],"expected":"create:block/spout/block"}
+client assert_model {"pos":[0,102,1],"expected":"create:moddedmc/parts/spout/top"}
+client assert_model {"pos":[0,102,1],"expected":"create:moddedmc/parts/spout/middle"}
+client assert_model {"pos":[0,102,1],"expected":"create:moddedmc/parts/spout/bottom"}
+client assert_item_displays {"pos":[0,102,1],"model":"create:moddedmc/parts/spout/top","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,102,1],"model":"create:moddedmc/parts/spout/middle","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,102,1],"model":"create:moddedmc/parts/spout/bottom","count":1,"min_sky_light":14}
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=102.5,z=1.5,distance=..0.5,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/spout/bottom"}}}] Pos[1]
+expect entity data: 102\.5d?$
+client assert_fluid_boxes {"pos":[0,102,1],"count":0}
+client assert_fluid_boxes {"pos":[4,102,1],"count":0}
+
+# Real Survival use deposits each bottle while the tanks are empty.
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 1
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "minecraft:glass_bottle"$
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 1
+client camera {"pos":[4.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 8 use {"ticks":1}
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "minecraft:glass_bottle"$
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":-12}
+client-step 10 wait_ticks {"ticks":10}
+
+# Observe both stretched fluid frames during the actual fill, not an injected clock.
+cmd data merge block 0 102 1 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 4 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:500}}}]}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 102 1 ProcessingTicks
+expect block data: (?:[6-9]|1[0-4])$
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=102.5,z=1.5,distance=..0.5,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/spout/bottom"}}}] Pos[1]
+expect entity data: 102\.(?:5[1-9][0-9]*|6[0-9]+)d?$
+client assert_fluid_boxes {"pos":[0,102,1],"count":1,"sprites":["minecraft:block/water_still"],"height":0.34375,"widths":[0.6875]}
+client assert_fluid_boxes {"pos":[4,102,1],"count":1,"sprites":["create:block/moddedmc/fluid/fluid/honey_still"],"height":0.34375,"widths":[0.6875]}
+client assert_fluid_boxes {"pos":[0,100,1],"count":1,"sprites":["minecraft:block/water_still"],"height":1.0}
+client assert_fluid_boxes {"pos":[4,100,1],"count":1,"sprites":["create:block/moddedmc/fluid/fluid/honey_still"],"height":1.0}
+client screenshot {"name":"core-spouts-active","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client-step 50 wait_ticks {"ticks":50}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "minecraft:potion"$
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:potion_contents".potion
+expect block data: "minecraft:water"$
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "minecraft:honey_bottle"$
+cmd data get block 0 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 250$
+cmd data get block 4 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 250$
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":-12}
+client-step 10 wait_ticks {"ticks":10}
+client assert_fluid_boxes {"pos":[0,102,1],"count":1,"sprites":["minecraft:block/water_still"],"height":0.171875}
+client assert_fluid_boxes {"pos":[4,102,1],"count":1,"sprites":["create:block/moddedmc/fluid/fluid/honey_still"],"height":0.171875}
+client assert_fluid_boxes {"pos":[0,100,1],"count":0}
+client assert_fluid_boxes {"pos":[4,100,1],"count":0}
+client assert_item_displays {"pos":[0,102,1],"model":"create:moddedmc/parts/spout/bottom","count":1,"min_sky_light":14}
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=102.5,z=1.5,distance=..0.5,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/spout/bottom"}}}] Pos[1]
+expect entity data: 102\.5d?$
+client screenshot {"name":"core-spouts-restored","hide_hud":true}
+cmd setblock 0 102 1 minecraft:air
+cmd setblock 4 102 1 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_fluid_boxes {"pos":[0,102,1],"count":0}
+client assert_fluid_boxes {"pos":[4,102,1],"count":0}
+client assert_item_displays {"pos":[0,102,1],"model":"create:moddedmc/parts/spout/bottom","count":0}
+client assert_item_displays {"pos":[4,102,1],"model":"create:moddedmc/parts/spout/bottom","count":0}
+client assert_no_render_errors
+client disconnect
+stop

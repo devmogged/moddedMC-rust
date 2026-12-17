@@ -7,9 +7,11 @@ import unittest
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 
 import port_batch
 import port_ores
+import port_worldgen
 
 ROOT = "demo/neoforge/biome_modifier/add_metal.json"
 PLACED = "demo/worldgen/placed_feature/metal.json"
@@ -49,6 +51,45 @@ class OreImportTest(unittest.TestCase):
             code = port_ores.main([self.jar(), "--port", str(self.port), "--json", "--select", select, *args])
         self.assertEqual(code, status, out.getvalue())
         return json.loads(out.getvalue())
+
+    def test_placed_output_evidence_is_independent_of_import_eligibility(self):
+        del self.data[ROOT]
+        self.target["target"] = {"predicate_type": "minecraft:block_match", "block": "demo:rock"}
+        self.target["state"]["Properties"] = {"lit": "false"}
+        inline = PLACED.replace("metal", "plant")
+        self.data[inline] = dict(placement=[], feature=dict(type="minecraft:simple_block", config=dict(
+            to_place=dict(type="minecraft:simple_state_provider", state={"Name": "demo:bud"}))))
+        rows = port_batch.inspect({"jar": self.jar(), "port": str(self.port)}, set())["worldgen"]
+        self.assertEqual(rows["demo:metal"]["states"], ["demo:metal[lit=false]"])
+        self.assertEqual(rows["demo:metal"]["configured"], SOURCE)
+        self.assertEqual(rows["demo:plant"]["configured"], "inline")
+        self.assertEqual(rows["demo:plant"]["states"], ["demo:bud"])
+        self.data[TARGET] = self.data[SOURCE]
+        self.data[inline]["feature"]["type"] = "demo:custom"
+        rows = port_worldgen.inventory(port_ores.Release(self.jar()))
+        self.assertIn("conflicting", rows["demo:metal"]["review"])
+        self.assertIn("custom", rows["demo:plant"]["review"])
+
+    def test_reload_requires_identical_positions_and_a_nonempty_sample(self):
+        args = SimpleNamespace(sample=[["demo:metal", "-17", "4", "-1"]], dimension="minecraft:the_end",
+                               worldgen_seed=0)
+        queries = port_worldgen.samples(args)
+        self.assertEqual(queries[0]["seed"], 0)
+        steps = port_worldgen.commands(queries, [])
+        self.assertEqual(steps.count("cmd execute in minecraft:the_end run port_check_worldgen"), 2)
+        self.assertTrue(any("if loaded -32 4 -16" in s and "if loaded 0 4 16" in s for s in steps))
+        hit = "  ok: port_worldgen 0 2 " + "a" * 64 + " -16 5 1\n"
+        empty = "  ok: port_worldgen 0 0 " + "b" * 64 + "\n"
+        for log, expected in ((hit * 2, "persisted"), (empty * 2, "no sample"),
+                              (hit + hit.replace("aa", "ab"), "changed after reload")):
+            port_worldgen.apply_results(log, queries)
+            self.assertEqual(queries[0]["status"], expected)
+        for log in (hit, hit + hit.replace("-16", "16"), empty + "  ok: port_worldgen 0 wrong dimension\n"):
+            with self.assertRaises(ValueError):
+                port_worldgen.apply_results(log, queries)
+        args.dimension = "minecraft:the_end run say unsafe"
+        with self.assertRaises(ValueError):
+            port_worldgen.samples(args)
 
     def test_update_follows_unchanged_links_and_does_not_overwrite_an_edit(self):
         old = self.jar("before.jar")

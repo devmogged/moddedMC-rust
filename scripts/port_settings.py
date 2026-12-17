@@ -3,11 +3,13 @@
 
 import argparse
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
 
 import port_settings_probe
+import port_settings_provider as provider
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -15,6 +17,8 @@ OUTPUT = "src/release_settings.rs"
 SPECS = ("net/neoforged/neoforge/common/ModConfigSpec", "net/minecraftforge/common/ForgeConfigSpec")
 LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 2**31 - 1}
 STRING = "Ljava/lang/String;"
+# JVM method descriptors allow 255 slots including the instance, builder, label and path.
+MAX_FORWARDED = 255 - 4
 
 
 def constructor(methods, owner, desc):
@@ -62,7 +66,7 @@ def definition(code, i, spec, *, parameter=False):
     return dict(key=name, operand=value if bounds else bool(value), bounds=bounds)
 
 
-def group(methods, child, spec, desc):
+def group(methods, child, spec, desc, slots=(3, 4)):
     code, fields = constructor(methods, child, desc)
     params, copies = [], []
     for i, op in enumerate(code):
@@ -75,15 +79,16 @@ def group(methods, child, spec, desc):
             copies.append((op[2], int(code[i-1][1])))
             continue
         params.append(definition(code, i, spec, parameter=True))
-    if [p["operand"] for p in params] != [3, 4]:
-        raise ValueError(f"{child}: expected two ordered integer defaults")
+    if [p["operand"] for p in params] != list(slots):
+        raise ValueError(f"{child}: expected {len(slots)} ordered integer defaults")
     if copies and copies != [(p["key"] + "Default", p["operand"]) for p in params]:
         raise ValueError(f"{child}: unrecognized copies of defaults")
     return dict(descriptor=desc, parameters=params, fields={})
 
 
-def forwarded(methods, code, i, builder):
-    """Report arguments at the call site. Only reviewed policy supplies their meaning and bounds."""
+def forwarded(methods, code, i, spec):
+    """Prove call-site arguments and check local range definitions when available."""
+    builder = spec + "$Builder"
     name, kind = code[i][2:]
     child = kind[1:-1]
     call = code[i-1]
@@ -93,8 +98,19 @@ def forwarded(methods, code, i, builder):
     factory = call[0] == "INVOKESTATIC"
     result = kind if factory else "V"
     suffix = call[-1][len(prefix):]
-    if not re.fullmatch("I{1,3}\\)" + re.escape(result), suffix):
-        raise ValueError(f"{name}: expected one to three forwarded integers")
+    if suffix == ")" + result:
+        # A library may define the defaults itself. Keep the unresolved route
+        # under review until an explicitly pinned provider proves its body.
+        receiver = [("LOAD", "0"), *([] if factory else [("NEW", child), ("DUP",)]), ("LOAD", "1")]
+        if (i < 3 + len(receiver) or (child, "<fields>", "-") in methods or call[1] != child
+                or not factory and call[:3] != ("INVOKESPECIAL", child, "<init>")
+                or code[i-3-len(receiver):i-3] != receiver or code[i-3][0] != "STRING"
+                or code[i-2] != ("STRING", name)):
+            raise ValueError(f"{name}: unverified provider path")
+        return dict(group=child, descriptor=prefix + ")V", factory=list(call[1:]) if factory else None,
+                    label=" ".join(code[i-3][1:]))
+    if not re.fullmatch(rf"I{{1,{MAX_FORWARDED}}}\)" + re.escape(result), suffix):
+        raise ValueError(f"{name}: expected forwarded integer defaults")
     count = suffix.index(")")
     desc = prefix + "I" * count + ")V"
     constructor_call = ("INVOKESPECIAL", child, "<init>", desc)
@@ -112,8 +128,11 @@ def forwarded(methods, code, i, builder):
             or code[start][0] != "STRING" or code[start+1] != ("STRING", name)
             or any(op[0] != "INT" for op in code[start+2:i-1])):
         raise ValueError(f"{name}: expected literal label, matching settings path and defaults")
-    return dict(group=child, descriptor=desc, factory=list(call[1:]) if factory else None,
-                label=" ".join(code[start][1:]), defaults=[int(op[1]) for op in code[start+2:i-1]])
+    entry = dict(group=child, descriptor=desc, factory=list(call[1:]) if factory else None,
+                 label=" ".join(code[start][1:]), defaults=[int(op[1]) for op in code[start+2:i-1]])
+    if (child, "<fields>", "-") in methods:
+        entry["parameters"] = group(methods, child, spec, desc, range(4, count + 4))["parameters"]
+    return entry
 
 
 def profiles(methods, owner, spec, writes):
@@ -134,11 +153,14 @@ def profiles(methods, owner, spec, writes):
         child = kind[1:-1]
         try:
             if not scalar:
-                args = forwarded(methods, code, i, builder) if kind.startswith("L") else None
+                args = forwarded(methods, code, i, spec) if kind.startswith("L") else None
                 if args is not None:
                     if fields.get(name) != kind:
                         raise ValueError(f"{name}: expected one final assignment")
-                    result["forwarded"][name] = args
+                    if "defaults" in args:
+                        result["forwarded"][name] = args
+                    else:
+                        result["review"][name] = dict(type=kind, reason="requires settings provider", call=args)
                     continue
                 if (child, "<init>", pair) not in methods:
                     continue
@@ -170,7 +192,130 @@ def profiles(methods, owner, spec, writes):
     return result
 
 
+def section_parameter(methods, owner, child, desc):
+    """An inner settings object stores its boxed integer via parent[.field...].define."""
+    code, _ = constructor(methods, child, desc)
+    if len(code) < 9 or code[-2][:2] != ("PUTFIELD", child):
+        raise ValueError("expected a single stored setting")
+    field, kind = code[-2][2:]
+    key, call = code[-6], code[-3]
+    if (len(key) != 2 or key[0] != "STRING" or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key[1])
+            or not any(f[0] != "STATIC" and f[1:] == (field, kind) for f in methods[child, "<fields>", "-"])
+            or not kind.startswith("L") or len(call) != 4 or call[0] not in ("INVOKEINTERFACE", "INVOKEVIRTUAL")
+            or call[2:] != ("define", f"({STRING}Ljava/lang/Object;){kind}")
+            or code[-5:-3] != [("LOAD", "3"),
+                               ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")]):
+        raise ValueError("expected a named integer passed directly to define")
+    receiver = call[1]
+    i = len(code) - 7
+    while i >= 0 and code[i][0] == "GETFIELD" and code[i][3] == f"L{receiver};":
+        receiver = code[i][1]
+        i -= 1
+    if (i < 1 or receiver != owner or code[i-1:i+1] != [("LOAD", "0"), ("LOAD", "1")]
+            or any(op[0] == "PUTFIELD" and op[3] != f"L{owner};" for op in code[:i-1])):
+        raise ValueError("expected the section's parent as builder source")
+    # The key passed to the provider need not equal the Java backing field.
+    # Preserve both so changing either invalidates an update.
+    return dict(key=key[1], field=field, operand=3, bounds=None, provider=list(call[1:]),
+                path=[list(op[1:]) for op in code[i+1:-6]]), kind
+
+
+def section_call(code, i, child, desc, bodies, base):
+    """Only accept a literal profile with empty trailing varargs and no object substitution."""
+    factory = None
+    if code[i-1][:2] == ("INVOKEVIRTUAL", child):
+        _, _, method, result = code[i-1]
+        factory = [child, method, result]
+        finish = [("LOAD", "0"), ("ARETURN",)]
+        if result != f"()L{child};" or bodies.get(tuple(factory)) not in (
+                [("INSTANCE",), *finish],
+                [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", base, method, f"()L{base};"),
+                 ("POP",), *finish]):
+            raise ValueError("expected a finalizer returning the original section")
+        i -= 1
+    if (i < 9 or code[i-9:i-5] != [("LOAD", "0"), ("NEW", child), ("DUP",), ("LOAD", "0")]
+            or code[i-5][0] != "STRING" or code[i-4][0] != "INT"
+            or code[i-3:i] != [("INT", "0"), ("ARRAY", "java/lang/String"),
+                               ("INVOKESPECIAL", child, "<init>", desc)]):
+        raise ValueError("expected literal section label, integer and empty string array")
+    return dict(group=child, descriptor=desc, factory=factory, label=" ".join(code[i-5][1:]),
+                defaults=[int(code[i-4][1])])
+
+
+def nested_profiles(jar, digest, sections):
+    """Find parent-owned sections independently of the Forge builder classes."""
+    if not sections.classes:
+        return {}
+    methods = next(method_groups([sections], "--settings"))
+    children = {}
+    for child, name, desc in methods:
+        if name == "<init>" and (m := re.fullmatch(r"\(L([^;]+);Ljava/lang/String;I\[Ljava/lang/String;\)V", desc)):
+            owner = m[1]
+            if any(f[0] != "STATIC" and f[2] == f"L{child};"
+                   for f in methods.get((owner, "<fields>", "-"), ())):
+                children.setdefault(owner, {})[child] = desc
+    if not children:
+        return {}
+
+    # Mutable fields can also be written by helpers which never invoke a
+    # constructor. Re-read all references to each section and entry type.
+    refs = Registrations()
+    markers = set()
+    for group_types in children.values():
+        for child, desc in group_types.items():
+            markers.add(f"L{child};")
+            code = methods[child, "<init>", desc]
+            if len(code) >= 2 and code[-2][:2] == ("PUTFIELD", child) and code[-2][3].startswith("L"):
+                markers.add(code[-2][3])
+    if len(markers) > 256:
+        raise ValueError("too many nested settings types to verify")
+    refs.markers = tuple(t.encode() for t in markers)
+
+    def visit(kind, name, raw):
+        if kind == "class":
+            if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
+                raise ValueError(f"{name}: review version-specific section")
+            refs(kind, name, raw)
+
+    if Release(jar, visit, normalize=False).sha256 != digest:
+        raise ValueError("release changed during section analysis")
+    index = next(method_groups([refs], "--settings"))
+    writes = Counter(op[2:] for (_, name, _), body in index.items() if name == "<writes>" for op in body)
+    bodies = next(method_groups([sections], "--tables"))
+    bases = {c: t for c, n, t in bodies if n == "<type>"}
+    owners = {}
+    for owner, group_types in children.items():
+        roots = [d for c, n, d in methods if (c, n) == (owner, "<init>")]
+        if len(roots) != 1:
+            continue
+        try:
+            code, _ = constructor(methods, owner, roots[0])
+        except ValueError:
+            continue
+        row = dict(descriptor=roots[0], groups={}, values={}, initializers={}, forwarded={}, review={})
+        for i, op in enumerate(code):
+            if op[:2] != ("PUTFIELD", owner) or (child := op[3][1:-1]) not in group_types:
+                continue
+            field, kind = op[2:]
+            try:
+                desc = group_types[child]
+                param, entry = section_parameter(methods, owner, child, desc)
+                if (not any(f[0] != "STATIC" and f[1:] == (field, kind)
+                            for f in methods[owner, "<fields>", "-"])
+                        or writes[field, kind] != 1 or writes[param["field"], entry] != 1):
+                    raise ValueError("additional or ambiguous section writer")
+                binding = section_call(code, i, child, desc, bodies, bases.get(child))
+                row["forwarded"][field] = dict(binding, parameters=[param])
+            except ValueError as error:
+                row["review"][field] = dict(type=kind, reason=str(error))
+        if row["forwarded"] or row["review"]:
+            owners[owner] = row
+    return owners
+
+
 def scan(jar, expected=None):
+    sections = Registrations()
+    sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
                         for suffix in ("$Builder", "$IntValue;", "$BooleanValue;"))
@@ -178,9 +323,10 @@ def scan(jar, expected=None):
     def visit(kind, name, raw):
         if kind != "class":
             return
-        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers):
+        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers):
             raise ValueError(f"{name}: review version-specific settings")
         reg(kind, name, raw)
+        sections(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
@@ -197,6 +343,18 @@ def scan(jar, expected=None):
             if owner in owners:
                 raise ValueError(f"{owner}: ambiguous configuration builder")
             owners[owner] = profiles(methods, owner, roots[desc], writes)
+    for owner, row in nested_profiles(jar, release.sha256, sections).items():
+        if owner not in owners:
+            owners[owner] = row
+            continue
+        # A Forge builder can also delegate to a parent-bound section.
+        config = owners[owner]
+        if (config["descriptor"] != row["descriptor"]
+                or (config["forwarded"].keys() | config["review"].keys())
+                & (row["forwarded"].keys() | row["review"].keys())):
+            raise ValueError(f"{owner}: ambiguous configuration section")
+        for key in ("forwarded", "review"):
+            config[key].update(row[key])
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -206,6 +364,9 @@ def native_type(param, rule):
     if not isinstance(rule, list) or not rule or not isinstance(rule[0], str):
         raise ValueError(f"{param['key']}: expected Rust type and accepted bounds")
     bounds = param["bounds"]
+    if (rule[0] == "f64" and len(rule) == 3 and rule[1:] == bounds
+            and all(type(n) is float and math.isfinite(n) for n in (*bounds, *rule[1:]))):
+        return rule[0]
     if (rule[1:] != bounds or any(type(n) != int for n in rule[1:])
             or (not bounds and rule[0] != "bool")
             or (bounds and (bounds[0] < 0 or bounds[1] > LIMITS.get(rule[0], -1)))):
@@ -216,7 +377,7 @@ def native_type(param, rule):
 def select_forwarded(row, child, schema):
     if (not isinstance(schema, dict) or schema.keys() != {"fields", "parameters"}
             or not isinstance(schema["fields"], list) or not schema["fields"]
-            or not isinstance(schema["parameters"], list) or not 1 <= len(schema["parameters"]) <= 3):
+            or not isinstance(schema["parameters"], list) or not 1 <= len(schema["parameters"]) <= MAX_FORWARDED):
         raise ValueError(f"{child}: expected reviewed field names and constructor parameters")
     keys, types, bounds = [], [], []
     for rule in schema["parameters"]:
@@ -234,15 +395,19 @@ def select_forwarded(row, child, schema):
         if not arg or arg["group"] != child or len(arg["defaults"]) != len(keys):
             reason = row["review"].get(name, {}).get("reason", "missing or changed settings call")
             raise ValueError(f"{child}.{name}: {reason}")
+        if "parameters" in arg:
+            for param, key, limits in zip(arg["parameters"], keys, bounds, strict=True):
+                if param["key"] != key or (param["bounds"] is not None and param["bounds"] != limits):
+                    raise ValueError(f"{name}.{key}: review local parameter name, order or bounds")
         for key, value, (low, high) in zip(keys, arg["defaults"], bounds, strict=True):
             if not low <= value <= high:
                 raise ValueError(f"{name}.{key}: forwarded value outside reviewed range")
         yield name, dict(keys=keys, types=types, **arg)
 
 
-def select(report, policy):
-    maps = ("groups", "values", "initializers", "additional_values", "forwarded")
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", *maps}
+def select(report, policy, *, proof=None):
+    maps = ("groups", "values", "initializers", "additional_values", "forwarded", "additional_forwarded")
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
@@ -271,10 +436,21 @@ def select(report, policy):
             types.append(native_type(param, rule[1:]))
         for name, entry in group["fields"].items():
             chosen[name] = dict(group=child, keys=keys, types=types, **entry)
-    for child, schema in policy.get("forwarded", {}).items():
-        for name, entry in select_forwarded(row, child, schema):
+    forwarded = [(owner, policy.get("forwarded", {}))]
+    for declaring, groups in policy.get("additional_forwarded", {}).items():
+        if declaring == owner or not isinstance(groups, dict) or not groups:
+            raise ValueError(f"{declaring}: expected profiles from a separate settings owner")
+        forwarded.append((declaring, groups))
+    for declaring, groups in forwarded:
+        for child, schema in groups.items():
+            for name, entry in select_forwarded(builder(declaring), child, schema):
+                if name in chosen:
+                    raise ValueError(f"{child}.{name}: duplicate settings field")
+                chosen[name] = entry
+    if "provider" in policy:
+        for name, entry in provider.resolve(row, policy["provider"], proof, native_type):
             if name in chosen:
-                raise ValueError(f"{child}.{name}: duplicate settings field")
+                raise ValueError(f"{name}: duplicate settings field")
             chosen[name] = entry
     sources = [(owner, kind, policy.get(kind, {})) for kind in ("values", "initializers")]
     for child, fields in policy.get("additional_values", {}).items():
@@ -303,7 +479,7 @@ def check_update(before, after):
         if name not in before or name not in after:
             raise ValueError(f"review new or retired settings field {name}")
         old, new = before[name], after[name]
-        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory")):
+        if any(old.get(key) != new.get(key) for key in ("group", "label", "descriptor", "factory", "parameters")):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
             raise ValueError(f"review saved data before reducing {name}")
@@ -335,12 +511,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path, help="select using settings-rules.json")
+    parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--scenario", type=Path, help="create a block settings and restart check")
     args = parser.parse_args()
-    if (args.write or args.check or args.scenario) and not args.port:
+    if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
     try:
         report = scan(args.jar)
@@ -349,9 +526,22 @@ def main():
             print(json.dumps(report, indent=2, sort_keys=True))
             return 0
         rules = safe_path(args.port / "settings-rules.json")
-        chosen = select(report, decode(rules.read_bytes(), rules)[0])
-        path = args.port / OUTPUT
-        changes = changed_files({path: module(chosen)}, {}, args.write)
+        policy = decode(rules.read_bytes(), rules)[0]
+        outputs = {}
+        proof = None
+        if args.provider:
+            if not isinstance(policy, dict) or "provider" not in policy or not isinstance(policy.get("owner"), str):
+                raise ValueError("expected a reviewed provider policy and owner")
+            owner = report["owners"].get(policy["owner"])
+            if not owner:
+                raise ValueError("missing provider settings owner")
+            proof = provider.capture(args.provider, owner, policy["provider"])
+            outputs[args.port / provider.RECEIPT] = provider.encode(proof)
+        elif isinstance(policy, dict) and "provider" in policy:
+            proof = provider.load(args.port)
+        chosen = select(report, policy, proof=proof)
+        outputs[args.port / OUTPUT] = module(chosen)
+        changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)
         if args.scenario:

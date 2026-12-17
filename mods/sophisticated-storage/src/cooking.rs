@@ -22,7 +22,7 @@ use crate::{
     double_chests::Container,
     filters,
     inventory::{Compound, decode_stack},
-    pages, stack_upgrades,
+    pages, release_settings as release, stack_upgrades,
 };
 
 const DATA: &str = "minecraft:custom_data";
@@ -70,14 +70,26 @@ struct Config {
     filter_slots: [usize; 2],
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            speed: 1.0,
-            efficiency: 1.0,
-            filter_slots: [8, 4],
-        }
-    }
+fn release_configs() -> [Config; 6] {
+    let manual = |(speed, efficiency)| Config {
+        speed,
+        efficiency,
+        filter_slots: [0; 2],
+    };
+    // Row widths describe the source screen, not the fixed stock menu.
+    let auto = |(speed, efficiency, input, _, fuel, _)| Config {
+        speed,
+        efficiency,
+        filter_slots: [input, fuel],
+    };
+    [
+        manual(release::SMELTING_UPGRADE),
+        manual(release::SMOKING_UPGRADE),
+        manual(release::BLASTING_UPGRADE),
+        auto(release::AUTO_SMELTING_UPGRADE),
+        auto(release::AUTO_SMOKING_UPGRADE),
+        auto(release::AUTO_BLASTING_UPGRADE),
+    ]
 }
 
 static CONFIG: OnceLock<[Config; 6]> = OnceLock::new();
@@ -88,7 +100,7 @@ static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 fn parse_config(bytes: &[u8]) -> Option<[Config; 6]> {
     let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let root = json.as_object()?;
-    let mut configs = [Config::default(); 6];
+    let mut configs = release_configs();
     for (config, key) in configs.iter_mut().zip([
         "smeltingUpgrade",
         "smokingUpgrade",
@@ -101,14 +113,14 @@ fn parse_config(bytes: &[u8]) -> Option<[Config; 6]> {
             continue;
         };
         let section = section.as_object()?;
-        let get = |key| {
+        let get = |key, fallback| {
             let value = section
                 .get(key)
-                .map_or(Some(1.0), serde_json::Value::as_f64)?;
+                .map_or(Some(fallback), serde_json::Value::as_f64)?;
             (0.25..=4.0).contains(&value).then_some(value)
         };
-        config.speed = get("smeltingSpeedMultiplier")?;
-        config.efficiency = get("fuelEfficiencyMultiplier")?;
+        config.speed = get("smeltingSpeedMultiplier", config.speed)?;
+        config.efficiency = get("fuelEfficiencyMultiplier", config.efficiency)?;
         for (index, key) in ["inputFilterSlots", "fuelFilterSlots"]
             .into_iter()
             .enumerate()
@@ -131,12 +143,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         || match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
             Ok(bytes) => parse_config(&bytes).unwrap_or_else(|| {
                 moddedmc_api::warn("Storage: invalid cooking.json; using release defaults");
-                [Config::default(); 6]
+                release_configs()
             }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => [Config::default(); 6],
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => release_configs(),
             Err(_) => {
                 moddedmc_api::warn("Storage: cannot read cooking.json; using release defaults");
-                [Config::default(); 6]
+                release_configs()
             }
         },
     );
@@ -167,7 +179,7 @@ pub(crate) fn kind_for_upgrade(stack: &Compound) -> Option<CookingKind> {
 }
 
 fn config(kind: CookingKind, automatic: bool) -> Config {
-    CONFIG.get_or_init(|| [Config::default(); 6])[kind as usize + usize::from(automatic) * 3]
+    CONFIG.get_or_init(release_configs)[kind as usize + usize::from(automatic) * 3]
 }
 
 pub(crate) fn filter_slots(upgrade: &Compound, fuel: bool) -> Option<usize> {
@@ -610,4 +622,38 @@ pub(crate) fn valid_replacement(
     before.as_ref().is_some_and(|before| {
         same_resource(before, after) && (index != 2 || count(after) <= count(before))
     }) || accepts_slot(world, kind, index, after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooking_overrides_keep_unspecified_release_fields_and_other_tiers() {
+        let defaults = release_configs();
+        let configs = parse_config(
+            br#"{"smeltingUpgrade":{"smeltingSpeedMultiplier":4.0},
+                 "autoSmokingUpgrade":{"fuelEfficiencyMultiplier":0.25,"inputFilterSlots":20}}"#,
+        )
+        .unwrap();
+        assert_eq!(configs[0].speed, 4.0);
+        assert_eq!(configs[0].efficiency, defaults[0].efficiency);
+        assert_eq!(configs[3].filter_slots, defaults[3].filter_slots);
+        assert_eq!(configs[4].speed, defaults[4].speed);
+        assert_eq!(configs[4].efficiency, 0.25);
+        assert_eq!(configs[4].filter_slots, [20, defaults[4].filter_slots[1]]);
+        assert_eq!(configs[5].filter_slots, defaults[5].filter_slots);
+    }
+
+    #[test]
+    fn invalid_cooking_overrides_cannot_apply_a_partial_profile() {
+        for source in [
+            r#"{"smokingUpgrade":{"smeltingSpeedMultiplier":4.1}}"#,
+            r#"{"autoBlastingUpgrade":{"fuelEfficiencyMultiplier":0.24}}"#,
+            r#"{"autoSmeltingUpgrade":{"inputFilterSlots":0}}"#,
+            r#"{"smeltingUpgrade":{"smeltingSpeedMultiplier":2},"autoSmokingUpgrade":{"fuelFilterSlots":21}}"#,
+        ] {
+            assert!(parse_config(source.as_bytes()).is_none());
+        }
+    }
 }

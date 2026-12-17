@@ -3,6 +3,7 @@
 use fastnbt::Value;
 
 use crate::{
+    filter_menu::TagPicker,
     filters,
     hopper_upgrades::{self, Hopper, INPUT_FILTER, OUTPUT_FILTER, PULL_FACES, PUSH_FACES},
     inventory::{Compound, decode_stack},
@@ -19,6 +20,53 @@ const FACES: [&str; 6] = ["Down", "Up", "North", "South", "West", "East"];
 // Extra samples occupy the unused right-hand cells beside their direction row.
 const INPUT_SAMPLES: [usize; 8] = [0, 1, 2, 3, 4, 24, 25, 26];
 const OUTPUT_SAMPLES: [usize; 8] = [9, 10, 11, 12, 13, 33, 34, 35];
+
+// The first ghost slot becomes a private tag sample; the other seven
+// display tags. Side selectors and the other row remain accessible.
+const TAGS_PER_PAGE: usize = INPUT_SAMPLES.len() - 1;
+const FILTERS: [(&str, [usize; 8]); 2] = [
+    (INPUT_FILTER, INPUT_SAMPLES),
+    (OUTPUT_FILTER, OUTPUT_SAMPLES),
+];
+
+pub(crate) fn clamp_pages(settings: Option<&Compound>, pickers: &mut [TagPicker; 2]) {
+    for ((key, _), picker) in FILTERS.into_iter().zip(pickers) {
+        picker.clamp(
+            settings.and_then(|data| filters::compound(data, key)),
+            TAGS_PER_PAGE,
+        );
+    }
+}
+
+/// Return true only for a session-only change. Nonempty cursor clicks on
+/// tag choices must never select a tag or replace a saved item sample.
+pub(crate) fn private_action(
+    settings: &Compound,
+    slot: usize,
+    cursor: &[u8],
+    pickers: &mut [TagPicker; 2],
+) -> Option<bool> {
+    for ((key, samples), picker) in FILTERS.into_iter().zip(pickers) {
+        let Some(filter) = filters::compound(settings, key) else {
+            continue;
+        };
+        if filters::Primary::read(filter) != filters::Primary::Tags {
+            continue;
+        }
+        if slot == samples[0] {
+            picker.set_sample(cursor)?;
+            return Some(true);
+        }
+        if samples.contains(&slot) && !cursor.is_empty() {
+            return None;
+        }
+        if slot == samples[0] + 8 {
+            picker.advance(filter, TAGS_PER_PAGE)?;
+            return Some(true);
+        }
+    }
+    Some(false)
+}
 
 pub(crate) fn sampling_mask() -> u64 {
     INPUT_SAMPLES
@@ -44,6 +92,7 @@ pub(crate) fn render(
     direction: Direction,
     slots: &mut [Option<Vec<u8>>],
     counts: [usize; 2],
+    pickers: &[TagPicker; 2],
 ) -> Option<()> {
     let defaults = Compound::new();
     for (row, key, title, sample_slots, count) in [
@@ -51,15 +100,21 @@ pub(crate) fn render(
         (ROW, OUTPUT_FILTER, "Push", OUTPUT_SAMPLES, counts[1]),
     ] {
         let filter = filters::compound(settings, key).unwrap_or(&defaults);
-        let samples = filters::compound(filter, "filter_items");
-        for (slot, projected) in sample_slots.into_iter().enumerate().take(count) {
-            if let Some(sample) =
-                samples.and_then(|samples| filters::compound(samples, &slot.to_string()))
-            {
-                slots[projected] = Some(fastnbt::to_bytes(sample).ok()?);
+        let policy = filters::FilterKind::Contents.resolve(filter);
+        if hopper.is_advanced() && policy.primary == filters::Primary::Tags {
+            let picker = &pickers[row / ROW];
+            slots[row] = picker.icon();
+            picker.render(filter, slots, &sample_slots[1..], row + 8)?;
+        } else {
+            let samples = filters::compound(filter, "filter_items");
+            for (slot, projected) in sample_slots.into_iter().enumerate().take(count) {
+                if let Some(sample) =
+                    samples.and_then(|samples| filters::compound(samples, &slot.to_string()))
+                {
+                    slots[projected] = Some(fastnbt::to_bytes(sample).ok()?);
+                }
             }
         }
-        let policy = filters::FilterKind::Contents.resolve(filter);
         let (item, mode) = if policy.list == filters::ListMode::Storage {
             (
                 "minecraft:chest",
@@ -85,6 +140,18 @@ pub(crate) fn render(
                 "minecraft:comparator",
                 &format!("{title} {primary}"),
             )?);
+            if policy.primary == filters::Primary::Tags {
+                let mode = if policy.any_tag {
+                    "Match Any Tag"
+                } else {
+                    "Match All Tags"
+                };
+                slots[row + 7] = Some(control_stack(
+                    "minecraft:comparator",
+                    &format!("{title} {mode}"),
+                )?);
+                continue;
+            }
             let components = if filters::flag(filter, "match_components") {
                 "Match Components"
             } else {
@@ -137,6 +204,7 @@ pub(crate) fn change(
     slot: usize,
     cursor: &[u8],
     counts: [usize; 2],
+    pickers: &[TagPicker; 2],
 ) -> Option<()> {
     let flag = |value: bool| Value::Byte(i8::from(value));
     if slot == ENABLED {
@@ -150,6 +218,18 @@ pub(crate) fn change(
     ] {
         if let Some(index) = sample_slots.iter().position(|&projected| projected == slot) {
             let filter = filters::make_compound(settings, key)?;
+            if hopper.is_advanced() && filters::Primary::read(filter) == filters::Primary::Tags {
+                if !cursor.is_empty() {
+                    return None;
+                }
+                let value = pickers[sample_slots[0] / ROW].toggled(
+                    filter,
+                    index.checked_sub(1)?,
+                    TAGS_PER_PAGE,
+                )?;
+                filter.insert("tag_keys".into(), value);
+                return Some(());
+            }
             if index >= count {
                 return None;
             }
@@ -201,19 +281,22 @@ pub(crate) fn change(
     };
     let filter = filters::make_compound(settings, key)?;
     let index = slot % ROW;
+    let kind = filters::FilterKind::Contents;
+    let policy = kind.resolve(filter);
+    policy.normalize(filter);
     match index {
-        5 => filters::FilterKind::Contents
-            .resolve(filter)
-            .cycle_list(filter),
+        5 => policy.cycle_list(filter),
         6 if hopper.is_advanced() => {
-            let next = if filters::Primary::read(filter) == filters::Primary::Item {
-                "mod"
-            } else {
-                "item"
-            };
-            filter.insert("primary_match".into(), Value::String(next.into()));
+            filter.insert(
+                "primary_match".into(),
+                Value::String(policy.primary.next().into()),
+            );
+            kind.resolve(filter).normalize(filter);
         }
-        7 | 8 if hopper.is_advanced() => {
+        7 if hopper.is_advanced() && policy.primary == filters::Primary::Tags => {
+            filter.insert("match_any_tag".into(), flag(!policy.any_tag));
+        }
+        7 | 8 if hopper.is_advanced() && policy.primary != filters::Primary::Tags => {
             let key = if index == 7 {
                 "match_components"
             } else {

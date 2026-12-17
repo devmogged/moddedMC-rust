@@ -38,6 +38,9 @@ class ReadRegistrations {
     static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
     static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
     static final String ATTRIBUTE_BUILDER = "Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
+    static final String ARCH = "Ldev/architectury/registry/registries/";
+    static final String SUPPLIER = "Ljava/util/function/Supplier;";
+    static final String EGG_ARGS = SUPPLIER + "IILnet/minecraft/world/item/Item$Properties;";
     // One tab-delimited row per method. Unusual names and constants are opaque.
     static final Pattern SYMBOL = Pattern.compile("[A-Za-z0-9_.<>$/();\\[\\]-]{1,512}");
 
@@ -64,6 +67,9 @@ class ReadRegistrations {
                         && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
                         && pattern.length() <= 256 && pattern.matches("[a-z0-9_./-]*\\x01[a-z0-9_./-]*"))
                     yield "EGG_NAME " + pattern.replace((char) 1, '$');
+                if (typed && d.name().equalsString("accept")
+                        && d.type().stringValue().endsWith("/event/entity/EntityAttributeCreationEvent;)Ljava/util/function/BiConsumer;"))
+                    yield tableLambda(d);
                 boolean egg = typed && d.name().equalsString("get")
                         && d.type().equalsString("(Lnet/minecraftforge/registries/RegistryObject;II)Ljava/util/function/Supplier;");
                 // Keep a captured block holder distinct from an ordinary item supplier.
@@ -339,12 +345,13 @@ class ReadRegistrations {
             String fieldName = symbol(field.fieldName().stringValue());
             if (ai && (type.equals(TAG_KEY) || type.equals(INGREDIENT)) && !fieldName.equals("?"))
                 tagFields.put(fieldName, type);
-            if (entities && type.equals("Ljava/util/function/Supplier;")
+            if (entities && (type.equals(SUPPLIER) || type.equals(ARCH + "RegistrySupplier;"))
                     || type.equals("Lnet/minecraftforge/registries/RegistryObject;")
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredHolder;"))
                 emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(fieldName));
             if (ai && (type.equals("Lnet/minecraftforge/registries/DeferredRegister;")
-                    || (entities && type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister$Items;"))
+                    || (entities && (type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister$Items;")
+                        || type.equals(ARCH + "DeferredRegister;")))
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister;")))
                 emitGoal(new StringBuilder(owner).append("\t<register>\t").append(fieldName));
         }
@@ -371,6 +378,13 @@ class ReadRegistrations {
                 continue;
             }
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                // Keep exact local slots and lambda captures through the multi-argument egg helper.
+                if (entities && (descriptor.equals("(Ljava/lang/String;" + EGG_ARGS + ")" + SUPPLIER)
+                        || descriptor.equals("(" + EGG_ARGS + ")Lnet/minecraft/world/item/SpawnEggItem;")
+                        || descriptor.equals("(Ljava/lang/String;" + SUPPLIER + ")" + SUPPLIER))) {
+                    tableMethod(owner, method, name, descriptor);
+                    continue;
+                }
                 if (eggs && !name.equals("<clinit>") && descriptor.equals("()V") && method.code().isPresent()) {
                     registrationCode(owner, name, descriptor, method.code().orElseThrow(), false, java.util.Set.of(), true);
                     continue;
@@ -385,6 +399,8 @@ class ReadRegistrations {
                         || (entities && (descriptor.equals("()" + ENTITY + ";")
                             || descriptor.equals("(" + ENTITY + "$Builder;Ljava/lang/String;)" + ENTITY + ";")
                             || descriptor.equals("()" + ATTRIBUTE_BUILDER)
+                            || descriptor.equals("(Ljava/util/function/BiConsumer;)V")
+                            || descriptor.endsWith("/event/entity/EntityAttributeCreationEvent;" + ENTITY + ";" + ATTRIBUTE_BUILDER + ")V")
                             || descriptor.endsWith("/event/entity/EntityAttributeCreationEvent;)V")))
                         || (ai && descriptor.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
                             && (descriptor.endsWith(")Lnet/minecraftforge/registries/RegistryObject;")
@@ -694,6 +710,14 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
+                // Keep display-label concatenation distinct from a computed key or default.
+                case InvokeDynamicInstruction d when settings
+                        && d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                        && d.bootstrapMethod().methodName().equals("makeConcatWithConstants")
+                        && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                        && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                        && pattern.length() <= 256 && pattern.indexOf(1) >= 0
+                        && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->

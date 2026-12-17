@@ -1,6 +1,6 @@
 //! Tick the Create transport and network models against loaded fluid endpoints.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use moddedmc_api::{
     Pos,
@@ -118,7 +118,7 @@ impl FlowRuntime {
     }
 
     pub fn update_pressure(&mut self, faces: impl Iterator<Item = (Pos, u8, [f32; 2])>) {
-        let mut by_pipe = HashMap::new();
+        let mut by_pipe = HashMap::default();
         for (pos, face, pressure) in faces {
             by_pipe.entry(pos).or_insert([None; 6])[usize::from(face)] = Some(pressure);
         }
@@ -169,10 +169,10 @@ impl FlowRuntime {
         if self.pipes.is_empty() {
             return;
         }
-        let mut tanks = HashMap::new();
-        let mut owners = HashMap::new();
-        let mut checked = HashMap::new();
-        let mut open = HashSet::new();
+        let mut tanks = HashMap::default();
+        let mut owners = HashMap::default();
+        let mut checked = HashMap::default();
+        let mut open = HashSet::default();
         let mut provided = Vec::with_capacity(self.pipes.len());
         for (&pos, pipe) in &self.pipes {
             let filter = smart_pipes.get(&pos);
@@ -456,7 +456,7 @@ fn move_fluid(
     graph: &FluidNetworkGraph,
 ) {
     let Some(fluid) = &graph.fluid else { return };
-    let mut seen_tanks = HashSet::new();
+    let mut seen_tanks = HashSet::default();
     let (mut source, mut updated_source) = if let Some(&owner) =
         owners.get(&graph.start.connected_pos())
         && let Some((kind, tank)) = tanks.get(&owner)

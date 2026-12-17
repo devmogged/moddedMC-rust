@@ -1,0 +1,198 @@
+"""Check settings owned by another release without linking or executing its classes."""
+
+import json
+import math
+import re
+
+from port_items import Registrations, method_groups
+from port_jar import Release, decode, safe_path
+
+RECEIPT = "settings-provider.json"
+STRING = "Ljava/lang/String;"
+ID = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*")
+
+
+def builder_call(builder, name, args=""):
+    return ("INVOKEVIRTUAL", builder, name, f"({args})L{builder};")
+
+
+def numeric(value, kind):
+    if type(value) is not kind:
+        return False
+    return math.isfinite(value) if kind is float else -(2**31) <= value < 2**31
+
+
+def configuration(methods, parents, child, desc, trail=()):
+    """Prove a builder path and every literal assignment, including inherited ones."""
+    if child in trail or len(trail) >= 8:
+        raise ValueError(f"{child}: recursive or overly deep settings inheritance")
+    code = methods.get((child, "<init>", desc), ())
+    parent = parents.get(child)
+    if not parent or not code or code[0] != ("INSTANCE",) or code[-1] != ("RETURN",):
+        raise ValueError(f"{child}: expected a provider constructor")
+    builder = desc[2:desc.index(";")]
+    spec = builder.removesuffix("$Builder")
+    fields = set(methods[child, "<fields>", "-"])
+    path = [("LOAD", "3"), builder_call(builder, "push", STRING), ("POP",)]
+    close = [("LOAD", "1"), builder_call(builder, "pop"), ("POP",)]
+    code = code[1:-1]
+    if parent == "java/lang/Object":
+        start = [("LOAD", "0"), ("INVOKESPECIAL", parent, "<init>", "()V"), ("LOAD", "1")]
+        if code[:3] != start:
+            raise ValueError(f"{child}: unrecognized builder setup")
+        code = code[3:]
+        if code[:3] == [("LOAD", "2"), ("LABEL_TEXT",), builder_call(builder, "comment", STRING)]:
+            code = code[3:]
+        if code[:3] != path:
+            raise ValueError(f"{child}: expected the caller's config path")
+        code = code[3:]
+        values = []
+    else:
+        start = [("LOAD", str(i)) for i in range(4)] + [("INVOKESPECIAL", parent, "<init>", desc)]
+        if code[:5] != start:
+            raise ValueError(f"{child}: expected unchanged arguments to parent")
+        values, closed = configuration(methods, parents, parent, desc, (*trail, child))
+        if closed:
+            raise ValueError(f"{child}: parent already closed the config path")
+        code = code[5:]
+
+    closed = code[-3:] == close
+    if closed:
+        code = code[:-3]
+    while code:
+        if code[:2] != [("LOAD", "0"), ("LOAD", "1")]:
+            raise ValueError(f"{child}: nonliteral provider assignment")
+        code = code[2:]
+        while (len(code) >= 2 and code[0][0] in ("TEXT", "STRING")
+               and code[1] in (builder_call(builder, "comment", STRING), builder_call(builder, "translation", STRING))):
+            code = code[2:]
+        if len(code) < 6 or len(code[0]) != 2 or code[0][0] != "STRING" or not ID.fullmatch(code[0][1]):
+            raise ValueError(f"{child}: expected a literal config key")
+        key = code[0][1]
+        double = code[1][0] == "DOUBLE"
+        kind, primitive, literal = ("DoubleValue", "D", "DOUBLE") if double else ("IntValue", "I", "INT")
+        result = f"L{spec}${kind};"
+        call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}{primitive * 3}){result}")
+        write = code[5]
+        if (any(len(op) != 2 or op[0] != literal for op in code[1:4]) or code[4] != call
+                or write[:2] != ("PUTFIELD", child) or write[3] != result
+                or ("INSTANCE", write[2], result) not in fields or not ID.fullmatch(write[2])):
+            raise ValueError(f"{child}.{key}: expected a final field and literal range")
+        value, low, high = ((float if double else int)(op[1]) for op in code[1:4])
+        if not low <= value <= high or not all(numeric(v, float if double else int) for v in (value, low, high)):
+            raise ValueError(f"{child}.{key}: invalid provider range")
+        if any(key == v[1] or write[2] == v[2] for v in values):
+            raise ValueError(f"{child}.{key}: ambiguous key or backing field")
+        values.append([child, key, write[2], value, low, high])
+        code = code[6:]
+    if not values:
+        raise ValueError(f"{child}: no settings")
+    return values, closed
+
+
+def verify_factory(methods, child, desc, factory, closed):
+    if not factory:
+        if not closed:
+            raise ValueError(f"{child}: unclosed builder path")
+        return
+    builder = desc[2:desc.index(";")]
+    body = [("STATIC",), ("NEW", child), ("DUP",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+            ("INVOKESPECIAL", child, "<init>", desc)]
+    if not closed:
+        body += [("STORE", "3"), ("LOAD", "0"), builder_call(builder, "pop"), ("POP",), ("LOAD", "3")]
+    if methods.get(tuple(factory)) != [*body, ("ARETURN",)]:
+        raise ValueError(f"{child}: unresolved or substituting provider factory")
+
+
+def bindings(row, policy):
+    if (not isinstance(policy, dict) or policy.keys() != {"sha256", "groups"}
+            or not isinstance(policy["sha256"], str) or not re.fullmatch("[a-f0-9]{64}", policy["sha256"])
+            or not isinstance(policy["groups"], dict) or not policy["groups"]):
+        raise ValueError("expected a pinned settings provider and selected groups")
+    for child, group in policy["groups"].items():
+        if (not isinstance(group, dict) or group.keys() != {"fields", "parameters"}
+                or not isinstance(group["fields"], list) or not group["fields"]
+                or not all(isinstance(name, str) for name in group["fields"])
+                or not isinstance(group["parameters"], list) or not group["parameters"]):
+            raise ValueError(f"{child}: expected provider fields and parameter rules")
+        calls = {}
+        for name in group["fields"]:
+            note = row["review"].get(name)
+            source = note.get("call") if isinstance(note, dict) else None
+            if (not source or source["group"] != child or name in calls
+                    or any(c["descriptor"] != source["descriptor"] or c["factory"] != source["factory"]
+                           for c in calls.values())):
+                raise ValueError(f"{child}.{name}: missing or ambiguous provider route")
+            calls[name] = source
+        yield child, group["parameters"], calls
+
+
+def capture(jar, row, policy):
+    """Record only the selected rules, never provider bytecode or descriptive text."""
+    profiles = list(bindings(row, policy))
+    reg = Registrations()
+    reg.markers = (b"$Builder;Ljava/lang/String;Ljava/lang/String;)",)
+
+    def visit(kind, name, raw):
+        if kind == "class":
+            if name.startswith("META-INF/") and reg.markers[0] in raw:
+                raise ValueError(f"{name}: review version-specific provider")
+            reg(kind, name, raw)
+
+    if Release(jar, visit, normalize=False).sha256 != policy["sha256"]:
+        raise ValueError("settings provider digest mismatch")
+    methods = next(method_groups([reg], "--settings"))
+    parents = {c: base for c, n, base in methods if n == "<type>"}
+    groups = {}
+    for child, _, calls in profiles:
+        call = next(iter(calls.values()))
+        desc, factory = call["descriptor"], call["factory"]
+        values, closed = configuration(methods, parents, child, desc)
+        verify_factory(methods, child, desc, factory, closed)
+        groups[child] = dict(descriptor=desc, factory=factory, values=values)
+    return dict(sha256=policy["sha256"], groups=groups)
+
+
+def load(port):
+    path = safe_path(port / RECEIPT)
+    if not path.is_file():
+        raise ValueError(f"{path}: expected a reviewed provider receipt")
+    return decode(path.read_bytes(), path)[0]
+
+
+def encode(receipt):
+    return (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode()
+
+
+def resolve(row, policy, proof, native_type):
+    sources = list(bindings(row, policy))
+    if (not isinstance(proof, dict) or proof.keys() != {"sha256", "groups"}
+            or proof["sha256"] != policy["sha256"] or not isinstance(proof["groups"], dict)
+            or proof["groups"].keys() != policy["groups"].keys()):
+        raise ValueError("missing or mismatched settings provider receipt")
+    for child, rules, calls in sources:
+        call = next(iter(calls.values()))
+        group = proof["groups"][child]
+        if (not isinstance(group, dict) or group.keys() != {"descriptor", "factory", "values"}
+                or group["descriptor"] != call["descriptor"] or group["factory"] != call["factory"]
+                or not isinstance(group["values"], list) or len(group["values"]) != len(rules)):
+            raise ValueError(f"{child}: review provider route or parameter count")
+        keys, types, parameters, defaults = [], [], [], []
+        for entry, rule in zip(group["values"], rules, strict=True):
+            if not isinstance(entry, list) or len(entry) != 6 or not isinstance(rule, list) or len(rule) != 4:
+                raise ValueError(f"{child}: expected a parameter and reviewed native bounds")
+            owner, key, field, default, low, high = entry
+            kind = float if rule[1] == "f64" else int
+            if (not all(isinstance(s, str) and s for s in (owner, key, field))
+                    or not ID.fullmatch(key) or not ID.fullmatch(field) or key != rule[0] or key in keys
+                    or any(p["field"] == field for p in parameters)
+                    or not all(numeric(n, kind) for n in (default, low, high))
+                    or not low <= default <= high):
+                raise ValueError(f"{child}: invalid provider key, value or range")
+            param = dict(owner=owner, key=key, field=field, bounds=[low, high])
+            types.append(native_type(param, rule[1:]))
+            parameters.append(param)
+            keys.append(key)
+            defaults.append(default)
+        for name, source in calls.items():
+            yield name, dict(**source, keys=keys, types=types, parameters=parameters, defaults=defaults)

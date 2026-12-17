@@ -10,7 +10,7 @@ from pathlib import Path
 
 from port_crafting import item
 from port_jar import Release, decode, local_data, safe_path, write_files
-from port_ores import fields, path_for, read
+from port_ores import configured_path, fields, path_for, read
 
 RULES = "patch-rules.json"
 KINDS = ("minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower")
@@ -202,10 +202,7 @@ def resolve(release, key, rules=None):
     root = read(release, placed)
     fields(root, "feature", "placement")
     name = item(root["feature"])
-    legacy, target = (path_for(namespace, folder, name) for folder in ("configured_feature", "feature"))
-    if legacy in release.data and target in release.data:
-        raise ValueError(f"conflicting feature aliases for {name}")
-    source = legacy if legacy in release.data else target
+    source, target = configured_path(release, namespace, name)
     patch, states, extra = translate(read(release, source), rules)
     files = {target: patch, placed: dict(feature=name, placement=placement(root["placement"]))}
     return files, dict(id=key, paths={target: source, placed: placed}, states=sorted(states),

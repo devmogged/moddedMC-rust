@@ -179,14 +179,54 @@ Use `additional_values` when the release splits final settings across several bu
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
 literal arguments supplied by the mod. The path must match the final field
-name. A static factory must pass the builder, label, path and one to three
-integer arguments to a new instance in order. Review the actual parameter
-names and bounds in the library, then select the exact fields and ordered
-`parameters` under the constructor's class in `forwarded`. The scan proves
-the arguments at the call site only. Recheck the library when it changes.
-Updates stop for changed factory routes, renamed fields or smaller values.
+name. A static factory must pass the builder, label, path and every integer
+argument to a new instance in order. Select the exact fields and ordered
+`parameters` under the constructor's class in `forwarded`. When the class is
+in the same archive, the reader checks the actual field names, argument
+order and range definitions too. Storage uses this for the six inputs per
+Hopper tier. For external classes the scan only proves call-site arguments;
+review the names and bounds in the library whenever it changes. Updates
+stop for changed factory routes, renamed fields or smaller values.
 
-This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
+If the mod passes **no numeric defaults**, the scan leaves an external
+`(Builder, String, String)` call under `review`. To inspect a provider without
+loading either mod, pin its archive SHA-256 in `provider.sha256`. Under
+`provider.groups`, select each constructor class, its caller `fields` and
+ordered `parameters` (key, native type, minimum, maximum). See
+[Storage's cooking profiles](../mods/sophisticated-storage/settings-rules.json).
+
+```sh
+python scripts/port_settings.py cache/storage.jar --port mods/sophisticated-storage --provider cache/core.jar --check
+```
+
+The reader follows direct constructors and simple static factories, including
+a builder pop before returning the same instance. It checks the original
+builder and path, unchanged parent arguments, final fields and literal
+`defineInRange` values. Labels may supply comment text, never keys or limits.
+Use `f64` with floating-point bounds for doubles. Check both the serialized
+key and backing field: their names can differ. Computed values, substitutions,
+duplicate keys and unbalanced paths stop generation.
+
+For a new port, `--provider ... --write` creates the Rust file and
+`settings-provider.json`. For an existing port, generate into a fresh
+directory with the proposed rules, review both files and adopt the matching
+settings module on its recorded release. The lock covers the rules and that
+receipt. Without `--provider`, checks replay the receipt against the caller;
+they do not inspect an updated dependency. Verify provider compatibility and
+rerun the explicit scan when either archive changes.
+
+The same `forwarded` rules can select sections constructed with a parent, a
+literal label, an integer and an empty string array. The section must pass
+the boxed integer to `define(key, value)` through its parent and store the
+result. A trailing builder call must return the original section. Check the
+provider path, config key and backing field in the report: each is tracked
+separately. A second writer to the section or entry stops selection. A null
+`bounds` value means the provider exposes no range here; choose explicit
+native limits in `parameters` rather than inferring provider validation.
+For another declaring class, put its map of section classes and rules under
+`additional_forwarded[owner]`. No runtime overrides are inferred.
+
+For `groups`, a profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
 
@@ -221,6 +261,15 @@ Use `[[cells]]` for [multi-block placement and removal](../tests/fixtures/sophis
 
 Add `[[player_items]]` to verify [player debits alongside placed cells](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml). Use one entry per item ID, with total `before` and `after` counts. An optional saved `slot` requires that slot to contain the entire total or to be empty at zero. The generator joins and quits `tester` on each boot. Keep the action in `trigger` and any additional NBT checks in `before` and `after`. Set `reverse_trigger` for an inverse action such as pickup. This adds four cases that save the deployed state, trigger pickup and check the same counts, slots and cells in reverse.
 
+For a [single-container transfer into an opaque carried tank](../tests/fixtures/sophisticated-backpacks-cauldron-pump.toml),
+use `[fluid_cell]`. Start `tester` out of pump range with two empty containers
+in distinct slots. Use `trigger` to bring the carrier into range and `open`
+to show the gauge. The generator checks the donor before the player rejoins,
+retries only a pre-commit failure, then clicks the gauge with each container.
+The first payout must return to `payout_slot` and the second container must
+stay on the cursor. A further restart must show the changed cell, exactly
+one filled container and one empty container without another click.
+
 Use `[portable]` for [upgrade-driven transfers between a carried menu and a block inventory](../tests/fixtures/sophisticated-backpacks-provider.toml). The fixture supplies the two upgrade IDs, action, saved block, test stack and menu layout. The generator gives the player the carrier and upgrade in the first two hotbar slots and opens the menu. The trusted `prepare` steps install the upgrade. Each direction starts from its own save. The generator presses the action from an empty hand and checks the carrier slot, marked block contents, loose items, nearby drops and menu count on recovery. This adapter expects a menu with the 36 player slots at the end and a block with a writable `Items` list.
 
 For a menu with an initially empty saved stack list, use the [cable rack fixture](../tests/fixtures/storagenetwork-upgrade-rack.toml).
@@ -237,6 +286,15 @@ the click as `[slot, item, count]`. Set `product` to the total stored output and
 `overflow` to the dropped stack. The generator fills the player's inventory,
 checks the saved list, grid and single nearby item, then repeats the checks
 after two restarts. Use an isolated site and an output list with just one stack.
+
+For machines that return their block and one or more stored stacks when destroyed,
+use the [Smithing Press fixture](../tests/fixtures/cmr-smithing-break.toml).
+Give each one-slot list in `[break_inventory].contents` its NBT path and a
+distinct integer `Marker` in `minecraft:custom_data`. Leave the area clear of
+players and loose items. The generator destroys the block, tests all six
+transfer and publication crash points, and checks each stack and the total
+number of item entities after two cold starts. Use this only when the normal
+block loot is exactly one known item.
 
 For a transfer that pays one stack to a player or drops it, use the
 [Feeding fixture](../tests/fixtures/sophisticated-storage-feeding-return.toml).
@@ -257,6 +315,20 @@ destinations as in the [Blaze fuel fixture](../tests/fixtures/cei-blaze-fuel.tom
 `merge` checks an existing matching stack in slot eight even when earlier
 slots are free. For a non-stackable input, select just `["hand"]`.
 
+Set `delivery.offhand = true` with a held input to target the offhand instead.
+The [Snowman Cooler fixture](../tests/fixtures/cmr-cooler-capture.toml) checks
+the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
+inventory and ground counts with the captured mob's UUID. A surviving nearby
+mob confirms that an unloaded area cannot satisfy the disappearance check.
+
+For a normally unstackable container, use `delivery.held_limit = 2` as in the
+[Powder Snow fixture](../tests/fixtures/cmr-cooler-powder.toml). The single
+hand replacement still uses the vanilla item. The other modes set
+`minecraft:max_stack_size` on a pair of inputs and check that the remaining
+one keeps that component. Use `marker` with `slot` in `[[player_items]]` to
+verify a signed `minecraft:custom_data.Marker` on every nonempty image, as in
+the [Frozen Cake fixture](../tests/fixtures/cmr-cooler-cake.toml).
+
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
 ```
@@ -274,6 +346,31 @@ A product may replace a consumed input or one whose remainder moved. Use `compon
 predicate, `guard` for common block assertions and `drop` for a single expected
 ground stack in a clear area. Recovery checks the saved decision before
 allowing a retry, then checks the completed recipe again after restart.
+
+For in-place recipes with no transfer journal, use the
+[checkpoint fixture](../tests/fixtures/sophisticated-storage-cooking-provider.toml).
+Set `machine.exact_slots = true`, use byte slots throughout, and name nested
+component paths with quoted resource IDs. Under `[machine.checkpoint]`, give
+two `ticks` budgets and an `intermediate` inventory distinct from the initial
+and final stacks. Omit unchanged catalysts from that list. Optional `config`
+maps one JSON path under `tests/fixtures` to its server config path;
+`settled_guard` checks final state such as zero remaining burn. The generator
+checks the partial inventory, flushes, kills the process, checks the same
+inventory before ticking, then verifies completion and one ordinary restart.
+This proves saved work resumes. It does not test failure during commit.
+
+For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
+[filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
+Describe each source once and give its destination in `to` with `pos`, `path`,
+and optional `existing` balance. The generator subtracts `consume` (the full
+source by default), adds the same quantity to the destination and checks the
+same ID and components on both sides. For sparse item lists use `path = "Items"`
+and a byte `slot` on each affected endpoint or catalyst, not a list index.
+If the fixture owns the entire inventory, declare unchanged stacks in
+`catalysts` and set `exact_slots = true` in `[machine]`. Each snapshot also
+rejects surplus list entries, even a duplicate in an unlisted slot. This
+counts occupied slots, not the highest slot number. Use `guard` for unrelated
+block invariants. Run the normal case and all three injected exits.
 
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
@@ -330,6 +427,10 @@ Generation uses the SDK checkout and JDK 25+ for supported class files. Verifica
 The suite compares normalized data bytes with the packaged resources. A disposable probe checks each generated item's registration and effective defaults on the server. See `item_checks` in the evidence for each field. A missing item or mismatched field blocks verification. The gameplay run leaves the probes out.
 
 Other probes check item and block tag membership and fixed-output recipes. They vary one ingredient at a time using explicit alternatives and local tag members, including optional ones. For a nested tag supplied by another package or the engine, the matcher selects one registered example. Smithing and stonecutting prove the output for the tested inputs. Another recipe can supply the same result.
+
+For generated shaped and shapeless crafting recipes, the importer lowers an ingredient array containing tags to one private item tag. The native array reader can drop tag objects inside lists even when it accepts a standalone tag. The generated union keeps literal items and references the original tags, so a missing alternative does not disable other choices and a later tag contribution does not require repacking. `recipe_unions` records the recipe-to-tag paths. The matcher still tests the original alternatives, and the tag probe confirms which branches are present. This does not rewrite an existing packaged recipe or translate custom ingredient predicates.
+
+The frozen Veggies Delight 1.9.3 recipes for stuffed zucchini boat, vegetable wrap and vegetarian patty use four such ingredient groups. A two-recipe Windows trial with the same input archive passed after lowering and failed without it. The locked Veggies Delight release with the matched Farmer's Delight 1.3.4 provider passed all 22 matcher queries for those three recipes. A Survival bot crafted one of each correct output. This is not whole-release acceptance: the broader scenario still failed its cauliflower-floret composter check.
 
 An optional choice counts as absent only when the independent tag probe confirms its absence on the same server. A wrong result for an installed choice still fails. The summary separates `optional_variants_absent` from whole recipes waiting on missing integrations (`missing_integrations`). For the latter, the earlier attempt's `unavailable` map lists the recipe and empty ingredient groups. Look up those groups in `tags` for candidate items. Rerun with the changed pack to check the integration. Excluded recipes stay out of verified packages. Offline tag edits and standalone ingredient checks remain strict.
 
@@ -428,9 +529,11 @@ python scripts/port_art.py --port mods/quark --served path/to/server/cache/modde
 
 Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
 
-The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP.
+The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP. For `minecraft:display_context`, the reader also rejects repeated or invalid contexts and missing fallbacks before the host can substitute the default icon.
 
 `--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. Exercise custom meshes, sound, poses and motion separately.
+
+Full-port audits also follow `moddedmc/fluid_sprites.json` to each virtual fluid's texture and animation metadata. Served audits look for the host's `block/moddedmc/fluid/` atlas alias when the source texture lives outside `block/`.
 
 ### Discover models from installed packages
 
@@ -764,6 +867,7 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list includes vanilla recipe shorthand and registry renames such as `minecraft:chain` to `minecraft:iron_chain` and `minecraft:grass` to `minecraft:short_grass`. These renames apply to vanilla recipe ingredients and outputs and to direct item and block tag members. Tag names stay unchanged.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
+- Add `--craft-debit` for a plain shaped or shapeless recipe at a vanilla table. After taking the result and closing the menu, it checks zero remaining ingredients where expected, each returned container, and the exact total item count. The bot starts empty apart from the test marker and one item per occupied cell. The tool reads known defaults from the target vanilla registry and the release's recognized item constructors. For unknown cases use a reviewed `--craft-remainder demo:full=demo:empty` or `--craft-remainder demo:ingredient=none`; the tool will not guess. The JSON report separates the evidence for each rule. This checks one craft and the resulting player inventory, not special wrappers, stacked inputs, or other menus.
 - Add `--ingredient-tags` to exercise direct alternatives and required members of the supplied loader's item tags. The generator changes one ingredient at a time across all its matching slots and emits each distinct grid once per recipe. It also accepts the reviewed crafting wrappers from the release probe, checking only their base inputs and output. The JSON report records the loader digest and the variation for each extra grid. Optional, malformed and cyclic loader tags need review, and the same condition checks still apply. Narrow the selection if it exceeds 4,096 grids.
 
 ### Test a recipe in another mod's crafting grid
@@ -1203,6 +1307,17 @@ one common egg. For a port that already handles eggs, review the separate
 This includes creatures without spawn eggs. Check any explicit eye height,
 extra carrier attributes, goals and sound handling before reusing the rules.
 Custom geometry needs its own policy. No installed package or port is edited.
+
+### Check attack target priorities
+
+```sh
+python scripts/port_batch.py "cache/port-jars/legendary_monsters-2.2.4 MC 1.21.1.jar" --port-dir mods/legendary-monsters --verify-targets target/mods --select "legendary_monsters:haunted_*"
+python scripts/port_batch.py cache/port-jars/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-targets target/mods --select alexscaves:caniac
+```
+
+Inspect `--plan --json` under `goals.targets` for direct nearest-target priorities, flags and refusals. The probe spawns up to 32 species in a disposable world. It checks whether a Survival player takes priority over a nearer alternative and whether the mob returns to that alternative in Creative. For player-only rules it checks acquisition, release and reacquisition. Ties, custom predicates and indirect setup require review.
+
+Inspect `cache/port-trials/targets-*/target-rules.json` for target registrations in Java order, even if the test failed. Review and merge the selected entries into the [goal policy](#generate-native-mob-goals) before generating. The test observes the actual mob target. A carrier can supply that behavior too. Check retaliation, timing, obstacles, other targets and attacks separately.
 
 ### Check thousands of recipe inputs in one server boot
 
@@ -1768,6 +1883,17 @@ probability, AI and spawn effects separately. In particular, the carrier's
 goals may be wrong for a new species. Check suitable and unsuitable habitats
 and restart, as in [Magnetic Caves](../tests/scenarios/alexscaves-magnetic-spawns.txt)
 and [Chorusling](../tests/scenarios/legendary-monsters-natural-chorusling.txt).
+
+## Check generated terrain across restart
+
+Use `--plan --json` to find placed IDs in `worldgen`. The scan follows local configured references, both registry folder names and inline definitions. It reports placement steps, candidate block states and unsupported providers. It recognizes ores, single-block replacements, simple blocks and supported [plant patches](#import-plant-patches-into-native-biomes).
+
+```powershell
+python scripts/port_batch.py cache/port-jars/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-worldgen target/mods --sample alexscaves:radrock_uranium_ore 2512 -32 2224 --sample alexscaves:flytrap 6080 16 -4592
+python scripts/port_batch.py "cache/port-jars/legendary_monsters-2.2.4 MC 1.21.1.jar" --port-dir mods/legendary-monsters --verify-worldgen target/mods --dimension minecraft:the_end --sample legendary_monsters:enderitium_ore_placed -32 32 -32
+```
+
+Each `--sample PLACED_ID X Y Z` scans a 32-block cube from its minimum corner on seed 12345 by default. Use up to 16 samples per dimension and `--seed` to replay another world. The probe reads fresh chunks, saves and restarts, then compares the positions and full states of every matching block. An empty sample fails. See `results.json` for counts, hashes and the first match. This checks presence and persistence. Another generator can place the same block. Verify attribution, frequency, biome rules and exclusions separately.
 
 ## Import underground ores
 

@@ -2,7 +2,8 @@
 //! `KineticBlockEntity` and `GeneratingKineticBlockEntity`, ported method by method so the same
 //! placements give the same speeds, sources, networks and broken blocks.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use std::collections::VecDeque;
 
 use moddedmc_api::Pos;
 

@@ -67,6 +67,32 @@ The factory scan on the same lock traced 124 direct supplier constructions in Ve
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
+#### Isolated creature regression
+
+The [living entity reader](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs) also accepts Architectury registries and straight-line attribute tables wired to a loader event through a `BiConsumer`. For a platform-forwarded egg, the verified item registry supplies the namespace. The helper must preserve the name, holder, colors and item properties through to the constructor. Conditional calls, swapped arguments and ambiguous attribute bindings do not qualify.
+
+The later static replay on the same lock found eight supported MoAnimals entity and attribute definitions (previously none) and eight egg-to-holder mappings. The Seagull's static reference resolves to the nearest recorded superclass declaring the same method and descriptor. A conditional override stops resolution. The two sets differ: the crocodile's water movement efficiency needs review (2.0 versus the engine maximum of 1.0), and one bird egg color exceeds the RGB limit. The direct and nested factory reports for all four releases were unchanged.
+
+After the intake above, isolate the MoAnimals row in PowerShell. Set `$bin` to the directory containing matching `pack-dev` and `moddedmc-bot` binaries. Use a fresh run directory and replace `<trial>` with the output path printed by the pack command.
+
+```powershell
+$duck = Get-Content -Raw cache/four/manifest.json | ConvertFrom-Json | Where-Object port -eq "mods/moanimals"
+ConvertTo-Json -InputObject @($duck) | Set-Content -Encoding ascii cache/four/duck.json
+$fixture = "tests/fixtures/port-import/moanimals-duck"
+python scripts/port_pack.py cache/four/duck.json --creatures "$fixture.json" --creatures tests/fixtures/port-import/moanimals-seagull.json --verify --bin-dir $bin --port-number 26670
+$env:MODDEDMC_ASSET_JARS = (Resolve-Path $duck.jar).Path
+$trial = "<trial>"
+$attempt = (Get-Content -Raw "$trial/attempts.json" | ConvertFrom-Json)[-1].directory
+$crate = "$trial/$attempt/crates/generated-moanimals"
+python scripts/port_native.py $duck.jar --port $crate --entities "$crate/entity-rules.json" --entity-restart --scenario "$trial/reload.txt"
+$ext = if ($env:OS -eq "Windows_NT") { ".exe" } else { "" }
+foreach ($case in @("$fixture.txt", "$trial/reload.txt")) {
+    ./scripts/scenario.ps1 -Scenario $case -ModsDirectory "$trial/verified/mods" -Exe "$bin/pack-dev$ext" -BotExe "$bin/moddedmc-bot$ext" -RunDir run/duck-trial -Port 26671 -Compression -NoCache
+}
+```
+
+The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned mob and checks identity, release attributes and duplicate counts after an ordinary stop, without a manual save. Duck and Seagull both passed. The separate Survival check spent one egg and saw the tagged Duck move outside its spawn area and survive restart. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult duck eye height uses the inherited 85% of 0.55; custom baby scaling, original flocking AI and artwork are not covered. Only the native package runs; the Java release still needs Architectury to run upstream.
+
 ### Structure transfer check
 
 The initial importer could inspect JSON changes and import ore features. It could not follow Jigsaw links inside NBT or check a package for the reachable templates. Repeat the [structure checks](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) against the locked inputs from `port_intake.py xIZY0Uqm fqnsIp6d --fetch --out cache/structures`. Keep the local archives private. These two outside releases received no native mod edits or server play tests.
@@ -101,11 +127,24 @@ The first replay replaced handwritten defaults with two reviewed module policies
 
 | Release pair or holdout | Generated Rust | Observed behavior |
 | --- | --- | --- |
-| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | 48 two-value profiles and three scalar defaults. Identical across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
+| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | The original 66 fields (138 defaults) plus six provider-backed cooking profiles reproduce 72 fields (162 defaults) across the pair with Sophisticated Core 26.3-1.5.48.2535. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
 | Sophisticated Backpacks 26.3-3.26.23.2266 to 26.3-3.26.29.2294 | Six two-value profiles. Identical across the pair. | A filled backpack retained its inventory when crafted into copper. The update also contains optional Comforts recipes outside the selection. |
-| Storage Drawers 13.11.4 | No matching constructor. Its drawer settings take a parent object, name, integer and string array. | The holdout interaction remains open. |
+| Storage Drawers 13.11.4 | A parent-bound constructor scan found eight `unitsPerSlot` and seven `storageMultiplier` defaults, previously none. | A temporary reviewed Rust module compiled, matched all 15 values and reproduced its receipt. Drawer interactions remain open. |
 
-Both BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
+The [cooking checkpoint](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt)
+starts each smelter with one stick and three sand. Under different speed
+and fuel overrides, the manual buffer yields two glass and automatic storage
+receives one. The server saves the first manual result and exits forcibly
+before finishing the batch. Six source row-width defaults describe the
+original screen and do not change the stock menu.
+
+To repeat the Storage Drawers scan, pass the locked JAR to `port_settings.py` and
+inspect `forwarded` on both declaring classes. The trial selected positive
+Java integers saved as `u32` in a separate directory, not a checked-in
+policy for the holdout. This change left the settings scans for the other
+three locked releases and all four registration-factory reports unchanged.
+
+Both original BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
 
 ### Accessory release checks
 

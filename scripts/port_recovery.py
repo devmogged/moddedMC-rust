@@ -45,13 +45,17 @@ def player_item_checks(rows):
     result = {"before": [], "after": []}
     items, slots = set(), set()
     for row in rows:
-        if not isinstance(row, dict) or row.keys() - {"slot"} != {"item", "before", "after"}:
+        if not isinstance(row, dict) or row.keys() - {"slot", "marker"} != {"item", "before", "after"}:
             raise ValueError("expected a player item and two totals")
         item = row["item"]
         if (not isinstance(item, str) or len(item) > 256 or item == "minecraft:air"
                 or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item) or item in items):
             raise ValueError("invalid or duplicate player item")
         items.add(item)
+        marker = row.get("marker")
+        if "marker" in row and ("slot" not in row or type(marker) is not int
+                                or not -(2**31) <= marker < 2**31 or row["before"] == row["after"] == 0):
+            raise ValueError("expected a signed marker and a nonempty source or destination slot")
         if "slot" in row:
             slot = row["slot"]
             if (type(slot) is not int or not (0 <= slot < 36 or 100 <= slot <= 103 or slot == -106)
@@ -66,6 +70,8 @@ def player_item_checks(rows):
             steps.append(f"await-cmd 15 {match} && clear tester {item} 0")
             if "slot" in row:
                 fields = f'Slot:{slot}b' + (f',id:"{item}",count:{count}' if count else "")
+                if count and marker is not None:
+                    fields += f',components:{{"minecraft:custom_data":{{Marker:{marker}}}}}'
                 condition = "if" if count else "unless"
                 steps.append(f"await-cmd 15 ^Test passed$ && execute {condition} data entity tester Inventory[{{{fields}}}]")
     return {phase: "\n".join(steps) for phase, steps in result.items()}
@@ -172,6 +178,63 @@ def menu_cases(row):
     return cases
 
 
+def break_inventory_cases(row):
+    """Destroy a machine and recover its block loot and each marked slot exactly once."""
+    cfg = row["break_inventory"]
+    if (set(row) != {"name", "mods", "prepare", "break_inventory"}
+            or not isinstance(row["prepare"], str) or not row["prepare"].strip()
+            or not isinstance(cfg, dict) or cfg.keys() != {"pos", "block", "drop", "contents"}
+            or not isinstance(cfg["contents"], list) or not 1 <= len(cfg["contents"]) <= 8):
+        raise ValueError("expected machine placement, block drop and one to eight inventories")
+    cell = cell_checks([dict(pos=cfg["pos"], before=cfg["block"], after="minecraft:air")])
+    x, y, z = cfg["pos"]
+    if any(not -(2**31) + 4 <= n <= 2**31 - 5 for n in (x, y, z)):
+        raise ValueError("invalid machine position")
+    pos = f"{x} {y} {z}"
+    load = (f"cmd forceload add {x-3} {z-3} {x+3} {z+3}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {pos}")
+    near = f"type=minecraft:item,x={x+0.5},y={y+0.5},z={z+0.5},distance=..3"
+
+    def item_id(value):
+        if (not isinstance(value, str) or len(value) > 256 or value == "minecraft:air"
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", value)):
+            raise ValueError("invalid break drop")
+        return value
+
+    drops = [f'{{id:"{item_id(cfg["drop"])}",count:1}}']
+    paths, markers = set(), set()
+    ready = [cell["before"]]
+    for stack in cfg["contents"]:
+        if not isinstance(stack, dict) or stack.keys() != {"path", "item", "count", "marker"}:
+            raise ValueError("expected a marked stack")
+        path, count, marker = stack["path"], stack["count"], stack["marker"]
+        if (not isinstance(path, str) or len(path) > 128 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)
+                or path in paths or type(count) is not int or not 1 <= count <= 99
+                or type(marker) is not int or not -(2**31) <= marker < 2**31 or marker in markers):
+            raise ValueError("expected distinct inventory paths, markers and valid counts")
+        paths.add(path)
+        markers.add(marker)
+        item = item_id(stack["item"])
+        if item == cfg["drop"] and count == 1:
+            raise ValueError("marked item also matches unmarked block loot")
+        nbt = (f'{{id:"{item}",count:{count},components:'
+               f'{{"minecraft:custom_data":{{Marker:{marker}}}}}}}')
+        ready.append(f"await-cmd 15 ^Test passed$ && execute if data block {pos} {path}[{nbt}]"
+                     f" unless data block {pos} {path}[1]")
+        drops.append(nbt)
+    ready.append(f"await-cmd 15 ^Test passed$ && execute unless entity @e[{near}]")
+    before = "\n".join(ready)
+    # Check identities as well as the total: a duplicate cannot mask a missing
+    # input, even if the two source items share an ID.
+    one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
+    after = "\n".join([cell["after"], *(f"{one}@e[{near},nbt={{Item:{drop}}}]" for drop in drops),
+                       rf"await-cmd 20 ^Test passed\. Count: {len(drops)}$ && execute if entity @e[{near}]"])
+    return render(dict(name=row["name"], mods=row["mods"], drop=True,
+                       prepare=f"{load}\n{row['prepare'].strip()}\n{before}",
+                       trigger=f"{load}\n{before}\ncmd setblock {pos} minecraft:air destroy",
+                       success=after, before=f"{load}\n{before}", after=f"{load}\n{after}"))
+
+
 def result_cases(row):
     """Shift a result to an empty saved list while a full inventory forces a world output."""
     fields = {"name", "mods", "prepare", "open", "result"}
@@ -256,7 +319,7 @@ def delivery_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip()
                    for k in ("prepare", "trigger", "before", "after"))
             or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held", "modes"} != {"pos", "item", "count"}):
+            or row["delivery"].keys() - {"held", "modes", "offhand", "held_limit"} != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
     pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
@@ -279,18 +342,28 @@ def delivery_cases(row):
             or len(modes) != len(set(modes)) or "hand" in modes and "held" not in row["delivery"]
             or "merge" in modes and count == 99):
         raise ValueError("invalid delivery modes")
+    offhand = row["delivery"].get("offhand", False)
+    if type(offhand) is not bool or "offhand" in row["delivery"] and "held" not in row["delivery"]:
+        raise ValueError("delivery offhand requires a held input and a boolean flag")
+    limit = row["delivery"].get("held_limit")
+    if "held_limit" in row["delivery"] and (
+            type(limit) is not int or not 2 <= limit <= 99 or "held" not in row["delivery"] or modes == ["hand"]):
+        raise ValueError("expected a stackable held input, a limit of 2..99 and a multi-item case")
+    hand, index = ("weapon.offhand", -106) if offhand else ("hotbar.0", 0)
     held = None
     if "held" in row["delivery"]:
         held = row["delivery"]["held"]
         if (not isinstance(held, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", held)
                 or held in (item, "minecraft:cobblestone", "minecraft:air")):
             raise ValueError("invalid delivery hand input")
-        capacity_count -= 64
-        join += "\nbot hotbar 0"
+        if not offhand:
+            capacity_count -= 64
+            join += "\nbot hotbar 0"
 
-    def slot(index, key, n):
+    def slot(index, key, n, stack_limit=None):
+        patch = f',components:{{"minecraft:max_stack_size":{stack_limit}}}' if stack_limit else ""
         return (f'await-cmd 10 ^Test passed$ && execute if data entity tester '
-                f'Inventory[{{Slot:{index}b,id:"{key}",count:{n}}}]'
+                f'Inventory[{{Slot:{index}b,id:"{key}",count:{n}{patch}}}]'
                 f'\nawait-cmd 10 ^Found {n} matching item && clear tester {key} 0')
 
     full = f"await-cmd 10 ^Found {capacity_count} matching item && clear tester minecraft:cobblestone 0"
@@ -309,13 +382,17 @@ def delivery_cases(row):
         prior, credit = empty, received
         if held:
             n = 1 if mode == "hand" else 2
-            setup += f"\ncmd item replace entity tester hotbar.0 with {held} {n}"
-            initial += "\n" + slot(0, held, n)
+            # Leave the ordinary one-item replacement unmodified. A multi-input
+            # case must retain the custom limit on the unconsumed item too.
+            stack_limit = limit if n > 1 else None
+            patch = f"[minecraft:max_stack_size={stack_limit}]" if stack_limit else ""
+            setup += f"\ncmd item replace entity tester {hand} with {held}{patch} {n}"
+            initial += "\n" + slot(index, held, n, stack_limit)
             if mode == "hand":
                 final += f"\nawait-cmd 10 No items were found on player tester && clear tester {held} 0"
-                credit = slot(0, item, count)
+                credit = slot(index, item, count)
             else:
-                final += "\n" + slot(0, held, 1)
+                final += "\n" + slot(index, held, 1, stack_limit)
         if mode == "merge":
             # Leave earlier slots empty so a second stack cannot pass the check.
             setup += f"\ncmd item replace entity tester hotbar.8 with {item} 1"
@@ -398,6 +475,55 @@ def portable_cases(row):
     return result
 
 
+def fluid_cell_cases(row):
+    """Probe one container of fluid stored in an opaque archive after a cell transfer."""
+    if (set(row) != {"name", "mods", "prepare", "trigger", "open", "fluid_cell"}
+            or not all(isinstance(row[k], str) and row[k].strip() for k in ("prepare", "trigger", "open"))):
+        raise ValueError("expected a fluid cell fixture with setup, trigger and menu steps")
+    cfg = row["fluid_cell"]
+    slots = ("first_slot", "second_slot", "payout_slot", "gauge_slot")
+    if (not isinstance(cfg, dict) or set(cfg) != {"cell", "empty", "filled", *slots}
+            or not all(type(cfg[k]) is int and 0 <= cfg[k] <= 127 for k in slots)
+            or len({cfg[k] for k in slots}) != len(slots)):
+        raise ValueError("expected distinct fluid cell container, payout and gauge slots")
+    cell = cell_checks([cfg["cell"]])
+    empty, filled = cfg["empty"], cfg["filled"]
+    items = player_item_checks([dict(item=empty, before=2, after=1),
+                                dict(item=filled, before=0, after=1)])
+    x, y, z = cfg["cell"]["pos"]
+    load = (f"cmd forceload add {x} {z}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {x} {y} {z}")
+    join = "botstart tester\nawait 30 \\[bot\\] joined as tester"
+    first, second, payout, gauge = (cfg[k] for k in slots)
+
+    def attempt(slot):
+        return (f"bot expect inventory-within 10 slot {slot} {empty} 1\n"
+                f"bot inventory-click {slot} left\n"
+                f"bot expect inventory-within 10 cursor {empty} 1\n"
+                f"bot inventory-click {gauge} left")
+
+    # A withdrawal consumes the very evidence being checked. Probe it once on
+    # the first recovery boot, then only count the saved containers on restart.
+    probe = (f"{items['before']}\n{row['open'].strip()}\n{attempt(first)}\n"
+             f"bot expect inventory-within 10 slot {payout} {filled} 1\n"
+             f"{attempt(second)}\nwait 1\nbot inventory-click {second} left\n"
+             f"bot expect inventory-within 10 slot {second} {empty} 1\n"
+             f"bot inventory-close\nawait 10 did: inventory-close\n"
+             f"{cell['after']}\n{items['after']}\nbot quit")
+    before = f"{load}\n{cell['before']}"
+    after = f"{load}\n{cell['after']}"
+    trigger = row["trigger"].strip()
+    # Observe the donor before the carrier rejoins: an automatic pump may retry
+    # on the first player tick, masking a torn pre-commit decision.
+    return render(dict(name=row["name"], mods=row["mods"],
+                       prepare=f"{load}\n{join}\n{row['prepare'].strip()}\n{cell['before']}\n{items['before']}\nbot quit",
+                       trigger=f"{before}\n{join}\n{items['before']}\n{trigger}",
+                       success=f"{cell['after']}\nbot quit",
+                       before=f"{before}\ncmd tick unfreeze\n{join}\n{trigger}\n{cell['after']}\n{probe}",
+                       after=f"{after}\ncmd tick unfreeze\n{join}\n{probe}"),
+                  settled=f"{after}\n{join}\n{items['after']}\nbot quit")
+
+
 def hopper_cases(row):
     """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
     pos, block, item, marker = transfer_fixture(row, "hopper")
@@ -452,18 +578,63 @@ def hopper_cases(row):
     return cases
 
 
+def package_line(row):
+    if (not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
+            or not isinstance(row.get("mods"), list) or not row["mods"]
+            or not all(isinstance(p, str) and re.fullmatch("[a-z][a-z0-9_-]{0,62}", p) for p in row["mods"])):
+        raise ValueError("expected a case name and native packages")
+    return "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in row["mods"])
+
+
+def fixture_steps(field, source):
+    if re.search(r"^\s*(?:mods|config-file|start|stop|crash|recover-crash|start-crash|await-crash|expect-crash)\b",
+                 source, re.I | re.M):
+        raise ValueError(f"{field}: boot and injection steps belong to the generator")
+    return source.strip()
+
+
+def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
+    """For in-place recipes, kill after a saved partial result, not at an invented transfer hook."""
+    checkpoint = row["machine"]["checkpoint"]
+    ticks = checkpoint.get("ticks")
+    if not isinstance(ticks, list) or len(ticks) != 2 or not all(type(n) is int and 1 <= n <= 1000 for n in ticks):
+        raise ValueError("expected two positive checkpoint tick budgets")
+    steps = [package_line(row)]
+    if "config" in checkpoint:
+        pair = checkpoint["config"]
+        if (not isinstance(pair, list) or len(pair) != 2 or not all(
+                isinstance(path, str) and re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*\.json", path) for path in pair)):
+            raise ValueError("expected a fixture and config JSON path")
+        steps.append(f"config-file ../fixtures/{pair[0]} {pair[1]}")
+    steps += [
+        "start frozen", fixture_steps("prepare", row["prepare"]), load, ready,
+        f"cmd tick step {ticks[0]}", frozen, "cmd tick freeze", "cmd save-all flush", "await 30 Saved the game",
+        "crash", "", "start frozen", load, resumed, f"cmd tick step {ticks[1]}", settled, "cmd tick unfreeze",
+        "stop", "", "start", load, reloaded, "stop",
+        r"reject-log (?i)panicked|failed to commit|failed.*recovery|failed to register|That position is not loaded",
+    ]
+    return {f"{row['name']}-checkpoint.txt": encode_steps(steps)}
+
+
 def machine_cases(row):
     """Observe an armed automatic recipe before a retry and after one complete operation."""
     machine = row["machine"]
     if (row.keys() != {"name", "mods", "prepare", "machine"}
             or not isinstance(row["prepare"], str) or not row["prepare"].strip()
             or not isinstance(machine, dict)
-            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard"}
-            or not machine.get("inputs") or not (machine.get("outputs") or "drop" in machine)):
+            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard", "transfers", "exact_slots", "checkpoint"}
+            or type(machine.get("exact_slots", False)) is not bool
+            or not isinstance(machine.get("transfers", []), list)
+            or not (machine.get("transfers") or
+                    (machine.get("inputs") and (machine.get("outputs") or "drop" in machine)))):
         raise ValueError("expected machine inputs, products and setup")
-    guard = machine.get("guard", "")
-    if not isinstance(guard, str) or (guard and not re.fullmatch(r"(?:if|unless) data block [^\r\n]+", guard)):
-        raise ValueError("expected a common block guard")
+
+    def block_guard(value):
+        if not isinstance(value, str) or (value and not re.fullmatch(r"(?:if|unless) data block [^\r\n]+", value)):
+            raise ValueError("expected a block guard")
+        return value
+
+    guard = block_guard(machine.get("guard", ""))
 
     def stack(entry, role):
         if not isinstance(entry, dict):
@@ -471,7 +642,10 @@ def machine_cases(row):
         quantity = "amount" if "amount" in entry and role != "drop" else "count"
         fields = {"pos", "id", quantity, "components"}
         if role != "drop":
-            fields.add("path")
+            fields.update(("path", "slot"))
+        if "slot" in entry and (type(entry["slot"]) is not int or not 0 <= entry["slot"] <= 127
+                                or "remainder_path" in entry or quantity != "count"):
+            raise ValueError("expected a byte slot in an item list")
         if role == "inputs":
             fields.update(("consume", "remainder_path"))
         pos, item, n = (entry.get(k) for k in ("pos", "id", quantity))
@@ -492,25 +666,31 @@ def machine_cases(row):
 
         return tuple(pos), match(n), match(n - consume)
 
-    def location(pos, path):
-        if not isinstance(path, str) or not re.fullmatch(r"\w+(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)*", path, re.ASCII):
+    def location(pos, path, slot=None):
+        # Component-owned inventories use quoted resource IDs as compound keys.
+        key = r'(?:\w+|"[a-z0-9_.-]+:[a-z0-9_./-]+")(?:\[(?:0|[1-9]\d*)\])?'
+        if not isinstance(path, str) or not re.fullmatch(rf"{key}(?:\.{key})*", path, re.ASCII):
             raise ValueError("invalid machine stack path")
         site = loaded.setdefault(pos, " ".join(map(str, pos)))
-        return f"block {site} {path}"
+        if slot is not None and path.endswith("]"):
+            raise ValueError("expected a list path without a trailing index")
+        return f"block {site} {path}", slot
 
-    before, after, loaded = {}, {}, {}
+    before, after, loaded, partial = {}, {}, {}, {}
     for role in ("inputs", "catalysts", "outputs"):
         entries = machine.get(role, [])
         if not isinstance(entries, list):
             raise ValueError("expected a list of machine stacks")
         for entry in entries:
             pos, full, left = stack(entry, role)
-            key = location(pos, entry.get("path"))
+            key = location(pos, entry.get("path"), entry.get("slot"))
             # An output may reuse an input location once the remainder has moved.
             if (key in before and role != "outputs") or key in after:
                 raise ValueError("overlapping machine stacks")
             if role != "outputs":
                 before[key] = full
+            if role == "catalysts":
+                partial[key] = full
             if "remainder_path" in entry:
                 # A belt inserts the leading product ahead of the reserved remainder.
                 key = location(pos, entry["remainder_path"])
@@ -518,8 +698,53 @@ def machine_cases(row):
                     raise ValueError("expected a distinct destination for a partial input")
             if role != "inputs" or left:
                 after[key] = left if role == "inputs" else full
+    # A transfer keeps its identity and components. Derive both sides from a
+    # single debit so a fixture cannot silently bless a loss or duplication.
+    for transfer in machine.get("transfers", []):
+        if not isinstance(transfer, dict) or "remainder_path" in transfer:
+            raise ValueError("expected a machine transfer")
+        source = transfer.copy()
+        destination = source.pop("to", None)
+        if (not isinstance(destination, dict) or not {"pos", "path"} <= destination.keys()
+                or destination.keys() - {"pos", "path", "slot", "existing"}):
+            raise ValueError("expected a transfer destination")
+        existing = destination.get("existing", 0)
+        if type(existing) is not int or existing < 0:
+            raise ValueError("invalid destination balance")
+        pos, full, left = stack(source, "inputs")
+        debit = location(pos, source.get("path"), source.get("slot"))
+        quantity = "amount" if "amount" in source else "count"
+        target = {k: v for k, v in source.items() if k not in ("pos", "path", "slot")}
+        target.update({k: v for k, v in destination.items() if k != "existing"})
+        target[quantity] = existing + target.pop("consume", source[quantity])
+        pos, merged, _ = stack(target, "outputs")
+        credit = location(pos, target["path"], target.get("slot"))
+        if debit == credit or any(key in before or key in after for key in (debit, credit)):
+            raise ValueError("overlapping machine transfer")
+        before[debit] = full
+        if left:
+            after[debit] = left
+        if existing:
+            before[credit] = stack(target | {quantity: existing}, "outputs")[1]
+        after[credit] = merged
     if before == after:
         raise ValueError("machine decision must be observable")
+    settled_guard = ""
+    if "checkpoint" in machine:
+        spec = machine["checkpoint"]
+        if ("drop" in machine or not machine.get("exact_slots") or not isinstance(spec, dict)
+                or spec.keys() - {"ticks", "intermediate", "config", "settled_guard"}
+                or not isinstance(spec.get("intermediate"), list) or not spec["intermediate"]):
+            raise ValueError("expected a saved checkpoint of exact machine slots without drops")
+        settled_guard = block_guard(spec.get("settled_guard", ""))
+        for entry in spec["intermediate"]:
+            pos, full, _ = stack(entry, "intermediate")
+            key = location(pos, entry.get("path"), entry.get("slot"))
+            if key in partial:
+                raise ValueError("overlapping checkpoint slots or catalysts")
+            partial[key] = full
+        if partial in (before, after):
+            raise ValueError("checkpoint must distinguish pending and completed work")
     ground = "drop" in machine
     pos = next(iter(loaded))
     if ground:
@@ -532,13 +757,48 @@ def machine_cases(row):
     drops = f"{one}@e[{near},nbt={{Item:{payout}}}]\n{one}@e[{near}]" if ground else none
     load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
 
-    def observe(image):
-        checks = [f"if data {key}{image[key]}" if key in image else f"unless data {key}"
-                  for key in dict.fromkeys([*before, *after])]
+    locations = dict.fromkeys([*before, *after, *partial])
+    inventories = {}
+    if machine.get("exact_slots"):
+        inventories = dict.fromkeys((path for path, slot in locations if slot is not None), 0)
+        if not inventories or any(path == base or path.startswith(base + "[")
+                                  for path, slot in locations if slot is None for base in inventories):
+            raise ValueError("exact_slots needs sparse inventories without positional aliases")
+
+    def observe(image, label=None):
+        checks = []
+        counts = inventories.copy()
+        for key in locations:
+            path, slot = key
+            match = image.get(key, "")
+            if match and path in counts:
+                counts[path] += 1
+            if slot is not None:
+                # Sparse saved inventories are keyed by Slot, not list index.
+                fields = "," + match[1:-1] if match else ""
+                path += f"[{{Slot:{slot}b{fields}}}]"
+            else:
+                path += match
+            checks.append(("if" if match else "unless") + " data " + path)
+        # Matching each distinct Slot proves a lower bound. Reject the first
+        # surplus entry too, including duplicates hidden under unrelated slots.
+        checks.extend(f"unless data {path}[{n}]" for path, n in counts.items())
         if guard:
             checks.append(guard)
+        if label:
+            if image is after and settled_guard:
+                checks.append(settled_guard)
+            # Each phase has its own response so a late reply cannot verify another phase.
+            marker = f"moddedmc:machine-{label}"
+            checks.extend([f"unless entity @e[{near}]", f"run data get storage {marker}"])
+            return f"await-cmd 20 ^Storage {marker} has the following contents: && execute " + " ".join(checks)
         return "await-cmd 20 ^Test passed$ && execute " + " ".join(checks)
 
+    if "checkpoint" in machine:
+        if any(slot is None for _, slot in locations):
+            raise ValueError("expected explicit checkpoint inventory slots")
+        return checkpoint_case(row, load, observe(before, "ready"), observe(partial, "partial"),
+                               observe(partial, "restored"), observe(after, "done"), observe(after, "reloaded"))
     ready = f"{observe(before)}\n{none}"
     done = f"{observe(after)}\n{drops}"
     # The preimage is frozen by the fixture before setup is saved. The first
@@ -632,21 +892,23 @@ def render(row, *, settled=None, automatic=False):
         return menu_cases(row)
     if "result" in row:
         return result_cases(row)
+    if "break_inventory" in row:
+        return break_inventory_cases(row)
     if "delivery" in row:
         return delivery_cases(row)
     if "portable" in row:
         return portable_cases(row)
+    if "fluid_cell" in row:
+        return fluid_cell_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if "machine" in row:
         return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
                     "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger", "settled"}
-            or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
-            or not isinstance(row.get("mods"), list) or not row["mods"]
-            or not all(isinstance(p, str) and re.fullmatch("[a-z][a-z0-9_-]{0,62}", p) for p in row["mods"])
             or type(row.get("drop", False)) is not bool):
         raise ValueError("expected a case name and native packages")
+    mods = package_line(row)
     points = ("normal", *TRANSFER, *(DROP if row.get("drop") else ()))
     names = row.get("names", {})
     if not isinstance(names, dict) or not names.keys() <= set(points):
@@ -687,17 +949,14 @@ def render(row, *, settled=None, automatic=False):
                 source = join(source, checks["after"], quit_player)
             else:
                 source = join(load, source, checks[field])
-        if re.search(r"^\s*(?:mods|start|stop|crash|recover-crash|start-crash|await-crash|expect-crash)\b", source, re.I | re.M):
-            raise ValueError(f"{field}: boot and injection steps belong to the generator")
+        blocks[field] = fixture_steps(field, source)
         if manual_retry and re.search(r"^\s*cmd\s+/?tick\b", source, re.I | re.M):
             raise ValueError(f"{field}: the generator controls the frozen observation")
-        blocks[field] = source.strip()
     for field in observations:
         if not re.search(r"^\s*(?:await-cmd|await|expect|bot expect)\s", blocks[field], re.M):
             raise ValueError(f"{field}: expected an observation")
     if manual_retry:
         settled = blocks["settled"]
-    mods = "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in row["mods"])
     result = {}
     for point in points:
         suffix = names.get(point, point.removeprefix("host_").replace("_", "-"))
@@ -742,8 +1001,7 @@ def render(row, *, settled=None, automatic=False):
                 steps.append(quit_player)
             steps.append("stop")
         steps.append(r"reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:|That position is not loaded")
-        body = ("\n".join(steps) + "\n").encode()
-        result[path] = b"# Generated by scripts/port_recovery.py " + hashlib.sha256(body).hexdigest().encode() + b"\n" + body
+        result[path] = encode_steps(steps)
     if "reverse_trigger" in row:
         if not checks or automatic or settled or resume or row.get("drop") or "names" in row:
             raise ValueError("reverse_trigger requires reversible manual checks")
@@ -758,6 +1016,11 @@ def render(row, *, settled=None, automatic=False):
                 reverse[key] = [dict(r, before=r["after"], after=r["before"]) for r in row[key]]
         result.update(render(reverse))
     return result
+
+
+def encode_steps(steps):
+    body = ("\n".join(steps) + "\n").encode()
+    return b"# Generated by scripts/port_recovery.py " + hashlib.sha256(body).hexdigest().encode() + b"\n" + body
 
 
 def generate(spec, output, write):

@@ -59,6 +59,7 @@ struct TrackedItemDisplay {
     entity: Weak<ItemDisplayEntity>,
     last_position: Vector3<f64>,
     last_display: Option<abi::ItemDisplay>,
+    spin: crate::display_spin::SpinTracker,
 }
 
 static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedItemDisplay>>> = LazyLock::new(Mutex::default);
@@ -84,6 +85,7 @@ fn insert_display(
             entity: Arc::downgrade(display),
             last_position: position,
             last_display: shown,
+            spin: crate::display_spin::SpinTracker::default(),
         },
     );
 }
@@ -2090,7 +2092,9 @@ fn live_with_previous(
         return None;
     };
     let prev_pos = entry.last_position;
-    let prev_display = entry.last_display;
+    let shared_world = entity.display.entity.world.load();
+    let stopped_spin = entry.spin.stop(&shared_world, id);
+    let prev_display = (!stopped_spin).then_some(entry.last_display).flatten();
     if position_changed(prev_pos, new_pos) {
         entry.last_position = new_pos;
     }
@@ -2151,7 +2155,7 @@ unsafe extern "C" fn update_item_interpolated(
     if !(0..=1200).contains(&duration) {
         return false;
     }
-    let Some(entity) = ({
+    let Some((entity, spin_outcome, prev_display, pos_changed)) = ({
         let mut displays = crate::lock(&DISPLAYS);
         let Some(entry) = displays.get_mut(&id) else {
             return false;
@@ -2162,21 +2166,54 @@ unsafe extern "C" fn update_item_interpolated(
             .filter(|e| !e.display.entity.removed.load(Ordering::Relaxed))
         else {
             displays.remove(&id);
+            crate::display_spin::remove_entity(id);
             return false;
         };
-        if !std::ptr::eq(world, entity.display.entity.world.load().as_ref()) {
+        let shared_world = entity.display.entity.world.load();
+        if !std::ptr::eq(world, shared_world.as_ref()) {
             return false;
         }
+        let prev_pos = entry.last_position;
+        let prev_display = entry.last_display;
+        let pos_changed = position_changed(prev_pos, position);
+        let now = shared_world.get_world_age();
+        let sample = crate::display_spin::PoseSample {
+            position: [position.x, position.y, position.z],
+            translation: [0.0, 0.0, 0.0],
+            rotation: shown.rotation,
+            scale: [shown.scale, shown.scale, shown.scale],
+            brightness: i32::from(shown.context),
+            transform_interpolation: duration,
+            position_interpolation: shown.interpolation,
+        };
+        let spin_outcome = entry.spin.observe(&shared_world, id, now, sample);
         entry.last_position = position;
         entry.last_display = Some(shown);
-        Some(entity)
+        Some((entity, spin_outcome, prev_display, pos_changed))
     }) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.set_interpolation_duration(duration);
-    entity.display.restart_interpolation();
-    entity.display.entity.set_pos(position);
+    match spin_outcome {
+        crate::display_spin::SpinOutcome::Offloaded => {}
+        crate::display_spin::SpinOutcome::StoppedAndRestore => {
+            apply(&entity, &shown);
+            entity.display.set_interpolation_duration(duration);
+            entity.display.restart_interpolation();
+            entity.display.entity.set_pos(position);
+        }
+        crate::display_spin::SpinOutcome::PassThrough => {
+            if let Some(prev) = prev_display {
+                apply_diff(&entity, &prev, &shown);
+            } else {
+                apply(&entity, &shown);
+            }
+            entity.display.set_interpolation_duration(duration);
+            entity.display.restart_interpolation();
+            if pos_changed {
+                entity.display.entity.set_pos(position);
+            }
+        }
+    }
     true
 }
 
