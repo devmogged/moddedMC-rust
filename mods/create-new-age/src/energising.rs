@@ -289,6 +289,14 @@ fn restore_energy(tag: &mut Tag, cap: i64, returned: i64) -> i64 {
     stored + restored
 }
 
+fn settle_idle_refund(tag: &mut Tag, cap: i64) -> bool {
+    if long(tag, REFUND) <= 0 || long(tag, "Energy").clamp(0, cap) >= cap {
+        return false;
+    }
+    restore_energy(tag, cap, 0);
+    true
+}
+
 fn take_completion(tag: &mut Tag) -> bool {
     let pending = matches!(tag.get("shouldCreateParticles"), Some(Value::Byte(n)) if *n != 0);
     if pending {
@@ -889,7 +897,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             .tick(content, world, pos, long(&tag, "charged"), needed);
         if needed <= 0 {
             let cleared = tag.remove("LastCharged").is_some();
-            if (feedback || cleared)
+            let credited = settle_idle_refund(&mut tag, CAPS[l.kind.tier]);
+            if (feedback || cleared || credited)
                 && let Ok(bytes) = fastnbt::to_bytes(&tag)
                 && world.compare_entity(pos, &s, &bytes)
                 && feedback
@@ -971,6 +980,25 @@ mod held_custody_tests {
         assert!(!restarted.contains_key(REFUND));
         reset_reservation(&mut restarted, 10_000);
         assert_eq!(long(&restarted, "Energy"), 9_500);
+    }
+
+    #[test]
+    fn idle_credit_waits_for_room_and_retires_only_once() {
+        let mut tag = Tag::from([
+            ("Energy".into(), Value::Long(10_000)),
+            (REFUND.into(), Value::Long(1_000)),
+        ]);
+        assert!(!settle_idle_refund(&mut tag, 10_000));
+        assert_eq!(long(&tag, REFUND), 1_000);
+        tag.insert("Energy".into(), Value::Long(9_250));
+        assert!(settle_idle_refund(&mut tag, 10_000));
+        assert_eq!(long(&tag, "Energy"), 10_000);
+        assert_eq!(long(&tag, REFUND), 250);
+        tag.insert("Energy".into(), Value::Long(9_000));
+        assert!(settle_idle_refund(&mut tag, 10_000));
+        assert_eq!(long(&tag, "Energy"), 9_250);
+        assert!(!tag.contains_key(REFUND));
+        assert!(!settle_idle_refund(&mut tag, 10_000));
     }
 
     #[test]
