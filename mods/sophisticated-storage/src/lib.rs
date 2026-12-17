@@ -194,6 +194,7 @@ impl Mod for SophisticatedStorage {
             tanks::placed(event);
             decoration::placed(event);
             barrel_material::placed(event);
+            barrel_material_brush::placed_holder(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -398,7 +399,8 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return decoration::use_block(event)
+        return barrel_material_brush::use_holder(event)
+            .or_else(|| decoration::use_block(event))
             .or_else(|| tanks::use_block(event))
             .unwrap_or_else(|| controller::use_block(event));
     };

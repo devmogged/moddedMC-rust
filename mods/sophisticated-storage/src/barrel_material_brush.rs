@@ -5,12 +5,13 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::EntitySnapshot,
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
     player_transactions::SlotEdit,
 };
 
 use crate::{
+    API,
     barrel_material::{self, Leaves, MATERIALS},
     blocks, controller, cooking, decoration, filters,
     inventory::{Compound, decode_stack},
@@ -19,6 +20,77 @@ use crate::{
 
 const CREDIT: &str = "sophisticatedstorage:paintbrush_material_credit";
 const PARTS_PER_BLOCK: u32 = 24;
+const SIMPLE: &str = "sophisticatedstorage:simple_material";
+
+fn holder(state: u32) -> Option<String> {
+    let description = API.get()?.content.describe_state(state)?;
+    let id = description.split('[').next()?;
+    (controller::is_controller(state)
+        || crate::connectors::is_connector(state)
+        || crate::storage_io::is_port(state)
+        || id == "sophisticatedstorage:storage_link")
+        .then(|| id.to_owned())
+}
+
+pub(crate) fn use_holder(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    holder(event.state)?;
+    if controller::is_controller(event.state) {
+        return None;
+    }
+    let saved = event.world.entity_snapshot(event.position)?;
+    apply(event, &saved, false)
+}
+
+pub(crate) fn decorate_holder(state: u32, stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    let id = holder(state)?;
+    let mut item = decode_stack(stack)?;
+    if filters::item_id(&item)? != id.as_str() {
+        return None;
+    }
+    let nbt: Compound = fastnbt::from_bytes(saved).ok()?;
+    let Value::String(material) = nbt.get(SIMPLE)? else {
+        return None;
+    };
+    if !barrel_material::approved(material) {
+        return None;
+    }
+    let data = decoration::compound_at_mut(
+        decoration::compound_at_mut(&mut item, "components")?,
+        decoration::CUSTOM,
+    )?;
+    data.insert(SIMPLE.into(), Value::String(material.clone()));
+    cooking::bytes(&item)
+}
+
+pub(crate) fn placed_holder(event: &BlockItemPlaced<'_>) {
+    let restore = || {
+        let id = holder(event.state)?;
+        let item = decode_stack(event.original)?;
+        if filters::item_id(&item)? != id.as_str() {
+            return None;
+        }
+        let Value::String(material) =
+            barrel_material::custom(&item)?.and_then(|c| c.get(SIMPLE))?
+        else {
+            return None;
+        };
+        // Restrict loaded material IDs to the same proven full-block catalog.
+        if !barrel_material::approved(material) {
+            return None;
+        }
+        let saved = event.world.entity_snapshot(event.position)?;
+        if holder(saved.state)? != id {
+            return None;
+        }
+        let mut nbt: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
+        nbt.insert(SIMPLE.into(), Value::String(material.clone()));
+        event
+            .world
+            .compare_entity(event.position, &saved, &cooking::bytes(&nbt)?)
+            .then_some(())
+    };
+    let _ = restore();
+}
 
 fn costs<'a>(before: Leaves<'_>, selected: Leaves<'a>) -> BTreeMap<&'a str, u32> {
     let mut out = BTreeMap::new();
@@ -78,13 +150,13 @@ pub(crate) fn apply(
     if event.state != saved.state {
         return Some(BlockUseResult::Success);
     }
-    if network
-        && event
-            .player
-            .is_some_and(|player| player.flags() & moddedmc_api::abi::ENTITY_SNEAKING != 0)
-    {
-        // The release paints only the controller's own simple material
-        // while crouched. That holder lifecycle is not implemented here.
+    let simple = holder(event.state).is_some()
+        && (!network
+            || event
+                .player
+                .is_some_and(|p| p.flags() & moddedmc_api::abi::ENTITY_SNEAKING != 0));
+    if simple {
+        let _ = commit(event, event.position, saved, &held, selected, true);
         return Some(BlockUseResult::Success);
     }
     if network {
@@ -92,12 +164,12 @@ pub(crate) fn apply(
             let Some(target) = event.world.entity_snapshot(position) else {
                 continue;
             };
-            if let Some(next) = commit(event, position, &target, &held, selected) {
+            if let Some(next) = commit(event, position, &target, &held, selected, false) {
                 held = next;
             }
         }
     } else {
-        let _ = commit(event, event.position, saved, &held, selected);
+        let _ = commit(event, event.position, saved, &held, selected, false);
     }
     Some(BlockUseResult::Success)
 }
@@ -108,21 +180,43 @@ fn commit(
     saved: &EntitySnapshot,
     held: &[u8],
     selected: Leaves<'_>,
+    simple: bool,
 ) -> Option<Vec<u8>> {
-    if blocks::storage(saved.state)?.family != blocks::Family::Barrel
-        || packing::is_packed_bytes(&saved.nbt)
-    {
-        return None;
-    }
     let mut target: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
-    let before = match target.get(MATERIALS) {
-        None => [None; 7],
-        Some(Value::Compound(data)) => barrel_material::inflate(data)?,
-        _ => return None,
+    let wanted = if simple {
+        holder(saved.state)?;
+        let material = [6, 5, 1, 3, 4, 0, 2]
+            .into_iter()
+            .find_map(|i| selected[i])?;
+        match target.get(SIMPLE) {
+            Some(Value::String(before)) if before.as_str() == material => return None,
+            Some(Value::String(_)) | None => {}
+            _ => return None,
+        }
+        target.insert(SIMPLE.into(), Value::String(material.into()));
+        BTreeMap::from([(material, PARTS_PER_BLOCK)])
+    } else {
+        if blocks::storage(saved.state)?.family != blocks::Family::Barrel
+            || packing::is_packed_bytes(&saved.nbt)
+        {
+            return None;
+        }
+        let before = match target.get(MATERIALS) {
+            None => [None; 7],
+            Some(Value::Compound(data)) => barrel_material::inflate(data)?,
+            _ => return None,
+        };
+        if before == selected {
+            return None;
+        }
+        let wanted = costs(before, selected);
+        target.insert(
+            MATERIALS.into(),
+            Value::Compound(barrel_material::compact(selected)),
+        );
+        decoration::set_array(&mut target, decoration::TINTS, [-1; 2]);
+        wanted
     };
-    if before == selected {
-        return None;
-    }
     let mut brush = decode_stack(held)?;
     if cooking::count(&brush)? != 1 {
         return None;
@@ -140,7 +234,7 @@ fn commit(
     )?;
     let credit = decoration::compound_at_mut(data, CREDIT)?;
     let mut owe = BTreeMap::new();
-    for (id, needed) in costs(before, selected) {
+    for (id, needed) in wanted {
         let stored = match credit.get(id) {
             None => 0,
             Some(Value::Int(n)) => u32::try_from(*n).ok()?,
@@ -188,11 +282,6 @@ fn commit(
     if owe.values().any(|&n| n != 0) {
         return None;
     }
-    target.insert(
-        MATERIALS.into(),
-        Value::Compound(barrel_material::compact(selected)),
-    );
-    decoration::set_array(&mut target, decoration::TINTS, [-1; 2]);
     let new_target = cooking::bytes(&target)?;
     let new_brush = cooking::bytes(&brush)?;
     let mut slots = vec![SlotEdit {

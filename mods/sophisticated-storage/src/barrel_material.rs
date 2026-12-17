@@ -174,6 +174,10 @@ fn item_tints(item: &mut Compound, materials: &Compound) -> Option<()> {
     Some(())
 }
 
+pub(crate) fn approved(id: &str) -> bool {
+    CUBES.contains(&id)
+}
+
 pub(crate) fn sample(raw: &[u8]) -> Option<&'static str> {
     let item = decode_stack(raw)?;
     let id = filters::item_id(&item)?;
