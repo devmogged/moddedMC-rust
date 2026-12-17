@@ -90,7 +90,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_blocks.saved_module(chosen, policy)
-                row.update(fields=len(chosen), owner=policy["owner"])
+                row.update(fields=len(chosen["primary"]) + sum(map(len, chosen["profiles"].values()))
+                           if "profiles" in policy else len(chosen), owner=policy["owner"])
                 if products is not None:
                     products["persisted_source"] = chosen
             elif name == "catalog":

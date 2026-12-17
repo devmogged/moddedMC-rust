@@ -22,3 +22,30 @@ impl SavedFields {
         nbt.insert("rng".into(), Value::Long(self.seed));
     }
 }
+
+pub(crate) mod cloud {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) const REMAINING_KEY: &str = "liveTime";
+
+    pub(crate) struct SavedFields {
+        pub(crate) remaining: i32,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &HashMap<String, Value>) -> Option<Self> {
+            Some(Self {
+                remaining: match nbt.get("liveTime") {
+                    Some(Value::Int(value)) => *value,
+                    _ => return None,
+                },
+            })
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
+            nbt.insert("liveTime".into(), Value::Int(self.remaining));
+        }
+    }
+}

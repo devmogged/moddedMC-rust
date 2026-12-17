@@ -693,6 +693,7 @@ _SAVED = {
     "Z": ("bool", "Byte", "false", {"getBoolean"}, {"putBoolean"}),
     "I": ("i32", "Int", "0", {"getInt", "m_128451_"}, {"putInt", "m_128405_"}),
     "J": ("i64", "Long", "0", {"getLong"}, {"putLong"}),
+    "F": ("f32", "Float", "0.0", {"getFloat"}, {"putFloat"}),
 }
 _JAVA_NAME = r"[A-Za-z_$][A-Za-z0-9_$]*"
 _NATIVE_FIELD = r"[a-z][a-z0-9_]*"
@@ -700,7 +701,7 @@ _RUST_WORDS = set(("as break const continue crate else enum extern false fn for 
                    "mod move mut pub ref return self static struct super trait true type unsafe use where while "
                    "async await dyn abstract become box do final gen macro override priv try typeof unsized "
                    "virtual yield").split())
-_SAVED_KEYS = {"access", "missing", "name", "setter"}
+_SAVED_KEYS = {"access", "missing", "name", "setter", "expose_key"}
 
 
 def _saved_control(body):
@@ -838,6 +839,7 @@ def _saved_policy(policy):
                 or rule["missing"] not in ("required", "zero")
                 or rule.get("access", "borrow") not in ("borrow", "take")
                 or type(rule.get("setter", False)) is not bool
+                or type(rule.get("expose_key", False)) is not bool
                 or not isinstance(rule["name"], str) or not re.fullmatch(_NATIVE_FIELD, rule["name"])
                 or rule["name"] in names | _RUST_WORDS):
             raise ValueError(f"invalid saved-field binding: {java}")
@@ -879,30 +881,63 @@ def saved_fields(methods, policy):
     if len({key for key, _ in read.values()}) != len(fields):
         raise ValueError("duplicate persisted key")
     return {rule["name"]: dict(key=read[java][0], kind=read[java][1], missing=rule["missing"],
-                               take=rule.get("access") == "take", setter=rule.get("setter", False))
+                               take=rule.get("access") == "take", setter=rule.get("setter", False),
+                               **({"expose_key": True} if rule.get("expose_key") else {}))
             for java, rule in fields.items()}
 
 
 def select_saved_fields(jar, policy, *, expected):
-    owner, _, _ = _saved_policy(policy)
-    reg = Registrations()
-    reg.markers = (owner.encode(),)
-    release = Release(jar, normalize=False, visit=lambda kind, name, raw: reg(kind, name, raw)
-                      if kind == "class" and name == owner + ".class" else None)
+    raw_profiles = policy.get("profiles", {}) if isinstance(policy, dict) else {}
+    multiple = isinstance(policy, dict) and "profiles" in policy
+    if multiple and (
+            not isinstance(raw_profiles, dict) or not 1 <= len(raw_profiles) <= 16
+            or any(not isinstance(name, str) or not re.fullmatch(_NATIVE_FIELD, name)
+                   or name in _RUST_WORDS for name in raw_profiles)):
+        raise ValueError("invalid saved-field profiles")
+    primary = {k: v for k, v in policy.items() if k != "profiles"} if multiple else policy
+    profiles = [primary, *(raw_profiles[name] for name in sorted(raw_profiles))]
+    by_path = {}
+    for profile in profiles:
+        owner, _, _ = _saved_policy(profile)
+        if owner + ".class" not in by_path:
+            reg = Registrations()
+            reg.markers = (owner.encode(),)
+            by_path[owner + ".class"] = reg
+    release = Release(jar, normalize=False, visit=lambda kind, name, raw: by_path[name](kind, name, raw)
+                      if kind == "class" and name in by_path else None)
     if release.sha256 != expected:
         raise ValueError("release changed during saved-field analysis")
-    options = ("--private-members",) if "read_via" in policy else ()
-    return saved_fields(next(method_groups([reg], "--tables", *options)), policy)
+    opts = ("--private-members",) if any("read_via" in profile for profile in profiles) else ()
+    owners = list(by_path)
+    methods = dict(zip(owners, method_groups([by_path[path] for path in owners], "--tables", *opts),
+                       strict=True))
+    selected = [saved_fields(methods[profile["owner"] + ".class"], profile) for profile in profiles]
+    if not multiple:
+        return selected[0]
+    return dict(primary=selected[0], profiles=dict(zip(sorted(raw_profiles), selected[1:], strict=True)))
 
 
 def saved_module(fields, policy):
     """Emit typed Rust; conversions, range constraints and inventory stay in the caller."""
+    if "profiles" in policy:
+        primary = {k: v for k, v in policy.items() if k != "profiles"}
+        output = [saved_module(fields["primary"], primary).decode()]
+        for name, profile in sorted(policy["profiles"].items()):
+            body = saved_module(fields["profiles"][name], profile).decode().splitlines()[2:]
+            output.append(f"\npub(crate) mod {name} {{\n")
+            output.extend(f"    {line}\n" if line else "\n" for line in body)
+            output.append("}\n")
+        return "".join(output).encode()
     fallible = any(v["missing"] == "required" for v in fields.values())
     mutable = "mut " if any(v["take"] for v in fields.values()) else ""
     container = policy["map"]
     rows = ["//! Generated by the release importer's saved-field renderer. Do not edit.",
             "", f"use std::collections::{container};", "", "use fastnbt::Value;", "",
             "pub(crate) struct SavedFields {"]
+    exposed = [f"pub(crate) const {name.upper()}_KEY: &str = {json.dumps(field['key'])};"
+               for name, field in fields.items() if field.get("expose_key")]
+    if exposed:
+        rows[-1:-1] = exposed + [""]
     rows.extend(f"    pub(crate) {name}: {_SAVED[field['kind']][0]}," for name, field in fields.items())
     rows += ["}", "", "impl SavedFields {",
              f"    pub(crate) fn read(nbt: &{mutable}{container}<String, Value>) -> "

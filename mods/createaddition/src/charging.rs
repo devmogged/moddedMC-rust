@@ -65,20 +65,6 @@ pub struct Book {
     by_item: HashMap<String, Recipe>,
 }
 
-fn ingredients(raw: &Json, tags: &mut impl FnMut(&str) -> Vec<String>) -> Option<Vec<String>> {
-    if let Some(list) = raw.as_array() {
-        let mut result = Vec::new();
-        for entry in list {
-            result.extend(ingredients(entry, tags)?);
-        }
-        return Some(result);
-    }
-    if let Some(item) = raw.get("item").and_then(Json::as_str) {
-        return Some(vec![item.to_owned()]);
-    }
-    raw.get("tag").and_then(Json::as_str).map(tags)
-}
-
 fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
     let id = raw.get("id")?.as_str()?;
     let count = match raw.get("count") {
@@ -176,7 +162,7 @@ impl Book {
             rate,
             outputs,
         };
-        for item in ingredients(&inputs[0], &mut tags)? {
+        for item in crate::release_machine_recipes::ingredient_items(&inputs[0], &mut tags)? {
             self.by_item.entry(item).or_insert_with(|| recipe.clone());
         }
         Some(())
@@ -390,4 +376,35 @@ pub fn register() -> Result<(), RegistrationError> {
 
 pub fn current() -> Option<(u64, Arc<Book>)> {
     crate::release_machine_recipes::current(resources::require().ok()?)
+}
+
+#[cfg(test)]
+mod ingredient_tests {
+    use crate::release_machine_recipes::ingredient_items;
+
+    #[test]
+    fn strict_union_keeps_order_and_refuses_a_malformed_member() {
+        let mut calls = Vec::new();
+        let mut tags = |tag: &str| {
+            calls.push(tag.to_owned());
+            vec!["demo:tagged".to_owned(), "demo:duplicate".to_owned()]
+        };
+        let valid = serde_json::json!([
+            [{"item": "iron_nugget", "tag": "demo:ignored"}],
+            {"tag": "demo:ores"},
+            {"item": "demo:duplicate"}
+        ]);
+        assert_eq!(
+            ingredient_items(&valid, &mut tags).unwrap(),
+            [
+                "iron_nugget",
+                "demo:tagged",
+                "demo:duplicate",
+                "demo:duplicate"
+            ]
+        );
+        let broken = serde_json::json!([{"tag": "demo:first"}, null, {"tag": "demo:later"}]);
+        assert!(ingredient_items(&broken, &mut tags).is_none());
+        assert_eq!(calls, ["demo:ores", "demo:first"]);
+    }
 }

@@ -31,3 +31,28 @@ impl SavedFields {
         nbt.insert("Height".into(), Value::Int(self.height));
     }
 }
+
+pub(crate) mod gauge {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) struct SavedFields {
+        pub(crate) dial: f32,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &HashMap<String, Value>) -> Self {
+            Self {
+                dial: match nbt.get("Value") {
+                    Some(Value::Float(value)) => *value,
+                    _ => 0.0,
+                },
+            }
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
+            nbt.insert("Value".into(), Value::Float(self.dial));
+        }
+    }
+}

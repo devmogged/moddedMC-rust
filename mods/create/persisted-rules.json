@@ -23,5 +23,25 @@
       "missing": "required"
     }
   },
-  "guard": "isController"
+  "guard": "isController",
+  "profiles": {
+    "gauge": {
+      "owner": "com/simibubi/create/content/kinetics/gauge/GaugeBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "write",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "map": "HashMap",
+      "fields": {
+        "dialTarget": {
+          "name": "dial",
+          "missing": "zero"
+        }
+      }
+    }
+  }
 }

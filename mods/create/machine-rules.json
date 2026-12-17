@@ -5,5 +5,6 @@
   "return_generation": false,
   "types": [
     "create:mixing"
-  ]
+  ],
+  "ingredient": "legacy_create_union"
 }
