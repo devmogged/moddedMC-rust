@@ -22,15 +22,26 @@ cmd tick step 1
 wait 1
 await-cmd 5 energy=14 active=false set_rpm=32 rpm=0 && createaddition_energy 2 150 2
 await-cmd 5 energy=0 active=true set_rpm=32 rpm=32 && createaddition_energy 6 150 2
+await-cmd 5 block data: 0$ && data get block 6 150 2 energy
+await-cmd 5 block data: 32\.0f$ && data get block 6 150 2 Speed
+# With the world frozen and no spare FE, the request changes only ScrollValue.
+cmd createaddition_energy 6 150 2 128
+await-cmd 5 block data: 128$ && data get block 6 150 2 ScrollValue
+await-cmd 5 block data: 32\.0f$ && data get block 6 150 2 Speed
 cmd tick step 1
 wait 1
-await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+await-cmd 5 energy=0 active=false set_rpm=128 rpm=0 && createaddition_energy 6 150 2
+await-cmd 5 block data: 0\.0f$ && data get block 6 150 2 Speed
+cmd createaddition_energy 6 150 2 32
+await-cmd 5 block data: 32$ && data get block 6 150 2 ScrollValue
 cmd setblock 7 150 2 minecraft:redstone_block
 cmd motorenergyfixture 6 150 2 30 0
 await 5 motorfixture x=6 simulate=false moved=30
 cmd tick step 2
 wait 1
 await-cmd 5 energy=30 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+await-cmd 5 ^Test passed && execute if block 6 150 2 createaddition:electric_pump[facing=up,powered=true,waterlogged=false]
+await-cmd 5 block data: 30$ && data get block 6 150 2 energy
 cmd save-all flush
 stop
 start
@@ -47,4 +58,10 @@ await-cmd 5 energy=15 active=true set_rpm=32 rpm=32 && createaddition_energy 6 1
 cmd tick step 2
 wait 1
 await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+# Same-address replacement uses the new physical owner and its own zero FE.
+cmd setblock 6 150 2 minecraft:air
+cmd setblock 6 150 2 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
+cmd tick step 2
+await-cmd 8 ^Test passed && execute if block 6 150 2 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
+await-cmd 8 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
 stop
