@@ -15,6 +15,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         _ => {}
     }

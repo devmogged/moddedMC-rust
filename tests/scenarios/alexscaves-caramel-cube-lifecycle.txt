@@ -1,0 +1,46 @@
+# Caramel Cube 2.0.2: one real egg, managed size, exact child cohort, normal restart.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032 if loaded 1034 150 1034
+cmd fill 1026 149 1026 1038 155 1038 minecraft:stone
+cmd fill 1027 150 1027 1037 154 1037 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1032.5 150 1035.5
+await 15 \[bot\] teleported to .*1032\.5.*1035\.5
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with alexscaves:spawn_egg_caramel_cube
+cmd setblock 1031 151 1032 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:caramel_cube"}}}]
+cmd data merge entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:caramel_cube"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["caramel_parent"]}
+# Existing release size payload only; no logical identity or fabricated children.
+cmd data modify entity @e[tag=caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+await-cmd 10 following entity data: 2b$ && data get entity @e[tag=caramel_parent,limit=1] data.moddedmc.state[1]
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+cmd data merge entity @e[tag=caramel_parent,limit=1] {Pos:[1032.5d,150.0d,1032.5d],NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}
+# Wait for the actual profile before the fatal hit.
+await-cmd 10 ^The value of attribute Max Health for entity Slime is 16(?:\.0+)?$ && attribute @e[tag=caramel_parent,limit=1] minecraft:max_health get
+cmd data merge entity @e[tag=caramel_parent,limit=1] {Health:16f}
+await-cmd 8 following entity data: 16f$ && data get entity @e[tag=caramel_parent,limit=1] Health
+cmd damage @e[tag=caramel_parent,limit=1] 40 minecraft:player_attack by keeper
+await 8 ^Applied 40(?:\.0+)? damage to Slime$
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:caramel_cube",state:[B;1b,1b]}}},tag=!caramel_parent]
+cmd tag @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:caramel_cube",state:[B;1b,1b]}}},tag=!caramel_parent] add caramel_child
+cmd execute as @e[tag=caramel_child] run data merge entity @s {NoAI:1b,PersistenceRequired:1b}
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[tag=caramel_child,nbt={Health:10f,attributes:[{id:"minecraft:max_health",base:10d}]}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=caramel_parent]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:slime]
+bot quit
+stop
+start
+await-cmd 45 ^Test passed$ && execute if loaded 1032 150 1032
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:slime]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[tag=caramel_child,nbt={Health:10f,attributes:[{id:"minecraft:max_health",base:10d}],data:{moddedmc:{mob:"alexscaves:caramel_cube",state:[B;1b,1b]}}}]
+reject-log (?i)panicked|failed to register|dependencies missing
+stop
