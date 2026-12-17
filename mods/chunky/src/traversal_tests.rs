@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{ChunkPos, Pattern, Selection, Shape, parse_task, task_text};
+use super::{ChunkPos, Pattern, SavedTask, Selection, Shape, parse_task, task_text};
 
 #[test]
 fn resume_preserves_coverage_and_order_across_region_strip_and_ring_boundaries() {
@@ -36,7 +36,17 @@ fn resume_preserves_coverage_and_order_across_region_strip_and_ring_boundaries()
         assert_eq!(unique.len(), ordered.len(), "{pattern:?}");
         assert!(unique.iter().all(|&p| selection.contains(p)), "{pattern:?}");
         for prefix in [0, 1, 1023, 1024, 3968, 3969, 4288, total - 1, total] {
-            let (saved, start) = parse_task(&task_text(selection, prefix)).unwrap();
+            let SavedTask {
+                selection: saved,
+                done: start,
+                owner,
+            } = parse_task(&task_text(SavedTask {
+                selection,
+                done: prefix,
+                owner: None,
+            }))
+            .unwrap();
+            assert_eq!(owner, None);
             assert_eq!(start, prefix);
             assert_eq!(saved.pattern, pattern);
             assert!(
@@ -83,5 +93,29 @@ fn selection_footprints_use_chunk_centers_and_the_requested_axes() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn owner_metadata_survives_resume_without_invalidating_legacy_work() {
+    let owner = 0x0123456789abcdef1020304050607080_u128.to_be_bytes();
+    let saved = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 44,
+        owner: Some(owner),
+    });
+    assert!(saved.contains("owner-uuid=0123456789abcdef1020304050607080\n"));
+    let restored = parse_task(&saved).unwrap();
+    assert_eq!(restored.owner, Some(owner));
+    assert_eq!(restored.done, 44);
+    let (old, _) = saved.split_once("owner-uuid=").unwrap();
+    for suffix in [
+        "",
+        "owner-uuid=a",
+        "owner-uuid=+123456789abcdef1020304050607080",
+    ] {
+        let restored = parse_task(&format!("{old}{suffix}")).unwrap();
+        assert_eq!(restored.owner, None);
+        assert_eq!(restored.done, 44);
     }
 }

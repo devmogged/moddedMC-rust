@@ -1,21 +1,16 @@
 use std::{
     fs::{self, File},
     io::{self, BufWriter},
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     thread,
 };
 
 use moddedmc_api::{
     abi::{REGION_STATUS_EMPTY, REGION_STATUS_FULL, REGION_STATUS_PARTIAL},
     chunks::Chunks,
-    content,
-    entities::Entities,
 };
 
-use crate::{ChunkPos, Selection, lock, patterns};
+use crate::{ChunkPos, Selection, notices, patterns};
 
 const MAX_SIDE: u32 = 4096;
 const FULL: u8 = 0;
@@ -27,27 +22,6 @@ const PALETTE: [u8; 15] = [
     0x7f, 0xb2, 0x38, 0xe5, 0xe5, 0x33, 0, 0, 0, 0xe0, 0x3c, 0x3c, 0xff, 0xff, 0xff,
 ];
 static RUNNING: AtomicBool = AtomicBool::new(false);
-
-// The worker never holds a borrowed Player. Send the result to the requesting
-// operator on a server tick, even if they changed dimension while scanning.
-struct Notice {
-    recipient: [u8; 16],
-    message: String,
-}
-static NOTICES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
-
-pub(super) fn deliver(world: content::World<'_>, entities: Entities) {
-    let notices = std::mem::take(&mut *lock(&NOTICES));
-    for notice in notices {
-        entities.with_entity_uuid(world, notice.recipient, |_, entity| {
-            if let Some(player) = entity.as_player()
-                && player.permission_level().is_some_and(|level| level >= 4)
-            {
-                player.send_message(&notice.message);
-            }
-        });
-    }
-}
 
 struct Running;
 
@@ -61,7 +35,7 @@ pub(super) fn start(
     chunks: Chunks,
     world: String,
     selection: Selection,
-    recipient: Option<[u8; 16]>,
+    recipient: Option<notices::Recipient>,
 ) -> io::Result<()> {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return Err(io::Error::other("A generation map is already running."));
@@ -88,9 +62,7 @@ pub(super) fn start(
                     format!("[Chunky] Generation map for {world} failed. See the server log.")
                 }
             };
-            if let Some(recipient) = recipient {
-                lock(&NOTICES).push(Notice { recipient, message });
-            }
+            notices::queue(recipient, message);
         })?;
     Ok(())
 }
