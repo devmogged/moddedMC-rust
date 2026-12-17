@@ -2199,6 +2199,14 @@ Omit `--check` to preview pending changes. Use `--write` on a reviewed definitio
 
 Use a checkout with `engine/pumpkin` populated. Block defaults, map colors and sounds come from its vanilla data. The reader follows Forge and NeoForge registrations for ordinary cubes, rotated pillars, slabs, stairs and walls. It accepts supported `ofFullCopy` chains and explicit materials with a known map color, strength and instrument. A model shared by several axes does not remove their placement behavior.
 
+When the block reader reports an unresolved or weighted model, audit the exact local release without generating anything. Pass one or more explicit block IDs:
+
+```sh
+python scripts/port_model_variants.py cache/create-1.21.1-6.0.10.jar create:asurine create:limestone
+```
+
+The JSON keeps each selector's ordered model choices, default or declared weights, rotations and UV locks. Multiple choices are marked weighted-review-only. Missing or malformed requested blockstates fail rather than producing partial output. This check does not establish native placement, runtime model selection, connected textures, or rendered parity; normal block generation still refuses weighted model lists.
+
 For NeoForge helpers that register a block and its item together, the reader follows comparisons between known, distinct final block fields. It requires a plain block item on the matching branch. A slab or wall can copy a known cube's material even when that cube needs a custom item. Check separate hooks such as fire spread and stripping, which constructors alone cannot establish.
 
 For Puzzles Lib v3 families, the reader can also follow a NeoForge loader through `ModConstructor` to the registration loop. It expands finite enum tables, captured suppliers, vanilla replacements and supported material helpers without loading Java classes. It requires an unambiguous entry point and a corresponding ordinary block item for every generated holder. An unknown branch, mutable field, unsupported supplier or size limit leaves the table under review. Labels, models, supported block states and self-drop loot still have to pass the per-block checks. Inspect custom callbacks and configuration separately.
