@@ -1,14 +1,99 @@
+# Stock bot sends the registered bindings through an actual tamed mount.
+# This checks server selection and one hit, not client key mapping or visuals.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
-# Stock bot checks action registration and that an unmounted player cannot
-# activate abilities. Companion follow-up: mount a tamed Atroxiia, press R
-# (sweep), X then attack (swipe), H tap (one quake) then hold H (two quakes),
-# G tap (stab) then hold G (precise strike), double-tap W (slither), Ctrl+4
-# (flex), and underwater attack (bite). Check health, clips and cooldowns.
 start
 expect-all registered player action saintsdragons:ability_primary && registered player action saintsdragons:ability_secondary && registered player action saintsdragons:ability_tertiary && registered player action saintsdragons:toggle_melee && registered player action saintsdragons:flex
 botstart tester
-wait 3
-reject saintsdragons: rider action
-reject (?i)panic|panicked|\[bot\] error
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1029.5 0 0
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 112 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn atroxiia 1025 100 1025
+await 30 saintsdragons:atroxiia: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] add q_atroxiia
+await 10 Added tag
+# This action without a rider must not start the sweep.
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+cmd execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await 5 ^Test passed$
+cmd tp @e[tag=q_atroxiia,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+bot input none
+bot look 0 0
+cmd summon minecraft:warden 1025.5 100 1028.25 {NoAI:1b,Silent:1b,Tags:["sweep_target"]}
+await 10 Summoned new Warden
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await-cmd 8 has the following entity data: 0$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 10 Warden has the following entity data: 4[0-9]{2}(?:\.[0-9]+)?f && data get entity @e[tag=sweep_target,limit=1] Health
+cmd kill @e[tag=sweep_target]
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+# Default attack is slam, followed by a toggled swipe.
+bot action moddedmc:mounted_attack pressed
+bot action moddedmc:mounted_attack released
+await-cmd 8 has the following entity data: 4$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+bot action saintsdragons:toggle_melee pressed
+bot action saintsdragons:toggle_melee released
+await-cmd 8 has the following entity data: 1b$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".swipe
+bot action moddedmc:mounted_attack pressed
+bot action moddedmc:mounted_attack released
+await-cmd 8 has the following entity data: 5$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+# Released on the first quake: the second hit must not start.
+bot action saintsdragons:ability_secondary pressed
+bot action saintsdragons:ability_secondary released
+await-cmd 8 has the following entity data: 1$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 8 has the following entity data: 1b$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".released
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 8 has the following entity data: 0L$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".chain_at
+# Tap Gungnir; a hold past the dual-binding threshold selects Precise instead.
+bot action saintsdragons:ability_tertiary pressed
+bot action saintsdragons:ability_tertiary released
+await-cmd 8 has the following entity data: 2$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+bot action saintsdragons:ability_tertiary pressed
+wait 0.4
+bot action saintsdragons:ability_tertiary released
+await-cmd 8 has the following entity data: 3$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+# A held quake runs the second phase at tick 22.
+bot action saintsdragons:ability_secondary pressed
+await-cmd 8 has the following entity data: 1$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 8 has the following entity data: 22L$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".chain_at
+bot action saintsdragons:ability_secondary released
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+# Flex and double-tap forward select separate rider states.
+bot action saintsdragons:flex pressed
+bot action saintsdragons:flex released
+await-cmd 8 has the following entity data: 8$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+bot action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 8 has the following entity data: 7$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
