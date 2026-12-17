@@ -370,6 +370,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) || crate::stun::goal(goal_phase::CAN_START, world, mob) {
+        crate::senses::clear_unseen_defense(mob.id());
         if ai.target(mob).is_some() {
             crate::senses::set_combat_target(ai, world, mob, None);
         }
@@ -380,26 +381,32 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
         .max(32.0);
-    if ai.target(mob).is_some_and(|id| {
-        !locate(world, mob, id)
+    let in_range = |id| {
+        locate(world, mob, id)
             .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= range)
-    }) {
+    };
+    if ai.target(mob).is_some_and(|id| !in_range(id)) {
         crate::senses::set_combat_target(ai, world, mob, None);
     }
     let mut state = State::load(mob);
     let busy = state.active.is_some();
-    if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 0, true, busy);
+    let defense = if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        Some((id, 0))
     } else if let Some(id) = crate::senses::owner_attack(world, mob, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 1, true, busy);
+        Some((id, 1))
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && stamp != state.last_hurt
         && usable(id)
     {
         state.last_hurt = stamp;
         state.save(mob);
-        crate::senses::choose_ground_target(world, mob, id, 2, true, busy);
-    } else if now() >= state.player_poll {
+        Some((id, 2))
+    } else {
+        None
+    };
+    if !crate::senses::defend_on_sight(world, mob, defense, in_range, busy)
+        && now() >= state.player_poll
+    {
         state.player_poll = now() + 10;
         state.save(mob);
         if !taming::is_tamed(mob)
