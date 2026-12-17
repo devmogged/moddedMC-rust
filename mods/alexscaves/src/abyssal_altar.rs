@@ -15,7 +15,7 @@ use moddedmc_api::{
 pub(crate) const ID: &str = "alexscaves:abyssal_altar";
 pub(crate) const OFFER: &str = "AbyssalOffering";
 pub(crate) const POSSESSION: &str = "AbyssalOfferingPlayer";
-const PENDING: &str = "AbyssalPendingReturn";
+pub(crate) const PENDING: &str = "AbyssalPendingReturn";
 const RECIPIENT: &str = "AbyssalReturnPlayer";
 const DUE: &str = "AbyssalReturnTick";
 const DELAY: u32 = 6;

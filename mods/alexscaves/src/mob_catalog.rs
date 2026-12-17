@@ -86,6 +86,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::release_entities::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
     crate::pet_commands::register(registry)?;
+    crate::deep_one_barter::register(registry)?;
     crate::release_spawns::register(registry, crate::release_spawns::allows)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
