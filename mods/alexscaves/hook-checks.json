@@ -1,0 +1,8 @@
+{
+  "com/github/alexmodguy/alexscaves/server/block/AcidBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
+    "mechanic": ["Alex's Caves", "Acid contact armor attenuation, corrosion and related effects"],
+    "rust": "src/cave_fluids/reactions.rs",
+    "scenarios": ["alexscaves-acid-player-armor", "alexscaves-fluid-reactions"],
+    "review": "Alex's Caves 2.0.2: resistant tags and shallow contact skip damage. Damageable non-Hazmat armor attenuates the base term, not the weakness bonus; player stack components provide the SDK predicate. Non-player stack eligibility, probabilistic wear and creative exemption, break/advancement callbacks, and swim presentation remain review-only."
+  }
+}
