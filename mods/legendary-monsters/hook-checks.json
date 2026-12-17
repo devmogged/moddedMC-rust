@@ -1,0 +1,24 @@
+{
+  "net/miauczel/legendary_monsters/entity/ai/AmbusherHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/encounters.rs",
+    "scenarios": [
+      "legendary-monsters-incoming-damage"
+    ],
+    "review": "Check eligible incoming hits against the causing entity: 50% chance of 4 unattributed cactus damage. The frozen group verifies the amount, not the probability. Ordinary spiders must not retaliate.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Missing mobs and their AI"
+    ]
+  },
+  "net/miauczel/legendary_monsters/entity/ai/AncientGuardianHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/ancient_guardian.rs",
+    "scenarios": [
+      "legendary-monsters-incoming-damage"
+    ],
+    "review": "Check eligible incoming hits against the causing entity: 50% chance of 6 unattributed cactus damage. The frozen group verifies the amount, not the probability. Ordinary spiders must not retaliate.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Missing mobs and their AI"
+    ]
+  }
+}

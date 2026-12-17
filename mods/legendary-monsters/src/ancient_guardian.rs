@@ -141,11 +141,7 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f
         if immune == Some(true) {
             return false;
         }
-        if attacker >= 0 && world.random_int(2) == Some(0) {
-            entities.with_entity(world, attacker, |source| {
-                source.hurt("minecraft:cactus", 6.0)
-            });
-        }
+        crate::encounters::reflect_cactus(world, attacker, 6.0);
     }
     bypass || amount <= DAMAGE_CAP || mob.set_incoming_damage(DAMAGE_CAP) == Some(true)
 }
