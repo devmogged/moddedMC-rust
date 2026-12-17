@@ -9245,13 +9245,16 @@ an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 Request `interaction::require_mob_containers()` during initialization.
 
 - `capture` uses the physical hand from a live mob interaction. The encoder
-  receives the checkpointed root without passengers. It must only inspect
-  those bytes and return one filled item or decline. A single container
+  receives the checkpointed root without passengers. The SDK accepts a
+  synchronous closure so it can preserve the clicked item's own components.
+  Only transform these inputs into one filled item or decline; never call
+  the host from inside the encoder. A single container
   becomes the filled item in place. A stack loses one container and the
   player receives the filled item in inventory or as an overflow drop.
   Creative players also spend one container. The mob removal and all outputs
   share a journal entry.
-- `release` uses the physical hand from a block interaction. Supply a mob
+- `release` uses the physical hand from a block interaction or ordinary
+  item use (SDK: `release_in_air`). Supply a mob
   identifier, the saved root, a loaded destination and one serialized empty
   container. Empty root bytes request a fresh vanilla mob. Survival returns
   the empty container in place. Creative keeps the filled container and
