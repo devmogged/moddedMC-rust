@@ -15,6 +15,7 @@ use std::{
 
 mod config;
 mod generation_map;
+mod help;
 mod patterns;
 mod shapes;
 mod trim;
@@ -1537,7 +1538,9 @@ impl Mod for Chunky {
         world_node(&mut nodes, border, WORLD_BORDER);
         nodes.push(lit(None, "spawn", Some(SPAWN)));
         nodes.push(lit(None, "confirm", Some(CONFIRM)));
+        let help = nodes.len() as u32;
         nodes.push(lit(None, "help", Some(HELP)));
+        words(&mut nodes, help, &[("page", Some(HELP))]);
         nodes.push(lit(None, "silent", Some(SILENT)));
         let quiet = nodes.len() as u32;
         nodes.push(lit(None, "quiet", None));
@@ -1639,59 +1642,101 @@ impl Mod for Chunky {
         };
         let (message, result) = match tag {
             HELP => (
-                "[Chunky] Selection: world, center, spawn, worldborder, radius, corners, shape, pattern, selection. Tasks: start [world|*], pause, continue, cancel, confirm, progress, limit, quiet, silent, reload, debug map, debug errors, trim.".to_owned(), 1,
+                help::menu(
+                    command.player.is_some(),
+                    api.commands.string(&command, "page").as_deref(),
+                ),
+                1,
             ),
             TRIM | TRIM_INSIDE | TRIM_OUTSIDE => {
                 let inside = tag == TRIM_INSIDE;
                 let filter = api.commands.string(&command, "filters").unwrap_or_default();
-                let prepared = start_selection(api.commands, &command, name).zip(trim::filters(&filter, std::time::SystemTime::now()));
+                let prepared = start_selection(api.commands, &command, name)
+                    .zip(trim::filters(&filter, std::time::SystemTime::now()));
                 if !api.chunks.supports_saved_trim() {
                     ("[Chunky] This host cannot trim saved chunks.".to_owned(), 0)
                 } else if let Some((configured, bounds)) = prepared {
                     let selection = configured.selection;
-                    lock(&PENDING).insert(actor(), PendingAction::Trim { dimension: name.to_owned(), selection, inside, bounds }, Instant::now());
+                    lock(&PENDING).insert(
+                        actor(),
+                        PendingAction::Trim {
+                            dimension: name.to_owned(),
+                            selection,
+                            inside,
+                            bounds,
+                        },
+                        Instant::now(),
+                    );
                     let side = if inside { "inside" } else { "outside" };
-                    (format!("{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. This permanently deletes chunks. Back up the world first. Confirm within 60 seconds. Filters: {filter}", describe_selection(name, selection)), 1)
+                    (
+                        format!(
+                            "{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. This permanently deletes chunks. Back up the world first. Confirm within 60 seconds. Filters: {filter}",
+                            describe_selection(name, selection)
+                        ),
+                        1,
+                    )
                 } else {
                     ("[Chunky] Invalid trim selection or filters.".to_owned(), 0)
                 }
             }
             DEBUG_ERRORS => {
-                let status = if LOG_ERRORS.fetch_xor(true, Relaxed) { "disabled" } else { "enabled" };
+                let status = if LOG_ERRORS.fetch_xor(true, Relaxed) {
+                    "disabled"
+                } else {
+                    "enabled"
+                };
                 (format!("[Chunky] Error logging {status}."), 1)
             }
             DEBUG_MAP => {
                 let selection = lock(&COMMAND_SELECTION).selection;
-                let recipient = command.player.as_ref()
+                let recipient = command
+                    .player
+                    .as_ref()
                     .filter(|_| BOSS_BARS.get().is_some())
                     .and_then(|player| api.commands.cached_player_uuid(&command, player.name()));
                 match generation_map::start(api.chunks, name.to_owned(), selection, recipient) {
-                    Ok(()) => (format!("[Chunky] Scanning chunks for a generation map of {name}."), 1),
-                    Err(error) => (format!("[Chunky] Couldn't start a generation map: {error}"), 0),
+                    Ok(()) => (
+                        format!("[Chunky] Scanning chunks for a generation map of {name}."),
+                        1,
+                    ),
+                    Err(error) => (
+                        format!("[Chunky] Couldn't start a generation map: {error}"),
+                        0,
+                    ),
                 }
-            },
+            }
             SILENT => {
                 let silent = !config::get().silent;
                 config::update(|config| config.silent = silent);
                 (format!("[Chunky] Silent mode: {silent}."), 1)
             }
             QUIET => {
-                let Some(interval) = api.commands.integer(&command, "interval") else { return 0 };
+                let Some(interval) = api.commands.integer(&command, "interval") else {
+                    return 0;
+                };
                 let interval = interval.max(0) as u32;
                 config::update(|config| config.update_interval = interval);
-                (format!("[Chunky] Progress interval: {interval} seconds."), 1)
+                (
+                    format!("[Chunky] Progress interval: {interval} seconds."),
+                    1,
+                )
             }
-            RELOAD => if config::reload() {
-                ("[Chunky] Configuration reloaded.".to_owned(), 1)
-            } else {
-                ("[Chunky] Configuration reload rejected.".to_owned(), 0)
-            },
+            RELOAD => {
+                if config::reload() {
+                    ("[Chunky] Configuration reloaded.".to_owned(), 1)
+                } else {
+                    ("[Chunky] Configuration reload rejected.".to_owned(), 0)
+                }
+            }
             RELOAD_TASKS => {
                 if lock(&TASKS).running.is_empty() {
                     *lock(&PENDING) = Confirmations::default();
                     ("[Chunky] Checkpoints reloaded.".to_owned(), 1)
                 } else {
-                    ("[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(), 0)
+                    (
+                        "[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(),
+                        0,
+                    )
                 }
             }
             WORLD => {
@@ -1699,21 +1744,27 @@ impl Mod for Chunky {
                 (format!("[Chunky] Selected world {name}."), 1)
             }
             SPAWN | WORLD_BORDER => match api.world.selection_bounds(name) {
-                Some(bounds) if tag == SPAWN => (update_selection(name, |s| {
-                    s.center_x = f64::from(bounds.spawn.x);
-                    s.center_z = f64::from(bounds.spawn.z);
-                }), 1),
+                Some(bounds) if tag == SPAWN => (
+                    update_selection(name, |s| {
+                        s.center_x = f64::from(bounds.spawn.x);
+                        s.center_z = f64::from(bounds.spawn.z);
+                    }),
+                    1,
+                ),
                 Some(bounds) => {
                     if requested.is_some() {
                         *lock(&SELECTED_WORLD) = Some(name.to_owned());
                     }
-                    (update_selection(name, |s| {
-                        s.center_x = bounds.border_center_x;
-                        s.center_z = bounds.border_center_z;
-                        let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
-                        s.radius = radius;
-                        s.radius_z = None;
-                    }), 1)
+                    (
+                        update_selection(name, |s| {
+                            s.center_x = bounds.border_center_x;
+                            s.center_z = bounds.border_center_z;
+                            let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
+                            s.radius = radius;
+                            s.radius_z = None;
+                        }),
+                        1,
+                    )
                 }
                 None => ("[Chunky] World bounds are unavailable.".to_owned(), 0),
             },
@@ -1785,10 +1836,7 @@ impl Mod for Chunky {
                 )
             }
             SELECTION => (
-                describe_selection(
-                    name,
-                    lock(&COMMAND_SELECTION).selection,
-                ),
+                describe_selection(name, lock(&COMMAND_SELECTION).selection),
                 1,
             ),
             LIMIT => {
@@ -1815,14 +1863,21 @@ impl Mod for Chunky {
             }
             START | START_ALL => {
                 let Some(selection) = start_selection(api.commands, &command, name) else {
-                    api.commands.feedback(&command, "[Chunky] Invalid start selection.");
+                    api.commands
+                        .feedback(&command, "[Chunky] Invalid start selection.");
                     return 0;
                 };
                 let targets: Vec<_> = task_worlds(api.world, (tag == START).then_some(name))
                     .map(TaskTarget::capture)
                     .filter(|target| {
                         if target.running.is_some() || target.trimming.is_some() {
-                            api.commands.feedback(&command, &format!("[Chunky] A task is already running for {}.", target.dimension));
+                            api.commands.feedback(
+                                &command,
+                                &format!(
+                                    "[Chunky] A task is already running for {}.",
+                                    target.dimension
+                                ),
+                            );
                             return false;
                         }
                         true
@@ -1831,11 +1886,26 @@ impl Mod for Chunky {
                 if targets.is_empty() {
                     return 0;
                 }
-                if let Some(limit) = api.radius_limit.filter(|limit| selection.selection.radius > *limit) {
-                    (format!("[Chunky] Your host has limited the maximum pre-generation radius to {limit} to avoid excessive disk space usage. Reduce the radius or contact your host if you wish to have this limit removed."), 0)
+                if let Some(limit) = api
+                    .radius_limit
+                    .filter(|limit| selection.selection.radius > *limit)
+                {
+                    (
+                        format!(
+                            "[Chunky] Your host has limited the maximum pre-generation radius to {limit} to avoid excessive disk space usage. Reduce the radius or contact your host if you wish to have this limit removed."
+                        ),
+                        0,
+                    )
                 } else if let Some(saved) = targets.iter().find(|target| target.saved.is_some()) {
-                    let message = format!("[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it within 60 seconds.", saved.dimension);
-                    lock(&PENDING).insert(actor(), PendingAction::Start { targets, selection }, Instant::now());
+                    let message = format!(
+                        "[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it within 60 seconds.",
+                        saved.dimension
+                    );
+                    lock(&PENDING).insert(
+                        actor(),
+                        PendingAction::Start { targets, selection },
+                        Instant::now(),
+                    );
                     (message, 1)
                 } else {
                     return start_tasks(api, &command, targets, selection);
@@ -1843,26 +1913,45 @@ impl Mod for Chunky {
             }
             CANCEL => {
                 let targets: Vec<_> = task_worlds(api.world, requested.as_deref())
-                    .map(TaskTarget::capture).filter(TaskTarget::exists).collect();
+                    .map(TaskTarget::capture)
+                    .filter(TaskTarget::exists)
+                    .collect();
                 if targets.is_empty() {
-                    (format!("[Chunky] No task is running or saved for {name}."), 0)
+                    (
+                        format!("[Chunky] No task is running or saved for {name}."),
+                        0,
+                    )
                 } else {
                     lock(&PENDING).insert(actor(), PendingAction::Cancel(targets), Instant::now());
                     ("[Chunky] Use /chunky confirm to cancel the selected tasks within 60 seconds.".to_owned(), 1)
                 }
-            },
+            }
             CONFIRM => match lock(&PENDING).take(&actor(), Instant::now()) {
-                Some(PendingAction::Trim { dimension, selection, inside, bounds }) => {
+                Some(PendingAction::Trim {
+                    dimension,
+                    selection,
+                    inside,
+                    bounds,
+                }) => {
                     let idle = {
                         let tasks = lock(&TASKS);
                         !tasks.stopping && !tasks.running.contains_key(&dimension)
                     };
                     if !idle || checkpoint_contents(&dimension).is_some() {
-                        (format!("[Chunky] Finish or cancel the generation task for {dimension} before trimming."), 0)
+                        (
+                            format!(
+                                "[Chunky] Finish or cancel the generation task for {dimension} before trimming."
+                            ),
+                            0,
+                        )
                     } else {
-                        match trim::start(api.chunks, dimension.clone(), selection, inside, bounds) {
+                        match trim::start(api.chunks, dimension.clone(), selection, inside, bounds)
+                        {
                             Ok(()) => (format!("[Chunky] Started trim for {dimension}."), 1),
-                            Err(error) => (format!("[Chunky] Couldn't start trim for {dimension}: {error}"), 0),
+                            Err(error) => (
+                                format!("[Chunky] Couldn't start trim for {dimension}: {error}"),
+                                0,
+                            ),
                         }
                     }
                 }
@@ -1874,18 +1963,27 @@ impl Mod for Chunky {
                     for target in targets.into_iter().filter(TaskTarget::current) {
                         if let Some(cancelled) = target.trimming {
                             cancelled.store(true, Relaxed);
-                            api.commands.feedback(&command, &format!("[Chunky] Cancelling trim for {}.", target.dimension));
+                            api.commands.feedback(
+                                &command,
+                                &format!("[Chunky] Cancelling trim for {}.", target.dimension),
+                            );
                             result = 1;
                             if target.running.is_none() && target.saved.is_none() {
                                 continue;
                             }
                         }
-                        let (message, success) = task_command(api.chunks, &target.dimension, CANCEL);
+                        let (message, success) =
+                            task_command(api.chunks, &target.dimension, CANCEL);
                         api.commands.feedback(&command, &message);
                         result |= success;
                     }
-                    if result != 0 { return result; }
-                    ("[Chunky] None of the tasks still match the confirmation.".to_owned(), 0)
+                    if result != 0 {
+                        return result;
+                    }
+                    (
+                        "[Chunky] None of the tasks still match the confirmation.".to_owned(),
+                        0,
+                    )
                 }
                 _ => ("[Chunky] No current action to confirm.".to_owned(), 0),
             },
@@ -1898,7 +1996,9 @@ impl Mod for Chunky {
                         result |= success;
                     }
                 }
-                if result != 0 { return result; }
+                if result != 0 {
+                    return result;
+                }
                 (format!("[Chunky] No task is running for {name}."), 0)
             }
             tag if tag >= SHAPE => {
