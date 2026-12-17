@@ -145,6 +145,7 @@ def scan(jar, *, digest=None, owner=None):
     from port_factory_compost import evidence as compost_evidence
     from port_factory_item_guards import guarded_items
     from port_factory_receivers import returned
+    from port_factory_serializers import resolve as serializer_evidence
     from port_factory_variants import variant_families
 
     reader = Registrations()
@@ -171,6 +172,8 @@ def scan(jar, *, digest=None, owner=None):
             report["block_entity_factory_links"] = builders
     if components := component_evidence(release, methods, rows):
         report["component_codec_fields"] = components
+    if serializers := serializer_evidence(release, rows):
+        report["serializer_holder_fields"] = serializers
     if paired := links(rows, methods, release.hashes):
         report["block_item_links"] = paired
         if conditional := compost_evidence(release, methods, paired):
@@ -430,6 +433,8 @@ def main(argv=None):
                     print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
                 if guards := report.get("item_guards"):
                     print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
+                if serializers := report.get("serializer_holder_fields"):
+                    print(entry.get("port", entry["jar"]), f"{len(serializers)} serializer holder sources (review only)")
                 if components := report.get("component_codec_fields"):
                     print(entry.get("port", entry["jar"]), f"{len(components)} component codec sets (review only)")
                 if pairs := report.get("block_item_links"):

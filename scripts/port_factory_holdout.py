@@ -19,6 +19,9 @@ def fingerprint(value):
 def summarize(report):
     rows = report["factories"]
     families = report.get("variant_families", [])
+    serializers = report.get("serializer_holder_fields", [])
+    consumers = [(row["id"], use) for row in serializers for use in row.get("consumers", ())]
+    serializer_sources = [{k: v for k, v in row.items() if k != "consumers"} for row in serializers]
     results = Counter()
     for site in families:
         count = len(site["variants"])
@@ -35,6 +38,9 @@ def summarize(report):
                 block_entity_factory_sha256=fingerprint(report.get("block_entity_factory_links", [])),
                 component_codec_fields=len(report.get("component_codec_fields", [])),
                 component_codec_sha256=fingerprint(report.get("component_codec_fields", [])),
+                serializer_holder_fields=len(report.get("serializer_holder_fields", [])),
+                serializer_holder_sha256=fingerprint(serializer_sources),
+                serializer_consumers=len(consumers), serializer_consumer_sha256=fingerprint(consumers),
                 guarded_compost_sites=len(report.get("guarded_compost", [])),
                 guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
 

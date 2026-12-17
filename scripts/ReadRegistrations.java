@@ -888,10 +888,21 @@ class ReadRegistrations {
         final String bootstrapType = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
                 + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
                 + "Ljava/lang/invoke/CallSite;";
+        final String concatType = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                + "Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;";
         final String access = model.flags().has(java.lang.reflect.AccessFlag.INTERFACE) ? "INTERFACE"
                 : model.flags().has(java.lang.reflect.AccessFlag.ABSTRACT) ? "ABSTRACT" : "CLASS";
-        emitGoal(new StringBuilder(owner).append("\t<factory-service>\t-\t").append(access)
-                .append(model.flags().has(java.lang.reflect.AccessFlag.PUBLIC) ? "\tPUBLIC" : ""));
+        var marker = new StringBuilder(owner).append("\t<factory-service>\t-\t").append(access)
+                .append(model.flags().has(java.lang.reflect.AccessFlag.PUBLIC) ? "\tPUBLIC" : "");
+        for (var field : model.fields()) {
+            if (field.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && !field.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    && field.fieldType().equalsString("Lnet/minecraft/resources/ResourceKey;"))
+                marker.append("\tMUTABLE_KEY ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(field.fieldType().stringValue());
+            if (marker.length() > 4 * 1024 * 1024) throw new IOException("Oversized service factory fields");
+        }
+        emitGoal(marker);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
@@ -910,6 +921,15 @@ class ReadRegistrations {
                     } else if (element instanceof InvokeDynamicInstruction d) {
                         var bootstrap = d.bootstrapMethod();
                         if (bootstrap.kind() == DirectMethodHandleDesc.Kind.STATIC
+                                && bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                                && bootstrap.methodName().equals("makeConcatWithConstants")
+                                && bootstrap.lookupDescriptor().equals(concatType)
+                                && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                                && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                                && pattern.length() <= 256 && pattern.indexOf(1) >= 0
+                                && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0) {
+                            row.append("\tTEXT_CONCAT ").append(pc);
+                        } else if (bootstrap.kind() == DirectMethodHandleDesc.Kind.STATIC
                                 && bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                                 && bootstrap.methodName().equals("metafactory") && bootstrap.lookupDescriptor().equals(bootstrapType)
                                 && d.bootstrapArgs().size() == 3
