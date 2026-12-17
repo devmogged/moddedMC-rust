@@ -50,3 +50,29 @@ Inspect `results.json` in the printed trial directory. Each extra row has
 `factory_strength` provenance and remains in `review` even on a match.
 `factory_strength_review` explains unresolved declarations. Ordinary
 `--verify-blocks` checks and generated source are unchanged.
+
+## Check whether a placed plant can be overwritten
+
+The release copies tall grass but overrides `canBeReplaced`. An ordinary
+strength check cannot see the difference. This read-only probe compares a
+literal Java decision with the **native replaceable flag**. Use the pinned
+JAR and trusted package above on a free local port:
+
+```powershell
+python -B scripts/port_placement_probe.py $jar --port-dir mods/farmersdelight `
+  --verify-placement cache/fd-pack --bin-dir engine/target/pack --port-number 28644 `
+  --state 'farmersdelight:wild_rice[half=lower,waterlogged=true]' `
+  --state 'farmersdelight:wild_rice[half=upper,waterlogged=false]' `
+  --state 'farmersdelight:wild_rice[half=lower,waterlogged=false]' `
+  --state 'farmersdelight:wild_rice[half=upper,waterlogged=true]'
+```
+
+Repeat `--state` for each full selector in registration order. A bare ID
+checks only the default state. With no selectors, the probe checks the
+defaults of all supported declarations. It accepts only direct vanilla
+copies with a constant instance method on the concrete class. Dynamic
+decisions such as rope placement stay in review. A difference, unresolved
+selector or unreadable result fails the comparison. The probe does not
+generate a block or certify placement behavior. Run `farmersdelight-wild-crops`
+for the actual Survival uses and `farmersdelight-wild-rice-neighbors` for
+source-water restoration, support and loot.
