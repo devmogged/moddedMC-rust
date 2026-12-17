@@ -24,6 +24,19 @@ def block_recipe_checkpoint(row, checkpoint_case):
             raise ValueError("expected a nonempty resource id")
         return value
 
+    def block_state(value):
+        if not isinstance(value, str) or len(value) > 256:
+            raise ValueError("expected a bounded block selector")
+        base, sep, fields = value.partition("[")
+        identifier(base)
+        if sep:
+            if not re.fullmatch(r"[a-z0-9_]+=[a-z0-9_]+(?:,[a-z0-9_]+=[a-z0-9_]+)*\]", fields):
+                raise ValueError("expected literal block state properties")
+            keys = [field.split("=")[0] for field in fields[:-1].split(",")]
+            if len(set(keys)) != len(keys):
+                raise ValueError("duplicate block state property")
+        return value, base
+
     owner, source, product, fluid = (identifier(recipe[k]) for k in ("owner", "input", "output", "fluid"))
     capacity, cost = recipe["capacity"], recipe["cost"]
     partial, idle = checkpoint["intermediate"], checkpoint["idle"]
@@ -66,14 +79,18 @@ def block_recipe_checkpoint(row, checkpoint_case):
     productive = 0
     targets = []
     for index, station in enumerate(stations):
-        if not isinstance(station, dict) or station.keys() - {"fluid", "block"} != {"pos", "target", "amount"}:
+        if not isinstance(station, dict) or station.keys() - {"fluid", "block", "result"} != {"pos", "target", "amount"}:
             raise ValueError("expected a tank position, target and amount")
         pos, target = position(station["pos"]), position(station["target"])
-        block, liquid = identifier(station.get("block", source)), identifier(station.get("fluid", fluid))
+        block, base = block_state(station.get("block", source))
+        liquid = identifier(station.get("fluid", fluid))
         amount = station["amount"]
         if type(amount) is not int or not 1 <= amount <= capacity:
             raise ValueError("expected a positive in-capacity fill")
-        runs = block == source and liquid == fluid and amount >= cost
+        runs = base == source and liquid == fluid and amount >= cost
+        result, result_id = block_state(station.get("result", product))
+        if "result" in station and (not runs or result_id != product):
+            raise ValueError("expected a result state on a productive station")
         productive += int(runs)
         if byproduct:
             if any(sum((x - y) ** 2 for x, y in zip(station["target"], other)) <= 36 for other in targets):
@@ -83,7 +100,7 @@ def block_recipe_checkpoint(row, checkpoint_case):
             finished = runs and label in ("done", "reloaded")
             left = amount - cost if finished else amount
             marker = f"moddedmc:fluid-{label}-{index}"
-            tests = [f"if block {pos} {owner}", f"if block {target} {product if finished else block}"]
+            tests = [f"if block {pos} {owner}", f"if block {target} {result if finished else block}"]
             if left:
                 tests.append(f'if data block {pos} {tank}{{id:"{liquid}",amount:{left}}}')
             else:
