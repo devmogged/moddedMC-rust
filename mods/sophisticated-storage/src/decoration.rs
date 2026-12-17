@@ -390,15 +390,15 @@ fn material_result(
         if previous == selected {
             return None;
         }
+        needed = barrel_material_brush::costs(previous, selected)
+            .get(id)
+            .copied()
+            .unwrap_or_default();
         barrel_material::write_item(&mut item, barrel_material::compact(selected))?;
         if brush {
             tint_item(&mut item, [NO_TINT; 2])?;
             return Some((item, ResultPayment::BrushSample));
         }
-        needed = barrel_material_brush::costs(previous, selected)
-            .get(id)
-            .copied()
-            .unwrap_or_default();
     }
     let credit = match inv.entity_data().get(MATERIAL_CREDIT) {
         None => 0,
