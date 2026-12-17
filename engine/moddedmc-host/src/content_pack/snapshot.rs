@@ -568,10 +568,8 @@ pub(super) fn save(
             .and_then(|file| file.to_str())
             .is_some_and(|file| {
                 (file.starts_with(PREFIX) && file != name)
-                    || (file.starts_with(MANIFEST_PREFIX)
-                        && keep_manifest.as_deref() != Some(file))
-                    || (file.starts_with(BLOB_INDEX_PREFIX)
-                        && keep_blobs.as_deref() != Some(file))
+                    || (file.starts_with(MANIFEST_PREFIX) && keep_manifest.as_deref() != Some(file))
+                    || (file.starts_with(BLOB_INDEX_PREFIX) && keep_blobs.as_deref() != Some(file))
             });
         if stale {
             let _ = fs::remove_file(entry);
@@ -914,7 +912,11 @@ fn snapshot_mmcpack5_round_trips_overlays_and_disk_catalog() -> io::Result<()> {
     let warnings = vec!["sample warning".to_owned()];
 
     let encoded = encode(&archive, &table, &tags, Some(&catalog), &warnings)?;
-    let mut input = Input(encoded.strip_prefix(MAGIC).ok_or_else(|| missing("magic"))?);
+    let mut input = Input(
+        encoded
+            .strip_prefix(MAGIC)
+            .ok_or_else(|| missing("magic"))?,
+    );
     let _archive_bytes = input.bytes().ok_or_else(|| missing("archive"))?;
     let _tags_bytes = input.bytes().ok_or_else(|| missing("tags"))?;
     let decoded = decode(input, dir.path()).ok_or_else(|| missing("decode"))?;
@@ -924,21 +926,34 @@ fn snapshot_mmcpack5_round_trips_overlays_and_disk_catalog() -> io::Result<()> {
     assert_eq!(decoded_cat.manifest_size, manifest_bytes.len() as u64);
     assert_eq!(decoded_cat.blob_index_size, 16);
 
-    let s10 = decoded.display_models.get(10).ok_or_else(|| missing("state 10"))?;
+    let s10 = decoded
+        .display_models
+        .get(10)
+        .ok_or_else(|| missing("state 10"))?;
     assert_eq!(s10.id, "test:block/simple");
     assert!(s10.bounded && s10.fixed_context && s10.position_tint && !s10.rescaled);
     assert!(s10.body.is_none() && s10.selector.is_none());
 
-    let s25 = decoded.display_models.get(25).ok_or_else(|| missing("state 25"))?;
+    let s25 = decoded
+        .display_models
+        .get(25)
+        .ok_or_else(|| missing("state 25"))?;
     assert_eq!(s25.id, "test:block/part");
     assert!(s25.rescaled && s25.static_display && !s25.bounded);
-    assert!(matches!(s25.selector, Some(OverlaySelector::Multipart(0x1234_5678))));
+    assert!(matches!(
+        s25.selector,
+        Some(OverlaySelector::Multipart(0x1234_5678))
+    ));
     let body = s25.body.ok_or_else(|| missing("body"))?;
     assert_eq!(body.id, "test:block/body");
     assert!(body.rescaled);
 
     fs::remove_file(&manifest_path)?;
-    let mut input = Input(encoded.strip_prefix(MAGIC).ok_or_else(|| missing("magic"))?);
+    let mut input = Input(
+        encoded
+            .strip_prefix(MAGIC)
+            .ok_or_else(|| missing("magic"))?,
+    );
     let _ = input.bytes().ok_or_else(|| missing("archive"))?;
     let _ = input.bytes().ok_or_else(|| missing("tags"))?;
     assert!(decode(input, dir.path()).is_none());
