@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
@@ -34,21 +35,31 @@ def definition(code, i, spec, *, parameter=False):
     builder = spec + "$Builder"
     name, kind = code[i][2:]
     boolean = kind == f"L{spec}$BooleanValue;"
+    double = kind == f"L{spec}$DoubleValue;" and not parameter
+    literal = "DOUBLE" if double else "INT"
+    number = float if double else int
     if boolean and not parameter:
         call = ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){kind}")
         start, bounds = i - 3, []
-    elif kind == f"L{spec}$IntValue;":
-        call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III){kind}")
+    elif double or kind == f"L{spec}$IntValue;":
+        params = "DDD" if double else "III"
+        call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}{params}){kind}")
         start = i - 5
-        if start < 2 or any(op[0] != "INT" for op in code[i-3:i-1]):
+        if start < 2 or any(op[0] != literal for op in code[i-3:i-1]):
             raise ValueError(f"{name}: nonliteral bounds")
-        bounds = [int(code[i-3][1]), int(code[i-2][1])]
+        bounds = [number(code[i-3][1]), number(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < 2 or code[i-1] != call or code[start] != ("STRING", name)
-            or code[start+1][0] != ("LOAD" if parameter else "INT")):
+    if (start < 2 or code[i-1] != call or code[start][0] != "STRING" or len(code[start]) < 2
+            or parameter and code[start] != ("STRING", name)
+            or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
-    value = int(code[start+1][1])
+    # In --settings, STRING preserves words separated by a single space.
+    # TEXT is deliberately opaque: never substitute a field name or comment.
+    key = " ".join(code[start][1:])
+    value = number(code[start+1][1])
+    if double and not all(map(math.isfinite, [value, *bounds])):
+        raise ValueError(f"{name}: expected finite double literals")
     while start >= 2 and code[start-1] in (
             ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
             ("INVOKEVIRTUAL", builder, "translation", f"({STRING})L{builder};")):
@@ -59,7 +70,7 @@ def definition(code, i, spec, *, parameter=False):
         raise ValueError(f"{name}: unknown builder")
     if not parameter and not (bounds[0] <= value <= bounds[1] if bounds else value in (0, 1)):
         raise ValueError(f"{name}: default outside declared range")
-    return dict(key=name, operand=value if bounds else bool(value), bounds=bounds)
+    return dict(key=key, operand=value if bounds else bool(value), bounds=bounds)
 
 
 def group(methods, child, spec, desc):
@@ -126,11 +137,12 @@ def profiles(methods, owner, spec, writes):
     except ValueError as error:
         result["review"][owner] = str(error)
         return result
+    scalars = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
             continue
         name, kind = op[2:]
-        scalar = kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;")
+        scalar = kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;")
         child = kind[1:-1]
         try:
             if not scalar:
@@ -142,15 +154,14 @@ def profiles(methods, owner, spec, writes):
                     continue
                 if (child, "<init>", pair) not in methods:
                     continue
-            if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
+            mutable = scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]
+            if mutable:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
-                result["initializers"][name] = definition(code, i, spec)
-                continue
-            if fields.get(name) != kind:
+            elif fields.get(name) != kind:
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
-                result["values"][name] = definition(code, i, spec)
+                scalars[name] = (kind, mutable, definition(code, i, spec), list(code[i-1][1:]))
                 continue
             if child not in result["groups"]:
                 result["groups"][child] = group(methods, child, spec, pair)
@@ -167,13 +178,26 @@ def profiles(methods, owner, spec, writes):
             row["fields"][name] = dict(label=" ".join(code[i-4][1:]), defaults=values)
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
+    # Only the original, field-matched Boolean/Int contract can feed select().
+    # These are leaf keys, not resolved config paths: refuse duplicates even
+    # if separate push/pop scopes might disambiguate them at runtime.
+    counts = Counter(value["key"] for _, _, value, _ in scalars.values())
+    for name, (kind, mutable, value, factory) in scalars.items():
+        key = value["key"]
+        if counts[key] != 1:
+            result["review"][name] = dict(type=kind, reason=f"{name}: ambiguous settings key {key!r}")
+        elif name != key or kind == f"L{spec}$DoubleValue;":
+            result["review"][name] = dict(type=kind, reason=f"{name}: review literal key and type",
+                                          literal=dict(factory=factory, **value))
+        else:
+            result["initializers" if mutable else "values"][name] = value
     return result
 
 
 def scan(jar, expected=None):
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
-                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;"))
+                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;"))
 
     def visit(kind, name, raw):
         if kind != "class":

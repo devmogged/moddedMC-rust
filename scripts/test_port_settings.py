@@ -11,11 +11,13 @@ from port_test_fixture import JavaFixture
 SPEC = """
 public class ModConfigSpec {
     public static class IntValue {}
+    public static class DoubleValue {}
     public static class BooleanValue {}
     public static class Builder {
         public Builder comment(String s) { return this; }
         public Builder translation(String s) { return this; }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
+        public DoubleValue defineInRange(String key, double value, double min, double max) { throw new AssertionError(); }
         public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
     }
 }"""
@@ -54,6 +56,75 @@ class SettingsTest(JavaFixture):
             for path in (self.root / "demo").glob("*.class"):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
+
+    def test_literal_leaf_keys_and_double_ranges_are_review_only(self):
+        scan = port_settings.scan(self.jar("aliases", """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue enabled;
+    final IntValue rows;
+    final DoubleValue ratio, scale;
+    Server(Builder b) {
+        enabled = b.comment("Not the key").define("Enable harvesting", false);
+        rows = b.translation("gui.rows").defineInRange("Row count", 7, 1, 16);
+        ratio = b.comment("Not its name").defineInRange("Loss per step", 0.625, -0.5, 2.25);
+        scale = b.defineInRange("scale", 1.0, 0.0, 2.0);
+    }
+}
+class Other {
+    final BooleanValue enabled;
+    Other(Builder b) { enabled = b.define("Enable harvesting", true); }
+}"""))
+        owner = scan["owners"]["demo/Server"]
+        builder = port_settings.SPECS[0] + "$Builder"
+        self.assertEqual(owner["descriptor"], f"(L{builder};)V")
+        self.assertFalse(owner["values"] or owner["initializers"])
+        values = {field: row["literal"] for field, row in owner["review"].items()}
+        self.assertEqual(values["ratio"], dict(
+            key="Loss per step", operand=0.625, bounds=[-0.5, 2.25],
+            factory=[builder, "defineInRange", f"(Ljava/lang/String;DDD)L{port_settings.SPECS[0]}$DoubleValue;"]))
+        self.assertEqual(values["scale"]["key"], "scale")
+        self.assertEqual(values["enabled"]["key"], "Enable harvesting")
+        self.assertIs(values["enabled"]["operand"], False)
+        self.assertIs(scan["owners"]["demo/Other"]["review"]["enabled"]["literal"]["operand"], True)
+        self.assertEqual(values["rows"]["key"], "Row count")
+        self.assertEqual(values["rows"]["bounds"], [1, 16])
+        for name, rule in {"enabled": ["bool"], "rows": ["u8", 1, 16], "scale": ["u8", 0, 2]}.items():
+            for source in ("values", "initializers"):
+                with self.subTest(name=name, source=source), self.assertRaisesRegex(ValueError, "review literal"):
+                    port_settings.select(scan, {"owner": "demo/Server", source: {name: rule}})
+
+    def test_opaque_keys_computed_operands_and_duplicate_leaf_names_stay_unresolved(self):
+        scan = port_settings.scan(self.jar("unsafe-keys", """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue known, alias, dynamic, opaque, receiver, generated;
+    final DoubleValue range, computed, limit, infinite;
+    Server(Builder b) {
+        known = b.define("known", true);
+        alias = b.define("known", false);
+        dynamic = b.define(key(), true);
+        opaque = b.define("Key  with two spaces", false);
+        receiver = other(b).define("Other builder", true);
+        generated = b.comment(key()).define("Computed metadata", true);
+        range = b.defineInRange("Not in range", 2.0, 0.25, 1.25);
+        computed = b.defineInRange("Dynamic value", Math.random(), 0.0, 1.0);
+        limit = b.defineInRange("Dynamic limit", 1.0, 0.0, Math.max(2.0, 4.0));
+        infinite = b.defineInRange("No ceiling", 1.0, 0.0, Double.POSITIVE_INFINITY);
+    }
+    static String key() { return "Dynamic key"; }
+    static Builder other(Builder b) { return b; }
+}"""))
+        row = scan["owners"]["demo/Server"]
+        self.assertFalse(row["values"] or row["initializers"])
+        self.assertEqual(len(row["review"]), 10)
+        for entry in row["review"].values():
+            self.assertNotIn("literal", entry)
+        for name in ("known", "alias"):
+            self.assertIn("ambiguous settings key", row["review"][name]["reason"])
+        changed = SERVER.replace('defineInRange("size"', 'defineInRange("Box size"')
+        with self.assertRaisesRegex(ValueError, "expected key"):
+            port_settings.select(port_settings.scan(self.jar("group-key", changed)), RULES)
 
     def test_reviewed_constructor_arguments_and_transparent_factories(self):
         source = """
