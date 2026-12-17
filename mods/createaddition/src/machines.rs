@@ -11,7 +11,10 @@ use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Pos, RegistrationError, Registry,
     commands::{self, Argument, Commands, Node},
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
     multi_entity_cas::{self, Participant},
     services::create_contraption,
     services::create_fluid_pumps::{self, Pumps},
@@ -550,6 +553,7 @@ static HAS_MACHINES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::NeighborSignal)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::Survival)?;
     api.require_extension(content::WorldExtension::BlastResistance)?;
     let _ = CONTENT.set(api);
@@ -1488,6 +1492,46 @@ fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool
     }
 }
 
+fn matches_power_state(snapshot: Option<&EntitySnapshot>, state: u32, incarnation: u64) -> bool {
+    snapshot.is_some_and(|snapshot| snapshot.state == state && snapshot.incarnation == incarnation)
+}
+
+fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: Kind) -> bool {
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    let (Some(old_state), Some(next_state)) = (
+        content.state(&machine.kind.selector()),
+        content.state(&next.selector()),
+    ) else {
+        return false;
+    };
+    // Create can remove both the motor and its power source after the host
+    // drains this tick's event queue. Never turn that cached power edge into
+    // a placement or apply it to a replacement machine at the same address.
+    if !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        old_state,
+        machine.incarnation,
+    ) || !world.compare_transition(
+        BlockUpdate {
+            position: pos,
+            state: next_state,
+            flags: content::UPDATE_CLIENTS,
+        },
+        old_state,
+        None,
+    ) || !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        next_state,
+        machine.incarnation,
+    ) {
+        return false;
+    }
+    machine.kind = next;
+    true
+}
+
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
     tick_machines(world, events, kinetics);
@@ -1553,21 +1597,18 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
             match machine.kind {
                 Kind::Motor { facing, powered } => {
                     let signal = world.has_neighbor_signal(pos);
-                    if signal != powered {
-                        machine.kind = Kind::Motor {
-                            facing,
-                            powered: signal,
-                        };
-                        if let Some(state) = CONTENT
-                            .get()
-                            .and_then(|c| c.state(&machine.kind.selector()))
-                        {
-                            world.write(&[BlockUpdate {
-                                position: pos,
-                                state,
-                                flags: content::UPDATE_CLIENTS,
-                            }]);
-                        }
+                    if signal != powered
+                        && !commit_motor_power(
+                            world,
+                            pos,
+                            machine,
+                            Kind::Motor {
+                                facing,
+                                powered: signal,
+                            },
+                        )
+                    {
+                        continue;
                     }
                     if machine.motor_tick() {
                         machine.update_kinetics(world, pos, *kinetics);
@@ -2204,6 +2245,19 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
 #[cfg(test)]
 mod mounted_tests {
     use super::*;
+
+    #[test]
+    fn mounted_motor_power_rejects_missing_or_replaced_sources() {
+        let snapshot = EntitySnapshot {
+            state: 18,
+            incarnation: 71,
+            nbt: Vec::new(),
+        };
+        assert!(matches_power_state(Some(&snapshot), 18, 71));
+        assert!(!matches_power_state(None, 18, 71));
+        assert!(!matches_power_state(Some(&snapshot), 19, 71));
+        assert!(!matches_power_state(Some(&snapshot), 18, 72));
+    }
 
     #[test]
     fn mounted_kinetic_directions_follow_create_turns_without_changing_flags() {

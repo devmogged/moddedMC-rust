@@ -59,6 +59,13 @@ await-cmd 10 ^2260, 281, 2259 has the following block data: 222$ && data get blo
 # Distinguish an unsupported attachment from loss during reattachment.
 cmd kinetics 2260 279 2260 2
 await-cmd 10 ^2260, 280, 2260 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+# Observe each independent source and body before the strict ownership gates.
+cmd data get block 2261 281 2260
+cmd data get block 2260 281 2259
+cmd data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.id
+cmd data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:222}}].Data.id
+await-cmd 10 ^2260, 280, 2260 has the following block data: 111$ && execute if block 2261 281 2260 minecraft:air run data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.MotionGuard
+await-cmd 10 ^2260, 280, 2260 has the following block data: 222$ && execute if block 2260 281 2259 minecraft:air run data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:222}}].Data.MotionGuard
 await-cmd 10 ^Test passed && execute if block 2261 281 2260 minecraft:air if block 2260 281 2259 minecraft:air
 await-cmd 10 ^2260, 280, 2260 has the following block data: 5000$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.energy
 await-cmd 10 ^2260, 280, 2260 has the following block data: -48$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.ScrollValue
