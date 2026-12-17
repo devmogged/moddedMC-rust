@@ -15,6 +15,7 @@ from pathlib import Path
 import port_actions
 import port_check_fixtures
 import port_check_steps
+import port_crafting
 import port_hooks
 import port_jar
 import port_probe
@@ -143,15 +144,32 @@ def discover(patterns, subjects):
     """Filter trusted fixtures by their package declarations, independent of their filenames."""
     if not patterns:
         return set()
-    if any(not re.fullmatch(r"[a-z0-9_*-]+", p) for p in patterns):
+    ids = {p: port_crafting.item(p[3:]) for p in patterns if p.startswith("id:")}
+    shared = {p: f"tests/fixtures/scenario-steps/{p[6:]}.txt" for p in patterns if p.startswith("steps:")}
+    globs = patterns - ids.keys() - shared.keys()
+    if (any(not re.fullmatch(r"[a-z0-9_*-]+", p) for p in globs)
+            or any(not re.fullmatch(r"steps:[a-z][a-z0-9_-]{0,79}", p) for p in shared)):
         raise ValueError("invalid scenario pattern")
     filenames = {name + ".mmc" for name in subjects}
     names, matched = set(), set()
     for path in (port_actions.TESTS / "scenarios").glob("*.txt"):
         if not port_actions.SCENARIO.fullmatch(path.stem):
             continue
-        hits = {p for p in patterns if fnmatchcase(path.stem, p)}
-        if hits and any(v.rsplit("/", 1)[-1] in filenames for v in declarations(fixture(path.stem))):
+        hits = {p for p in globs if fnmatchcase(path.stem, p)}
+        if not (hits or ids or shared):
+            continue
+        path = fixture(path.stem)
+        if not any(v.rsplit("/", 1)[-1] in filenames for v in declarations(path)):
+            continue
+        if ids or shared:
+            _, commands = fixture_input(path)
+            sources = {step["source"] for step in commands}
+            hits.update(p for p, source in shared.items() if source in sources)
+            for p, name in ids.items():
+                literal = re.compile(r"(?<![a-z0-9_./-])" + re.escape(name) + r"(?![a-z0-9_./-])")
+                if any(literal.search(step["text"]) for step in commands):
+                    hits.add(p)
+        if hits:
             names.add(path.stem)
             matched.update(hits)
     if missing := patterns - matched:
@@ -303,7 +321,7 @@ def select(entries, args):
         case = dict(scenario="pack-boot", sha256=hashlib.sha256(raw).hexdigest(),
                     packages=names, status="pending")
         return dict(releases=releases, cases=[case], client=[], pack_boot=True)
-    patterns = {p for p in args.scenario if "*" in p}
+    patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
     for name in explicit | discover(patterns, references):
         by_case.setdefault(name, set())

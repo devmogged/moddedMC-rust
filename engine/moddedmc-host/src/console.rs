@@ -2,6 +2,7 @@
 //!   moddedmc reload                                reload registered mod configurations
 //!   moddedmc place <block-id> <count> <x> <y> <z>   grid of `count` blocks in the overworld
 //!   moddedmc dump <block-id> [limit]                log live blocks and their state bytes
+//!   moddedmc displays <selector> <x> <y> <z> <radius>  count moving native block states
 //!   moddedmc goals <mob-id>                        inspect active goals and steering
 //! Work is queued and done at the start of the next tick.
 
@@ -16,6 +17,7 @@ use pumpkin_core::{
         context::CommandContext,
         node::{CommandExecutor, CommandExecutorResult},
     },
+    entity::decoration::display::BlockDisplayEntity,
     plugin::{BoxFuture, Cancellable, EventRwHandler, server::server_command::ServerCommandEvent},
     server::Server,
     world::World,
@@ -41,6 +43,11 @@ pub enum Request {
     Dump {
         block: String,
         limit: usize,
+    },
+    Displays {
+        selector: String,
+        center: Vector3<f64>,
+        radius: f64,
     },
     Goals(String),
 }
@@ -86,7 +93,7 @@ impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
                 HAS_CONSOLE.store(true, std::sync::atomic::Ordering::Release);
             } else {
                 tracing::warn!(
-                    "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit] | moddedmc goals <mob-id>"
+                    "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit] | moddedmc goals <mob-id> | moddedmc displays <selector> <x> <y> <z> <radius>"
                 );
             }
         })
@@ -97,6 +104,15 @@ fn parse(args: &str) -> Option<Request> {
     let parts: Vec<&str> = args.split_whitespace().collect();
     match parts.as_slice() {
         ["reload"] => Some(Request::Reload),
+        ["displays", selector, x, y, z, radius] if selector.len() <= 512 => {
+            let finite = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+            let radius = finite(radius)?;
+            (0.0..=64.0).contains(&radius).then_some(Request::Displays {
+                selector: (*selector).to_owned(),
+                center: Vector3::new(finite(x)?, finite(y)?, finite(z)?),
+                radius,
+            })
+        }
         ["goals", kind] if kind.len() <= 256 => Some(Request::Goals((*kind).to_owned())),
         ["place", block, count, x, y, z] => Some(Request::Place {
             block: (*block).to_owned(),
@@ -136,6 +152,15 @@ pub fn run_queued(server: &Arc<Server>) {
     for request in requests {
         match request {
             Request::Reload => crate::interfaces::reload_configs(),
+            Request::Displays {
+                selector,
+                center,
+                radius,
+            } => {
+                if let Some(world) = &world {
+                    displays(world, &selector, center, radius);
+                }
+            }
             Request::Goals(kind) => {
                 if let Some(world) = &world {
                     goals(world, &kind);
@@ -157,6 +182,48 @@ pub fn run_queued(server: &Arc<Server>) {
             }
         }
     }
+}
+
+/// The same native state can have different vanilla carriers in different packs.
+fn displays(world: &World, selector: &str, center: Vector3<f64>, radius: f64) {
+    let Some((block, properties)) = crate::content::selector(selector)
+        .and_then(|(name, props)| pumpkin_data::content::block(name).map(|block| (block, props)))
+    else {
+        tracing::warn!("Unknown native display selector {selector}");
+        return;
+    };
+    let matches = |id| {
+        pumpkin_data::content::state(id).is_some_and(|state| {
+            state.block.id == block.id
+                && properties
+                    .iter()
+                    .all(|(k, v)| state.properties.get(k) == Some(v))
+        })
+    };
+    if !block.states.iter().any(|state| matches(state.id.as_u32())) {
+        tracing::warn!("No registered states match {selector}");
+        return;
+    }
+    let count = world
+        .entities
+        .load_full()
+        .iter()
+        .filter(|entity| {
+            let Some(display) = entity.cast_any().downcast_ref::<BlockDisplayEntity>() else {
+                return false;
+            };
+            let base = entity.get_entity();
+            !base.removed.load(std::sync::atomic::Ordering::Relaxed)
+                && (base.pos.load() - center).length_squared() <= radius * radius
+                && matches(display.get_block_state() as u32)
+        })
+        .count();
+    tracing::info!(
+        "displays {selector} at {} {} {} count={count}",
+        center.x,
+        center.y,
+        center.z
+    );
 }
 
 fn goals(world: &World, kind: &str) {

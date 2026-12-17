@@ -198,7 +198,7 @@ def parse_args(argv):
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],
-                        help="select a local scenario by name or * pattern, including client suites like refinedstorage/*")
+                        help="select by name or * pattern, or by id:namespace:path or steps:name for server scenarios")
     parser.add_argument("--retry-from", type=Path, metavar="RESULTS",
                         help="run just failed, blocked or pending scenarios from a previous batch with fresh inputs")
     parser.add_argument("--list-scenarios", action="store_true",

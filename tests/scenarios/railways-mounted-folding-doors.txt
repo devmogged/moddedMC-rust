@@ -1,11 +1,12 @@
 # A glued bearing captures both halves automatically and a mounted use opens a pair.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
+cmd difficulty peaceful
 botstart tester
-await 10 \[bot\] joined as tester
+await 12 \[bot\] joined as tester
 cmd tp tester 2300.5 101 2303.5 180 0
 await 10 \[bot\] teleported to .*2300\.5.*2303\.5
-wait 2
+await-cmd 25 ^Test passed$ && execute if loaded 2296 99 2296 if loaded 2305 108 2305
 cmd fill 2296 100 2296 2305 108 2305 minecraft:air
 cmd fill 2296 99 2296 2305 99 2305 minecraft:stone
 await 5 Successfully filled
@@ -35,15 +36,12 @@ cmd kinetics 2300 99 2300 1
 await 5 create:creative_motor.*Speed=1
 await-cmd 5 Test passed && execute if block 2300 101 2300 minecraft:air if block 2300 102 2300 minecraft:air if block 2301 101 2300 minecraft:air if block 2301 102 2300 minecraft:air
 wait 0.3
-bot expect entity minecraft:block_display near 2300.5 101.5 2300.5 within 0.15 state minecraft:waxed_weathered_copper_door[half=lower,hinge=left,open=false] count 1
-await 5 \[bot\] expect entity ok minecraft:block_display
-bot use-display 2300.5 101.5 2300.5 minecraft:waxed_weathered_copper_door[half=lower,hinge=left,open=false]
+await-cmd 8 displays railways:blue_folding_locometal_door\[half=lower,hinge=left,open=false\] at 2300\.5 101\.5 2300\.5 count=1$ && moddedmc displays railways:blue_folding_locometal_door[half=lower,hinge=left,open=false] 2300.5 101.5 2300.5 0.15
+bot use-display 2300.5 101.5 2300.5 local -0.5 -0.5 -0.5
 await 5 \[bot\] sound: block.iron_door.open
 wait 0.3
-bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[half=lower,open=true] count 2
-await 5 \[bot\] expect entity ok minecraft:block_display
-bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[half=upper,open=true] count 2
-await 5 \[bot\] expect entity ok minecraft:block_display
+await-cmd 8 displays railways:blue_folding_locometal_door\[half=lower,open=true\] at 2301 102 2300\.5 count=2$ && moddedmc displays railways:blue_folding_locometal_door[half=lower,open=true] 2301 102 2300.5 1.25
+await-cmd 8 displays railways:blue_folding_locometal_door\[half=upper,open=true\] at 2301 102 2300\.5 count=2$ && moddedmc displays railways:blue_folding_locometal_door[half=upper,open=true] 2301 102 2300.5 1.25
 cmd save-all flush
 await 10 Saved the game
 stop
@@ -52,8 +50,7 @@ start
 botstart tester
 await 10 \[bot\] joined as tester
 wait 2
-bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[open=true] count 4
-await 5 \[bot\] expect entity ok minecraft:block_display
+await-cmd 8 displays railways:blue_folding_locometal_door\[open=true\] at 2301 102 2300\.5 count=4$ && moddedmc displays railways:blue_folding_locometal_door[open=true] 2301 102 2300.5 1.25
 bot expect entity minecraft:item_display near 2301 102 2300.5 within 2 count 4
 await 5 \[bot\] expect entity ok minecraft:item_display .*\(4 visible\)
 await-cmd 65 has the following block data: -?(?:[0-2]?[0-9]|3[4-5][0-9])(?:\.[0-9]+)?f$ && data get block 2300 100 2300 Bearing.Angle

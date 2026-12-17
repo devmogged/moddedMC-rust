@@ -305,9 +305,13 @@ async fn use_display(
     let id = {
         let player = player.lock().await;
         match parts {
-            [x, y, z, "offset", dx, dy, dz] => player
-                .entities
-                .target_display_offset(vector(&[*x, *y, *z])?, vector(&[*dx, *dy, *dz])?)?,
+            [x, y, z, mode @ ("offset" | "local"), dx, dy, dz] => {
+                player.entities.target_display_offset(
+                    vector(&[*x, *y, *z])?,
+                    vector(&[*dx, *dy, *dz])?,
+                    *mode == "local",
+                )?
+            }
             [coords @ .., state] if parts.len() == 4 => player.entities.target_state(
                 "minecraft:block_display",
                 vector(coords)?,

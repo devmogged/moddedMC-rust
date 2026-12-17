@@ -76,6 +76,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Players Seated](../tests/scenarios/create-train-players.txt) counts real player passengers at any seat in the train. Use `=2` for exactly two or `>=2` for at least two, up to 20. Right-click a carriage seat to board. Leashed mob boarding remains open.
   - [The release factories](../mods/create/factory-rules.json) bind eight of nine built-in wait types. Multiple destinations, groups of conditions and redstone links still need work.
 - [ ] Palettes and doors
+  - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
 
 ## Create More Recipes
@@ -361,9 +362,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Locometal blocks and recipes
 - [x] Conductor's Cap
 - [ ] Conductor entities
+  - The [wireless conductor](../tests/scenarios/railways-seated-wireless-conductor.txt) drives and brakes in both directions, takes a junction after restart and yields to a player or an active schedule.
 - [ ] Paint and connected textures
 - [ ] Additional gauges
 - [ ] Rolling stock and schedules
+  - [Folding Locometal doors](../tests/scenarios/railways-mounted-folding-doors.txt) move together, preserve the open state across restart and return both halves on disassembly.
   - [Chunk Loaded](../tests/scenarios/railways-chunk-waits.txt) waits across a restart, then releases the train when a player returns to simulation range. Waypoints and the redstone link instruction remain open.
 
 ## Waystones
