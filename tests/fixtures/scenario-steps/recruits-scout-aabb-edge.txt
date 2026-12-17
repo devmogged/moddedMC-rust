@@ -8,8 +8,10 @@ botselect alice
 bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
 await 15 Companion mission updated
 # Stage an unobstructed eye-level corridor and put both endpoints in loaded chunks.
-cmd forceload add 1216 1024 1247 1039
-await-cmd 60 ^Test passed$ && execute if loaded 1232 250 1025 if loaded 1227 250 1028
+cmd forceload add 1030 1024 1247 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1088 250 1025 if loaded 1152 250 1025 if loaded 1232 250 1025
+cmd tick freeze
+await 15 The game is frozen
 cmd fill 1030 249 1024 1032 249 1026 minecraft:stone
 cmd fill 1030 250 1024 1032 250 1026 minecraft:stone
 cmd setblock 1031 250 1025 minecraft:air
@@ -21,6 +23,7 @@ await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1031.5 250 1025.5 if
 bot cmd recruits group blue hold-here
 await 15 Order hold-here: updated 1/1
 cmd tp alice 1027.5 251 1021.5
+cmd tick unfreeze
 cmd gamemode survival bob
 cmd tp bob 1232.75 250 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1232.75 250 1025.5 if entity @a[name=bob,distance=..0.05]
