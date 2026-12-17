@@ -163,5 +163,27 @@
       "railways-track-coupler"
     ],
     "review": "Collect outbound parcels before delivery and keep the schedule on its carriage when trains split."
+  },
+  "com/simibubi/create/content/trains/schedule/destination/ChangeTitleInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;": {
+    "rust": "src/trains/schedule.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-instructions"
+    ],
+    "review": "Keep the schedule title distinct from the train name in predictions, including after restart."
+  },
+  "com/simibubi/create/content/trains/schedule/destination/ChangeThrottleInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;": {
+    "rust": "src/trains/schedule.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-instructions"
+    ],
+    "review": "Reject zero, set five percent and check the remaining travel estimate during motion on both sides of restart."
   }
 }

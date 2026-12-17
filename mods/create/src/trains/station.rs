@@ -575,6 +575,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 super::driving::message(player, "The train has no route to that station");
                 return UseResult::Fail;
             };
+            schedule.instructions = settings.instructions;
             if let Some(condition) = settings.condition {
                 if !condition.valid() {
                     super::driving::message(player, "Invalid or unavailable schedule condition");

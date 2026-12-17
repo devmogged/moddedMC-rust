@@ -13,6 +13,10 @@ pub(crate) const INSTRUCTION_PACKAGE_DELIVERY: (&str, &str) = ("create:package_d
 #[rustfmt::skip]
 pub(crate) const INSTRUCTION_PACKAGE_RETRIEVAL: (&str, &str) = ("create:package_retrieval", "Retrieve Package");
 #[rustfmt::skip]
+pub(crate) const INSTRUCTION_RENAME: (&str, &str) = ("create:rename", "Update Schedule Title");
+#[rustfmt::skip]
+pub(crate) const INSTRUCTION_THROTTLE: (&str, &str) = ("create:throttle", "Limit Max Speed");
+#[rustfmt::skip]
 pub(crate) const ITEM_THRESHOLD: (&str, &str) = ("create:item_threshold", "Item Cargo Condition");
 #[rustfmt::skip]
 pub(crate) const PLAYER_COUNT: (&str, &str) = ("create:player_count", "Players Seated");

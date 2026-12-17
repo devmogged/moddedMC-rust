@@ -586,6 +586,7 @@ fn apply(
                 name: serde_json::json!({"text": name}).to_string(),
                 stopped_at: None,
                 fuel_ticks: 0,
+                throttle: 1.0,
                 carriages,
                 wheel_gaps: rear_gaps,
                 schedule,
