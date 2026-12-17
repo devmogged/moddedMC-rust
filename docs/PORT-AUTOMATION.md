@@ -35,6 +35,16 @@ The existing `--modules` lock can own a generated `src/release_item_catalog.rs`.
 
 For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
 
+The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
+The pinned block-entity class must load and write each selected primitive through a literal NBT key
+and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
+pair on both paths, or both operations must be unconditional on normal exits. A single, direct
+same-receiver/tag tail call may reach a verified private reader. Create tank shape,
+Quark trough RNG, and Alex's Caves furnace progress use the resulting Rust accessors. Unknown or
+changed keys require migration review; bounds, inventory, and machine transactions stay in the
+handwritten implementation. The native policy decides missing/wrong-type behavior, rather than
+copying Java's coercion rules into the Rust world format.
+
 ## Capture behavior once
 
 The static importer never runs a mod. For trusted releases with hard-to-read behavior, use the existing isolated reference harness and the same actions on both servers. Start with one reproducible action. Record release and engine digests, configuration, seed, initial state, ordered inputs, relative tick and observable changes. Compare inventory and cursor counts, block states, entity state, emitted events and failure results. Normalize only unstable identities such as generated UUIDs. Recheck random behaviors with controlled seeds or distributions. Keep opaque code under review when only one path was observed.

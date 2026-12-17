@@ -5,6 +5,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_blocks
 import port_books
 import port_breeding
 import port_diets
@@ -85,6 +86,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "persisted":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_blocks.saved_module(chosen, policy)
+                row.update(fields=len(chosen), owner=policy["owner"])
+                if products is not None:
+                    products["persisted_source"] = chosen
             elif name == "catalog":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])

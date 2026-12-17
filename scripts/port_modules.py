@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import port_blocks
 import port_books
 import port_factories
 import port_fluids
@@ -30,6 +31,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE,
+            persisted=port_blocks.SAVED_FIELDS,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
@@ -157,6 +159,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 port_state_models.check_update(before["models_source"], products["models_source"])
             if "fluids" in names:
                 port_fluids.check_update(before["fluids_source"], products["fluids_source"])
+            if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
+                raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:
