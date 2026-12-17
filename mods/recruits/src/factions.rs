@@ -1311,8 +1311,9 @@ fn execute_action(
                     let mut lines = Vec::new();
                     for other in state.teams.keys().filter(|other| other.as_str() != id) {
                         let remaining = state.treaties.get(&treaty_key(id, other)).copied().unwrap_or_default().saturating_sub(now);
-                        let offer = state.treaty_offers.get(other).and_then(|offers| offers.get(id));
-                        lines.push(format!("{other}: {:?}; treaty {remaining}s; incoming offer {offer:?}h", state.relation(id, other)));
+                        let offer = state.treaty_offers.get(other).and_then(|offers| offers.get(id))
+                            .map_or_else(|| "no incoming offer".to_owned(), |hours| format!("incoming offer {hours}h"));
+                        lines.push(format!("{other}: {:?}; treaty {remaining}s; {offer}", state.relation(id, other)));
                     }
                     return Ok(if lines.is_empty() { "No other factions".to_owned() } else { lines.join("\n") });
                 }

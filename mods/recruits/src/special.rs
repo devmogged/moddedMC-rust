@@ -906,7 +906,16 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     seconds: 300,
                     phase: MessengerPhase::Returning,
                 });
-                let _ = mobs.set_state(mob, &state.encode());
+                // MessengerEntity.tick tells the owner when the target
+                // disappears en route. Do not announce a return that has
+                // not actually been committed, or consume the parcel.
+                if mobs.set_state(mob, &state.encode()) {
+                    notify_player(
+                        world,
+                        owner,
+                        "Messenger could not reach the recipient. Returning.",
+                    );
+                }
                 return;
             };
             let arrived =

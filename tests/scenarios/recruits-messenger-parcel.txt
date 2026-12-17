@@ -73,6 +73,35 @@ await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if
 botselect alice
 bot cmd recruits messenger @e[tag=courier,limit=1] send alice parcel421
 await 15 Select your own nearby companion
+# The recipient disconnects after dispatch but before the courier's
+# first navigation tick. The courier must report the failure, return with
+# all cargo, and allow the owner to resend it to the same rejoined player.
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob interrupted420
+await 15 Companion mission updated
+botselect bob
+bot quit
+botselect alice
+cmd tick unfreeze
+await 20 Messenger could not reach the recipient
+cmd tick sprint 240t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd clear alice minecraft:diamond 0
+await 10 No items were found on player alice
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+botselect alice
 # Messaging owns travel and temporary immunity until the courier is back.
 cmd tick freeze
 await 15 The game is frozen
