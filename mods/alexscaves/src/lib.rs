@@ -29,6 +29,7 @@ mod cave_wood_controls;
 mod cave_wood_doors;
 mod dinosaur_breeding;
 mod dinosaur_chops;
+mod deep_one_barter;
 mod discovery;
 mod discs;
 mod face_decor;
@@ -279,6 +280,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
+    abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
     discovery::tick(world);
 }
