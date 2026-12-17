@@ -22,7 +22,8 @@ cmd tp @e[tag=hired_scout,limit=1] 1031.5 250 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1031.5 250 1025.5 if entity @e[tag=hired_scout,distance=..0.05]
 bot cmd recruits group blue hold-here
 await 15 Order hold-here: updated 1/1
-cmd tp alice 1027.5 251 1021.5
+cmd setblock 1027 249 1021 minecraft:stone
+cmd tp alice 1027.5 250 1021.5
 cmd tick unfreeze
 cmd gamemode survival bob
 cmd tp bob 1232.75 250 1025.5
