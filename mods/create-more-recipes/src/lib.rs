@@ -10,6 +10,7 @@ mod cooler_effects;
 mod cooler_payment;
 mod cooler_visuals;
 mod custom_fan;
+mod processing_ingredient;
 mod processing_output;
 mod smithing_press;
 mod smithing_runtime;
@@ -570,7 +571,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     ) else {
         return;
     };
-    let Some(recipes) = current_recipes(resources, content, stacks) else {
+    let Some(recipes) = current_recipes(resources, content, tags, stacks) else {
         return;
     };
     for (&pos, entry) in entries.spouts.iter_mut() {
@@ -592,6 +593,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 fn current_recipes(
     resources: Resources,
     content: Content,
+    tags: Tags,
     stacks: ItemStacks,
 ) -> Option<Arc<RecipeBook>> {
     let generation = resources.generation();
@@ -600,7 +602,7 @@ fn current_recipes(
         .as_ref()
         .is_none_or(|current| current.generation != generation)
     {
-        *book = RecipeBook::load(resources, content, stacks).map(Arc::new);
+        *book = RecipeBook::load(resources, content, tags, stacks).map(Arc::new);
     }
     book.clone()
 }

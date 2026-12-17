@@ -1,20 +1,13 @@
 //! CMR 1.2.1-fix1 block-spouting recipe and timer behavior.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
-use super::processing_output::ProcessingOutput;
-use moddedmc_api::{content::Content, resources::Resources, stacks::ItemStacks};
+use super::{processing_ingredient::ItemInput, processing_output::ProcessingOutput};
+use moddedmc_api::{content::Content, resources::Resources, stacks::ItemStacks, tags::Tags};
 use serde_json::Value;
 
 pub const CAPACITY_MB: u32 = 1000;
 pub const PROCESSING_TICKS: i32 = 100;
 const RECIPE_DIRECTORY: &str = "recipe";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ItemIngredient {
-    Item(String),
-    Tag(String),
-    Items(Vec<String>),
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FluidIngredient {
@@ -39,19 +32,34 @@ impl Output {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
     pub id: String,
-    pub input: ItemIngredient,
+    input: Arc<HashSet<String>>,
     pub fluid: FluidIngredient,
     pub fluid_mb: u32,
     pub results: Vec<Output>,
 }
 
 impl Recipe {
-    fn parse(id: &str, bytes: &[u8], content: Content, stacks: ItemStacks) -> Option<Self> {
+    fn parse(
+        id: &str,
+        bytes: &[u8],
+        content: Content,
+        tags: Tags,
+        stacks: ItemStacks,
+    ) -> Option<Self> {
         let json: Value = serde_json::from_slice(bytes).ok()?;
         if json.get("type")?.as_str()? != "cmr:block_spouting" {
             return None;
         }
-        let (input, fluid, fluid_mb) = parse_ingredients(json.get("ingredients")?)?;
+        let (raw_input, fluid, fluid_mb) = parse_ingredients(json.get("ingredients")?)?;
+        // The release's testBlock constructs the block item's default stack.
+        // Resolve its effective components once, not on every automatic tick.
+        let input = ItemInput::parse(
+            item_source(raw_input)?,
+            &|tag| tags.values("item", tag),
+            stacks,
+        )?
+        .matching_defaults(stacks)?
+        .into();
         let raw_results = json.get("results")?.as_array()?;
         if raw_results.is_empty() {
             return None;
@@ -82,11 +90,7 @@ impl Recipe {
         fluid: &Fluid,
         contains_tag: &impl Fn(&str, &str, &str) -> bool,
     ) -> bool {
-        let item_matches = match &self.input {
-            ItemIngredient::Item(id) => id == block_item,
-            ItemIngredient::Tag(tag) => contains_tag("item", tag, block_item),
-            ItemIngredient::Items(items) => items.iter().any(|id| id == block_item),
-        };
+        let item_matches = self.input.contains(block_item);
         let fluid_matches = match &self.fluid {
             FluidIngredient::Fluid(id) => id == &fluid.id,
             FluidIngredient::Tag(tag) => contains_tag("fluid", tag, &fluid.id),
@@ -97,32 +101,35 @@ impl Recipe {
 
 // The released recipe takes one item and one sized fluid. Do not treat
 // a codec we cannot evaluate as an unconditional item or a free catalyst.
-fn parse_ingredients(raw: &Value) -> Option<(ItemIngredient, FluidIngredient, u32)> {
-    let [a, b] = raw.as_array()?.as_slice() else {
+fn parse_ingredients(raw: &Value) -> Option<(&Value, FluidIngredient, u32)> {
+    let [left, right] = raw.as_array()?.as_slice() else {
         return None;
     };
-    let (input, fluid) = if a.get("type").is_some() {
-        (b, a)
-    } else {
-        (a, b)
-    };
-    if fluid.as_object()?.len() != 3 {
+    match (parse_fluid(left), parse_fluid(right)) {
+        (Some((fluid, amount)), None) => Some((right, fluid, amount)),
+        (None, Some((fluid, amount))) => Some((left, fluid, amount)),
+        _ => None,
+    }
+}
+
+fn parse_fluid(raw: &Value) -> Option<(FluidIngredient, u32)> {
+    if raw.as_object()?.len() != 3 {
         return None;
     }
-    let amount = u32::try_from(fluid.get("amount")?.as_u64()?).ok()?;
+    let amount = u32::try_from(raw.get("amount")?.as_u64()?).ok()?;
     if !(1..=CAPACITY_MB).contains(&amount) {
         return None;
     }
-    let fluid = match fluid.get("type")?.as_str()? {
-        "neoforge:single" | "fluid_stack" if fluid.get("fluid").is_some() => {
-            FluidIngredient::Fluid(resource(fluid.get("fluid")?.as_str()?)?)
+    let fluid = match raw.get("type")?.as_str()? {
+        "neoforge:single" | "fluid_stack" if raw.get("fluid").is_some() => {
+            FluidIngredient::Fluid(resource(raw.get("fluid")?.as_str()?)?)
         }
         "neoforge:tag" | "fluid_tag" | "fluid_stack" => {
-            FluidIngredient::Tag(resource(fluid.get("tag")?.as_str()?)?)
+            FluidIngredient::Tag(resource(raw.get("tag")?.as_str()?)?)
         }
         _ => return None,
     };
-    Some((parse_item_ingredient(input)?, fluid, amount))
+    Some((fluid, amount))
 }
 
 fn resource(id: &str) -> Option<String> {
@@ -136,30 +143,24 @@ fn resource(id: &str) -> Option<String> {
     })
 }
 
-fn parse_item_ingredient(value: &Value) -> Option<ItemIngredient> {
-    if let Some(id) = value.as_str() {
-        return if let Some(tag) = id.strip_prefix('#') {
-            Some(ItemIngredient::Tag(resource(tag)?))
-        } else {
-            Some(ItemIngredient::Item(resource(id)?))
-        };
+fn item_source(raw: &Value) -> Option<&Value> {
+    // Older native fixtures allowed {"items":[...]}. It stands for the
+    // list of literal IDs, not a NeoForge type or a component holder set.
+    if raw.as_object().is_some_and(|fields| fields.len() == 1)
+        && let Some(items) = raw.get("items")
+    {
+        let items = items.as_array()?;
+        if items.is_empty()
+            || !items.iter().all(|item| {
+                item.as_str()
+                    .is_some_and(|id| !id.is_empty() && !id.starts_with('#'))
+            })
+        {
+            return None;
+        }
+        return raw.get("items");
     }
-    if value.as_object()?.len() != 1 {
-        return None;
-    }
-    if let Some(id) = value.get("item").and_then(Value::as_str) {
-        return Some(ItemIngredient::Item(resource(id)?));
-    }
-    if let Some(tag) = value.get("tag").and_then(Value::as_str) {
-        return Some(ItemIngredient::Tag(resource(tag)?));
-    }
-    let items = value
-        .get("items")?
-        .as_array()?
-        .iter()
-        .map(|item| resource(item.as_str()?))
-        .collect::<Option<Vec<_>>>()?;
-    (!items.is_empty()).then_some(ItemIngredient::Items(items))
+    Some(raw)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -171,7 +172,12 @@ pub struct RecipeBook {
 impl RecipeBook {
     /// None means datapacks have not loaded yet. Invalid recipe files are skipped like
     /// Minecraft's recipe manager, while sorted resource order remains the match order.
-    pub fn load(resources: Resources, content: Content, stacks: ItemStacks) -> Option<Self> {
+    pub fn load(
+        resources: Resources,
+        content: Content,
+        tags: Tags,
+        stacks: ItemStacks,
+    ) -> Option<Self> {
         let generation = resources.generation();
         if generation == 0 {
             return None;
@@ -181,7 +187,7 @@ impl RecipeBook {
             .into_iter()
             .filter_map(|id| {
                 let bytes = resources.read(&id)?;
-                Recipe::parse(&id, &bytes, content, stacks)
+                Recipe::parse(&id, &bytes, content, tags, stacks)
             })
             .collect();
         Some(Self {
@@ -357,48 +363,67 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn sized_fluid_and_block_codecs_are_explicit_and_order_independent() {
-        let input = json!({"item":"cobblestone"});
+    fn sized_fluid_and_typed_item_roles_are_order_independent() {
+        let item = json!({"type":"neoforge:intersection","children":[
+            {"item":"cobblestone"},
+            {"type":"neoforge:components","items":["cobblestone"],"components":{"minecraft:max_stack_size":64}}
+        ]});
         for kind in ["neoforge:single", "fluid_stack"] {
             let water = json!({"type":kind,"fluid":"water","amount":250});
-            assert_eq!(
-                parse_ingredients(&json!([input, water])),
-                Some((
-                    ItemIngredient::Item("minecraft:cobblestone".into()),
-                    FluidIngredient::Fluid("minecraft:water".into()),
-                    250
-                ))
-            );
+            for row in [json!([item, water]), json!([water, item])] {
+                let (input, fluid, amount) = parse_ingredients(&row).unwrap();
+                assert_eq!(input, &item);
+                assert_eq!(fluid, FluidIngredient::Fluid("minecraft:water".into()));
+                assert_eq!(amount, 250);
+            }
         }
         for kind in ["neoforge:tag", "fluid_stack", "fluid_tag"] {
-            let tag = json!({"type":kind,"tag":"c:water","amount":1000});
-            assert_eq!(
-                parse_ingredients(&json!([tag, "#c:stones"])),
-                Some((
-                    ItemIngredient::Tag("c:stones".into()),
-                    FluidIngredient::Tag("c:water".into()),
-                    1000
-                ))
-            );
+            let row = json!([{"type":kind,"tag":"c:water","amount":1000}, "#c:stones"]);
+            let (input, fluid, amount) = parse_ingredients(&row).unwrap();
+            assert_eq!(input, &json!("#c:stones"));
+            assert_eq!(fluid, FluidIngredient::Tag("c:water".into()));
+            assert_eq!(amount, 1000);
         }
     }
 
     #[test]
-    fn unhandled_predicates_and_ambiguous_ingredients_are_not_wildcards() {
-        let input = json!({"item":"stone"});
+    fn rejects_missing_duplicate_and_malformed_sized_fluids() {
+        let item = json!({"item":"stone"});
         let fluid = json!({"type":"fluid_stack","fluid":"water","amount":500});
         for invalid in [
-            json!([input, fluid, fluid]),
-            json!([input, input, fluid]),
+            json!([item, fluid, fluid]),
+            json!([item, item, fluid]),
             json!([fluid, fluid]),
-            json!([{"item":"stone","type":"neoforge:components"},fluid]),
-            json!([{"tag":"c:stones","item":"stone"},fluid]),
-            json!([input,{"type":"neoforge:tag","fluid":"water","amount":1}]),
-            json!([input,{"type":"fluid_stack","fluid":"water","amount":1001}]),
-            json!([input,{"type":"fluid_stack","fluid":"water","amount":0}]),
-            json!([input,{"type":"fluid_stack","fluid":"water","amount":1,"components":{}}]),
+            json!([item, item]),
+            json!([item,{"type":"neoforge:tag","fluid":"water","amount":1}]),
+            json!([item,{"type":"neoforge:single","tag":"c:water","amount":1}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1001}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":0}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1,"tag":"c:water"}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1,"components":{}}]),
         ] {
             assert!(parse_ingredients(&invalid).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn legacy_holder_shorthand_cannot_launder_unknown_typed_inputs() {
+        let legacy = json!({"items":["stone","andesite"]});
+        assert_eq!(item_source(&legacy), legacy.get("items"));
+        for raw in [
+            json!({"item":"stone"}),
+            json!({"type":"neoforge:components","items":["stone"],"components":{}}),
+            json!({"type":"example:guard","items":["stone"]}),
+        ] {
+            assert_eq!(item_source(&raw), Some(&raw));
+        }
+        for raw in [
+            json!({"items":[]}),
+            json!({"items":"stone"}),
+            json!({"items":["#c:stones"]}),
+            json!({"items":[{"item":"stone"}]}),
+        ] {
+            assert!(item_source(&raw).is_none(), "{raw}");
         }
     }
 }

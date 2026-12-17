@@ -1,5 +1,6 @@
 """Prove each phase of a fluid-fed block recipe and its idle controls."""
 
+import json
 from pathlib import Path
 import tomllib
 import unittest
@@ -180,3 +181,53 @@ class FluidBlockPropertiesTest(unittest.TestCase):
             for index in (0, 1):
                 witness = next(line for line in text.splitlines() if f"fluid-{phase}-{index} " in line)
                 self.assertIn("minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]", witness)
+
+
+class DefaultBlockInputsFixtureTest(unittest.TestCase):
+    def setUp(self):
+        self.spec = TESTS / "fixtures/cmr-block-spout-default-inputs.toml"
+        self.row = tomllib.loads(self.spec.read_text(encoding="utf-8"))
+
+    def test_seeded_checkpoint_tracks_default_input_guards_and_exact_debit(self):
+        self.assertEqual(port_recovery.generate(self.spec, TESTS / "scenarios", False), [])
+        raw, = port_recovery.render(self.row).values()
+        text = raw.decode()
+        self.assertEqual(text.count("# -Seed 1798114744109725866"), 1)
+        self.assertLess(text.index("typed-spout-fresh"), text.index("fluid-ready-0"))
+        ready = next(line for line in text.splitlines() if "typed-spout-fresh" in line)
+        self.assertEqual(ready.count("{ProcessingTicks:-1}"), 6)
+        self.assertIn("cmd save-all flush\nawait 30 Saved the game\ncrash\n\nstart frozen", text)
+        stations = self.row["machine"]["fluid_recipe"]["stations"]
+        for phase in ("ready", "partial", "restored", "done", "reloaded"):
+            rows = [line for line in text.splitlines() if f"fluid-{phase}-" in line]
+            self.assertEqual(len(rows), 6)
+            for index, (step, station) in enumerate(zip(rows, stations)):
+                # Keep the full input state and charge at all pre-completion
+                # checkpoints and for every guard, not just absence of output.
+                done = phase in {"done", "reloaded"} and index < 2
+                block = station["result"] if done else station["block"]
+                self.assertIn(f"if block {' '.join(map(str, station['target']))} {block} ", step)
+                amount = station["amount"] - (250 if done else 0)
+                if amount:
+                    fluid = station.get("fluid", "minecraft:water")
+                    self.assertIn(f'{{id:"{fluid}",amount:{amount}}}', step)
+                else:
+                    self.assertIn("unless data block", step)
+                if phase != "ready":
+                    clock = 76 if index < 2 and not done else -1
+                    self.assertIn(f"{{ProcessingTicks:{clock}}}", step)
+                self.assertIn("unless entity @e[type=minecraft:item,", step)
+
+    def test_datapack_distinguishes_default_matches_from_unrepresentable_guards(self):
+        root = TESTS / "fixtures/cmr-block-spout-default-inputs/data/cmr_test/recipe"
+        recipes = {p.stem: json.loads(p.read_text(encoding="utf-8"))["ingredients"]
+                   for p in root.glob("*.json")}
+        item, fluid = recipes["default_size"]
+        self.assertEqual(item["type"], "neoforge:intersection")
+        self.assertEqual(item["children"][1]["components"], {"minecraft:max_stack_size": 64})
+        self.assertEqual(fluid["type"], "neoforge:single")
+        fluid, excluded = recipes["exclude_defaults"]
+        self.assertEqual(fluid["type"], "neoforge:tag")
+        self.assertEqual(excluded["subtracted"]["components"], {"minecraft:max_stack_size": 64})
+        self.assertEqual(recipes["absent_custom_payload"][0]["components"], {"minecraft:custom_data": {"Permit": 1}})
+        self.assertEqual(recipes["unknown_negative_codec"][0]["subtracted"]["type"], "cmr_test:unimplemented_guard")
