@@ -683,6 +683,17 @@ class ReadRegistrations {
         emitGoal(writes);
     }
 
+    // Erasure alone cannot distinguish an empty List<Integer> from List<String>.
+    static boolean stringListSetting(java.lang.classfile.FieldModel field) {
+        var type = field.fieldType().stringValue();
+        if (!type.endsWith("$ConfigValue;")) return false;
+        var signature = field.findAttribute(java.lang.classfile.Attributes.signature())
+                .map(a -> a.signature().stringValue()).orElse("");
+        var prefix = type.substring(0, type.length() - 1) + "<Ljava/util/List<";
+        return signature.equals(prefix + "Ljava/lang/String;>;>;")
+                || signature.equals(prefix + "+Ljava/lang/String;>;>;");
+    }
+
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
     static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
@@ -702,6 +713,7 @@ class ReadRegistrations {
         }
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        boolean stringLists = false;
         for (var field : model.fields()) {
             boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
             boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
@@ -709,6 +721,11 @@ class ReadRegistrations {
             fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
                     .append(symbol(field.fieldType().stringValue()));
+            if (settings && !isStatic && isFinal && stringListSetting(field)) {
+                fields.append("\tSTRING_LIST ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                stringLists = true;
+            }
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
@@ -718,7 +735,8 @@ class ReadRegistrations {
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
             if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
-                    && type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;"))) continue;
+                    && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
+                    || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
             tableMethod(owner, method, name, type, settings);
         }
     }

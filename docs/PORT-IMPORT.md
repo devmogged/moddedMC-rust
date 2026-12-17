@@ -215,6 +215,22 @@ index, not a shared constant. Every argument must reach exactly one ordered
 field, unchanged and within the provider's literal bounds, for every caller.
 Reordered, duplicated, omitted or computed arguments require review.
 
+A provider may forward an unchanged prefix to a parent before assigning
+its own fields. For example, the Magnet constructor forwards two slot
+settings, then assigns the third argument to its range. A concatenated
+display label is allowed only as a comment. A Boolean field such as
+`["voidAlwaysEnabled", "bool"]` requires a literal `define(String, boolean)`
+and a final field. The receipt records a JSON boolean and null bounds;
+numeric substitutes and inherited fields assigned twice fail review.
+
+A final `ConfigValue<List<String>>` (or `? extends String`) can use a
+`["key", "strings"]` rule. The reader accepts `List::of` for an empty
+default, or a local, capture-free supplier returning `List.of` with up to
+ten short literal tokens. The example supplier and validation predicate
+are checked as separate, unbound arguments, never run or treated as
+defaults. Review changes to a list before regenerating. Storage's Compacting
+Upgrade reads its hollow 3×3 pattern and empty per-item overrides this way.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching

@@ -503,6 +503,7 @@ def check_update(before, after):
     for name in sorted(before.keys() | after.keys()):
         if name not in before or name not in after:
             raise ValueError(f"review new or retired settings field {name}")
+        provider.check_lists(name, before[name], after[name])
         old, new = before[name], after[name]
         identity = ("group", "label", "descriptor", "factory", "parameters")
         if "config_path" in old or "config_path" in new:
@@ -527,6 +528,9 @@ def module(chosen):
             if previous != row["group"]:
                 previous = row["group"]
                 lines.extend(["", "// " + ", ".join(row["keys"])])
+            if "&[&str]" in row["types"]:
+                lines.append(provider.render_lists(name, row))
+                continue
         if len(values) > 1:
             kind, title = "(" + ", ".join(row["types"]) + ")", "(" + ", ".join(values) + ")"
         else:
