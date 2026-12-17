@@ -339,6 +339,16 @@ the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
 inventory and ground counts with the captured mob's UUID. A surviving nearby
 mob confirms that an unloaded area cannot satisfy the disappearance check.
 
+For an exchange that reads a block without consuming it, use
+`delivery.unchanged_block` with a namespaced block ID and `delivery.held`,
+as in the [spawner fixture](../tests/fixtures/cmr-cooler-spawner.toml).
+Omit `before` and `after`: the generator checks that block at `delivery.pos`
+and measures the debit and the product independently. Hand, inventory and
+merge cases check ordinary saves across two restarts. Only overflow exercises
+the three transfer and three drop crash boundaries. Use this option only
+when the host journals the debit with ground publication. Block identity
+alone does not prove unchanged NBT; add a focused check for relevant fields.
+
 For a normally unstackable container, use `delivery.held_limit = 2` as in the
 [Powder Snow fixture](../tests/fixtures/cmr-cooler-powder.toml). The single
 hand replacement still uses the vanilla item. The other modes set
