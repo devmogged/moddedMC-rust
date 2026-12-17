@@ -810,7 +810,10 @@ fn legacy_checkpoint_is_only_promoted_after_validation() {
     fs::write(&legacy, &valid).unwrap();
     fs::write(&primary, "chunks=bad-current\n").unwrap();
     assert!(read().is_none());
-    assert_eq!(fs::read_to_string(&primary).unwrap(), "chunks=bad-current\n");
+    assert_eq!(
+        fs::read_to_string(&primary).unwrap(),
+        "chunks=bad-current\n"
+    );
     assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
 
     fs::remove_file(&primary).unwrap();
