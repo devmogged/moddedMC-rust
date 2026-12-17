@@ -527,6 +527,8 @@ The reader starts from local model JSON, display parts and explicit item definit
 
 Full-port audits also follow `moddedmc/fluid_sprites.json` to each virtual fluid's texture and animation metadata. Served audits look for the host's `block/moddedmc/fluid/` atlas alias when the source texture lives outside `block/`.
 
+For an `obj` display part, the source audit checks the release OBJ's face indices, declared materials and textures. The served audit instead checks the generated companion mesh and its textures, not the presence of the original OBJ in the ZIP. Run a graphical fixture to verify transforms, lighting and animation.
+
 ### Discover models from installed packages
 
 Build the current pack server and bot. Supply a directory of **trusted native packages** and the matching local release JARs. Only the native packages execute. A manifest is an array of `{"port":"mods/demo","jar":"cache/demo.jar"}` entries. Use a separate run for each version.

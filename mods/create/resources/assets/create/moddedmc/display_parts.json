@@ -4,6 +4,16 @@
   "spout/bottom": "create:block/spout/bottom",
   "track_signal/on": "create:block/track_signal/indicator_on",
   "track_signal/off": "create:block/track_signal/indicator_off",
+  "crushing_wheel": {
+    "obj": "create:models/block/crushing_wheel/crushing_wheel.obj",
+    "textures": {
+      "crushing_wheel_insert": "create:textures/block/crushing_wheel_insert.png",
+      "crushing_wheel_plates": "create:textures/block/crushing_wheel_plates.png",
+      "m_axis": "create:textures/block/axis.png",
+      "m_axis_top": "create:textures/block/axis_top.png",
+      "m_spruce_log_top": "minecraft:textures/block/spruce_log_top.png"
+    }
+  },
   "nixie/body": "moddedmc:block/empty",
   "nixie/signal_panel": "create:block/track_signal/panel",
   "nixie/signal_red_x": "moddedmc:block/empty",
