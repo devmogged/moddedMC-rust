@@ -2365,6 +2365,8 @@ impl RuntimeBlock {
     const FLAG_FALLING: u16 = 1 << 7;
     const FLAG_WEATHERING: u16 = 1 << 8;
     const FLAG_ALLOWS_SNEAK_USE: u16 = 1 << 9;
+    const FLAG_SCHEDULED_TICK: u16 = 1 << 10;
+    const FLAG_OWNER_TICKS: u16 = 1 << 11;
 
     fn from_registration(owner: usize, block: &mut Registration) -> Self {
         let mut flags = 0u16;
@@ -2397,6 +2399,9 @@ impl RuntimeBlock {
         }
         if block.allows_sneak_use {
             flags |= Self::FLAG_ALLOWS_SNEAK_USE;
+        }
+        if block.scheduled_tick.is_some() {
+            flags |= Self::FLAG_SCHEDULED_TICK;
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
@@ -2474,6 +2479,18 @@ impl RuntimeBlock {
     #[inline]
     const fn registered_door(&self) -> bool {
         (self.flags & Self::FLAG_REGISTERED_DOOR) != 0
+    }
+
+    #[inline]
+    const fn set_owner_ticks(&mut self) {
+        self.flags |= Self::FLAG_OWNER_TICKS;
+    }
+
+    #[inline]
+    const fn needs_chunk_observe(&self, block_entity_type: u16) -> bool {
+        self.registered_door()
+            || ((self.flags & Self::FLAG_OWNER_TICKS) != 0
+                && (block_entity_type != u16::MAX || (self.flags & Self::FLAG_SCHEDULED_TICK) != 0))
     }
 
     #[inline]
@@ -8391,7 +8408,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         carried_item_ticks: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
-    for ((_, block), runtime_block) in blocks.into_iter().zip(runtime_blocks) {
+    for ((_, block), mut runtime_block) in blocks.into_iter().zip(runtime_blocks) {
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
@@ -8409,6 +8426,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             runtime
                 .active_entity_tick_types
                 .insert(block.entity.clone());
+        }
+        if runtime.ticks.contains_key(&runtime_block.owner()) {
+            runtime_block.set_owner_ticks();
         }
         runtime_block_entries.push((entry.id.as_u16(), runtime_block));
         tracing::info!(
@@ -10362,6 +10382,9 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
+    if runtime.blocks.is_empty() && runtime.overlays.is_empty() {
+        return;
+    }
     let Some(blocks) = world.level.read_chunk_sync(&chunk_pos, |chunk| {
         let dropped = prune_stale_pending_block_entities(chunk);
         if dropped > 0 {
@@ -10376,17 +10399,16 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             if state.is_vanilla() {
                 return false;
             }
+            let block_entity_type = state.to_state().block_entity_type;
             // Lazy custom block entities have no block entity yet, so their owner learns of them here.
-            if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
+            if block_entity_type == content::CUSTOM_ENTITY_TYPE {
                 return content::is_lazy_entity(state);
             }
             runtime.overlays.contains_key(state.as_u32())
                 || runtime
                     .blocks
                     .get(state.to_block().id.as_u16())
-                    .is_some_and(|block| {
-                        block.registered_door() || runtime.ticks.contains_key(&block.owner())
-                    })
+                    .is_some_and(|block| block.needs_chunk_observe(block_entity_type))
         };
         let pending_positions: HashSet<BlockPos> = {
             let pending = chunk
@@ -14619,5 +14641,32 @@ mod carrier_tests {
         );
         assert!(!reloaded_again.is_dirty());
         Ok(())
+    }
+
+    #[test]
+    fn entityless_inert_blocks_skip_chunk_observe() {
+        let mut block = super::RuntimeBlock {
+            slab: None,
+            callbacks: None,
+            owner_plus_one: std::num::NonZeroU16::MIN,
+            flags: 0,
+        };
+        assert!(!block.needs_chunk_observe(u16::MAX));
+        block.set_owner_ticks();
+        assert!(!block.needs_chunk_observe(u16::MAX));
+
+        assert!(block.needs_chunk_observe(0));
+        block.flags = 0;
+        assert!(!block.needs_chunk_observe(0));
+
+        block.flags = super::RuntimeBlock::FLAG_REGISTERED_DOOR;
+        assert!(block.needs_chunk_observe(u16::MAX));
+        block.set_owner_ticks();
+        assert!(block.needs_chunk_observe(u16::MAX));
+
+        block.flags = super::RuntimeBlock::FLAG_SCHEDULED_TICK;
+        assert!(!block.needs_chunk_observe(u16::MAX));
+        block.set_owner_ticks();
+        assert!(block.needs_chunk_observe(u16::MAX));
     }
 }

@@ -96,3 +96,84 @@ async fn serve(path: &Path, gzip: bool, zip_size: u64) -> io::Result<Response> {
     }
     Ok(response)
 }
+
+pub(super) fn manifest_route(
+    cache: &Path,
+    manifest_hex: &str,
+    manifest: &[u8],
+) -> io::Result<MethodRouter> {
+    let path = cache.join(format!("manifest-{manifest_hex}.json"));
+    write_manifest(&path, manifest)?;
+    Ok(get(move || {
+        let path = path.clone();
+        async move {
+            match serve_manifest(&path).await {
+                Ok(response) => Ok(response),
+                Err(error) => {
+                    tracing::warn!("moddedmc: cannot serve content pack manifest: {error}");
+                    Err(StatusCode::INTERNAL_SERVER_ERROR)
+                }
+            }
+        }
+    }))
+}
+
+fn write_manifest(path: &Path, manifest: &[u8]) -> io::Result<()> {
+    if std::fs::metadata(path).is_ok_and(|meta| meta.len() == manifest.len() as u64) {
+        return Ok(());
+    }
+    let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut output = NamedTempFile::new_in(parent)?;
+    output.write_all(manifest)?;
+    output.flush()?;
+    match output.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.error),
+    }
+}
+
+async fn serve_manifest(path: &Path) -> io::Result<Response> {
+    let file = tokio::fs::File::open(path).await?;
+    let size = file.metadata().await?.len();
+    let stream = ReaderStream::with_capacity(file, 64 * 1024);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/json".to_owned()),
+            (header::CONTENT_LENGTH, size.to_string()),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::to_bytes;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn manifest_is_written_and_streamed_from_disk() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("manifest-deadbeef.json");
+        let payload = br#"{"assets":[{"hash":"abc"}]}"#;
+        write_manifest(&path, payload)?;
+        write_manifest(&path, payload)?;
+
+        let response = serve_manifest(&path).await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE),
+            Some(&HeaderValue::from_static("application/json"))
+        );
+        assert_eq!(
+            response.headers().get(header::CONTENT_LENGTH),
+            Some(&HeaderValue::from_str(&payload.len().to_string())?)
+        );
+        let body = to_bytes(response.into_body(), 1024).await?;
+        assert_eq!(body.as_ref(), payload);
+        Ok(())
+    }
+}

@@ -175,6 +175,10 @@ impl OverlayTable {
         })
     }
 
+    pub const fn is_empty(&self) -> bool {
+        self.states.is_empty()
+    }
+
     pub fn contains_key(&self, state: u32) -> bool {
         self.states.binary_search(&state).is_ok()
     }
