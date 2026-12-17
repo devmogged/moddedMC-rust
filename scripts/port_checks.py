@@ -189,7 +189,7 @@ def shutdown_receipt(boot, message, line):
         shutdown["stopped_line"] = line
 
 
-def boot_receipts(log):
+def boot_receipts(log, *, max_boots=None):
     """Check the raw server log, not the runner's selected excerpts or an old cached pass."""
     notices = BOOT_NOTICES | {f"WARN No level.dat in world, creating a new world with seed {port_trial.DEFAULT_SEED}"}
     boots = []
@@ -199,6 +199,8 @@ def boot_receipts(log):
             # scenario.ps1 queues one contiguous block of actual file hashes before each launch.
             if line.startswith("[mods] SHA256 "):
                 if not staging:
+                    if max_boots is not None and len(boots) >= max_boots:
+                        raise ValueError("too many staged boot receipts")
                     boots.append(dict(packages={}, loaded=[], allowed=0, unexpected=0, diagnostics=[]))
                     staging = True
                 hit = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) ([a-z][a-z0-9_-]{0,62})\.mmc", line.rstrip())
@@ -231,6 +233,31 @@ def boot_receipts(log):
     for boot in boots:
         boot["loaded"].sort()
     return boots
+
+
+MAX_PARTIAL_BOOT_LOG = 32 << 20
+
+
+def retain_partial_boot(row, log):
+    """Read only the retained startup log after failure; never validate the run."""
+    try:
+        log = port_jar.safe_path(log)
+        if not log.is_file():
+            return
+        if log.stat().st_size > MAX_PARTIAL_BOOT_LOG:
+            row["boot_evidence"] = dict(status="unavailable", reason="retained log exceeds the partial review limit")
+            return
+        row["server_log_sha256"] = port_server.digest(log)
+        boots = boot_receipts(log, max_boots=2)
+        if not boots:
+            raise ValueError("no staged boots")
+    except (OSError, ValueError, RuntimeError):
+        row["boot_evidence"] = dict(status="unavailable", reason="missing or invalid staged boot receipts")
+        return
+    for boot in boots:
+        if boot.get("placeholder_warning"):
+            boot["placeholder_refs"] = port_boot_assets.unavailable("scenario ended before archive capture")
+    row.update(boots=boots, boot_evidence=dict(status="partial", recorded=len(boots)))
 
 
 def audit_boot(boots, expected):
@@ -624,6 +651,8 @@ def run(root, row, args, report):
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
         row.update(status="failed", first=first_failure(log, error, steps=steps))
+        if report.get("pack_boot") and "boots" not in row:
+            retain_partial_boot(row, directory / "server.log")
     if steps and report.get("family"):
         row["observations"] = port_check_steps.observations(row, steps)
     row["seconds"] = round(time.monotonic() - start, 2)

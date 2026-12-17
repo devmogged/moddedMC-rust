@@ -429,6 +429,51 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual((directory / "server.log").read_text(), "12:15:43 ERROR failed registration")
         self.assertEqual(list((self.root / "run").iterdir()), [])
 
+    def test_aborted_pack_boot_retains_partial_receipts_and_original_failure(self):
+        self.package("demo")
+        paths = port_checks.port_server
+        expected = {"demo": paths.digest(self.root / "demo.mmc")}
+        args = SimpleNamespace(verify_actions=self.root, no_cache=True, port_number=25566)
+        recipe = port_checks.boot_scenario(["demo"])
+        report = dict(pack_boot=True, asset_mode="packaged-only", runtime={"packages": expected})
+
+        def fail(directory, *args, **kwargs):
+            raw = directory / "server.log"
+            raw.write_text(f"[mods] SHA256 {expected['demo']} demo.mmc\n"
+                           "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n"
+                           f"11:22:33  {port_checks.port_boot_assets.WARNING}\n")
+            raise RuntimeError("player quit before the restart join")
+
+        row = dict(packages=["demo"], dependencies={"demo": []},
+                   sha256=port_checks.hashlib.sha256(recipe).hexdigest())
+        with patch.object(port_checks.port_trial, "build_and_run", side_effect=fail):
+            port_checks.run(self.root, row, args, report)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["first"]["reason"], "player quit before the restart join")
+        self.assertEqual(row["boot_evidence"], {"status": "partial", "recorded": 1})
+        self.assertEqual(row["server_log_sha256"], paths.digest(self.root / row["directory"] / "server.log"))
+        boot, = row["boots"]
+        self.assertEqual((boot["packages"], boot["loaded"], boot["unexpected"]), (expected, ["demo"], 1))
+        self.assertEqual(boot["placeholder_refs"]["status"], "unavailable")
+
+    def test_partial_boot_limits_and_bad_receipts_never_invent_a_boot(self):
+        log = self.root / "server.log"
+        boot = "[mods] SHA256 " + "a" * 64 + " demo.mmc\nINFO expected log boundary\n"
+        for raw in ["", "WARN before staging\n", boot * 3]:
+            with self.subTest(raw=raw):
+                row = {"status": "failed"}
+                log.write_text(raw)
+                port_checks.retain_partial_boot(row, log)
+                self.assertEqual(row["boot_evidence"]["status"], "unavailable")
+                self.assertNotIn("boots", row)
+                self.assertEqual(row["status"], "failed")
+        row = {}
+        with patch.object(port_checks, "MAX_PARTIAL_BOOT_LOG", 1):
+            port_checks.retain_partial_boot(row, log)
+        self.assertIn("review limit", row["boot_evidence"]["reason"])
+        self.assertNotIn("server_log_sha256", row)
+        self.assertNotIn("boots", row)
+
     def test_boot_rejects_bad_graphs_and_mislabelled_packages_before_launch(self):
         for deps in (["demo"], ["a", "a"], [None], "a", ["../other"], [f"p{i}" for i in range(33)]):
             self.package("demo", dependencies=deps)

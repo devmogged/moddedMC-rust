@@ -1070,6 +1070,9 @@ When the log marks shutdown, `shutdown` records the largest observed generation 
 world-join timeouts and task wait notices separately, and cites save and stop lines when present.
 An unobserved queue is unknown, not zero. A completed save does not waive shutdown warnings
 or prove all world data is correct.
+If an assertion aborts before capture, review of the retained log (up to 32 MiB) may record up to
+two partial boot receipts and the log hash. The original failure remains the result, even if those receipts
+contain both package lists. No served archive is inspected in this fallback.
 For the host's missing-assets warning, `placeholder_refs` reports up to eight generated JSON
 paths containing a literal placeholder reference, excluding the built-in placeholder model.
 The reader checks the served SHA-1 against the exact local ZIP before the temporary world is
