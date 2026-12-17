@@ -43,6 +43,14 @@ fn shields() -> std::sync::MutexGuard<'static, HashMap<i32, ActiveShield>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Both RecruitEatGoal and RecruitQuaffGoal defer to a native item already in use.
+pub(crate) fn idle_hands(mob: Entity<'_>) -> bool {
+    EQUIPMENT
+        .get()
+        .and_then(|equipment| equipment.living_use_state(mob))
+        .is_some_and(|usage| usage.main_hand.is_none())
+}
+
 pub(crate) fn held_stack(mob: Entity<'_>, main_hand: bool) -> Option<Vec<u8>> {
     EQUIPMENT.get()?.living_held_stack(mob, main_hand)
 }

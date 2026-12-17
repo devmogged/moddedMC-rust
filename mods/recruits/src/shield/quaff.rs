@@ -71,9 +71,7 @@ fn candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<usize
     let (enemy, _) = ENTITIES
         .get()?
         .with_entity(world, target, |other| mobs.health(other))??;
-    if !needs_potion(health, maximum, enemy)
-        || EQUIPMENT.get()?.living_use_state(mob)?.main_hand.is_some()
-    {
+    if !needs_potion(health, maximum, enemy) || !super::idle_hands(mob) {
         return None;
     }
     let inspection = stacks::require_inspection().ok()?;
@@ -118,6 +116,12 @@ fn start(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     true
 }
 
+fn active(mob: Entity<'_>) -> bool {
+    shields()
+        .get(&mob.id())
+        .is_some_and(|shield| shield.quaffing)
+}
+
 fn restore(mob: Entity<'_>, state: &Recruit) -> bool {
     EQUIPMENT.get().is_some_and(|equipment| {
         equipment.set_living_equipment(mob, Slot::OffHand, state.equipment[1].as_deref(), true)
@@ -127,7 +131,7 @@ fn restore(mob: Entity<'_>, state: &Recruit) -> bool {
 pub(crate) fn recover(mob: Entity<'_>, state: &Recruit) {
     // A save can contain the temporary potion (or its native remainder).
     // The durable reserve already contains the only withdrawable bottle.
-    if !shields().get(&mob.id()).is_some_and(|s| s.quaffing)
+    if !active(mob)
         && let Some(stack) = held_stack(mob, false)
         && matches!(
             model::item_id(&stack).as_deref(),
@@ -143,14 +147,14 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         goal_phase::CAN_START => candidate(world, mob, state).is_some(),
         goal_phase::START => start(world, mob, state),
         goal_phase::CONTINUE => {
-            shields().get(&mob.id()).is_some_and(|s| s.quaffing)
+            active(mob)
                 && EQUIPMENT
                     .get()
                     .and_then(|equipment| equipment.living_use_state(mob))
                     .is_some_and(|usage| usage.main_hand == Some(false))
         }
         goal_phase::STOP => {
-            if shields().get(&mob.id()).is_some_and(|s| s.quaffing)
+            if active(mob)
                 && restore(mob, state)
                 && let Some(shield) = shields().get_mut(&mob.id())
             {

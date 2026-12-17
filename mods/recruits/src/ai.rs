@@ -1297,6 +1297,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     changed = false;
                 }
                 let eaten = if !next.food_reserve.is_empty()
+                    && crate::shield::idle_hands(mob)
                     && mobs.health(mob).is_some_and(|(health, maximum)| {
                         next.needs_to_eat(health, maximum, ai.target(mob).is_some())
                     }) {
