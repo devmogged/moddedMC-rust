@@ -807,38 +807,33 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
+fn portable(s: &State) -> Option<State> {
+    (s.command < 3).then_some(State {
+        owner: s.owner,
+        command: s.command,
+        cooldown: s.cooldown,
+        initialized: true,
+        from_bucket: true,
+        ..Default::default()
+    })
+}
+
 fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
     super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, |state: State| {
-        if state.command > 2 {
-            return None;
-        }
-        // Keep the pet, not the current display partner, route or projectile IDs.
-        Some((
-            BUCKET,
-            State {
-                owner: state.owner,
-                command: state.command,
-                cooldown: state.cooldown,
-                initialized: true,
-                from_bucket: true,
-                ..Default::default()
-            },
-        ))
+        Some((BUCKET, portable(&state)?))
     })
 }
 
 fn release_data(state: &mut State, root: &mut super::MobNbt) -> Option<()> {
-    if state.command > 2 {
-        return None;
-    }
     // Older buckets kept their health and age in the species data.
-    if let Some(age) = state.bucket_age.take() {
+    if let Some(age) = state.bucket_age {
         root.entry("Age".into()).or_insert(Value::Int(age));
     }
-    if let Some(health) = state.bucket_health.take() {
+    if let Some(health) = state.bucket_health {
         root.entry("Health".into()).or_insert(Value::Float(health));
     }
-    state.from_bucket = true;
+    // Never reinstate in-flight shots, display partners or pending damage.
+    *state = portable(state)?;
     Some(())
 }
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
@@ -852,9 +847,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .and_then(|b| items::item(&b))
         .unwrap_or_default();
     if id == "minecraft:water_bucket" {
-        let Some(view) = mob.view() else {
-            return UseResult::Fail;
-        };
         if !super::manual_bucket::capture(click, fill_bucket) {
             return UseResult::Fail;
         }
@@ -866,22 +858,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                     }
                 });
             }
-        }
-        if let Ok(f) = effects::require() {
-            f.play_sound(
-                click.world,
-                view.position,
-                "minecraft:item.bucket.fill_fish",
-                6,
-                1.,
-                1.,
-            );
-            f.emit_game_event(
-                click.world,
-                "minecraft:entity_interact",
-                view.position,
-                Some(player.id()),
-            );
         }
         return UseResult::Consume;
     }
@@ -933,61 +909,15 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Pass
 }
 pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let Ok(c) = content::require() else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(click.face as usize) else {
-        return UseResult::Fail;
-    };
-    let p = offset(click.position, dx, dy, dz);
-    if click.stack.count() == 0
-        || (!water(click.world, p)
-            && !block(click.world, p).is_some_and(|b| {
-                matches!(
-                    b.as_str(),
-                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-                )
-            }))
-    {
-        return UseResult::Fail;
-    }
-    let mut before = [content::UNLOADED_STATE];
-    let Some(water) = c.state("minecraft:water[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before) || before[0] == content::UNLOADED_STATE {
-        return UseResult::Fail;
-    }
-    let changed = before[0] != water;
-    if changed && !super::replace_block(click.world, p, before[0], water) {
-        return UseResult::Fail;
-    }
-    if !super::manual_bucket::release(click, &SPECIES, BUCKET_DATA, center(p), release_data) {
-        if changed {
-            super::replace_block(click.world, p, water, before[0]);
-        }
-        return UseResult::Fail;
-    }
-    if let Ok(f) = effects::require() {
-        f.play_sound(
-            click.world,
-            center(p),
-            "minecraft:item.bucket.empty_fish",
-            6,
-            1.,
-            1.,
-        );
-    }
-    UseResult::Consume
+    super::manual_bucket::release(
+        click,
+        &SPECIES,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Water,
+        release_data,
+    )
 }
+
 fn death(world: World<'_>, mob: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
         l.select_default(mob, "alexsmobs:entities/mudskipper");
@@ -1111,4 +1041,83 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::{ByteArray, IntArray};
+
+    fn record(mob: &str, state: &[u8]) -> Vec<u8> {
+        let saved = ByteArray::new(state.iter().map(|b| *b as i8).collect());
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": SPECIES.carrier,
+            "UUID": Value::IntArray(IntArray::new(vec![1,2,3,4])),
+            "Health": 5.0_f32,
+            "Age": -200,
+            "NoAI": 1_i8,
+            "CustomName": {"text":"Skippy","color":"blue"},
+            "Passengers": [{"id":"minecraft:chicken"}],
+            "data": {"moddedmc":{"mob":mob,"state":Value::ByteArray(saved)}}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_the_pet_and_durable_orders_travel() {
+        let s = State {
+            owner: Some([17; 16]),
+            command: 2,
+            cooldown: 97,
+            partner: Some([8; 16]),
+            display_ticks: 21,
+            destination: Some([2., 3., 4.]),
+            owner_hit: Some(58),
+            shoot: 12,
+            ..Default::default()
+        };
+        let item = fill_bucket(&record(KIND, &serde_json::to_vec(&s).unwrap())).unwrap();
+        let bytes =
+            crate::manual_bucket::restored(&item, &SPECIES, BUCKET_DATA, release_data).unwrap();
+        let restored: crate::MobNbt = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored["Health"], Value::Float(5.0));
+        assert_eq!(
+            restored["UUID"],
+            Value::IntArray(IntArray::new(vec![1, 2, 3, 4]))
+        );
+        assert_eq!(restored["Age"], Value::Int(-200));
+        assert_eq!(restored["NoAI"], Value::Byte(1));
+        assert!(!restored.contains_key("Passengers"));
+        let Value::Compound(name) = &restored["CustomName"] else {
+            panic!("styled name missing")
+        };
+        assert_eq!(name["color"], Value::String("blue".into()));
+        let Value::Compound(data) = &restored["data"] else {
+            panic!("missing data")
+        };
+        let Value::Compound(mmc) = &data["moddedmc"] else {
+            panic!("missing namespace")
+        };
+        let Value::ByteArray(payload) = &mmc["state"] else {
+            panic!("missing state")
+        };
+        let state: State =
+            serde_json::from_slice(&payload.iter().map(|b| *b as u8).collect::<Vec<_>>()).unwrap();
+        assert_eq!(
+            (state.owner, state.command, state.cooldown),
+            (s.owner, 2, 97)
+        );
+        assert!(state.initialized && state.from_bucket);
+        assert!(
+            state.partner.is_none() && state.destination.is_none() && state.owner_hit.is_none()
+        );
+        assert_eq!((state.display_ticks, state.shoot), (0, 0));
+    }
+
+    #[test]
+    fn do_not_transfer_another_species_or_reinvent_malformed_pet_data() {
+        assert!(fill_bucket(&record("alexsmobs:mimic_octopus", b"{}")).is_none());
+        assert!(fill_bucket(&record(KIND, b"!")).is_none());
+        assert!(fill_bucket(&record(KIND, br#"{"command":3}"#)).is_none());
+    }
 }

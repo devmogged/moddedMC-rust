@@ -13,6 +13,15 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+const SPECIES: Mob<'static> = Mob {
+    id: KIND,
+    carrier: "minecraft:axolotl",
+    attributes: &[
+        ("minecraft:max_health", 10.),
+        ("minecraft:follow_range", 16.),
+        ("minecraft:movement_speed", 0.2_f32 as f64),
+    ],
+};
 pub const KIND: &str = "alexsmobs:platypus";
 pub const BUCKET: &str = "alexsmobs:platypus_bucket";
 const FEDORA: &str = "alexsmobs:fedora";
@@ -475,41 +484,23 @@ pub(super) fn poison(world: World<'_>, e: Entity<'_>) {
         }
     }
 }
-fn bucket_stack(s: &State) -> Option<Vec<u8>> {
-    use fastnbt::Value;
-    let mut b = stack(BUCKET, 1);
-    let saved = serde_json::to_string(s).ok()?;
-    b.insert(
-        "components".into(),
-        Value::Compound(
-            [(
-                "minecraft:custom_data".into(),
-                Value::Compound(
-                    [("PlatypusData".into(), Value::String(saved))]
-                        .into_iter()
-                        .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        ),
-    );
-    fastnbt::to_bytes(&b).ok()
+const BUCKET_DATA: &str = "PlatypusData";
+
+fn portable(s: &State) -> State {
+    State {
+        sensing: s.sensing,
+        fedora: s.fedora,
+        egg: s.egg,
+        ..Default::default()
+    }
 }
-fn bucket_state(bytes: &[u8]) -> Option<State> {
-    use fastnbt::Value;
-    let n = fastnbt::from_bytes::<super::MobNbt>(bytes).ok()?;
-    let Value::Compound(c) = n.get("components")? else {
-        return None;
-    };
-    let Value::Compound(d) = c.get("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::String(s) = d.get("PlatypusData")? else {
-        return None;
-    };
-    serde_json::from_str(s).ok()
+
+fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
+    super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, |s: State| {
+        Some((BUCKET, portable(&s)))
+    })
 }
+
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(e), Ok(m)) = (click.mob, mobs::require()) else {
         return UseResult::Pass;
@@ -525,23 +516,11 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         s.fedora = true;
     } else if s.charge(&item) {
     } else if item == "minecraft:water_bucket" {
-        if bucket_stack(&s).is_none_or(|b| !click.give(&b)) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        if let Some(v) = e.view() {
-            sound(
-                click.world,
-                v.position,
-                "minecraft:item.bucket.fill_fish",
-                1.,
-                1.,
-            );
-        }
-        e.discard();
-        return UseResult::Success;
+        return if super::manual_bucket::capture(click, fill_bucket) {
+            UseResult::Consume
+        } else {
+            UseResult::Fail
+        };
     } else if tag("item", BREED, &item) {
         let fed = match m.age(e) {
             Some(age) if age < 0 => m.set_age(e, (age + (-age / 20 / 10) * 20).min(0)),
@@ -561,69 +540,18 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es), Ok(c)) = (mobs::require(), entities::require(), content::require()) else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(click.face as usize) else {
-        return UseResult::Fail;
-    };
-    let p = Pos {
-        x: click.position.x + dx,
-        y: click.position.y + dy,
-        z: click.position.z + dz,
-    };
-    if click.stack.count() == 0 || (!air(click.world, p) && !water(click.world, p)) {
-        return UseResult::Fail;
-    }
-    let mut before = [0];
-    let Some(water) = c.state("minecraft:water[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before)
-        || !super::replace_block(click.world, p, before[0], water)
-    {
-        return UseResult::Fail;
-    }
-    let Some(id) = m.spawn(click.world, KIND, center(p)) else {
-        super::replace_block(click.world, p, water, before[0]);
-        return UseResult::Fail;
-    };
-    es.with_entity(click.world, id, |e| {
-        m.make_persistent(e);
-        let s = click
-            .stack
-            .read()
-            .and_then(|b| bucket_state(&b))
-            .unwrap_or_default();
-        s.save(m, e);
-    });
-    if !click.creative {
-        if fastnbt::to_bytes(&stack("minecraft:bucket", 1))
-            .ok()
-            .is_none_or(|b| !click.give(&b))
-        {
-            es.with_entity(click.world, id, |e| e.discard());
-            super::replace_block(click.world, p, water, before[0]);
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-    }
-    sound(
-        click.world,
-        center(p),
-        "minecraft:item.bucket.empty_fish",
-        1.,
-        1.,
-    );
-    UseResult::Success
+    super::manual_bucket::release(
+        click,
+        &SPECIES,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Water,
+        |s: &mut State, _| {
+            // Fedora, current sensing mode and eggs follow the animal, not
+            // a cached prize, dig target or unspent supercharged digging.
+            *s = portable(s);
+            Some(())
+        },
+    )
 }
 fn death(world: World<'_>, e: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
@@ -692,18 +620,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    m.add_mob(
-        reg,
-        &Mob {
-            id: KIND,
-            carrier: "minecraft:axolotl",
-            attributes: &[
-                ("minecraft:max_health", 10.),
-                ("minecraft:follow_range", 16.),
-                ("minecraft:movement_speed", 0.2_f32 as f64),
-            ],
-        },
-    )?;
+    m.add_mob(reg, &SPECIES)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.8, 0.5, 0.425], false, "")?;
