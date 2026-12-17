@@ -92,10 +92,24 @@ def compound(data):
 def anvil_record(folder, x, z):
     path = folder / f"r.{x >> 5}.{z >> 5}.mca"
     with path.open("rb") as region:
-        region.seek(4 * ((x & 31) + 32 * (z & 31)))
-        offset, sectors = divmod(int.from_bytes(region.read(4), "big"), 256)
-        if offset < 2 or not sectors:
+        # Validate ownership of the indexed sectors before reading NBT. Two
+        # slots can point at the same valid payload after a damaged save index.
+        header = region.read(8192)
+        if len(header) != 8192:
+            raise ValueError(f"truncated Anvil header for chunk {x} {z}")
+        locations = struct.unpack(">1024I", header[:4096])
+        slot = (x & 31) + 32 * (z & 31)
+        offset, sectors = divmod(locations[slot], 256)
+        if not offset and not sectors:
             raise ValueError(f"missing chunk {x} {z}")
+        if offset < 2 or not sectors:
+            raise ValueError(f"invalid Anvil location for chunk {x} {z}")
+        for other_slot, location in enumerate(locations):
+            other_offset, other_sectors = divmod(location, 256)
+            if (other_slot != slot and other_offset >= 2 and other_sectors
+                    and offset < other_offset + other_sectors
+                    and other_offset < offset + sectors):
+                raise ValueError(f"overlapping Anvil sectors for chunk {x} {z}: slot {slot} and {other_slot}")
         region.seek(offset * 4096)
         length = int.from_bytes(region.read(4), "big")
         codec = region.read(1)

@@ -117,6 +117,39 @@ class SavedTerrain(unittest.TestCase):
                 write_metadata(settings, payload)
                 saved.saved_identity(run)
 
+    def test_separate_missing_header_and_overlapping_location_from_nbt_mismatch(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            file = folder / "r.-1.0.mca"
+            original = region(terrain())
+            file.write_bytes(original[:4096])
+            with self.assertRaisesRegex(ValueError, "truncated Anvil header"):
+                saved.chunk(folder, -1, 0)
+
+            for start, expected in ((0, "missing chunk"), (1, "invalid Anvil location")):
+                data = bytearray(original)
+                struct.pack_into(">I", data, 31 * 4, start * 256 + int(bool(start)))
+                file.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, expected):
+                    saved.chunk(folder, -1, 0)
+
+            for wanted_length, other_offset, other_length in ((1, 2, 1), (2, 3, 1)):
+                data = bytearray(original)
+                struct.pack_into(">I", data, 31 * 4, 2 * 256 + wanted_length)
+                struct.pack_into(">I", data, 30 * 4, other_offset * 256 + other_length)
+                file.write_bytes(data + bytes(4096))
+                # The requested slot still has the correct coordinates and payload.
+                with self.assertRaisesRegex(ValueError, "overlapping Anvil sectors"):
+                    saved.chunk(folder, -1, 0)
+
+            data = bytearray(original)
+            struct.pack_into(">I", data, 30 * 4, 3 * 256 + 1)
+            file.write_bytes(data + bytes(4096))
+            self.assertEqual(saved.chunk(folder, -1, 0)["xPos"], -1)
+            file.write_bytes(region(terrain(0)))
+            with self.assertRaisesRegex(ValueError, "misplaced chunk"):
+                saved.chunk(folder, -1, 0)
+
     def test_signed_region_coordinates_damage_and_status(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
