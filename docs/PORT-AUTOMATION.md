@@ -67,6 +67,25 @@ The factory scan on the same lock traced 124 direct supplier constructions in Ve
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
+#### Isolated creature regression
+
+The [living entity reader](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs) also accepts Architectury registries and straight-line attribute tables wired to a loader event through a `BiConsumer`. For a platform-forwarded egg, the verified item registry supplies the namespace. The helper must preserve the name, holder, colors and item properties through to the constructor. Conditional calls, swapped arguments and ambiguous attribute bindings do not qualify.
+
+The later static replay on the same lock found seven supported MoAnimals entity and attribute definitions (previously none) and eight egg-to-holder mappings. Those are separate sets: the crocodile and seagull attribute builders still need review, and one bird egg color exceeds the RGB limit. The direct and nested factory reports for all four releases were unchanged. No drawer behavior or add-on recipes are inferred from this check.
+
+After the intake above, isolate the MoAnimals row in PowerShell. Set `$bin` to the directory containing matching `pack-dev` and `moddedmc-bot` binaries. Use a fresh run directory and replace `<trial>` with the output path printed by the pack command.
+
+```powershell
+$duck = Get-Content -Raw cache/four/manifest.json | ConvertFrom-Json | Where-Object port -eq "mods/moanimals"
+ConvertTo-Json -InputObject @($duck) | Set-Content -Encoding ascii cache/four/duck.json
+$fixture = "tests/fixtures/port-import/moanimals-duck"
+python scripts/port_pack.py cache/four/duck.json --creatures "$fixture.json" --verify --bin-dir $bin --port-number 26670
+$env:MODDEDMC_ASSET_JARS = (Resolve-Path $duck.jar).Path
+./scripts/scenario.ps1 -Scenario "$fixture.txt" -ModsDirectory "<trial>/verified/mods" -Exe "$bin/pack-dev" -BotExe "$bin/moddedmc-bot" -RunDir run/duck-trial -Port 26671 -Compression -NoCache
+```
+
+The generated dispenser check passed. The Survival bot spent one egg and saw the carrier. The tagged Duck moved outside its spawn area, then survived an ordinary stop and restart with all four attribute bases and no duplicate. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult eye height uses the inherited 85% of 0.55; the custom baby scaling is not covered. This exercises the carrier, not original flocking AI or artwork. Only the native package runs; the Java release still needs Architectury to run upstream.
+
 ### Structure transfer check
 
 The initial importer could inspect JSON changes and import ore features. It could not follow Jigsaw links inside NBT or check a package for the reachable templates. Repeat the [structure checks](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) against the locked inputs from `port_intake.py xIZY0Uqm fqnsIp6d --fetch --out cache/structures`. Keep the local archives private. These two outside releases received no native mod edits or server play tests.
