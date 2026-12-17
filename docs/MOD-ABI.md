@@ -331,6 +331,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
+| [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
@@ -6648,6 +6649,31 @@ by the native entity; transient modifiers are not. Repeating the same call does 
 attributes. `remove(entity, attribute, id)` is idempotent. Invalid ids, unknown attributes,
 and nonliving entities return false. Both calls update native client attributes on a change.
 Require this table using `mobs::require_attribute_modifiers()` during startup.
+
+## Temporary beds (`moddedmc:temporary_beds` v1)
+
+Request `world_lifecycle::require_temporary_beds()` at startup. Pass a
+`SleepingPlace` containing the head and foot positions and their expected
+state IDs. The mod validates its deployment and owns both blocks, including
+the occupied property and removal rules.
+
+- `safe` checks adjacent halves of the same native content block, both
+  loaded states, support under each half, room for the sleeping pose and
+  an available stand-up position. It does not test the time of day.
+- `start` uses the player's world. It refuses stale pairs, occupied heads,
+  spectators, dead or mounted players, and destructive bed dimensions.
+  It runs the normal sleep rules including range, time, obstruction,
+  nearby hostiles and the cancellable bed entry event. The host rechecks
+  the pair after the event. Success starts normal player sleep without
+  setting a respawn point. The night skip rules still apply.
+- `occupied` and `wake` use a world and exact head position. They check
+  live players, including when the head block has already disappeared.
+  `wake` returns false if no player was sleeping there. Use the sleep
+  observer below for natural wake-ups. Both transitions can synchronously
+  call observers, so release storage locks before starting or waking.
+
+[The server fixture](../tests/scenarios/abi-temporary-bed.txt) checks the
+saved spawn after both refusal and success and compares a normal bed.
 
 ## World lifecycle (`moddedmc:world_lifecycle` v1)
 

@@ -447,6 +447,7 @@ pub const CHUNKS: &str = "moddedmc:chunks";
 pub const COMMANDS: &str = "moddedmc:commands";
 pub const LIFECYCLE: &str = "moddedmc:lifecycle";
 pub const WORLD_LIFECYCLE: &str = "moddedmc:world_lifecycle";
+pub const TEMPORARY_BEDS: &str = "moddedmc:temporary_beds";
 
 #[repr(C)]
 pub struct WorldV1 {
@@ -1018,6 +1019,42 @@ pub struct WorldLifecycleCallbacks {
     pub night_skipped: Option<NightSkipObserver>,
     /// Called on the world tick for newly created raids, spawned waves and terminal results.
     pub raid: Option<RaidObserver>,
+}
+
+/// Two loaded halves of the same native content block, with the states the caller checked.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SleepingPlace {
+    pub head: Pos,
+    pub foot: Pos,
+    pub head_state: u32,
+    pub foot_state: u32,
+}
+
+/// Player rest on a temporary bed, without binding a respawn position.
+#[repr(C)]
+pub struct TemporaryBedsV1 {
+    pub size: usize,
+    pub safe: unsafe extern "C" fn(PlayerRef, SleepingPlace) -> bool,
+    pub start: unsafe extern "C" fn(PlayerRef, SleepingPlace) -> bool,
+    pub occupied: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    pub wake: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+}
+
+#[test]
+fn temporary_beds_layout() {
+    use std::mem::offset_of;
+    assert_eq!(size_of::<SleepingPlace>(), 32);
+    assert_eq!(offset_of!(SleepingPlace, head), 0);
+    assert_eq!(offset_of!(SleepingPlace, foot), 12);
+    assert_eq!(offset_of!(SleepingPlace, head_state), 24);
+    assert_eq!(offset_of!(SleepingPlace, foot_state), 28);
+    assert_eq!(size_of::<TemporaryBedsV1>(), 40);
+    assert_eq!(offset_of!(TemporaryBedsV1, size), 0);
+    assert_eq!(offset_of!(TemporaryBedsV1, safe), 8);
+    assert_eq!(offset_of!(TemporaryBedsV1, start), 16);
+    assert_eq!(offset_of!(TemporaryBedsV1, occupied), 24);
+    assert_eq!(offset_of!(TemporaryBedsV1, wake), 32);
 }
 
 /// Native sleep, night skip and raid lifecycle subscriptions.

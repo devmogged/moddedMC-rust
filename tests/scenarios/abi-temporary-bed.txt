@@ -1,0 +1,46 @@
+# Same fixture as abi-mob-sleep. A portable bed must never overwrite the saved spawn.
+mods target\fixtures\host_mob_sleep_fixture.dll
+start
+await 15 abi sleep ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamemode survival tester
+cmd tp tester 3005.5 300 3007.5 180 30
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+await-cmd 12 ^Test passed$ && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd spawnpoint tester 3002 300 3002
+cmd time set day
+cmd fill 3005 300 3005 3005 300 3006 abi_sleep:mat
+await-cmd 8 ^Test passed$ && execute if block 3005 300 3006 abi_sleep:mat
+bot cmd abi_rest_refuse
+await 8 abi sleep operation 5 passed=true
+cmd time set midnight
+cmd setblock 3005 301 3005 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 3005 301 3005 minecraft:stone
+bot cmd abi_rest_refuse
+await 8 abi sleep operation 5 passed=true
+cmd setblock 3005 301 3005 minecraft:air
+cmd tick freeze
+await 5 The game is frozen
+bot cmd abi_rest_start
+await 8 abi sleep operation 6 passed=true
+cmd setblock 3005 300 3005 minecraft:air
+bot cmd abi_rest_end
+await 8 abi sleep operation 7 passed=true
+cmd tick unfreeze
+cmd time set day
+cmd tp tester 3005.5 300 3007.5 180 30
+cmd setblock 3005 300 3006 minecraft:red_bed[facing=north,part=foot,occupied=false]
+cmd setblock 3005 300 3005 minecraft:red_bed[facing=north,part=head,occupied=false]
+await-cmd 8 ^Test passed$ && execute if block 3005 300 3005 minecraft:red_bed[part=head]
+bot use 3005 300 3006
+await 8 \[bot\].*(set_spawn|spawn set|respawn point set)
+bot cmd abi_rest_spawn
+await 8 abi sleep operation 8 passed=true
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:
