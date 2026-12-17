@@ -464,6 +464,10 @@ class ReadRegistrations {
             tables(model, owner, mode.equals("--settings"));
             return;
         }
+        if (mode.equals("--factory-receivers")) {
+            receiverSites(model, owner);
+            return;
+        }
         if (mode.equals("--factory-variants")) {
             variantSites(model, owner);
             return;
@@ -813,6 +817,24 @@ class ReadRegistrations {
         return "LAMBDA " + symbol(d.name().stringValue()) + " " + symbol(d.type().stringValue())
                 + " " + handle.kind().name() + " " + symbol(owner.substring(1, owner.length() - 1))
                 + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
+    }
+
+    // Index exact dispatch candidates on a bounded set of allocation class
+    // frames. An opaque declaration must shadow the same signature in a parent.
+    static void receiverSites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        emitGoal(new StringBuilder(owner).append("\t<receiver>\t-\tSUPER ")
+                .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?")));
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String desc = symbol(method.methodType().stringValue());
+            if (name.equals("?") || desc.equals("?") || name.startsWith("<") || !desc.contains(")L")) continue;
+            if (method.flags().has(java.lang.reflect.AccessFlag.PUBLIC)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                tableMethod(owner, method, name, desc);
+            } else {
+                emitGoal(new StringBuilder(owner).append('\t').append(name).append('\t').append(desc).append("\t?"));
+            }
+        }
     }
 
     // Sparse auxiliary evidence for captured suppliers. Offsets count the same

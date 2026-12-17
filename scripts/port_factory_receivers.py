@@ -1,0 +1,124 @@
+"""Prove the successful result of a named supplier without treating a fluent call as identity."""
+
+import hashlib
+import re
+import zipfile
+
+from port_items import Registrations, method_groups
+
+STRING = "Ljava/lang/String;"
+LOCATION = "net/minecraft/resources/ResourceLocation"
+MAX_DEPTH = 4
+MAX_CLASSES = 32
+MAX_RECEIVER_CLASS = 256 << 10
+OWNER = re.compile(r"[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*")
+ARGUMENT = re.compile(r"\((L[A-Za-z0-9_$/]+;|[IZ])\)L[A-Za-z0-9_$/]+;")
+
+
+def writes_this(code, declaring, descriptor):
+    """Accept only simple setter writes on this, ending in the exact same reference."""
+    kind = ARGUMENT.fullmatch(descriptor)
+    if (not kind or not 3 <= len(code) <= 19 or code[0] != ("INSTANCE",)
+            or code[-2:] != [("LOAD", "0"), ("ARETURN",)]):
+        return
+    kind = kind[1]
+    ops = code[1:-2]
+    writes = []
+    while ops:
+        if len(ops) < 3 or ops[:2] != [("LOAD", "0"), ("LOAD", "1")]:
+            return
+        slot = 2
+        field_type = kind
+        if kind == f"L{LOCATION};" and ops[slot] in {
+                ("INVOKEVIRTUAL", LOCATION, "getPath", "()" + STRING),
+                ("INVOKEVIRTUAL", LOCATION, "getNamespace", "()" + STRING)}:
+            slot += 1
+            field_type = STRING
+        if len(ops) <= slot:
+            return
+        field = ops[slot]
+        if (len(field) != 4 or field[:2] != ("PUTFIELD", declaring)
+                or "?" in field or field[3] != field_type or field[1:] in writes):
+            return
+        writes.append(field[1:])
+        ops = ops[slot + 1:]
+    return writes
+
+
+class ReceiverIndex:
+    """A bounded, hash-checked read of exact allocation classes and local superclasses."""
+
+    def __init__(self, archive, hashes):
+        self.archive = archive
+        self.hashes = hashes
+        self.loaded = set()
+        self.methods = {}
+
+    def add(self, names):
+        todo = sorted(set(names) - self.loaded)
+        if len(todo) + len(self.loaded) > MAX_CLASSES:
+            return
+        selected = {}
+        for owner in todo:
+            if not OWNER.fullmatch(owner):
+                continue
+            entry = owner + ".class"
+            digest = self.hashes.get(("class", entry))
+            if not digest:
+                continue
+            member = self.archive.getinfo(entry)
+            if member.file_size > MAX_RECEIVER_CLASS:
+                continue
+            body = self.archive.read(member)
+            if hashlib.sha256(body).hexdigest() != digest:
+                raise ValueError("release changed during receiver analysis")
+            reader = Registrations()
+            reader.markers = (b"",)
+            reader("class", entry, body)
+            selected[owner] = reader
+        self.loaded.update(todo)
+        for owner, methods in zip(selected, method_groups(list(selected.values()), "--factory-receivers"), strict=True):
+            if (owner, "<receiver>", "-") not in methods or any(k[0] != owner for k in methods):
+                raise ValueError("receiver class name differs from its release entry")
+            self.methods.update(methods)
+
+
+def returned(families, jar, hashes):
+    """Add return identity evidence only; a loader or Rust binding still needs review."""
+    lookups = []
+    for row in families:
+        site = row["allocation"]
+        owner = site["type"]
+        if "then" not in site:
+            row["result"] = dict(type=owner, flow="new")
+        else:
+            row["result_review"] = "receiver return could not be proved"
+            if site["then"][0] == owner:
+                lookups.append((row, owner, set()))
+    if not lookups:
+        return
+    with zipfile.ZipFile(jar) as archive:
+        index = ReceiverIndex(archive, hashes)
+        for _ in range(MAX_DEPTH):
+            if not lookups:
+                break
+            index.add(owner for _, owner, _ in lookups)
+            next_lookups = []
+            for row, owner, seen in lookups:
+                site = row["allocation"]
+                name, desc = site["then"][1:]
+                key = owner, name, desc
+                if key in index.methods:
+                    # An unknown, inaccessible, overridden or conditional declaration
+                    # is not permission to fall through to an ancestor implementation.
+                    writes = writes_this(index.methods[key], owner, desc)
+                    if writes is not None:
+                        row["result"] = dict(type=site["type"], flow="same_receiver", declaration=key,
+                                             source_sha256=hashes["class", owner + ".class"], writes=writes)
+                        del row["result_review"]
+                else:
+                    info = index.methods.get((owner, "<receiver>", "-"))
+                    parent = info[0][1] if info else None
+                    if parent and parent not in seen and ("class", parent + ".class") in hashes:
+                        next_lookups.append((row, parent, {*seen, owner}))
+            lookups = next_lookups

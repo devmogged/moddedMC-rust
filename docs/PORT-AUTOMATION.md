@@ -69,7 +69,14 @@ The same command locates 13 non-constructor returns for review. Storage Drawers 
 
 For captured block suppliers, inspect `variant_families` separately from `factories`. Each site lists the wrapper, captured arguments (zero-based wrapper positions), opaque config calls, allocation and any following method or cast. Its `variants` give literal caller values, destination field, assembled ID and matching blockstate hash. The reader checks a final block-registry holder, an optional forwarding overload and exact Java string joins or literal boolean choices. It never infers an ID from the field name, executes an initializer or binds these entries to Rust.
 
-Storage Drawers 13.11.4 adds **91 IDs at five review sites**: 66 wood drawers, 11 trims, six framed drawers and eight compacting variants. For example, `oak`, `1`, `false` produce `storagedrawers:oak_full_drawers_1`. The later `setMatKey` call still needs review. The four locked archives retain all 221 earlier rows; no extra sites appeared for the other three. This does not establish storage or restart behavior.
+Storage Drawers 13.11.4 adds **91 IDs at five review sites**: 66 wood drawers, 11 trims, six framed drawers and eight compacting variants. For example, `oak`, `1`, `false` produce `storagedrawers:oak_full_drawers_1`. The later `setMatKey` calls now have verified receiver identity: 83 variants return the allocated instance after simple writes, including six same-class casts after an inherited setter; the other eight return directly. Missing methods, replacements, conditional paths and unknown casts stay review-only. This identifies the Java supplier result, not loader behavior, Rust bindings or storage/restart parity.
+
+The four locked archives retain all 221 earlier rows; no extra sites appeared for the other three. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
+
+```sh
+python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.lock.json \
+  --jars cache/port-jars/updates --expect tests/fixtures/port-import/four-factory-evidence.json
+```
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 

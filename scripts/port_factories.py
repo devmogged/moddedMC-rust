@@ -139,6 +139,7 @@ def discover(methods):
 
 
 def scan(jar, *, digest=None, owner=None):
+    from port_factory_receivers import returned
     from port_factory_variants import variant_families
 
     reader = Registrations()
@@ -156,6 +157,7 @@ def scan(jar, *, digest=None, owner=None):
             row["factory_source"] = release.hashes.get(("class", row["factory"][0] + ".class"))
     report = dict(jar=str(jar), sha256=release.sha256, factories=rows)
     if evidence := variant_families(reader, methods, release.hashes):
+        returned(evidence, release.source_path, release.hashes)
         report["variant_families"] = evidence
     return report, reader.labels
 

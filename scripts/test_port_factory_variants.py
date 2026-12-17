@@ -25,6 +25,7 @@ class CapturedVariants(JavaFixture):
                         throw new AssertionError();
                     }
                     public String getPath() { throw new AssertionError(); }
+                    public String getNamespace() { throw new AssertionError(); }
                 }""",
             "trial/Shapes": """
                 import java.util.function.Supplier;
@@ -34,15 +35,28 @@ class CapturedVariants(JavaFixture):
 
                 public class Shapes {
                     interface API { Names create(Registry r, String ns); }
-                    interface Names { Entry register(String path, Supplier<Shape> s); }
+                    interface Names { <T extends Shape> Entry register(String path, Supplier<T> s); }
                     static class Entry {}
                     static class Style {}
                     static class Finish { Finish smooth() { throw new AssertionError(); } }
                     static Finish finish() { throw new AssertionError(); }
                     static class Shape {
                         Shape(int size, boolean dark, Style setting, Finish finish) { throw new AssertionError(); }
-                        Shape recolor(ResourceLocation material) { throw new AssertionError(); }
-                        Object tag(String label) { throw new AssertionError(); }
+                        String shade;
+                        String namespace;
+                        public Shape recolor(ResourceLocation material) {
+                            shade = material.getPath();
+                            namespace = material.getNamespace();
+                            return this;
+                        }
+                        public Object tag(String label) { shade = label; return this; }
+                    }
+                    static class Special extends Shape {
+                        Special(int size, boolean dark, Style style, Finish finish) { super(size, dark, style, finish); }
+                    }
+                    static class Derived extends Shape {
+                        Derived(int size, boolean dark, Style style, Finish finish) { super(size, dark, style, finish); }
+                        public Object tag(String label) { return new Object(); }
                     }
                     static API api = null;
                     static final Names PARTS = api.create(BuiltInRegistries.BLOCK, "trial");
@@ -64,9 +78,14 @@ class CapturedVariants(JavaFixture):
                     }
                     static Entry decorated(String path, int size, boolean dark) {
                         Style style = option(size, dark);
-                        return PARTS.register(path, () -> (Shape) new Shape(size, dark, style, finish()).tag("special"));
+                        return PARTS.<Special>register(path, () -> (Special) new Special(size, dark, style, finish()).tag("special"));
+                    }
+                    static Entry changed(String path, int size, boolean dark) {
+                        Style style = option(size, dark);
+                        return PARTS.<Derived>register(path, () -> (Derived) new Derived(size, dark, style, finish()).tag("fake"));
                     }
                     static final Entry DECOR = decorated("accent", 6, true);
+                    static final Entry SWAP = changed("swap", 6, true);
                     static final Entry LEFT = part(material("slate"), 3, false);
                     static final Entry RIGHT = part(material("slate"), 8, true);
                     static final Entry EXTRA = explicit("spare", 4, false);
@@ -80,7 +99,7 @@ class CapturedVariants(JavaFixture):
         with zipfile.ZipFile(jar, "w") as archive:
             for path in self.root.rglob("*.class"):
                 archive.write(path, path.relative_to(self.root))
-            for name in ("accent", "slate_light_3", "slate_dark_8", "spare", "twin_light_7", "loose_dark_2"):
+            for name in ("accent", "slate_light_3", "slate_dark_8", "spare", "swap", "twin_light_7", "loose_dark_2"):
                 archive.writestr(f"assets/trial/blockstates/{name}.json", "{}")
             archive.writestr("assets/other/blockstates/flint_dark_1.json", "{}")
         return jar
@@ -89,9 +108,12 @@ class CapturedVariants(JavaFixture):
         report, _ = port_factories.scan(self.assemble())
         self.assertEqual(report["factories"], [])
         families = report["variant_families"]
-        self.assertEqual(len(families), 3)
+        self.assertEqual(len(families), 4)
         rows = {row["id"]: {**site, **row} for site in families for row in site["variants"]}
-        self.assertEqual(sorted(rows), ["trial:accent", "trial:slate_dark_8", "trial:slate_light_3", "trial:spare"])
+        self.assertEqual(sorted(rows), ["trial:accent", "trial:slate_dark_8", "trial:slate_light_3",
+                                        "trial:spare", "trial:swap"])
+        self.assertNotIn("result", rows["trial:swap"])
+        self.assertIn("result_review", rows["trial:swap"])
         left = rows["trial:slate_light_3"]
         self.assertEqual(left["field"], "LEFT")
         self.assertEqual(left["arguments"], ["slate", 3, False])
@@ -104,7 +126,16 @@ class CapturedVariants(JavaFixture):
         self.assertNotIn("then", rows["trial:spare"]["allocation"])
         self.assertEqual([call[1] for call in rows["trial:spare"]["allocation"]["calls"]], ["finish", "smooth"])
         self.assertEqual(rows["trial:accent"]["allocation"]["argument"], "special")
-        self.assertEqual(rows["trial:accent"]["allocation"]["cast"], "trial/Shapes$Shape")
+        self.assertEqual(rows["trial:accent"]["allocation"]["cast"], "trial/Shapes$Special")
+        direct = rows["trial:spare"]["result"]
+        self.assertEqual(direct, dict(type="trial/Shapes$Shape", flow="new"))
+        self.assertEqual(left["result"]["flow"], "same_receiver")
+        self.assertEqual(left["result"]["type"], "trial/Shapes$Shape")
+        self.assertEqual([field[1] for field in left["result"]["writes"]], ["shade", "namespace"])
+        inherited = rows["trial:accent"]["result"]
+        self.assertEqual(inherited["type"], "trial/Shapes$Special")
+        self.assertEqual(inherited["declaration"][:2], ("trial/Shapes$Shape", "tag"))
+        self.assertEqual(len(inherited["source_sha256"]), 64)
         for row in rows.values():
             self.assertTrue(row["review"])
             self.assertEqual(len(row["asset_sha256"]), 64)
