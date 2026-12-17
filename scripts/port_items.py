@@ -159,7 +159,7 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def properties(code, methods, values, *, holders=None):
+def property_chain(code, methods, values, *, holders=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.
     for _ in range(4):
@@ -225,6 +225,14 @@ def properties(code, methods, values, *, holders=None):
     return components, meat, remainder
 
 
+def properties(code, methods, values, *, holders=None):
+    """Read properties for callers that cannot register a crafting remainder."""
+    components, meat, remainder = property_chain(code, methods, values, holders=holders)
+    if remainder is not None:
+        raise ValueError("review crafting remainder on custom factory")
+    return components, meat
+
+
 def item_components(factory, modifiers, methods, values, holders=None):
     if modifiers is None:
         raise ValueError("custom item builder")
@@ -268,7 +276,7 @@ def item_components(factory, modifiers, methods, values, holders=None):
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat, remainder = properties(chain, methods, values, holders=holders)
+    components, meat, remainder = property_chain(chain, methods, values, holders=holders)
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
             raise ValueError("custom bowl food")
@@ -330,9 +338,7 @@ def fluent_setters(methods, owner, name, descriptor, operands):
             continue
         try:
             start = code.index(init)
-            components, _, remainder = properties(code[2:start], methods, {})
-            if remainder is not None:
-                raise ValueError("review crafting remainder on custom factory")
+            components, _ = properties(code[2:start], methods, {})
             arguments = operands(code[start + 1:-2])
         except ValueError as error:
             skipped[key] = str(error)

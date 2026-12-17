@@ -142,8 +142,8 @@ def seed_item(reg, methods, ns, path, factory, field, values, holders):
     if (code[:5] != [("NEW", SEED), ("DUP",), ("GETSTATIC", *field), get, ("CHECKCAST",)]
             or code[-2:] != [("INVOKESPECIAL", SEED, "<init>", f"(L{BLOCK};L{port_items.PROPS};)V"), ("ARETURN",)]):
         raise ValueError("seed does not plant this crop")
-    components, meat, remainder = port_items.properties(code[5:-2], methods, values, holders=holders)
-    if meat or remainder is not None or "minecraft:use_remainder" in components:
+    components, meat = port_items.properties(code[5:-2], methods, values, holders=holders)
+    if meat or "minecraft:use_remainder" in components:
         raise ValueError("custom seed properties")
     return dict(label=port_items.item_label(reg, ns, path), model=f"{ns}:item/{path}",
                 factory=list(factory), components=components)

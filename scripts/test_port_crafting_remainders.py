@@ -40,6 +40,12 @@ class CraftRemainderTest(unittest.TestCase):
         settings = [*constructor(items.PROPS), *call(target="GLASS_BOTTLE")]
         self.assertEqual(factory(items.ITEM, settings), ({}, False, "minecraft:glass_bottle"))
 
+    def test_legacy_property_readers_keep_their_contract(self):
+        plain = constructor(items.PROPS)
+        self.assertEqual(items.properties(plain, {}, {}), ({}, False))
+        with self.assertRaisesRegex(ValueError, "review crafting remainder"):
+            items.properties(plain + call(target="BUCKET"), {}, {})
+
     def test_duplicate_unmapped_and_foreign_returns_are_not_guessed(self):
         for expressions in (call() + call(target="BUCKET"),
                             call(target="f_42590_", name="m_41495_"),
