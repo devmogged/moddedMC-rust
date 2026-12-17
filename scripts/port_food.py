@@ -133,7 +133,16 @@ def food(code, methods, holders=None):
             fast = True
         elif (op[:2] == ("INVOKEVIRTUAL", BUILDER) and op[2] in {"build", "m_38767_"}
               and op[3] == f"()L{FOOD};" and i == len(code) - 1):
-            if nutrition is None or modifier is None or not 0 <= nutrition <= 100 or not 0 <= modifier <= 100:
+            if nutrition is None or modifier is None:
+                # The pinned 1.21.1 named builder leaves both fields at JVM
+                # zero and build reads them directly. Do not apply that evidence
+                # to a chain using the separately mapped older SRG operations.
+                if any(len(step) == 4 and step[:2] == ("INVOKEVIRTUAL", BUILDER)
+                       and step[2].startswith("m_") for step in code[3:]):
+                    raise ValueError("invalid nutrition or saturation modifier")
+                nutrition = 0 if nutrition is None else nutrition
+                modifier = 0.0 if modifier is None else modifier
+            if not 0 <= nutrition <= 100 or not 0 <= modifier <= 100:
                 raise ValueError("invalid nutrition or saturation modifier")
             # Preserve Java float multiplication before formatting the generated literals.
             def f32(value):
