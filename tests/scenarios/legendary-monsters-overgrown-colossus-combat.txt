@@ -1,0 +1,41 @@
+# Exercise normal 2.2.4 goal selection. No attack state is injected.
+# Distance > 8 permits charge but not rings, lunge, swing or smash.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-colossus-arena
+cmd gamerule minecraft:mob_griefing false
+cmd attribute @e[tag=colossus,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
+cmd summon minecraft:iron_golem 1035.5 160 1025.5 {NoAI:1b,Tags:["far"]}
+cmd summon minecraft:cow 1030.5 160 1025.5 {NoAI:1b,Tags:["trail"]}
+cmd summon minecraft:cow 1030.5 160 1030.5 {NoAI:1b,Tags:["away"]}
+cmd effect give @e[type=minecraft:cow] minecraft:resistance 180 4 true
+cmd tick unfreeze
+await 25 \[bot\] sound: legendary_monsters:step_sound
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 28t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[tag=colossus,limit=1] Pos
+cmd data get entity @e[tag=far,limit=1] Health
+cmd data get entity @e[tag=trail,limit=1] active_effects
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 160 1025.5 if entity @e[tag=colossus,distance=6..]
+await-cmd 8 following entity data: [1-9][0-9]?(?:[.][0-9]+)?f$ && data get entity @e[tag=far,limit=1] Health
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=trail,nbt={active_effects:[{id:"minecraft:poison",amplifier:2b}]}]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=away,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+cmd kill @e[tag=far]
+cmd kill @e[tag=away]
+cmd kill @e[tag=trail]
+cmd tick sprint 160t
+await 35 \[bot\].*commands.tick.sprint.report
+# Keep a second golem within 5. A real strike must cost health.
+cmd tp @e[tag=colossus,limit=1] 1025.5 160 1025.5
+cmd fill 1023 159 1023 1029 164 1027 minecraft:glass hollow
+cmd summon minecraft:iron_golem 1027.5 160 1025.5 {NoAI:1b,Tags:["near"]}
+cmd tick sprint 50t
+await-all 35 \[bot\] sound: legendary_monsters:posessed_paladin_swing && \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: [1-9][0-9]?(?:[.][0-9]+)?f$ && data get entity @e[tag=near,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach
