@@ -1842,6 +1842,7 @@ pub fn hurt_final(
             ..DownedState::default()
         },
     );
+    interrupt_downed_activity(ivy.id());
     chatter_speak(world, ivy, "downed", None, 1800, 0);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(ivy);
@@ -1853,6 +1854,16 @@ pub fn hurt_final(
         vitals.set(ivy, 1.0);
     }
     (health - 1.0).max(0.0) + absorption
+}
+
+fn interrupt_downed_activity(id: i32) {
+    if let Some(fight) = FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut(&id)
+    {
+        fight.interrupt_for_downing();
+    }
 }
 
 /// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
@@ -1890,15 +1901,7 @@ pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     }
     ivy.reset_fall_distance();
     if state.downed {
-        if let Some(fight) = FIGHTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(&ivy.id())
-        {
-            fight.move_ = None;
-            fight.stance = false;
-            fight.target = None;
-        }
+        interrupt_downed_activity(ivy.id());
         if MOBS
             .get()
             .and_then(|mobs| mobs.health(ivy))
@@ -2256,6 +2259,39 @@ struct Fight {
 }
 
 impl Fight {
+    /// IvyCombatBrain.clear cancels pending impacts and combat recovery.
+    /// The independent retreat recovery cooldown is not an attack timer.
+    fn clear_boxing(&mut self) {
+        self.move_ = None;
+        self.impact_target = None;
+        self.retreat = None;
+        self.stance = false;
+        self.target = None;
+        self.start = 0;
+        self.entering_until = 0;
+        self.ready = 0;
+        self.hook_ready = 0;
+        self.combo_ready = 0;
+        self.dash_ready = 0;
+        self.dodge_ready = 0;
+        self.projectile_ready = 0;
+        self.projectile_punish_until = 0;
+        self.commit_ready = 0;
+        self.committed_pillager = None;
+        self.dodging = false;
+        self.dash_read = DashRead::default();
+        self.sword_damage = None;
+    }
+
+    fn interrupt_for_downing(&mut self) {
+        self.clear_boxing();
+        // IvyTheDragonMerchant.cancelPassiveUse cancels the action, not its
+        // cooldown or the separate task that cleans up already placed water.
+        self.recovery_start = None;
+        self.recovery_kind = None;
+        self.clutch_clip_until = 0;
+    }
+
     fn recovering(&self) -> bool {
         self.retreat
             .as_ref()
@@ -3170,7 +3206,11 @@ fn retreat_has_space(distance: f64, ticks: u64) -> bool {
     distance >= 5.25 || (ticks >= 28 && distance >= 4.0)
 }
 
-fn advance_combat_recovery(world: World<'_>, ivy: Entity<'_>, state: &mut Fight, now: u64) -> bool {
+fn advance_combat_recovery(
+    state: &mut Fight,
+    now: u64,
+    consume: impl FnOnce(RecoveryKind),
+) -> bool {
     let Some(retreat) = state.retreat.as_ref() else {
         return false;
     };
@@ -3179,7 +3219,7 @@ fn advance_combat_recovery(world: World<'_>, ivy: Entity<'_>, state: &mut Fight,
     };
     let age = now.saturating_sub(start);
     if age == 42 {
-        consume_recovery(world, ivy, retreat.kind);
+        consume(retreat.kind);
     }
     if age >= 47 {
         state.retreat = None;
@@ -3199,7 +3239,7 @@ fn retreat_recovery_tick(
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
-    if advance_combat_recovery(world, ivy, state, now) {
+    if advance_combat_recovery(state, now, |kind| consume_recovery(world, ivy, kind)) {
         ai.stop(ivy);
         return true;
     }
@@ -3338,26 +3378,8 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         && let Some(state) = states.get_mut(&ivy.id())
         && state.stance
     {
-        state.move_ = None;
-        state.impact_target = None;
-        state.retreat = None;
-        state.stance = false;
-        state.target = None;
-        state.start = 0;
-        state.entering_until = 0;
-        state.ready = 0;
-        state.hook_ready = 0;
-        state.combo_ready = 0;
-        state.dash_ready = 0;
-        state.dodge_ready = 0;
-        state.projectile_ready = 0;
-        state.projectile_punish_until = 0;
+        state.clear_boxing();
         state.retreat_ready = 0;
-        state.commit_ready = 0;
-        state.committed_pillager = None;
-        state.dodging = false;
-        state.dash_read = DashRead::default();
-        state.sword_damage = None;
         drop(states);
         ai.stop(ivy);
     }
@@ -4232,7 +4254,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         if let Some(mut state) = recovery {
             if combat_allowed(world, ivy) {
                 ai.stop(ivy);
-                advance_combat_recovery(world, ivy, &mut state, now);
+                advance_combat_recovery(&mut state, now, |kind| consume_recovery(world, ivy, kind));
             }
             FIGHTS
                 .lock()
@@ -4653,7 +4675,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
 
 #[cfg(test)]
 mod downed_tests {
-    use super::DownedState;
+    use super::{BOXING, DownedState, Fight, RecoveryKind, Retreat, advance_combat_recovery};
 
     fn downed() -> DownedState {
         DownedState {
@@ -4723,5 +4745,92 @@ mod downed_tests {
         state.interact();
         assert_eq!(state.downed_revive_progress, 60);
         assert_eq!(state.grace, 8);
+    }
+
+    #[test]
+    fn downing_cancels_a_pending_retreat_debit_without_refreshing_the_cooldown() {
+        for kind in [RecoveryKind::Food, RecoveryKind::Milk] {
+            for interrupted in [false, true] {
+                let mut fight = Fight {
+                    retreat: Some(Retreat {
+                        kind,
+                        ticks: 1,
+                        backstep_started: None,
+                        backstep_cooldown: 0,
+                        waiting_for_landing: false,
+                        start: Some(10),
+                    }),
+                    retreat_ready: 130,
+                    ..Fight::default()
+                };
+                let mut debits = Vec::new();
+                let mut status = DownedState::default();
+                for age in 0..=48 {
+                    // Ten ticks down and thirty ticks arising put the first
+                    // combat update back on the old meal's debit tick.
+                    if interrupted && age == 2 {
+                        status = downed();
+                        fight.interrupt_for_downing();
+                    }
+                    if interrupted && age == 12 {
+                        assert!(status.try_revive(20.0, |health| health == 7.0));
+                    }
+                    if status.active() {
+                        assert!(age < 42);
+                        assert!(!status.tick());
+                        continue;
+                    }
+                    advance_combat_recovery(&mut fight, 10 + age, |item| {
+                        assert!(item == kind);
+                        debits.push(age);
+                    });
+                }
+                assert!(!fight.recovering());
+                assert_eq!(fight.retreat_ready, 130);
+                if interrupted {
+                    assert!(debits.is_empty());
+                } else {
+                    assert_eq!(debits, [42]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn downing_clears_attacks_and_passive_use_without_losing_cleanup_or_owner_memory() {
+        let mut fight = Fight {
+            move_: Some(BOXING[0]),
+            stance: true,
+            dodging: true,
+            target: Some(9),
+            impact_target: Some(9),
+            committed_pillager: Some(9),
+            projectile_ready: 90,
+            owner_hurt: Some((12, 100)),
+            clutch_clip_until: 25,
+            ..Fight::default()
+        };
+        let position = moddedmc_api::Pos { x: 2, y: 3, z: 4 };
+        fight.clutch.placed(position);
+        fight.interrupt_for_downing();
+        fight.interrupt_for_downing();
+        fight.apply_committed_impact(|_| panic!("stale impact"));
+        assert!(!fight.stance && !fight.dodging && fight.move_.is_none());
+        assert!(fight.target.is_none() && fight.committed_pillager.is_none());
+        assert_eq!(fight.projectile_ready, 0);
+        assert_eq!(fight.owner_hurt, Some((12, 100)));
+        assert_eq!(fight.clutch_clip_until, 0);
+        assert_eq!(fight.clutch.water, Some((position, 22)));
+        assert_eq!(fight.clutch.cooldown, 80);
+
+        let mut passive = Fight {
+            recovery_start: Some(11),
+            recovery_kind: Some(RecoveryKind::Food),
+            recovery_ready: 111,
+            ..Fight::default()
+        };
+        passive.interrupt_for_downing();
+        assert!(passive.recovery_start.is_none() && passive.recovery_kind.is_none());
+        assert_eq!(passive.recovery_ready, 111);
     }
 }
