@@ -54,6 +54,24 @@ class FortuneBoard(unittest.TestCase):
         self.assertIn('components."minecraft:damage"', forced)
         self.assertIn("clear crafter example:dye 0", forced)
 
+    def test_later_explicit_alternatives_cannot_hide_a_competing_recipe(self):
+        provider = release()
+        source = release(recipe())
+        ordinary = recipe("example:other", 1)
+        ordinary["ingredients"] = [[{"item": "example:other"}, {"item": "example:root"}]]
+        ordinary["tool"] = [{"item": "example:other_knife"}, {"item": "farmersdelight:flint_knife"}]
+        provider.data["provider/recipe/board.json"] = (ordinary, None)
+
+        with self.assertRaisesRegex(ValueError, "shared cutting input and tool with provider/recipe/board.json"):
+            fortune.examples(source, TAGS, provider)
+        ordinary["tool"].pop()
+        result = fortune.examples(source, TAGS, provider)
+        self.assertEqual(len(result["cases"]), 1)
+        self.assertEqual(result["cases"][0]["input"], "example:root")
+        self.assertEqual(fortune.explicit_items([{"tag": "example:roots"}, "#example:knives",
+                                                {"type": "farmersdelight:item_ability", "action": "knife_cut"}]),
+                         set())
+
     def test_compares_against_provider_and_separates_its_conditionals(self):
         addon = release(recipe("addon:root"), dict(recipe(), **{"forge:conditions": []}))
         provider = release(dict(recipe(), **{"neoforge:conditions": []}), recipe("base:root"))

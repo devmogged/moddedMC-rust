@@ -32,11 +32,22 @@ def upper_bound(value, tags):
     return dict(case, chances=chances)
 
 
+def explicit_items(spec):
+    """Only flat literal alternatives; no tag expansion or Java predicates."""
+    result = set()
+    for choice in spec if isinstance(spec, list) else [spec]:
+        if isinstance(choice, dict) and choice.keys() == {"item"}:
+            choice = choice["item"]
+        if isinstance(choice, str) and not choice.startswith("#"):
+            result.add(port_crafting.item(choice))
+    return result
+
+
 def examples(source, tags, provider=None):
     # Neither the drop nor the board records a recipe ID. Refuse ambiguous
     # examples, including a competing ordinary recipe in the loaded provider.
     seen, cases, conditional, ordinary = {}, [], [], []
-    provider_conditional = []
+    provider_conditional, candidates = [], []
     for release in ([provider, source] if provider else [source]):
         for path, (value, _) in sorted(release.data.items()):
             if path.split("/")[1] != "recipe":
@@ -56,13 +67,21 @@ def examples(source, tags, provider=None):
             if pair in seen:
                 raise ValueError(f"{path}: shared cutting input and tool with {seen[pair]}")
             seen[pair] = path
+            record = dict(path=path, **case)
+            candidates.append((record,
+                               explicit_items(value["ingredients"][0]) | {case["input"]},
+                               explicit_items(value["tool"]) | {case["tool"]}))
             if release is source:
                 if min(case["chances"]) < 1:
-                    cases.append(dict(path=path, **case))
+                    cases.append(record)
                 else:
                     ordinary.append(path)
     if not cases:
         raise ValueError("no unconditional chance outputs; use the ordinary --board check")
+    for case in cases:
+        for candidate, inputs, tools in candidates:
+            if candidate is not case and case["input"] in inputs and case["tool"] in tools:
+                raise ValueError(f"{case['path']}: shared cutting input and tool with {candidate['path']}")
     return dict(cases=cases, ordinary=ordinary, conditional=conditional,
                 provider_conditional=provider_conditional)
 
