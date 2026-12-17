@@ -12,15 +12,19 @@ use moddedmc_api::{
     content::{Content, EntitySnapshot, World, WorldExtension},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
-    mobs,
+    mobs, multi_entity_cas,
     player_transactions::BlockEntityEdit,
     stacks,
 };
 
-use crate::abyssal_altar::{self, Nbt};
+use crate::{
+    abyssal_altar::{self, Nbt},
+    deep_one_reputation::{self, DonorCredit},
+};
 
 pub(crate) const TAG: &str = "alexscaves:deep_one_barters";
 pub(crate) const CLAIM: &str = "AbyssalTradeClaim";
+pub(crate) const REWARD: &str = "AbyssalBarterOutput";
 const COOLDOWN: &str = "AbyssalLastDeepOneTrade";
 const OFFER: &str = abyssal_altar::OFFER;
 const DONOR: &str = abyssal_altar::POSSESSION;
@@ -74,6 +78,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Dimension)?;
     content.require_extension(WorldExtension::Random)?;
     mob_ai::require_stateful_goals()?;
+    deep_one_reputation::require()?;
     container_loot::require_entity_loot()?;
     stacks::require()?;
     Ok(())
@@ -134,6 +139,7 @@ fn ready(state: u32, nbt: &Nbt, now: i64) -> bool {
     now.saturating_sub(last) >= 100
         && abyssal_altar::altar_states(state).is_some_and(|(active, _)| !active)
         && !nbt.contains_key(CLAIM)
+        && !nbt.contains_key(REWARD)
         && !nbt.contains_key(abyssal_altar::PENDING)
         && matches!(nbt.get(OFFER), Some(Value::Compound(stack)) if tagged_payment(stack))
 }
@@ -240,6 +246,7 @@ impl StatefulGoal for Approach {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    deep_one_reputation::register(registry)?;
     let goals =
         mob_ai::require_stateful_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
     for role in [Role::DeepOne, Role::Knight, Role::Mage] {
@@ -335,6 +342,62 @@ fn start(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i6
     Some(role.ready_after() as u32)
 }
 
+fn commit_reward(
+    world: World<'_>,
+    pos: Pos,
+    old: &EntitySnapshot,
+    claim: &Nbt,
+    image: &[u8],
+) -> bool {
+    if !claim.contains_key("Donor") {
+        return world.compare_entity(pos, old, image);
+    }
+    let Some(donor) = abyssal_altar::uuid(claim, "Donor") else {
+        return false; // do not credit or consume a corrupt donor record
+    };
+    let (Some(credit), Ok(compare)) = (
+        DonorCredit::prepare(world, donor),
+        multi_entity_cas::require_archive(),
+    ) else {
+        return false;
+    };
+    let committed = compare.compare_archive(
+        world,
+        &[multi_entity_cas::Participant {
+            position: pos,
+            expected: old,
+            replacement: image,
+        }],
+        credit.archive(),
+    );
+    if committed {
+        credit.notify(world);
+    }
+    committed
+}
+
+fn drain_reward(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt) -> Option<u32> {
+    let Value::Compound(reward) = nbt.remove(REWARD)? else {
+        return None;
+    };
+    let bytes = fastnbt::to_bytes(&reward).ok()?;
+    let replacement = fastnbt::to_bytes(&nbt).ok()?;
+    let out = block_output::require_positioned().ok()?;
+    let [x, y, z] = pos.center();
+    // The archive has already been settled. This transfer consumes only the
+    // stored stack, through the existing durable positioned item output.
+    let edit = BlockEntityEdit {
+        position: pos,
+        expected: old,
+        replacement: &replacement,
+    };
+    if out.item(world, edit, &bytes, [x, y + 0.5, z], [0.0; 3]) {
+        Some(RETRY)
+    } else {
+        Some(1)
+    }
+}
+
 fn settle(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i64) -> Option<u32> {
     let Value::Compound(claim) = nbt.remove(CLAIM)? else {
         return None;
@@ -380,28 +443,24 @@ fn settle(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i
         }
         return Some(RETRY);
     };
-    let reward = rewards.pop()?;
+    let reward: Nbt = fastnbt::from_bytes(&rewards.pop()?).ok()?;
     nbt.insert(COOLDOWN.into(), Value::Long(now));
-    if nbt.contains_key(OFFER) {
-        // The release drops beside the altar when a second offering occupies the slot.
-        let out = block_output::require_positioned().ok()?;
-        let updated = fastnbt::to_bytes(&nbt).ok()?;
-        let [x, y, z] = pos.center();
-        let edit = BlockEntityEdit {
-            position: pos,
-            expected: old,
-            replacement: &updated,
-        };
-        out.item(world, edit, &reward, [x, y + 0.5, z], [0.0, 0.0, 0.0]);
-        return Some(RETRY);
-    }
-    let reward: Nbt = fastnbt::from_bytes(&reward).ok()?;
-    nbt.insert(OFFER.into(), Value::Compound(reward));
+    // An occupied shelf cannot displace the later item. The reward stays
+    // inside the journaled altar postimage until the positioned output drains.
+    let reward_slot = if nbt.contains_key(OFFER) {
+        REWARD
+    } else {
+        OFFER
+    };
+    nbt.insert(reward_slot.into(), Value::Compound(reward));
     let updated = fastnbt::to_bytes(&nbt).ok()?;
-    if world.compare_entity(pos, old, &updated)
-        && let Some(active) = abyssal_altar::activation(old.state, true)
-    {
-        world.compare_state(pos, old.state, active);
+    if commit_reward(world, pos, old, &claim, &updated) {
+        if let Some(active) = abyssal_altar::activation(old.state, true) {
+            world.compare_state(pos, old.state, active);
+        }
+        if reward_slot == REWARD {
+            return Some(1);
+        }
     }
     Some(RETRY)
 }
@@ -421,7 +480,9 @@ pub(crate) fn call(world: World<'_>, pos: Pos, old: &EntitySnapshot, nbt: Nbt, n
         }
     }
     let (is_claim, has_offer) = (nbt.contains_key(CLAIM), nbt.contains_key(OFFER));
-    let next = if is_claim {
+    let next = if nbt.contains_key(REWARD) {
+        drain_reward(world, pos, old, nbt)
+    } else if is_claim {
         settle(world, pos, old, nbt, now)
     } else if has_offer {
         start(world, pos, old, nbt, now)
