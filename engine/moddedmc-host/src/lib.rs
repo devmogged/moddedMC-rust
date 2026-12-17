@@ -41,6 +41,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod dimension_destinations;
+mod display_spin;
 mod distant_lod;
 mod dragon_fight_drops;
 mod effects;
