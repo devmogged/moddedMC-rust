@@ -22,6 +22,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Toxic Caves acid mixing and adjacent corrosion
   The [combined reaction](../tests/scenarios/alexscaves-acid-mix-corrosion.txt) checks that water conversion does not suppress horizontal corrosion and that barrel facing is retained.
 - [ ] Abyssal Chasm generation and creatures
+- [ ] Abyssal Altar offerings and Deep One barter
+  The [offering checkpoint](../tests/scenarios/alexscaves-abyssal-altar-escrow.txt) targets one physical item, retained components, ordinary restart and withdrawal. Native validation and the Deep One claim/loot/reputation pipeline remain open.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI

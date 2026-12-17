@@ -1,3 +1,4 @@
+mod abyssal_altar;
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
@@ -127,6 +128,7 @@ impl Mod for AlexsCaves {
         vessels::require()?;
         dinosaur_chops::require(content)?;
         abyssmarine::require()?;
+        abyssal_altar::require(content)?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -172,6 +174,7 @@ impl Mod for AlexsCaves {
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         abyssmarine::register(content, physics, registry)?;
+        abyssal_altar::register(registry)?;
         ambersol::register(content, physics, light, registry)?;
         dinosaur_chops::register(content, physics, registry)?;
         candy_decor::register(content, physics, registry)?;
@@ -282,6 +285,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }

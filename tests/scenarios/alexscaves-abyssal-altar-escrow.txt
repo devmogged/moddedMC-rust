@@ -1,0 +1,51 @@
+# Survival deposits one marked item, remains inert with no Deep One, survives restart,
+# and returns it without debiting a completely different selected hand stack.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+cmd fill 1028 199 1023 1035 205 1033 minecraft:stone
+cmd fill 1029 200 1024 1034 204 1032 minecraft:air
+cmd setblock 1031 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+cmd setblock 1033 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 1031.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd clear diver
+bot hotbar 0
+cmd item replace entity diver hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={Marker:884}] 3
+cmd item replace entity diver weapon.offhand with minecraft:stick[minecraft:custom_data={Marker:885}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 10 ^Test passed$ && execute if data block 1031 200 1026 {AbyssalOffering:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{Marker:884}}}} if data entity diver Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Marker:884}}}] if block 1031 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+await-cmd 5 ^Test passed$ && execute if data entity diver Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{Marker:885}}}]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+await-cmd 10 ^Test passed$ && execute if data block 1031 200 1026 {AbyssalOffering:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{Marker:884}}}}
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 1031.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd item replace entity diver hotbar.1 with minecraft:stick[minecraft:custom_data={Marker:886}] 2
+bot hotbar 1
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 12 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn if data entity diver Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Marker:884}}}] if data entity diver Inventory[{Slot:1b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Marker:886}}}]
+# An empty altar with the spare hand and a different block are not this offering.
+await-cmd 5 ^Test passed$ && execute unless data block 1033 200 1026 AbyssalOffering if data entity diver Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{Marker:885}}}]
+cmd gamemode creative diver
+bot hotbar 0
+cmd tp diver 1033.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1033\.5.*1028\.5
+bot use 1033 200 1026 south main 0.5 0.85 1.0
+await-cmd 10 ^Test passed$ && execute if data block 1033 200 1026 {AbyssalOffering:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{Marker:884}}}} if data entity diver Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Marker:884}}}] if block 1033 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error:
+bot quit
+stop
