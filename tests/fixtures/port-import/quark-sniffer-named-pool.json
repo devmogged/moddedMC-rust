@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "policy": {
+    "source": {
+      "mod": "quark",
+      "class": "org/violetmoon/quark/content/world/module/AncientWoodModule",
+      "method": "onLootTableLoad",
+      "category": "world",
+      "table_symbol": "SNIFFER_DIGGING",
+      "unused_settings": [
+        "sniffingLootWeight",
+        "sniffingLootQuality"
+      ]
+    },
+    "releases": [
+      {
+        "version": "4.1-489",
+        "sha512": "7ca043eb92385cd56ffc3da33448026e6326fe7c30c3bdc5a36ece70ec858572bb40780055d6b8b6c3259beba66973de3d0047c6156aac46a334dea6eddf3055"
+      },
+      {
+        "version": "4.1-490",
+        "sha512": "21ca6eb4a94ec62bb58e4d67d685e9c50564692159744c8a69f52650691c75b0f0b7040a39383f7299cae3c180e02097cd6db68a6957ab9b21a46549235438a2"
+      }
+    ],
+    "native": {
+      "source_sha256": "4f28bc9ceee955883d770db1d13a6a62cf24fbe4902b5ce74bf1608106269a33",
+      "pool_index": 0,
+      "count": 1,
+      "weight": 1,
+      "quality": 0
+    },
+    "layouts": {
+      "main_first": [
+        "main",
+        "bonus"
+      ],
+      "main_reordered": [
+        "bonus",
+        "main"
+      ],
+      "main_absent": [
+        "bonus"
+      ],
+      "duplicate_main": [
+        "main",
+        "main"
+      ],
+      "empty": []
+    }
+  },
+  "expected": {
+    "scope": "source_review_only",
+    "class_sha256": "544fc96efb9ab2c9d127f3ad1ebf0770d1bf30d0670617d2521b0535c288f20e",
+    "zeta_ranges": {
+      "4.1-489": "[1,1.2)",
+      "4.1-490": "[1,1.2)"
+    },
+    "lifecycle": {
+      "module": "Lorg/violetmoon/zeta/module/ZetaLoadModule;",
+      "category": "world",
+      "handler": "onLootTableLoad(Lorg/violetmoon/zeta/event/play/loading/ZLootTableLoad;)V",
+      "event": "Lorg/violetmoon/zeta/event/bus/PlayEvent;",
+      "state": "declared_lifecycle_only"
+    },
+    "route": {
+      "selector": "main",
+      "table_symbol": "net/minecraft/world/level/storage/loot/BuiltInLootTables.SNIFFER_DIGGING",
+      "item_field": "ancient_sapling",
+      "missing_pool": "skip",
+      "insertion": "one_competing_item_entry",
+      "weight": "builder_default",
+      "quality": "builder_default",
+      "count": "builder_default"
+    },
+    "declared_but_unused_settings": {
+      "sniffingLootWeight": 1,
+      "sniffingLootQuality": 0
+    },
+    "native_reviewed_facts": {
+      "source_sha256": "4f28bc9ceee955883d770db1d13a6a62cf24fbe4902b5ce74bf1608106269a33",
+      "pool_index": 0,
+      "count": 1,
+      "weight": 1,
+      "quality": 0
+    },
+    "pool_layouts": {
+      "main_first": {
+        "named_index": 0,
+        "native_index": 0,
+        "verdict": "matching_selection_only"
+      },
+      "main_reordered": {
+        "named_index": 1,
+        "native_index": 0,
+        "verdict": "different_pool_selection"
+      },
+      "main_absent": {
+        "named_index": null,
+        "native_index": 0,
+        "verdict": "different_pool_selection"
+      },
+      "duplicate_main": {
+        "named_index": null,
+        "native_index": 0,
+        "verdict": "ambiguous_named_pool_review"
+      },
+      "empty": {
+        "named_index": null,
+        "native_index": null,
+        "verdict": "no_pool_selected"
+      }
+    }
+  }
+}
