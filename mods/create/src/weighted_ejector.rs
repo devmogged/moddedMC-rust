@@ -158,6 +158,48 @@ impl Saved {
         true
     }
 
+    // A direct UP arrival and a manual top insertion share exact-stack capacity,
+    // but only the former requires a charged recipient and a complete fit.
+    fn admit(&mut self, incoming: &Value, natural: i32, direct: bool) -> i32 {
+        if direct && self.state != Lid::Charged {
+            return 0;
+        }
+        let capacity = if self.stack_size == 0 {
+            natural
+        } else {
+            natural.min(i32::from(self.stack_size))
+        };
+        let existing = match &self.held_item {
+            Some(held)
+                if crate::belt_inventory::with_count(&held.item, 1)
+                    == crate::belt_inventory::with_count(incoming, 1) =>
+            {
+                count(&held.item)
+            }
+            Some(_) => return 0,
+            None => 0,
+        };
+        let amount = count(incoming);
+        let admitted = amount.min(capacity.saturating_sub(existing));
+        if admitted <= 0 || (direct && admitted != amount) {
+            return 0;
+        }
+
+        let combined = crate::belt_inventory::with_count(incoming, existing + admitted);
+        if let Some(held) = self.held_item.as_mut() {
+            held.item = combined;
+        } else {
+            let mut carried = TransportedItemStack::new(combined);
+            carried.pos = if direct { 0.5 } else { 0.25 };
+            carried.prev_pos = carried.pos;
+            if direct {
+                carried.in_direction = 1; // UP
+            }
+            self.held_item = Some(carried);
+        }
+        admitted
+    }
+
     fn step_flights(&mut self) {
         for flight in &mut self.launched_items {
             if !flight.due() {
@@ -273,7 +315,7 @@ pub(crate) fn use_item(
     let Some(hand) = context.stack.read() else {
         return take_held(context, &expected, fields, next);
     };
-    let Ok(mut incoming) = fastnbt::from_bytes::<Value>(&hand) else {
+    let Ok(incoming) = fastnbt::from_bytes::<Value>(&hand) else {
         return BlockUseResult::Fail;
     };
     if crate::processing_recipes::item_id(&incoming) == Some("create:wrench") {
@@ -281,22 +323,7 @@ pub(crate) fn use_item(
     }
     let amount = count(&incoming);
     let natural = TransportedItemStack::new(incoming.clone()).max_count();
-    let capacity = if next.stack_size == 0 {
-        natural
-    } else {
-        natural.min(i32::from(next.stack_size))
-    };
-    let existing = match &next.held_item {
-        Some(held)
-            if crate::belt_inventory::with_count(&held.item, 1)
-                == crate::belt_inventory::with_count(&incoming, 1) =>
-        {
-            count(&held.item)
-        }
-        Some(_) => return BlockUseResult::Fail,
-        None => 0,
-    };
-    let admitted = amount.min(capacity.saturating_sub(existing));
+    let admitted = next.admit(&incoming, natural, false);
     if admitted <= 0 {
         return BlockUseResult::Fail;
     }
@@ -310,15 +337,6 @@ pub(crate) fn use_item(
     } else {
         return BlockUseResult::Fail;
     };
-    incoming = crate::belt_inventory::with_count(&incoming, existing + admitted);
-    if let Some(held) = next.held_item.as_mut() {
-        held.item = incoming;
-    } else {
-        let mut carried = TransportedItemStack::new(incoming);
-        carried.pos = 0.25;
-        carried.prev_pos = 0.25;
-        next.held_item = Some(carried);
-    }
     let Some(replacement) = encode(fields, &next) else {
         return BlockUseResult::Fail;
     };
@@ -355,6 +373,31 @@ pub(crate) fn event(
     {
         view.clear(world);
     }
+}
+
+/// Prepare only full direct arrivals. For a denied, partial, changed or
+/// unloaded target, flight custody stays with the source until settlement.
+fn prepare_arrival(
+    kinetics: &crate::kinetics::Kinetics,
+    states: &crate::StateIds,
+    destination: moddedmc_api::Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+) -> Option<(Option<crate::depot::DepotBehaviour>, Vec<u8>)> {
+    if crate::depot::is_depot(states, expected.state) {
+        let (depot, replacement) =
+            crate::depot::prepare_weighted_arrival(kinetics, destination, expected, item)?;
+        return Some((Some(depot), replacement));
+    }
+    let crate::kinetics::Kind::WeightedEjector(facing) = states.kind(expected.state)? else {
+        return None;
+    };
+    let (fields, mut target) = load(expected, facing)?;
+    let natural = TransportedItemStack::new(item.clone()).max_count();
+    if target.admit(item, natural, true) == 0 {
+        return None;
+    }
+    Some((None, encode(fields, &target)?))
 }
 
 pub(crate) fn tick(
@@ -410,9 +453,8 @@ pub(crate) fn tick(
             && let Some((settled, flight)) = next.prepare_settlement(index)
             && let Some(destination) = flight.target.block_pos(pos)
             && let Some(target) = world.entity_snapshot(destination)
-            && crate::depot::is_depot(states, target.state)
             && let Some((depot, target_bytes)) =
-                crate::depot::prepare_weighted_arrival(kinetics, destination, &target, &flight.item)
+                prepare_arrival(kinetics, states, destination, &target, &flight.item)
             && let Some(source_bytes) = encode(fields.clone(), &settled)
             && let Ok(cells) = multi_entity_cas::require()
             && cells.compare(
@@ -431,8 +473,10 @@ pub(crate) fn tick(
                 ],
             )
         {
-            kinetics.depots.insert(destination, depot);
-            world.update_comparator_output(destination);
+            if let Some(depot) = depot {
+                kinetics.depots.insert(destination, depot);
+                world.update_comparator_output(destination);
+            }
             kinetics
                 .weighted_ejector_views
                 .entry(pos)
@@ -441,18 +485,15 @@ pub(crate) fn tick(
             continue;
         }
 
-        // The first supported settlement target is an ordinary native Depot.
-        // A target probe describes acceptance; it never mutates the recipient.
+        // A target probe describes full acceptance; it never mutates the recipient.
         let destination_ready = next
             .target
             .block_pos(pos)
             .and_then(|to| world.entity_snapshot(to).map(|target| (to, target)))
             .is_some_and(|(to, target)| {
-                crate::depot::is_depot(states, target.state)
-                    && next.held_item.as_ref().is_some_and(|held| {
-                        crate::depot::prepare_weighted_arrival(kinetics, to, &target, &held.item)
-                            .is_some()
-                    })
+                next.held_item.as_ref().is_some_and(|held| {
+                    prepare_arrival(kinetics, states, to, &target, &held.item).is_some()
+                })
             });
         next.launch_centered(destination_ready);
         let compatible = fastnbt::to_bytes(&next)
@@ -475,6 +516,33 @@ pub(crate) fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_arrival_requires_charged_full_fit_and_preserves_components() {
+        let mut receiver = Saved::placed(5).unwrap();
+        let single = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32,
+            "components":{"minecraft:custom_data":{"ejector_proof":17i32}}});
+        let different = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32,
+            "components":{"minecraft:custom_data":{"ejector_proof":18i32}}});
+        let pair = crate::belt_inventory::with_count(&single, 2);
+        assert_eq!(receiver.admit(&single, 64, true), 0);
+        assert!(receiver.held_item.is_none());
+
+        receiver.state = Lid::Charged;
+        receiver.powered = true; // A charged, powered receiver can hold without relaunching.
+        receiver.stack_size = 2;
+        assert_eq!(receiver.admit(&single, 64, true), 1);
+        let first = receiver.held_item.as_ref().unwrap();
+        assert_eq!(first.pos, 0.5);
+        assert_eq!(first.prev_pos, 0.5);
+        assert_eq!(first.in_direction, 1);
+        assert_eq!(receiver.admit(&different, 64, true), 0);
+        assert_eq!(receiver.admit(&pair, 64, true), 0);
+        assert_eq!(receiver.held_item.as_ref().unwrap().item, single);
+        assert_eq!(receiver.admit(&single, 64, true), 1);
+        assert_eq!(receiver.held_item.as_ref().unwrap().item, pair);
+        assert!(!receiver.launch_centered(true));
+    }
 
     #[test]
     fn guard_and_flight_keep_the_full_marked_stack_until_settlement() {
