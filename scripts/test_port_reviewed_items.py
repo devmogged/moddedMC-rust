@@ -101,6 +101,67 @@ class ReviewedItems(unittest.TestCase):
 
 
 class ReviewedJavaSupplier(JavaFixture):
+    def test_explicit_forge_constructor_groups_do_not_expand_to_the_whole_registry(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": "public class Item {}",
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject<T> {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                public class DeferredRegister<T> {
+                    public RegistryObject<T> register(String name, Supplier<T> s) {
+                        throw new AssertionError("must never run");
+                    }
+                }
+            """,
+            "demo/Catalog": """
+                import net.minecraft.world.item.Item;
+                import net.minecraftforge.registries.*;
+                public class Catalog {
+                    static class Bucket extends Item {}
+                    static class Rake extends Item {}
+                    static DeferredRegister<Item> r = new DeferredRegister<>();
+                    static RegistryObject<Item> a = r.register("bucket", () -> new Bucket());
+                    static RegistryObject<Item> b = r.register("rake", () -> new Rake());
+                    static RegistryObject<Item> c = r.register("meal", () -> new Item());
+                }
+            """
+        })
+        jar = self.root / "forge.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            for p in self.root.rglob("*.class"):
+                z.write(p, p.relative_to(self.root))
+        policy = profile()
+        policy["sha256"] = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy["catalogs"] = {"demo/Catalog": {"1": ["bucket", "rake"]}}
+        policy["food"] = {}
+        groups = {"demo/Catalog$Bucket": ["bucket"], "demo/Catalog$Rake": ["rake"]}
+        policy["wrapper"] = dict(reviewed.FORGE_WRAPPER, forge_constructors=groups)
+        data, _ = port_factories.scan(jar, digest=policy["sha256"])
+        self.assertEqual(len(data["factories"]), 3)
+        specs = reviewed.expectations(policy, data)
+        self.assertEqual(set(specs), {"sample:bucket", "sample:rake"})
+        self.assertIsNone(port_item_probe.fields(specs["sample:bucket"])["minecraft:food"])
+
+        # Do not reinterpret the default supplier-returning schema as Forge.
+        for wrapper in [reviewed.FORGE_WRAPPER, dict(policy["wrapper"], opcode="INVOKESTATIC"),
+                        dict(policy["wrapper"], owner="demo/Other"), dict(policy["wrapper"], forge_constructors={}),
+                        dict(policy["wrapper"], forge_constructors={"demo/Catalog$Bucket": ["bucket"]}),
+                        dict(policy["wrapper"], forge_constructors={"demo/Catalog$Bucket": ["bucket", "rake"]}),
+                        dict(policy["wrapper"], forge_constructors=dict(groups, extra=["rake"]))]:
+            with self.subTest(wrapper=wrapper), self.assertRaises(ValueError):
+                reviewed.expectations(dict(policy, wrapper=wrapper), data)
+
+        bucket = next(r for r in data["factories"] if r["path"] == "bucket")
+        others = [r for r in data["factories"] if r is not bucket]
+        for change in [dict(review="unresolved factory body"), dict(shape="reference"), dict(constructor=None),
+                       dict(register=(reviewed.FORGE, "register", reviewed.SIGNATURE)), dict(opcode="INVOKESTATIC")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                reviewed.expectations(policy, dict(data, factories=others + [dict(bucket, **change)]))
+        for other in [dict(bucket, path="unreviewed_bucket"), dict(bucket, constructor="demo/Other"),
+                      dict(bucket, path="meal")]:
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                reviewed.expectations(policy, dict(data, factories=data["factories"] + [other]))
+
     def test_pinned_supplier_is_read_without_executing_java(self):
         self.compile_fixture({"demo/Catalog": """
             import java.util.function.Supplier;
