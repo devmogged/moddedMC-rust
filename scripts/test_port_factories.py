@@ -13,6 +13,61 @@ from port_test_fixture import JavaFixture
 
 
 class Factories(JavaFixture):
+    def test_supplier_arguments_are_complete_symbolic_evidence_not_bindings(self):
+        self.compile_fixture({"demo/Makers": """
+            import java.util.function.Supplier;
+            public class Makers {
+                static class Kind {}
+                static class Options {}
+                static class Thing {
+                    Thing(Kind kind, int level, boolean flag, Options props) { throw new AssertionError(); }
+                }
+                static final Supplier<Kind> kind = () -> { throw new AssertionError(); };
+                static Kind field;
+                static int variable;
+                static int helper() { return 42; }
+                static void define(String name, Supplier<Thing> f) { throw new AssertionError(); }
+                static {
+                    define("egg", () -> new Thing(kind.get(), -8, true, new Options()));
+                    define("variant", () -> new Thing(field, 1, false, new Options()));
+                    define("computed", () -> new Thing(field, helper(), false, new Options()));
+                    define("mutable", () -> new Thing(field, variable, false, new Options()));
+                    define("choice", () -> new Thing(variable > 0 ? field : kind.get(), 0, true, new Options()));
+                }
+            }
+        """})
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.rglob("*.class"):
+                archive.write(path, path.relative_to(self.root))
+        report, _ = port_factories.scan(jar)
+        rows = {row["path"]: row for row in report["factories"]}
+        self.assertEqual(rows["egg"]["arguments"], [
+            dict(descriptor="Ldemo/Makers$Kind;", supplier=("demo/Makers", "kind", port_factories.SUPPLIER)),
+            dict(descriptor="I", literal="-8"), dict(descriptor="Z", literal="1"),
+            dict(descriptor="Ldemo/Makers$Options;", new="demo/Makers$Options")])
+        self.assertEqual(rows["variant"]["arguments"][0]["field"], ("demo/Makers", "field", "Ldemo/Makers$Kind;"))
+        for name in ("computed", "mutable", "choice"):
+            self.assertNotIn("arguments", rows[name])
+        self.assertNotIn("shape", rows["choice"])
+        self.assertFalse(port_factories.reviewed(rows["egg"], "demo.Makers$Thing", "define", "demo"))
+
+    def test_constructor_arguments_reject_partial_mistyped_or_opaque_operands(self):
+        holder = "net/neoforged/neoforge/registries/DeferredBlock"
+        field = ("GETSTATIC", "demo/Types", "PLANT", f"L{holder};")
+        call = ("INVOKEVIRTUAL", holder, "get", "()Ljava/lang/Object;")
+        cast = ("CHECKCAST", "demo/Block")
+        code = [field, call, cast, ("DOUBLE", "1.5"), ("INT", "0")]
+        signature = "(Ldemo/Block;DZ)V"
+        self.assertEqual(port_factories.constructor_arguments(code, signature)[0]["supplier"], field[1:])
+        for bad in (code[:-1], code + [("INT", "1")], code[:-1] + [("INT", "2")],
+                    [field, call, ("CHECKCAST", "demo/Other"), *code[3:]],
+                    [field, ("INVOKEVIRTUAL", "demo/Other", *call[2:]), *code[2:]],
+                    [("GETSTATIC", "?", *field[2:]), *code[1:]]):
+            self.assertIsNone(port_factories.constructor_arguments(bad, signature))
+        for desc in ("(Ldemo/Block;FZ)V", "([Ldemo/Block;DZ)V", "(Ldemo/Block;DZ)I", "(Ldemo//Block;DZ)V", "()V"):
+            self.assertIsNone(port_factories.constructor_arguments(code, desc))
+
     def test_property_factory_keeps_field_reads_without_approving_a_constructor(self):
         self.compile_fixture({"demo/Upgrades": """
             import java.util.function.Function;

@@ -9,6 +9,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from port_classfile import constructor
 from port_crafting import item
 from port_items import NEO, PROPS, Registrations, method_groups, registries
 from port_jar import Release, changed_files, decode, safe_path, write_files
@@ -39,6 +40,54 @@ def inputs(body):
     return sorted({op[1:] for op in body if op[0] in {"GETSTATIC", "GETFIELD"}})
 
 
+# Descriptors and operands are evidence, not values obtained by running the
+# mod. A field can change on every invocation; never turn it into a constant.
+PARAMETER = re.compile(r"[IZFD]|L[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;")
+CONSTANTS = {"I": "INT", "Z": "INT", "F": "FLOAT", "D": "DOUBLE", "Ljava/lang/String;": "STRING"}
+GETTERS = {"java/util/function/Supplier": "INVOKEINTERFACE",
+           **{NEO.rsplit("/", 1)[0] + "/Deferred" + kind: "INVOKEVIRTUAL"
+              for kind in ("Holder", "Block", "Item")}}
+
+
+def constructor_arguments(code, descriptor):
+    """Require a complete, in-order stack of simple operands for one direct new."""
+    types = PARAMETER.findall(descriptor)
+    if (not types or len(types) > 32 or "(" + "".join(types) + ")V" != descriptor
+            or not len(types) <= len(code) <= 3 * len(types) or any("?" in op for op in code)):
+        return None
+    result = []
+    i = 0
+    for expected in types:
+        if i >= len(code):
+            return None
+        op = code[i]
+        value = dict(descriptor=expected)
+        if len(op) == 2 and op[0] == CONSTANTS.get(expected):
+            # ReadRegistrations emits finite JVM constants, not expressions.
+            if expected == "Z" and op[1] not in ("0", "1"):
+                return None
+            value["literal"] = op[1]
+        elif expected.startswith("L") and code[i:i+3] == constructor(expected[1:-1]):
+            value["new"] = expected[1:-1]
+            i += 2
+        elif expected.startswith("L") and op[0] == "GETSTATIC" and len(op) == 4:
+            holder = op[3][1:-1]
+            if op[3] == expected:
+                value["field"] = op[1:]
+            elif (holder in GETTERS and op[3] == f"L{holder};"
+                  and code[i+1:i+3] == [(GETTERS[holder], holder, "get", "()Ljava/lang/Object;"),
+                                        ("CHECKCAST", expected[1:-1])]):
+                value["supplier"] = op[1:]
+                i += 2
+            else:
+                return None
+        else:
+            return None
+        result.append(value)
+        i += 1
+    return result if i == len(code) else None
+
+
 def implementation(handle, methods):
     kind, owner, name, desc = handle[3:]
     if kind == "CONSTRUCTOR" and name == "<init>":
@@ -61,7 +110,10 @@ def implementation(handle, methods):
                         parameter=parameter[1], reads=inputs(body),
                         code_sha256=hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest(),
                         review="review properties and constructor arguments")
-        return dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
+        row = dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
+        if body[1][1] != "?" and (args := constructor_arguments(body[3:-2], row["descriptor"])):
+            row["arguments"] = args
+        return row
     # A builder can capture an entity or block-entity constructor. Keep the
     # distinction from construction of the registry entry itself.
     nested = [op for op in body if op[0] == "LAMBDA" and op[3] == "CONSTRUCTOR"]
@@ -358,7 +410,9 @@ def main(argv=None):
                 reports.append(report)
             else:
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
-                print(entry.get("port", entry["jar"]), dict(counts))
+                typed = sum("arguments" in row for row in report["factories"])
+                print(entry.get("port", entry["jar"]), dict(counts),
+                      f"{typed}/{counts['supplier']} suppliers with typed arguments (review only)")
         if args.json:
             print(json.dumps(reports, sort_keys=True, indent=2))
         return 0
