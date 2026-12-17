@@ -16,8 +16,8 @@ bot use-item main
 await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 bot click-label minecraft:birch_forest
 await 10 Compass search started
-await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
-await 5 Compass uses remaining: 1/2
+# The success and wear messages may arrive in either order. Require both chat packets.
+await-all 15 \[bot\] chat: .*Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld && \[bot\] chat: .*Compass uses remaining: 1/2
 bot hotbar 1
 wait 1
 bot use-item main
@@ -36,8 +36,7 @@ bot use-item main
 await 10 \[bot\] dialog: .*Compass uses remaining: 1/2
 bot click-label minecraft:birch_forest
 await 10 Compass search started
-await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
-await 5 Compass uses remaining: 0/2
+await-all 15 \[bot\] chat: .*Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld && \[bot\] chat: .*Compass uses remaining: 0/2
 bot use-item main
 wait 1
 reject \[bot\] dialog:|Compass search started
@@ -108,16 +107,14 @@ cmd gamemode creative tester
 wait 1
 bot click-label minecraft:birch_forest
 await 10 Compass search started
-await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
-await 5 Compass uses remaining: 2/2
+await-all 15 \[bot\] chat: .*Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld && \[bot\] chat: .*Compass uses remaining: 2/2
 cmd gamemode survival tester
 wait 1
 bot use-item main
 await 10 \[bot\] dialog: .*Compass uses remaining: 2/2
 bot click-label minecraft:birch_forest
 await 10 Compass search started
-await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
-await 5 Compass uses remaining: 1/2
+await-all 15 \[bot\] chat: .*Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld && \[bot\] chat: .*Compass uses remaining: 1/2
 reject \[bot\] error:|panicked
 bot quit
 stop
