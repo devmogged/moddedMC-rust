@@ -189,17 +189,18 @@ def block_declarations(methods):
 
 
 @cache
-def templates():
+def _template_data():
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
     raw = json.loads(data.read_text(encoding="utf-8"))
-    blocks, sounds = {}, {}
+    blocks, sounds, placements = {}, {}, {}
     axes = next(b["properties"] for b in raw["blocks"] if b["name"] == "oak_log")
     cube = raw["shapes"].index({"min": [0, 0, 0], "max": [1, 1, 1]})
     for block in raw["blocks"]:
         state = next(s for s in block["states"] if s["id"] == block["default_state_id"])
         name = "minecraft:" + block["name"]
-        sound = raw["sound_types"][state["sound_type"]]["name"]
-        sounds.setdefault(sound, name)
+        sound = raw["sound_types"][state["sound_type"]]
+        sounds.setdefault(sound["name"], name)
+        placements[name] = sound["place_sound"]
         pillar = block["properties"] == axes and len(block["states"]) == 3
         if block["properties"] and not pillar:
             continue
@@ -215,7 +216,16 @@ def templates():
             blocks[block["name"].upper()]["emission"] = state["luminance"]
         if pillar:
             blocks[block["name"].upper()]["axis"] = True
-    return blocks, sounds
+    return blocks, sounds, placements
+
+
+def templates():
+    return _template_data()[:2]
+
+
+def placement_sounds():
+    """Resolve the event by sound template, independently of the physical carrier."""
+    return _template_data()[2]
 
 
 @cache
@@ -636,6 +646,7 @@ def scenario(lines, blocks):
     if not blocks or len(blocks) > 1024:
         raise ValueError("select between 1 and 1024 blocks per trial")
     counts, reloads = [], []
+    sounds = placement_sounds()
     lines.extend(["cmd difficulty peaceful", "bot hotbar 0"])
     for index, (key, spec) in enumerate(sorted(blocks.items())):
         if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", key):
@@ -657,6 +668,10 @@ def scenario(lines, blocks):
             f'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}",count:{n}}}]',
             f"bot place {x} 151 {z} up",
         ]
+        sound = sounds.get(spec["sound"])
+        if not sound or not re.fullmatch(r"[a-z0-9_./-]+", sound):
+            raise ValueError(f"unknown placement sound for {key}")
+        lines.append(rf"await 5 \[bot\] sound: {re.escape(sound)}$")
         check = f"if block {target} {key}"
         if kind == "pillar":
             check += "[axis=y]"

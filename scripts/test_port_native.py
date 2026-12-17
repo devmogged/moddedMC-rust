@@ -675,11 +675,25 @@ class NativeTest(JavaFixture):
         block = blocks["demo:pillar"]
         self.assertEqual((block["hardness"], block["resistance"]), (2.5, 2.5))
         self.assertEqual([v[0] for v in block["variants"]], ["axis=y", "axis=x", "axis=z"])
-        scenario = port_native.scenario(["demo"], blocks, blocks=True).decode()
+        # The placement event belongs to the material, not the collision carrier.
+        player_blocks = dict(blocks)
+        player_blocks["demo:copy"] = dict(blocks["demo:copy"], sound="minecraft:copper_grate")
+        sounds = {"minecraft:stone": "block.stone.place", "minecraft:copper_grate": "block.copper_grate.place"}
+        with patch("port_blocks.placement_sounds", return_value=sounds):
+            scenario = port_native.scenario(["demo"], player_blocks, blocks=True).decode()
+        self.assertIn("bot place 4 151 4 up\n" + r"await 5 \[bot\] sound: block\.copper_grate\.place$", scenario)
+        self.assertIn("bot place 9 151 4 up\n" + r"await 5 \[bot\] sound: block\.stone\.place$", scenario)
         self.assertIn("demo:pillar[axis=x]", scenario.split("stop\nstart\n")[1])
         files = port_native.outputs(self.root / "demo", release, blocks, True)
         tag = self.root / "demo/resources/data/minecraft/tags/block/mineable/pickaxe.json"
         self.assertEqual(json.loads(files[tag]), {"values": ["demo:pillar"]})
+
+    def test_block_scenario_rejects_unknown_or_invalid_placement_sounds(self):
+        blocks = {"demo:case": dict(kind="cube", sound="minecraft:stone", drops=1)}
+        for sounds in ({}, {"minecraft:stone": "block.stone.place\ncmd stop"}):
+            with (self.subTest(sounds=sounds), patch("port_blocks.placement_sounds", return_value=sounds),
+                  self.assertRaisesRegex(ValueError, "unknown placement sound")):
+                port_native.scenario(["demo"], blocks, blocks=True)
 
     def test_block_updates_protect_loot_and_retired_mining_tags(self):
         port = self.root / "rocks"
