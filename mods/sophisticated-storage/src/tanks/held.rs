@@ -22,6 +22,8 @@ use super::{
     is_state, partitions, targets, tier,
 };
 
+mod cauldron;
+
 const NEXT: &str = "next_mode";
 const PREVIOUS: &str = "previous_mode";
 const MODE: &str = "sophisticatedstorage:tank_item_mode";
@@ -279,7 +281,8 @@ fn transfer_ray(ctx: &PreUseRay<'_>) -> bool {
     // a source fluid in front of that block must still take precedence.
     if let Some(target) = ctx.block
         && (mode(&held) == 2 || source_hit(ctx) == Some(target))
-        && transfer_provider(ctx, &held, target).is_some()
+        && (transfer_provider(ctx, &held, target).is_some()
+            || cauldron::transfer(ctx, &held, target).is_some())
     {
         return true;
     }

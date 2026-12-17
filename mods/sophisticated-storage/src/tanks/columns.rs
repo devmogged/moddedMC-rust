@@ -639,25 +639,64 @@ pub(super) fn exchange_hand_at(
     keep_hand: bool,
 ) -> Option<bool> {
     let api = multi_entity_cas::require_player().ok()?;
+    settle_hand(
+        player,
+        hand,
+        before,
+        held,
+        next,
+        keep_hand,
+        |slots, spill| {
+            if slots.is_empty() {
+                return Some(commit(world, edits));
+            }
+            if !spill {
+                return Some(api.compare_player(world, player, slots, &changes(edits), None));
+            }
+            let ([(position, expected, replacement)], [debit]) = (edits, slots) else {
+                return Some(false);
+            };
+            Some(player_transactions::require().ok()?.compare_block_drop(
+                world,
+                player,
+                SlotEdit { ..*debit },
+                BlockEntityEdit {
+                    position: *position,
+                    expected,
+                    replacement,
+                },
+                next,
+            ))
+        },
+    )
+}
+
+/// Plan the hand debit and one result together. The caller must compare its
+/// fluid source, every slot, and any overflow in a single host transaction.
+pub(super) fn settle_hand(
+    player: Entity<'_>,
+    hand: u32,
+    before: &[u8],
+    held: &Compound,
+    next: &[u8],
+    keep_hand: bool,
+    commit: impl FnOnce(&[SlotEdit<'_>], bool) -> Option<bool>,
+) -> Option<bool> {
     let Value::Int(count) = held.get("count")? else {
         return None;
     };
     if *count < 1 {
         return Some(false);
     }
-    let slots = changes(edits);
     if !keep_hand && *count == 1 {
-        return Some(api.compare_player(
-            world,
-            player,
+        return commit(
             &[SlotEdit {
                 slot: hand,
                 expected: before,
                 replacement: next,
             }],
-            &slots,
-            None,
-        ));
+            false,
+        );
     }
     let item = decode_stack(next)?;
     let maximum = API.get()?.stacks.info(next)?.max_count;
@@ -681,7 +720,7 @@ pub(super) fn exchange_hand_at(
             Some((slot, expected, taken))
         });
     if keep_hand && output.is_some() {
-        return Some(commit(world, edits));
+        return commit(&[], false);
     }
     let remainder = if keep_hand {
         before.to_vec()
@@ -695,9 +734,7 @@ pub(super) fn exchange_hand_at(
     };
     let destination = output.or_else(|| empty.map(|slot| (slot, Vec::new(), next.to_vec())));
     if let Some((slot, expected, replacement)) = destination {
-        return Some(api.compare_player(
-            world,
-            player,
+        return commit(
             &[
                 hand_edit,
                 SlotEdit {
@@ -706,25 +743,11 @@ pub(super) fn exchange_hand_at(
                     replacement: &replacement,
                 },
             ],
-            &slots,
-            None,
-        ));
+            false,
+        );
     }
     if keep_hand {
-        return Some(commit(world, edits));
+        return commit(&[], false);
     }
-    let [(position, expected, replacement)] = edits else {
-        return Some(false);
-    };
-    Some(player_transactions::require().ok()?.compare_block_drop(
-        world,
-        player,
-        hand_edit,
-        BlockEntityEdit {
-            position: *position,
-            expected,
-            replacement,
-        },
-        next,
-    ))
+    commit(&[hand_edit], true)
 }

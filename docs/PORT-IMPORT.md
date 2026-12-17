@@ -270,6 +270,10 @@ The first payout must return to `payout_slot` and the second container must
 stay on the cursor. A further restart must show the changed cell, exactly
 one filled container and one empty container without another click.
 
+For a [handheld container that keeps its item ID](../tests/fixtures/sophisticated-storage-cauldron.toml), pair `[[cells]]` with `[carried_result]`. Supply the item, its original `source` custom data, and the new `field` and `value` expected on one result. Use TOML tables, strings and integers, not raw commands inside the data. The fixture sets up a clear site and positions `tester` in `prepare`; the generator joins the player and gives the input in hotbar slot zero. Use the item once in `trigger`. The first cell centers the six-block drop check and selects the chunk to load. Load any other required chunks explicitly.
+
+Select `hand` for replacement of a single item, `inventory` for splitting a stack of two into adjacent slots, or `overflow` for a full inventory and a single ground result. Each case checks the exact slot or drop, matching source data and item totals. The unsplit input and any remainder must lack the new field. Recovery checks compare both the cell and the items on two cold starts, including drop persistence boundaries for `overflow`.
+
 Use `[portable]` for [upgrade-driven transfers between a carried menu and a block inventory](../tests/fixtures/sophisticated-backpacks-provider.toml). The fixture supplies the two upgrade IDs, action, saved block, test stack and menu layout. The generator gives the player the carrier and upgrade in the first two hotbar slots and opens the menu. The trusted `prepare` steps install the upgrade. Each direction starts from its own save. The generator presses the action from an empty hand and checks the carrier slot, marked block contents, loose items, nearby drops and menu count on recovery. This adapter expects a menu with the 36 player slots at the end and a block with a writable `Items` list.
 
 For a menu with an initially empty saved stack list, use the [cable rack fixture](../tests/fixtures/storagenetwork-upgrade-rack.toml).
