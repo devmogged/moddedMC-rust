@@ -197,23 +197,49 @@ fn scan_world(
         }
         let status = region_status(chunks, &task.world, ChunkPos(x, z))
             .ok_or_else(|| io::Error::other("saved region status unavailable"))?;
-        for index in 0..1024 {
-            let (dx, dz) = hilbert_offset(index);
-            let pos = ChunkPos(x * 32 + dx, z * 32 + dz);
-            match status[(dz * 32 + dx) as usize] {
-                REGION_STATUS_FULL => {
-                    full.insert(pos);
-                    if selection.in_bounds(pos) {
-                        ordered.push(pos);
-                    }
-                }
-                REGION_STATUS_PARTIAL => partial.push(pos),
-                _ => {}
-            }
-        }
+        collect_world_region(
+            selection,
+            ChunkPos(x, z),
+            &status,
+            &mut full,
+            &mut partial,
+            &mut ordered,
+        )?;
     }
     append_interior(selection, &full, &partial, &mut ordered);
     Ok(ordered)
+}
+
+fn collect_world_region(
+    selection: Selection,
+    ChunkPos(x, z): ChunkPos,
+    status: &[u8; 1024],
+    full: &mut HashSet<ChunkPos>,
+    partial: &mut Vec<ChunkPos>,
+    ordered: &mut Vec<ChunkPos>,
+) -> io::Result<()> {
+    for index in 0..1024 {
+        let (dx, dz) = hilbert_offset(index);
+        let pos = ChunkPos(x * 32 + dx, z * 32 + dz);
+        match status[(dz * 32 + dx) as usize] {
+            REGION_STATUS_FULL => {
+                full.insert(pos);
+                if selection.in_bounds(pos) {
+                    ordered.push(pos);
+                }
+            }
+            REGION_STATUS_PARTIAL => partial.push(pos),
+            REGION_STATUS_EMPTY => {}
+            _ if selection.in_bounds(pos) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("unverified saved terrain at chunk ({}, {})", pos.0, pos.1),
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn neighbors(ChunkPos(x, z): ChunkPos) -> impl Iterator<Item = ChunkPos> {
@@ -368,6 +394,45 @@ impl RegionCache {
 #[cfg(test)]
 mod status_tests {
     use super::*;
+
+    #[test]
+    fn world_snapshot_requires_known_status_inside_selection() {
+        let selection = Selection {
+            center_x: -16.0,
+            radius: 16.0,
+            ..Selection::default()
+        };
+        let region = ChunkPos(-1, 0);
+        let scan = |status: &[u8; 1024]| {
+            let mut full = HashSet::new();
+            let mut partial = Vec::new();
+            let mut ordered = Vec::new();
+            collect_world_region(
+                selection,
+                region,
+                status,
+                &mut full,
+                &mut partial,
+                &mut ordered,
+            )?;
+            Ok::<_, io::Error>((full, partial, ordered))
+        };
+        let mut status = [REGION_STATUS_EMPTY; 1024];
+        status[29] = REGION_STATUS_UNKNOWN; // (-3, 0), outside the selected bounds.
+        status[30] = REGION_STATUS_FULL; // (-2, 0), selected.
+        status[31] = REGION_STATUS_PARTIAL; // (-1, 0), selected.
+        let (full, partial, ordered) = scan(&status).unwrap();
+        assert_eq!(full, HashSet::from([ChunkPos(-2, 0)]));
+        assert_eq!(partial, [ChunkPos(-1, 0)]);
+        assert_eq!(ordered, [ChunkPos(-2, 0)]);
+
+        for unreadable in [REGION_STATUS_UNKNOWN, u8::MAX - 1] {
+            status[31] = unreadable;
+            let error = scan(&status).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert!(error.to_string().contains("(-1, 0)"));
+        }
+    }
     use std::cell::Cell;
 
     #[test]
