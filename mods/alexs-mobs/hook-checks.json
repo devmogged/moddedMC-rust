@@ -1,4 +1,30 @@
 {
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onEntityDrops(Lnet/minecraftforge/event/entity/living/LivingDropsEvent;)V": {
+    "rust": "src/pack6h_lasso.rs",
+    "scenarios": [
+      "alexs-mobs-vine-lasso-death",
+      "alexs-mobs-vine-lasso"
+    ],
+    "review": "1.22.9 releases a tether and adds one Vine Lasso to drops. Here gust.rs registers a native actor tick; tether and release_target handle death or an absent non-player, not a mob_loot.append_death subscriber. The offhand throw drops one lasso when the cow dies; killing a detached cow adds none. Unloaded actors and offline players are not covered by these checks.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onInteractWithEntity(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteract;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_living",
+    "scenarios": [
+      "alexs-mobs-vine-lasso",
+      "alexs-mobs-vine-lasso-restart",
+      "alexs-mobs-vine-lasso-miss"
+    ],
+    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. This link alone does not prove the other item branches.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingAttack(Lnet/minecraftforge/event/entity/living/LivingAttackEvent;)V": {
     "rust": "src/pack6f_extras.rs",
     "native_operation": "moddedmc:equipment.on_blocking_hurt",

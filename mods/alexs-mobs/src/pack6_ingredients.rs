@@ -174,6 +174,11 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
+    // ServerEvents.onInteractWithEntity runs before held-item interactions,
+    // including empty-hand clicks on ordinary animals, not just AM targets.
+    if super::pack6h_lasso::interact(click) == UseResult::Success {
+        return UseResult::Success;
+    }
     match feed_ender_flu(click) {
         UseResult::Pass => {}
         result => return result,
