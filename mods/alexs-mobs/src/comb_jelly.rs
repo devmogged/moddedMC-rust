@@ -74,7 +74,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     world.require_extension(WorldExtension::Survival)?;
     world.require_extension(WorldExtension::SkyLight)?;
     world.require_extension(WorldExtension::RawBrightness)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
+    mobs::require_physics()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
@@ -416,10 +418,7 @@ fn swim_motion(
     collided: bool,
     pitch: f32,
 ) -> ([f64; 3], f32) {
-    // Java travel applies drag before the entity's tick adds its next movement.
-    motion[0] *= 0.9;
-    motion[1] *= 0.6;
-    motion[2] *= 0.9;
+    // EntityCombJelly.travel already applied drag. Only add the new tick impulses here.
     if shallow {
         motion[1] -= 0.02;
     } else if let Some(d) = target {
@@ -483,22 +482,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.target = Some(center(q));
             }
         }
-        // shortcut: the host exposes block fluids but not the exact submerged fluid height.
-        let top = Pos {
-            y: (v.position[1] + 0.8).floor() as i32,
-            ..p
-        };
-        let shallow = !water(world, p) || !water(world, top);
+        // EntityCombJelly.tick compares actual fluid height with the full body.
+        // A flowing layer and a submerged floor contact must not act like a wall.
+        let height = mob
+            .body()
+            .map_or(f64::from(0.8_f32), |b| b.max[1] - b.min[1]);
+        let shallow = mob.fluid_depths().is_some_and(|[depth, _]| depth < height);
         if shallow {
             s.target = None;
         }
         let target = s.target.map(|at| delta(v.position, at));
-        // shortcut: movement_collided is the native collision flag, not a separate horizontal flag.
         let (motion, pitch) = swim_motion(
             v.motion,
             target,
             shallow,
-            m.movement_collided(mob).unwrap_or(false),
+            mob.horizontal_collision().unwrap_or(false),
             s.pitch,
         );
         s.pitch = pitch;
@@ -524,4 +522,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     super::fish_bucket::save(mob, BUCKET_STATE, &s);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swim_motion;
+
+    #[test]
+    fn a_sheet_of_water_sinks_the_jelly_but_only_a_wall_lifts_it() {
+        let after_travel = [0.09, 0., 0.];
+        let (free, _) = swim_motion(after_travel, None, false, false, 0.);
+        assert_eq!(free, after_travel);
+        let (surface, _) = swim_motion(after_travel, Some([1., 0., 0.]), true, false, 0.);
+        assert_eq!(surface, [0.09, -0.02, 0.]);
+        let (wall, _) = swim_motion(after_travel, None, false, true, 0.);
+        assert_eq!(wall, [0.09, f64::from(0.2_f32), 0.]);
+    }
 }

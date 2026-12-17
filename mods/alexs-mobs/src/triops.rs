@@ -414,16 +414,17 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     s.save(m, e);
 }
 fn laying_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
+    let floor = w.min_y()?;
     for _ in 0..10 {
         let mut q = Pos {
             x: p.x + random(10) as i32 - 5,
             y: p.y + 10,
             z: p.z + random(10) as i32 - 5,
         };
-        while q.y > -64 && air(w, Pos { y: q.y - 1, ..q }) {
+        while q.y > floor && air(w, Pos { y: q.y - 1, ..q }) {
             q.y -= 1;
         }
-        if air(w, q) && water(w, Pos { y: q.y - 1, ..q }) {
+        if q.y > floor && air(w, q) && water(w, Pos { y: q.y - 1, ..q }) {
             return Some([q.x as f64 + 0.5, q.y as f64, q.z as f64 + 0.5]);
         }
     }
@@ -655,16 +656,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     result
 }
 pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // Surface-water rule; the host does not expose dimension sea level.
-    (50..=63).contains(&check.position.y)
-        && water(w, check.position)
-        && water(
-            w,
-            Pos {
-                y: check.position.y - 1,
-                ..check.position
-            },
-        )
+    super::semi_aquatic::surface_spawn(w, check.position)
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
@@ -685,6 +677,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::GameTime)?;
+    content::require()?.require_extension(WorldExtension::DimensionMinimumY)?;
+    content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

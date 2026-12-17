@@ -493,7 +493,6 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The SDK has no dimension sea-level accessor; overworld swamp sea level is 63.
     let floor = Pos {
         y: check.position.y - 1,
         ..check.position
@@ -502,7 +501,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     };
     let mut state = [0];
-    check.position.y < 67
+    world
+        .sea_level()
+        .is_some_and(|sea| check.position.y < sea.saturating_add(4))
         && world.read(&[floor], &mut state)
         && c.describe_state(state[0]).is_some_and(|id| {
             t.contains(
@@ -513,6 +514,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         })
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(content::WorldExtension::MobWorldQueries)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_presentation()?;

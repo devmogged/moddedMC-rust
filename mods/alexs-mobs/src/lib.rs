@@ -1530,6 +1530,7 @@ impl Mod for AlexsMobs {
         }
         for kind in [
             pack6a::SUNBIRD,
+            comb_jelly::KIND,
             pack6a::LOBSTER,
             alligator_snapping_turtle::KIND,
             pack5::SERPENT,
@@ -1778,6 +1779,9 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
         Some(alligator_snapping_turtle::KIND) => semi_aquatic::bottom_travel(mob, input, 1.),
         Some(pack6a::LOBSTER) => semi_aquatic::bottom_travel(mob, input, 1.4),
+        Some(comb_jelly::KIND) => {
+            release_motion::swim(mob, input, false, false, [0.9, 0.6, 0.9], 0.)
+        }
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
         Some(pack5::ANACONDA | terrapin::KIND) => semi_aquatic::sink_travel(mob),
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),

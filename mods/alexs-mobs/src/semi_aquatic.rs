@@ -180,6 +180,32 @@ pub(super) fn water(world: World<'_>, p: Pos) -> bool {
     world.is_water(p)
 }
 
+// AMEntityRegistry registers both Flying Fish and Triops with vanilla
+// WaterAnimal.checkSurfaceWaterAnimalSpawnRules (1.20.1). The lower neighbor
+// is a fluid check, the upper one specifically requires the WATER block.
+fn surface_candidate(
+    p: Pos,
+    sea_level: i32,
+    water: impl Fn(Pos) -> bool,
+    water_block: impl Fn(Pos) -> bool,
+) -> bool {
+    (sea_level.saturating_sub(13)..=sea_level).contains(&p.y)
+        && water(p)
+        && water(p.offset(0, -1, 0))
+        && water_block(p.offset(0, 1, 0))
+}
+
+pub(super) fn surface_spawn(world: World<'_>, p: Pos) -> bool {
+    world.sea_level().is_some_and(|sea| {
+        surface_candidate(
+            p,
+            sea,
+            |q| world.is_water(q),
+            |q| super::pack5::block_at(world, q).as_deref() == Some("minecraft:water"),
+        )
+    })
+}
+
 pub(super) fn find_water(
     world: World<'_>,
     origin: Pos,
@@ -382,7 +408,27 @@ impl StatefulGoal for LeaveWater {
 
 #[cfg(test)]
 mod tests {
-    use super::bottom_motion;
+    use super::{Pos, bottom_motion, surface_candidate};
+
+    #[test]
+    fn surface_fish_use_the_world_sea_level_and_need_open_water_above() {
+        for sea in [-10, 63, 96] {
+            let accepts = |y, below, above| {
+                surface_candidate(
+                    Pos { x: 2, y, z: 8 },
+                    sea,
+                    |p| p.y == y || (p.y == y - 1 && below),
+                    |p| p.y == y + 1 && above,
+                )
+            };
+            assert!(accepts(sea, true, true));
+            assert!(accepts(sea - 13, true, true));
+            assert!(!accepts(sea - 14, true, true));
+            assert!(!accepts(sea + 1, true, true));
+            assert!(!accepts(sea - 4, false, true));
+            assert!(!accepts(sea - 4, true, false));
+        }
+    }
 
     #[test]
     fn bottom_walkers_sink_but_lobsters_jump_harder() {
