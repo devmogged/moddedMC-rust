@@ -165,7 +165,7 @@ impl Saved {
     }
 
     // A direct UP arrival and a manual top insertion share exact-stack capacity,
-    // but only the former requires a charged recipient and a complete fit.
+    // but only the former requires a charged recipient.
     fn admit(&mut self, incoming: &Value, natural: i32, direct: bool) -> i32 {
         if direct && self.state != Lid::Charged {
             return 0;
@@ -187,7 +187,7 @@ impl Saved {
         };
         let amount = count(incoming);
         let admitted = amount.min(capacity.saturating_sub(existing));
-        if admitted <= 0 || (direct && admitted != amount) {
+        if admitted <= 0 {
             return 0;
         }
 
@@ -206,6 +206,7 @@ impl Saved {
         admitted
     }
 
+    #[cfg(test)]
     fn step_flights(&mut self, mut can_advance: impl FnMut(&Flight) -> bool) {
         for flight in &mut self.launched_items {
             if !flight.due() && can_advance(flight) {
@@ -389,6 +390,129 @@ pub(crate) fn event(
     }
 }
 
+#[derive(Clone, Copy)]
+enum FlightStep {
+    Advance,
+    Retain,
+    GroundOutput { point: [f64; 3], velocity: [f64; 3] },
+}
+
+fn release_drop_velocity(flight: &Flight, tick: f64) -> Option<[f64; 3]> {
+    let [vx, _, vz] = *crate::kinetics::FACES.get(usize::from(flight.target.facing))?;
+    let motion = flight.target.trajectory()?.sample(tick);
+    Some([
+        f64::from(vx) * motion.velocity_horizontal * 0.5,
+        motion.velocity_vertical * 0.5,
+        f64::from(vz) * motion.velocity_horizontal * 0.5,
+    ])
+}
+
+fn loaded_air(world: moddedmc_api::content::World<'_>, position: moddedmc_api::Pos) -> bool {
+    world
+        .block_state(position)
+        .and_then(|state| crate::CONTENT.get()?.describe_state(state))
+        .is_some_and(|name| {
+            matches!(
+                name.as_str(),
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            )
+        })
+}
+
+// A clear-air endpoint has no external inventory owner. Keep the source's
+// claim until the exact ground item and retirement become one journal decision.
+fn open_air_output(
+    world: moddedmc_api::content::World<'_>,
+    source: moddedmc_api::Pos,
+    flight: &Flight,
+) -> Option<FlightStep> {
+    if !loaded_air(world, flight.target.block_pos(source)?) {
+        return None;
+    }
+    let tick = f64::from(flight.target.trajectory()?.duration() as f32);
+    let point = flight.position(source, tick)?;
+    let cell = moddedmc_api::Pos {
+        x: point[0].floor() as i32,
+        y: point[1].floor() as i32,
+        z: point[2].floor() as i32,
+    };
+    if !loaded_air(world, cell) {
+        return None;
+    }
+    Some(FlightStep::GroundOutput {
+        point,
+        velocity: release_drop_velocity(flight, tick)?,
+    })
+}
+
+fn segment_impact(
+    flight: &Flight,
+    from: [f64; 3],
+    to: [f64; 3],
+    hit: [f64; 3],
+    face: u8,
+) -> Option<FlightStep> {
+    fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+        a.into_iter()
+            .zip(b)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    }
+    let len = distance(from, to);
+    let fraction = distance(from, hit) / len;
+    if !fraction.is_finite() || len <= f64::EPSILON || fraction > 1.000_001 {
+        return None;
+    }
+    let [nx, ny, nz] = *crate::kinetics::FACES.get(usize::from(face))?;
+    let tick = (f64::from(flight.elapsed) + fraction.clamp(0.0, 1.0)) as f32;
+    Some(FlightStep::GroundOutput {
+        point: [
+            hit[0] + f64::from(nx) * 0.25,
+            hit[1] + f64::from(ny) * 0.25,
+            hit[2] + f64::from(nz) * 0.25,
+        ],
+        velocity: release_drop_velocity(flight, f64::from(tick))?,
+    })
+}
+
+fn inspect_flight(
+    world: moddedmc_api::content::World<'_>,
+    source: moddedmc_api::Pos,
+    flight: &Flight,
+) -> FlightStep {
+    let tick = f64::from(flight.elapsed);
+    let Some((from, to)) = flight
+        .position(source, tick)
+        .zip(flight.position(source, tick + 1.0))
+    else {
+        return FlightStep::Retain;
+    };
+    if !loaded_flight_columns(from, to, |cell| world.block_state(cell).is_some()) {
+        return FlightStep::Retain;
+    }
+    if flight.elapsed <= 2 {
+        return FlightStep::Advance;
+    }
+    let Some(hit) = world.clip_colliders(from, to) else {
+        return FlightStep::Retain;
+    };
+    if !hit.hit || flight.target.block_pos(source) == Some(hit.block) {
+        return FlightStep::Advance;
+    }
+    if hit.inside || world.block_entity(hit.block).is_some() {
+        return FlightStep::Retain;
+    }
+    let vanilla = world
+        .block_state(hit.block)
+        .and_then(|state| crate::CONTENT.get()?.describe_state(state))
+        .is_some_and(|name| name.starts_with("minecraft:"));
+    if !vanilla {
+        return FlightStep::Retain;
+    }
+    segment_impact(flight, from, to, hit.location.0, hit.face).unwrap_or(FlightStep::Retain)
+}
+
 /// Flights travel along one cardinal horizontal axis. Every crossed column is
 /// checked without loading chunks, including a segment straddling a boundary.
 fn loaded_flight_columns(
@@ -412,29 +536,83 @@ fn loaded_flight_columns(
         .all(|x| (z0.min(z1)..=z0.max(z1)).all(|z| loaded(moddedmc_api::Pos { x, y: y1, z })))
 }
 
-/// Prepare only full direct arrivals. For a denied, partial, changed or
-/// unloaded target, flight custody stays with the source until settlement.
+struct Arrival {
+    depot: Option<crate::depot::DepotBehaviour>,
+    replacement: Vec<u8>,
+    remainder: Option<Vec<u8>>,
+}
+
+/// Prepare complete images without changing either owner. A charged, matching
+/// Ejector may accept a prefix; any remainder is part of the same later journal.
 fn prepare_arrival(
     kinetics: &crate::kinetics::Kinetics,
     states: &crate::StateIds,
     destination: moddedmc_api::Pos,
     expected: &moddedmc_api::content::EntitySnapshot,
     item: &Value,
-) -> Option<(Option<crate::depot::DepotBehaviour>, Vec<u8>)> {
+) -> Option<Arrival> {
     if crate::depot::is_depot(states, expected.state) {
         let (depot, replacement) =
             crate::depot::prepare_weighted_arrival(kinetics, destination, expected, item)?;
-        return Some((Some(depot), replacement));
+        return Some(Arrival {
+            depot: Some(depot),
+            replacement,
+            remainder: None,
+        });
     }
     let crate::kinetics::Kind::WeightedEjector(facing) = states.kind(expected.state)? else {
         return None;
     };
     let (fields, mut target) = load(expected, facing)?;
     let natural = TransportedItemStack::new(item.clone()).max_count();
-    if target.admit(item, natural, true) == 0 {
+    let admitted = target.admit(item, natural, true);
+    if admitted == 0 {
         return None;
     }
-    Some((None, encode(fields, &target)?))
+    let remaining = count(item).checked_sub(admitted)?;
+    let remainder = if remaining == 0 {
+        None
+    } else {
+        Some(fastnbt::to_bytes(&crate::belt_inventory::with_count(item, remaining)).ok()?)
+    };
+    Some(Arrival {
+        depot: None,
+        replacement: encode(fields, &target)?,
+        remainder,
+    })
+}
+
+fn deliver_arrival(
+    world: moddedmc_api::content::World<'_>,
+    source: moddedmc_api::Pos,
+    flight: &Flight,
+    cells: &[moddedmc_api::multi_entity_cas::Participant<'_>],
+    remainder: Option<&[u8]>,
+) -> bool {
+    use moddedmc_api::multi_entity_cas;
+    let Some(remainder) = remainder else {
+        return multi_entity_cas::require().is_ok_and(|cas| cas.compare(world, cells));
+    };
+    let Some((position, velocity)) = flight
+        .target
+        .trajectory()
+        .map(|line| f64::from(line.duration() as f32))
+        .and_then(|time| {
+            flight
+                .position(source, time)
+                .zip(release_drop_velocity(flight, time))
+        })
+    else {
+        return false;
+    };
+    let cell = moddedmc_api::Pos {
+        x: position[0].floor() as i32,
+        y: position[1].floor() as i32,
+        z: position[2].floor() as i32,
+    };
+    world.block_state(cell).is_some()
+        && multi_entity_cas::require_output()
+            .is_ok_and(|output| output.compare(world, cells, &[remainder], position, velocity))
 }
 
 pub(crate) fn tick(
@@ -482,16 +660,61 @@ pub(crate) fn tick(
             item.prev_pos = item.pos;
             item.pos = (item.pos + 0.125).min(0.5);
         }
-        next.step_flights(|flight| {
-            let tick = f64::from(flight.elapsed);
-            let Some((from, to)) = flight
-                .position(pos, tick)
-                .zip(flight.position(pos, tick + 1.0))
-            else {
-                return false;
+        let mut steps = next
+            .launched_items
+            .iter()
+            .map(|flight| {
+                if flight.due() {
+                    open_air_output(world, pos, flight).unwrap_or(FlightStep::Retain)
+                } else {
+                    inspect_flight(world, pos, flight)
+                }
+            })
+            .collect::<Vec<_>>();
+
+        // A collision decision retires one source flight and queues one exact
+        // complete ground stack together. Refusal leaves the item in flight.
+        let impact = steps.iter().enumerate().find_map(|(index, step)| {
+            let FlightStep::GroundOutput { point, velocity } = *step else {
+                return None;
             };
-            loaded_flight_columns(from, to, |cell| world.block_state(cell).is_some())
+            let mut settled = next.clone();
+            let flight = settled.launched_items.remove(index);
+            Some((
+                encode(fields.clone(), &settled)?,
+                fastnbt::to_bytes(&flight.item).ok()?,
+                settled,
+                point,
+                velocity,
+            ))
         });
+        if let Some((replacement, item, settled, point, velocity)) = impact
+            && let Ok(outputs) = multi_entity_cas::require_output()
+            && outputs.compare(
+                world,
+                &[Participant {
+                    position: pos,
+                    expected: &before,
+                    replacement: &replacement,
+                }],
+                &[&item],
+                point,
+                velocity,
+            )
+        {
+            kinetics
+                .weighted_ejector_views
+                .entry(pos)
+                .or_default()
+                .render(world, pos, &settled);
+            continue;
+        }
+
+        for (flight, step) in next.launched_items.iter_mut().zip(steps.drain(..)) {
+            if matches!(step, FlightStep::Advance) {
+                flight.elapsed = flight.elapsed.saturating_add(1);
+            }
+        }
 
         // A denied flight retains custody, but cannot block a later due flight
         // whose captured target is currently admissible. Compare only one pair
@@ -499,23 +722,16 @@ pub(crate) fn tick(
         let settle = next.first_due(|index, flight| {
             let destination = flight.target.block_pos(pos)?;
             let target = world.entity_snapshot(destination)?;
-            let (depot, target_bytes) =
-                prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
-            let (settled, _) = next.prepare_settlement(index)?;
+            let arrival = prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
+            let (settled, retired) = next.prepare_settlement(index)?;
             let source_bytes = encode(fields.clone(), &settled)?;
-            Some((
-                settled,
-                destination,
-                target,
-                depot,
-                target_bytes,
-                source_bytes,
-            ))
+            Some((settled, retired, destination, target, arrival, source_bytes))
         });
-        if let Some((settled, destination, target, depot, target_bytes, source_bytes)) = settle
-            && let Ok(cells) = multi_entity_cas::require()
-            && cells.compare(
+        if let Some((settled, retired, destination, target, arrival, source_bytes)) = settle
+            && deliver_arrival(
                 world,
+                pos,
+                &retired,
                 &[
                     Participant {
                         position: pos,
@@ -525,12 +741,13 @@ pub(crate) fn tick(
                     Participant {
                         position: destination,
                         expected: &target,
-                        replacement: &target_bytes,
+                        replacement: &arrival.replacement,
                     },
                 ],
+                arrival.remainder.as_deref(),
             )
         {
-            if let Some(depot) = depot {
+            if let Some(depot) = arrival.depot {
                 kinetics.depots.insert(destination, depot);
                 world.update_comparator_output(destination);
             }
@@ -542,16 +759,15 @@ pub(crate) fn tick(
             continue;
         }
 
-        // A target probe describes full acceptance; it never mutates the recipient.
-        let destination_ready = next
-            .target
-            .block_pos(pos)
-            .and_then(|to| world.entity_snapshot(to).map(|target| (to, target)))
-            .is_some_and(|(to, target)| {
-                next.held_item.as_ref().is_some_and(|held| {
-                    prepare_arrival(kinetics, states, to, &target, &held.item).is_some()
-                })
-            });
+        // A target probe describes acceptance; it never mutates the recipient.
+        let destination_ready = next.held_item.as_ref().is_some_and(|held| {
+            next.target.block_pos(pos).is_some_and(|to| {
+                loaded_air(world, to)
+                    || world.entity_snapshot(to).is_some_and(|target| {
+                        prepare_arrival(kinetics, states, to, &target, &held.item).is_some()
+                    })
+            })
+        });
         next.launch_centered(destination_ready);
         let compatible = fastnbt::to_bytes(&next)
             .ok()
@@ -637,7 +853,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn direct_arrival_requires_charged_full_fit_and_preserves_components() {
+    fn direct_arrival_requires_charge_and_caps_the_component_exact_prefix() {
         let mut receiver = Saved::placed(5).unwrap();
         let single = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32,
             "components":{"minecraft:custom_data":{"ejector_proof":17i32}}});
@@ -656,11 +872,42 @@ mod tests {
         assert_eq!(first.prev_pos, 0.5);
         assert_eq!(first.in_direction, 1);
         assert_eq!(receiver.admit(&different, 64, true), 0);
-        assert_eq!(receiver.admit(&pair, 64, true), 0);
         assert_eq!(receiver.held_item.as_ref().unwrap().item, single);
-        assert_eq!(receiver.admit(&single, 64, true), 1);
+        let accepted = receiver.admit(&pair, 64, true);
+        assert_eq!(accepted, 1);
         assert_eq!(receiver.held_item.as_ref().unwrap().item, pair);
+        let rest = crate::belt_inventory::with_count(&pair, count(&pair) - accepted);
+        assert_eq!(rest, single);
+        assert_eq!(receiver.admit(&single, 64, true), 0);
         assert!(!receiver.launch_centered(true));
+    }
+
+    #[test]
+    fn solid_collision_uses_fractional_time_outward_normal_and_half_velocity() {
+        let flight = Flight {
+            item: fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32}),
+            target: Target::new(6, 0, 5, 8).unwrap(),
+            elapsed: 4,
+        };
+        let from = [200.0, 65.0, -4.5];
+        let to = [201.0, 65.0, -4.5];
+        let Some(FlightStep::GroundOutput { point, velocity }) =
+            segment_impact(&flight, from, to, [200.5, 65.0, -4.5], 4)
+        else {
+            panic!("valid collision");
+        };
+        assert_eq!(point, [200.25, 65.0, -4.5]);
+        let expected = flight.target.trajectory().unwrap().sample(4.5);
+        assert_eq!(
+            velocity,
+            [
+                expected.velocity_horizontal * 0.5,
+                expected.velocity_vertical * 0.5,
+                0.0
+            ]
+        );
+        assert!(segment_impact(&flight, from, to, [201.5, 65.0, -4.5], 4).is_none());
+        assert!(segment_impact(&flight, from, from, from, 4).is_none());
     }
 
     #[test]
