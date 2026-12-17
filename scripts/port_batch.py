@@ -14,6 +14,7 @@ import port_data_maps
 import port_ores
 import port_patches
 import port_structures
+import port_worldgen
 from port_jar import Release, decode, local_data, plan, reason
 
 
@@ -76,7 +77,7 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
     report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
                   entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores,
                   structures=port_structures.inventory(release), patches=port_patches.inventory(release),
-                  patch_check=patches)
+                  patch_check=patches, worldgen=port_worldgen.inventory(release))
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report
@@ -222,6 +223,13 @@ def parse_args(argv):
                       help="exercise direct attack-target priorities as a player changes game mode")
     mode.add_argument("--verify-blocks", dest="verify_materials", type=Path, metavar="MODS",
                       help="measure hardness, blast resistance, light and mining tags of placed blocks")
+    mode.add_argument("--verify-worldgen", type=Path, metavar="MODS",
+                      help="compare natural feature outputs before and after a server restart")
+    parser.add_argument("--sample", nargs=4, action="append", metavar=("PLACED_ID", "X", "Y", "Z"),
+                        help="check a placed feature in the 32-block cube starting at X Y Z")
+    parser.add_argument("--dimension", help="dimension for --verify-worldgen (default minecraft:overworld)")
+    parser.add_argument("--seed", dest="worldgen_seed", type=int, default=argparse.SUPPRESS,
+                        help="reproduce a specific seed with --verify-worldgen")
     mode.add_argument("--verify-states", type=Path, metavar="MODS",
                       help="resolve release blockstate selectors against the native registry")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
@@ -249,7 +257,7 @@ def parse_args(argv):
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
-                 or args.verify_targets or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
+                 or args.verify_worldgen or args.verify_targets or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.no_cache or automatic) and not args.verify_actions:
         parser.error("generated checks and --no-cache require --verify-actions")
@@ -271,6 +279,11 @@ def parse_args(argv):
         parser.error("--goal-adapters requires --plan")
     if args.select and not (verifying or args.hooks or args.goal_adapters):
         parser.error("--select requires --hooks, --goal-adapters or a verification mode")
+    if args.verify_worldgen:
+        if not args.sample or args.select:
+            parser.error("--verify-worldgen needs --sample PLACED_ID X Y Z instead of --select")
+    elif args.sample or args.dimension is not None or hasattr(args, "worldgen_seed"):
+        parser.error("--sample, --dimension and --seed require --verify-worldgen")
     if args.with_package and not verifying:
         parser.error("--with-package requires a verification mode")
     if args.with_pack:
@@ -424,6 +437,8 @@ def main(argv=None):
             if args.verify_materials:
                 from port_materials import verify
                 return verify(entries, args)
+            if args.verify_worldgen:
+                return port_worldgen.verify(entries, args)
             if args.verify_states:
                 from port_states import verify
                 return verify(entries, args)

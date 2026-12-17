@@ -113,6 +113,13 @@ def roots(release):
             yield path
 
 
+def configured_path(release, namespace, key):
+    old, target = (path_for(namespace, folder, key) for folder in ("configured_feature", "feature"))
+    if old in release.data and target in release.data:
+        raise ValueError(f"conflicting feature aliases for {key}")
+    return (old if old in release.data else target), target
+
+
 def resolve(release, root, filters=()):
     namespace = root.split("/")[0]
     modifier = read(release, root)
@@ -124,10 +131,7 @@ def resolve(release, root, filters=()):
     placement_data = read(release, placed)
     bounds = placement(placement_data, filters)
     key = placement_data["feature"]
-    old, target = (path_for(namespace, folder, key) for folder in ("configured_feature", "feature"))
-    if old in release.data and target in release.data:
-        raise ValueError(f"conflicting feature aliases for {key}")
-    source = old if old in release.data else target
+    source, target = configured_path(release, namespace, key)
     blocks = list(dict.fromkeys(state_ids(read(release, source), namespace, release)))
     return dict(root=root, biomes=modifier["biomes"], heights=bounds, blocks=blocks,
                 paths={root: root, placed: placed, target: source})
