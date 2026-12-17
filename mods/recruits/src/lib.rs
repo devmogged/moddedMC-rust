@@ -353,6 +353,7 @@ impl Mod for Recruits {
             captain::tick_fire(world);
             maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
+            world_map::tick(world);
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)
                 && let Some(entities) = ENTITIES.get()
