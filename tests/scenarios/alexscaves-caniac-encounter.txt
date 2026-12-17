@@ -15,9 +15,9 @@ cmd setblock 1029 102 1032 minecraft:redstone_block
 cmd setblock 1052 101 1040 minecraft:dispenser[facing=east]
 cmd item replace block 1052 101 1040 container.0 with alexscaves:spawn_egg_caniac
 cmd setblock 1052 102 1040 minecraft:redstone_block
-await-cmd 12 ^Test passed$ && execute positioned 1030.5 101 1032.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] positioned 1053.5 101 1040.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}]
-cmd execute positioned 1030.5 101 1032.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest] add caniac_combat
-cmd execute positioned 1053.5 101 1040.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest] add caniac_flee
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1032.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] positioned 1053.5 101 1040.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}]
+cmd execute positioned 1030.5 101 1032.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_combat
+cmd execute positioned 1053.5 101 1040.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_flee
 cmd summon minecraft:wolf 1049.5 101 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["caniac_wolf"]}
 botstart witness
 await 30 \[bot\] joined as witness
@@ -26,14 +26,14 @@ cmd gamemode spectator witness
 cmd tp witness 1042.5 108 1038.5
 await 15 \[bot\] teleported to .*1042\.5.*1038\.5
 cmd tp @e[tag=caniac_flee,limit=1] 1053.5 101 1040.5
-await-cmd 8 ^Test passed$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] positioned 1053.5 101 1040.5 if entity @e[tag=caniac_flee,distance=..1.0]
-await-cmd 22 ^Test passed$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] if entity @e[tag=caniac_flee,distance=7..16]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] positioned 1053.5 101 1040.5 if entity @e[tag=caniac_flee,distance=..1.0]
+await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] if entity @e[tag=caniac_flee,distance=7..16]
 cmd tp @e[tag=caniac_combat,limit=1] 1030.5 101 1032.5
 cmd gamemode creative witness
 cmd tp witness 1030.5 101 1034.4
 await 15 \[bot\] teleported to .*1030\.5.*1034\.4
 wait 2
-await-cmd 8 ^Test passed$ && execute if entity @a[name=witness,nbt={Health:20.0f}] positioned 1030.5 101 1034.4 if entity @e[tag=caniac_combat,distance=..7]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,nbt={Health:20.0f}] positioned 1030.5 101 1034.4 if entity @e[tag=caniac_combat,distance=..7]
 cmd gamemode survival witness
 await-cmd 16 following entity data: (?:1[0-9](?:\.[0-9]+)?|[1-9](?:\.[0-9]+)?)f$ && data get entity witness Health
 stop
