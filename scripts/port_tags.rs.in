@@ -15,7 +15,11 @@ impl Mod for Probe {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        registry.add_command("port_check_tags", "Compare release tags with the active pack", 0)
+        registry.add_command(
+            "port_check_tags",
+            "Compare release tags with the active pack",
+            0,
+        )
     }
 
     fn command(&self, _: u64, command: Command<'_>) -> i32 {
@@ -43,10 +47,14 @@ impl Mod for Probe {
                 _ => false,
             };
             let check = |id: &str| {
-                if !registered(id) {
+                // Entity tags are opt-in membership probes, not registration.
+                // Check both views of the active pack, including nested tags.
+                if registry != "entity_type" && !registered(id) {
                     'U'
                 } else if let Some(ids) = &members {
-                    if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok() {
+                    if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok()
+                        && (registry != "entity_type" || tags.contains(registry, tag, id))
+                    {
                         'Y'
                     } else {
                         'N'
@@ -90,7 +98,10 @@ impl Mod for Probe {
             }
         }
         for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
-            command.reply(&format!("port_tags {index} {}", String::from_utf8_lossy(chunk)));
+            command.reply(&format!(
+                "port_tags {index} {}",
+                String::from_utf8_lossy(chunk)
+            ));
         }
         1
     }

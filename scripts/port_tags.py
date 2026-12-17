@@ -1,6 +1,7 @@
 """Check release tag memberships against an isolated boot of trusted native packages."""
 
 from collections import defaultdict
+from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 
@@ -10,7 +11,8 @@ from port_jar import reason, tag_member
 PROBE = "port-tag-probe"
 RESULTS = {"Y": "present", "N": "missing membership", "T": "unknown tag", "U": "unknown member",
            "R": "unregistered nested member", "E": "empty nested tag", "P": "partly registered nested tag"}
-ACCEPT = {"present", "optional absent", "registered subset"}
+ENTITY_MEMBER = "entity membership only"
+ACCEPT = {"present", "optional absent", "registered subset", ENTITY_MEMBER}
 
 
 @cache
@@ -101,8 +103,15 @@ def prepare(entries, directory, packages, patterns):
     reports = []
     total = 0
 
+    # Only an explicit --select '*/tags/entity_type/*' (or a narrower
+    # selector) opts in. A default run or broad tags/* retains its old scope.
+    entity_patterns = [p for p in patterns if "/tags/entity_type/" in p]
+
     def accepts(path):
-        return path.split("/")[1:3] in (["tags", "block"], ["tags", "item"])
+        registry = path.split("/")[1:3]
+        if registry == ["tags", "entity_type"]:
+            return any(fnmatchcase(path, p) for p in entity_patterns)
+        return registry in (["tags", "block"], ["tags", "item"])
 
     for report, release, paths in port_probe.stage(entries, directory, packages, patterns, PROBE, accepts):
         checks, review = collect(release, paths, 250_000 - total)
@@ -137,7 +146,15 @@ def member_status(status, required):
 def apply_results(log, queries):
     for group, status in port_probe.responses("tags", log, queries, RESULTS):
         for check in group:
-            check["status"] = member_status(status, check["required"])
+            result = member_status(status, check["required"])
+            if check.get("registry") == "entity_type":
+                # No registry lookup exists for every built-in and custom
+                # entity kind. Presence proves the tag, not the entity.
+                if result == "present":
+                    result = ENTITY_MEMBER
+                elif result == "unknown member":
+                    result = "unknown nested tag"
+            check["status"] = result
 
 
 def verify(entries, args):

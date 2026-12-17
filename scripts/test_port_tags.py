@@ -40,6 +40,54 @@ class TagProbeTest(unittest.TestCase):
             port_tags.apply_results("  ok: port_tags 0 YN\n", queries)
             self.assertEqual(second["checks"][1]["status"], "missing membership")
 
+    def test_entity_tags_require_explicit_scope_and_report_membership_not_registration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "demo.mmc").write_bytes(b"fixture")
+            jar = root / "demo.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("data/demo/tags/items/food.json", '{"values":["minecraft:cod"]}')
+                archive.writestr("data/demo/tags/blocks/ore.json", '{"values":["minecraft:stone"]}')
+                archive.writestr("data/demo/tags/entity_types/prey.json",
+                                 '{"values":["minecraft:pig","demo:animal","#demo:fish"]}')
+                archive.writestr("data/demo/tags/entity_type/unrelated.json", '{"values":["demo:other"]}')
+                archive.writestr("data/demo/tags/entity_type/unsafe.json", '{"values":["demo:x\\nstop"]}')
+
+            def stage(label, patterns):
+                trial = root / label
+                trial.mkdir()
+                reports, queries = port_tags.prepare([{"port": "mods/demo", "jar": str(jar)}], trial,
+                                                     root, patterns)
+                path = trial / "crates" / port_tags.PROBE / "src/tags.tsv"
+                return reports[0], queries, path.read_text()
+
+            default = "block\tdemo:ore\tminecraft:stone\nitem\tdemo:food\tminecraft:cod\n"
+            for label, patterns in (("default", []), ("all", ["*"]), ("broad", ["*/tags/*"])):
+                report, queries, rows = stage(label, patterns)
+                self.assertEqual(rows, default)
+                self.assertFalse(report["review"])
+                port_tags.apply_results("  ok: port_tags 0 YY\n", queries)
+                self.assertEqual([c["status"] for c in report["checks"]], ["present", "present"])
+
+            selected = "demo/tags/entity_type/prey.json"
+            report, queries, rows = stage("entity", [selected])
+            self.assertEqual(rows, "entity_type\tdemo:prey\tminecraft:pig\tdemo:animal\t#demo:fish\n")
+            self.assertEqual([c["registry"] for c in report["checks"]], ["entity_type"] * 3)
+            port_tags.apply_results("  ok: port_tags 0 YNT\n", queries)
+            self.assertEqual([c["status"] for c in report["checks"]],
+                             ["entity membership only", "missing membership", "unknown tag"])
+            self.assertEqual([c["status"] in port_tags.ACCEPT for c in report["checks"]], [True, False, False])
+            port_tags.apply_results("  ok: port_tags 0 YYU\n", queries)
+            self.assertEqual(report["checks"][-1]["status"], "unknown nested tag")
+            self.assertNotIn("unknown nested tag", port_tags.ACCEPT)
+            report, _, rows = stage("mixed", ["*", selected])
+            self.assertNotIn("demo:unrelated", rows)
+            self.assertIn("demo:prey", rows)
+            self.assertIn("demo:food", rows)
+            report, _, rows = stage("wildcard", ["*/tags/entity_type/*"])
+            self.assertEqual(len(report["review"]), 1)
+            self.assertNotIn("stop", rows)
+
     def test_optional_children_are_checked_for_every_registered_member(self):
         groups = [[{"required": True}, {"required": False}] for _ in range(5)]
         port_tags.apply_results("  ok: port_tags 0 PRENT\n", groups)
