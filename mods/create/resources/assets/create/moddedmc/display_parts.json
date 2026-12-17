@@ -1,4 +1,7 @@
 {
+  "spout/top": "create:block/spout/top",
+  "spout/middle": "create:block/spout/middle",
+  "spout/bottom": "create:block/spout/bottom",
   "track_signal/on": "create:block/track_signal/indicator_on",
   "track_signal/off": "create:block/track_signal/indicator_off",
   "nixie/body": "moddedmc:block/empty",
