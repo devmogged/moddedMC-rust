@@ -32,11 +32,14 @@ cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_b
 await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:golden_dragon_brush"}]
 bot use-entity ravager 1027.5 200 1027.5 off
 await 10 Brushed off (6|7|8|9|10) scales\.
-cmd scoreboard objectives add brushed dummy
-await-cmd 8 has the following entity data: (6|7|8|9|10)$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] Item.count
-cmd execute store result score diamond brushed run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] Item.count
-cmd execute store result score emerald brushed run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}},limit=1] Item.count
-await-cmd 8 ^Test passed && execute if score diamond brushed matches 6..10 if score diamond brushed = emerald brushed unless entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:cindervane_scale"}}]
+# Both stacks must use the *same* draw, never their JSON counts (31 and 20).
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:cindervane_scale"}}]
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:6}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:6}}] run say equal-brush-roll-6
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:7}}] run say equal-brush-roll-7
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:8}}] run say equal-brush-roll-8
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:9}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:9}}] run say equal-brush-roll-9
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:10}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:10}}] run say equal-brush-roll-10
+await 10 \[Server\] equal-brush-roll-(6|7|8|9|10)
 cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
 await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:scale_plucker"}]
 bot use-entity ravager 1027.5 200 1027.5 off
