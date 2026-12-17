@@ -1,0 +1,21 @@
+# -Seed 20261126
+# The station stays unpowered. The second column combines an add-on condition and a timed step.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-open-schedule
+await 10 \[bot\] dialog button: Wait groups -> create:mail_schedule/1/groups$
+bot click create:mail_schedule/1/groups/powered | railways:loaded & delay 3s
+await 8 Schedule wait group saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2451 100 2450
+wait 1
+await-cmd 4 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2451 100 2450
+await-cmd 35 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+steps create-reclaim-schedule
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error|kicked for floating
+bot quit
+stop

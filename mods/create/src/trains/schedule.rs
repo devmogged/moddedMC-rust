@@ -20,6 +20,7 @@ use super::{
     railway,
     save::RailwayData,
     schedule_conditions::{Progress, Settings},
+    schedule_groups::Waits,
     schedule_mail::{ItemData, Program},
     signal::SignalPlan,
     station,
@@ -61,7 +62,7 @@ pub(super) struct Schedule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    condition: Option<Progress>,
+    condition: Option<Waits<Progress>>,
     #[serde(default = "unknown_transit_times")]
     transit_times: [i32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,17 +102,11 @@ fn unknown_transit_times() -> [i32; 2] {
 impl Train {
     // All carriages start together at arrival. The minimum time since an exchange
     // is therefore the time since the most recent transfer on any carriage.
-    pub(super) fn cargo_exchanged(&mut self) -> Option<Progress> {
-        let wait = self.schedule.as_mut()?.condition.as_mut()?;
-        if wait.ready || wait.settings.id != crate::release_factories::IDLE.0 {
-            return None;
-        }
-        let before = wait.clone();
-        wait.reset();
-        Some(before)
+    pub(super) fn cargo_exchanged(&mut self) -> Option<Waits<Progress>> {
+        self.schedule.as_mut()?.condition.as_mut()?.exchange()
     }
 
-    pub(super) fn undo_exchange(&mut self, previous: Option<Progress>) {
+    pub(super) fn undo_exchange(&mut self, previous: Option<Waits<Progress>>) {
         if let (Some(schedule), Some(previous)) = (&mut self.schedule, previous) {
             schedule.condition = Some(previous);
         }
@@ -386,7 +381,7 @@ impl Schedule {
             return ItemData::for_condition(
                 self.mail.as_ref().map(|mail| mail.program.clone()),
                 self.mail.is_none().then(|| self.stops[1].clone()),
-                condition.settings.clone(),
+                condition.settings(),
             );
         }
         if let Some(mail) = &self.mail {
@@ -396,8 +391,8 @@ impl Schedule {
         }
     }
 
-    pub(super) fn set_condition(&mut self, settings: Settings) {
-        self.condition = Some(Progress::new(settings));
+    pub(super) fn set_condition(&mut self, settings: Waits<Settings>) {
+        self.condition = Some(settings.start());
         self.waiting = 0;
     }
 
@@ -405,13 +400,9 @@ impl Schedule {
         if self.finished {
             "Schedule complete"
         } else if let Some(condition) = &self.condition
-            && !condition.ready
+            && !condition.ready()
         {
-            if condition.status.is_empty() {
-                "Waiting for schedule condition"
-            } else {
-                &condition.status
-            }
+            condition.status()
         } else if self.mail.as_ref().is_some_and(|mail| mail.delivery) {
             "Package delivery schedule"
         } else if self.mail.is_some() {
@@ -428,7 +419,7 @@ impl Schedule {
             && self
                 .condition
                 .as_ref()
-                .is_some_and(|condition| !condition.ready)
+                .is_some_and(|condition| !condition.ready())
     }
 
     fn arrive(&mut self) {
@@ -725,10 +716,7 @@ impl ScheduleRunner {
         let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
             !schedule.finished
                 && schedule.waiting == 0
-                && schedule
-                    .condition
-                    .as_ref()
-                    .is_none_or(|condition| condition.ready)
+                && schedule.condition.as_ref().is_none_or(Waits::ready)
         }) else {
             return false;
         };
@@ -837,7 +825,7 @@ impl ScheduleRunner {
         if let Some(mut condition) = train.schedule.as_mut().and_then(|schedule| {
             (!schedule.finished
                 && schedule.waiting == 0
-                && schedule.condition.as_ref().is_some_and(|c| !c.ready))
+                && schedule.condition.as_ref().is_some_and(|c| !c.ready()))
             .then(|| schedule.condition.take())
             .flatten()
         }) {

@@ -3,6 +3,7 @@
 //! require the released modded client's schedule screen.
 use super::{
     schedule_conditions::{self, Settings},
+    schedule_groups::Waits,
     targeting::Selection,
 };
 use moddedmc_api::{
@@ -53,7 +54,7 @@ pub(super) struct ItemData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) station: Option<Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) condition: Option<Settings>,
+    pub(super) condition: Option<Waits<Settings>>,
 }
 
 impl ItemData {
@@ -83,7 +84,7 @@ impl ItemData {
     pub(super) fn for_condition(
         program: Option<Program>,
         station: Option<Selection>,
-        condition: Settings,
+        condition: Waits<Settings>,
     ) -> Option<Vec<u8>> {
         fastnbt::to_bytes(&Self {
             nonce: NONCE.fetch_add(1, Ordering::Relaxed),
@@ -191,14 +192,19 @@ fn show(player: &Player<'_>, data: &ItemData) {
     );
     let definitions = schedule_conditions::definitions();
     if let Some(condition) = &data.condition {
-        let label = definitions
-            .iter()
-            .find(|(id, _)| id == &condition.id)
-            .map_or(condition.id.as_str(), |(_, def)| def.label.as_str());
-        current = if condition.value.is_empty() {
-            label.to_owned()
-        } else {
-            format!("{label}: {}", condition.value)
+        current = match condition {
+            Waits::Single(step) => {
+                let label = definitions
+                    .iter()
+                    .find(|(id, _)| id == &step.id)
+                    .map_or(step.id.as_str(), |(_, def)| def.label.as_str());
+                if step.value.is_empty() {
+                    label.to_owned()
+                } else {
+                    format!("{label}: {}", step.value)
+                }
+            }
+            Waits::Group { .. } => condition.text(),
         };
         let clear = action("clear_condition");
         actions.insert(clear.clone(), false);
@@ -236,6 +242,19 @@ fn show(player: &Player<'_>, data: &ItemData) {
             action: plain,
         });
     }
+    let groups = action("groups");
+    actions.insert(groups.clone(), true);
+    free_text_actions.push(groups.clone());
+    rows.push(serde_json::json!({
+        "label":"Wait groups (powered & delay 5s | delay 1min)",
+        "icon":"create:schedule", "free_text":true,
+        "action":groups, "typed":groups, "close":true
+    }));
+    buttons.push(MenuButton {
+        label: "Wait groups".into(),
+        tooltip: "Use & for steps in order and | for alternatives.".into(),
+        action: groups,
+    });
     let conditions = !definitions.is_empty() || data.condition.is_some();
     if conditions {
         // Conditions are the first visible choices; ordinary mail actions remain available.
@@ -296,7 +315,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 deliver: op == "both_filter",
             })
         }
-        ("condition" | "condition_value", Some(_)) | ("clear_condition", None) => None,
+        ("condition" | "condition_value" | "groups", Some(_)) | ("clear_condition", None) => None,
         _ => return,
     };
     let session = {
@@ -318,6 +337,13 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     } else if op == "clear_condition" {
         data.condition = None;
         "Schedule condition cleared"
+    } else if op == "groups" {
+        let Some(waits) = text.and_then(Waits::parse) else {
+            player.action_bar("Invalid schedule wait group");
+            return;
+        };
+        data.condition = Some(waits);
+        "Schedule wait group saved"
     } else {
         let Some(text) = text else {
             return;
@@ -344,7 +370,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             player.action_bar("Invalid schedule condition settings");
             return;
         }
-        data.condition = Some(settings);
+        data.condition = Some(Waits::Single(settings));
         "Schedule condition saved"
     };
     data.nonce = NONCE.fetch_add(1, Ordering::Relaxed);

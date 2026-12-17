@@ -132,8 +132,8 @@ def module(selected):
     return ("\n".join(lines) + "\n").encode()
 
 
-def link_check(jar, port, key, like, scenarios, review, *, write=False):
-    """Reuse a reviewed sibling's Rust module and checklist entry for one exact override."""
+def reviewed_checks(jar, port, scenarios):
+    """Resolve test links only against the recorded release and unchanged factory outputs."""
     import port_checks
     import port_hooks
     import port_modules
@@ -148,9 +148,9 @@ def link_check(jar, port, key, like, scenarios, review, *, write=False):
     if not lock or "factory" not in lock["modules"]:
         raise ValueError("bind the factory module before linking a check")
     package = port_probe.package_name(port)
-    if (not scenarios or not review.strip() or package != lock["package"]
+    if (not scenarios or package != lock["package"]
             or any(package not in port_checks.packages(port_checks.fixture(name)) for name in scenarios)):
-        raise ValueError(f"expected review notes and scenarios loading {package}")
+        raise ValueError(f"expected scenarios loading {package}")
     selected, _, sources = select(jar, port, digest=lock["sha256"])
     raw = module(selected)
     if (raw != (inputs[port / OUTPUT] or b"").replace(b"\r\n", b"\n")
@@ -161,7 +161,39 @@ def link_check(jar, port, key, like, scenarios, review, *, write=False):
         raise ValueError("release changed or stale hook checks")
     output = dict(family="factory", sources=sources)
     port_plan.factory_checks([output], row)
-    target, template = (output["checks"].get(k, {}) for k in (key, like))
+    return path, inputs, rules, output["checks"]
+
+
+def append_checks(path, inputs, rules, additions, write):
+    if write and any(rules.get(site) != action for site, action in additions.items()):
+        import port_modules
+        if port_modules.read_inputs(inputs) != inputs:
+            raise ValueError("factory inputs or hook checks changed during analysis")
+        write_files({path: (json.dumps({**rules, **additions}, indent=2) + "\n").encode()})
+    return additions
+
+
+def cover_checks(jar, port, keys, scenarios, *, write=False):
+    """Associate a joint scenario with all participating, already reviewed handlers."""
+    path, inputs, rules, checks = reviewed_checks(jar, port, scenarios)
+    additions = {}
+    for key in keys:
+        check = checks.get(key, {})
+        if check.get("status") != "linked":
+            raise ValueError(f"expected a reviewed server override for {key}")
+        site = check["handler"]
+        action = rules[site]
+        names = list(dict.fromkeys([*action["scenarios"], *scenarios]))
+        additions[site] = dict(action, scenarios=names)
+    return append_checks(path, inputs, rules, additions, write)
+
+
+def link_check(jar, port, key, like, scenarios, review, *, write=False):
+    """Reuse a reviewed sibling's Rust module and checklist entry for one exact override."""
+    if not review.strip():
+        raise ValueError("expected review notes")
+    path, inputs, rules, checks = reviewed_checks(jar, port, scenarios)
+    target, template = (checks.get(k, {}) for k in (key, like))
     if (target.get("status") not in ("unlinked", "linked") or template.get("status") != "linked"
             or target["sdk"] != template["sdk"] or not template.get("rust") or not template.get("mechanic")
             or target["handler"] == template["handler"]):
@@ -171,12 +203,7 @@ def link_check(jar, port, key, like, scenarios, review, *, write=False):
                   scenarios=scenarios, review=review)
     if site in rules and rules[site] != action:
         raise ValueError(f"already reviewed {site}")
-    if write and site not in rules:
-        if port_modules.read_inputs(inputs) != inputs:
-            raise ValueError("factory inputs or hook checks changed during analysis")
-        rules[site] = action
-        write_files({path: (json.dumps(rules, indent=2) + "\n").encode()})
-    return {site: action}
+    return append_checks(path, inputs, rules, {site: action}, write)
 
 
 def main(argv=None):
@@ -184,13 +211,21 @@ def main(argv=None):
     parser.add_argument("source", type=Path, help="one JAR or a port_batch manifest")
     parser.add_argument("--port", type=Path, help="bind factories from a single reviewed release")
     parser.add_argument("--write", action="store_true", help="create a reviewed module or append a check")
-    parser.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
+    operation.add_argument("--cover", nargs="+", metavar="PATH", help="append scenarios to reviewed factories")
     parser.add_argument("--like", metavar="SIBLING", help="reuse this binding's Rust module and mechanic")
     parser.add_argument("--scenario", action="append", default=[])
     parser.add_argument("--review", help="what the new check covers")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.cover:
+            if not (args.port and args.scenario) or args.like is not None or args.review is not None:
+                parser.error("--cover takes --port and --scenario without --like or --review")
+            result = cover_checks(args.source, args.port, args.cover, args.scenario, write=args.write)
+            print(json.dumps(result, indent=2))
+            return 0
         if args.link_check is not None:
             if not (args.port and args.like and args.scenario and args.review):
                 parser.error("--link-check requires --port, --like, --scenario and --review")
@@ -199,7 +234,7 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         if args.like is not None or args.scenario or args.review is not None:
-            parser.error("--like, --scenario and --review require --link-check")
+            parser.error("choose --link-check or --cover to bind scenarios")
         if args.port:
             selected, remaining, _ = select(args.source, args.port)
             files = changed_files({args.port / OUTPUT: module(selected)}, {}, args.write)

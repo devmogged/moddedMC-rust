@@ -6,7 +6,8 @@
       "Rolling stock and schedules"
     ],
     "scenarios": [
-      "railways-chunk-waits"
+      "railways-chunk-waits",
+      "railways-wait-alternatives"
     ],
     "review": "Resume a saved wait outside simulation and return to release the train."
   }

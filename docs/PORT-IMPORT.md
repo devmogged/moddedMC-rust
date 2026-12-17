@@ -128,6 +128,15 @@ An existing review cannot be replaced. Both sites must be distinct, unambiguous
 server overrides, and each named scenario must load this package. The link is a
 test selection rule. Run `--verify-actions` to establish actual behavior.
 
+For a scenario that uses several reviewed factories, associate it with each
+handler in one pass. This preserves earlier checks and review notes, ignores
+duplicate names and refuses the whole batch if any binding is missing or
+ambiguous. Run once per participating package. Preview without `--write`.
+
+```sh
+python scripts/port_factories.py cache/release.jar --port mods/create --cover powered delay redstone_link --scenario create-train-wait-groups --write
+```
+
 ## Import a related group of fluids and buckets
 
 Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.
@@ -906,7 +915,7 @@ Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/
 
 ## Find shared gameplay hooks
 
-Use the release manifest above to find the methods to inspect first. A port path can name a planned crate. Each Java class is read as data by a JDK 25+ class-file reader. It runs with an empty class path.
+Use the release manifest above to find the methods to inspect first. A port path can name a planned crate. Each Java class is read as data by a JDK 25+ class-file reader. Each process compiles the local reader once per source revision in a temporary directory. The JVM class path contains only that reader.
 
 ```sh
 python scripts/port_batch.py cache/releases.json --hooks --limit 8

@@ -1,0 +1,38 @@
+# -Seed 20261126
+# A finished step stays finished after power loss and restart. A real controller releases the next step.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-open-schedule
+await 10 \[bot\] dialog button: Wait groups -> create:mail_schedule/1/groups$
+bot click create:mail_schedule/1/groups/powered & redstone_link powered | delay 2min
+await 8 Schedule wait group saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2451 100 2450
+await-cmd 8 No items were found on player tester && clear tester create:schedule 0
+cmd setblock 2451 99 2450 minecraft:redstone_block
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for link on$ && station 2451 100 2450
+cmd setblock 2451 99 2450 minecraft:stone
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for link on$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with create:linked_controller
+await 8 Replaced a slot on tester with .*Linked Controller
+bot use-item main
+await 8 Linked Controller active
+bot action create:controller_forward pressed
+await-cmd 35 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot action create:controller_forward released
+cmd item replace entity tester weapon.mainhand with minecraft:air
+steps create-reclaim-schedule
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error|kicked for floating
+bot quit
+stop

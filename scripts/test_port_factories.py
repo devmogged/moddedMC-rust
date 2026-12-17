@@ -146,6 +146,15 @@ class Factories(JavaFixture):
                 port_factories.link_check(*args, ["clock"], "Replace", write=True)
             self.assertEqual(path.read_bytes(), saved)
 
+            (tests / "scenarios/both.txt").write_text("mods target/mods/demo.mmc\n")
+            with self.assertRaisesRegex(ValueError, "reviewed server override"):
+                port_factories.cover_checks(jar, port, ["clock", "unknown"], ["both"], write=True)
+            self.assertEqual(path.read_bytes(), saved)
+            port_factories.cover_checks(jar, port, ["clock", "bell"], ["both", "both"], write=True)
+            linked = json.loads(path.read_bytes())
+            self.assertEqual(linked["demo/Registry$Clock.tick()Z"], dict(clock, scenarios=["clock", "both"]))
+            self.assertEqual(linked["demo/Registry$Bell.tick()Z"]["scenarios"], ["bell", "both"])
+
     def test_conditional_registration_cannot_be_bound_as_an_unconditional_reference(self):
         ops = [("STATIC",), ("GETSTATIC", "lib/Config", "enabled", "Z"), ("IFEQ", "6"), ("STRING", "gate"),
                ("LAMBDA", "get", "()Ljava/util/function/Supplier;", "CONSTRUCTOR", "demo/Gate", "<init>", "()V"),
