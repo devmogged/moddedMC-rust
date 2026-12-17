@@ -1,0 +1,103 @@
+# CAA 1.7.2 motor and alternator: real bearing capture, rotated settlement,
+# clean restart, and renewed kinetic operation without a second energy source.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2264.5 280 2264.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2256 if loaded 2267 285 2267
+cmd fill 2256 278 2256 2267 278 2267 minecraft:stone
+cmd fill 2256 279 2256 2267 285 2267 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 10 ^create:creative_motor.* at 2260 279 2260 Speed=16(?:\.0)? Stress= && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 10 ^create:creative_motor.* at 2260 279 2260 Speed=0(?:\.0)? Stress= && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd setblock 2261 281 2260 minecraft:gold_block
+
+# Positive run of the identical base, arm, rotation and clock before either
+# add-on cell is attached. A subsequent failed capture is not a dead bearing.
+cmd kinetics 2260 279 2260 2
+await-cmd 10 ^2260, 280, 2260 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 10 ^Test passed && execute if block 2261 281 2260 minecraft:air
+await-cmd 15 ^2260, 280, 2260 has the following block data: [6-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 10 ^Test passed && execute if block 2260 281 2259 minecraft:gold_block if block 2261 281 2260 minecraft:air
+await-cmd 10 ^2260, 280, 2260 has the following block data: 0b$ && data get block 2260 280 2260 Bearing.Running
+cmd setblock 2260 281 2259 minecraft:air
+
+# Charge both real owners through their existing, independent live routes.
+# The redstone block that arrests the motor rides on the upper sticky layer.
+cmd setblock 2260 282 2260 minecraft:slime_block
+cmd setblock 2261 282 2260 minecraft:redstone_block
+cmd setblock 2261 281 2260 createaddition:electric_motor[facing=east,powered=true]
+await-cmd 10 ^createaddition energy=0 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2261 281 2260
+cmd createaddition_energy 2261 281 2260 -48
+cmd setblock 2262 281 2260 createaddition:creative_energy
+await-cmd 15 ^createaddition energy=5000 active=false set_rpm=-48 rpm=0(?:\.0)? stress= && createaddition_energy 2261 281 2260
+cmd setblock 2262 281 2260 minecraft:air
+cmd data merge block 2261 281 2260 {MotionGuard:111}
+
+cmd setblock 2260 281 2259 createaddition:alternator[facing=north]
+cmd setblock 2260 281 2258 create:creative_motor[facing=south]
+await-cmd 10 ^create:creative_motor.* at 2260 281 2258 Speed=16(?:\.0)? Stress= && kinetics 2260 281 2258
+cmd kinetics 2260 281 2258 256
+await-cmd 15 ^createaddition energy=5000 active=false set_rpm=32 rpm=-?256(?:\.0)? stress= && createaddition_energy 2260 281 2259
+cmd setblock 2260 281 2258 minecraft:air
+await-cmd 10 ^createaddition energy=5000 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2260 281 2259
+cmd data merge block 2260 281 2259 {MotionGuard:222}
+
+await-cmd 10 ^Test passed && execute if block 2261 281 2260 createaddition:electric_motor[facing=east,powered=true] if block 2260 281 2259 createaddition:alternator[facing=north] if block 2261 282 2260 minecraft:redstone_block if block 2262 281 2260 minecraft:air if block 2260 281 2258 minecraft:air
+await-cmd 10 ^2261, 281, 2260 has the following block data: 5000$ && data get block 2261 281 2260 energy
+await-cmd 10 ^2261, 281, 2260 has the following block data: -48$ && data get block 2261 281 2260 ScrollValue
+await-cmd 10 ^2261, 281, 2260 has the following block data: 111$ && data get block 2261 281 2260 MotionGuard
+await-cmd 10 ^2260, 281, 2259 has the following block data: 5000$ && data get block 2260 281 2259 energy
+await-cmd 10 ^2260, 281, 2259 has the following block data: 222$ && data get block 2260 281 2259 MotionGuard
+
+# Distinguish an unsupported attachment from loss during reattachment.
+cmd kinetics 2260 279 2260 2
+await-cmd 10 ^2260, 280, 2260 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 10 ^Test passed && execute if block 2261 281 2260 minecraft:air if block 2260 281 2259 minecraft:air
+await-cmd 10 ^2260, 280, 2260 has the following block data: 5000$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.energy
+await-cmd 10 ^2260, 280, 2260 has the following block data: -48$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:111}}].Data.ScrollValue
+await-cmd 10 ^2260, 280, 2260 has the following block data: 5000$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[{Data:{MotionGuard:222}}].Data.energy
+await-cmd 15 ^2260, 280, 2260 has the following block data: [6-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 10 ^Test passed && execute if block 2260 281 2259 createaddition:electric_motor[facing=north,powered=true] if block 2259 281 2260 createaddition:alternator[facing=west] if block 2260 282 2259 minecraft:redstone_block if block 2261 281 2260 minecraft:air
+await-cmd 10 ^2260, 280, 2260 has the following block data: 0b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 10 ^createaddition energy=5000 active=false set_rpm=-48 rpm=0(?:\.0)? stress= && createaddition_energy 2260 281 2259
+await-cmd 10 ^createaddition energy=5000 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2259 281 2260
+await-cmd 10 ^2260, 281, 2259 has the following block data: 111$ && data get block 2260 281 2259 MotionGuard
+await-cmd 10 ^2259, 281, 2260 has the following block data: 222$ && data get block 2259 281 2260 MotionGuard
+await-cmd 10 ^No loaded electrical machine$ && createaddition_energy 2261 281 2260
+
+# A fresh stationary placement must not inherit another cell's energy/scroll.
+cmd setblock 2265 281 2260 createaddition:electric_motor[facing=east,powered=false]
+await-cmd 10 ^createaddition energy=0 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2265 281 2260
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2264.5 280 2264.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2256 if loaded 2267 285 2267
+await-cmd 10 ^Test passed && execute if block 2260 281 2259 createaddition:electric_motor[facing=north,powered=true] if block 2259 281 2260 createaddition:alternator[facing=west] if block 2261 281 2260 minecraft:air
+await-cmd 10 ^createaddition energy=5000 active=false set_rpm=-48 rpm=0(?:\.0)? stress= && createaddition_energy 2260 281 2259
+await-cmd 10 ^createaddition energy=5000 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2259 281 2260
+await-cmd 10 ^2260, 281, 2259 has the following block data: 111$ && data get block 2260 281 2259 MotionGuard
+await-cmd 10 ^2259, 281, 2260 has the following block data: 222$ && data get block 2259 281 2260 MotionGuard
+await-cmd 10 ^createaddition energy=0 active=false set_rpm=32 rpm=0(?:\.0)? stress= && createaddition_energy 2265 281 2260
+
+# The settled motor actually spends the retained FE and drives a new shaft.
+cmd setblock 2260 281 2258 create:shaft[axis=z]
+cmd setblock 2260 282 2259 minecraft:air
+await-cmd 10 ^createaddition energy=[1-4][0-9]{3} active=true set_rpm=-48 rpm=48(?:\.0)? stress= && createaddition_energy 2260 281 2259
+await-cmd 10 ^create:shaft.* at 2260 281 2258 Speed=48(?:\.0)? Stress= && kinetics 2260 281 2258
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

@@ -481,7 +481,11 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         if !wrench.declare(id, wrench_pickup) {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if !hooks.declare(id, transform_wire_node, settle_wire_node) {
+    }
+    for id in IDS.into_iter().chain(crate::machines::MOUNTED_KINETIC_IDS) {
+        // The service has one callback pair per native module. Wires and the
+        // shaft machines share dispatch, not their persisted ownership rules.
+        if !hooks.declare(id, transform_mounted_block, settle_mounted_block) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -605,10 +609,12 @@ fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound
     Some(())
 }
 
-fn transform_wire_node(
+fn transform_mounted_block(
     offer: create_contraption::Offer<'_>,
 ) -> Option<create_contraption::Replacement> {
-    let spec = *states().get(&offer.state)?;
+    let Some(&spec) = states().get(&offer.state) else {
+        return crate::machines::transform_mounted(offer);
+    };
     let rotation = NodeRotation::from_create_turns(offer.axis, offer.turns)?;
     let mut data = fastnbt::from_bytes::<Compound>(offer.nbt).ok()?;
     transformed_node_data(spec, rotation, &mut data)?;
@@ -621,9 +627,11 @@ fn transform_wire_node(
     })
 }
 
-fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
+fn settle_mounted_block(world: World<'_>, position: Pos, _positions: &[Pos]) {
     // Create only notifies after restoring every body entity. Observe the
     // full saved endpoints before the next tick prunes nonreciprocal links.
+    // Kinetic machines attach from the queued moved event instead, avoiding
+    // a call back into Create while its settlement still holds the network.
     let p = bp(position);
     if let Some(ep) = endpoint(world, p) {
         with_runtime(world, |r| {

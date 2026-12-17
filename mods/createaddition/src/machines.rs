@@ -13,6 +13,7 @@ use moddedmc_api::{
     commands::{self, Argument, Commands, Node},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     multi_entity_cas::{self, Participant},
+    services::create_contraption,
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
     services::stationary_energy::{
@@ -23,6 +24,7 @@ use moddedmc_api::{
 use crate::{
     electricity::{Motor, alternator_production, motor_consumption, stress_at_max_rpm},
     energy_storage::EnergyStore,
+    wire_graph::{BlockPos, NodeRotation},
 };
 
 pub(crate) const MOTOR: &str = "createaddition:electric_motor";
@@ -30,6 +32,7 @@ pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
 pub(crate) const PUMP: &str = "createaddition:electric_pump";
 pub(crate) const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -143,6 +146,36 @@ impl Kind {
         )
     }
 
+    fn mounted_id(self) -> Option<&'static str> {
+        match self {
+            Self::Motor { .. } => Some(MOTOR),
+            Self::Alternator { .. } => Some(ALTERNATOR),
+            _ => None,
+        }
+    }
+
+    fn mounted_rotation(self, axis: u8, turns: u8) -> Option<Self> {
+        let rotation = NodeRotation::from_create_turns(axis, turns)?;
+        let rotated_face = |facing: u8| {
+            let &[x, y, z] = OFFSETS.get(usize::from(facing))?;
+            let BlockPos(x, y, z) = rotation.apply(BlockPos(x, y, z));
+            OFFSETS
+                .iter()
+                .position(|&direction| direction == [x, y, z])
+                .map(|index| index as u8)
+        };
+        Some(match self {
+            Self::Motor { facing, powered } => Self::Motor {
+                facing: rotated_face(facing)?,
+                powered,
+            },
+            Self::Alternator { facing } => Self::Alternator {
+                facing: rotated_face(facing)?,
+            },
+            _ => return None,
+        })
+    }
+
     fn selector(self) -> String {
         match self {
             Self::Motor { facing, powered } => format!(
@@ -210,6 +243,30 @@ fn offset(pos: Pos, face: u8) -> Pos {
         y: pos.y + y,
         z: pos.z + z,
     }
+}
+
+fn mounted_payload(kind: Kind, captured: &[u8]) -> Option<Vec<u8>> {
+    let id = kind.mounted_id()?;
+    let mut saved = fastnbt::from_bytes::<HashMap<String, Value>>(captured).ok()?;
+    if !matches!(saved.get("id"), Some(Value::String(actual)) if actual == id) {
+        return None;
+    }
+    // The release writes FE and the motor's setting into its safe capture.
+    // Create's native network cache, in contrast, can name the old source and
+    // network coordinates. Rebuild that topology where the block settles.
+    saved.remove("CreateKinetics");
+    fastnbt::to_bytes(&saved).ok()
+}
+
+pub(crate) fn transform_mounted(
+    offer: create_contraption::Offer<'_>,
+) -> Option<create_contraption::Replacement> {
+    let kind = *states().get(&offer.state)?;
+    let rotated = kind.mounted_rotation(offer.axis, offer.turns)?;
+    Some(create_contraption::Replacement {
+        state: CONTENT.get()?.state(&rotated.selector())?,
+        nbt: mounted_payload(kind, offer.nbt)?,
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1468,7 +1525,10 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         continue;
                     }
                     if let Some(&kind) = states.get(&actual[0]) {
-                        attach(world, machines, pos, kind, event.reason == content::LOADED);
+                        let restore = event.reason == content::LOADED
+                            || (event.reason == content::MOVED_STATE_CHANGED
+                                && kind.mounted_id().is_some());
+                        attach(world, machines, pos, kind, restore);
                     } else if let Some(machine) = machines.by_pos.remove(&pos) {
                         detach(world, pos, machine.kind, machine.incarnation, false);
                     }
@@ -2139,4 +2199,75 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             machine.active,machine.rpm,reading.rpm,reading.stress,reading.capacity,reading.overstressed));
         1
     })
+}
+
+#[cfg(test)]
+mod mounted_tests {
+    use super::*;
+
+    #[test]
+    fn mounted_kinetic_directions_follow_create_turns_without_changing_flags() {
+        let motor = Kind::Motor {
+            facing: 5,
+            powered: true,
+        };
+        let alternator = Kind::Alternator { facing: 2 };
+        assert_eq!(
+            motor.mounted_rotation(1, 1),
+            Some(Kind::Motor {
+                facing: 2,
+                powered: true,
+            })
+        );
+        assert_eq!(
+            alternator.mounted_rotation(1, 1),
+            Some(Kind::Alternator { facing: 4 })
+        );
+        for axis in 0..=2 {
+            for facing in 0..=5 {
+                let initial = Kind::Alternator { facing };
+                let mut kind = initial;
+                for _ in 0..4 {
+                    kind = kind.mounted_rotation(axis, 1).unwrap();
+                }
+                assert_eq!(kind, initial);
+            }
+        }
+        assert_eq!(motor.mounted_rotation(3, 1), None);
+        assert_eq!(alternator.mounted_rotation(1, 4), None);
+        assert_eq!(Kind::Creative.mounted_rotation(1, 1), None);
+    }
+
+    #[test]
+    fn mounted_payload_retains_owned_values_but_never_the_old_network() {
+        let motor = Kind::Motor {
+            facing: 5,
+            powered: true,
+        };
+        let mut saved = HashMap::from([
+            ("id".into(), Value::String(MOTOR.into())),
+            ("energy".into(), Value::Int(4321)),
+            ("ScrollValue".into(), Value::Int(-48)),
+            ("active".into(), Value::Byte(0)),
+            ("MotionGuard".into(), Value::Int(111)),
+            (
+                "CreateKinetics".into(),
+                Value::Compound(HashMap::from([("Speed".into(), Value::Float(128.0))])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let payload = mounted_payload(motor, &bytes).unwrap();
+        saved.remove("CreateKinetics");
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&payload).unwrap(),
+            saved
+        );
+        let restored = Machine::restore(motor, 73, &payload);
+        assert_eq!(restored.incarnation, 73);
+        assert_eq!(restored.energy.energy, 4321);
+        assert_eq!(restored.rpm, -48);
+        assert!(!restored.active);
+        assert!(mounted_payload(Kind::Alternator { facing: 2 }, &bytes).is_none());
+        assert!(mounted_payload(motor, &[0, 1, 2]).is_none());
+    }
 }
