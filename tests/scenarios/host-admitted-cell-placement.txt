@@ -1,5 +1,5 @@
 # Independent explicit-plan admission fixture (one stick per placement).
-mods target/fixtures/host_admitted_cell_placement_fixture.dll
+mods target/fixtures/host_admitted_cell_placement_fixture.dll target/fixtures/host_multi_cell_break_output_fixture.dll
 start
 cmd forceload add 1020 1020 1035 1035
 await-cmd 30 ^Test passed$ && execute if loaded 1026 105 1030
@@ -35,8 +35,6 @@ await 5 admitted cells x=1025 mask=1 committed=true
 await-cmd 5 ^Test passed$ && execute if block 1025 105 1030 abi_admitted_cells:cell if block 1025 106 1030 abi_admitted_cells:cell
 await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
 cmd kill @e[tag=abi_admitted_secondary]
-cmd setblock 1025 105 1030 minecraft:air
-cmd setblock 1025 106 1030 minecraft:air
 # Mask 1 still checks the border for the secondary destination.
 cmd tp tester 1026.5 105 1032.5
 await Teleported tester
@@ -48,18 +46,27 @@ await 5 Set the world border to 9\.0 block
 wait 1
 bot place 1026 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1026 mask=1 committed=false
-await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 minecraft:air if block 1025 105 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 minecraft:air if block 1025 105 1029 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
 cmd worldborder set 40
 wait 1
 bot place 1026 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1026 mask=1 committed=true
-await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1029 abi_admitted_cells:cell
 await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
 # Out-of-range collision-mask bits cannot commit.
 cmd item replace entity tester hotbar.0 with minecraft:stick
 bot place 1027 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1027 mask=4 committed=false
 await-cmd 5 ^Test passed$ && execute if block 1027 105 1030 minecraft:air if block 1027 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+# No archive, then a different owner's protected cells. Neither may debit the player.
+cmd tp tester 1028.5 105 1032.5
+await 8 Teleported tester
+bot place 1028 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1028 mask=1 committed=false
+await-cmd 5 ^Test passed$ && execute if block 1028 105 1030 minecraft:air if block 1028 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+bot place 1029 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1029 mask=1 committed=false
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 minecraft:air if block 1029 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
 cmd save-all flush
 await 20 Saved the game
 stop
@@ -68,7 +75,7 @@ start
 await-cmd 30 ^Test passed$ && execute if loaded 1026 105 1030
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell if data block 1026 105 1030 {Marker:2091} if data block 1025 105 1030 {Marker:2091} if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1029 abi_admitted_cells:cell if data block 1026 105 1030 {Marker:2091} if data block 1025 105 1029 {Marker:2091} if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
