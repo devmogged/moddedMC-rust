@@ -65,6 +65,8 @@ Omit `--fetch` for a cached replay. Compare against the same command with `--ass
 
 The factory scan on the same lock traced 124 direct supplier constructions in Veggies Delight, 69 in Storage Drawers and six in MoAnimals. It found nine further nested constructors in MoAnimals, including Duck. The broccoli crate resolves to a Block and a BlockItem, and the framed controller to BlockFramedController. The reader leaves the builder, properties and stateful gameplay for review. These are source locations only. Replay with `python scripts/port_factories.py cache/four/manifest.json --json`.
 
+The same command locates 13 non-constructor returns for review. Storage Drawers has seven terminal `build` calls (two block entity types and five components). MoAnimals reads four serializer fields. Veggies Delight builds a creative tab and returns a placement callback reading a codec field. `return_site` records the instruction just before the object return; `preceding_calls` and `reads` describe the supplier, not argument flow. A `callback_field` belongs to the returned callback, not the supplier itself. None of these rows can bind a constructor. The caller warning still applies outside an unconditional initializer.
+
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
 #### Isolated creature regression

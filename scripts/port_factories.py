@@ -68,7 +68,51 @@ def implementation(handle, methods):
     if len(nested) == 1:
         return dict(constructor=nested[0][4], descriptor=nested[0][6], shape="nested",
                     review="review enclosing builder")
+    if not nested and (site := return_evidence(handle, body, methods)):
+        return site
     return dict(review="unresolved factory body")
+
+
+def field_return(body, desc):
+    """A read is a source location, never proof of a constant or an initializer."""
+    if (body and len(body) == 3 and body[0] == ("STATIC",) and body[2] == ("ARETURN",)
+            and len(body[1]) == 4 and body[1][0] == "GETSTATIC" and "?" not in body[1]
+            and desc == "()" + body[1][3] and desc.startswith("()L") and desc.endswith(";")):
+        return body[1]
+
+
+def return_evidence(handle, body, methods):
+    """Explain an opaque Supplier.get without treating its result as a constructor."""
+    desc = handle[6]
+    if ("?" in handle or handle[1:3] != ("get", "()" + SUPPLIER)
+            or not desc.startswith("()L") or not desc.endswith(";")
+            or not 3 <= len(body) <= 32 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
+            or any("?" in op or op[0].endswith("RETURN") for op in body[1:-1])):
+        return None
+    review = "return site only; review factory behavior"
+    if field := field_return(body, desc):
+        return dict(shape="review-field", return_site=field, review=review)
+    last = body[-2]
+    # Follow only a single noncapturing callback returning exactly a static
+    # field. Its result belongs to that callback, not to the outer supplier.
+    if (len(body) == 3 and len(last) == 7 and last[0] == "LAMBDA" and last[2:4] == (desc, "STATIC")
+            and last[4] == handle[4] and (field := field_return(methods.get(last[4:]), last[6]))):
+        return dict(shape="review-callback", return_site=last, callback_field=field, review=review)
+    # Describe a terminal call and other instructions in the supplier. Do
+    # not infer the receiver type, argument flow or effects of a builder.
+    calls = {"INVOKESTATIC", "INVOKEVIRTUAL", "INVOKEINTERFACE"}
+    if (len(last) != 4 or last[0] not in calls or not last[3].startswith("(")
+            or last[3].partition(")")[2] != desc[2:]):
+        return None
+    prefix = body[1:-2]
+    # A fresh builder is an input, not a constructor for the result.
+    if (last[0] == "INVOKEVIRTUAL" and prefix[:3] == [
+            ("NEW", last[1]), ("DUP",), ("INVOKESPECIAL", last[1], "<init>", "()V")]):
+        prefix = prefix[3:]
+    allowed = {"GETSTATIC", "LAMBDA", "STRING", "INT", "ACONST_NULL", "ARRAY", "DUP", "CHECKCAST", "AASTORE"}
+    if all(op[0] in allowed or op[0] in calls for op in prefix):
+        return dict(shape="review-call", return_site=last, reads=inputs(body),
+                    preceding_calls=[op for op in body[1:-2] if op[0].startswith("INVOKE")], review=review)
 
 
 def discover(methods):
@@ -106,6 +150,7 @@ def scan(jar, *, digest=None, owner=None):
     for row in rows:
         if "constructor" in row:
             row["source"] = release.hashes.get(("class", row["constructor"] + ".class"))
+        if "constructor" in row or "return_site" in row:
             row["factory_source"] = release.hashes.get(("class", row["factory"][0] + ".class"))
     return dict(jar=str(jar), sha256=release.sha256, factories=rows), reader.labels
 
