@@ -127,11 +127,18 @@ The first replay replaced handwritten defaults with two reviewed module policies
 
 | Release pair or holdout | Generated Rust | Observed behavior |
 | --- | --- | --- |
-| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | The expanded policy reproduced 66 fields (138 defaults), including six arguments per Hopper tier, identically across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
+| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | The original 66 fields (138 defaults) plus six provider-backed cooking profiles reproduce 72 fields (162 defaults) across the pair with Sophisticated Core 26.3-1.5.48.2535. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
 | Sophisticated Backpacks 26.3-3.26.23.2266 to 26.3-3.26.29.2294 | Six two-value profiles. Identical across the pair. | A filled backpack retained its inventory when crafted into copper. The update also contains optional Comforts recipes outside the selection. |
 | Storage Drawers 13.11.4 | A parent-bound constructor scan found eight `unitsPerSlot` and seven `storageMultiplier` defaults, previously none. | A temporary reviewed Rust module compiled, matched all 15 values and reproduced its receipt. Drawer interactions remain open. |
 
-To repeat the settings scan, pass the locked JAR to `port_settings.py` and
+The [cooking checkpoint](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt)
+starts each smelter with one stick and three sand. Under different speed
+and fuel overrides, the manual buffer yields two glass and automatic storage
+receives one. The server saves the first manual result and exits forcibly
+before finishing the batch. Six source row-width defaults describe the
+original screen and do not change the stock menu.
+
+To repeat the Storage Drawers scan, pass the locked JAR to `port_settings.py` and
 inspect `forwarded` on both declaring classes. The trial selected positive
 Java integers saved as `u32` in a separate directory, not a checked-in
 policy for the holdout. This change left the settings scans for the other

@@ -1,5 +1,28 @@
 {
   "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server",
+  "provider": {
+    "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec",
+    "groups": {
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig": {
+        "fields": ["smeltingUpgrade", "smokingUpgrade", "blastingUpgrade"],
+        "parameters": [
+          ["smeltingSpeedMultiplier", "f64", 0.25, 4.0],
+          ["fuelEfficiencyMultiplier", "f64", 0.25, 4.0]
+        ]
+      },
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig": {
+        "fields": ["autoSmeltingUpgrade", "autoSmokingUpgrade", "autoBlastingUpgrade"],
+        "parameters": [
+          ["smeltingSpeedMultiplier", "f64", 0.25, 4.0],
+          ["fuelEfficiencyMultiplier", "f64", 0.25, 4.0],
+          ["inputFilterSlots", "usize", 1, 20],
+          ["inputFilterSlotsInRow", "u8", 1, 6],
+          ["fuelFilterSlots", "usize", 1, 20],
+          ["fuelFilterSlotsInRow", "u8", 1, 6]
+        ]
+      }
+    }
+  },
   "forwarded": {
     "net/p3pp3rf1y/sophisticatedstorage/upgrades/hopper/HopperUpgradeConfig": {
       "fields": ["hopperUpgrade", "advancedHopperUpgrade"],

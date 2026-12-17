@@ -3,11 +3,13 @@
 
 import argparse
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
 
 import port_settings_probe
+import port_settings_provider as provider
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -96,6 +98,17 @@ def forwarded(methods, code, i, spec):
     factory = call[0] == "INVOKESTATIC"
     result = kind if factory else "V"
     suffix = call[-1][len(prefix):]
+    if suffix == ")" + result:
+        # A library may define the defaults itself. Keep the unresolved route
+        # under review until an explicitly pinned provider proves its body.
+        receiver = [("LOAD", "0"), *([] if factory else [("NEW", child), ("DUP",)]), ("LOAD", "1")]
+        if (i < 3 + len(receiver) or (child, "<fields>", "-") in methods or call[1] != child
+                or not factory and call[:3] != ("INVOKESPECIAL", child, "<init>")
+                or code[i-3-len(receiver):i-3] != receiver or code[i-3][0] != "STRING"
+                or code[i-2] != ("STRING", name)):
+            raise ValueError(f"{name}: unverified provider path")
+        return dict(group=child, descriptor=prefix + ")V", factory=list(call[1:]) if factory else None,
+                    label=" ".join(code[i-3][1:]))
     if not re.fullmatch(rf"I{{1,{MAX_FORWARDED}}}\)" + re.escape(result), suffix):
         raise ValueError(f"{name}: expected forwarded integer defaults")
     count = suffix.index(")")
@@ -144,7 +157,10 @@ def profiles(methods, owner, spec, writes):
                 if args is not None:
                     if fields.get(name) != kind:
                         raise ValueError(f"{name}: expected one final assignment")
-                    result["forwarded"][name] = args
+                    if "defaults" in args:
+                        result["forwarded"][name] = args
+                    else:
+                        result["review"][name] = dict(type=kind, reason="requires settings provider", call=args)
                     continue
                 if (child, "<init>", pair) not in methods:
                     continue
@@ -348,6 +364,9 @@ def native_type(param, rule):
     if not isinstance(rule, list) or not rule or not isinstance(rule[0], str):
         raise ValueError(f"{param['key']}: expected Rust type and accepted bounds")
     bounds = param["bounds"]
+    if (rule[0] == "f64" and len(rule) == 3 and rule[1:] == bounds
+            and all(type(n) is float and math.isfinite(n) for n in (*bounds, *rule[1:]))):
+        return rule[0]
     if (rule[1:] != bounds or any(type(n) != int for n in rule[1:])
             or (not bounds and rule[0] != "bool")
             or (bounds and (bounds[0] < 0 or bounds[1] > LIMITS.get(rule[0], -1)))):
@@ -386,9 +405,9 @@ def select_forwarded(row, child, schema):
         yield name, dict(keys=keys, types=types, **arg)
 
 
-def select(report, policy):
+def select(report, policy, *, proof=None):
     maps = ("groups", "values", "initializers", "additional_values", "forwarded", "additional_forwarded")
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", *maps}
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
@@ -428,6 +447,11 @@ def select(report, policy):
                 if name in chosen:
                     raise ValueError(f"{child}.{name}: duplicate settings field")
                 chosen[name] = entry
+    if "provider" in policy:
+        for name, entry in provider.resolve(row, policy["provider"], proof, native_type):
+            if name in chosen:
+                raise ValueError(f"{name}: duplicate settings field")
+            chosen[name] = entry
     sources = [(owner, kind, policy.get(kind, {})) for kind in ("values", "initializers")]
     for child, fields in policy.get("additional_values", {}).items():
         if child == owner or not isinstance(fields, dict) or not fields:
@@ -487,12 +511,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path, help="select using settings-rules.json")
+    parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--scenario", type=Path, help="create a block settings and restart check")
     args = parser.parse_args()
-    if (args.write or args.check or args.scenario) and not args.port:
+    if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
     try:
         report = scan(args.jar)
@@ -501,9 +526,22 @@ def main():
             print(json.dumps(report, indent=2, sort_keys=True))
             return 0
         rules = safe_path(args.port / "settings-rules.json")
-        chosen = select(report, decode(rules.read_bytes(), rules)[0])
-        path = args.port / OUTPUT
-        changes = changed_files({path: module(chosen)}, {}, args.write)
+        policy = decode(rules.read_bytes(), rules)[0]
+        outputs = {}
+        proof = None
+        if args.provider:
+            if not isinstance(policy, dict) or "provider" not in policy or not isinstance(policy.get("owner"), str):
+                raise ValueError("expected a reviewed provider policy and owner")
+            owner = report["owners"].get(policy["owner"])
+            if not owner:
+                raise ValueError("missing provider settings owner")
+            proof = provider.capture(args.provider, owner, policy["provider"])
+            outputs[args.port / provider.RECEIPT] = provider.encode(proof)
+        elif isinstance(policy, dict) and "provider" in policy:
+            proof = provider.load(args.port)
+        chosen = select(report, policy, proof=proof)
+        outputs[args.port / OUTPUT] = module(chosen)
+        changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)
         if args.scenario:

@@ -188,6 +188,33 @@ Hopper tier. For external classes the scan only proves call-site arguments;
 review the names and bounds in the library whenever it changes. Updates
 stop for changed factory routes, renamed fields or smaller values.
 
+If the mod passes **no numeric defaults**, the scan leaves an external
+`(Builder, String, String)` call under `review`. To inspect a provider without
+loading either mod, pin its archive SHA-256 in `provider.sha256`. Under
+`provider.groups`, select each constructor class, its caller `fields` and
+ordered `parameters` (key, native type, minimum, maximum). See
+[Storage's cooking profiles](../mods/sophisticated-storage/settings-rules.json).
+
+```sh
+python scripts/port_settings.py cache/storage.jar --port mods/sophisticated-storage --provider cache/core.jar --check
+```
+
+The reader follows direct constructors and simple static factories, including
+a builder pop before returning the same instance. It checks the original
+builder and path, unchanged parent arguments, final fields and literal
+`defineInRange` values. Labels may supply comment text, never keys or limits.
+Use `f64` with floating-point bounds for doubles. Check both the serialized
+key and backing field: their names can differ. Computed values, substitutions,
+duplicate keys and unbalanced paths stop generation.
+
+For a new port, `--provider ... --write` creates the Rust file and
+`settings-provider.json`. For an existing port, generate into a fresh
+directory with the proposed rules, review both files and adopt the matching
+settings module on its recorded release. The lock covers the rules and that
+receipt. Without `--provider`, checks replay the receipt against the caller;
+they do not inspect an updated dependency. Verify provider compatibility and
+rerun the explicit scan when either archive changes.
+
 The same `forwarded` rules can select sections constructed with a parent, a
 literal label, an integer and an empty string array. The section must pass
 the boxed integer to `define(key, value)` through its parent and store the
@@ -311,6 +338,18 @@ A product may replace a consumed input or one whose remainder moved. Use `compon
 predicate, `guard` for common block assertions and `drop` for a single expected
 ground stack in a clear area. Recovery checks the saved decision before
 allowing a retry, then checks the completed recipe again after restart.
+
+For in-place recipes with no transfer journal, use the
+[checkpoint fixture](../tests/fixtures/sophisticated-storage-cooking-provider.toml).
+Set `machine.exact_slots = true`, use byte slots throughout, and name nested
+component paths with quoted resource IDs. Under `[machine.checkpoint]`, give
+two `ticks` budgets and an `intermediate` inventory distinct from the initial
+and final stacks. Omit unchanged catalysts from that list. Optional `config`
+maps one JSON path under `tests/fixtures` to its server config path;
+`settled_guard` checks final state such as zero remaining burn. The generator
+checks the partial inventory, flushes, kills the process, checks the same
+inventory before ticking, then verifies completion and one ordinary restart.
+This proves saved work resumes. It does not test failure during commit.
 
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
