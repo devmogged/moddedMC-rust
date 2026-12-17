@@ -47,7 +47,7 @@ def examples(source, tags, provider=None):
     # Neither the drop nor the board records a recipe ID. Refuse ambiguous
     # examples, including a competing ordinary recipe in the loaded provider.
     seen, cases, conditional, ordinary = {}, [], [], []
-    provider_conditional, candidates = [], []
+    provider_conditional, candidates, conditional_pairs = [], [], []
     for release in ([provider, source] if provider else [source]):
         for path, (value, _) in sorted(release.data.items()):
             if path.split("/")[1] != "recipe":
@@ -58,6 +58,9 @@ def examples(source, tags, provider=None):
                 continue
             if value.keys() & port_jar.CONDITIONS:
                 (conditional if release is source else provider_conditional).append(path)
+                inputs = value.get("ingredients")
+                if isinstance(inputs, list) and len(inputs) == 1:
+                    conditional_pairs.append((path, explicit_items(inputs[0]), explicit_items(value.get("tool"))))
                 continue
             try:
                 case = upper_bound(value, tags)
@@ -79,6 +82,9 @@ def examples(source, tags, provider=None):
     if not cases:
         raise ValueError("no unconditional chance outputs; use the ordinary --board check")
     for case in cases:
+        for path, inputs, tools in conditional_pairs:
+            if case["input"] in inputs and case["tool"] in tools:
+                raise ValueError(f"{case['path']}: possible conditional cutting collision with {path}")
         for candidate, inputs, tools in candidates:
             if candidate is not case and case["input"] in inputs and case["tool"] in tools:
                 raise ValueError(f"{case['path']}: shared cutting input and tool with {candidate['path']}")

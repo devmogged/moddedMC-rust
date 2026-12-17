@@ -72,6 +72,23 @@ class FortuneBoard(unittest.TestCase):
                                                 {"type": "farmersdelight:item_ability", "action": "knife_cut"}]),
                          set())
 
+    def test_literal_conditional_competitor_cannot_claim_pinned_gravel_case(self):
+        # 1.3.4 source dd8b9b0b: generated farmersdelight/recipe/cutting/gravel.json.
+        gravel = json.loads("{\"type\":\"farmersdelight:cutting\",\"ingredients\":[{\"item\":\"minecraft:gravel\"}],\"result\":[{\"item\":{\"count\":1,\"id\":\"minecraft:gravel\"}},{\"chance\":0.1,\"item\":{\"count\":1,\"id\":\"minecraft:flint\"}}],\"tool\":[{\"type\":\"farmersdelight:item_ability\",\"action\":\"shovel_dig\"},{\"tag\":\"minecraft:shovels\"}]}")
+        tags = {"minecraft:shovels": "minecraft:iron_shovel"}
+        source = release(gravel)
+        possible = recipe("minecraft:gravel", 1)
+        possible["tool"] = [{"item": "minecraft:wooden_shovel"}, {"item": "minecraft:iron_shovel"}]
+        possible["neoforge:conditions"] = [{"type": "neoforge:mod_loaded", "modid": "example"}]
+        provider = release(possible)
+
+        with self.assertRaisesRegex(ValueError, "possible conditional cutting collision"):
+            fortune.examples(source, tags, provider)
+        possible["tool"].pop()
+        result = fortune.examples(source, tags, provider)
+        self.assertEqual(result["cases"][0]["chances"], [1, 0.1])
+        self.assertEqual(result["provider_conditional"], ["fixture/recipe/0.json"])
+
     def test_compares_against_provider_and_separates_its_conditionals(self):
         addon = release(recipe("addon:root"), dict(recipe(), **{"forge:conditions": []}))
         provider = release(dict(recipe(), **{"neoforge:conditions": []}), recipe("base:root"))
