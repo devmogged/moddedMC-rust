@@ -38,7 +38,7 @@ const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
-const NOBLE_REST: u64 = 12;
+const REST: u64 = 12;
 const FLEE_FIRE: u64 = 13;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
@@ -332,17 +332,6 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
-    if Class::from_id(kind) == Some(Class::Noble) {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind,
-                key: NOBLE_REST,
-                priority: 4,
-                controls: goal_control::MOVE | goal_control::LOOK,
-            },
-        )?;
-    }
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
@@ -353,6 +342,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
+        (REST, 4, goal_control::MOVE | goal_control::LOOK),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
     ] {
@@ -2659,6 +2649,9 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        if state.rest_requested {
+            return false;
+        }
         clear_hold_retry(mob.id());
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             let target = ai.target(mob).and_then(|id| {
@@ -2960,7 +2953,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
-        NOBLE_REST => crate::noble::rest(phase, world, mob, &state),
+        REST => crate::noble::rest(phase, world, mob, &state),
         UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),

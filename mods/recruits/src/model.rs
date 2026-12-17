@@ -385,6 +385,8 @@ pub struct Recruit {
     pub(crate) hold_formation: bool,
     /// MessageListen controls broadcast orders, not group or owner identity.
     pub(crate) listening: bool,
+    /// MessageRest persists separately from FollowState (0 = free to rest).
+    pub(crate) rest_requested: bool,
     /// Remembered index shared by the upstream non-V formation layouts.
     pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
@@ -505,6 +507,7 @@ impl Recruit {
             formation: None,
             hold_formation: false,
             listening: true,
+            rest_requested: false,
             formation_index: None,
             target_order: None,
             remembered_mount: None,
@@ -624,6 +627,7 @@ impl Recruit {
         }
         self.owner = Some(owner);
         self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.village_guard = false;
         self.retained_faction = None;
@@ -656,6 +660,7 @@ impl Recruit {
         self.ownership_epoch = epoch;
         self.owner = Some(recipient);
         self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.retained_faction = None;
         self.force_shield = false;
@@ -695,6 +700,7 @@ impl Recruit {
         self.recalculate_cost();
         self.owner = None;
         self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.upkeep = None;
         self.retained_faction = faction;
@@ -1291,16 +1297,31 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 29;
         }
+        if self.rest_requested {
+            bytes.push(bytes[2]);
+            bytes[2] = 30;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=29) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=30) {
             return None;
         }
-        let listening = raw[2] != 29;
-        let (raw, version) = if listening {
+        // Old records and automatic nighttime rest need no extra bytes.
+        let rest_requested = raw[2] == 30;
+        let (raw, version) = if rest_requested {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 2..=29) {
+                return None;
+            }
+            (base, version)
+        } else {
             (raw, raw[2])
+        };
+        let listening = version != 29;
+        let (raw, version) = if listening {
+            (raw, version)
         } else {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 2..=28) {
@@ -1599,7 +1620,7 @@ impl Recruit {
         if formation.is_some() && (owner.is_none() || order != Order::Follow) {
             return None;
         }
-        if !listening && owner.is_none() {
+        if (!listening || rest_requested) && owner.is_none() {
             return None;
         }
         if hold_formation && (owner.is_none() || order != Order::HoldHere) {
@@ -1797,6 +1818,7 @@ impl Recruit {
             formation,
             hold_formation,
             listening,
+            rest_requested,
             formation_index,
             target_order,
             remembered_mount,
@@ -1851,7 +1873,7 @@ pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 }
 
 #[cfg(test)]
-mod listening_tests {
+mod command_state_tests {
     use super::*;
 
     #[test]
@@ -1872,6 +1894,30 @@ mod listening_tests {
         assert!(Recruit::decode(&saved).is_none());
         unit.listening = true;
         assert_eq!(unit.encode(), previous);
+    }
+
+    #[test]
+    fn requested_rest_survives_restart_but_not_a_new_commander() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.rest_requested = true;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert!(!unit.rest_requested);
+        unit.order = Order::Wander;
+        unit.listening = false;
+        let muted = unit.encode();
+        assert!(!Recruit::decode(&muted).unwrap().rest_requested);
+        unit.rest_requested = true;
+        let mut resting = unit.encode();
+        assert_eq!(resting[2], 30);
+        assert_eq!(Recruit::decode(&resting), Some(unit.clone()));
+        *resting.last_mut().unwrap() = 30;
+        assert!(Recruit::decode(&resting).is_none());
+        assert!(unit.transfer([1; 16], [2; 16]));
+        assert!(!unit.rest_requested);
+        unit.rest_requested = true;
+        assert!(unit.dismiss());
+        assert!(!unit.rest_requested);
     }
 
     #[test]

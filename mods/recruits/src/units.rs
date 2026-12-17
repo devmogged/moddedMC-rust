@@ -218,7 +218,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
         | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
-        | "shields-down" | "clear-target" => None,
+        | "shields-down" | "clear-target" | "rest" | "stop-rest" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -353,6 +353,28 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 recruit.army_leader.is_none() && clear_movement_target(world, mob),
                             ));
                         }
+                        // MessageRest selects nearby listening units only. The
+                        // request is persisted, but not replayed for absent members.
+                        if matches!(requested, "rest" | "stop-rest") {
+                            if recruit.army_leader.is_some() || recruit.mission.is_some() {
+                                return Some((class, false));
+                            }
+                            recruit.rest_requested = requested == "rest";
+                            if recruit.rest_requested {
+                                apply_movement(
+                                    &mut recruit,
+                                    Order::Wander,
+                                    mob.view()?.position,
+                                    center,
+                                );
+                                // FollowState 0 also cancels an in-progress move.
+                                recruit.move_target = None;
+                            }
+                            return Some((
+                                class,
+                                write_state(mob, &recruit) && clear_movement_target(world, mob),
+                            ));
+                        }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
                         if matches!(requested, "disband" | "disband-keep-team") {
@@ -414,6 +436,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply(&format!(
             "Order {requested}: updated {updated}/{owned} of your loaded recruits within {ARMY_COMMAND_RANGE} blocks"
         ));
+    }
+    if requested == "rest" && updated != 0 {
+        command.reply("Injured or low-morale recruits can approach a bed now. The server only permits sleep at night.");
     }
     if queued != 0 {
         command.reply(&format!("Queued for {queued} additional group members"));
