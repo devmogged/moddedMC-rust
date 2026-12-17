@@ -418,6 +418,31 @@ class ImportTest(unittest.TestCase):
         self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
         self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
 
+    def test_survival_crafting_checks_input_debit_and_aggregates_returned_containers(self):
+        value = {"type": "minecraft:crafting_shapeless",
+                 "ingredients": ["minecraft:milk_bucket", "minecraft:milk_bucket", "demo:flour"],
+                 "result": {"id": "demo:plate", "count": 4}}
+        jar = self.jar({RECIPE: value})
+        self.init(jar)
+        case = self.root / "debit.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--craft", case, "--craft-debit",
+                "--craft-remainder", "minecraft:milk_bucket=minecraft:bucket",
+                "--craft-remainder", "demo:flour=none"]
+        report = self.invoke(*args)
+        row, = report["crafts"]
+        self.assertEqual(row["inventory_after"], {"demo:plate": 4, "demo:flour": 0,
+                                                  "minecraft:milk_bucket": 0, "minecraft:bucket": 2})
+        self.assertEqual(row["crafting_remainders"]["minecraft:milk_bucket"],
+                         {"item": "minecraft:bucket", "source": "reviewed"})
+        before, after = case.read_text().split("bot inventory-close")
+        self.assertNotIn("clear crafter minecraft:bucket 0", before)
+        self.assertIn("Found 2 matching item && clear crafter minecraft:bucket 0", after)
+        self.assertIn("No items were found.* && clear crafter demo:flour 0", after)
+        self.assertIn("No items were found.* && clear crafter minecraft:milk_bucket 0", after)
+        self.assertIn("Found 4 matching item && clear crafter demo:plate 0", after)
+        self.assertIn("Found 1 matching item && clear crafter minecraft:barrier 0", after)
+        self.assertIn("Found 7 matching item && clear crafter * 0", after)
+
     def test_native_crafting_menus_keep_holes_and_check_player_output(self):
         jar = self.jar({RECIPE: SHAPED})
         self.init(jar)

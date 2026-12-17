@@ -752,6 +752,10 @@ def main(argv=None):
     action.add_argument("--check", action="store_true", help="require selected data to match the port")
     action.add_argument("--write", action="store_true", help="apply all selected additions and clean updates")
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
+    parser.add_argument("--craft-debit", action="store_true",
+                        help="also verify consumed inputs and returned containers in a Survival crafting table")
+    parser.add_argument("--craft-remainder", action="append", default=[], metavar="ITEM=ITEM|none",
+                        help="reviewed per-item crafting remainder for --craft-debit")
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
     action.add_argument("--smith", type=Path, help="check smithing transforms and consumption at a smithing table")
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
@@ -814,6 +818,10 @@ def main(argv=None):
         parser.error("--polymorph requires --craft, --smith or --cook")
     if args.craft_at and (not args.craft or args.polymorph or args.retry_failed):
         parser.error("--craft-at requires --craft without --polymorph or --retry-failed")
+    if args.craft_debit and (not args.craft or args.craft_at or args.retry_failed):
+        parser.error("--craft-debit requires --craft at a vanilla table without --retry-failed")
+    if args.craft_remainder and not args.craft_debit:
+        parser.error("--craft-remainder requires --craft-debit")
     if not args.craft and (args.retry_failed or args.ingredient_tags):
         parser.error("--retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):

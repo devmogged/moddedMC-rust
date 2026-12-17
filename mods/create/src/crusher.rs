@@ -1,5 +1,8 @@
 //! Create 6.0.10's CrushingWheelBlock and CrushingWheelControllerBlockEntity.
 
+mod visual;
+pub(crate) use visual::WheelDisplay;
+
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fastnbt::Value;
@@ -54,11 +57,12 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     let states = std::array::from_fn::<_, 3, _>(|axis| State {
         properties: &props[axis],
         physical: STONE,
-        // shortcut: stock clients cannot load the original NeoForge OBJ model, replace when C5 can read it.
-        model: "minecraft:block/polished_deepslate",
+        // A small stock-client axle fits inside the rotating release mesh.
+        // The old cube masked the released spokes and end plates.
+        model: "create:block/moddedmc/crusher/axle_fallback",
         rotating_model: "",
-        x: 0,
-        y: 0,
+        x: if axis == 1 { 0 } else { 90 },
+        y: if axis == 0 { 90 } else { 0 },
         orientation: crate::relay_orientation(axis as u8),
         shape: &[],
     });
@@ -68,7 +72,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             id: ID,
             display_name: "Crushing Wheel",
             entity: ID,
-            item_model: "minecraft:block/polished_deepslate",
+            item_model: "create:block/moddedmc/mesh_item/crushing_wheel",
             states: &states,
         },
         Some(crate::placed_state),
@@ -605,6 +609,13 @@ pub fn insert(kinetics: &mut Kinetics, pos: Pos, item: &Value, simulate: bool) -
 
 pub fn event(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, event: &ContentEvent) {
     let pos = event.position;
+    if !kinetics.crusher_wheel_displays.is_empty()
+        && (event.reason == content::UNLOADED
+            || !matches!(states.kind(event.state), Some(Kind::Wheel(_))))
+        && let Some(mut display) = kinetics.crusher_wheel_displays.remove(&pos)
+    {
+        display.clear(world);
+    }
     match event.reason {
         content::STATE_CHANGED
             if let Some(Kind::Wheel(axis)) = states.kind(event.previous)
@@ -661,7 +672,7 @@ fn flow_direction(axis: u8, side: u8, speed: f32) -> u8 {
         .map_or(DOWN, |face| face as u8)
 }
 
-fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: u64) {
     if !kinetics.has_kind(crate::kinetics::KindBucket::Wheel) {
         return;
     }
@@ -673,6 +684,13 @@ fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics
         };
         let Kind::Wheel(axis) = be.kind else { continue };
         let speed = be.get_speed();
+        if crate::DISPLAYS.get().is_some() {
+            kinetics
+                .crusher_wheel_displays
+                .entry(wheel)
+                .or_default()
+                .tick(world, wheel, axis, speed, time);
+        }
         for (side, step) in FACES.into_iter().enumerate() {
             let side = side as u8;
             if face_axis(side) == axis {
@@ -738,8 +756,8 @@ fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics
     kinetics.recycle_positions(wheels);
 }
 
-pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    sync_controllers(world, states, kinetics);
+pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: u64) {
+    sync_controllers(world, states, kinetics, time);
     if kinetics.crushers.is_empty() {
         return;
     }

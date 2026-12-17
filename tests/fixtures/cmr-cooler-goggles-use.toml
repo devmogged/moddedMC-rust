@@ -1,0 +1,46 @@
+# CMR 1.2.1-fix1: only a genuinely empty hand removes fitted goggles.
+name = "cmr-cooler-goggles-use"
+mods = ["create", "create-more-recipes"]
+seed = 2688
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1027 200 1026 if loaded 1033 200 1026 if loaded 1039 200 1026
+cmd fill 1024 199 1024 1045 199 1033 minecraft:stone
+cmd fill 1024 200 1024 1045 204 1033 minecraft:air
+cmd setblock 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=idle]{Goggles:1b,fuelLevel:0,burnTimeRemaining:0,GuardToken:7411}
+cmd setblock 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=idle]{Goggles:1b,fuelLevel:0,burnTimeRemaining:0,GuardToken:7412}
+cmd setblock 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=idle]{Goggles:1b,fuelLevel:0,burnTimeRemaining:0,GuardToken:7413}
+'''
+
+[[block_use_guard]]
+name = "repeat"
+target = [1027, 200, 1026]
+aim = [1029.5, 200, 1026.5, 90, 0]
+face = "east"
+slot = 0
+state = "cmr:snowman_cooler[facing=east,snowman=idle]"
+item = {id = "create:goggles", count = 1, marker = 3717}
+before = {Goggles = true, fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7411}
+after = {Goggles = true, fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7411}
+
+[[block_use_guard]]
+name = "unrelated"
+target = [1033, 200, 1026]
+aim = [1035.5, 200, 1026.5, 90, 0]
+face = "east"
+slot = 0
+state = "cmr:snowman_cooler[facing=east,snowman=idle]"
+item = {id = "minecraft:stick", count = 2, marker = 3718}
+before = {Goggles = true, fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7412}
+after = {Goggles = true, fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7412}
+
+[[block_use_guard]]
+name = "true-empty"
+target = [1039, 200, 1026]
+aim = [1041.5, 200, 1026.5, 90, 0]
+face = "east"
+slot = 1
+state = "cmr:snowman_cooler[facing=east,snowman=idle]"
+before = {Goggles = true, fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7413}
+after = {Goggles = "absent", fuelLevel = 0, burnTimeRemaining = 0, GuardToken = 7413}

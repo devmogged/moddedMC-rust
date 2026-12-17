@@ -1,0 +1,26 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:birch_log",
+      "components": {
+        "minecraft:custom_data": {
+          "Permit": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "minecraft:water",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:stripped_spruce_log"
+      }
+    }
+  ]
+}

@@ -51,7 +51,17 @@ pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
 const HASHED_ASSETS: u32 = 1;
 const ZIP_ASSETS: u32 = 8;
+const EXTENDED_ENTITY_LEASES: u32 = 512;
+const COMPACT_CHUNKS: u32 = 0x0400;
+const STREAM_COMPRESSION: u32 = 0x0800;
+const COMPACT_ENTITY_ANIMATION: u32 = 0x1000;
 const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
+const DEFAULT_COMPANION_FLAGS: u32 = HASHED_ASSETS
+    | EXTENDED_ENTITY_LEASES
+    | COMPACT_CHUNKS
+    | STREAM_COMPRESSION
+    | LOGICAL_BLOCK_MODELS;
+const BENCH_COMPANION_FLAGS: u32 = DEFAULT_COMPANION_FLAGS | COMPACT_ENTITY_ANIMATION;
 type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
@@ -351,11 +361,17 @@ impl HeadlessBot {
         let companion_version = companion_override.unwrap_or(1);
         let companion_flags = match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
             Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string())?,
-            Err(std::env::VarError::NotPresent) => HASHED_ASSETS | LOGICAL_BLOCK_MODELS,
+            Err(std::env::VarError::NotPresent) => {
+                if self.traffic.is_some() {
+                    BENCH_COMPANION_FLAGS
+                } else {
+                    DEFAULT_COMPANION_FLAGS
+                }
+            }
             Err(error) => return Err(error.to_string()),
         };
         let mut challenged = false;
-        let mut received_answer = false;
+        let mut active_flags: Option<u32> = None;
         loop {
             let pkt = self.next_packet().await?;
             if pkt.id == CConfigDisconnect::to_id(CURRENT_MC_VERSION) {
@@ -369,9 +385,12 @@ impl HeadlessBot {
                 if data.get_str_borrowed().map_err(|error| error.to_string())? == COMPANION_CHANNEL
                 {
                     challenged = true;
-                    received_answer |= self
+                    if let Some(flags) = self
                         .companion_message(data, companion_version, companion_flags)
-                        .await?;
+                        .await?
+                    {
+                        active_flags = Some(flags);
+                    }
                 }
             } else if pkt.id == pack_id {
                 let (uuid, bytes) = download_pack(&pkt.payload, host).await?;
@@ -398,11 +417,15 @@ impl HeadlessBot {
                 .await?;
             } else if pkt.id == finish_config_id {
                 if (challenged || companion_override.is_some_and(|version| version != 0))
-                    && !received_answer
+                    && active_flags.is_none()
                 {
                     return Err("No companion configuration answer".into());
                 }
-                return self.send_packet(&SAcknowledgeFinishConfig).await;
+                self.send_packet(&SAcknowledgeFinishConfig).await?;
+                if active_flags.is_some_and(|flags| flags & STREAM_COMPRESSION != 0) {
+                    self.reader.enable_stream_decompression();
+                }
+                return Ok(());
             }
         }
     }
@@ -416,7 +439,7 @@ impl HeadlessBot {
         data: &[u8],
         version: u16,
         requested: u32,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<u32>, String> {
         if data.is_empty() {
             let mut hello = version.to_be_bytes().to_vec();
             hello.extend_from_slice(&requested.to_be_bytes());
@@ -425,7 +448,7 @@ impl HeadlessBot {
                 data: &hello,
             })
             .await?;
-            return Ok(false);
+            return Ok(None);
         }
         let &[0, 1, a, b, c, d, ref details @ ..] = data else {
             return Err(format!("Unexpected companion answer {data:?}"));
@@ -455,7 +478,7 @@ impl HeadlessBot {
         } else {
             println!("[bot] companion protocol 1, active capabilities {flags}");
         }
-        Ok(true)
+        Ok(Some(flags))
     }
 }
 

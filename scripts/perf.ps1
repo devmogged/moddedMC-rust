@@ -225,11 +225,21 @@ try {
     $env:MODDEDMC_TICK_STATS = if ($PerTick) { '1' } else { '100' }
     if (-not $vanilla) { $manifest.tick_report_interval = [int]$env:MODDEDMC_TICK_STATS }
     $env:MODDEDMC_BOT_BENCH = '1'
-    if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '127' }
+    $effectiveFlags = if ($Companion) {
+        [uint32]65535
+    } elseif ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
+        [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
+    } else {
+        [uint32]15873
+    }
+    if ($Uncompressed) {
+        $effectiveFlags = [uint32]($effectiveFlags -band (-bnot 2048))
+        $env:MODDEDMC_BOT_COMPANION_FLAGS = [string]$effectiveFlags
+    } elseif ($Companion) {
+        $env:MODDEDMC_BOT_COMPANION_FLAGS = [string]$effectiveFlags
+    }
     if ($BotExe) {
-        $manifest.bot_companion_flags = if ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
-            [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
-        } else { 1 }
+        $manifest.bot_companion_flags = $effectiveFlags
     }
     & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
     if ($LASTEXITCODE -ne 0) {

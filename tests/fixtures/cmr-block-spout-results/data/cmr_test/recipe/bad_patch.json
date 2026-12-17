@@ -1,0 +1,11 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {"item":"minecraft:diorite"},
+    {"type":"fluid_stack","amount":250,"fluid":"minecraft:water"}
+  ],
+  "results": [
+    {"item":{"id":"minecraft:smooth_stone"}},
+    {"item":{"id":"minecraft:gold_ingot","components":{"minecraft:custom_data":{"Marker":null}}}}
+  ]
+}

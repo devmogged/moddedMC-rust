@@ -10,7 +10,7 @@ param(
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey')]
-    [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'skeleton-ranged', 'creeper-explosion', 'passive-follow', 'spawn-light',
+    [ValidateNotNullOrEmpty()] [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'skeleton-ranged', 'creeper-explosion', 'passive-follow', 'spawn-light',
         'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
         'redstone', 'redstone-interacting', 'observer-piston', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry', 'nether-advancement',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
@@ -46,16 +46,6 @@ if (!$packages.Count -and 'natural-crafting' -in $Stage) {
     }
     $Stage = @($Stage | Where-Object { $_ -ne 'natural-crafting' })
 }
-
-$root = Split-Path $PSScriptRoot -Parent
-$runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-$runRelative = "run/survival-playthrough/$runId"
-$runRoot = Join-Path $root $runRelative
-New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
-Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
-    Select-Object Hash, Path |
-    ConvertTo-Json |
-    Set-Content -LiteralPath (Join-Path $runRoot 'artifacts.json') -Encoding UTF8
 
 $scenarios = @{
     'spawn-radius' = 'survival-spawn-radius.txt'
@@ -120,6 +110,25 @@ $restartScenarios = @{
     'journey' = 'survival-journey.txt'
 }
 if ($packages.Name -contains 'corpse.mmc') { $restartScenarios['respawn'] = 'corpse-history.txt' }
+
+# A default headless run omits client-only stages. Never silently drop an
+# explicit request, even when some other selected stage could still pass.
+foreach ($name in $Stage) {
+    if ($scenarios.ContainsKey($name) -or $restartScenarios.ContainsKey($name)) { continue }
+    if (!$clientScenarios.ContainsKey($name)) { throw "No survival fixture for $name" }
+    if (!$Client -and $PSBoundParameters.ContainsKey('Stage')) { throw "$name requires -Client" }
+}
+
+$root = Split-Path $PSScriptRoot -Parent
+$runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$runRelative = "run/survival-playthrough/$runId"
+$runRoot = Join-Path $root $runRelative
+New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
+Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
+    Select-Object Hash, Path |
+    ConvertTo-Json |
+    Set-Content -LiteralPath (Join-Path $runRoot 'artifacts.json') -Encoding UTF8
+
 $keepArgs = @()
 if ($KeepWorlds) { $keepArgs += '--keep' }
 $failed = $false
@@ -139,16 +148,13 @@ try {
             $steps = foreach ($line in Get-Content -LiteralPath $scenario) {
                 if ($line -match '^mods\s') { continue }
                 $line
-                if (($name -in 'pack-smoke', 'fresh-spawn', 'natural-crafting', 'nether-advancement', 'generated-village', 'journey', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory') -and $packages.Count -and $line -eq 'start') {
-                    "await 10 moddedmc: loaded $($packages.Count) mods in"
-                }
             }
             ($modDirective + @($steps)) |
                 Set-Content -LiteralPath $stagedScenario -Encoding UTF8
             $argsForRestart = @('-NoProfile', '-File', 'scripts/scenario.ps1', '-Scenario', $stagedScenario,
                 '-RunDir', "$runRelative/$name", '-Port', $RestartPort, '-Seed', 12345,
                 '-Exe', $subjectPath, '-BotExe', $botPath)
-            if ($packages.Count) { $argsForRestart += '-Compression' }
+            if ($packages.Count) { $argsForRestart += @('-Compression', '-RequiredMmcCount', $packages.Count) }
             if ($name -eq 'raid-victory') {
                 $raidData = Join-Path $runRoot "$name/world/dimensions/minecraft/overworld/data/minecraft"
                 New-Item -ItemType Directory -Path $raidData -Force | Out-Null

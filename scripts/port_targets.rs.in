@@ -1,0 +1,118 @@
+//! Disposable arena probe. Observe the mob's own target without installing any goals.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    commands::{self, Argument, Node},
+    content,
+    entities::{self, EntitiesExtension},
+    mob_ai, mobs,
+};
+use std::sync::atomic::{AtomicI32, Ordering};
+
+struct Probe;
+static SUBJECT: AtomicI32 = AtomicI32::new(-1);
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?;
+        commands::require()?;
+        mobs::require()?;
+        mob_ai::require()?;
+        let entities = entities::require()?;
+        entities.require_registry_id()?;
+        entities.require_extension(EntitiesExtension::Movement)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        commands::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add(
+                registry,
+                "port_check_targets",
+                "Inspect a test mob's current target",
+                4,
+                &[
+                    Node {
+                        parent: None,
+                        name: "case",
+                        argument: Argument::Integer { min: 0, max: 31 },
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(0),
+                        name: "action",
+                        argument: Argument::String,
+                        tag: Some(0),
+                    },
+                ],
+            )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let (Ok(mobs), Ok(ai), Ok(entities), Some(world)) = (
+            mobs::require(),
+            mob_ai::require(),
+            entities::require(),
+            content::require()
+                .ok()
+                .and_then(|api| api.command_world(&command)),
+        ) else {
+            return 0;
+        };
+        let Ok(args) = commands::require() else {
+            return 0;
+        };
+        let (Some(index), Some(action)) = (
+            args.integer(&command, "case"),
+            args.string(&command, "action"),
+        ) else {
+            return 0;
+        };
+        let index = index as usize;
+        let action = action.as_str();
+        let Some(kind) = include_str!("targets.tsv").lines().nth(index) else {
+            return 0;
+        };
+        if action == "spawn" {
+            let Some(id) = mobs.spawn(world, kind, [8.5 + index as f64 * 32.0, 152.0, 8.5]) else {
+                return 0;
+            };
+            SUBJECT.store(id, Ordering::Relaxed);
+            command.reply(&format!("port_targets {index} spawned"));
+            return 1;
+        }
+        let id = SUBJECT.load(Ordering::Relaxed);
+        let Some(result) = entities
+            .with_entity(world, id, |mob| {
+                if mobs.kind(mob) != Some(kind) {
+                    return None;
+                }
+                if action == "clear" {
+                    return mob.discard().then_some(None);
+                }
+                Some(ai.target(mob))
+            })
+            .flatten()
+        else {
+            return 0;
+        };
+        if action == "clear" {
+            SUBJECT.store(-1, Ordering::Relaxed);
+            command.reply(&format!("port_targets {index} cleared"));
+        } else if matches!(action, "0" | "1" | "2") {
+            let target = result.map_or("none", |target| {
+                entities
+                    .with_entity(world, target, |entity| {
+                        mobs.kind(entity).unwrap_or_else(|| entity.registry_id())
+                    })
+                    .unwrap_or("unloaded")
+            });
+            command.reply(&format!("port_targets {index} {action} {target}"));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

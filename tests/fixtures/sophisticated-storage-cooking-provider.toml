@@ -1,0 +1,42 @@
+# Both input buffers hold three sand and one stick. Speed and efficiency are
+# independent for each profile. At 65 ticks only manual has paid one result.
+name = "sophisticated-storage-cooking-provider"
+mods = ["sophisticated-storage"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:sand",count:3},{Slot:1b,id:"minecraft:stick",count:1}]}}}}]}
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1027 100 1025 {Items:[{Slot:2b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Marker:2091}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:sand",count:3},{Slot:1b,id:"minecraft:stick",count:1}]}}}}]}
+'''
+
+[machine]
+exact_slots = true
+guard = 'if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1}] unless data block 1025 100 1025 UpgradeItems[1] unless data block 1025 100 1025 Items[0] if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:auto_smelting_upgrade",count:1}] unless data block 1027 100 1025 UpgradeItems[1]'
+inputs = [
+  {pos = [1025, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 0, id = "minecraft:sand", count = 3, consume = 2},
+  {pos = [1025, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 1, id = "minecraft:stick", count = 1},
+  {pos = [1027, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 0, id = "minecraft:sand", count = 3, consume = 1},
+  {pos = [1027, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 1, id = "minecraft:stick", count = 1},
+]
+catalysts = [
+  {pos = [1027, 100, 1025], path = "Items", slot = 2, id = "minecraft:gold_ingot", count = 2, components = '{"minecraft:custom_data":{Marker:2091}}'},
+]
+outputs = [
+  {pos = [1025, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 2, id = "minecraft:glass", count = 2},
+  {pos = [1027, 100, 1025], path = "Items", slot = 0, id = "minecraft:glass", count = 1},
+]
+
+[machine.checkpoint]
+config = ["sophisticated-storage-cooking-provider/cooking.json", "sophisticated-storage/cooking.json"]
+ticks = [65, 70]
+settled_guard = 'if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{burn:0,progress:0} if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{burn:0,progress:0}'
+intermediate = [
+  {pos = [1025, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 0, id = "minecraft:sand", count = 2},
+  {pos = [1025, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 2, id = "minecraft:glass", count = 1},
+  {pos = [1027, 100, 1025], path = 'UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items', slot = 0, id = "minecraft:sand", count = 3},
+]

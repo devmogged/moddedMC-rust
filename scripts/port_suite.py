@@ -210,7 +210,7 @@ def dependency_effects(args):
 
 def asset_options(parser):
     parser.add_argument("--dependency-jar", type=Path, action="append", default=[],
-                        help="Java release for a trusted --dependency, supplying effect IDs and local assets")
+                        help="Java release for a trusted --dependency, supplying item profiles, effects and assets")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
     parser.add_argument("--asset-library", type=Path, action="append", default=[],
                         help="search a local directory or release manifest for referenced textures and models")

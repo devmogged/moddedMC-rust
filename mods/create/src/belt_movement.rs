@@ -126,7 +126,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
             || be
                 .passengers
                 .as_ref()
-                .is_none_or(std::collections::HashMap::is_empty)
+                .is_none_or(rustc_hash::FxHashMap::is_empty)
         {
             continue;
         }

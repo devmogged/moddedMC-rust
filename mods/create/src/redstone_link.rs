@@ -1,5 +1,6 @@
 //! Create 6.0.10's Redstone Link and `RedstoneLinkNetworkHandler`.
 
+use rustc_hash::FxHashMap;
 use std::{
     collections::{HashMap, hash_map::Entry},
     sync::{LazyLock, Mutex, PoisonError},
@@ -234,7 +235,7 @@ fn set_received(world: World<'_>, pos: Pos, strength: Option<u8>) {
 }
 
 fn empty_stack() -> Value {
-    Value::Compound(HashMap::new())
+    Value::Compound(HashMap::default())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -268,7 +269,7 @@ impl Default for Data {
 pub(crate) fn capture_mounted(
     world: World<'_>,
     pos: Pos,
-    links: &HashMap<Pos, Link>,
+    links: &FxHashMap<Pos, Link>,
 ) -> Option<HashMap<String, Value>> {
     let mut data = if let Some(link) = links.get(&pos) {
         link.data.clone()
@@ -401,7 +402,7 @@ fn within_range(a: Pos, b: Pos) -> bool {
 /// Observe multiple receiver frequencies at a moving actor in one network scan.
 pub(crate) fn strengths<const N: usize>(
     world: World<'_>,
-    links: &HashMap<Pos, Link>,
+    links: &FxHashMap<Pos, Link>,
     actor: Pos,
     keys: &[(Frequency, Frequency); N],
 ) -> [u8; N] {
@@ -411,7 +412,7 @@ pub(crate) fn strengths<const N: usize>(
 }
 
 fn observed_strengths<const N: usize>(
-    links: &HashMap<Pos, Link>,
+    links: &FxHashMap<Pos, Link>,
     inputs: &crate::linked_controller::Inputs,
     actor: Pos,
     keys: &[(Frequency, Frequency); N],
@@ -458,7 +459,7 @@ pub(crate) fn any_loaded_power(key: &Key) -> bool {
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.
 pub(crate) fn update_network(
     world: World<'_>,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
     actor: Pos,
     key: &(Frequency, Frequency),
 ) {
@@ -525,7 +526,7 @@ fn write(world: World<'_>, states: &StateIds, pos: Pos, state: LinkState, flags:
 fn update_transmitted(
     world: World<'_>,
     states: &StateIds,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
     pos: Pos,
     state: LinkState,
 ) {
@@ -565,7 +566,7 @@ fn sample_transmission(
 }
 
 /// `RedstoneLinkBlockEntity.transmit`.
-fn transmit(world: World<'_>, links: &mut HashMap<Pos, Link>, pos: Pos, power: i32) {
+fn transmit(world: World<'_>, links: &mut FxHashMap<Pos, Link>, pos: Pos, power: i32) {
     let Some(link) = links.get_mut(&pos) else {
         return;
     };
@@ -586,7 +587,7 @@ fn update_self_and_attached(world: World<'_>, pos: Pos, state: LinkState) {
 pub(crate) fn event(
     world: World<'_>,
     states: &StateIds,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
     event: &ContentEvent,
 ) {
     let pos = event.position;
@@ -653,7 +654,7 @@ pub(crate) fn event(
 fn neighbor_changed(
     world: World<'_>,
     states: &StateIds,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
     pos: Pos,
     state: LinkState,
 ) {
@@ -669,7 +670,7 @@ fn neighbor_changed(
 }
 
 /// `RedstoneLinkBlockEntity.tick` and the frequency displays.
-pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos, Link>) {
+pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut FxHashMap<Pos, Link>) {
     crate::linked_controller::validate_sessions(world);
     let expired = crate::linked_controller::with_inputs(world, |inputs| inputs.tick());
     for entry in expired {
@@ -862,7 +863,7 @@ impl MountedFrequencies {
 fn toggle_mode(
     world: World<'_>,
     states: &StateIds,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
     pos: Pos,
     state: LinkState,
 ) {
@@ -901,7 +902,7 @@ pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     states: &StateIds,
     state: LinkState,
-    links: &mut HashMap<Pos, Link>,
+    links: &mut FxHashMap<Pos, Link>,
 ) -> BlockUseResult {
     let pos = context.position;
     links

@@ -10,7 +10,7 @@ mod noise_tables;
 mod primordial_features;
 pub(crate) mod tesla_bulbs;
 
-use std::sync::OnceLock;
+use std::{cell::RefCell, sync::OnceLock};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -199,7 +199,7 @@ fn select(sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32
     if distance_squared < 400_i32.pow(2) || !(0.15..=1.5).contains(&depth) {
         return None;
     }
-    let cell = layout::rare_biome_cell(query.seed, x, z)?;
+    let cell = cached_rare_biome_cell(query.seed, x, z)?;
     let condition = CAVE_CONDITIONS.get(usize::from(cell.rarity_offset))?;
     let [min_depth, max_depth] = condition.depth;
     if distance_squared < condition.spawn_distance.pow(2)
@@ -207,19 +207,126 @@ fn select(sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32
     {
         return None;
     }
-    let center = sampler.sample(Pos {
-        x: cell.center_x,
-        y,
-        z: cell.center_z,
-    })?;
-    let continentalness = center.continentalness as f32 / 10_000.0;
-    let temperature = center.temperature as f32 / 10_000.0;
+    let (continentalness, temperature) =
+        cached_center_climate(query.seed, cell.center_x, y, cell.center_z, sampler)?;
     let [min_continent, max_continent] = condition.continentalness;
     ((min_continent..=max_continent).contains(&continentalness)
         && condition
             .temperature
             .is_none_or(|[min, max]| (min..=max).contains(&temperature)))
     .then_some(u32::from(cell.rarity_offset))
+}
+
+#[derive(Clone, Copy)]
+struct CellCacheEntry {
+    valid: bool,
+    seed: u64,
+    x: i32,
+    z: i32,
+    cell: Option<layout::BiomeCell>,
+}
+
+impl CellCacheEntry {
+    const EMPTY: Self = Self {
+        valid: false,
+        seed: 0,
+        x: 0,
+        z: 0,
+        cell: None,
+    };
+}
+
+#[derive(Clone, Copy)]
+struct ClimateCacheEntry {
+    valid: bool,
+    seed: u64,
+    x: i32,
+    y: i32,
+    z: i32,
+    continentalness: f32,
+    temperature: f32,
+}
+
+impl ClimateCacheEntry {
+    const EMPTY: Self = Self {
+        valid: false,
+        seed: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        continentalness: 0.0,
+        temperature: 0.0,
+    };
+}
+
+thread_local! {
+    static CELL_CACHE: RefCell<[CellCacheEntry; 64]> =
+        const { RefCell::new([CellCacheEntry::EMPTY; 64]) };
+    static CLIMATE_CACHE: RefCell<[ClimateCacheEntry; 256]> =
+        const { RefCell::new([ClimateCacheEntry::EMPTY; 256]) };
+}
+
+fn cached_rare_biome_cell(seed: u64, x: i32, z: i32) -> Option<layout::BiomeCell> {
+    let slot = (((x as usize) & 7) << 3) | ((z as usize) & 7);
+    CELL_CACHE.with(|cache| {
+        let mut entries = cache.borrow_mut();
+        let entry = &mut entries[slot];
+        if entry.valid && entry.seed == seed && entry.x == x && entry.z == z {
+            return entry.cell;
+        }
+        let cell = layout::rare_biome_cell(seed, x, z);
+        *entry = CellCacheEntry {
+            valid: true,
+            seed,
+            x,
+            z,
+            cell,
+        };
+        cell
+    })
+}
+
+fn cached_center_climate(
+    seed: u64,
+    center_x: i32,
+    y: i32,
+    center_z: i32,
+    sampler: &mut ClimateSampler<'_>,
+) -> Option<(f32, f32)> {
+    let slot = (y as usize)
+        .wrapping_add((center_x as usize).wrapping_mul(131))
+        .wrapping_add((center_z as usize).wrapping_mul(257))
+        & 255;
+    if let Some(hit) = CLIMATE_CACHE.with(|cache| {
+        let entry = cache.borrow()[slot];
+        (entry.valid
+            && entry.seed == seed
+            && entry.x == center_x
+            && entry.y == y
+            && entry.z == center_z)
+            .then_some((entry.continentalness, entry.temperature))
+    }) {
+        return Some(hit);
+    }
+    let center = sampler.sample(Pos {
+        x: center_x,
+        y,
+        z: center_z,
+    })?;
+    let continentalness = center.continentalness as f32 / 10_000.0;
+    let temperature = center.temperature as f32 / 10_000.0;
+    CLIMATE_CACHE.with(|cache| {
+        cache.borrow_mut()[slot] = ClimateCacheEntry {
+            valid: true,
+            seed,
+            x: center_x,
+            y,
+            z: center_z,
+            continentalness,
+            temperature,
+        };
+    });
+    Some((continentalness, temperature))
 }
 
 fn surface(query: SurfaceQuery<'_>) -> Option<u32> {
