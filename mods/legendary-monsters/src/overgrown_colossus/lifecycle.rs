@@ -8,20 +8,11 @@ use super::{Action, STATES, sleeping};
 
 const HOME: &str = "legendary_monsters:colossus_home";
 
+#[derive(Default)]
 pub(super) struct Lifecycle {
     home: Option<[f64; 3]>,
     returning: mini_boss::HomeReturn,
     healing: mini_boss::IdleHealing,
-}
-
-impl Default for Lifecycle {
-    fn default() -> Self {
-        Self {
-            home: None,
-            returning: mini_boss::HomeReturn::default(),
-            healing: mini_boss::IdleHealing::default(),
-        }
-    }
 }
 
 impl Lifecycle {
