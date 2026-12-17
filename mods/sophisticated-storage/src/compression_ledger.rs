@@ -123,6 +123,106 @@ pub(crate) fn incompatible_slots<T: Clone + PartialEq>(
     }
     rejects
 }
+#[derive(Clone, Copy)]
+pub(crate) enum Direction {
+    Insert,
+    Extract,
+}
+
+/// Build and apply a physical bank postimage to a private Inventory draft. The
+/// caller must prove recipe-chain identity first and commit using the owning
+/// block/entity snapshot; this function never publishes to the world.
+pub(crate) fn apply_physical_quote(
+    inventory: &mut crate::inventory::Inventory,
+    bank: std::ops::Range<usize>,
+    templates: &[Vec<u8>],
+    expected: &[Option<Vec<u8>>],
+    limits_and_ratios: &[(u32, u32)],
+    selected: usize,
+    transfer: &[u8],
+    direction: Direction,
+) -> Option<Vec<u8>> {
+    use crate::inventory::decode_stack;
+    use fastnbt::Value;
+
+    if bank.len() != templates.len()
+        || templates.len() != expected.len()
+        || expected.len() != limits_and_ratios.len()
+        || !inventory.matches_page(bank.clone(), expected.iter().map(Option::as_deref))
+    {
+        return None;
+    }
+    let templates: Vec<_> = templates
+        .iter()
+        .map(|bytes| {
+            let stack = decode_stack(bytes)?;
+            (stack.get("count") == Some(&Value::Int(1))).then_some(stack)
+        })
+        .collect::<Option<_>>()?;
+    if templates
+        .iter()
+        .enumerate()
+        .any(|(i, stack)| templates[..i].contains(stack))
+    {
+        return None;
+    }
+
+    let mut incoming = decode_stack(transfer)?;
+    let Value::Int(amount) = incoming.insert("count".into(), Value::Int(1))? else {
+        return None;
+    };
+    let amount = u32::try_from(amount).ok()?;
+    if &incoming != templates.get(selected)? {
+        return None;
+    }
+    let bank_shape: Vec<_> = expected
+        .iter()
+        .zip(&templates)
+        .zip(limits_and_ratios)
+        .map(|((saved, template), &(capacity, ratio))| {
+            let count = if let Some(saved) = saved {
+                let mut saved = decode_stack(saved)?;
+                let Value::Int(count) = saved.insert("count".into(), Value::Int(1))? else {
+                    return None;
+                };
+                if &saved != template || count <= 0 {
+                    return None;
+                }
+                u32::try_from(count).ok()?
+            } else {
+                0
+            };
+            Some(Rung {
+                count,
+                capacity,
+                ratio,
+            })
+        })
+        .collect::<Option<_>>()?;
+    let quote = match direction {
+        Direction::Insert => insert(&bank_shape, selected, amount)?,
+        Direction::Extract => extract(&bank_shape, selected, amount)?,
+    };
+    let replacement = templates
+        .into_iter()
+        .zip(quote.counts)
+        .map(|(mut stack, count)| {
+            if count == 0 {
+                return Some(None);
+            }
+            stack.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
+            Some(Some(fastnbt::to_bytes(&stack).ok()?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    incoming.insert("count".into(), Value::Int(i32::try_from(quote.moved).ok()?));
+    let paid = fastnbt::to_bytes(&incoming).ok()?;
+    inventory.replace_exact_page(
+        bank,
+        expected.iter().map(Option::as_deref),
+        replacement.iter().map(Option::as_deref),
+    )?;
+    Some(paid)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +252,105 @@ mod tests {
             ),
             vec![2, 3]
         );
+    }
+    #[test]
+    fn physical_edit_requires_exact_preimage_and_only_pays_the_requested_form() {
+        use crate::inventory::{Compound, Inventory, decode_stack};
+        use fastnbt::Value;
+        let stack = |id: &str| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+            .unwrap()
+        };
+        let templates = [
+            stack("minecraft:blue_ice"),
+            stack("minecraft:packed_ice"),
+            stack("minecraft:ice"),
+        ];
+        let mut inventory =
+            Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 4).unwrap();
+        inventory
+            .replace_page(
+                0..4,
+                [
+                    Some(templates[0].as_slice()),
+                    None,
+                    None,
+                    Some(stack("minecraft:diamond").as_slice()),
+                ]
+                .into_iter(),
+            )
+            .unwrap();
+        let expected = inventory.page_stacks(0..3).unwrap();
+        let limits = [(64, 1), (64, 9), (64, 9)];
+        let paid = apply_physical_quote(
+            &mut inventory,
+            0..3,
+            &templates,
+            &expected,
+            &limits,
+            2,
+            &templates[2],
+            Direction::Extract,
+        )
+        .unwrap();
+        assert_eq!(decode_stack(&paid), decode_stack(&templates[2]));
+        assert_eq!(inventory.preview(1).unwrap().0, 8);
+        assert_eq!(inventory.preview(2).unwrap().0, 8);
+        assert_eq!(inventory.preview(3).unwrap().0, 1);
+        assert!(
+            apply_physical_quote(
+                &mut inventory,
+                0..3,
+                &templates,
+                &expected,
+                &limits,
+                2,
+                &templates[2],
+                Direction::Extract
+            )
+            .is_none()
+        );
+        let reduced = inventory.page_stacks(0..3).unwrap();
+        assert!(
+            apply_physical_quote(
+                &mut inventory,
+                0..3,
+                &templates,
+                &reduced,
+                &limits,
+                2,
+                &templates[0],
+                Direction::Insert
+            )
+            .is_none()
+        );
+        assert!(
+            apply_physical_quote(
+                &mut inventory,
+                0..3,
+                &templates,
+                &reduced,
+                &limits,
+                2,
+                &templates[2],
+                Direction::Insert
+            )
+            .is_some()
+        );
+        assert_eq!(
+            inventory
+                .page_stacks(0..1)
+                .unwrap()
+                .iter()
+                .map(|x| x.as_deref().and_then(decode_stack))
+                .collect::<Vec<_>>(),
+            vec![decode_stack(&templates[0])]
+        );
+        assert!(inventory.preview(1).is_none());
+        assert!(inventory.preview(2).is_none());
     }
     #[test]
     fn projections_are_overlapping_not_independent_inventories() {
