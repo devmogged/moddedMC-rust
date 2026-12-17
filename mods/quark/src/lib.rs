@@ -1152,6 +1152,7 @@ fn configure_block(
     spec: &BlockSpec,
 ) -> Result<(), RegistrationError> {
     content.set_block_entityless(registry, id)?;
+    content.skip_tick_events(registry, id)?;
     content.set_block_material(
         registry,
         id,

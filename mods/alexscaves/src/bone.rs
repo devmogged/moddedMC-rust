@@ -8,7 +8,7 @@ use moddedmc_api::{
     },
 };
 
-use crate::galena::{Material, Variant, register_block, whole_block};
+use crate::galena::{Material, Variant, register_passive_block, whole_block};
 
 const MATERIAL: Material = Material {
     template: "minecraft:bone_block",
@@ -141,7 +141,7 @@ pub(crate) fn register(
             .iter()
             .flat_map(|form| [false, true].map(|wet| variant(form, wet)))
             .collect();
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,

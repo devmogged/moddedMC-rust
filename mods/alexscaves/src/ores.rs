@@ -3,7 +3,7 @@ use moddedmc_api::{
     content::Content,
 };
 
-use crate::galena::{Material, register_block, whole_block};
+use crate::galena::{Material, register_passive_block, whole_block};
 
 struct Ore {
     path: &'static str,
@@ -49,7 +49,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     for ore in ORES {
         let id = format!("alexscaves:{}", ore.path);
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -68,7 +68,7 @@ pub(crate) fn register(
         whole_block("guanostone_redstone_ore", &format!("{TEMPLATE}[{props}]"))
             .with_properties(props)
     });
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

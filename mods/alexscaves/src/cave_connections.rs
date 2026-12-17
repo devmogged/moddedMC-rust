@@ -9,7 +9,7 @@ use moddedmc_api::{
 use crate::{
     CONTENT,
     catalog::Food,
-    galena::{Material, register_block, whole_block},
+    galena::{Material, register_passive_block, whole_block},
     neodymium::relative,
 };
 
@@ -197,7 +197,7 @@ pub(crate) fn register(
                 keys.push(mask);
             }
         }
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -247,7 +247,7 @@ pub(crate) fn register(
             .with_properties(glass_properties(mask))
         })
         .collect::<Vec<_>>();
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

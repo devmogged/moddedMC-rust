@@ -10,7 +10,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    galena::{Material, facing_away_from_view, register_block, whole_block},
+    galena::{Material, facing_away_from_view, register_passive_block, whole_block},
     static_materials::register_item,
 };
 
@@ -116,7 +116,7 @@ pub(crate) fn register(
     for solid in SOLIDS {
         let id = format!("alexscaves:{}", solid.path);
         const TEMPLATE: &str = "minecraft:stone";
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -149,7 +149,7 @@ pub(crate) fn register(
     content.set_state_shapes(registry, WASTE, &[shape], &[full], None)?;
     physics.set_falling(registry, WASTE)?;
 
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

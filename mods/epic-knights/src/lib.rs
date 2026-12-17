@@ -1069,6 +1069,33 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
+static HAS_ACTIVE_ITEM_PLAYERS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static ACTIVE_ITEM_PLAYERS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<(usize, i32)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
+fn sync_active_item_player(world: World<'_>, id: i32, has_mod_item: bool) -> bool {
+    if !has_mod_item && !HAS_ACTIVE_ITEM_PLAYERS.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let key = (world.id(), id);
+    let mut active = ACTIVE_ITEM_PLAYERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if has_mod_item {
+        active.insert(key);
+        HAS_ACTIVE_ITEM_PLAYERS.store(true, std::sync::atomic::Ordering::Relaxed);
+        true
+    } else {
+        let was_active = active.remove(&key);
+        if active.is_empty() {
+            HAS_ACTIVE_ITEM_PLAYERS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        was_active
+    }
+}
+
 fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     pavise::tick(world, events);
     combat::expire_lance_clicks(world);
@@ -1077,6 +1104,10 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
+            let has_mod_item = player.player_has_item_prefix("magistuarmory:") != Some(false);
+            if !sync_active_item_player(world, id, has_mod_item) {
+                return;
+            }
             let selected_slot = player.player_selected_slot();
             let main = selected_slot.and_then(|slot| player.player_inventory_item(slot));
             let offhand = player.player_inventory_item(40);

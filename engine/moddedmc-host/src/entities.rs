@@ -2007,11 +2007,10 @@ fn namespaced_key_starts_with(key: &str, prefix: &str) -> bool {
     if key.contains(':') {
         return key.starts_with(prefix);
     }
-    if let Some(rest) = prefix.strip_prefix("minecraft:") {
-        key.starts_with(rest)
-    } else {
-        "minecraft:".starts_with(prefix)
-    }
+    prefix.strip_prefix("minecraft:").map_or_else(
+        || "minecraft:".starts_with(prefix),
+        |rest| key.starts_with(rest),
+    )
 }
 
 pub unsafe extern "C" fn player_has_item_prefix(raw: abi::EntityRef, prefix: Str) -> bool {
@@ -4093,9 +4092,18 @@ mod tests {
 
     #[test]
     fn namespaced_key_prefix_matching_handles_vanilla_and_modded_keys() {
-        assert!(namespaced_key_starts_with("magistuarmory:steel_sword", "magistuarmory:"));
-        assert!(!namespaced_key_starts_with("magistuarmory:steel_sword", "quark:"));
-        assert!(namespaced_key_starts_with("quark:tiny_potato", "quark:tiny_potato"));
+        assert!(namespaced_key_starts_with(
+            "magistuarmory:steel_sword",
+            "magistuarmory:"
+        ));
+        assert!(!namespaced_key_starts_with(
+            "magistuarmory:steel_sword",
+            "quark:"
+        ));
+        assert!(namespaced_key_starts_with(
+            "quark:tiny_potato",
+            "quark:tiny_potato"
+        ));
         assert!(!namespaced_key_starts_with("stone", "magistuarmory:"));
         assert!(namespaced_key_starts_with("stone", "minecraft:"));
         assert!(namespaced_key_starts_with("stone", "minecraft:st"));

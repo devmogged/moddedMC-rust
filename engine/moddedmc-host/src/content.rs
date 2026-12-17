@@ -2641,7 +2641,7 @@ struct ObservableStates {
 
 impl ObservableStates {
     fn from_states(states: impl IntoIterator<Item = u32>) -> Self {
-        let mut ids: Vec<u32> = states.into_iter().collect();
+        let ids: Vec<u32> = states.into_iter().collect();
         if ids.is_empty() {
             return Self::default();
         }
@@ -2649,7 +2649,7 @@ impl ObservableStates {
         let max_state = ids.iter().copied().max().unwrap_or(min_state);
         let len = (max_state - min_state) as usize + 1;
         let mut words = vec![0u64; len.div_ceil(64)];
-        for id in ids.drain(..) {
+        for id in ids {
             let offset = (id - min_state) as usize;
             words[offset >> 6] |= 1u64 << (offset & 63);
         }
@@ -2657,7 +2657,7 @@ impl ObservableStates {
     }
 
     #[inline]
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.words.is_empty()
     }
 
@@ -14533,6 +14533,7 @@ fn dispatch_bonemeal_callbacks(
 mod carrier_tests {
     use super::*;
 
+    #[allow(clippy::too_many_lines)]
     fn test_registration(
         id: &str,
         physical: &'static BlockState,
