@@ -19,6 +19,7 @@ mod liquid_burner;
 mod machines;
 mod portable_energy;
 mod release_item_catalog;
+mod release_machine_recipes;
 mod release_models;
 mod rolling_mill;
 mod rolling_runtime;

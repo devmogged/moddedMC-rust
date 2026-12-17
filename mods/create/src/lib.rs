@@ -110,6 +110,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_catalog;
 mod release_factories;
+mod release_machine_recipes;
 mod sequenced_gearshift;
 mod signal_displays;
 mod toolbox;
