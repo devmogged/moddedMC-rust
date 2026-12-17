@@ -138,7 +138,7 @@ impl Course {
         }
         let prey = ENTITIES
             .get()
-            .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("cindervane", t.type_id())))
+            .and_then(|e| e.with_entity(world, id, |t| hunt::tagged_prey("cindervane", t)))
             .unwrap_or(false);
         let delta = offset(feet, view.position);
         let origin = mob.body().map_or(view.position, |body| {

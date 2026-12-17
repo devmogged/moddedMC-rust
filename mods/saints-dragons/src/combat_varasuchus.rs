@@ -1721,7 +1721,11 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
             return None;
         }
         let body = other.body()?;
-        Some((position, body.max[0] - body.min[0], is_prey(other)))
+        Some((
+            position,
+            body.max[0] - body.min[0],
+            crate::hunt::tagged_prey("varasuchus", other),
+        ))
     })?
 }
 
@@ -1794,25 +1798,6 @@ fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f
         1.0
     };
     dist(at, target) <= range * multiplier
-}
-fn is_prey(other: Entity<'_>) -> bool {
-    // Released passive land and aquatic prey; tag registration may be supplied by the pack.
-    let id = other.type_id();
-    let full = if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    };
-    matches!(
-        full.as_str(),
-        "minecraft:cod" | "minecraft:cow" | "minecraft:salmon" | "minecraft:tropical_fish"
-    ) || crate::TAGS.get().is_some_and(|tags| {
-        tags.contains(
-            "minecraft:entity_type",
-            "saintsdragons:hunt_prey/varasuchus",
-            &full,
-        )
-    })
 }
 fn nearest(
     world: World<'_>,
@@ -1952,7 +1937,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if hunger::level(mob) <= 60
             && (tick_count() / 10).is_multiple_of(8)
             && let Some(id) = nearest(world, mob, at, 32.0, |other| {
-                is_prey(other)
+                crate::hunt::tagged_prey("varasuchus", other)
                     && other
                         .view()
                         .is_some_and(|v| crate::roost::allows_wander_target(world, mob, v.position))

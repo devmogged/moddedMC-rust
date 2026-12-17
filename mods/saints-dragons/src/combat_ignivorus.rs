@@ -1090,9 +1090,7 @@ fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
         .and_then(|ai| ai.last_hurt_by(mob))
         .is_none_or(|(attacker, _)| attacker != target)
         && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, target, |e| {
-                crate::hunt::prey_type("ignivorus", e.type_id())
-            })
+            entities.with_entity(world, target, |e| crate::hunt::tagged_prey("ignivorus", e))
         }) == Some(true)
 }
 

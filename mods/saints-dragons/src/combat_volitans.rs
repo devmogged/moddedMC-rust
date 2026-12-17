@@ -1168,15 +1168,9 @@ fn target_info(
             v,
             b.max[0] - b.min[0],
             std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5),
-            prey(e),
+            crate::hunt::tagged_prey("volitans", e),
         ))
     })?
-}
-fn prey(e: Entity<'_>) -> bool {
-    matches!(
-        e.type_id(),
-        "minecraft:cod" | "minecraft:pufferfish" | "minecraft:salmon" | "minecraft:tropical_fish"
-    )
 }
 pub(crate) fn poison_immune(e: Entity<'_>) -> bool {
     let kind = MOBS

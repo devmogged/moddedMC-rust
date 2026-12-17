@@ -642,10 +642,6 @@ fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bo
     aggressive || retaliating || combat_source
 }
 
-fn passive_prey(kind: &str, retaliating: bool) -> bool {
-    !retaliating && crate::hunt::prey_type("raevyx", kind)
-}
-
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
     let retaliating = MOB_AI
         .get()
@@ -653,7 +649,11 @@ fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
         .is_some_and(|(attacker, _)| attacker == id);
     ENTITIES
         .get()
-        .and_then(|e| e.with_entity(world, id, |t| passive_prey(t.type_id(), retaliating)))
+        .and_then(|e| {
+            e.with_entity(world, id, |t| {
+                !retaliating && crate::hunt::tagged_prey("raevyx", t)
+            })
+        })
         .unwrap_or(false)
 }
 

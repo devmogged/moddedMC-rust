@@ -38,22 +38,36 @@ impl Hunt {
 
 static HUNTS: Mutex<Option<HashMap<i32, Hunt>>> = Mutex::new(None);
 
-pub fn supported(name: &str) -> bool {
-    matches!(
-        name,
-        "cindervane" | "raevyx" | "ignivorus" | "varasuchus" | "volitans"
-    )
+// 0.9.88 ModTags.EntityTypes and DragonTargetingHelper.isTaggedHuntTarget.
+// Query the effective pack (including replace:true), not a second diet list.
+fn prey_tag(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "cindervane" => "saintsdragons:hunt_prey/cindervane",
+        "raevyx" => "saintsdragons:hunt_prey/raevyx",
+        "ignivorus" => "saintsdragons:hunt_prey/ignivorus",
+        "varasuchus" => "saintsdragons:hunt_prey/varasuchus",
+        "volitans" => "saintsdragons:hunt_prey/volitans",
+        _ => return None,
+    })
 }
 
-pub(crate) fn prey_type(name: &str, kind: &str) -> bool {
-    let kind = kind.trim_start_matches("minecraft:");
-    match name {
-        "cindervane" => matches!(kind, "chicken" | "cod" | "salmon"),
-        "raevyx" => matches!(kind, "pig" | "sheep"),
-        "ignivorus" => matches!(kind, "cod" | "cow" | "pig" | "salmon" | "sheep"),
-        "varasuchus" => matches!(kind, "cod" | "cow" | "salmon" | "tropical_fish"),
-        "volitans" => matches!(kind, "cod" | "pufferfish" | "salmon" | "tropical_fish"),
-        _ => false,
+pub fn supported(name: &str) -> bool {
+    prey_tag(name).is_some()
+}
+
+pub(crate) fn tagged_prey(name: &str, target: Entity<'_>) -> bool {
+    let (Some(tags), Some(tag)) = (TAGS.get(), prey_tag(name)) else {
+        return false;
+    };
+    // Content mobs must not be mistaken for their vanilla network carrier.
+    let kind = MOBS
+        .get()
+        .and_then(|m| m.kind(target))
+        .unwrap_or_else(|| target.type_id());
+    if kind.contains(':') {
+        tags.contains("entity_type", tag, kind)
+    } else {
+        tags.contains("entity_type", tag, &format!("minecraft:{kind}"))
     }
 }
 
@@ -148,7 +162,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     if hunt.site.is_some()
         && let Some(target) = ai.target(mob)
-        && entities.with_entity(world, target, |e| prey_type(name, e.type_id())) == Some(true)
+        && entities.with_entity(world, target, |e| tagged_prey(name, e)) == Some(true)
     {
         crate::senses::set_combat_target(ai, world, mob, None);
     }
@@ -159,7 +173,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if hunt.site.is_none()
         && let Some(target) = ai.target(mob)
         && entities.with_entity(world, target, |e| {
-            e.flags() & ENTITY_ALIVE != 0 && prey_type(name, e.type_id())
+            e.flags() & ENTITY_ALIVE != 0 && tagged_prey(name, e)
         }) == Some(true)
     {
         hunt.prey = Some(target);
@@ -184,8 +198,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             entities
                 .with_entity(world, id, |target| {
                     if target.flags() & ENTITY_ALIVE == 0
-                        || mobs.kind(target).is_some()
-                        || !prey_type(name, target.type_id())
+                        || !tagged_prey(name, target)
+                        || !crate::abilities::enemy(world, mob, target)
                         || !crate::senses::recognizes(mob, target)
                     {
                         return None;

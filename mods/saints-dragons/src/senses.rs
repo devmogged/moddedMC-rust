@@ -2380,7 +2380,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
                     let player = v.kind & ENTITY_PLAYER != 0;
-                    let prey = hungry && hunt::prey_type(name, e.type_id());
+                    let prey = hungry && hunt::tagged_prey(name, e);
                     let [dx, _, dz] = flight::offset(v.position, view.position);
                     let d = distance(view.position, v.position);
                     (dx.hypot(dz) <= horizontal
