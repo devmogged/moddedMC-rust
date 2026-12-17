@@ -4,6 +4,8 @@
 //! The original NeoForge target selector and formation code are far larger;
 //! host capabilities are described in INTEGRATION.md.
 
+mod fire;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -37,6 +39,7 @@ const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
 const NOBLE_REST: u64 = 12;
+const FLEE_FIRE: u64 = 13;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -52,6 +55,7 @@ const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 #[derive(Default)]
 struct RecruitAiRuntime {
+    fleeing: bool,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -341,6 +345,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     }
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
         (UPKEEP, 3, goal_control::MOVE | goal_control::LOOK),
@@ -2812,6 +2817,9 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == FLEE_FIRE {
+        return fire::goal(phase, world, mob);
+    }
     if let Some(result) = crate::pillagers::goal(key, phase, world, mob) {
         return result;
     }
@@ -2821,6 +2829,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
+    // These source goals consult getFleeing(). In particular, do not let a
+    // standing hold order cancel the escape path on TICK or STOP.
+    if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
+        && runtime().get(&mob.id()).is_some_and(|rt| rt.fleeing)
+    {
+        return false;
+    }
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         tick_dismount(mob, &state);
         if matches!(state.class, Class::Horseman | Class::Nomad) && mob.vehicle().is_some() {
