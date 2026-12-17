@@ -23,7 +23,7 @@ def numeric(value, kind):
 
 
 def configuration(methods, parents, child, desc, trail=()):
-    """Prove a builder path and every literal assignment, including inherited ones."""
+    """Prove every assignment on the builder path, including inherited and forwarded values."""
     if child in trail or len(trail) >= 8:
         raise ValueError(f"{child}: recursive or overly deep settings inheritance")
     code = methods.get((child, "<init>", desc), ())
@@ -48,13 +48,14 @@ def configuration(methods, parents, child, desc, trail=()):
         code = code[3:]
         values = []
     else:
-        start = [("LOAD", str(i)) for i in range(4)] + [("INVOKESPECIAL", parent, "<init>", desc)]
-        if code[:5] != start:
+        slots = 4 + desc.rsplit(";", 1)[1].count("I")
+        start = [("LOAD", str(i)) for i in range(slots)] + [("INVOKESPECIAL", parent, "<init>", desc)]
+        if code[:len(start)] != start:
             raise ValueError(f"{child}: expected unchanged arguments to parent")
         values, closed = configuration(methods, parents, parent, desc, (*trail, child))
         if closed:
             raise ValueError(f"{child}: parent already closed the config path")
-        code = code[5:]
+        code = code[len(start):]
 
     closed = code[-3:] == close
     if closed:
@@ -74,13 +75,18 @@ def configuration(methods, parents, child, desc, trail=()):
         result = f"L{spec}${kind};"
         call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}{primitive * 3}){result}")
         write = code[5]
-        if (any(len(op) != 2 or op[0] != literal for op in code[1:4]) or code[4] != call
+        forwarded = not double and code[1][0] == "LOAD"
+        if (any(len(op) != 2 or op[0] != literal for op in code[2 if forwarded else 1:4]) or code[4] != call
                 or write[:2] != ("PUTFIELD", child) or write[3] != result
                 or ("INSTANCE", write[2], result) not in fields or not ID.fullmatch(write[2])):
             raise ValueError(f"{child}.{key}: expected a final field and literal range")
-        value, low, high = ((float if double else int)(op[1]) for op in code[1:4])
-        if not low <= value <= high or not all(numeric(v, float if double else int) for v in (value, low, high)):
+        convert = float if double else int
+        low, high = (convert(op[1]) for op in code[2:4])
+        value = {"argument": int(code[1][1]) - 4} if forwarded else convert(code[1][1])
+        if not all(numeric(v, convert) for v in (low, high)) or low > high:
             raise ValueError(f"{child}.{key}: invalid provider range")
+        if not forwarded and not low <= value <= high:
+            raise ValueError(f"{child}.{key}: default outside provider range")
         if any(key == v[1] or write[2] == v[2] for v in values):
             raise ValueError(f"{child}.{key}: ambiguous key or backing field")
         values.append([child, key, write[2], value, low, high])
@@ -119,6 +125,12 @@ def bindings(row, policy):
         for name in group["fields"]:
             note = row["review"].get(name)
             source = note.get("call") if isinstance(note, dict) else None
+            if note is None:
+                # A consumer proves the integer operands, but only the pinned
+                # provider can name them or supply additional literal defaults.
+                source = row.get("forwarded", {}).get(name)
+                if source and ("parameters" in source or source["factory"] is not None):
+                    raise ValueError(f"{child}.{name}: expected an external constructor")
             if (not source or source["group"] != child or name in calls
                     or any(c["descriptor"] != source["descriptor"] or c["factory"] != source["factory"]
                            for c in calls.values())):
@@ -127,15 +139,37 @@ def bindings(row, policy):
         yield child, group["parameters"], calls
 
 
+def bind_arguments(values, source):
+    """Substitute each caller's own integer defaults once and in declaration order."""
+    args = source.get("defaults", ())
+    used, bound = 0, []
+    for entry in values:
+        if not isinstance(entry, list) or len(entry) != 6:
+            raise ValueError("invalid provider assignment")
+        owner, key, field, default, low, high = entry
+        if isinstance(default, dict):
+            if (default.keys() != {"argument"} or type(default["argument"]) is not int
+                    or default["argument"] != used or used >= len(args)
+                    or not all(numeric(n, int) for n in (low, args[used], high))
+                    or not low <= args[used] <= high):
+                raise ValueError(f"{key}: expected the next in-range caller argument")
+            default = args[used]
+            used += 1
+        bound.append((owner, key, field, default, low, high))
+    if used != len(args):
+        raise ValueError("unused settings provider argument")
+    return bound
+
+
 def capture(jar, row, policy):
     """Record only the selected rules, never provider bytecode or descriptive text."""
     profiles = list(bindings(row, policy))
     reg = Registrations()
-    reg.markers = (b"$Builder;Ljava/lang/String;Ljava/lang/String;)",)
+    reg.markers = tuple({c["descriptor"].encode() for _, _, calls in profiles for c in calls.values()})
 
     def visit(kind, name, raw):
         if kind == "class":
-            if name.startswith("META-INF/") and reg.markers[0] in raw:
+            if name.startswith("META-INF/") and any(m in raw for m in reg.markers):
                 raise ValueError(f"{name}: review version-specific provider")
             reg(kind, name, raw)
 
@@ -149,6 +183,8 @@ def capture(jar, row, policy):
         desc, factory = call["descriptor"], call["factory"]
         values, closed = configuration(methods, parents, child, desc)
         verify_factory(methods, child, desc, factory, closed)
+        for source in calls.values():
+            bind_arguments(values, source)
         groups[child] = dict(descriptor=desc, factory=factory, values=values)
     return dict(sha256=policy["sha256"], groups=groups)
 
@@ -177,22 +213,22 @@ def resolve(row, policy, proof, native_type):
                 or group["descriptor"] != call["descriptor"] or group["factory"] != call["factory"]
                 or not isinstance(group["values"], list) or len(group["values"]) != len(rules)):
             raise ValueError(f"{child}: review provider route or parameter count")
-        keys, types, parameters, defaults = [], [], [], []
-        for entry, rule in zip(group["values"], rules, strict=True):
-            if not isinstance(entry, list) or len(entry) != 6 or not isinstance(rule, list) or len(rule) != 4:
-                raise ValueError(f"{child}: expected a parameter and reviewed native bounds")
-            owner, key, field, default, low, high = entry
-            kind = float if rule[1] == "f64" else int
-            if (not all(isinstance(s, str) and s for s in (owner, key, field))
-                    or not ID.fullmatch(key) or not ID.fullmatch(field) or key != rule[0] or key in keys
-                    or any(p["field"] == field for p in parameters)
-                    or not all(numeric(n, kind) for n in (default, low, high))
-                    or not low <= default <= high):
-                raise ValueError(f"{child}: invalid provider key, value or range")
-            param = dict(owner=owner, key=key, field=field, bounds=[low, high])
-            types.append(native_type(param, rule[1:]))
-            parameters.append(param)
-            keys.append(key)
-            defaults.append(default)
         for name, source in calls.items():
-            yield name, dict(**source, keys=keys, types=types, parameters=parameters, defaults=defaults)
+            keys, types, parameters, defaults = [], [], [], []
+            for entry, rule in zip(bind_arguments(group["values"], source), rules, strict=True):
+                if not isinstance(rule, list) or len(rule) != 4:
+                    raise ValueError(f"{child}: expected a parameter and reviewed native bounds")
+                owner, key, field, default, low, high = entry
+                kind = float if rule[1] == "f64" else int
+                if (not all(isinstance(s, str) and s for s in (owner, key, field))
+                        or not ID.fullmatch(key) or not ID.fullmatch(field) or key != rule[0] or key in keys
+                        or any(p["field"] == field for p in parameters)
+                        or not all(numeric(n, kind) for n in (default, low, high))
+                        or not low <= default <= high):
+                    raise ValueError(f"{child}: invalid provider key, value or range")
+                param = dict(owner=owner, key=key, field=field, bounds=[low, high])
+                types.append(native_type(param, rule[1:]))
+                parameters.append(param)
+                keys.append(key)
+                defaults.append(default)
+            yield name, source | dict(keys=keys, types=types, parameters=parameters, defaults=defaults)

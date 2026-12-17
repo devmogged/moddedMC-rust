@@ -207,6 +207,14 @@ Use `f64` with floating-point bounds for doubles. Check both the serialized
 key and backing field: their names can differ. Computed values, substitutions,
 duplicate keys and unbalanced paths stop generation.
 
+A direct external constructor in `forwarded` may take integer defaults **and**
+declare extra literals itself. Select this profile under `provider.groups`,
+not twice. For example, Storage passes the Advanced Jukebox size (12); its
+library supplies the row width (4). The receipt records the caller argument
+index, not a shared constant. Every argument must reach exactly one ordered
+field, unchanged and within the provider's literal bounds, for every caller.
+Reordered, duplicated, omitted or computed arguments require review.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching

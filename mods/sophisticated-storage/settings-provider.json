@@ -79,6 +79,30 @@
           4.0
         ]
       ]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;I)V",
+      "factory": null,
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig",
+          "size",
+          "numberOfSlots",
+          {
+            "argument": 0
+          },
+          1,
+          16
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig",
+          "slotsInRow",
+          "slotsInRow",
+          4,
+          1,
+          6
+        ]
+      ]
     }
   },
   "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec"

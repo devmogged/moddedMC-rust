@@ -3,6 +3,13 @@
   "provider": {
     "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec",
     "groups": {
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig": {
+        "fields": ["advancedJukeboxUpgrade"],
+        "parameters": [
+          ["size", "usize", 1, 16],
+          ["slotsInRow", "usize", 1, 6]
+        ]
+      },
       "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig": {
         "fields": ["smeltingUpgrade", "smokingUpgrade", "blastingUpgrade"],
         "parameters": [
