@@ -526,7 +526,13 @@ def fluid_cell_cases(row):
 
 def hopper_cases(row):
     """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
-    pos, block, item, marker = transfer_fixture(row, "hopper")
+    sided = isinstance(row.get("hopper"), dict) and "sides" in row["hopper"]
+    extra = ("sides",) if sided else ()
+    pos, block, item, marker = transfer_fixture(row, "hopper", *extra)
+    banks = None
+    if sided:
+        from port_sided_checks import SidedBanks
+        banks = SidedBanks.parse(pos, block, item, marker, row["hopper"]["sides"])
     x, y, z = pos
     carrier = f"{x} {y} {z}"
     top, bottom = f"{x} {y+1} {z}", f"{x} {y-1} {z}"
@@ -544,9 +550,13 @@ def hopper_cases(row):
         return f"if data block {at} Items[{{{match}}}] unless data block {at} Items[1]"
 
     def check(source, destination):
+        direct = ""
+        if banks:
+            direct = " " + banks.inspect((source, destination) == (0, 2), False)
+            direct += f" unless entity @e[type=minecraft:item,x={x},y={y},z={z},distance=..6]"
         return (f"await-cmd 12 ^Test passed$ && execute if block {carrier} {block} "
                 f"if block {top} minecraft:hopper if block {bottom} minecraft:hopper "
-                f"{inventory(top, source)} {inventory(bottom, destination)}")
+                f"{inventory(top, source)} {inventory(bottom, destination)}{direct}")
 
     # Start with two marked items below so extraction has to merge a nonempty slot.
     ready, inside, drained = check(1, 2), check(0, 2), check(0, 3)
@@ -575,6 +585,8 @@ def hopper_cases(row):
                                  trigger="\n".join([load, before, trigger]), success=after,
                                  before=recover(before), after=recover(after)),
                             settled="\n".join([load, "wait 1", drained])))
+    if banks:
+        cases.update(banks.cases(row, render))
     return cases
 
 

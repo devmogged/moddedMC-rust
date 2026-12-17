@@ -410,6 +410,23 @@ item = "minecraft:emerald"
 marker = 2091
 ```
 
+For a machine with two distinct one-slot banks, add `[hopper.sides]` as in
+[the Smithing Press fixture](../tests/fixtures/cmr-smithing-automation.toml).
+Set `vertical` and `horizontal` to the dotted NBT item-list paths and
+`slot_type` to `"int"` or `"byte"`. The hopper pair now checks both banks
+directly. A west-side dropper and a hopper minecart on a rail below exercise
+the other two routes. The same item with two different component markers
+makes swapped banks visible. Leave two blocks clear to the west, and use
+an item both banks accept. Each route checks the saved decision while
+frozen, exactly one delivered item after resuming, and another restart.
+
+```toml
+[hopper.sides]
+vertical = "Template.Items"
+horizontal = "Addition.Items"
+slot_type = "int"
+```
+
 For an integer resource stored in block entities, list the two to eight
 `[[balances]]` in the local fixture. Each entry needs a three-integer `pos`,
 an NBT `path`, `before` and `after`. Set `type = "long"` for an NBT long.

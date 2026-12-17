@@ -1,6 +1,6 @@
 //! A Smithing Press owns two one-slot inventories. Release both in the same
 //! decision as removal, rather than depending on the next machine tick.
-use super::{CONTENT, ID, Slot, Tag, Value, is_state, load, one, slot};
+use super::{CONTENT, ID, Slot, Tag, Value, canonical, is_state, load, one, slot};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_output::{self, BreakDecision, CellEdit},
@@ -36,11 +36,8 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 
 // The journal compares the decoded stack's exact save image. Even a plain
 // block drop needs its empty component patch; never discard an existing one.
-fn canonical_stack(mut stack: Tag) -> Option<Vec<u8>> {
-    stack
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Tag::new()));
-    fastnbt::to_bytes(&stack).ok()
+fn canonical_stack(stack: Tag) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&canonical(stack)).ok()
 }
 
 pub(super) fn contents(data: &Tag) -> Option<Vec<Vec<u8>>> {
@@ -119,8 +116,8 @@ mod tests {
         assert!(contents(&data).unwrap().is_empty());
         let template = marked("minecraft:netherite_upgrade_smithing_template", 2);
         let addition = marked("minecraft:netherite_ingot", 3);
-        set_slot(&mut data, Slot::Template, Some(template.clone()));
-        set_slot(&mut data, Slot::Addition, Some(addition.clone()));
+        set_slot(&mut data, Slot::Template, Some(template.clone())).unwrap();
+        set_slot(&mut data, Slot::Addition, Some(addition.clone())).unwrap();
         let items: Vec<Tag> = contents(&data)
             .unwrap()
             .iter()
@@ -133,7 +130,7 @@ mod tests {
     fn plain_stacks_include_the_empty_component_patch() {
         let mut data = Tag::new();
         let item = one(Tag::from([("id".into(), Value::String(ID.into()))]));
-        set_slot(&mut data, Slot::Template, Some(item));
+        set_slot(&mut data, Slot::Template, Some(item)).unwrap();
         let raw = contents(&data).unwrap();
         let decoded: Tag = fastnbt::from_bytes(&raw[0]).unwrap();
         assert_eq!(decoded["components"], Value::Compound(Tag::new()));
@@ -147,12 +144,14 @@ mod tests {
             &mut data,
             Slot::Template,
             Some(marked("minecraft:paper", 2)),
-        );
+        )
+        .unwrap();
         set_slot(
             &mut data,
             Slot::Addition,
             Some(marked("minecraft:stick", 0)),
-        );
+        )
+        .unwrap();
         assert!(contents(&data).is_none());
         data.insert("Addition".into(), Value::Int(1));
         assert!(contents(&data).is_none());
