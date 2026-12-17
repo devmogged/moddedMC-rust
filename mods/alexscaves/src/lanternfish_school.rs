@@ -1,6 +1,6 @@
 //! Loaded Lanternfish formation and following from the 2.0.2 JoinSchoolGoal.
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, abi,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
@@ -35,6 +35,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_stateful_goals()?;
+    moddedmc_api::tags::require()?;
     Ok(())
 }
 
@@ -45,17 +46,25 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         ID,
         abi::MobNavigator::Swimming,
     )?;
-    mob_ai::require_stateful_goals()
-        .map_err(missing)?
-        .add::<School>(
-            registry,
-            &Goal {
-                kind: ID,
-                key: 0xe059_cfd4_1ddc_b344,
-                priority: 1,
-                controls: goal_control::MOVE,
-            },
-        )
+    let goals = mob_ai::require_stateful_goals().map_err(missing)?;
+    goals.add::<Baitball>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0x090b_11c7_8d18_43eb,
+            priority: 0,
+            controls: goal_control::MOVE,
+        },
+    )?;
+    goals.add::<School>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0xe059_cfd4_1ddc_b344,
+            priority: 1,
+            controls: goal_control::MOVE,
+        },
+    )
 }
 
 fn current(now: i64, last: i64) -> bool {
@@ -198,12 +207,20 @@ impl StatefulGoal for School {
     }
 
     fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
-        self.leader = None;
+        let leader = self.leader.take();
         if let Some(dim) = world.dimension_id() {
-            LINKS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&(dim, mob.id()));
+            let is_orbiting = leader.is_some_and(|id| {
+                CIRCLES
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .contains_key(&(dim, id))
+            });
+            if !is_orbiting || !wet_fish(mob) {
+                LINKS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&(dim, mob.id()));
+            }
         }
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
@@ -233,9 +250,208 @@ impl StatefulGoal for School {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Circle {
+    started: i64,
+    duration: i64,
+    center: Pos,
+}
+static CIRCLES: LazyLock<Mutex<HashMap<Member, Circle>>> = LazyLock::new(Mutex::default);
+
+fn orbit(
+    center: [f64; 3],
+    tick: f64,
+    duration: f64,
+    radius: f64,
+    speed: f64,
+    clockwise: bool,
+    age: f64,
+) -> [f64; 3] {
+    let progress = 1.0 - (tick / duration).clamp(0.0, 1.0);
+    let angle = 10_f64.to_radians() * speed * if clockwise { -tick } else { tick };
+    let radius = radius * progress + 1.75;
+    [
+        center[0] + radius * angle.cos(),
+        (center[1] + (1.0 + 0.2 * (age + tick)).sin()).max(-62.0),
+        center[2] + radius * progress * angle.sin(),
+    ]
+}
+
+fn water(world: World<'_>, pos: Pos) -> bool {
+    let Ok(tags) = moddedmc_api::tags::require() else {
+        return false;
+    };
+    world
+        .fluid_id(pos)
+        .is_some_and(|id| tags.contains("fluid", "minecraft:water", &id))
+}
+
+fn local_center(world: World<'_>, start: Pos) -> Option<Pos> {
+    for _ in 0..15 {
+        let d = [
+            world.random_int(7)?,
+            world.random_int(7)?,
+            world.random_int(7)?,
+        ]
+        .map(|x| x - 3);
+        let p = Pos {
+            x: start.x.saturating_add(d[0]),
+            y: start.y.saturating_add(d[1]),
+            z: start.z.saturating_add(d[2]),
+        };
+        if water(world, p) {
+            return Some(p);
+        }
+    }
+    water(world, start).then_some(start)
+}
+
+#[derive(Default)]
+struct Baitball {
+    active: Option<(i32, Circle)>,
+    next_circle: i64,
+    radius: f64,
+    speed: f64,
+    clockwise: bool,
+}
+
+impl StatefulGoal for Baitball {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(dim), Some(now), Some(view)) =
+            (world.dimension_id(), world.game_time(), mob.view())
+        else {
+            return false;
+        };
+        if !wet_fish(mob) {
+            return false;
+        }
+        let id = mob.id();
+        let (leader, leads) = {
+            let links = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
+            let leader = links
+                .get(&(dim, id))
+                .filter(|link| current(now, link.seen))
+                .map(|link| link.leader);
+            let leads = links.iter().any(|(&(world, _), link)| {
+                world == dim && link.leader == id && current(now, link.seen)
+            });
+            (leader, leads)
+        };
+        let leader = if leads {
+            if now < self.next_circle {
+                return false;
+            }
+            self.next_circle =
+                now.saturating_add(100 + i64::from(world.random_int(150).unwrap_or(0)));
+            let Some(center) = local_center(world, Pos::from_coords(view.position)) else {
+                return false;
+            };
+            let circle = Circle {
+                started: now,
+                duration: 100 + i64::from(world.random_int(200).unwrap_or(0)),
+                center,
+            };
+            let mut circles = CIRCLES.lock().unwrap_or_else(PoisonError::into_inner);
+            circles.retain(|_, c| now >= c.started && now - c.started <= c.duration);
+            circles.insert((dim, id), circle);
+            id
+        } else if let Some(leader) = leader {
+            if leader_position(world, mob, leader).is_none() {
+                return false;
+            }
+            leader
+        } else {
+            return false;
+        };
+        let Some(circle) = CIRCLES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(dim, leader))
+            .copied()
+            .filter(|c| now >= c.started && now - c.started < c.duration)
+        else {
+            return false;
+        };
+        self.active = Some((leader, circle));
+        self.radius =
+            1.0 + 1.5 * f64::from(world.random_int(1 << 24).unwrap_or(0)) / f64::from(1 << 24);
+        self.speed =
+            0.75 + 0.5 * f64::from(world.random_int(1 << 24).unwrap_or(0)) / f64::from(1 << 24);
+        self.clockwise = world.random_int(2) == Some(1);
+        true
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some((leader, circle)), Some(now)) = (self.active, world.game_time()) else {
+            return false;
+        };
+        wet_fish(mob)
+            && now >= circle.started
+            && now - circle.started < circle.duration
+            && (leader == mob.id() || leader_position(world, mob, leader).is_some())
+    }
+
+    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let (Some((_, circle)), Some(dim), Some(now), Ok(ai)) = (
+            self.active,
+            world.dimension_id(),
+            world.game_time(),
+            mob_ai::require(),
+        ) else {
+            return;
+        };
+        if let Some(link) = LINKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&(dim, mob.id()))
+        {
+            link.seen = now;
+        }
+        let aim = orbit(
+            circle.center.center(),
+            (now - circle.started) as f64,
+            circle.duration as f64,
+            self.radius,
+            self.speed,
+            self.clockwise,
+            f64::from(mob.id()),
+        );
+        if water(world, Pos::from_coords(aim)) {
+            ai.walk_to(mob, aim, self.speed);
+        }
+    }
+
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Some((leader, _)), Some(dim)) = (self.active.take(), world.dimension_id())
+            && leader == mob.id()
+        {
+            CIRCLES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&(dim, leader));
+        }
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_orbit_shrinks_and_reverses_direction() {
+        let center = [0.0, -80.0, 0.0];
+        let start = orbit(center, 0.0, 120.0, 2.0, 1.0, false, 0.0);
+        assert_eq!(start, [3.75, -62.0, 0.0]);
+        let end = orbit(center, 120.0, 120.0, 2.0, 1.0, false, 0.0);
+        assert_eq!(end[2], 0.0);
+        let a = orbit(center, 10.0, 120.0, 2.0, 1.0, false, 0.0);
+        let b = orbit(center, 10.0, 120.0, 2.0, 1.0, true, 0.0);
+        assert_eq!(a[0], b[0]);
+        assert_eq!(a[2], -b[2]);
+    }
+
     #[test]
     fn cap_counts_leader_and_no_school_crosses_dimensions() {
         let mut links = Links::new();
