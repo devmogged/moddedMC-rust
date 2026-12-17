@@ -185,9 +185,12 @@ def activate(profile, menu, case, pos, first):
         lines.append(check(f"unless data block {pos} job unless data block {pos} output.id"))
     job = (f'job{{cost:{case.cost},minimum_charge:{case.reserve},required_heat_level:{case.heat}L,'
            f'result:{{id:"{case.output}",count:{case.count}}},ticks:{case.ticks}}}')
+    # Bot commands are asynchronous. Do not spend the server's charge deadline
+    # while the client is still processing the earlier grid clicks.
     lines.extend([f"bot inventory-click {menu.player + 9} left", f"bot inventory-click {profile['fuel']} left",
+                  rf"await 30 \[bot\] did: inventory-click {profile['fuel']} left",
                   f"await-cmd 10 following block data: {case.capacity}$ && data get block {pos} charge",
-                  f"bot inventory-click {start} left",
+                  f"bot inventory-click {start} left", rf"await 10 \[bot\] did: inventory-click {start} left",
                   check(f"if data block {pos} {job} unless data block {pos} input[].id "
                         f"unless data block {pos} fuel.id unless data block {pos} output.id"),
                   "bot inventory-close", r"await 10 \[bot\] did: inventory-close",

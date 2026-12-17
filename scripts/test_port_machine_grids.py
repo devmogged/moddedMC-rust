@@ -78,7 +78,11 @@ item="minecraft:blaze_rod"
         self.assertNotIn("not_a_grid", body)
         self.assertIn("inventory-click 37 left\nbot inventory-click 2 left", before)
         self.assertIn("inventory-click 39 left\nbot inventory-click 10 left", before)
-        self.assertIn("inventory-click 45 left\nbot inventory-click 5 left", before)
+        self.assertEqual(2, before.count("inventory-click 45 left\nbot inventory-click 5 left\n"
+                                         "await 30 \\[bot\\] did: inventory-click 5 left\n"
+                                         "await-cmd 10 following block data:"))
+        self.assertEqual(3, before.count("bot inventory-click 16 left\n"
+                                         "await 10 \\[bot\\] did: inventory-click 16 left"))
         self.assertIn('id: "fixture:plate") && data get block 1025 120 1027 input[1]', before)
         self.assertIn('job{cost:3,minimum_charge:6,required_heat_level:2L,'
                       'result:{id:"fixture:bracket",count:2},ticks:1800}', before)
