@@ -1,0 +1,129 @@
+# Real spool clicks cross a chunk boundary. Crash before link, after link,
+# and after unlink's decision but before its overflow entity is persisted.
+# -Seed 1798114744109725866
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1008 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+cmd fill 1032 199 1018 1047 199 1033 minecraft:stone
+cmd fill 1032 200 1018 1047 208 1033 minecraft:air
+cmd setblock 1037 200 1025 createaddition:creative_energy
+cmd setblock 1042 200 1025 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 1038 200 1025 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]{WireCaseTag:27511,nodes:[]}
+cmd setblock 1041 200 1025 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]{WireCaseTag:27512,nodes:[]}
+await-cmd 15 ^Test passed$ && execute if block 1038 200 1025 createaddition:connector[facing=west,mode=pull] if block 1041 200 1025 createaddition:connector[facing=east,mode=push] if data block 1038 200 1025 {WireCaseTag:27511} if data block 1041 200 1025 {WireCaseTag:27512} unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1039.5 201 1023.5
+await 15 \[bot\] teleported to .*1039\.5.*1023\.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:copper_spool[minecraft:max_stack_size=16] 2
+bot hotbar 0
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:2,components:{"minecraft:max_stack_size":16}}] unless data entity tester Inventory[{id:"createaddition:spool"}]
+bot use 1038 200 1025
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:0}}}]
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:0}}}]
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511} if data block 1041 200 1025 {WireCaseTag:27512} unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+wait 1
+bot use 1041 200 1025
+await-crash 25
+expect injected process termination at host_before_transfer_commit
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511} if data block 1041 200 1025 {WireCaseTag:27512} unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:0}}}] unless data entity tester Inventory[{id:"createaddition:spool"}] unless entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6]
+bot quit
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:0}}}] unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+wait 1
+bot use 1041 200 1025
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511,nodes:[{id:0,other:0,type:0,x:3,y:0,z:0}]} if data block 1041 200 1025 {WireCaseTag:27512,nodes:[{id:0,other:0,type:0,x:-3,y:0,z:0}]} unless data block 1038 200 1025 nodes[1] unless data block 1041 200 1025 nodes[1]
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"createaddition:copper_spool",count:1,components:{"minecraft:max_stack_size":16}}] if data entity tester Inventory[{Slot:1b,id:"createaddition:spool",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6]
+await-cmd 12 ^Found 1 matching item && clear tester createaddition:copper_spool 0
+await-cmd 12 ^Found 1 matching item && clear tester createaddition:spool 0
+await-cmd 20 active=true set_rpm=32 rpm=32 && createaddition_energy 1042 200 1025
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511,nodes:[{id:0,other:0,type:0,x:3,y:0,z:0}]} if data block 1041 200 1025 {WireCaseTag:27512,nodes:[{id:0,other:0,type:0,x:-3,y:0,z:0}]} unless data block 1038 200 1025 nodes[1] unless data block 1041 200 1025 nodes[1]
+await-cmd 12 ^Found 1 matching item && clear tester createaddition:copper_spool 0
+await-cmd 12 ^Found 1 matching item && clear tester createaddition:spool 0
+
+# The offhand remover has two units, so the exact one-unit refund cannot
+# occupy its slot. Main inventory is full; it must be a journaled ground item.
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester weapon.offhand with createaddition:spool[minecraft:max_stack_size=16] 2
+await-cmd 12 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"createaddition:spool",count:2,components:{"minecraft:max_stack_size":16}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] unless data entity tester Inventory[{id:"createaddition:copper_spool"}] unless entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6]
+bot use 1038 200 1025 north off
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"createaddition:spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:1}}}]
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_drop_entity_persist
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"createaddition:spool",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{x:1038,y:200,z:1025,node:1}}}] if data block 1038 200 1025 nodes[0] if data block 1041 200 1025 nodes[0] unless data entity tester Inventory[{id:"createaddition:copper_spool"}]
+wait 1
+bot use 1041 200 1025 north off
+await-crash 25
+expect injected process termination at host_before_drop_entity_persist
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511} if data block 1041 200 1025 {WireCaseTag:27512} unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"createaddition:spool",count:1,components:{"minecraft:max_stack_size":16}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data" unless data entity tester Inventory[{id:"createaddition:copper_spool"}]
+await-cmd 12 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6,nbt={Item:{id:"createaddition:copper_spool",count:1}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6]
+await-cmd 20 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 1042 200 1025
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1038 200 1025 if loaded 1041 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if data block 1038 200 1025 {WireCaseTag:27511} if data block 1041 200 1025 {WireCaseTag:27512} unless data block 1038 200 1025 nodes[0] unless data block 1041 200 1025 nodes[0]
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"createaddition:spool",count:1,components:{"minecraft:max_stack_size":16}}] unless data entity tester Inventory[{id:"createaddition:copper_spool"}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6,nbt={Item:{id:"createaddition:copper_spool",count:1}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1039,y=200,z=1025,distance=..6]
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|\[bot\] error:|That position is not loaded

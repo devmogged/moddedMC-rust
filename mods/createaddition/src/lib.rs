@@ -29,6 +29,7 @@ mod tesla;
 mod threshold_observables;
 mod wire_graph;
 mod wire_runtime;
+mod wire_settlement;
 mod wire_visuals;
 mod wrench;
 
