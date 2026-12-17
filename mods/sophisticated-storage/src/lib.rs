@@ -2,6 +2,8 @@ mod auto_cooking;
 mod automation;
 mod blocks;
 mod compacting;
+#[cfg(test)]
+mod compression_ledger;
 mod connectors;
 mod controller;
 mod cooking;
