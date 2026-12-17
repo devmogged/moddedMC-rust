@@ -196,6 +196,42 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 port_recovery.render(row | {"menu": row["menu"] | change})
 
+    def test_fluid_cell_recovers_before_carrier_and_pays_once(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-cauldron-pump.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for path, body in cases.items():
+            _, first = body.decode().split("\nstart frozen\n")
+            probe, settled = first.split("\nstart\n")
+            retry = path.endswith("-before-transfer-commit.txt")
+            state = "minecraft:water_cauldron[level=3]" if retry else "minecraft:cauldron"
+            self.assertLess(probe.index(f"if block 1025 100 1026 {state}"), probe.index("cmd tick unfreeze"))
+            self.assertLess(probe.index("cmd tick unfreeze"), probe.index("botstart tester"))
+            self.assertEqual(probe.count(row["trigger"]), int(retry))
+            self.assertEqual(probe.count("bot inventory-click 13 left"), 2)
+            self.assertIn("slot 82 minecraft:water_bucket 1", probe)
+            self.assertNotIn("inventory-click", settled)
+            for boot in (probe, settled):
+                self.assertIn("if block 1025 100 1026 minecraft:cauldron", boot)
+                for item in ("minecraft:bucket", "minecraft:water_bucket"):
+                    self.assertIn(f"Found 1 matching item && clear tester {item} 0", boot)
+
+    def test_fluid_cell_rejects_ambiguous_probes_and_injected_steps(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-cauldron-pump.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cfg = row["fluid_cell"]
+        for change in (dict(empty=cfg["filled"]), dict(filled="minecraft:air"),
+                       dict(first_slot=cfg["second_slot"]), dict(payout_slot=True),
+                       dict(gauge_slot=-1), dict(gauge_slot=128), dict(invalid=True),
+                       dict(cell=dict(cfg["cell"], before=cfg["cell"]["after"]))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, fluid_cell=dict(cfg, **change)))
+        for change in (dict(open="bot use-item main\nstop"), dict(trigger=""), dict(prepare=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, **change))
+
     def test_hopper_replay_observes_the_decision_before_draining(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-hopper.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])

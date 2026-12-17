@@ -7,6 +7,8 @@ use moddedmc_api::{
 };
 use std::collections::{HashSet, VecDeque};
 
+mod cauldron;
+
 const BASIC: &str = "sophisticatedbackpacks:pump_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_pump_upgrade";
 const FIELD: &str = "sophisticatedbackpacks:pump";
@@ -292,75 +294,6 @@ fn fluid_trial(
     Some((trial, amount - remaining))
 }
 
-// The host quote is read-only. Debit the source before crediting the receiver,
-// and compensate rejected or partial transfers using the exact original image.
-// shortcut: the v1 external service has no shared crash-durable transaction
-// with the backpack archive; a crash or rejected compensation can lose fluid.
-fn exchange_external(
-    store: &mut Store,
-    routes: &[u64],
-    fluid: &str,
-    limit: u32,
-    input: bool,
-    mut transfer: impl FnMut(u32, bool, bool) -> u32,
-    mut commit: impl FnMut(&Store) -> bool,
-) -> bool {
-    let fluid = Fluid {
-        id: fluid.to_owned(),
-        components: Vec::new(),
-    };
-    let Some((_, local)) = fluid_trial(store, routes, &fluid, limit, input) else {
-        return false;
-    };
-    if local == 0 {
-        return false;
-    }
-    let quoted = transfer(local, !input, true).min(local);
-    if quoted == 0 {
-        return false;
-    }
-    if input {
-        let moved = transfer(quoted, false, false).min(quoted);
-        if moved == 0 {
-            return false;
-        }
-        if let Some((trial, accepted)) = fluid_trial(store, routes, &fluid, moved, true)
-            && accepted == moved
-            && commit(&trial)
-        {
-            *store = trial;
-            return true;
-        }
-        if transfer(moved, true, false) != moved {
-            moddedmc_api::error("Backpack pump: external fluid refund failed");
-            return true;
-        }
-        return false;
-    }
-    let Some((reserved, accepted)) = fluid_trial(store, routes, &fluid, quoted, false) else {
-        return false;
-    };
-    if accepted != quoted || !commit(&reserved) {
-        return false;
-    }
-    let moved = transfer(quoted, true, false).min(quoted);
-    if moved == quoted {
-        *store = reserved;
-        return true;
-    }
-    if let Some((partial, accepted)) = fluid_trial(store, routes, &fluid, moved, false)
-        && accepted == moved
-        && commit(&partial)
-    {
-        *store = partial;
-    } else {
-        *store = reserved;
-        moddedmc_api::error("Backpack pump: local fluid refund failed");
-        return true;
-    }
-    moved > 0
-}
-
 fn commit_provider(
     world: World<'_>,
     root: u64,
@@ -445,11 +378,13 @@ fn external_handlers(
             continue;
         }
         // Java's adjacent handler path does not pick up free world sources.
-        if fluid_world::require()
+        let Some(cell) = fluid_world::require()
             .ok()
             .and_then(|f| f.inspect(world, target))
-            .is_some_and(|cell| cell.liquid_block)
-        {
+        else {
+            continue;
+        };
+        if cell.liquid_block {
             continue;
         }
         let opposite = (face as u8) ^ 1;
@@ -570,21 +505,32 @@ fn external_handlers(
                     return true;
                 }
             } else if world.block_entity(target).is_none()
-                && fluid.components.is_empty()
-                && exchange_external(
+                && let Ok(content) = content::require()
+                && let Some(selector) = content.describe_state(cell.state)
+                && cauldron::exchange(
                     store,
                     &routes,
-                    &fluid.id,
+                    (&selector, &fluid),
                     max.min(amount),
                     pump.input,
-                    |amount, insert, simulate| {
-                        if insert {
-                            handlers.insert(world, target, opposite, &fluid.id, amount, simulate)
+                    |amount| {
+                        if pump.input {
+                            handlers.extract(world, target, opposite, &fluid.id, amount, true)
                         } else {
-                            handlers.extract(world, target, opposite, &fluid.id, amount, simulate)
+                            handlers.insert(world, target, opposite, &fluid.id, amount, true)
                         }
                     },
-                    |candidate| commit_local(world, root, carrier, candidate),
+                    |trial, next| {
+                        content.state(next).is_some_and(|replacement| {
+                            commit_plain_cell(
+                                world,
+                                root,
+                                carrier,
+                                trial,
+                                (target, cell.state, replacement),
+                            ) == Some(true)
+                        })
+                    },
                 )
             {
                 return true;
@@ -1274,22 +1220,30 @@ impl<'a> PlayerPump<'a> {
         )
     }
 
+    fn commit_plain_cell(
+        &self,
+        store: &Store,
+        (position, state, replacement_state): (Pos, u32, u32),
+    ) -> Option<bool> {
+        self.commit_cell(
+            store,
+            player_transactions::CellEdit {
+                position,
+                state,
+                incarnation: 0,
+                expected: None,
+                replacement_state,
+                replacement: None,
+            },
+        )
+    }
+
     fn world(&self, store: &mut Store, routes: &[u64], pos: [i32; 3], pump: &Pump) -> Option<u64> {
         if !self.entity.may_build() {
             return None;
         }
         let (trial, edit) = world_plan(self.world, store, routes, pos, pump)?;
-        if !self.commit_cell(
-            &trial,
-            player_transactions::CellEdit {
-                position: edit.pos,
-                state: edit.expected,
-                incarnation: 0,
-                expected: None,
-                replacement_state: edit.replacement,
-                replacement: None,
-            },
-        )? {
+        if !self.commit_plain_cell(&trial, (edit.pos, edit.expected, edit.replacement))? {
             return None;
         }
         *store = trial;
@@ -1324,6 +1278,35 @@ impl WorldEdit {
     }
 }
 
+fn commit_plain_cell(
+    world: World<'_>,
+    root: u64,
+    carrier: Option<(Entity<'_>, u8)>,
+    store: &Store,
+    cell: (Pos, u32, u32),
+) -> Option<bool> {
+    if let Some((entity, tier)) = carrier {
+        return PlayerPump::new(world, entity, Some((root, tier)))?.commit_plain_cell(store, cell);
+    }
+    let placement = store.placed.get(&root)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    let source =
+        placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
+    let [x, y, z] = placement.position;
+    let key = *KEY.get()?;
+    let before = HOST.get()?.transfers.read(world, key)??;
+    Some(moddedmc_api::multi_entity_cas::compare_archived_cell(
+        world,
+        (Pos { x, y, z }, &source),
+        cell,
+        moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &store.encode()?,
+        },
+    ))
+}
+
 fn placed_world(
     world: World<'_>,
     store: &mut Store,
@@ -1332,24 +1315,14 @@ fn placed_world(
     position: [i32; 3],
     pump: &Pump,
 ) -> Option<u64> {
-    let placement = store.placed.get(&root)?;
-    let (_, tier) = single_bag(&placement.stack)?;
-    let source =
-        placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
-    let [x, y, z] = placement.position;
     let (trial, edit) = world_plan(world, store, routes, position, pump)?;
-    let key = *KEY.get()?;
-    let before = HOST.get()?.transfers.read(world, key)??;
-    if !moddedmc_api::multi_entity_cas::compare_archived_cell(
+    if !commit_plain_cell(
         world,
-        (Pos { x, y, z }, &source),
+        root,
+        None,
+        &trial,
         (edit.pos, edit.expected, edit.replacement),
-        moddedmc_api::block_output::ArchiveEdit {
-            key,
-            expected: Some(&before),
-            replacement: &trial.encode()?,
-        },
-    ) {
+    )? {
         return None;
     }
     *store = trial;

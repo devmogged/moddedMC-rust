@@ -398,6 +398,55 @@ def portable_cases(row):
     return result
 
 
+def fluid_cell_cases(row):
+    """Probe one container of fluid stored in an opaque archive after a cell transfer."""
+    if (set(row) != {"name", "mods", "prepare", "trigger", "open", "fluid_cell"}
+            or not all(isinstance(row[k], str) and row[k].strip() for k in ("prepare", "trigger", "open"))):
+        raise ValueError("expected a fluid cell fixture with setup, trigger and menu steps")
+    cfg = row["fluid_cell"]
+    slots = ("first_slot", "second_slot", "payout_slot", "gauge_slot")
+    if (not isinstance(cfg, dict) or set(cfg) != {"cell", "empty", "filled", *slots}
+            or not all(type(cfg[k]) is int and 0 <= cfg[k] <= 127 for k in slots)
+            or len({cfg[k] for k in slots}) != len(slots)):
+        raise ValueError("expected distinct fluid cell container, payout and gauge slots")
+    cell = cell_checks([cfg["cell"]])
+    empty, filled = cfg["empty"], cfg["filled"]
+    items = player_item_checks([dict(item=empty, before=2, after=1),
+                                dict(item=filled, before=0, after=1)])
+    x, y, z = cfg["cell"]["pos"]
+    load = (f"cmd forceload add {x} {z}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {x} {y} {z}")
+    join = "botstart tester\nawait 30 \\[bot\\] joined as tester"
+    first, second, payout, gauge = (cfg[k] for k in slots)
+
+    def attempt(slot):
+        return (f"bot expect inventory-within 10 slot {slot} {empty} 1\n"
+                f"bot inventory-click {slot} left\n"
+                f"bot expect inventory-within 10 cursor {empty} 1\n"
+                f"bot inventory-click {gauge} left")
+
+    # A withdrawal consumes the very evidence being checked. Probe it once on
+    # the first recovery boot, then only count the saved containers on restart.
+    probe = (f"{items['before']}\n{row['open'].strip()}\n{attempt(first)}\n"
+             f"bot expect inventory-within 10 slot {payout} {filled} 1\n"
+             f"{attempt(second)}\nwait 1\nbot inventory-click {second} left\n"
+             f"bot expect inventory-within 10 slot {second} {empty} 1\n"
+             f"bot inventory-close\nawait 10 did: inventory-close\n"
+             f"{cell['after']}\n{items['after']}\nbot quit")
+    before = f"{load}\n{cell['before']}"
+    after = f"{load}\n{cell['after']}"
+    trigger = row["trigger"].strip()
+    # Observe the donor before the carrier rejoins: an automatic pump may retry
+    # on the first player tick, masking a torn pre-commit decision.
+    return render(dict(name=row["name"], mods=row["mods"],
+                       prepare=f"{load}\n{join}\n{row['prepare'].strip()}\n{cell['before']}\n{items['before']}\nbot quit",
+                       trigger=f"{before}\n{join}\n{items['before']}\n{trigger}",
+                       success=f"{cell['after']}\nbot quit",
+                       before=f"{before}\ncmd tick unfreeze\n{join}\n{trigger}\n{cell['after']}\n{probe}",
+                       after=f"{after}\ncmd tick unfreeze\n{join}\n{probe}"),
+                  settled=f"{after}\n{join}\n{items['after']}\nbot quit")
+
+
 def hopper_cases(row):
     """Use a pair of powered hoppers to observe a placed inventory without knowing its save format."""
     pos, block, item, marker = transfer_fixture(row, "hopper")
@@ -561,6 +610,8 @@ def render(row, *, settled=None, automatic=False):
         return delivery_cases(row)
     if "portable" in row:
         return portable_cases(row)
+    if "fluid_cell" in row:
+        return fluid_cell_cases(row)
     if "hopper" in row:
         return hopper_cases(row)
     if "machine" in row:
