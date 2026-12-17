@@ -36,6 +36,9 @@ cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}
 await 15 Added tag 'porter'
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
+# The server can finish hiring before the replacement carrier reaches Alice.
+bot expect entity-within 20 minecraft:villager near 1026.5 101 1026.5 within 2 count 1
+await 25 \[bot\] did: expect entity-within 20 minecraft:villager
 # A new guard starts hungry. Feed it first so a legitimate meal cannot
 # change the quantities under test between the two supply orders.
 cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 1

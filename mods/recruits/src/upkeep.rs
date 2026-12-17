@@ -50,6 +50,15 @@ impl Upkeep {
         u32::from(FOOD_PER_VISIT - self.food_collected)
     }
 
+    fn deferred_food(&self, remaining: u32, resumed: bool) -> Option<Box<Self>> {
+        if resumed || remaining == 0 || remaining > self.remaining_food() {
+            return None;
+        }
+        let mut pending = Box::new(self.clone());
+        pending.food_collected = FOOD_PER_VISIT - remaining as u8;
+        Some(pending)
+    }
+
     fn record_food(&mut self, amount: u32) -> bool {
         if amount == 0 || amount > self.remaining_food() {
             return false;
@@ -791,6 +800,8 @@ impl Source<'_> {
     }
 }
 
+// Some(0) is an ineligible stack or a full reserve. None means the actor
+// could accept it, but the guarded source+actor transaction did not commit.
 fn debit(
     world: World<'_>,
     mob: Entity<'_>,
@@ -798,15 +809,15 @@ fn debit(
     slot: u32,
     stack: &[u8],
     supply: Supply,
-) -> u32 {
+) -> Option<u32> {
     let (Some(mobs), Ok(stacks)) = (MOBS.get(), stacks::require()) else {
-        return 0;
+        return Some(0);
     };
     let (Some(before), Some(info)) = (mobs.state(mob), stacks.info(stack)) else {
-        return 0;
+        return Some(0);
     };
     let Some(mut next) = Recruit::decode(&before) else {
-        return 0;
+        return Some(0);
     };
     let amount = credit(&mut next, stack, info, supply);
     if matches!(supply, Supply::Food(_))
@@ -815,26 +826,36 @@ fn debit(
             .as_mut()
             .is_some_and(|visit| visit.record_food(amount))
     {
-        return 0;
+        return Some(0);
     }
-    if amount == 0 || !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
-        return 0;
+    if amount == 0 {
+        return Some(0);
+    }
+    if !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
+        return None;
     }
     if matches!(supply, Supply::Equipment) {
         let _ = units::sync_equipment_attributes(mob, &next);
         units::play_equipment_sound(world, mob, stack);
     }
-    amount
+    Some(amount)
 }
 
-fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>) {
+fn visit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    source: &Source<'_>,
+    resumed_food: bool,
+) {
     let Some(mobs) = MOBS.get() else {
         return;
     };
     let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
         // An unavailable inventory (for example a passenger-carrying source)
         // must not monopolize the movement goal indefinitely.
-        if wages_due(state) && units::tick_payment(world, mob, state.clone(), true) {
+        if !resumed_food && wages_due(state) && units::tick_payment(world, mob, state.clone(), true)
+        {
             return;
         }
         if let Some(mut current) = ai::state(mob)
@@ -852,7 +873,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
         return;
     };
-    if wages_due(state) {
+    if !resumed_food && wages_due(state) {
         // Each extraction journals its credit with the source debit. After
         // a crash or an interrupted visit, only collect the unpaid balance.
         let required = wage_shortfall(state, config::payment().amount);
@@ -870,14 +891,10 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                     break;
                 }
                 if let Some(stack) = source.stack(slot) {
-                    remaining = remaining.saturating_sub(debit(
-                        world,
-                        mob,
-                        source,
-                        slot,
-                        &stack,
-                        Supply::Wages(remaining),
-                    ));
+                    remaining = remaining.saturating_sub(
+                        debit(world, mob, source, slot, &stack, Supply::Wages(remaining))
+                            .unwrap_or(0),
+                    );
                 }
             }
         }
@@ -887,9 +904,11 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             return;
         }
     }
-    for slot in 0..slots {
-        if let Some(stack) = source.stack(slot) {
-            let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
+    if !resumed_food {
+        for slot in 0..slots {
+            if let Some(stack) = source.stack(slot) {
+                let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
+            }
         }
     }
     let Some(visit) = state.upkeep.as_ref() else {
@@ -897,6 +916,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     };
     let mut remaining = visit.remaining_food();
     let mut found_food = visit.food_collected != 0;
+    let mut refused = false;
     for slot in 0..slots {
         if remaining == 0 {
             break;
@@ -913,18 +933,25 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                 }
                 found_food = true;
             }
-            remaining = remaining.saturating_sub(debit(
-                world,
-                mob,
-                source,
-                slot,
-                &stack,
-                Supply::Food(remaining),
-            ));
+            match debit(world, mob, source, slot, &stack, Supply::Food(remaining)) {
+                Some(moved) => remaining = remaining.saturating_sub(moved),
+                None => {
+                    // Never replay a stack edit. Re-read both sides after this
+                    // tick's fences release, for the unfilled quota only.
+                    if let Some(pending) = visit.deferred_food(remaining, resumed_food) {
+                        crate::maintenance::defer_food(world, mob, state, pending);
+                        return;
+                    }
+                    refused = true;
+                    break;
+                }
+            }
         }
     }
     if remaining != 0 {
-        let message = if !found_food {
+        let message = if refused {
+            "Could not complete the food transfer from the upkeep inventory".to_owned()
+        } else if !found_food {
             "No edible food in the upkeep inventory".to_owned()
         } else if remaining == u32::from(FOOD_PER_VISIT) {
             "Could not store food from the upkeep inventory".to_owned()
@@ -1005,7 +1032,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     false
 }
 
-pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
+pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: Option<&Upkeep>) {
     let Some(mut state) = ai::state(mob).filter(|state| needs_visit(world, mob, state)) else {
         return;
     };
@@ -1013,7 +1040,8 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let radius = if upkeep.entity.is_some() { 50. } else { 9. };
-    if mob.vehicle().is_some()
+    if deferred_food.is_some_and(|pending| pending != upkeep)
+        || mob.vehicle().is_some()
         || target_position(world, upkeep).is_none_or(|target| distance(at, target) > radius)
     {
         return;
@@ -1021,7 +1049,13 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
     if let Some(uuid) = &upkeep.entity {
         if let (Some(entities), Some(id)) = (ENTITIES.get(), mobile_id(world, uuid)) {
             let _ = entities.with_entity(world, id, |entity| {
-                visit(world, mob, &state, &Source::Entity(entity));
+                visit(
+                    world,
+                    mob,
+                    &state,
+                    &Source::Entity(entity),
+                    deferred_food.is_some(),
+                );
             });
         }
     } else if let Some(container) = CONTAINERS
@@ -1034,6 +1068,7 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
             mob,
             &state,
             &Source::Block(upkeep.position, container),
+            deferred_food.is_some(),
         );
     } else if let (Some(mobs), Some(owner)) = (MOBS.get(), state.owner) {
         let seed = moddedmc_api::tick_count() ^ u64::from(mob.id().unsigned_abs());
@@ -1143,6 +1178,28 @@ mod tests {
                 assert_eq!(Upkeep::decode(&encoded(&resumed)), Some(finished));
                 assert_eq!(resumed.remaining_food(), 3);
             }
+        }
+    }
+
+    #[test]
+    fn refused_food_can_defer_only_the_same_unfilled_quota_once() {
+        for entity in [None, Some([41; 16])] {
+            let mut visit = source(entity);
+            assert_eq!(*visit.deferred_food(3, false).unwrap(), visit);
+            // A split debit of one apple is already durable when the bread
+            // compare fails. The next request must match that exact image.
+            let pending = visit.deferred_food(2, false).unwrap();
+            assert_ne!(*pending, visit);
+            assert!(visit.record_food(1));
+            assert_eq!(*pending, visit);
+            assert!(visit.deferred_food(3, false).is_none());
+            assert!(visit.deferred_food(2, true).is_none());
+            assert!(visit.deferred_food(0, false).is_none());
+            let mut changed = visit.clone();
+            changed.position.x += 1;
+            assert_ne!(*pending, changed);
+            assert!(visit.record_food(2));
+            assert_ne!(*pending, visit);
         }
     }
 
