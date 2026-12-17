@@ -619,6 +619,13 @@ def handoff_cases(row):
 
 def render(row, *, settled=None, automatic=False):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
+    manual_retry = "settled" in row
+    observations = ("before", "after", "success")
+    if manual_retry:
+        if (automatic or settled is not None
+                or set(row) != {"name", "mods", "prepare", "trigger", *observations, "settled"}):
+            raise ValueError("settled steps require one plain, manually triggered transfer")
+        observations += ("settled",)
     if "handoff" in row:
         return handoff_cases(row)
     if "menu" in row:
@@ -634,7 +641,7 @@ def render(row, *, settled=None, automatic=False):
     if "machine" in row:
         return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
-                    "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger"}
+                    "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger", "settled"}
             or not isinstance(row.get("name"), str) or not re.fullmatch("[a-z][a-z0-9_-]{0,95}", row["name"])
             or not isinstance(row.get("mods"), list) or not row["mods"]
             or not all(isinstance(p, str) and re.fullmatch("[a-z][a-z0-9_-]{0,62}", p) for p in row["mods"])
@@ -665,7 +672,7 @@ def render(row, *, settled=None, automatic=False):
         quit_player = "bot quit"
 
     blocks = {}
-    for field in ("prepare", "trigger", "before", "after", "success"):
+    for field in ("prepare", "trigger", *observations):
         if automatic and field == "trigger":
             continue
         source = row.get(field, "")
@@ -682,10 +689,14 @@ def render(row, *, settled=None, automatic=False):
                 source = join(load, source, checks[field])
         if re.search(r"^\s*(?:mods|start|stop|crash|recover-crash|start-crash|await-crash|expect-crash)\b", source, re.I | re.M):
             raise ValueError(f"{field}: boot and injection steps belong to the generator")
+        if manual_retry and re.search(r"^\s*cmd\s+/?tick\b", source, re.I | re.M):
+            raise ValueError(f"{field}: the generator controls the frozen observation")
         blocks[field] = source.strip()
-    for field in ("before", "after", "success"):
+    for field in observations:
         if not re.search(r"^\s*(?:await-cmd|await|expect|bot expect)\s", blocks[field], re.M):
             raise ValueError(f"{field}: expected an observation")
+    if manual_retry:
+        settled = blocks["settled"]
     mods = "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in row["mods"])
     result = {}
     for point in points:
@@ -709,6 +720,11 @@ def render(row, *, settled=None, automatic=False):
             steps.extend([f"start-crash {point}", blocks["trigger"], "await-crash",
                           f"expect injected process termination at {point}"])
         outcome = blocks["before" if point == TRANSFER[0] else "after"]
+        if manual_retry:
+            # A player can start a visit whose first journal decision is only
+            # part of the action. Inspect that decision before a live retry.
+            frozen = settled if point == "normal" else outcome
+            outcome = join(frozen, "cmd tick unfreeze", settled)
         # The second boot detects a decision or ground output replayed after acknowledgement.
         for boot in range(2):
             # Auto-transfers may resume before the first console command.

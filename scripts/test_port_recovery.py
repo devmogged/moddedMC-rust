@@ -81,6 +81,35 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_recovery.render(row | invalid)
 
+    def test_manual_visit_checks_frozen_decision_then_live_retry_without_reissue(self):
+        spec = TESTS / "fixtures/recruits-upkeep-split.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            script = raw.decode()
+            self.assertEqual(script.count("bot cmd recruits upkeep "), 1)
+            self.assertEqual(script.count("cmd tick unfreeze"), 1)
+            frozen, live = script.split("\nstart frozen\n")[1].split("cmd tick unfreeze\n")
+            first = ("settled" if name.endswith("-normal.txt") else
+                     "before" if name.endswith("-before-transfer-commit.txt") else "after")
+            self.assertEqual(frozen.strip(), row[first].strip())
+            self.assertEqual(live.count(row["settled"].strip()), 2)
+            self.assertIn("\nstart\n" + row["settled"].strip() + "\nstop\n", live)
+
+    def test_manual_retry_rejects_other_modes_and_uncontrolled_ticks(self):
+        row = tomllib.loads((TESTS / "fixtures/recruits-upkeep-split.toml").read_text(encoding="utf-8"))
+        for extra in ({"resume": True}, {"drop": True}, {"machine": {}}, {"handoff": {}},
+                      {"before": "cmd tick unfreeze\nawait 15 OK"}, {"settled": []},
+                      {"settled": "cmd say OK"}, {"settled": "start\nawait 10 OK"}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                port_recovery.render(row | extra)
+        with self.assertRaises(ValueError):
+            port_recovery.render(row, settled="await 15 ignored")
+        with self.assertRaises(ValueError):
+            port_recovery.render(row, automatic=True)
+
     def test_overflow_fixtures_match(self):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
