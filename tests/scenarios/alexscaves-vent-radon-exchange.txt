@@ -1,0 +1,100 @@
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+cmd fill 1028 199 1023 1034 205 1030 minecraft:smooth_stone
+cmd fill 1029 200 1024 1033 204 1029 minecraft:air
+cmd setblock 1030 200 1026 minecraft:stone
+cmd setblock 1032 200 1026 minecraft:stone
+cmd setblock 1031 200 1025 minecraft:stone
+cmd setblock 1031 200 1027 minecraft:stone
+cmd setblock 1031 200 1026 alexscaves:acid
+cmd setblock 1031 202 1026 minecraft:stone
+cmd setblock 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false]
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false]
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd clear tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={Marker:81}] 2
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle[minecraft:custom_data={Marker:82}] 2
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_CLOSED
+await 10 executed command /say EXCHANGE_CLOSED
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+cmd setblock 1031 202 1026 minecraft:air
+cmd setblock 1031 200 1026 minecraft:smooth_stone
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=false]
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_WRONG_SMOKE
+await 10 executed command /say EXCHANGE_WRONG_SMOKE
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+cmd setblock 1031 201 1026 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 minecraft:stone
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_UNRELATED
+await 10 executed command /say EXCHANGE_UNRELATED
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+cmd setblock 1031 200 1026 alexscaves:acid
+cmd setblock 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+cmd item replace entity tester hotbar.0 with minecraft:stick[minecraft:custom_data={Marker:83}] 1
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_WRONG_ITEM
+await 10 executed command /say EXCHANGE_WRONG_ITEM
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{Marker:83}}}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={Marker:81}] 2
+cmd gamemode adventure tester
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_DENIED
+await 10 executed command /say EXCHANGE_DENIED
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+cmd gamemode survival tester
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd say EXCHANGE_SURVIVAL
+await 10 executed command /say EXCHANGE_SURVIVAL
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
+await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 1 matching item && clear tester alexscaves:radon_bottle 0
+cmd gamemode creative tester
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+bot cmd say EXCHANGE_CREATIVE
+await 10 executed command /say EXCHANGE_CREATIVE
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
+await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 2 matching item && clear tester alexscaves:radon_bottle 0
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle[minecraft:custom_data={Marker:84}] 2
+cmd give tester minecraft:cobblestone 2304
+await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:84}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+bot cmd say EXCHANGE_OVERFLOW
+await 10 executed command /say EXCHANGE_OVERFLOW
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:84}}}]
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
+await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6,nbt={Item:{id:"alexscaves:radon_bottle",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+bot quit
+stop
