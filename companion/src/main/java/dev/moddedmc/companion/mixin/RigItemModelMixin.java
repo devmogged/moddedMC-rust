@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.rig.DisplayMeshes;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.renderer.item.ItemModelResolver;
@@ -21,5 +22,11 @@ abstract class RigItemModelMixin {
             ItemDisplayContext display, Level level, ItemOwner owner, int seed, CallbackInfo ci) {
         if (Companion.negotiated() && FabricLoader.getInstance().isModLoaded("geckolib")
                 && DisplayRigs.appendItem(state, stack, display)) ci.cancel();
+    }
+
+    @Inject(method = "appendItemLayers", at = @At("RETURN"))
+    private void moddedmc$meshItem(ItemStackRenderState state, ItemStack stack,
+            ItemDisplayContext display, Level level, ItemOwner owner, int seed, CallbackInfo ci) {
+        DisplayMeshes.decorateItem(state, stack);
     }
 }
