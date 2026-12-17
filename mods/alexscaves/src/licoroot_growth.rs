@@ -16,7 +16,8 @@ const GROUND: [&str; 3] = [
     "alexscaves:block_of_frosted_chocolate",
     "alexscaves:cake_layer",
 ];
-const DIRECTIONS: [[i32; 3]; 4] = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
+// ACMath.HORIZONTAL_DIRECTIONS order matters: the fallback rolls only the first three.
+const DIRECTIONS: [[i32; 3]; 4] = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]];
 
 #[derive(Clone, Copy)]
 enum Part {
@@ -148,7 +149,7 @@ impl Plan<'_> {
             }
         }
         for [x, _, z] in DIRECTIONS {
-            if self.int(2)? == 0 {
+            if self.int(2)? == 1 {
                 let start = mid - 1 - self.int(1)?;
                 for distance in 0..mid + 2 {
                     if self
@@ -165,14 +166,14 @@ impl Plan<'_> {
         }
         let mut planned = false;
         for direction in DIRECTIONS {
-            if self.int(2)? == 0 {
+            if self.int(2)? == 1 {
                 let length = 8 + self.int(8)?;
                 self.branch(
                     root.offset(0, height - 1 - self.int(2)?, 0),
                     length,
                     direction,
                     self.int(2)? == 0,
-                    self.int(2)? == 0,
+                    self.int(2)? == 1,
                 )?;
                 planned = true;
             }
@@ -185,7 +186,7 @@ impl Plan<'_> {
                 length,
                 DIRECTIONS[self.int(3)? as usize],
                 self.int(2)? == 0,
-                self.int(2)? == 0,
+                self.int(2)? == 1,
             )?;
         }
         Some(())
