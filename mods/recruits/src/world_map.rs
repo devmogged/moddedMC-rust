@@ -11,10 +11,12 @@ use moddedmc_api::{
     chunks::ChunkTicket,
     commands::{Argument, Commands, Node},
     content::World,
-    entities::ENTITY_ALIVE,
+    entities::{ENTITY_ALIVE, Entity},
 };
 
 pub(crate) const TELEPORT: u64 = 1315;
+const MIN_COLUMN: i32 = -30_000_000;
+const MAX_COLUMN: i32 = 29_999_999;
 const DENIED: &str = "Map teleport requires a creative operator";
 
 // Keep the large main tree within the host's 320-node limit, as with
@@ -24,8 +26,8 @@ pub(crate) fn register(
     commands: Commands,
 ) -> Result<(), RegistrationError> {
     const COORD: Argument = Argument::Integer {
-        min: -30_000_000,
-        max: 29_999_999,
+        min: MIN_COLUMN,
+        max: MAX_COLUMN,
     };
     commands.add(
         reg,
@@ -111,41 +113,75 @@ fn jump(player: Player<'_>, x: i32, y: i32, z: i32) -> Result<String, &'static s
     Ok(format!("Map teleport: {x} {y} {z}"))
 }
 
-fn request(player: Player<'_>, x: i32, z: i32) -> Result<String, &'static str> {
-    player
-        .with_entity_context(|world, entity| {
-            let mobs = crate::MOBS.get().ok_or(DENIED)?;
-            let owner = mobs.uuid(entity).ok_or(DENIED)?;
-            drop(take(|r| r.owner == owner));
-            if !allowed(mobs.game_mode(entity), player.permission_level()) {
-                return Err(DENIED);
-            }
-            if let Some(y) = height(world, x, z) {
-                return jump(player, x, y, z);
-            }
-            let dimension = player.dimension();
-            if world.dimension_id() != Some(dimension) || world.min_y().is_none() {
-                return Err(UNAVAILABLE);
-            }
-            let request = Arc::new(Request {
-                owner,
-                entity_id: entity.id(),
-                dimension,
-                origin: entity.view().ok_or(UNAVAILABLE)?.position,
-                x,
-                z,
-                issued: moddedmc_api::tick_count(),
-                _ticket: crate::chunk_loading::map_ticket(dimension, x, z).ok_or(UNAVAILABLE)?,
-            });
-            let mut queue = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
-            if queue.len() >= MAX_PENDING || queue.iter().any(|other| other.owner == owner) {
-                return Err(UNAVAILABLE);
-            }
-            queue.push(request);
-            ACTIVE.store(true, Ordering::Release);
-            Ok(format!("Map teleport: loading {x} {z}"))
-        })
-        .unwrap_or(Err(DENIED))
+pub(crate) fn can_jump(player: Player<'_>, entity: Entity<'_>) -> bool {
+    allowed(
+        crate::MOBS.get().and_then(|m| m.game_mode(entity)),
+        player.permission_level(),
+    )
+}
+
+fn parse_column(input: &str) -> Option<(i32, i32)> {
+    let mut fields = input.split_whitespace();
+    let mut coordinate = || {
+        fields
+            .next()?
+            .parse::<i32>()
+            .ok()
+            .filter(|value| (MIN_COLUMN..=MAX_COLUMN).contains(value))
+    };
+    let column = (coordinate()?, coordinate()?);
+    fields.next().is_none().then_some(column)
+}
+
+pub(crate) fn map_click(
+    player: Player<'_>,
+    world: World<'_>,
+    sender: Entity<'_>,
+    input: &str,
+) -> String {
+    let Some((x, z)) = parse_column(input) else {
+        return "Enter two map coordinates: X Z".into();
+    };
+    request(player, world, sender, x, z).unwrap_or_else(str::to_owned)
+}
+
+fn request(
+    player: Player<'_>,
+    world: World<'_>,
+    entity: Entity<'_>,
+    x: i32,
+    z: i32,
+) -> Result<String, &'static str> {
+    let mobs = crate::MOBS.get().ok_or(DENIED)?;
+    let owner = mobs.uuid(entity).ok_or(DENIED)?;
+    drop(take(|r| r.owner == owner));
+    if !can_jump(player, entity) {
+        return Err(DENIED);
+    }
+    if let Some(y) = height(world, x, z) {
+        return jump(player, x, y, z);
+    }
+    let dimension = player.dimension();
+    if world.dimension_id() != Some(dimension) || world.min_y().is_none() {
+        return Err(UNAVAILABLE);
+    }
+    let request = Arc::new(Request {
+        owner,
+        entity_id: entity.id(),
+        dimension,
+        origin: entity.view().ok_or(UNAVAILABLE)?.position,
+        x,
+        z,
+        issued: moddedmc_api::tick_count(),
+        _ticket: crate::chunk_loading::map_ticket(dimension, x, z).ok_or(UNAVAILABLE)?,
+    });
+    let mut queue = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+    if queue.len() >= MAX_PENDING || queue.iter().any(|other| other.owner == owner) {
+        return Err(UNAVAILABLE);
+    }
+    queue.push(request);
+    ACTIVE.store(true, Ordering::Release);
+    Ok(format!("Map teleport: loading {x} {z}"))
 }
 
 fn still_here(origin: [f64; 3], current: [f64; 3], issued: u64, now: u64) -> bool {
@@ -220,11 +256,11 @@ pub(crate) fn teleport(command: Command<'_>, commands: Commands) -> i32 {
     ) else {
         return 0;
     };
-    match command
-        .player
-        .ok_or(DENIED)
-        .and_then(|sender| request(sender, x, z))
-    {
+    match command.player.ok_or(DENIED).and_then(|sender| {
+        sender
+            .with_entity_context(|world, entity| request(sender, world, entity, x, z))
+            .unwrap_or(Err(DENIED))
+    }) {
         Ok(reply) => {
             command.reply(&reply);
             1
@@ -249,6 +285,27 @@ mod tests {
                     matches!((mode, level), (Some(1), Some(2..=4)))
                 );
             }
+        }
+    }
+
+    #[test]
+    fn map_input_is_exactly_two_block_coordinates_not_an_arbitrary_destination() {
+        assert_eq!(parse_column(" -1025  1760 "), Some((-1025, 1760)));
+        assert_eq!(
+            parse_column("-30000000 29999999"),
+            Some((MIN_COLUMN, MAX_COLUMN))
+        );
+        for bad in [
+            "",
+            "1",
+            "2 4 6",
+            "30000000 1",
+            "0 -30000001",
+            "1.5 2",
+            "1 2/3",
+            "alice 1 2",
+        ] {
+            assert_eq!(parse_column(bad), None);
         }
     }
 

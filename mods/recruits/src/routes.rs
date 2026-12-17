@@ -1480,7 +1480,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .routes
                         .iter()
                         .find(|route| route.owner == owner && route.id == id)?;
-                    show_map(&player, world, sender.view()?.position, route, "");
+                    show_map(&player, world, sender, route, "");
                     return Some(Ok(()));
                 }
                 5 => routes
@@ -1692,7 +1692,17 @@ pub(crate) fn army_click(player: &Player<'_>, action: &str) {
     });
 }
 
-fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, feedback: &str) {
+fn show_map(
+    player: &Player<'_>,
+    world: World<'_>,
+    sender: Entity<'_>,
+    route: &Route,
+    feedback: &str,
+) {
+    let Some(at) = sender.view().map(|v| v.position) else {
+        return;
+    };
+    let can_jump = crate::world_map::can_jump(*player, sender);
     let revision = route_revision(route);
     let mut actions = serde_json::Map::new();
     let mut controls = Vec::new();
@@ -1722,7 +1732,9 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
     }
     let refresh = format!("{MAP_ACTION}{}/{revision}/refresh", route.id);
     let mut free_text_actions = Vec::new();
+    let mut teleport = None;
     for (label, operation, enabled) in [
+        ("Teleport to column (X Z)", "teleport", can_jump),
         (
             "Add waypoint (X Z or X Y Z seconds)",
             "append",
@@ -1764,6 +1776,9 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
             continue;
         }
         let typed = format!("{MAP_ACTION}{}/{revision}/{operation}", route.id);
+        if operation == "teleport" {
+            teleport = Some(typed.clone());
+        }
         actions.insert(typed.clone(), true.into());
         free_text_actions.push(typed.clone());
         controls.push(serde_json::json!({
@@ -1780,6 +1795,18 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
             "copy": route.export(i),
         }));
     }
+    let mut state = serde_json::json!({
+        "name": route.name, "points": points, "waypoints": rows, "controls": controls,
+        "terrain": map_terrain(world, at, &route.points), "feedback": feedback,
+        "editing": true, "copy_help": "Click waypoint to copy",
+        "plot_help": "Scroll to zoom; right-drag to pan; click, then Add waypoint."
+    });
+    if let Some(action) = teleport {
+        // Standalone protocol clients can address the same typed row by
+        // name; the host still validates the per-screen token and action.
+        state["teleport"] = action.into();
+        state["plot_help"] = "Click terrain for X Z; choose Teleport or Add waypoint.".into();
+    }
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
@@ -1787,12 +1814,7 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
             "id": "recruits:route_map",
             "actions": actions,
             "free_text_actions": free_text_actions,
-            "state": {
-                "name": route.name, "points": points, "waypoints": rows, "controls": controls,
-                "terrain": map_terrain(world, at, &route.points), "feedback": feedback,
-                "editing": true, "copy_help": "Click waypoint to copy",
-                "plot_help": "Scroll to zoom; right-drag to pan; click, then Add waypoint."
-            }
+            "state": state
         })
         .to_string(),
     });
@@ -1862,7 +1884,6 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _ = player.with_entity_context(|world, sender| {
-        let at = sender.view()?.position;
         let owner = mobs.uuid(sender)?;
         let mut routes = load(world)?;
         let (op, argument) = action.split_once('/').unwrap_or((action, ""));
@@ -1889,7 +1910,7 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
                     show_map(
                         player,
                         world,
-                        at,
+                        sender,
                         routes.get(owner, argument)?,
                         "Route created.",
                     );
@@ -1906,7 +1927,7 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
             "open" | "view" => {
                 let id = argument.parse::<u64>().ok().filter(|id| *id != 0)?;
                 let route = &routes.routes[find(&routes, id)?];
-                show_map(player, world, at, route, "");
+                show_map(player, world, sender, route, "");
             }
             "confirm" | "delete" => {
                 let (id, revision) = argument.split_once('/')?;
@@ -1916,7 +1937,7 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
                     show_map(
                         player,
                         world,
-                        at,
+                        sender,
                         route,
                         "Route changed. Review it before deleting.",
                     );
@@ -2088,7 +2109,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
     let (Some(mobs), Some(saved), Some(&key)) = (MOBS.get(), SAVED.get(), KEY.get()) else {
         return;
     };
-    let _edit = EDIT
+    let edit = EDIT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _ = player.with_entity_context(|world, sender| {
@@ -2102,6 +2123,15 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
         let route = &mut routes.routes[index];
         let mut feedback = "Route changed. Review it and try again.";
         if route_revision(route) == revision {
+            if operation == "teleport" {
+                // An authorized jump is not a route edit. Drop the editor
+                // lock before moving the player or acquiring a chunk lease.
+                drop(edit);
+                let reply =
+                    crate::world_map::map_click(*player, world, sender, input.unwrap_or_default());
+                show_map(player, world, sender, route, &reply);
+                return Some(());
+            }
             let changed = match operation {
                 "add" => {
                     let position = at.map(|coordinate| coordinate.floor() as i32);
@@ -2146,7 +2176,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
                 }
             };
         }
-        show_map(player, world, at, &routes.routes[index], feedback);
+        show_map(player, world, sender, &routes.routes[index], feedback);
         Some(())
     });
 }
