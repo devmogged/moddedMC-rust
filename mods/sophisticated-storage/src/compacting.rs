@@ -101,14 +101,16 @@ struct ShapeConfig {
 
 impl Default for ShapeConfig {
     fn default() -> Self {
-        Self {
-            additional: vec![Shape {
-                width: 3,
-                height: 3,
-                filled: 0b111_101_111,
-            }],
-            overrides: HashMap::new(),
-        }
+        let (_, _, shapes, overrides) = crate::release_settings::COMPACTING_UPGRADE;
+        Self::from_lists(shapes, overrides).unwrap_or_else(|| {
+            moddedmc_api::warn(
+                "Storage: invalid release compacting shapes; using only standard recipes",
+            );
+            Self {
+                additional: Vec::new(),
+                overrides: HashMap::new(),
+            }
+        })
     }
 }
 
@@ -116,33 +118,46 @@ impl ShapeConfig {
     fn parse(bytes: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         let object = json.as_object()?;
-        let mut result = Self::default();
-        if let Some(shapes) = object.get("additionalCompactingShapes") {
-            result.additional = shapes
+        let read = |key: &str, defaults: &'static [&'static str]| match object.get(key) {
+            Some(rows) => rows
                 .as_array()?
                 .iter()
-                .map(|shape| Shape::parse(shape.as_str()?))
-                .collect::<Option<_>>()?;
-        }
-        if let Some(overrides) = object.get("additionalCompactingShapeOverrides") {
-            for entry in overrides.as_array()? {
-                let (id, shape) = entry.as_str()?.split_once('=')?;
-                let (namespace, path) = id.split_once(':')?;
-                let allowed =
-                    |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
-                if namespace.is_empty()
-                    || path.is_empty()
-                    || !namespace.bytes().all(allowed)
-                    || !path.bytes().all(|c| allowed(c) || c == b'/')
-                {
-                    return None;
-                }
-                result
-                    .overrides
-                    .entry(id.to_owned())
-                    .or_default()
-                    .push(Shape::parse(shape)?);
+                .map(serde_json::Value::as_str)
+                .collect::<Option<Vec<_>>>(),
+            None => Some(defaults.to_vec()),
+        };
+        let (_, _, shapes, overrides) = crate::release_settings::COMPACTING_UPGRADE;
+        Self::from_lists(
+            &read("additionalCompactingShapes", shapes)?,
+            &read("additionalCompactingShapeOverrides", overrides)?,
+        )
+    }
+
+    fn from_lists(shapes: &[&str], overrides: &[&str]) -> Option<Self> {
+        let mut result = Self {
+            additional: shapes
+                .iter()
+                .map(|s| Shape::parse(s))
+                .collect::<Option<_>>()?,
+            overrides: HashMap::new(),
+        };
+        for entry in overrides {
+            let (id, shape) = entry.split_once('=')?;
+            let (namespace, path) = id.split_once(':')?;
+            let allowed =
+                |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+            if namespace.is_empty()
+                || path.is_empty()
+                || !namespace.bytes().all(allowed)
+                || !path.bytes().all(|c| allowed(c) || c == b'/')
+            {
+                return None;
             }
+            result
+                .overrides
+                .entry(id.to_owned())
+                .or_default()
+                .push(Shape::parse(shape)?);
         }
         Some(result)
     }
@@ -546,4 +561,41 @@ fn apply(
         crafts -= u64::from(batch);
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_hollow_square_is_additional_and_honors_the_tier_bound() {
+        let (_, _, shapes, overrides) = crate::release_settings::COMPACTING_UPGRADE;
+        let config = ShapeConfig::from_lists(shapes, overrides).unwrap();
+        let shape = Shape {
+            width: 3,
+            height: 3,
+            filled: 0b111_101_111,
+        };
+        assert_eq!(config.additional, [shape]);
+        assert!(config.overrides.is_empty());
+        assert!(config.shapes("demo:item", 2).next().is_none());
+        assert_eq!(config.shapes("demo:item", 3).collect::<Vec<_>>(), [shape]);
+        assert_eq!(ShapeConfig::parse(b"{}").unwrap().additional, [shape]);
+    }
+
+    #[test]
+    fn explicit_empty_lists_clear_defaults_and_partial_overrides_keep_other_fields() {
+        let blank = ShapeConfig::parse(br#"{"additionalCompactingShapes":[]}"#).unwrap();
+        assert!(blank.additional.is_empty());
+        let custom =
+            ShapeConfig::parse(br#"{"additionalCompactingShapeOverrides":["demo:item=11"]}"#)
+                .unwrap();
+        assert_eq!(custom.shapes("demo:item", 3).count(), 2);
+        assert_eq!(custom.shapes("demo:other", 3).count(), 1);
+        assert!(ShapeConfig::parse(br#"{"additionalCompactingShapes":["111/10"]}"#).is_none());
+        assert!(
+            ShapeConfig::parse(br#"{"additionalCompactingShapeOverrides":["demo:item=01"]}"#)
+                .is_none()
+        );
+    }
 }

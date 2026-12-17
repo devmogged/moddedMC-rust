@@ -233,6 +233,22 @@ class EntityTest(JavaFixture):
         self.assertIn("with demo:bird_egg", test.read_text())
         self.assertIn('mob:"demo:songbird"', test.read_text())
         self.assertIn("minecraft:in_fire", test.read_text())
+        self.assertNotIn("stop\nstart", test.read_text())
+        restart = self.root / "persist.txt"
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            flags = [str(old), "--port", str(port), "--entity-restart", "--scenario", str(restart)]
+            with self.assertRaises(SystemExit):
+                port_native.main(flags)
+            self.assertFalse(restart.exists())
+            self.assertEqual(port_native.main([*flags, "--entities", str(rules)]), 0)
+        first, second = restart.read_text().split("stop\nstart")
+        self.assertIn("add port_spawned", first)
+        self.assertNotIn("save-all", first)
+        self.assertIn("tag=port_spawned", second)
+        self.assertIn('mob:"demo:songbird"', second)
+        self.assertIn('id:"minecraft:max_health",base:12.0d', second)
+        self.assertNotIn("summon", second)
+        self.assertNotIn("item replace", second)
         new = self.jar("new", SOURCES | {"demo/Release": SOURCES["demo/Release"].replace("12.0", "13.0")})
         row, = port_goals.batch([dict(jar=new, against=old, port=port)], with_sounds=True)["releases"]
         self.assertEqual(row["entities"]["changes"]["changed"], ["demo:rare", "demo:songbird"])

@@ -23,10 +23,11 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         ),
         ("zinc_block", "Block of Zinc", "minecraft:iron_block"),
     ] {
+        let id = format!("create:{path}");
         content.add_block(
             registry,
             &Block {
-                id: &format!("create:{path}"),
+                id: &id,
                 display_name: name,
                 entity: "",
                 item_model: "",
@@ -43,6 +44,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        content.skip_tick_events(registry, &id)?;
     }
     ITEMS
         .get()

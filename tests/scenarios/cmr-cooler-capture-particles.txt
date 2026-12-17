@@ -10,6 +10,8 @@ cmd tp observer 1034.5 100 1026.5 90 0
 await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
 cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
 cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd fillbiome 1024 96 1024 1035 104 1031 minecraft:snowy_plains
+await-cmd 10 ^Test passed$ && execute if biome 1031 100 1026 minecraft:snowy_plains
 cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with cmr:empty_snowman_cooler
 cmd summon minecraft:pig 1030.5 100 1026.5 {NoAI:1b,Tags:["cmr_control"]}
@@ -56,6 +58,7 @@ await-cmd 5 Test passed && execute if block 1029 100 1025 minecraft:spawner
 bot expect particle minecraft:item_snowball near 1029.5 100.5 1025.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
 bot expect particle minecraft:snowflake near 1029.5 100.5 1025.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
 bot expect particle minecraft:smoke near 0 100.5 0 within 0.501 count 0 offset 0 -0.125 0 speed 1 1 1 within 0.0001 packets 40
+await 10 expect particle ok minecraft:smoke near 0 100\.5 0 .*40 packets
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

@@ -6,18 +6,21 @@ import json
 import os
 import re
 import struct
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
 from port_classfile import read_classes
+from port_config_static import SPECS
 from port_jar import MAX_TOTAL, RESERVED, Release, decode, safe_path
 
 ZETA = "Lorg/violetmoon/zeta/"
 ZETA_EVENTS = {ZETA + "event/bus/PlayEvent;": "play", ZETA + "event/bus/LoadEvent;": "load"}
 ZETA_MODULE = ZETA + "module/ZetaLoadModule;"
-MARKERS = (b"org/spongepowered/asm/mixin/", b"com/llamalad7/mixinextras/", b"/SubscribeEvent;",
+SPEC_SCALARS = tuple(f"L{spec}${kind}Value;" for spec in SPECS for kind in ("Boolean", "Int"))
+MARKERS = (*(f"L{spec}$Builder;".encode() for spec in SPECS),
+           b"org/spongepowered/asm/mixin/", b"com/llamalad7/mixinextras/", b"/SubscribeEvent;",
            *(marker.encode() for marker in (*ZETA_EVENTS, ZETA_MODULE, ZETA + "config/Config;")),
            b"/IEventBus", b"net/fabricmc/fabric/api/event/Event",
            b"registries/DeferredRegister", b"net/minecraft/core/Registry", b"net/minecraft/class_2378",
@@ -40,6 +43,14 @@ CLIENT_EVENTS = {"net/neoforged/fml/event/lifecycle/FMLClientSetupEvent",
 EVENT = re.compile(r"\(L([^;]+);\)V$")
 LOCATOR = re.compile(r"(?:L([^;]+);)?([^\s(]+)(?:\(.*)?")
 MANIFEST = Path(__file__).with_name("port_hook_candidates.json")
+# A body call is a possible effect of a hook, not another registration site
+# or proof that any path actually runs it.
+BODY_EFFECTS = {
+    "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V":
+        "moddedmc:interaction.add_exhaustion",
+    "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V":
+        "moddedmc:interaction.add_exhaustion",
+}
 
 
 def corpus_entries(path, directory):
@@ -153,6 +164,58 @@ def config(row, name, raw):
         row["review"].append(f"{name}: unreadable mixin configuration")
 
 
+# These are last arguments, not inferred control flow. A different overload,
+# an intervening instruction or a second use of the call is not a unique operand.
+RAY_ARGS = {
+    "item": ("net/minecraft/world/item/ItemStack.is(Lnet/minecraft/world/item/Item;)Z",
+             "net/minecraft/world/item/Items", "net/minecraft/world/item/Item"),
+    "block": ("net/minecraft/world/level/block/state/BlockState.is(Lnet/minecraft/world/level/block/Block;)Z",
+              "net/minecraft/world/level/block/Blocks", "net/minecraft/world/level/block/Block"),
+    "fluid": ("net/minecraft/world/item/Item.getPlayerPOVHitResult(Lnet/minecraft/world/level/Level;"
+              "Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/ClipContext$Fluid;)"
+              "Lnet/minecraft/world/phys/BlockHitResult;", "net/minecraft/world/level/ClipContext$Fluid",
+              "net/minecraft/world/level/ClipContext$Fluid"),
+}
+
+
+def item_ray(method):
+    operands = method.get("operands", {})
+    if RAY_ARGS["fluid"][0] not in operands:
+        return None
+    result = {}
+    for key, (call, owner, kind) in RAY_ARGS.items():
+        target, _, descriptor = operands.get(call, "").partition(":")
+        source, _, name = target.partition(".")
+        if source != owner or descriptor != f"L{kind};" or not re.fullmatch("[A-Z][A-Z0-9_]{0,127}", name):
+            return {"ambiguous": True}
+        result[key] = name
+    return result
+
+
+def ray_operation(row, site):
+    entry = row.get("triage", {}).get(site, {})
+    if entry.get("item_ray") and entry.get("operations") == ["moddedmc:native_item_use.on_use"]:
+        return entry["operations"][0]
+
+
+def bind_item_rays(row):
+    """Narrow the broad event alias only for an exact vanilla item use site."""
+    counts = Counter(port_actions.key(hook) for hook in row["hooks"])
+    for hook in row["hooks"]:
+        if not (ray := hook.get("item_ray")):
+            continue
+        site = port_actions.key(hook)
+        entry = row["triage"][site]
+        if hook["kind"] != "subscriber" or entry["operations"] != ["moddedmc:interaction.on_use_item"]:
+            continue
+        if counts[site] != 1 or hook.get("truncated_calls") or ray.get("ambiguous"):
+            entry.update(item_ray={"ambiguous": True}, sdk_review="ambiguous")
+            continue
+        entry["item_ray"] = ray
+        if entry["activity"] not in ("client_only", "ambiguous"):
+            entry["operations"] = ["moddedmc:native_item_use.on_use"]
+
+
 def record(row, path, result):
     if result.get("review"):
         row["review"].append(f"{path}: unsupported class or annotation")
@@ -161,6 +224,9 @@ def record(row, path, result):
     if not symbol(owner) or owner + ".class" != path:
         row["review"].append(f"{path}: invalid class name")
         return
+    for method, refs in result.pop("access", {}).items():
+        if symbol(method):
+            row.setdefault("_access", {})[owner + "." + method] = refs
     for method, refs in result.pop("links", {}).items():
         if row["edges"] >= MAX_LINKS:
             if row["edges"] == MAX_LINKS:
@@ -196,6 +262,8 @@ def record(row, path, result):
         client = client_only(owner, annotations + active, row["sides"])
         site = {"owner": owner, "method": signature, "client_only": client}
         common = site.copy()
+        if ray := item_ray(method):
+            common["item_ray"] = ray
         calls = method.get("calls", [])
         if calls:
             common["calls"] = calls[:128]
@@ -274,7 +342,8 @@ class Batch:
     def finish(self):
         if not self.pending:
             return
-        lines = read_classes("ReadPortHooks", self.frames, *self.overrides, *(["trace"] if self.trace else []))
+        lines = read_classes("ReadPortHooks", self.frames, *SPEC_SCALARS, *self.overrides,
+                             *(["trace"] if self.trace else []))
         for (row, name), line in zip(self.pending, lines, strict=True):
             row["raw"].append((name, json.loads(line)))
         self.pending.clear()
@@ -364,6 +433,8 @@ def rank(rows):
                     reviewed[native][port].add(site)
                 elif group := mapping.get(target):
                     candidate = group["candidate"]
+                    if operation := ray_operation(row, port_actions.key(hook)):
+                        candidate = operation
                     matched[candidate].add(target)
                     candidates[candidate][port].add(site)
         for call in row["registrations"]:
@@ -388,7 +459,7 @@ def rank(rows):
 
 def declarations(release):
     # Compare declarations, not method bodies. --methods handles implementation changes.
-    return Counter(json.dumps({k: v for k, v in hook.items() if k not in {"calls", "truncated_calls"}},
+    return Counter(json.dumps({k: v for k, v in hook.items() if k not in {"calls", "truncated_calls", "item_ray"}},
                               sort_keys=True) for hook in release["hooks"])
 
 
@@ -400,7 +471,11 @@ def activity(row, hook):
         # Zeta gates play-bus subscriptions separately from loading.
         return "load"
     module = row.get("modules", {}).get(hook["owner"])
-    if not module or hook.get("phase") != "play":
+    return module_default(module) if hook.get("phase") == "play" else "unknown"
+
+
+def module_default(module):
+    if not module:
         return "unknown"
     enabled = module.get("enabledByDefault", True)
     if type(enabled) is not bool or type(module.get("clientReplacement", False)) is not bool:
@@ -415,6 +490,8 @@ def activity(row, hook):
 def scenario_names(row):
     """Index local test names, never paths supplied by the release. Hints are not bindings."""
     tests = port_actions.TESTS
+    if row.get("port") is None:
+        return {}
     port = Path(row["port"]).absolute()
     if port.parent != tests.parent / "mods" or not port.is_dir() or port.is_symlink():
         return {}
@@ -465,13 +542,19 @@ def triage(row, mapping):
             if any(reason.startswith(key + ":") for reason in row.get("stale", ())):
                 evidence = "stale"
         entry = dict(activity=next(iter(modes)) if len(modes) == 1 else "ambiguous",
-                     evidence=evidence, operations=operations)
+                     evidence=evidence, operations=operations,
+                     kinds=sorted({hook.get("kind", "unknown") for hook in hooks}),
+                     targets=sorted({t for hook in hooks for t in hook["targets"]}))
         if any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys():
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
+        if (entry["activity"] not in {"client_only", "disabled", "ambiguous", "load"}
+                and not any(hook.get("truncated_calls") for hook in hooks)):
+            effects = sorted({BODY_EFFECTS[call] for hook in hooks
+                              for call in hook.get("calls", ()) if call in BODY_EFFECTS})
+            if effects:
+                entry["effect_candidates"] = effects
         if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
             entry["category"] = category
-        entry["kinds"] = sorted({hook["kind"] for hook in hooks if "kind" in hook})
-        entry["targets"] = sorted({target for hook in hooks for target in hook["targets"]})
         module = row.get("modules", {}).get(hooks[0]["owner"], {})
         if flags := {k: module[k] for k in ("enabledByDefault", "clientReplacement", "antiOverlap") if k in module}:
             entry["module"] = flags
@@ -491,6 +574,54 @@ def triage(row, mapping):
                 entry["name_only_scenarios"] = hints
         result[key] = entry
     return result
+
+
+def bind_settings(row):
+    """Representative shortest literal-read paths, not registration or execution evidence."""
+    source = row.pop("_access", {})
+    fields = {owner + "." + name: module_default(row["modules"].get(owner))
+              for owner, names in row.get("config", {}).items() for name in names}
+    if not fields:
+        return
+    # Keep only exact links emitted by the reader: static calls and same-class
+    # private helpers, not virtual dispatch, writes or inferred callbacks.
+    graph = {}
+    budget = 16_384
+    for method, refs in source.items():
+        local = [r for r in refs if r in fields or r in source]
+        if len(refs) > 64 or any(not symbol(r) for r in refs):
+            graph[method] = None
+            continue
+        budget -= len(local)
+        if budget < 0:
+            row["review"].append("too many candidate configuration reads")
+            return
+        if local:
+            graph[method] = local
+    for site, entry in row["triage"].items():
+        if site not in graph:
+            continue
+        reads, via = {}, {site: []}
+        pending = deque([site])
+        while pending:
+            method = pending.popleft()
+            if graph[method] is None:
+                entry["settings_review"] = "incomplete"
+                break
+            for ref in graph[method]:
+                if ref in fields:
+                    reads.setdefault(ref, dict(via=via[method], module_default=fields[ref]))
+                elif ref in graph and ref not in via:
+                    if len(via[method]) == 3:
+                        entry["settings_review"] = "incomplete"
+                        continue
+                    via[ref] = [*via[method], ref]
+                    pending.append(ref)
+            if len(via) > 32 or len(reads) > 24:
+                entry["settings_review"] = "incomplete"
+                break
+        if reads and "settings_review" not in entry:
+            entry["settings_reads"] = reads
 
 
 def triage_counts(row):
@@ -531,10 +662,16 @@ def select(rows, patterns):
             matched.update(hits)
             return True
         names = [row["port"], hook["owner"], site, *targets]
-        # A reviewed callback can disagree with a broad event-class hint.
-        # Honor that distinction on both sides of an upgrade comparison.
+        # Keep the same priority as rank(): reviewed operation, inferred ray,
+        # then broad event aliases. Carry an exact review to the old side only
+        # for the same port and JVM site.
         operations = [name.removeprefix("native:") for name in local if name.startswith("native:")]
-        names.extend(operations or [mapping[t]["candidate"] for t in targets if t in mapping])
+        if not operations:
+            if inferred := ray_operation(row, site):
+                operations = [inferred]
+            else:
+                operations = [mapping[t]["candidate"] for t in targets if t in mapping]
+        names.extend(operations)
         return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
 
     for row in rows:
@@ -563,6 +700,8 @@ def report(entries, patterns=(), comparisons=None):
     mapping = aliases()
     for row in current + previous:
         row["triage"] = triage(row, mapping)
+        bind_item_rays(row)
+        bind_settings(row)
     if patterns:
         select(current + previous, patterns)
     for i, old in zip(before, previous, strict=True):
@@ -635,6 +774,8 @@ def summary(result, limit):
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
             if evidence.get("name_only_scenarios"):
                 print("  Name matches only: " + ", ".join(evidence["name_only_scenarios"]))
+            if evidence.get("effect_candidates"):
+                print("  SDK body effects (check guards): " + ", ".join(evidence["effect_candidates"]))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
                 if isinstance(mechanic := binding.get("mechanic"), dict):

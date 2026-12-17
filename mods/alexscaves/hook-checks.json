@@ -1,0 +1,26 @@
+{
+  "com/github/alexmodguy/alexscaves/server/block/PurpleSodaBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
+    "mechanic": ["Alex's Caves", "Purple Soda resets accumulated fall distance on living contact"],
+    "rust": "src/cave_fluids/reactions.rs",
+    "scenarios": ["alexscaves-purple-soda-living-fall"],
+    "review": "Alex's Caves 2.0.2 resets Entity fall distance before the living/fish sound branches. SDK reset_fall_distance applies only to living entities; nonliving state and swim audio remain review-only."
+  },
+  "com/github/alexmodguy/alexscaves/server/block/AcidBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
+    "mechanic": ["Alex's Caves", "Acid contact armor attenuation, corrosion and related effects"],
+    "rust": "src/cave_fluids/reactions.rs",
+    "scenarios": ["alexscaves-acid-player-armor", "alexscaves-fluid-reactions"],
+    "review": "Alex's Caves 2.0.2: resistant tags and shallow contact skip damage. Damageable non-Hazmat armor attenuates the base term, not the weakness bonus; player stack components provide the SDK predicate. Non-player stack eligibility, probabilistic wear and creative exemption, break/advancement callbacks, and swim presentation remain review-only."
+  },
+  "com/github/alexmodguy/alexscaves/server/block/AcidBlock.m_6807_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V": {
+    "mechanic": ["Alex's Caves", "Toxic Caves acid mixing and adjacent corrosion"],
+    "rust": "src/cave_fluids/reactions.rs",
+    "scenarios": ["alexscaves-acid-mix-corrosion", "alexscaves-fluid-reactions"],
+    "review": "Exact release calls LiquidBlock placement before horizontal corrosion. SDK ScheduledBlock placement schedules the combined state update for the next tick; the scenario confirms final state, not synchronous timing or client event/sound parity."
+  },
+  "com/github/alexmodguy/alexscaves/server/block/AcidBlock.m_6861_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;Lnet/minecraft/core/BlockPos;Z)V": {
+    "mechanic": ["Alex's Caves", "Toxic Caves acid mixing and adjacent corrosion"],
+    "rust": "src/cave_fluids/reactions.rs",
+    "scenarios": ["alexscaves-acid-mix-corrosion", "alexscaves-fluid-reactions"],
+    "review": "Exact release calls LiquidBlock neighbor change before corrosion. The SDK has a neighbor callback, but the checked simultaneous-contact case does not isolate its dispatch from placement."
+  }
+}

@@ -1,0 +1,18 @@
+name = "cmr-smithing-break"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd fill 128 149 128 136 149 136 minecraft:stone
+cmd fill 128 150 128 136 154 136 minecraft:air
+cmd setblock 132 150 132 cmr:smithing_press[facing=east]
+cmd data merge block 132 150 132 {Template:{Size:1,Items:[{Slot:0,id:"minecraft:netherite_upgrade_smithing_template",count:2,components:{"minecraft:custom_data":{Marker:2688}}}]},Addition:{Size:1,Items:[{Slot:0,id:"minecraft:netherite_ingot",count:3,components:{"minecraft:custom_data":{Marker:2689}}}]}}
+'''
+
+[break_inventory]
+pos = [132, 150, 132]
+block = "cmr:smithing_press[facing=east]"
+drop = "cmr:smithing_press"
+contents = [
+  { path = "Template.Items", item = "minecraft:netherite_upgrade_smithing_template", count = 2, marker = 2688 },
+  { path = "Addition.Items", item = "minecraft:netherite_ingot", count = 3, marker = 2689 },
+]

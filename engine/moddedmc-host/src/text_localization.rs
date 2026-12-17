@@ -52,7 +52,34 @@ pub fn add_languages(root: &Path) {
         .write()
         .unwrap_or_else(PoisonError::into_inner);
     for path in paths {
-        if let Some(bytes) = crate::content_pack::read_shipped_asset(&path) {
+        if let Some(bytes) = crate::content_pack::read_shipped_file(&path) {
+            merge_language(&mut languages, &bytes);
+        }
+    }
+    languages.shrink_to_fit();
+}
+
+/// Read shipped English language files directly from a `.mmc` archive in stable namespace order.
+pub fn add_languages_from_archive(archive: &crate::mmc_archive::MmcArchive) {
+    let mut entries: Vec<&str> = archive
+        .asset_paths()
+        .iter()
+        .map(String::as_str)
+        .filter(|path| {
+            path.strip_prefix("assets/")
+                .and_then(|rest| rest.split_once('/'))
+                .is_some_and(|(_, tail)| tail == "lang/en_us.json")
+        })
+        .collect();
+    if entries.is_empty() {
+        return;
+    }
+    entries.sort_unstable();
+    let mut languages = MOD_LANGUAGES
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    for path in entries {
+        if let Some(bytes) = archive.read_entry_capped(path, crate::content_pack::MAX_ASSET) {
             merge_language(&mut languages, &bytes);
         }
     }

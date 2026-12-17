@@ -1,0 +1,163 @@
+{
+  "sha256": "adb7445c1a7a0fdf27b5d5ab36e5b691303cbb477de274211935ab6cca912a29",
+  "listed": [
+    "quark:inject/blocks/glass",
+    "quark:inject/blocks/black_stained_glass",
+    "quark:inject/blocks/blue_stained_glass",
+    "quark:inject/blocks/brown_stained_glass",
+    "quark:inject/blocks/cyan_stained_glass",
+    "quark:inject/blocks/gray_stained_glass",
+    "quark:inject/blocks/green_stained_glass",
+    "quark:inject/blocks/light_blue_stained_glass",
+    "quark:inject/blocks/light_gray_stained_glass",
+    "quark:inject/blocks/lime_stained_glass",
+    "quark:inject/blocks/magenta_stained_glass",
+    "quark:inject/blocks/orange_stained_glass",
+    "quark:inject/blocks/pink_stained_glass",
+    "quark:inject/blocks/purple_stained_glass",
+    "quark:inject/blocks/red_stained_glass",
+    "quark:inject/blocks/white_stained_glass",
+    "quark:inject/blocks/yellow_stained_glass"
+  ],
+  "routes": {
+    "quark:inject/blocks/glass": {
+      "target": "minecraft:blocks/glass",
+      "subtable": "quark:inject/blocks/glass",
+      "item": "quark:clear_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/black_stained_glass": {
+      "target": "minecraft:blocks/black_stained_glass",
+      "subtable": "quark:inject/blocks/black_stained_glass",
+      "item": "quark:black_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/blue_stained_glass": {
+      "target": "minecraft:blocks/blue_stained_glass",
+      "subtable": "quark:inject/blocks/blue_stained_glass",
+      "item": "quark:blue_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/brown_stained_glass": {
+      "target": "minecraft:blocks/brown_stained_glass",
+      "subtable": "quark:inject/blocks/brown_stained_glass",
+      "item": "quark:brown_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/cyan_stained_glass": {
+      "target": "minecraft:blocks/cyan_stained_glass",
+      "subtable": "quark:inject/blocks/cyan_stained_glass",
+      "item": "quark:cyan_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/gray_stained_glass": {
+      "target": "minecraft:blocks/gray_stained_glass",
+      "subtable": "quark:inject/blocks/gray_stained_glass",
+      "item": "quark:gray_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/green_stained_glass": {
+      "target": "minecraft:blocks/green_stained_glass",
+      "subtable": "quark:inject/blocks/green_stained_glass",
+      "item": "quark:green_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/light_blue_stained_glass": {
+      "target": "minecraft:blocks/light_blue_stained_glass",
+      "subtable": "quark:inject/blocks/light_blue_stained_glass",
+      "item": "quark:light_blue_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/light_gray_stained_glass": {
+      "target": "minecraft:blocks/light_gray_stained_glass",
+      "subtable": "quark:inject/blocks/light_gray_stained_glass",
+      "item": "quark:light_gray_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/lime_stained_glass": {
+      "target": "minecraft:blocks/lime_stained_glass",
+      "subtable": "quark:inject/blocks/lime_stained_glass",
+      "item": "quark:lime_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/magenta_stained_glass": {
+      "target": "minecraft:blocks/magenta_stained_glass",
+      "subtable": "quark:inject/blocks/magenta_stained_glass",
+      "item": "quark:magenta_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/orange_stained_glass": {
+      "target": "minecraft:blocks/orange_stained_glass",
+      "subtable": "quark:inject/blocks/orange_stained_glass",
+      "item": "quark:orange_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/pink_stained_glass": {
+      "target": "minecraft:blocks/pink_stained_glass",
+      "subtable": "quark:inject/blocks/pink_stained_glass",
+      "item": "quark:pink_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/purple_stained_glass": {
+      "target": "minecraft:blocks/purple_stained_glass",
+      "subtable": "quark:inject/blocks/purple_stained_glass",
+      "item": "quark:purple_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/red_stained_glass": {
+      "target": "minecraft:blocks/red_stained_glass",
+      "subtable": "quark:inject/blocks/red_stained_glass",
+      "item": "quark:red_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/white_stained_glass": {
+      "target": "minecraft:blocks/white_stained_glass",
+      "subtable": "quark:inject/blocks/white_stained_glass",
+      "item": "quark:white_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    },
+    "quark:inject/blocks/yellow_stained_glass": {
+      "target": "minecraft:blocks/yellow_stained_glass",
+      "subtable": "quark:inject/blocks/yellow_stained_glass",
+      "item": "quark:yellow_shard",
+      "profile": "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb"
+    }
+  },
+  "profiles": {
+    "64944add91d6e1721fa9c77c1e39010541edbf0153061c2d48c5fb51584cc0eb": {
+      "flag": "glass_shard",
+      "excludes_tool": {
+        "enchantment": "minecraft:silk_touch",
+        "min_level": 1
+      },
+      "functions": [
+        {
+          "op": "set_count",
+          "range": [
+            2,
+            4
+          ]
+        },
+        {
+          "op": "uniform_bonus_count",
+          "enchantment": "minecraft:fortune",
+          "multiplier": 1
+        },
+        {
+          "op": "limit_count",
+          "range": [
+            1,
+            4
+          ]
+        },
+        {
+          "op": "explosion_decay"
+        }
+      ]
+    }
+  },
+  "unlisted": [
+    "quark:inject/gameplay/sniffer_digging"
+  ],
+  "review": {}
+}

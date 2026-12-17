@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Transformation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.DisplayMotion;
+import dev.moddedmc.companion.DisplaySpin;
 import dev.moddedmc.companion.DisplayVisibility;
 import dev.moddedmc.companion.TinyPotatoArt;
 import dev.moddedmc.companion.rig.DisplayRigs;
@@ -54,6 +55,7 @@ abstract class DisplayRendererMixin {
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
         moddedmc$potatoLabels.remove(state);
         moddedmc$totemLabels.remove(state);
+        DisplaySpin.apply(entity, state, delta);
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
             var custom = itemState == null ? null : itemState.itemStack().get(DataComponents.CUSTOM_DATA);

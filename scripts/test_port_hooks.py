@@ -6,6 +6,8 @@ import re
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -79,6 +81,21 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    def test_body_effect_is_separate_from_hook_registration_and_needs_server_evidence(self):
+        call = "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V"
+        sample = dict(method="use()V", kind="override", targets=["base"], calls=[call])
+        hooks = [dict(sample, owner="demo/Server"),
+                 dict(sample, owner="demo/Client", client_only=True),
+                 dict(sample, owner="demo/Truncated", truncated_calls=True),
+                 dict(sample, owner="demo/Overload", calls=[call.replace("(F)", "(D)")])]
+        result = port_hooks.triage(dict(hooks=hooks), {"base": dict(candidate="sdk.on_block_use")})
+        server = result["demo/Server.use()V"]
+        self.assertEqual(server["operations"], ["sdk.on_block_use"])
+        self.assertEqual(server["effect_candidates"], ["moddedmc:interaction.add_exhaustion"])
+        self.assertEqual(server["evidence"], "unobserved")
+        for owner in ("Client", "Truncated", "Overload"):
+            self.assertNotIn("effect_candidates", result[f"demo/{owner}.use()V"])
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]
@@ -203,6 +220,56 @@ class BindingSelectionTest(unittest.TestCase):
             for pattern in ["native:" + native, "scenario:guard"]:
                 with self.assertRaisesRegex(ValueError, "no reviewed handler"):
                     port_hooks.select([current()], [pattern])
+
+    def test_reviewed_inferred_and_generic_operations_have_the_same_priority_in_rank_and_select(self):
+        event = NEO + "$RightClickItem"
+        generic = port_hooks.aliases()[event]["candidate"]
+        ray = "moddedmc:native_item_use.on_use"
+        native = "moddedmc:interaction.on_pre_use_on_block"
+        hooks = [dict(owner="demo/" + owner, method="use()V", kind="subscriber",
+                      targets=[event], client_only=False)
+                 for owner in ("Reviewed", "Inferred", "Generic")]
+        sites = list(map(port_actions.key, hooks))
+
+        def release():
+            evidence = {
+                sites[0]: dict(activity="unknown", evidence="linked", native_operation=native,
+                               item_ray={"fluid": "NONE"}, operations=[ray]),
+                sites[1]: dict(activity="unknown", evidence="unobserved",
+                               item_ray={"fluid": "NONE"}, operations=[ray]),
+                sites[2]: dict(activity="unknown", evidence="unobserved", operations=[generic]),
+            }
+            return dict(port="mods/demo", hooks=list(hooks), triage=evidence, registrations=[],
+                        review=[], nested=[])
+
+        ranking = port_hooks.rank([release()])
+        self.assertEqual([(r["native_operation"], r["methods"]) for r in ranking["reviewed_operations"]],
+                         [(native, 1)])
+        self.assertEqual({r["candidate"]: r["methods"] for r in ranking["candidates"]},
+                         {ray: 1, generic: 1})
+        for candidate, hook in zip((native, ray, generic), hooks, strict=True):
+            row = release()
+            port_hooks.select([row], [candidate])
+            self.assertEqual(row["hooks"], [hook])
+
+    def test_summary_distinguishes_body_effects_from_name_hints(self):
+        event = NEO + "$RightClickItem"
+        hook = dict(owner="demo/DustMite", method="use()V", kind="subscriber",
+                    targets=[event], client_only=False)
+        row = dict(port="mods/demo", hooks=[hook], registrations=[], review=[], nested=[],
+                   modules={}, config={})
+        site = port_actions.key(hook)
+        row["triage"] = port_hooks.triage(row, port_hooks.aliases())
+        row["triage"][site].update(name_only_scenarios=["demo-dust-mite-interaction"],
+                                  effect_candidates=["moddedmc:interaction.add_exhaustion"])
+        result = dict(port_hooks.rank([row]), releases=[row], selection=["demo/DustMite"])
+        out = StringIO()
+        with redirect_stdout(out):
+            port_hooks.summary(result, 8)
+        text = out.getvalue()
+        self.assertIn("Name matches only: demo-dust-mite-interaction", text)
+        self.assertIn("SDK body effects (check guards): moddedmc:interaction.add_exhaustion", text)
+        self.assertIn("unknown/unobserved", text)
 
     def test_shared_register_operation_needs_the_correct_abi_lookup(self):
         aliases = port_hooks.aliases()

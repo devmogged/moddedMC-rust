@@ -12,10 +12,49 @@ inputs=(engine api Cargo.toml rust-toolchain.toml)
 [[ $(git rev-parse --is-shallow-repository) == true ]] && git fetch -q --filter=blob:none --unshallow origin
 commit=$(git log -1 --format=%H "$rev" -- "${inputs[@]}")
 [[ -n $commit ]] || exit 1
-url="https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$commit.tar.gz"
-mkdir -p "$out"
-if ! curl -fsSL --retry 3 "$url" | tar -xz -C "$out"; then
-  echo "no prebuilt binaries for ${commit:0:10} (the build inputs $rev uses)" >&2
-  exit 1
-fi
-echo "prebuilt binaries for ${commit:0:10} in $out"
+
+# Check the published digest before opening an archive. The GitHub release is
+# rolling: a missing or replaced asset is a cache miss, not a usable build.
+fail() { echo "no verified prebuilt binaries for $commit: $*" >&2; exit 1; }
+asset="linux-x86_64-$commit.tar.gz"
+url="https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/$asset"
+release="https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries"
+metadata=$(curl -fsSL --retry 3 "$release" | jq -er --arg name "$asset" --arg url "$url" '
+  select(.tag_name == "linux-binaries" and .draft == false)
+  | [.assets[] | select(.name == $name)] | select(length == 1) | .[0]
+  | select(.state == "uploaded" and .browser_download_url == $url)
+  | select((.size | type) == "number" and .size > 0 and (.digest | test("^sha256:[0-9a-f]{64}$")))
+  | [.size, .digest[7:]] | @tsv') || fail 'missing or invalid release metadata'
+read -r size digest <<< "$metadata"
+
+[[ ! -L "$out" ]] || fail 'output directory is a symlink'
+mkdir -p -- "$out"
+stage=$(mktemp -d -- "$out/.vm-binaries.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+archive="$stage/archive.tgz"
+curl -fsSL --retry 3 --max-filesize "$size" "$url" > "$archive" || fail 'download failed'
+[[ $(stat -c %s -- "$archive") == "$size" ]] || fail 'size mismatch'
+actual=$(sha256sum < "$archive")
+[[ ${actual%% *} == "$digest" ]] || fail 'SHA-256 mismatch'
+
+# GNU tar's numeric listing has six fields for the fixed names CI publishes.
+# Reject links, directories, unexpected or repeated paths before extraction.
+LC_ALL=C tar -tvzf "$archive" --numeric-owner --quoting-style=escape | awk '
+  NF != 6 || $1 !~ /^-/ || $3 <= 0 || ++seen[$6] != 1 { exit 1 }
+  END { if (NR != 3 || !seen["pack-dev"] || !seen["moddedmc-bot"] || !seen["commit.txt"]) exit 1 }
+' || fail 'unexpected archive members'
+members=(pack-dev moddedmc-bot commit.txt)
+tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$stage" -- "${members[@]}" || fail 'extraction failed'
+cmp -s "$stage/commit.txt" <(printf '%s\n' "$commit") || fail 'wrong build revision'
+[[ -x "$stage/pack-dev" && -x "$stage/moddedmc-bot" ]] || fail 'non-executable program'
+
+# Serialize publishers, not downloads. Remove the old marker first and publish
+# the new one last, so an interrupted update cannot claim a complete pair.
+exec 9<"$out"
+flock -x 9
+for name in "${members[@]}"; do
+  [[ ! -L "$out/$name" && ( ! -e "$out/$name" || -f "$out/$name" ) ]] || fail "unsafe output: $name"
+done
+if [[ -f "$out/commit.txt" ]]; then mv -T -- "$out/commit.txt" "$stage/prior"; fi
+for name in "${members[@]}"; do mv -T -- "$stage/$name" "$out/$name"; done
+echo "prebuilt binaries for $commit in $out"

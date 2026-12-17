@@ -13,7 +13,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    galena::{Material, Variant, register_block, whole_block},
+    galena::{Material, Variant, register_passive_block, whole_block},
     neodymium::relative,
 };
 
@@ -143,7 +143,7 @@ pub(crate) fn register(
             .into_iter()
             .flat_map(|face| [false, true].map(|wet| variant(plant, face, wet)))
             .collect();
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,

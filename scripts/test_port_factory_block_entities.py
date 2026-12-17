@@ -1,0 +1,123 @@
+"""Real Java factory topology and negative controls; no classes are loaded at runtime."""
+
+import zipfile
+
+import port_factories
+import port_factory_block_entities as entities
+from port_test_fixture import JavaFixture
+
+
+class LocalServiceFactories(JavaFixture):
+    def fixture(self):
+        self.compile_fixture({
+            "net/minecraft/core/Registry": "public class Registry {}",
+            "net/minecraft/core/DefaultedRegistry": "public class DefaultedRegistry extends Registry {}",
+            "net/minecraft/core/BlockPos": "public class BlockPos {}",
+            "net/minecraft/core/registries/BuiltInRegistries": """
+                public class BuiltInRegistries {
+                    public static final net.minecraft.core.DefaultedRegistry BLOCK = null;
+                    public static final net.minecraft.core.Registry BLOCK_ENTITY_TYPE = null;
+                }""",
+            entities.BLOCK: "public class Block {}",
+            entities.ENTITY: "public class BlockEntity {}",
+            "net/minecraft/world/level/block/state/BlockState": "public class BlockState {}",
+            "com/mojang/datafixers/types/Type": "public class Type {}",
+            entities.TYPE: """
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockState;
+                import com.mojang.datafixers.types.Type;
+                public class BlockEntityType {
+                    public interface BlockEntitySupplier { BlockEntity create(BlockPos pos, BlockState state); }
+                    public static class Builder {
+                        public static Builder of(BlockEntitySupplier s, Block... blocks) { throw new AssertionError(); }
+                        public BlockEntityType build(Type t) { throw new AssertionError(); }
+                    }
+                }""",
+            "trial/Storage": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.entity.BlockEntityType;
+                public class Storage {
+                    public interface Entry<T> { T get(); }
+                    interface Names { <T> Entry<T> register(String id, Supplier<T> supply); }
+                    interface Registries { Names create(Registry r, String ns); }
+                    static Registries registries = null;
+                    static final Names BLOCKS = registries.create(BuiltInRegistries.BLOCK, "trial");
+                    static final Names TYPES = registries.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, "trial");
+                    static Entry<Block> block(String path) { return BLOCKS.register(path, Block::new); }
+                    static final Entry<Block> RIGHT = block("second");
+                    static final Entry<Block> LEFT = block("first");
+                    static final Entry<Block> OTHER = block("asset_not_bundled");
+                    static Block[] untestedBlocks() { throw new AssertionError(); }
+                    static final Entry<BlockEntityType> PAIR = TYPES.register("pair", () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.create(), LEFT.get(), RIGHT.get()).build(null));
+                    static final Entry<BlockEntityType> DYNAMIC = TYPES.register("dynamic", () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.create(), untestedBlocks()).build(null));
+                    static final Entry<BlockEntityType> COMPUTED = TYPES.register("computed", () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.computed(), RIGHT.get()).build(null));
+                    static final Entry<BlockEntityType> UNPROVED = TYPES.register("different_holder", () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.create(), OTHER.get()).build(null));
+                }""",
+            "trial/Factory": """
+                import net.minecraft.world.level.block.entity.BlockEntityType.BlockEntitySupplier;
+                public interface Factory { BlockEntitySupplier create(); BlockEntitySupplier computed(); }
+                """,
+            "trial/Service": """
+                import java.util.ServiceLoader;
+                public class Service {
+                    public static final Factory FACTORY = (Factory) load(Factory.class);
+                    static Object load(Class<?> service) { return ServiceLoader.load(service).findFirst().orElseThrow(); }
+                }""",
+            "trial/Provider": """
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.world.level.block.entity.BlockEntity;
+                import net.minecraft.world.level.block.entity.BlockEntityType.BlockEntitySupplier;
+                import net.minecraft.world.level.block.state.BlockState;
+                public class Provider implements Factory {
+                    public static class Backing extends BlockEntity {
+                        Backing(BlockPos p, BlockState s) { throw new AssertionError(); }
+                    }
+                    public BlockEntitySupplier create() { return Backing::new; }
+                    public BlockEntitySupplier computed() { return (p,s) -> new Backing(p,s); }
+                }""",
+        })
+
+    def archive(self, listed, *, missing=(), assets=("first", "second")):
+        jar = self.root / "fixture.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            for f in sorted(self.root.rglob("*.class")):
+                name = f.relative_to(self.root).as_posix()
+                if name not in missing:
+                    z.write(f, name)
+            for key in assets:
+                z.writestr(f"assets/trial/blockstates/{key}.json", "{}")
+            if listed is not None:
+                z.writestr("META-INF/services/trial.Factory", listed)
+        return jar
+
+    def test_literal_blocks_exact_provider_and_constructor(self):
+        self.fixture()
+        q, _ = port_factories.scan(self.archive("trial.Provider # pinned declaration\n"))
+        [entry] = q["block_entity_factory_links"]
+        self.assertEqual(entry["id"], "trial:pair")
+        self.assertEqual([r["id"] for r in entry["blocks"]], ["trial:first", "trial:second"])
+        self.assertEqual(entry["constructor"]["owner"], "trial/Provider$Backing")
+        self.assertEqual(entry["constructor"]["local_hierarchy"], ["trial/Provider$Backing", entities.ENTITY])
+        self.assertEqual(entry["provider"], "trial/Provider")
+        self.assertEqual(entry["service_declaration"]["path"], "META-INF/services/trial.Factory")
+        self.assertEqual({r["path"] for r in q["factories"]}, {"pair", "dynamic", "computed", "different_holder"})
+        self.assertNotIn("constructor", next(r for r in q["factories"] if r["path"] == "pair"))
+
+    def test_ambiguous_or_unlinked_service_never_becomes_constructor_evidence(self):
+        self.fixture()
+        for listed, missing in (("trial.Provider\ntrial.Alternate\n", ()), (None, ()),
+                                ("trial.Storage\n", ()), ("trial.Provider\n", ("trial/Provider$Backing.class",))):
+            with self.subTest(listed=listed, missing=missing):
+                report, _ = port_factories.scan(self.archive(listed, missing=missing))
+                self.assertNotIn("block_entity_factory_links", report)
+                self.assertIn("pair", {r["path"] for r in report["factories"]})
+        report, _ = port_factories.scan(self.archive("trial.Provider\n", assets=("first",)))
+        self.assertNotIn("block_entity_factory_links", report)

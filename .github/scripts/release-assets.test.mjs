@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { gzipSync } from 'node:zlib';
+import { inspectRelease } from './release-assets.mjs';
+
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const companion = 'moddedmc-companion.jar';
+const agent = 'moddedmc-agent-windows-x86_64.exe';
+
+function fixture(t, previous) {
+  const dir = mkdtempSync(join(tmpdir(), 'mmc-release-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const tag = previous ? 'v0.2.0' : 'v0.1.0';
+  const version = tag.slice(1);
+  const base = 'https://github.com/devmogged/moddedMC-rust/releases/download/' + tag + '/';
+  const installer = 'moddedMC_' + version + '_x64-setup.exe';
+  const contents = { [installer]: 'setup', [installer + '.sig']: 'signature' };
+  const runtime = { version: tag, files: [] };
+  for (const role of ['server', 'agent']) {
+    const target = 'windows-x86_64';
+    const name = 'moddedmc-' + role + '-' + target + '.exe';
+    const data = role + version;
+    contents[name] = data;
+    const file = { role, target, sha256: hash(data), size: data.length, url: base + name };
+    if (previous) {
+      contents[name + '.gz'] = gzipSync(data);
+      file.gz_size = contents[name + '.gz'].length;
+      file.gz_url = file.url + '.gz';
+    }
+    runtime.files.push(file);
+  }
+  if (previous) contents[companion] = 'companion';
+  const update = { signature: 'signature', url: base + installer };
+  const latest = { version, platforms: { 'windows-x86_64': update, 'windows-x86_64-nsis': { ...update } } };
+  const metadata = { id: previous ? 2 : 1, tag_name: tag, draft: !!previous, prerelease: false };
+  function save() {
+    contents['runtime.json'] = JSON.stringify(runtime);
+    contents['latest.json'] = JSON.stringify(latest);
+    metadata.assets = Object.entries(contents).map(([name, data]) => {
+      writeFileSync(join(dir, name), data);
+      return { name, browser_download_url: base + name, digest: 'sha256:' + hash(data),
+        size: Buffer.byteLength(data), state: 'uploaded' };
+    });
+  }
+  function inspect() {
+    return inspectRelease(metadata, dir, previous);
+  }
+  return { contents, metadata, runtime, latest, dir, save, inspect };
+}
+
+async function pair(t) {
+  const old = fixture(t);
+  old.save();
+  const previous = await old.inspect();
+  return { ...fixture(t, previous), previous };
+}
+
+test('stable 0.1.0 can supply the baseline, never the candidate; hash depends on bytes, not API order', async t => {
+  const f = await pair(t);
+  assert.equal(f.previous.files[companion], undefined);
+  f.save();
+  const first = await f.inspect();
+  f.metadata.assets.reverse();
+  assert.deepEqual(await f.inspect(), first);
+  f.contents[companion] = 'updated';
+  f.save();
+  assert.notEqual((await f.inspect()).bundleId, first.bundleId);
+  f.metadata.draft = false;
+  await assert.rejects(f.inspect(), /draft or prerelease/);
+  f.metadata.prerelease = true;
+  await f.inspect();
+  await assert.rejects(inspectRelease(f.metadata, f.dir), /previous stable/);
+});
+
+for (const [label, mutate, error] of [
+  ['missing companion', f => delete f.contents[companion], /Missing.*companion/],
+  ['extra listed file', f => { f.contents['old.exe'] = 'leftover'; }, /Unreferenced/],
+  ['swapped runtime', f => { f.contents[agent] = 'wrong0.2.0'; }, /runtime checksum/],
+  ['cross-tag URL', f => { f.runtime.files[0].url = f.runtime.files[0].url.replace('v0.2', 'v0.1'); }, /manifest URL/],
+  ['duplicate role', f => { f.runtime.files[1].role = 'server'; }, /Missing Windows runtime/],
+  ['wrong signature', f => { f.latest.platforms['windows-x86_64-nsis'].signature = 'old'; }, /updater mismatch/],
+  ['oversized manifest', f => { f.runtime.unused = 'x'.repeat(65536); }, /64 KiB/],
+  ['inflated gzip exceeds size', f => {
+    f.contents[agent + '.gz'] = gzipSync('a'.repeat(1024 * 1024));
+    f.runtime.files[1].gz_size = f.contents[agent + '.gz'].length;
+  }, /moddedmc-agent-windows-x86_64\.exe\.gz: larger than expected/],
+  ['corrupt gzip checksum', f => {
+    const gz = f.contents[agent + '.gz'];
+    gz[gz.length - 8] ^= 1; // change the gzip trailer CRC, not the payload or size
+  }, { code: 'Z_DATA_ERROR' }],
+  ['wrong gzip payload', f => {
+    f.contents[agent + '.gz'] = gzipSync('wrong0.2.0');
+    f.runtime.files[1].gz_size = f.contents[agent + '.gz'].length;
+  }, /gzip payload/],
+  ['patch from another binary', f => addPatch(f, 'a'.repeat(64), 'patch'), /wrong patch base/],
+]) {
+  test('rejects ' + label + ' even if GitHub hashes match', async t => {
+    const f = await pair(t);
+    mutate(f);
+    f.save();
+    await assert.rejects(f.inspect(), error);
+  });
+}
+
+test('rejects duplicate, changed, and unlisted downloads', async t => {
+  const f = await pair(t);
+  f.save();
+  f.metadata.assets.push(f.metadata.assets[0]);
+  await assert.rejects(f.inspect(), /Duplicate/);
+  f.metadata.assets.pop();
+  writeFileSync(join(f.dir, companion), 'tinybytes');
+  await assert.rejects(f.inspect(), /digest mismatch/);
+  writeFileSync(join(f.dir, 'extra'), 'data');
+  await assert.rejects(f.inspect(), /inventory/);
+});
+
+test('a symlink cannot substitute for a listed file', { skip: process.platform === 'win32' }, async t => {
+  const f = await pair(t);
+  f.save();
+  const path = join(f.dir, companion);
+  rmSync(path);
+  symlinkSync(join(f.previous.dir, agent), path);
+  await assert.rejects(f.inspect(), /regular file/);
+});
+
+function addPatch(f, from, data) {
+  const suffix = '.' + from.slice(0, 12) + '.zst';
+  f.contents[agent + suffix] = data;
+  const file = f.runtime.files[1];
+  file.patches = [{ from_sha256: from, url: file.url + suffix, size: data.length }];
+}
+
+test('decodes a real zstd delta against the previous executable and compares the reconstructed bytes',
+  { skip: spawnSync('zstd', ['--version']).error && 'requires zstd' }, async t => {
+    const f = await pair(t);
+    const from = f.previous.files[agent].sha256;
+    function patch(data) {
+      return execFileSync('zstd', ['-qc', '--long=31', '--stream-size=' + Buffer.byteLength(data), '--patch-from=' + join(f.previous.dir, agent), '-'], { input: data });
+    }
+    addPatch(f, from, patch(f.contents[agent]));
+    f.save();
+    await f.inspect();
+    addPatch(f, from, patch('wrong0.2.0'));
+    f.save();
+    await assert.rejects(f.inspect(), /reconstructed program/);
+  });

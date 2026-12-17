@@ -1,10 +1,8 @@
 //! Create 6.0.10's three Brass Diodes and their persistent pulse state machines.
-use std::{
-    collections::HashMap,
-    sync::{
-        LazyLock, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::{
+    LazyLock, Mutex, PoisonError,
+    atomic::{AtomicU64, Ordering},
 };
 
 use fastnbt::Value;

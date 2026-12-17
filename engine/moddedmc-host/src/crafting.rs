@@ -1835,19 +1835,27 @@ unsafe extern "C" fn finish_packaged_recipe(
     stage_finisher(staging, recipe, callback, true)
 }
 
-fn has_packaged_recipe(package: &std::path::Path, id: &str) -> bool {
+fn has_packaged_recipe(package: &crate::mmc_archive::PackageResources, id: &str) -> bool {
     let Some((namespace, path)) = id.split_once(':') else {
         return false;
     };
-    namespace != "minecraft"
-        && crate::resources::valid_namespace(namespace)
-        && crate::resources::valid_path(path)
-        && package
+    if namespace == "minecraft"
+        || !crate::resources::valid_namespace(namespace)
+        || !crate::resources::valid_path(path)
+    {
+        return false;
+    }
+    match package {
+        crate::mmc_archive::PackageResources::Dir(dir) => dir
             .join("data")
             .join(namespace)
             .join("recipe")
             .join(format!("{path}.json"))
-            .is_file()
+            .is_file(),
+        crate::mmc_archive::PackageResources::Archive(archive) => {
+            archive.has_entry(&format!("data/{namespace}/recipe/{path}.json"))
+        }
+    }
 }
 
 fn stage_finisher(

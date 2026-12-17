@@ -1,8 +1,6 @@
 //! Create 6.0.10's face-attached Analog Lever.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Mutex, PoisonError},
-};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use std::sync::{Mutex, PoisonError};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -335,7 +333,7 @@ fn cached(world: World<'_>, pos: Pos) -> Option<LeverData> {
 fn remember(world: World<'_>, pos: Pos, data: LeverData) {
     let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let level = loaded
-        .get_or_insert_with(HashMap::new)
+        .get_or_insert_with(HashMap::default)
         .entry(world.id())
         .or_default();
     level.levers.insert(pos, data);

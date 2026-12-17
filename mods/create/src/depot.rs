@@ -1,6 +1,8 @@
 //! Create 6.0.10's DepotBlock, DepotBlockEntity and DepotBehaviour.
 
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -518,7 +520,7 @@ fn export_item(
 
 pub fn event(
     world: World<'_>,
-    depots: &mut HashMap<Pos, DepotBehaviour>,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
     states: &StateIds,
     event: &ContentEvent,
 ) {
@@ -547,7 +549,11 @@ pub fn event(
     }
 }
 
-pub(crate) fn detach_moved(world: World<'_>, pos: Pos, depots: &mut HashMap<Pos, DepotBehaviour>) {
+pub(crate) fn detach_moved(
+    world: World<'_>,
+    pos: Pos,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
+) {
     if let Some(depot) = depots.remove(&pos) {
         depot.remove(world, pos, false);
     }
@@ -606,7 +612,7 @@ fn play_insert(world: World<'_>, pos: Pos, side: u8) {
 
 /// SharedDepotBlockMethods.onUse. The held stack is returned before the output slots.
 pub fn use_item_on(
-    depots: &mut HashMap<Pos, DepotBehaviour>,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
     if context.face != UP {

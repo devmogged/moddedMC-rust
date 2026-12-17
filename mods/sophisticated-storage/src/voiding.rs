@@ -6,7 +6,7 @@ use crate::{
     blocks::Storage,
     filters::{self, FilterKind, VoidMode},
     inventory::{Compound, Inventory, decode_stack},
-    stack_upgrades,
+    release_settings, stack_upgrades,
 };
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:void_upgrade";
@@ -24,8 +24,8 @@ struct VoidConfig {
 impl Default for VoidConfig {
     fn default() -> Self {
         Self {
-            basic: true,
-            advanced: true,
+            basic: release_settings::VOID_UPGRADE.2,
+            advanced: release_settings::ADVANCED_VOID_UPGRADE.2,
         }
     }
 }
@@ -34,13 +34,14 @@ impl VoidConfig {
     fn parse(bytes: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         let object = json.as_object()?;
-        let flag = |key| match object.get(key) {
-            None => Some(true),
+        let defaults = Self::default();
+        let flag = |key, default| match object.get(key) {
+            None => Some(default),
             Some(value) => value.as_bool(),
         };
         Some(Self {
-            basic: flag("voidAlwaysEnabled")?,
-            advanced: flag("advancedVoidAlwaysEnabled")?,
+            basic: flag("voidAlwaysEnabled", defaults.basic)?,
+            advanced: flag("advancedVoidAlwaysEnabled", defaults.advanced)?,
         })
     }
 }
@@ -237,5 +238,23 @@ pub(crate) fn insert(
         Some(last.map_or(Insertion::Voided, Insertion::Stored))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_void_flags_follow_their_own_release_profile() {
+        let defaults = VoidConfig::parse(br#"{}"#).unwrap();
+        assert_eq!(defaults.basic, release_settings::VOID_UPGRADE.2);
+        assert_eq!(defaults.advanced, release_settings::ADVANCED_VOID_UPGRADE.2);
+        assert!(defaults.basic && defaults.advanced);
+        let basic = VoidConfig::parse(br#"{"voidAlwaysEnabled":false}"#).unwrap();
+        assert!(!basic.basic && basic.advanced);
+        let advanced = VoidConfig::parse(br#"{"advancedVoidAlwaysEnabled":false}"#).unwrap();
+        assert!(advanced.basic && !advanced.advanced);
+        assert!(VoidConfig::parse(br#"{"voidAlwaysEnabled":1}"#).is_none());
     }
 }
