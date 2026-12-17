@@ -483,6 +483,8 @@ def main(argv=None):
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
     parser.add_argument("--json", action="store_true", help="include supplier identities and skipped declarations")
     parser.add_argument("--scenario", type=Path, help="write a server scenario to a new text file")
+    parser.add_argument("--entity-restart", action="store_true",
+                        help="recheck species identity and release attributes after an ordinary server restart")
     parser.add_argument("--client-scenario", type=Path, help="generate real client checks with --mob-sounds, --goals or --diets")
     parser.add_argument("--eat", action="store_true", help="also consume the generated foods and check hunger")
     parser.add_argument("--init", action="store_true", help="create a new port with this module wired in")
@@ -491,6 +493,8 @@ def main(argv=None):
     mode.add_argument("--write", action="store_true", help="write the generated module and any block resources")
     mode.add_argument("--check", action="store_true", help="compare with the existing generated module")
     args = parser.parse_args(argv)
+    if args.entity_restart and (not args.scenario or not args.entities or args.entities is True):
+        parser.error("--entity-restart requires --entities POLICY and --scenario")
     if args.client_scenario and (not (args.mob_sounds or args.diets or args.goals) or args.scenario or args.check):
         parser.error("--client-scenario requires --mob-sounds, --goals or --diets without --scenario or --check")
     if (args.write or args.scenario or args.client_scenario or args.check) and not args.port:

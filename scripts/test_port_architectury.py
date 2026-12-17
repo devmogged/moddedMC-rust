@@ -152,3 +152,38 @@ class CrossLoader(JavaFixture):
         _, result = port_entities.scan(jar)
         self.assertIn("demo:bird", result["supported"])
         self.assertFalse(result["eggs"])
+
+    def test_static_dispatch_resolves_the_nearest_declaring_class(self):
+        jar = self.jar(("static AttributeSupplier.Builder attributes()", "static AttributeSupplier.Builder unrelated()"),
+                       ("class Finch extends Animal {", """
+            class Perching extends Animal {
+                static AttributeSupplier.Builder attributes() {
+                    return Animal.createLivingAttributes().add(Attributes.MAX_HEALTH, 16);
+                }
+            }
+            class Birds extends Perching {
+                static AttributeSupplier.Builder attributes() {
+                    return Animal.createLivingAttributes().add(Attributes.MAX_HEALTH, 11);
+                }
+            }
+            class Finch extends Birds {"""))
+        _, result = port_entities.scan(jar)
+        row = result["supported"]["demo:bird"]
+        self.assertEqual(row["attributes"], {"minecraft:max_health": 11})
+        self.assertEqual(row["attribute_builder"], "demo/Birds.attributes")
+        self.assertEqual(row["attribute_reference"], "demo/Finch.attributes")
+        self.assertEqual(row["class"], "demo/Finch")
+
+    def test_custom_child_builder_cannot_fall_back_to_parent_default(self):
+        jar = self.jar(("class Finch extends Animal {", """
+            class Birds extends Animal {
+                static AttributeSupplier.Builder attributes() {
+                    return Animal.createLivingAttributes().add(Attributes.MAX_HEALTH, 11);
+                }
+            }
+            class Finch extends Birds {"""),
+                       ("return Animal.createLivingAttributes().add(Attributes.MAX_HEALTH, 8);",
+                        "if (Math.random() > 0.5) return null; return Birds.attributes();"))
+        _, result = port_entities.scan(jar)
+        self.assertFalse(result["supported"])
+        self.assertIn("demo:bird", result["review"])

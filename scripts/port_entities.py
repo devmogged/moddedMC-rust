@@ -332,11 +332,21 @@ def catalog(methods):
             continue
         try:
             row = geometry(methods, supplier)
+            lineage(row, parents)
             builder, = events[field]
+            # javac may qualify an inherited static call with the concrete species.
+            # Follow only its recorded superclass chain and stop at the first
+            # declaration, even when its body is conditional or otherwise opaque.
+            if builder not in methods and builder[0] == row["class"]:
+                for parent in row.get("ancestors", ()):
+                    inherited = (parent, *builder[1:])
+                    if inherited in methods:
+                        row["attribute_reference"] = ".".join(builder[:2])
+                        builder = inherited
+                        break
             row["holder"] = ".".join(field[:2])
             row["attribute_builder"] = ".".join(builder[:2])
             row["attributes"] = attributes(methods.get(builder, []))
-            lineage(row, parents)
             entities[key] = row
         except ValueError as error:
             review[key] = str(error)
