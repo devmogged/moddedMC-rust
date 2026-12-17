@@ -171,6 +171,9 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::EntityBlockBreak)?;
         content.require_extension(WorldExtension::StructurePieces)?;
         content.require_extension(WorldExtension::NamedStructurePieces)?;
+        if cfg!(feature = "original-assets") {
+            content.require_extension(WorldExtension::StructureBounds)?;
+        }
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
