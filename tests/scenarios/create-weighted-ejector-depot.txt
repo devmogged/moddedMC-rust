@@ -17,11 +17,11 @@ cmd setblock 2449 101 2450 minecraft:redstone_block
 cmd tp tester 2450.5 102 2452.5
 cmd gamemode survival tester
 bot hotbar 0
-cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ejector_proof:17}] 2
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ejector_proof:17}] 1
 await 5 Replaced a slot on tester
 bot use 2450 101 2450 up
 await-cmd 8 block data: 1$ && data get block 2450 101 2450 WeightedEjector.HeldItem.Item.count
-await-cmd 5 Found 1 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 5 No items were found && clear tester minecraft:iron_ingot 0
 await-cmd 5 block data: 17$ && data get block 2450 101 2450 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
 await-cmd 8 block data: "CHARGED"$ && data get block 2450 101 2450 WeightedEjector.State
 await-cmd 5 block data: 1b$ && data get block 2450 101 2450 WeightedEjector.Powered

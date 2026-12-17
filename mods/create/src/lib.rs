@@ -639,6 +639,7 @@ impl Mod for Create {
         }
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
+        weighted_ejector::stack_setting::register()?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
         funnel::register(*content, registry)?;

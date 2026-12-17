@@ -3,6 +3,7 @@
 //! Each operation prepares a replacement. The caller must compare the *original*
 //! block entity and publish it, or return the unchanged original on rejection.
 pub(crate) mod custody;
+pub(crate) mod stack_setting;
 pub(crate) mod targeting;
 mod trajectory;
 mod visual;
@@ -99,7 +100,7 @@ impl Saved {
             powered: false,
             state: Lid::Retracting,
             lid_progress: 1.0,
-            stack_size: 1,
+            stack_size: 0,
             held_item: None,
             launched_items: Vec::new(),
         })
@@ -207,7 +208,7 @@ fn load(expected: &moddedmc_api::content::EntitySnapshot, facing: u8) -> Option<
     };
     if !valid(saved.target)
         || !(0.0..=1.0).contains(&saved.lid_progress)
-        || !(1..=64).contains(&saved.stack_size)
+        || saved.stack_size > 64
         || saved
             .launched_items
             .iter()
@@ -279,8 +280,24 @@ pub(crate) fn use_item(
         return BlockUseResult::TryEmptyHand;
     }
     let amount = count(&incoming);
-    let admitted = amount.min(i32::from(next.stack_size.max(1)));
-    if admitted <= 0 || next.held_item.is_some() {
+    let natural = TransportedItemStack::new(incoming.clone()).max_count();
+    let capacity = if next.stack_size == 0 {
+        natural
+    } else {
+        natural.min(i32::from(next.stack_size))
+    };
+    let existing = match &next.held_item {
+        Some(held)
+            if crate::belt_inventory::with_count(&held.item, 1)
+                == crate::belt_inventory::with_count(&incoming, 1) =>
+        {
+            count(&held.item)
+        }
+        Some(_) => return BlockUseResult::Fail,
+        None => 0,
+    };
+    let admitted = amount.min(capacity.saturating_sub(existing));
+    if admitted <= 0 {
         return BlockUseResult::Fail;
     }
     let remaining = amount - admitted;
@@ -293,11 +310,15 @@ pub(crate) fn use_item(
     } else {
         return BlockUseResult::Fail;
     };
-    incoming = crate::belt_inventory::with_count(&incoming, admitted);
-    let mut carried = TransportedItemStack::new(incoming);
-    carried.pos = 0.25;
-    carried.prev_pos = 0.25;
-    next.held_item = Some(carried);
+    incoming = crate::belt_inventory::with_count(&incoming, existing + admitted);
+    if let Some(held) = next.held_item.as_mut() {
+        held.item = incoming;
+    } else {
+        let mut carried = TransportedItemStack::new(incoming);
+        carried.pos = 0.25;
+        carried.prev_pos = 0.25;
+        next.held_item = Some(carried);
+    }
     let Some(replacement) = encode(fields, &next) else {
         return BlockUseResult::Fail;
     };
@@ -472,6 +493,10 @@ mod tests {
         assert!(!state.launch_centered(true));
         state.powered = false;
         assert!(!state.launch_centered(false));
+        state.stack_size = 2;
+        assert!(!state.launch_centered(true));
+        assert_eq!(state.held_item.as_ref().unwrap().item, marker);
+        state.stack_size = 0;
         assert!(state.launch_centered(true));
         assert!(state.held_item.is_none());
         assert_eq!(state.launched_items[0].item, marker);
