@@ -135,24 +135,37 @@
     ]
   },
   "org/violetmoon/quark/content/tools/item/ParrotEggItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "rust": "src/parrot_eggs.rs",
+    "scenarios": [
+      "quark-parrot-eggs",
+      "quark-parrot-eggs-contact",
+      "quark-parrot-eggs-disabled",
+      "quark-parrot-eggs-normal",
+      "quark-parrot-eggs-before-transfer-commit",
+      "quark-parrot-eggs-after-transfer-commit",
+      "quark-parrot-eggs-before-transfer-retirement"
+    ],
+    "client": [
+      "quark-parrot-eggs"
+    ],
     "review": "Check all five egg variants, projectile collision, hatch and survival versus creative debit.",
     "mechanic": [
       "Quark",
-      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+      "Parrot egg throws, five hatch colors and hand-to-actor recovery"
     ]
   },
   "org/violetmoon/quark/content/tools/module/ParrotEggsModule.entityInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteract;)V": {
     "review": "Check the feed tag, tame flag, hand precedence and pending egg timer separately from throwing.",
     "mechanic": [
       "Quark",
-      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+      "Parrot egg feeding, laying and named bird rendering (#2092)"
     ]
   },
   "org/violetmoon/quark/content/tools/module/ParrotEggsModule.entityUpdate(Lorg/violetmoon/zeta/event/play/entity/living/ZLivingTick;)V": {
     "review": "Check per-parrot cooldown persistence and parent versus random variant choice.",
     "mechanic": [
       "Quark",
-      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+      "Parrot egg feeding, laying and named bird rendering (#2092)"
     ]
   },
   "org/violetmoon/quark/content/tools/module/SeedPouchModule.onItemPickup(Lorg/violetmoon/zeta/event/play/entity/ZItemEntityPickup;)V": {
@@ -219,7 +232,7 @@
     "review": "Client-only named bird texture; no server behavior follows from this Mixin.",
     "mechanic": [
       "Quark",
-      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+      "Parrot egg feeding, laying and named bird rendering (#2092)"
     ]
   }
 }

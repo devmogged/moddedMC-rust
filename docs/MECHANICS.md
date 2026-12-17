@@ -255,7 +255,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Interaction and release](../tests/scenarios/quark-animal-interactions.txt) and [module options](../tests/scenarios/quark-animal-options.txt).
 - [x] Seed pouch pickup and transfer
   - [Pickup](../tests/scenarios/quark-seed-pouch.txt) and [transfer](../tests/scenarios/quark-seed-pouch-transfer.txt). Maximum-range planting is separate.
-- [ ] Parrot egg feeding, laying, throwing and rendering (#2092)
+- [x] Parrot egg throws, five hatch colors and hand-to-actor recovery
+  - [Main/offhand, Creative and advancement](../tests/scenarios/quark-parrot-eggs.txt), [living contact and in-flight restart](../tests/scenarios/quark-parrot-eggs-contact.txt), [disabled module](../tests/scenarios/quark-parrot-eggs-disabled.txt) and [transfer crash fixture](../tests/fixtures/quark-parrot-eggs.toml).
+  - The host spawns the bird at the impact cell center. Native parrot age rules apply. The [Java client check](../tests/client/quark-parrot-eggs.txt) still needs a graphical run.
+- [ ] Parrot egg feeding, laying and named bird rendering (#2092)
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.

@@ -1,0 +1,41 @@
+# A living target breaks an egg without taking damage. A named summon must
+# restore its color in flight, not hatch at the default color or spawn twice.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 134 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 164 143 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 134.5 150 132.5 0 0
+await 10 \[bot\] teleported to
+cmd summon minecraft:cow 134.5 150 135.5 {NoAI:1b,PersistenceRequired:1b,Tags:["target"]}
+cmd item replace entity tester hotbar.0 with quark:egg_parrot_blue 1
+bot hotbar 0
+bot look 0 5
+wait 0.5
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 134.5 151 135.5 if entity @e[type=minecraft:parrot,distance=..2,nbt={Variant:1}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=target,nbt={Health:10.0f}] unless entity @e[type=quark:parrot_egg]
+await-cmd 8 No items were found && clear tester quark:egg_parrot_blue 0
+bot quit
+cmd tick freeze
+cmd summon quark:parrot_egg 140.5 159 139.5 {Variant:3,Motion:[0.0d,-0.25d,0.0d]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:parrot_egg]
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 140 150 139
+cmd tick unfreeze
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,nbt={Variant:3}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:parrot]
+await-cmd 8 ^Test passed && execute unless entity @e[type=quark:parrot_egg]
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error
+stop
