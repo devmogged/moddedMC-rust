@@ -1,0 +1,299 @@
+//! Resurrected Knight 2.2.4: structure wake and inherited damage gates only.
+//! The duo attacks and full encounter are not ready for a spawn egg.
+use std::collections::HashMap;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    mob_ai::{Goal, goal_control, goal_phase},
+    mobs,
+};
+
+use crate::{MOB_AI, MOBS, arena, haunted_guard, mini_boss};
+
+pub const ID: &str = "legendary_monsters:resurrected_knight";
+const MARKER: &[u8; 4] = b"LMR\x01";
+const TARGET: u64 = 0x4c4d_9b01;
+const WAKE: u64 = 0x4c4d_9b02;
+const SLEEP: u64 = 0x4c4d_9b03;
+const WAKE_TICKS: i32 = 45;
+const WAKE_RANGE: f64 = 10.0;
+const FOLLOW_RANGE: f64 = 30.0;
+const DAMAGE_CAP: f32 = 21.0;
+static STATES: arena::Runtime<Runtime> = arena::Runtime::new();
+
+#[derive(Default)]
+struct Runtime {
+    targeting: arena::TargetState,
+    wake_started: Option<i32>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Saved {
+    asleep: bool,
+    texture_variant: i32,
+}
+
+impl Saved {
+    fn from_structure(nbt: &[u8]) -> Option<Self> {
+        let fields = fastnbt::from_bytes::<HashMap<String, Value>>(nbt).ok()?;
+        Some(Self {
+            asleep: fields.get("is_Sleep") == Some(&Value::Byte(1)),
+            texture_variant: match fields.get("texture_variant") {
+                Some(Value::Int(value)) => *value,
+                _ => 0,
+            },
+        })
+    }
+
+    fn encode(&self) -> [u8; 9] {
+        let mut bytes = [0; 9];
+        bytes[..4].copy_from_slice(MARKER);
+        bytes[4] = u8::from(self.asleep);
+        bytes[5..].copy_from_slice(&self.texture_variant.to_le_bytes());
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != 9 || !bytes.starts_with(MARKER) || bytes[4] > 1 {
+            return None;
+        }
+        Some(Self {
+            asleep: bytes[4] != 0,
+            texture_variant: i32::from_le_bytes(bytes[5..].try_into().ok()?),
+        })
+    }
+}
+
+fn saved(mob: Entity<'_>) -> Option<Saved> {
+    Saved::decode(&MOBS.get()?.state(mob)?)
+}
+
+fn asleep(mob: Entity<'_>) -> bool {
+    saved(mob).is_some_and(|state| state.asleep)
+}
+
+pub(crate) fn spawned_from_structure(mob: Entity<'_>, nbt: &[u8]) {
+    if let (Some(mobs), Some(state)) = (MOBS.get(), Saved::from_structure(nbt)) {
+        mobs.set_state(mob, &state.encode());
+    }
+}
+
+fn wake_finished(started: i32, now: i32) -> bool {
+    now.saturating_sub(started) >= WAKE_TICKS
+}
+
+fn in_wake_range(distance_squared: f64) -> bool {
+    (0.0..WAKE_RANGE.powi(2)).contains(&distance_squared)
+}
+
+fn ready_to_wake(world: World<'_>, mob: Entity<'_>) -> bool {
+    if !asleep(mob) {
+        return false;
+    }
+    let (Some(view), Some((_, at))) = (mob.view(), haunted_guard::target(world, mob)) else {
+        return false;
+    };
+    in_wake_range(arena::distance_squared(view.position, at))
+}
+
+fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    match phase {
+        goal_phase::CAN_START => ready_to_wake(world, mob),
+        goal_phase::CONTINUE => {
+            let started = STATES.with(mob, |state| state.wake_started).flatten();
+            started
+                .zip(mob.age())
+                .is_some_and(|(start, now)| !wake_finished(start, now))
+        }
+        goal_phase::START => {
+            STATES.with(mob, |state| state.wake_started = mob.age());
+            arena::hold(mob);
+            false
+        }
+        goal_phase::TICK => {
+            arena::hold(mob);
+            false
+        }
+        goal_phase::STOP => {
+            let started = STATES
+                .with(mob, |state| state.wake_started.take())
+                .flatten();
+            // The release persists both states 9 and 10 as sleeping. A reload
+            // starts the wake goal anew rather than preserving its attack frame.
+            if started
+                .zip(mob.age())
+                .is_some_and(|(start, now)| wake_finished(start, now))
+                && let (Some(mobs), Some(mut state)) = (MOBS.get(), saved(mob))
+            {
+                state.asleep = false;
+                mobs.set_state(mob, &state.encode());
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn admitted(
+    sleeping: bool,
+    kind: &str,
+    amount: f32,
+    bypass: bool,
+    height_delta: Option<f64>,
+) -> Option<f32> {
+    if sleeping || kind == "minecraft:fall" || height_delta.is_some_and(|delta| delta.abs() >= 4.0)
+    {
+        return None;
+    }
+    // IAnimatedMiniBoss's reduction factor is 1 for this species.
+    Some(if bypass {
+        amount
+    } else {
+        amount.min(DAMAGE_CAP)
+    })
+}
+
+pub(crate) fn damage_allowed(world: World<'_>, mob: Entity<'_>, kind: &str, amount: f32) -> bool {
+    let delta =
+        haunted_guard::target(world, mob).and_then(|(_, at)| Some(at[1] - mob.view()?.position[1]));
+    admitted(
+        asleep(mob),
+        kind,
+        amount,
+        mini_boss::bypasses_invulnerability(kind),
+        delta,
+    )
+    .is_some_and(|hit| hit == amount || mob.set_incoming_damage(hit) == Some(true))
+}
+
+pub const fn owns_goal(key: u64) -> bool {
+    matches!(key, TARGET | SLEEP | WAKE)
+}
+
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    match key {
+        TARGET => {
+            if phase == goal_phase::START
+                && let Some(mobs) = MOBS.get()
+            {
+                mobs.make_persistent(mob);
+            }
+            if phase == goal_phase::TICK
+                && let Some(previous) = STATES.with(mob, |state| state.targeting)
+            {
+                let next = arena::select_target_in_range(
+                    world,
+                    mob,
+                    previous,
+                    2,
+                    FOLLOW_RANGE,
+                    arena::player_and_golem_priority,
+                );
+                STATES.with(mob, |state| state.targeting = next);
+            }
+            matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        }
+        WAKE => wake(phase, world, mob),
+        SLEEP => {
+            if matches!(phase, goal_phase::START | goal_phase::TICK) {
+                arena::hold(mob);
+            }
+            asleep(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        }
+        _ => false,
+    }
+}
+
+pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = RegistrationError::InvalidDefinition;
+    let ai = MOB_AI.get().ok_or(missing)?;
+    let body = goal_control::MOVE | goal_control::LOOK | goal_control::JUMP;
+    for (key, priority, controls) in [
+        (TARGET, 1, goal_control::TARGET),
+        (WAKE, 0, body),
+        (SLEEP, 1, body),
+    ] {
+        ai.add_goal(
+            registry,
+            &Goal {
+                kind: ID,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    mobs::require_structure_mobs()
+        .map_err(|_| missing)?
+        .on_load(registry, ID, crate::encounters::structure_init)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persisted_sleep_retains_exact_release_variant_field() {
+        let nbt = fastnbt::to_bytes(&HashMap::from([
+            ("is_Sleep", Value::Byte(1)),
+            ("texture_variant", Value::Int(2)),
+            ("TextureVariant", Value::Int(81)),
+        ]))
+        .unwrap();
+        let from_structure = Saved::from_structure(&nbt).unwrap();
+        assert_eq!(
+            from_structure,
+            Saved {
+                asleep: true,
+                texture_variant: 2
+            }
+        );
+        let mut awake = Saved::decode(&from_structure.encode()).unwrap();
+        awake.asleep = false;
+        assert_eq!(Saved::decode(&awake.encode()), Some(awake));
+        assert!(Saved::decode(b"LMC\x01\x01\0\0\0\0").is_none());
+        assert!(Saved::decode(b"LMR\x01\x02\0\0\0\0").is_none());
+    }
+
+    #[test]
+    fn wake_requires_strict_range_and_forty_five_world_ticks() {
+        assert!(in_wake_range(99.9));
+        assert!(!in_wake_range(100.));
+        assert!(!in_wake_range(f64::NAN));
+        assert!(!wake_finished(1_000, 1_044));
+        assert!(wake_finished(1_000, 1_045));
+        assert!(!wake_finished(1_000, 999));
+    }
+
+    #[test]
+    fn sleep_refuses_bypass_and_waking_only_caps_the_ordinary_hit() {
+        assert_eq!(
+            admitted(true, "minecraft:out_of_world", 44.0, true, None),
+            None
+        );
+        assert_eq!(
+            admitted(false, "minecraft:out_of_world", 44.0, true, None),
+            Some(44.0)
+        );
+        assert_eq!(
+            admitted(false, "minecraft:generic", 44.0, false, Some(4.0)),
+            None
+        );
+        assert_eq!(
+            admitted(false, "minecraft:generic", 44.0, false, Some(-4.0)),
+            None
+        );
+        assert_eq!(
+            admitted(false, "minecraft:generic", 44.0, false, Some(3.99)),
+            Some(21.0)
+        );
+        assert_eq!(
+            admitted(false, "minecraft:magic", 12.0, false, None),
+            Some(12.0)
+        );
+        assert_eq!(admitted(false, "minecraft:fall", 12.0, false, None), None);
+    }
+}

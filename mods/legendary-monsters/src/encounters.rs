@@ -20,7 +20,8 @@ use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
     frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
-    overgrown_colossus, shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
+    overgrown_colossus, resurrected_knight, shulker_mimic, skeletosaurus, wandering_eye,
+    warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -628,6 +629,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
+        _ if resurrected_knight::owns_goal(key) => resurrected_knight::goal(phase, key, world, mob),
         _ if flameborn_guard::owns_goal(key) => flameborn_guard::goal(phase, key, world, mob),
         _ if crate::companions::owns_goal(key) => crate::companions::goal(phase, world, mob),
         _ => wilds::goal(phase, key, world, mob),
@@ -645,6 +647,7 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
+        Some(resurrected_knight::ID) => resurrected_knight::spawned_from_structure(mob, nbt),
         _ => {
             if let Ok(fields) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt) {
                 match fields.get("id") {
@@ -671,6 +674,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_knight::ID => {
                         haunted_knight::spawned_from_structure(mob, nbt)
+                    }
+                    Some(fastnbt::Value::String(id)) if id == resurrected_knight::ID => {
+                        resurrected_knight::spawned_from_structure(mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_guard::ID => {
                         haunted_guard::spawned_from_structure(mob, nbt)
@@ -722,6 +728,9 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
+        Some(resurrected_knight::ID) => {
+            resurrected_knight::damage_allowed(world, mob, damage, amount)
+        }
         Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
         Some(overgrown_colossus::ID) => {
@@ -819,6 +828,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     dune_sentinel::register(registry)?;
     haunted_guard::register(registry)?;
     haunted_knight::register(registry)?;
+    resurrected_knight::register(registry)?;
     flameborn_guard::register(registry)?;
     ai.on_hurt(registry, SPIKY_BUG, hurt)?;
     ai.on_hurt(registry, AMBUSHER, hurt)?;
@@ -833,6 +843,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, dune_sentinel::ID, hurt)?;
     ai.on_hurt(registry, haunted_guard::ID, hurt)?;
     ai.on_hurt(registry, haunted_knight::ID, hurt)?;
+    ai.on_hurt(registry, resurrected_knight::ID, hurt)?;
     ai.on_hurt(registry, flameborn_guard::ID, hurt)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
