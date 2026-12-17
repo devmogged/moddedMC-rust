@@ -30,9 +30,15 @@ def carried_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip() for k in ("prepare", "trigger"))):
         raise ValueError("expected a carried result, setup, trigger and cell observations")
     cfg = row["carried_result"]
-    if not isinstance(cfg, dict) or set(cfg) != {"item", "source", "field", "value", "modes"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"offhand"} != {"item", "source", "field", "value", "modes"}:
         raise ValueError("expected a carried item, source data, new field, value and payout modes")
     item, source, field, value, modes = (cfg[k] for k in ("item", "source", "field", "value", "modes"))
+    offhand = cfg.get("offhand", False)
+    if type(offhand) is not bool:
+        raise ValueError("expected a boolean offhand flag")
+    hand, index, payout = ("weapon.offhand", -106, 0) if offhand else ("hotbar.0", 0, 1)
+    # A stack in the offhand leaves all 36 ordinary slots available.
+    filler = 64 * (36 if offhand else 35)
     initial = compound(source)
     if (not isinstance(item, str) or item in ("minecraft:air", "minecraft:cobblestone")
             or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item)
@@ -70,14 +76,14 @@ def carried_cases(row):
         count = 1 if mode == "hand" else 2
         overflow = mode == "overflow"
         items = [dict(item=item, before=count, after=1 if overflow else count)]
-        give = f"cmd item replace entity tester hotbar.0 with {item}[minecraft:custom_data={initial}] {count}"
+        give = f"cmd item replace entity tester {hand} with {item}[minecraft:custom_data={initial}] {count}"
         if overflow:
-            give += "\ncmd give tester minecraft:cobblestone 2240"
-            items.append(dict(item="minecraft:cobblestone", before=2240, after=2240))
-        ready = observe("ready", slot(0, count, initial), none)
-        checks = [slot(0, 1, final if mode == "hand" else initial)]
+            give += f"\ncmd give tester minecraft:cobblestone {filler}"
+            items.append(dict(item="minecraft:cobblestone", before=filler, after=filler))
+        ready = observe("ready", slot(index, count, initial), none)
+        checks = [slot(index, 1, final if mode == "hand" else initial)]
         if mode == "inventory":
-            checks.append(slot(1, 1, final))
+            checks.append(slot(payout, 1, final))
         done = observe("done", *checks, dropped if overflow else none)
         if overflow:
             done += f"\n{one}@e[{near}]"

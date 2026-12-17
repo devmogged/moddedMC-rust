@@ -1,11 +1,10 @@
 //! Vanilla cauldrons are fluid handlers without a block entity. Ask the
 //! handler for the amount; derive only exact vanilla states from that quote.
-use moddedmc_api::{
-    Pos, block_output::CellEdit, fluid_world, interaction::PreUseRay, multi_entity_cas,
-    services::fluid_handlers,
-};
+use moddedmc_api::{Pos, fluid_world, interaction::PreUseRay, services::fluid_handlers};
 
-use super::{API, BUCKET, Compound, carried_stack, columns, encode, fluid_effects, mode};
+use super::{
+    API, BUCKET, Compound, carried_stack, encode, fluid_effects, mode, settle_cell, settle_ray,
+};
 
 const EMPTY: &str = "minecraft:cauldron";
 const WATER: &str = "minecraft:water";
@@ -101,37 +100,9 @@ pub(super) fn transfer(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, 
             return None;
         }
         let next = encode(one, carried)?;
-        let edit = CellEdit {
-            position: pos,
-            state: cell.state,
-            replacement_state,
-            incarnation: 0,
-            expected: None,
-            replacement: None,
-        };
-        let hand = if ctx.main_hand {
-            ctx.player.player_selected_slot()?
-        } else {
-            40
-        };
-        let cas = multi_entity_cas::require_player_cells().ok()?;
-        let result = next.as_slice();
-        if columns::settle_hand(
-            ctx.player,
-            hand,
-            ctx.stack_nbt,
-            held,
-            result,
-            false,
-            |slots, spill| {
-                let drops = if spill {
-                    std::slice::from_ref(&result)
-                } else {
-                    &[]
-                };
-                Some(cas.compare(ctx.world, ctx.player, slots, &[edit], drops))
-            },
-        )? {
+        if settle_ray(ctx, held, &next, |slots, drops| {
+            settle_cell(ctx, pos, cell.state, replacement_state, slots, drops)
+        })? {
             ctx.world.update_comparator_output(pos);
             fluid_effects(ctx.world, pos, Some(ctx.player.id()), fluid, insert);
         }

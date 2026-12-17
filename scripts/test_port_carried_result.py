@@ -72,6 +72,34 @@ class CarriedResultTest(unittest.TestCase):
         self.assertEqual(body.count('"Sample":{"Mass":4,"Material":"example:sand"}'), 3)
         self.assertEqual(body.count("-1 69 2 example:support"), 5)
 
+    def test_offhand_uses_physical_slot_and_all_ordinary_inventory_space(self):
+        fixture = TESTS / "fixtures/sophisticated-storage-held-source.toml"
+        self.assertEqual(port_recovery.generate(fixture, TESTS / "scenarios", False), [])
+        row = tomllib.loads(fixture.read_text(encoding="utf-8"))
+        outputs = port_recovery.render(row)
+        self.assertEqual(len(outputs), 7)
+        for raw in outputs.values():
+            body = raw.decode()
+            self.assertIn("weapon.offhand with sophisticatedstorage:tank", body)
+            self.assertNotIn("hotbar.0 with sophisticatedstorage:tank", body)
+            self.assertIn("bot use-item off", body)
+            self.assertIn("cmd give tester minecraft:cobblestone 2304", body)
+            self.assertIn("Inventory[{Slot:-106b,", body)
+            self.assertIn("Found 2304 matching item", body)
+            self.assertNotIn("Found 2240 matching item", body)
+        row["carried_result"]["modes"] = ["inventory", "hand"]
+        outputs = port_recovery.render(row)
+        for mode, slot in (("inventory", 0), ("hand", -106)):
+            text = outputs[f"{row['name']}-{mode}-normal.txt"].decode()
+            done = next(s for s in text.splitlines() if "carried-done" in s)
+            self.assertIn(f"Slot:{slot}b,", done)
+            self.assertIn('"amount":1000', done)
+            self.assertNotIn("cmd give", text)
+        for value in ("true", 1, None):
+            row["carried_result"]["offhand"] = value
+            with self.subTest(offhand=value), self.assertRaisesRegex(ValueError, "offhand"):
+                port_recovery.render(row)
+
     def test_reject_ambiguity_or_commands_inside_data(self):
         for change in [
             dict(item="minecraft:cobblestone"), dict(item="minecraft:air"), dict(item="wrong\nstart"),

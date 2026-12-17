@@ -2,10 +2,12 @@
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    block_output::CellEdit,
     content::World,
     entities::Entity,
     fluid_world,
     interaction::{BlockUseResult, PreUseRay, UseBlock, UseOnBlock, UseResult},
+    multi_entity_cas,
     player_actions::{self, ACTION_PRESSED},
     player_transactions::{self, SlotEdit},
     services::{fluid_handlers, item_fluid},
@@ -391,6 +393,74 @@ fn transfer_provider(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, u8
     Some(())
 }
 
+/// Build one payout with the exact physical hand. Never merge or drop the
+/// filled result independently of the fluid transaction.
+fn settle_ray(
+    ctx: &PreUseRay<'_>,
+    held: &Compound,
+    next: &[u8],
+    commit: impl FnOnce(&[SlotEdit<'_>], &[&[u8]]) -> Option<bool>,
+) -> Option<bool> {
+    let hand = if ctx.main_hand {
+        ctx.player.player_selected_slot()?
+    } else {
+        40
+    };
+    columns::settle_hand(
+        ctx.player,
+        hand,
+        ctx.stack_nbt,
+        held,
+        next,
+        false,
+        |slots, spill| {
+            commit(
+                slots,
+                if spill {
+                    std::slice::from_ref(&next)
+                } else {
+                    &[]
+                },
+            )
+        },
+    )
+}
+
+/// The player-cell journal checks the current state, build permission and
+/// protection for the exact block. Only use it for known entityless states.
+fn settle_cell(
+    ctx: &PreUseRay<'_>,
+    position: Pos,
+    state: u32,
+    replacement_state: u32,
+    slots: &[SlotEdit<'_>],
+    drops: &[&[u8]],
+) -> Option<bool> {
+    let edit = CellEdit {
+        position,
+        state,
+        replacement_state,
+        incarnation: 0,
+        expected: None,
+        replacement: None,
+    };
+    Some(multi_entity_cas::require_player_cells().ok()?.compare(
+        ctx.world,
+        ctx.player,
+        slots,
+        &[edit],
+        drops,
+    ))
+}
+
+fn vanilla_source(selector: &str, fluid: &str) -> bool {
+    matches!(
+        (selector, fluid),
+        ("minecraft:water[level=0]", "minecraft:water")
+            | ("minecraft:lava[level=0]", "minecraft:lava")
+    )
+}
+
 fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
     if !ctx.may_build {
         return None;
@@ -403,7 +473,7 @@ fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
     }
     let fluids = fluid_world::require().ok()?;
     let dispense = mode == 2;
-    let (pos, cell, fluid) = if dispense {
+    let (pos, cell, fluid, face) = if dispense {
         let (clicked, face) = ctx.block?;
         let cell = fluids.inspect(ctx.world, clicked)?;
         if endpoint(cell.state) || carried.amount < BUCKET {
@@ -417,67 +487,64 @@ fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
         } else {
             adjacent(clicked, face)?
         };
-        (pos, fluids.inspect(ctx.world, pos)?, carried.fluid.clone())
+        (
+            pos,
+            fluids.inspect(ctx.world, pos)?,
+            carried.fluid.clone(),
+            face,
+        )
     } else {
-        let (hit, _) = source_hit(ctx)?;
+        let (hit, face) = source_hit(ctx)?;
         let cell = fluids.inspect(ctx.world, hit)?;
         if !cell.source || endpoint(cell.state) {
             return None;
         }
         let fluid = cell.fluid.clone()?;
-        (hit, cell, fluid)
+        (hit, cell, fluid, face)
     };
     if carried.exchange(&fluid, BUCKET, !dispense) != BUCKET {
         return None;
     }
     let transfer = fluid_world::require_player_transfer().ok()?;
-    let hand = if ctx.main_hand {
-        ctx.player.player_selected_slot()?
-    } else {
-        40
-    };
     let result = encode(one, carried)?;
-    let Value::Int(count) = held.get("count")? else {
-        return None;
-    };
-    let target = (pos, cell.state);
-    let held_edit = SlotEdit {
-        slot: hand,
-        expected: ctx.stack_nbt,
-        replacement: &result,
-    };
-    let applied = if *count == 1 {
-        transfer.compare(
-            ctx.world,
-            ctx.player,
-            target,
-            &fluid,
-            dispense,
-            &[held_edit],
+    let applied = settle_ray(ctx, &held, &result, |slots, drops| {
+        if drops.is_empty() {
+            return Some(transfer.compare(
+                ctx.world,
+                ctx.player,
+                (pos, cell.state),
+                &fluid,
+                dispense,
+                slots,
+            ));
+        }
+        // The world-fluid transaction cannot publish a drop. A full inventory
+        // can still drain a plain, server-traced vanilla source to air in one
+        // player-cell decision. Never reduce a waterlogged block, placed
+        // container, flowing cell or custom fluid to air.
+        let content = API.get()?.content;
+        if dispense
+            || !cell.source
+            || !cell.liquid_block
+            || cell.waterlogged
+            || !vanilla_source(&content.describe_state(cell.state)?, &fluid)
+            || ctx.world.block_entity(pos).is_some()
+            || fluid_handlers::require()
+                .ok()?
+                .extract(ctx.world, pos, face, &fluid, BUCKET, true)
+                != BUCKET
+        {
+            return None;
+        }
+        settle_cell(
+            ctx,
+            pos,
+            cell.state,
+            content.state("minecraft:air")?,
+            slots,
+            drops,
         )
-    } else {
-        let remainder = crate::limited::remainder(ctx.stack_nbt, count - 1)?;
-        let empty = (0..36)
-            .find(|slot| *slot != hand && ctx.player.player_inventory_stack(*slot).is_none())?;
-        transfer.compare(
-            ctx.world,
-            ctx.player,
-            target,
-            &fluid,
-            dispense,
-            &[
-                SlotEdit {
-                    replacement: &remainder,
-                    ..held_edit
-                },
-                SlotEdit {
-                    slot: empty,
-                    expected: &[],
-                    replacement: &result,
-                },
-            ],
-        )
-    };
+    })?;
     if !applied {
         return None;
     }
@@ -569,5 +636,29 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
         API.get()?
             .stacks
             .portable_block_entity(&one, &carried.encode()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_exact_vanilla_source_may_be_replaced_by_air() {
+        assert!(vanilla_source(
+            "minecraft:water[level=0]",
+            "minecraft:water"
+        ));
+        assert!(vanilla_source("minecraft:lava[level=0]", "minecraft:lava"));
+        for selector in [
+            "minecraft:lava[level=0]",
+            "minecraft:water[level=1]",
+            "minecraft:water_cauldron[level=3]",
+            "minecraft:oak_slab[type=bottom,waterlogged=true]",
+            "other:water[level=0]",
+        ] {
+            assert!(!vanilla_source(selector, "minecraft:water"));
+        }
+        assert!(!vanilla_source("minecraft:water[level=0]", "other:water"));
     }
 }
