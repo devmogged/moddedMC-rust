@@ -61,6 +61,19 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItem(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickItem;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_ray",
+    "scenarios": [
+      "alexs-mobs-lava-bottle",
+      "alexs-mobs-lava-bottle-disabled"
+    ],
+    "review": "Glass-bottle branch only: obstructed, flowing and source lava, survival fire and debit, one overflow drop across reboot, creative offhand, opt-out and vanilla water. The release also handles mounted wheat here; its independent use-item binding is not covered by this ray check.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onWanderingTradeSetup(Lnet/minecraftforge/event/village/WandererTradesEvent;)V": {
     "rust": "src/food.rs",
     "native_operation": "moddedmc:wandering_trades.register",
