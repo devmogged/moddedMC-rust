@@ -20,9 +20,10 @@ fn needs_potion(health: f32, maximum: f32, enemy: f32) -> bool {
     health > 0.0 && enemy > 0.0 && (f64::from(health) <= f64::from(maximum) * 0.6 || enemy > health)
 }
 
-fn beneficial(effects: &[PotionEffect]) -> bool {
-    // ItemInspection exposes effect IDs, not NeoForge effect categories.
-    // Only admit known beneficial vanilla effects; never infer modded ones.
+fn has_only_known_nonharmful_effects(effects: &[PotionEffect]) -> bool {
+    // Recruits 1.15.2 rejects HARMFUL, not NEUTRAL. Use the known non-harmful
+    // IDs from its vanilla 1.21.1 MobEffects registry because ItemInspection
+    // only exposes IDs. Unknown/modded effects remain unclassified here.
     !effects.is_empty()
         && effects.iter().all(|effect| {
             matches!(
@@ -39,6 +40,17 @@ fn beneficial(effects: &[PotionEffect]) -> bool {
                     | "minecraft:slow_falling"
                     | "minecraft:luck"
                     | "minecraft:resistance"
+                    | "minecraft:haste"
+                    | "minecraft:health_boost"
+                    | "minecraft:absorption"
+                    | "minecraft:saturation"
+                    | "minecraft:conduit_power"
+                    | "minecraft:dolphins_grace"
+                    | "minecraft:hero_of_the_village"
+                    | "minecraft:glowing"
+                    | "minecraft:bad_omen"
+                    | "minecraft:trial_omen"
+                    | "minecraft:raid_omen"
             )
         })
 }
@@ -78,7 +90,7 @@ fn candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<usize
         ordinary_potion(stack)
             && inspection
                 .potion_effects(stack)
-                .is_some_and(|effects| beneficial(&effects))
+                .is_some_and(|effects| has_only_known_nonharmful_effects(&effects))
     })
 }
 
@@ -123,16 +135,37 @@ mod tests {
     }
 
     #[test]
-    fn empty_harmful_mixed_and_unrecognized_potions_are_not_drinks() {
+    fn only_nonempty_known_nonharmful_effect_lists_are_drinks() {
         let effect = |id: &str| PotionEffect {
             id: id.into(),
             duration: 20,
             amplifier: 0,
         };
-        assert!(!beneficial(&[]));
-        assert!(beneficial(&[effect("minecraft:instant_health")]));
-        for id in ["minecraft:slowness", "minecraft:poison", "modded:health"] {
-            assert!(!beneficial(&[effect("minecraft:resistance"), effect(id)]));
+        assert!(!has_only_known_nonharmful_effects(&[]));
+        assert!(has_only_known_nonharmful_effects(&[effect(
+            "minecraft:instant_health"
+        )]));
+        assert!(has_only_known_nonharmful_effects(&[effect(
+            "minecraft:absorption"
+        )]));
+        assert!(has_only_known_nonharmful_effects(&[effect(
+            "minecraft:glowing"
+        )]));
+        assert!(has_only_known_nonharmful_effects(&[
+            effect("minecraft:haste"),
+            effect("minecraft:trial_omen"),
+        ]));
+        for id in [
+            "minecraft:slowness",
+            "minecraft:poison",
+            "minecraft:wind_charged",
+            "minecraft:levitation",
+            "modded:health",
+        ] {
+            assert!(!has_only_known_nonharmful_effects(&[
+                effect("minecraft:glowing"),
+                effect(id),
+            ]));
         }
     }
 }
