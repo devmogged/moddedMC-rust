@@ -292,7 +292,8 @@ mod tests {
         let mut pixels = [0; 3 * 3 * 4];
         let info = reader.next_frame(&mut pixels).unwrap();
         assert_eq!(info.color_type, png::ColorType::Rgba);
-        let alphas: Vec<_> = pixels.chunks_exact(4).map(|rgba| rgba[3]).collect();
+        assert_eq!((info.width, info.height), (3, 3));
+        let alphas: [u8; 9] = std::array::from_fn(|i| pixels[i * 4 + 3]);
         assert_eq!(alphas, [0, 255, 0, 255, 255, 255, 0, 255, 0]);
     }
 
