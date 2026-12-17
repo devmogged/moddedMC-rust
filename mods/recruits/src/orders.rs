@@ -224,21 +224,33 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 Some(name) => Some(crate::groups::resolve(world, owner, name)?),
                 None => None,
             };
+            // MessageMountEntity selects the mount as an Entity, not a
+            // LivingEntity. Check the one target's body separately so boats
+            // and carts need not be included in every recruit scan.
+            let (body_min, body_max) = sender.body().map_or((at, at), |body| (body.min, body.max));
+            let (min, max) = crate::units::army_command_bounds(body_min, body_max);
+            if index <= 2 {
+                let target_id = mobs.by_uuid(world, &target?)?;
+                let in_range = entities.with_entity(world, target_id, |target| {
+                    target.body().is_some_and(|bounds| {
+                        (0..3).all(|axis| {
+                            bounds.max[axis] > min[axis] && bounds.min[axis] < max[axis]
+                        })
+                    })
+                })?;
+                if !in_range {
+                    return None;
+                }
+            }
             let nearby = entities.entities_matching(
                 world,
-                at.map(|v| v - 100.),
-                at.map(|v| v + 100.),
+                min,
+                max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
                     | moddedmc_api::entities::ENTITY_PUSH_IGNORED
                     | moddedmc_api::abi::ENTITY_NON_LIVING,
             );
-            if index <= 2 {
-                let target_id = mobs.by_uuid(world, &target?)?;
-                if !nearby.contains(&target_id) {
-                    return None;
-                }
-            }
             let fire_pos = if matches!(index, 5 | 6) {
                 let eye = [at[0], at[1] + sender.eye_height()?, at[2]];
                 let yaw = f64::from(view.yaw).to_radians();

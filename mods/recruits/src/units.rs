@@ -182,7 +182,7 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
     }
 }
 
-fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (
         min.map(|value| value - ARMY_COMMAND_RANGE),
         max.map(|value| value + ARMY_COMMAND_RANGE),
