@@ -69,7 +69,13 @@ client read_screen {"button_label":"Sort: Group"}
 client assert_result {"pointer":"/button/clickable","equals":true}
 client read_screen {"button_label":"aaa_compass_test:near_ring"}
 client assert_result {"pointer":"/button/clickable","equals":true}
-# Reading order: far, near; never eligible, unplaced; member A, member B.
+# The two ring rows must be distinct and far must lie entirely above near.
+client read_screen {"button_above":{"upper":"aaa_compass_test:far_ring","lower":"aaa_compass_test:near_ring"}}
+client assert_result {"pointer":"/button_above","equals":true}
+client read_screen {"button_above":{"upper":"aaa_compass_test:near_ring","lower":"aaa_compass_test:far_ring"}}
+client assert_result {"pointer":"/button_above","equals":false}
+# The screenshot still preserves the remaining group rows for visual review.
+# Expected screenshot order: far, near; never eligible, unplaced; member A, member B.
 client screenshot {"name":"explorer-group-order"}
 client-step 10 screen_click {"label":"aaa_compass_test:near_ring"}
 client assert_result {"pointer":"/handled","equals":true}
