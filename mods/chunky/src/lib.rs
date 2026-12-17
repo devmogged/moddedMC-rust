@@ -704,11 +704,28 @@ chunks={done}
 }
 
 fn parse_task(text: &str) -> Option<SavedTask> {
-    let value = |key: &str| {
-        text.lines()
-            .filter_map(|line| line.trim().split_once('='))
-            .find_map(|(name, value)| (name == key).then_some(value.trim()))
-    };
+    let mut fields = BTreeMap::new();
+    for (name, value) in text.lines().filter_map(|line| line.trim().split_once('=')) {
+        // Unfamiliar extension keys are harmless. Known fields must be unique.
+        if matches!(
+            name,
+            "center-x"
+                | "center-z"
+                | "radius"
+                | "radius-z"
+                | "shape"
+                | "order"
+                | "rate-limit"
+                | "chunks"
+                | "snapshot"
+                | "snapshot-total"
+                | "owner-uuid"
+        ) && fields.insert(name, value.trim()).is_some()
+        {
+            return None;
+        }
+    }
+    let value = |key: &str| fields.get(key).copied();
     let number = |key: &str| bounded_number(value(key)?.parse().ok()?);
     let pattern = Pattern::from_checkpoint(value("order"))?;
     let shape = Shape::parse(value("shape")?)?;
@@ -807,6 +824,19 @@ fn legacy_checkpoint_is_only_promoted_after_validation() {
         done: 3,
         owner: Some([9; 16]),
     });
+    let ambiguous = format!("{valid}chunks=4\n");
+    fs::write(&legacy, &ambiguous).unwrap();
+    assert!(read().is_none());
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), ambiguous);
+
+    // An unfamiliar extension may be repeated without changing old work.
+    fs::write(&legacy, format!("{valid}extension=1\nextension=2\n")).unwrap();
+    let saved = read().unwrap();
+    assert_eq!(saved.done, 3);
+    assert!(!legacy.exists());
+    fs::remove_file(&primary).unwrap();
+
     fs::write(&legacy, &valid).unwrap();
     fs::write(&primary, "chunks=bad-current\n").unwrap();
     assert!(read().is_none());
@@ -824,6 +854,35 @@ fn legacy_checkpoint_is_only_promoted_after_validation() {
     assert!(!legacy.exists());
     fs::remove_file(&primary).unwrap();
     fs::remove_dir(&base).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn checkpoint_rejects_duplicate_traversal_and_list_snapshot_fields() {
+    let selection = Selection {
+        pattern: Pattern::Csv,
+        snapshot: Some(Snapshot { id: 7, total: 9 }),
+        ..Selection::default()
+    };
+    let text = task_text(SavedTask {
+        selection,
+        done: 4,
+        owner: Some([9; 16]),
+    });
+    for conflicting in [
+        "chunks=5",
+        "order=world",
+        "snapshot=0000000000000008",
+        "snapshot-total=10",
+        "owner-uuid=08080808080808080808080808080808",
+        "radius-z=14\nradius-z=16",
+    ] {
+        assert!(parse_task(&format!("{text}{conflicting}\n")).is_none());
+    }
+    let saved = parse_task(&text).unwrap();
+    let snapshot = saved.selection.snapshot.unwrap();
+    assert_eq!((saved.done, snapshot.id, snapshot.total), (4, 7, 9));
+    assert_eq!(saved.owner, Some([9; 16]));
 }
 
 fn remove_saved_task(world: &str) -> std::io::Result<bool> {
