@@ -7,10 +7,58 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-Add-Type -AssemblyName System.Drawing
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
 . "$PSScriptRoot/crucible-rig.ps1"
+
+# PowerShell can resolve Drawing enum constants at compile time, even on an
+# untaken branch. Keep this path in a function compiled only on Windows.
+function Write-IgnivorusFramesWindows($pack, $inputJar, $textureFrames) {
+    foreach ($path in $textureFrames.Keys) {
+        $entry = $inputJar.GetEntry($path)
+        if (!$entry) { throw "Missing release flipbook $path" }
+        $reader = $entry.Open()
+        try {
+            $bitmap = [Drawing.Bitmap]::new($reader)
+            try {
+                if ($bitmap.Height % 2 -ne 0) { throw "Odd flipbook height: $path" }
+                $height = [int]($bitmap.Height / 2)
+                foreach ($frame in 0..1) {
+                    $rect = [Drawing.Rectangle]::new(0, $height * $frame, $bitmap.Width, $height)
+                    $image = $bitmap.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                    try {
+                        $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
+                        try {
+                            $buffer = [IO.MemoryStream]::new()
+                            try {
+                                $image.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
+                                $buffer.Position = 0
+                                $buffer.CopyTo($writer)
+                            } finally { $buffer.Dispose() }
+                        } finally { $writer.Dispose() }
+                    } finally { $image.Dispose() }
+                }
+            } finally { $bitmap.Dispose() }
+        } finally { $reader.Dispose() }
+    }
+}
+
+function Write-IgnivorusFramesJava($pack, $source, $textureFrames) {
+    # One headless JDK invocation for all three flipbooks, top frame first.
+    $paths = @($textureFrames.Keys)
+    $frames = @(& java '-Djava.awt.headless=true' "$PSScriptRoot/SplitIgnivorusFrames.java" $source @paths)
+    if ($LASTEXITCODE -ne 0 -or $frames.Count -ne 2 * $paths.Count) {
+        throw 'Failed to split the Ignivorus flipbooks. Use a JDK with java on PATH.'
+    }
+    $nextFrame = 0
+    foreach ($path in $paths) {
+        foreach ($frame in 0..1) {
+            $bytes = [Convert]::FromBase64String($frames[$nextFrame++])
+            $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
+            try { $writer.Write($bytes, 0, $bytes.Length) } finally { $writer.Dispose() }
+        }
+    }
+}
 
 $source = (Resolve-Path -LiteralPath $Jar).Path
 $releaseHash = '1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532'
@@ -682,32 +730,13 @@ try {
                 $writer = [IO.StreamWriter]::new($pack.CreateEntry($path).Open(), [Text.UTF8Encoding]::new($false))
                 try { $writer.Write($files[$path]) } finally { $writer.Dispose() }
             }
-            foreach ($path in $textureFrames.Keys) {
-                $entry = $inputJar.GetEntry($path)
-                if (!$entry) { throw "Missing release flipbook $path" }
-                $reader = $entry.Open()
-                try {
-                    $bitmap = [Drawing.Bitmap]::new($reader)
-                    try {
-                        if ($bitmap.Height % 2 -ne 0) { throw "Odd flipbook height: $path" }
-                        $height = [int]($bitmap.Height / 2)
-                        foreach ($frame in 0..1) {
-                            $rect = [Drawing.Rectangle]::new(0, $height * $frame, $bitmap.Width, $height)
-                            $image = $bitmap.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
-                            try {
-                                $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
-                                try {
-                                    $buffer = [IO.MemoryStream]::new()
-                                    try {
-                                        $image.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
-                                        $buffer.Position = 0
-                                        $buffer.CopyTo($writer)
-                                    } finally { $buffer.Dispose() }
-                                } finally { $writer.Dispose() }
-                            } finally { $image.Dispose() }
-                        }
-                    } finally { $bitmap.Dispose() }
-                } finally { $reader.Dispose() }
+            if ($textureFrames.Count -gt 0) {
+                if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+                    Add-Type -AssemblyName System.Drawing
+                    Write-IgnivorusFramesWindows $pack $inputJar $textureFrames
+                } else {
+                    Write-IgnivorusFramesJava $pack $source $textureFrames
+                }
             }
         } finally { $pack.Dispose() }
     } finally { $inputJar.Dispose() }
