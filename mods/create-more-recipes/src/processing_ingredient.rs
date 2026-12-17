@@ -1,6 +1,6 @@
 //! Compile supported NeoForge item ingredients before a processing recipe can claim a catalyst.
 //! The outer map keeps simple recipes on one item-ID lookup per stack.
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use fastnbt::Value;
 use moddedmc_api::stacks::ItemStacks;
@@ -93,6 +93,28 @@ impl ItemInput {
         self.0
             .get(id)
             .is_some_and(|r| r.matches(&|components| components.matches(saved, stacks)))
+    }
+
+    pub fn matching_defaults(&self, stacks: ItemStacks) -> Option<HashSet<String>> {
+        self.select_defaults(|id, rule| {
+            let stack = ProcessingOutput::parse(&serde_json::json!({"id":id}))?.encode(stacks)?;
+            Some(rule.matches(&|components| components.matches(&stack, stacks)))
+        })
+    }
+
+    fn select_defaults(
+        &self,
+        mut matches: impl FnMut(&str, &Rule) -> Option<bool>,
+    ) -> Option<HashSet<String>> {
+        let mut ids = HashSet::new();
+        for (id, rule) in &self.0 {
+            // Plain item membership is already validated. For predicates,
+            // failure to read default components is not a negative match.
+            if matches!(rule, Rule::Item) || matches(id, rule)? {
+                ids.insert(id.clone());
+            }
+        }
+        (!ids.is_empty()).then_some(ids)
     }
 }
 
@@ -448,9 +470,43 @@ mod tests {
     }
 
     #[test]
+    fn default_stack_matching_preflights_policy_and_refuses_missing_data() {
+        let input = ItemInput(parse(json!({"type":"neoforge:difference",
+            "base":{"type":"neoforge:intersection","children":[
+                {"tag":"example:sands"},
+                {"type":"neoforge:components","items":"#example:sands","components":{"mark":0}}
+            ]},
+            "subtracted":{"type":"neoforge:components","items":"#example:sands","components":{"cost":4}}
+        })).unwrap());
+        let defaults = input
+            .select_defaults(|id, _| {
+                let cost = if id == "minecraft:red_sand" { 4 } else { 0 };
+                Some(check(&input.0, id, 0, cost))
+            })
+            .unwrap();
+        assert_eq!(defaults, HashSet::from(["minecraft:sand".to_owned()]));
+        assert!(
+            input
+                .select_defaults(|id, _| (id == "minecraft:sand").then_some(true))
+                .is_none()
+        );
+        assert!(input.select_defaults(|_, _| Some(false)).is_none());
+
+        let plain = ItemInput(parse(json!({"item":"gravel"})).unwrap());
+        assert_eq!(
+            plain
+                .select_defaults(|_, _| panic!("plain sets need no stack query"))
+                .unwrap(),
+            HashSet::from(["minecraft:gravel".to_owned()])
+        );
+    }
+
+    #[test]
     fn requires_unambiguous_shapes_and_bounds_expression_size() {
         for invalid in [
             json!({"type":"neoforge:compound","children":[]}),
+            json!({"type":"neoforge:components","item":"sand"}),
+            json!({"item":"sand","tag":"example:sands"}),
             json!({"type":"neoforge:compound","children":["sand"],"ingredients":["sand"]}),
             json!({"type":"neoforge:intersection","ingredients":["sand"]}),
             json!({"type":"neoforge:components","items":["sand","#example:sands"],"components":{"mark":1}}),

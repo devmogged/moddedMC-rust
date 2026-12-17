@@ -46,12 +46,21 @@ on legacy saves. Exhausting a valid tank removes its fluid entry.
 
 The [recipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/BlockSpoutingRecipe.java#L30-L78)
 uses one block ingredient and one sized fluid. The first block result
-transforms the work cell; remaining rolls produce items. The spout accepts
-`fluid_stack` / `fluid_tag` and `neoforge:single` / `neoforge:tag`, not
-arbitrary NeoForge predicates. It shares flat and wrapped result decoding
-with CMR fan processing. Before matching a spout recipe, the host must
+transforms the work cell; remaining rolls produce items. For sized fluids,
+the spout accepts `fluid_stack` / `fluid_tag` and `neoforge:single` /
+`neoforge:tag`, not arbitrary fluid predicates. It shares flat and wrapped
+result decoding with CMR fan processing. Before matching a spout recipe, the host must
 accept every result stack and return its requested components. A malformed
 component or count cannot be discarded to make a cheaper valid recipe.
+
+The work block is tested as its default registered item stack, as in
+`BlockSpoutingRecipe.testBlock`. The spout can use the supported composite
+item predicates described below, separately from its sized fluid. It does
+not read a block entity's payload as item data. The result is cached per
+recipe resource generation. The [default-input fixture](../../tests/fixtures/cmr-block-spout-default-inputs.toml)
+covers a typed item-first recipe, matching default components, a default
+excluded by a fluid-first recipe, a missing component and an unknown guard,
+with exact state and fluid checks across a saved restart.
 
 The [synthetic result fixture](../../tests/fixtures/cmr-block-spout-results.toml)
 uses a local datapack, not an additional shipped recipe. It tests two
