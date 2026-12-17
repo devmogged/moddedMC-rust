@@ -11,7 +11,10 @@ use crate::{
     inventory::{Compound, decode_stack},
 };
 
-const SERIALIZER: &str = "sophisticatedstorage:storage_dye";
+// The internal serializer is owned by the loaded .mmc id, while the
+// recipe resource path retains the release namespace and public id. Third-party
+// datapacks using the upstream custom type alias are not registered here.
+const SERIALIZER: &str = "sophisticated-storage:storage_dye";
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crafting::require()
@@ -131,6 +134,16 @@ fn craft(recipe: &NativeRecipe<'_>) -> Option<Finished> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packaged_recipe_uses_the_module_owned_serializer() {
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/sophisticatedstorage/recipe/storage_dye.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["type"].as_str(), Some(SERIALIZER));
+        assert!(SERIALIZER.starts_with("sophisticated-storage:"));
+    }
 
     #[test]
     fn dye_column_checks_cover_center_overlap_and_grid_padding() {
