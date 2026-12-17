@@ -801,8 +801,28 @@ python scripts/port_curios.py cache/release.jar --add-slots example/items/Access
 Review the helper implementation first. The report records the release digest,
 supplier, setter descriptor, direct item tag and modifier fragment. It does
 not infer semantics from a method name. The probe uses a diamond and marked
-emeralds for one to seven grants from a zero-size slot. Run a separate scenario
-with the actual items after wiring the modifier into the native package.
+emeralds for one to seven grants from a zero-size slot.
+
+For an existing provider, review the item subclass and the attribute record
+constructor as well. The second helper must return the first helper's owner.
+Only a literal slot followed by an inline array of additive vanilla attribute
+records qualifies. Computed values, repeated attributes and unknown operations
+stay in the report for review.
+
+```text
+python scripts/port_curios.py cache/release.jar --add-slots example/Accessory.grant --attributes example/Pin.apply example/Bonus --probe example:bag cache/native-wear.txt --wear example:pin
+```
+
+A port's generator can call `port_curios.bind_defaults(catalog, report, keys)`
+to add only the selected modifiers to a copy of its existing item catalog.
+Pin the release digest and verify the slot definitions and tags separately.
+Missing registrations, conflicting modifiers or mismatched factory properties
+stop the update. The native probe supplies no stack components. It checks a
+zero baseline for armor, toughness or luck, fills the granted cells, refuses
+an extra item, restarts and removes the provider. Use `--overflow` to crash
+during the first displaced drop and check two recovery boots. For a combined
+pack, pass the provider's zero-based `--position` and the menu's `--rows`.
+This probe requires the row count to stay fixed when the slots are granted.
 
 For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal.
 

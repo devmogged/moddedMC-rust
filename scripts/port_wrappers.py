@@ -86,7 +86,7 @@ def tab_registries(methods, registers):
 
 def group_end(code, start):
     """Skip a complete array literal of static group constants, with no arbitrary instructions."""
-    if start + 1 >= len(code) or code[start][0] != "INT" or code[start+1] != ("ANEWARRAY",):
+    if start + 1 >= len(code) or code[start][0] != "INT" or code[start+1][0] != "ANEWARRAY":
         return
     count = int(code[start][1])
     end = start + 2 + 4 * count
@@ -95,7 +95,7 @@ def group_end(code, start):
     for n in range(count):
         i = start + 2 + n * 4
         if (code[i:i+2] != [("DUP",), ("INT", str(n))] or code[i+2][0] != "GETSTATIC"
-                or code[i+3] != ("AASTORE",)):
+                or code[i+2][3] != f"L{code[start+1][1]};" or code[i+3] != ("AASTORE",)):
             return
     return end
 
