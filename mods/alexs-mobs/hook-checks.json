@@ -66,9 +66,10 @@
     "native_operation": "moddedmc:interaction.on_pre_use_ray",
     "scenarios": [
       "alexs-mobs-lava-bottle",
-      "alexs-mobs-lava-bottle-disabled"
+      "alexs-mobs-lava-bottle-disabled",
+      "alexs-mobs-elephant-charge"
     ],
-    "review": "Glass-bottle branch only: obstructed, flowing and source lava, survival fire and debit, one overflow drop across reboot, creative offhand, opt-out and vanilla water. The release also handles mounted wheat here; its independent use-item binding is not covered by this ray check.",
+    "review": "Both vanilla items use this pre-use dispatch. Check obstructed, flowing and source lava, Survival fire and debit, one overflow drop across reboot, Creative offhand, opt-out and water. Also check wheat via pack3_elephant::use_charge: owner riding, tusks, two hands, charge speed, healing, repeat-use gates and Creative. These are server interactions, not taming or animation evidence.",
     "mechanic": [
       "Alex's Mobs",
       "Equipment and special items"

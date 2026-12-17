@@ -1890,6 +1890,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::wandering_trades::require()?;
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
+    moddedmc_api::player_transactions::require()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     content::require()?.require_extension(content::WorldExtension::BlockSolid)?;

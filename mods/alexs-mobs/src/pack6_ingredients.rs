@@ -13,17 +13,23 @@ const ANCIENT_DART_LOOT: &str = "alexsmobs:chests/ancient_dart";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
 
-fn fill_lava_bottle(ctx: &PreUseRay<'_>) -> bool {
-    try_fill_lava_bottle(ctx).is_some()
+// ServerEvents.onUseItem receives vanilla items too. on_use_item is
+// dispatched by the item's owning mod and therefore cannot see either one.
+fn vanilla_use(ctx: &PreUseRay<'_>) -> bool {
+    let Ok(stack) = fastnbt::from_bytes::<super::MobNbt>(ctx.stack_nbt) else {
+        return false;
+    };
+    let Some(fastnbt::Value::String(id)) = stack.get("id") else {
+        return false;
+    };
+    match id.as_str() {
+        "minecraft:wheat" => super::pack3_elephant::use_charge(ctx, stack),
+        GLASS_BOTTLE if super::config::lava_bottle_enabled() => try_fill_lava_bottle(ctx).is_some(),
+        _ => false,
+    }
 }
 
 fn try_fill_lava_bottle(ctx: &PreUseRay<'_>) -> Option<()> {
-    let stack: super::MobNbt = fastnbt::from_bytes(ctx.stack_nbt).ok()?;
-    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == GLASS_BOTTLE)
-        || !super::config::lava_bottle_enabled()
-    {
-        return None;
-    }
     let delta: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
     let length = delta.iter().map(|n| n * n).sum::<f64>().sqrt();
     if length <= 0.0 {
@@ -431,7 +437,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_pre_use_ray(reg, fill_lava_bottle)?;
+        .on_pre_use_ray(reg, vanilla_use)?;
     fireproof.add_item(
         reg,
         &Item {

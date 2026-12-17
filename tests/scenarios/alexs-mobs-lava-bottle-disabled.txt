@@ -27,6 +27,7 @@ await 20 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
 await-cmd 5 ^No items were found && clear tester alexsmobs:lava_bottle 0
 cmd setblock 1027 301 1030 minecraft:water
+await-cmd 5 ^Test passed && execute if block 1027 301 1030 minecraft:water[level=0]
 bot use-item main
 await 10 \[bot\] did: use-item main
 await-cmd 5 following entity data: "minecraft:potion" && data get entity tester Inventory[{Slot:0b}].id
