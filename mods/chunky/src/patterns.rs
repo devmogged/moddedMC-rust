@@ -254,9 +254,21 @@ fn append_interior(
     );
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RegionStep {
+    SkipFull,
+    Generate,
+    Stop(&'static str),
+}
+
+struct RegionRead {
+    statuses: Option<Box<[u8; 1024]>>,
+    rechecked: bool,
+}
+
 #[derive(Default)]
 pub(super) struct RegionCache {
-    regions: HashMap<ChunkPos, Box<[u8; 1024]>>,
+    regions: HashMap<ChunkPos, RegionRead>,
     pending: Option<ChunkPos>,
 }
 
@@ -273,43 +285,74 @@ impl RegionCache {
         force: bool,
         active: impl Fn() -> bool,
         request: impl FnOnce(ChunkPos) -> bool,
-    ) -> Option<u8> {
+    ) -> Option<RegionStep> {
         if self.waiting() || !active() {
             return None;
         }
         if force {
-            return Some(REGION_STATUS_UNKNOWN);
+            return Some(RegionStep::Generate);
         }
         let (region, index) = Self::key(pos);
-        if let Some(statuses) = self.regions.get(&region) {
-            return Some(statuses[index]);
+        if let Some(read) = self.regions.get(&region) {
+            let Some(statuses) = &read.statuses else {
+                return Some(RegionStep::Stop("region status unavailable"));
+            };
+            match statuses[index] {
+                REGION_STATUS_FULL => return Some(RegionStep::SkipFull),
+                REGION_STATUS_EMPTY | REGION_STATUS_PARTIAL => return Some(RegionStep::Generate),
+                // Retry a transient unknown once per region, not once per slot.
+                REGION_STATUS_UNKNOWN if !read.rechecked => {}
+                REGION_STATUS_UNKNOWN => {
+                    return Some(RegionStep::Stop("chunk status still unknown after recheck"));
+                }
+                _ => return Some(RegionStep::Stop("invalid chunk status")),
+            }
         }
         self.pending = Some(region);
         if request(region) {
             return None;
         }
-        // Rejected requests own no callback. Keep the previous fallback and
-        // recheck a pause/cancellation that arrived inside the host call.
-        self.complete(None);
-        active().then_some(REGION_STATUS_UNKNOWN)
+        // A rejected request owns no callback. Pause/cancel can race the call.
+        self.pending = None;
+        active().then_some(RegionStep::Stop("region status request rejected"))
     }
 
     pub fn complete(&mut self, status: Option<Box<[u8; 1024]>>) {
         let Some(region) = self.pending.take() else {
             return;
         };
+        if let Some(read) = self.regions.get_mut(&region) {
+            read.rechecked = true;
+            // A completion can promote an earlier slot while this read is pending.
+            // Only fill holes; never downgrade a slot we already know is full.
+            if let (Some(old), Some(new)) = (&mut read.statuses, status) {
+                for (slot, observed) in old.iter_mut().zip(new.iter()) {
+                    if *slot == REGION_STATUS_UNKNOWN {
+                        *slot = *observed;
+                    }
+                }
+            } else {
+                read.statuses = None;
+            }
+            return;
+        }
         if self.regions.len() >= 128 {
             self.regions.clear();
         }
         self.regions.insert(
             region,
-            status.unwrap_or_else(|| Box::new([REGION_STATUS_UNKNOWN; 1024])),
+            RegionRead {
+                statuses: status,
+                rechecked: false,
+            },
         );
     }
 
     pub fn set_full(&mut self, pos: ChunkPos) {
         let (region, index) = Self::key(pos);
-        if let Some(statuses) = self.regions.get_mut(&region) {
+        if let Some(read) = self.regions.get_mut(&region)
+            && let Some(statuses) = &mut read.statuses
+        {
             statuses[index] = REGION_STATUS_FULL;
         }
     }
@@ -320,10 +363,6 @@ impl RegionCache {
             ((z & 31) * 32 + (x & 31)) as usize,
         )
     }
-}
-
-pub(super) fn requires_full_generation(status: u8) -> bool {
-    matches!(status, REGION_STATUS_EMPTY | REGION_STATUS_PARTIAL)
 }
 
 #[cfg(test)]
@@ -357,12 +396,12 @@ mod status_tests {
         active.set(true);
         assert_eq!(
             cache.poll(pos, false, running, |_| unreachable!()),
-            Some(REGION_STATUS_PARTIAL)
+            Some(RegionStep::Generate)
         );
         cache.set_full(pos);
         assert_eq!(
             cache.poll(pos, false, running, |_| unreachable!()),
-            Some(REGION_STATUS_FULL)
+            Some(RegionStep::SkipFull)
         );
     }
 
@@ -429,16 +468,134 @@ mod status_tests {
         assert!(!cache.waiting());
         active.set(true);
         assert_eq!(
-            cache.poll(pos, false, running, |_| unreachable!()),
-            Some(REGION_STATUS_UNKNOWN)
+            cache.poll(pos, false, running, |_| false),
+            Some(RegionStep::Stop("region status request rejected"))
         );
+        assert!(!cache.waiting());
         let other = ChunkPos(32, 0);
         assert_eq!(cache.poll(other, false, running, |_| true), None);
         cache.complete(None);
         assert!(!cache.waiting());
         assert_eq!(
             cache.poll(other, false, running, |_| unreachable!()),
-            Some(REGION_STATUS_UNKNOWN)
+            Some(RegionStep::Stop("region status unavailable"))
+        );
+    }
+
+    #[test]
+    fn a_single_refresh_fills_unknowns_without_downgrading_completed_slots() {
+        let mut cache = RegionCache::default();
+        let pos = ChunkPos(0, 0);
+        assert_eq!(cache.poll(pos, false, || true, |_| true), None);
+        let mut states = Box::new([REGION_STATUS_UNKNOWN; 1024]);
+        states[0] = REGION_STATUS_EMPTY;
+        states[1] = REGION_STATUS_PARTIAL;
+        states[2] = REGION_STATUS_FULL;
+        states[5] = u8::MAX;
+        cache.complete(Some(states));
+        let poll = |cache: &mut RegionCache, x, force| {
+            cache.poll(ChunkPos(x, 0), force, || true, |_| unreachable!())
+        };
+        for x in [0, 1] {
+            assert_eq!(poll(&mut cache, x, false), Some(RegionStep::Generate));
+        }
+        assert_eq!(poll(&mut cache, 2, false), Some(RegionStep::SkipFull));
+        assert_eq!(poll(&mut cache, 2, true), Some(RegionStep::Generate));
+        assert_eq!(
+            poll(&mut cache, 5, false),
+            Some(RegionStep::Stop("invalid chunk status"))
+        );
+
+        let unknown = ChunkPos(3, 0);
+        assert_eq!(cache.poll(unknown, false, || true, |_| true), None);
+        assert!(cache.waiting());
+        assert_eq!(poll(&mut cache, 3, true), None);
+        cache.set_full(pos);
+        let mut refreshed = Box::new([REGION_STATUS_UNKNOWN; 1024]);
+        refreshed[0] = REGION_STATUS_EMPTY;
+        refreshed[3] = REGION_STATUS_FULL;
+        refreshed[6] = REGION_STATUS_PARTIAL;
+        cache.complete(Some(refreshed));
+        assert_eq!(poll(&mut cache, 0, false), Some(RegionStep::SkipFull));
+        assert_eq!(poll(&mut cache, 3, false), Some(RegionStep::SkipFull));
+        assert_eq!(poll(&mut cache, 6, false), Some(RegionStep::Generate));
+        assert_eq!(
+            poll(&mut cache, 4, false),
+            Some(RegionStep::Stop("chunk status still unknown after recheck"))
+        );
+        assert_eq!(poll(&mut cache, 4, true), Some(RegionStep::Generate));
+    }
+
+    #[test]
+    fn paused_recheck_and_failed_batch_resume_at_the_first_unverified_chunk() {
+        use crate::{SavedTask, completed_prefix, parse_task, write_checkpoint_file};
+        use std::{
+            collections::BTreeMap,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+
+        let selection = Selection {
+            radius: 32.0,
+            ..Selection::default()
+        };
+        let positions: Vec<_> = selection.chunks_from(0, selection.total()).collect();
+        let sent = 6;
+        let pos = positions[sent as usize];
+        let mut cache = RegionCache::default();
+        for _ in 0..2 {
+            assert_eq!(cache.poll(pos, false, || true, |_| true), None);
+            cache.complete(Some(Box::new([REGION_STATUS_UNKNOWN; 1024])));
+            assert_eq!(cache.poll(pos, false, || false, |_| unreachable!()), None);
+        }
+        assert!(matches!(
+            cache.poll(pos, false, || true, |_| unreachable!()),
+            Some(RegionStep::Stop(_))
+        ));
+        assert!(!cache.waiting());
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("chunky-{}-{nonce}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("task.txt");
+        let verify = |pending: &BTreeMap<u64, u64>, failed, expected: usize| {
+            write_checkpoint_file(
+                path.clone(),
+                SavedTask {
+                    selection,
+                    done: completed_prefix(pending, sent, failed),
+                    owner: Some([9; 16]),
+                },
+            )
+            .unwrap();
+            let saved = parse_task(&fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved.owner, Some([9; 16]));
+            assert_eq!(saved.done, expected as u64);
+            assert!(
+                saved
+                    .selection
+                    .chunks_from(saved.done, saved.selection.total())
+                    .eq(positions[expected..].iter().copied())
+            );
+        };
+        let mut pending = BTreeMap::from([(2, 0), (4, 0)]);
+        verify(&pending, u64::MAX, 2);
+        pending.remove(&2);
+        pending.remove(&4);
+        verify(&pending, 4, 4);
+        verify(&pending, u64::MAX, 6);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(dir).unwrap();
+
+        // A continued task starts with a fresh cache and reads the blocked position again.
+        let mut resumed = RegionCache::default();
+        assert_eq!(resumed.poll(pos, false, || true, |_| true), None);
+        resumed.complete(Some(Box::new([REGION_STATUS_FULL; 1024])));
+        assert_eq!(
+            resumed.poll(pos, false, || true, |_| unreachable!()),
+            Some(RegionStep::SkipFull)
         );
     }
 }

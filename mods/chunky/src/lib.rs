@@ -24,7 +24,7 @@ mod traversal_tests;
 mod trim;
 
 use notices::Recipient;
-use patterns::{RegionCache, Snapshot};
+use patterns::{RegionCache, RegionStep, Snapshot};
 use shapes::Shape;
 
 use moddedmc_api::{
@@ -846,7 +846,10 @@ fn save_task(task: &Task, prefix: u64) {
 }
 
 fn write_checkpoint(world: &str, saved: SavedTask) -> std::io::Result<()> {
-    let file = task_file(world);
+    write_checkpoint_file(task_file(world), saved)
+}
+
+fn write_checkpoint_file(file: PathBuf, saved: SavedTask) -> std::io::Result<()> {
     let temp = file.with_extension("tmp");
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir)?;
@@ -1032,7 +1035,7 @@ fn run(
             }
             // A cold saved region can take longer than the checkpoint interval.
             // Keep handling pause, cancel, completions and checkpoints meanwhile.
-            let Some(status) = cache.poll(
+            let Some(step) = cache.poll(
                 pos,
                 config.force_load_existing_chunks,
                 active,
@@ -1045,12 +1048,25 @@ fn run(
             ) else {
                 break;
             };
-            if status == moddedmc_api::abi::REGION_STATUS_FULL {
-                positions.next();
-                sent += 1;
-                task.done.fetch_add(1, Relaxed);
-                *lock(&task.current) = pos;
-                continue;
+            match step {
+                RegionStep::SkipFull => {
+                    positions.next();
+                    sent += 1;
+                    task.done.fetch_add(1, Relaxed);
+                    *lock(&task.current) = pos;
+                    continue;
+                }
+                RegionStep::Stop(reason) => {
+                    // Existence alone doesn't establish Full, and force-loading an
+                    // unreadable slot could regenerate it. Leave this cursor unsent.
+                    moddedmc_api::warn(&format!(
+                        "[Chunky] {} chunk ({}, {}): {reason}; check saved terrain before continuing.",
+                        task.world, pos.0, pos.1
+                    ));
+                    task.stopping.store(true, Relaxed);
+                    break;
+                }
+                RegionStep::Generate => {}
             }
             let now = Instant::now();
             if rate.wake_at(now, pending.len()) > now {
@@ -1071,14 +1087,7 @@ fn run(
                     generated,
                 });
             };
-            let accepted = if config.force_load_existing_chunks
-                || patterns::requires_full_generation(status)
-            {
-                chunks.generate_full(&task.world, pos.0, pos.1, complete)
-            } else {
-                chunks.ensure_generated(&task.world, pos.0, pos.1, complete)
-            };
-            if !accepted {
+            if !chunks.generate_full(&task.world, pos.0, pos.1, complete) {
                 fail(pos, "generation request refused");
                 break;
             }
@@ -1143,7 +1152,7 @@ fn run(
     }
 
     if task.stopping.load(Relaxed) && !task.cancelled.load(Relaxed) {
-        save_task(task, sent.min(failed_at));
+        save_task(task, completed_prefix(&pending, sent, failed_at));
         moddedmc_api::info(&format!(
             "[Chunky] Task stopped for {}; /chunky continue resumes it.",
             task.world
