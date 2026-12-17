@@ -76,3 +76,12 @@ selector or unreadable result fails the comparison. The probe does not
 generate a block or certify placement behavior. Run `farmersdelight-wild-crops`
 for the actual Survival uses and `farmersdelight-wild-rice-neighbors` for
 source-water restoration, support and loot.
+
+To review the wild crops, omit the rice-only selectors. For direct
+`FlowerBlock` subclasses that forward the same holder, integer duration
+(converted to float) and copied settings, the report includes
+`flower_constructor`. It records the literal `MobEffects` field and
+constructor argument, **not** a registry ID, a tick count or proof of
+crafting. Check those against the source Minecraft version. The six
+1.3.4 rows match the release's `minecraft:small_flowers` item additions;
+wild rice isn't one of them.

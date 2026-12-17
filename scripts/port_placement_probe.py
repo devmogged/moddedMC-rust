@@ -43,6 +43,23 @@ def direct_copy(code, owner):
     return code[-2] == ("INVOKESPECIAL", owner, "<init>", f"({prefix}{SETTINGS})V")
 
 
+def flower_constructor(tables, owner, code):
+    """Evidence only: literal arguments forwarded unmodified to vanilla's flower constructor."""
+    parent = blocks.BASE + "FlowerBlock"
+    if len(code) != 8 or (owner, "<type>", parent) not in tables or not direct_copy(code, owner):
+        return None
+    effect, duration = code[2][2], int(code[3][1])
+    # I2F is exact for all nonnegative integers through 2**24.
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,127}", effect) or not 0 <= duration <= 2**24:
+        return None
+    if tables.get((owner, "<init>", code[-2][3])) == [
+        ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("I2F",), ("LOAD", "3"),
+        ("INVOKESPECIAL", parent, "<init>", f"({HOLDER}F{SETTINGS})V"), ("RETURN",),
+    ]:
+        return dict(mob_effect_field=effect, duration_argument=duration)
+    return None
+
+
 def declarations(methods, tables):
     """Bind literal instance overrides to unique registered factories. No subclasses inferred."""
     candidates = [(f"{ns}:{key}", factory) for ns, key, factory, _, _ in blocks.block_declarations(methods)]
@@ -68,6 +85,8 @@ def declarations(methods, tables):
             review[key] = "unverified direct copy"
         else:
             found[key] = dict(owner=owner, factory=list(factory), copied=code[-4][2], expected=body[1][1] == "1")
+            if arguments := flower_constructor(tables, owner, code):
+                found[key]["flower_constructor"] = arguments
     return found, review
 
 

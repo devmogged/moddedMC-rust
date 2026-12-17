@@ -34,6 +34,11 @@ class PlacementReader(JavaFixture):
                 }
             """,
             "net/minecraft/world/level/block/Blocks": "public class Blocks { public static Block GRASS; }",
+            "net/minecraft/world/level/block/FlowerBlock": """
+                public class FlowerBlock extends Block {
+                    protected FlowerBlock(net.minecraft.core.Holder h, float seconds, Properties p) { super(p); }
+                }
+            """,
             "net/minecraft/world/level/block/state/BlockState": "public class BlockState {}",
             "net/minecraft/world/item/context/BlockPlaceContext": "public class BlockPlaceContext {}",
             "net/minecraft/core/Holder": "public class Holder {}",
@@ -69,9 +74,20 @@ class PlacementReader(JavaFixture):
                     Static(Properties p) { super(p); }
                     public static boolean canBeReplaced(BlockState s, BlockPlaceContext ctx) { return false; }
                 }
+                class Brief extends FlowerBlock {
+                    Brief(Holder h, int n, Properties p) { super(h, n, p); }
+                    public boolean canBeReplaced(BlockState s, BlockPlaceContext c) { return false; }
+                }
+                class Longer extends FlowerBlock {
+                    Longer(Holder h, int n, Properties p) { super(h, n + 1, p); }
+                    public boolean canBeReplaced(BlockState s, BlockPlaceContext c) { return false; }
+                }
                 class Registry {
                     static final DeferredRegister<Block> B = DeferredRegister.createBlocks("demo");
                     static {
+                        B.register("brief", () -> new Brief(MobEffects.LUCK, 7, Properties.ofFullCopy(Blocks.GRASS)));
+                        B.register("longer", () -> new Longer(MobEffects.LUCK, 7, Properties.ofFullCopy(Blocks.GRASS)));
+                        B.register("lossy", () -> new Brief(MobEffects.LUCK, 16777217, Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("closed", () -> new Closed(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("open", () -> new Open(MobEffects.LUCK, 7, Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("mutated", () -> new Closed(Properties.ofFullCopy(Blocks.GRASS).mutate()));
@@ -90,7 +106,14 @@ class PlacementReader(JavaFixture):
             for file in (self.root / "demo").glob("*.class"):
                 jar.write(file, file.relative_to(self.root))
         _, (found, review) = probe.index(path)
-        self.assertEqual({key: row["expected"] for key, row in found.items()}, {"demo:closed": False, "demo:open": True})
+        self.assertEqual({key: row["expected"] for key, row in found.items()}, {
+            "demo:closed": False, "demo:open": True,
+            "demo:brief": False, "demo:longer": False, "demo:lossy": False,
+        })
+        self.assertEqual(found["demo:brief"]["flower_constructor"],
+                         dict(mob_effect_field="LUCK", duration_argument=7))
+        for key in ("demo:open", "demo:longer", "demo:lossy"):
+            self.assertNotIn("flower_constructor", found[key])
         self.assertEqual(found["demo:open"]["copied"], "GRASS")
         self.assertEqual(set(review), {"demo:dynamic", "demo:dup", "demo:static", "demo:mutated"})
         self.assertIn("ambiguous", review["demo:dup"])
