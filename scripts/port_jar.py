@@ -19,7 +19,7 @@ import port_classfile
 import port_data_maps
 from port_crafting import CRAFT_MENUS
 import port_mechanical
-from port_basin import BASIN_TYPES, normalize as normalize_basin
+from port_basin import BASIN_TYPES, normalize as normalize_basin, thermal_sources
 from port_cooking import STATIONS, station
 from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
@@ -569,6 +569,10 @@ def summary(report):
 
 
 def run(args):
+    if policy := getattr(args, "basin_thermal", None):
+        if policy.stat().st_size > 16_384:
+            raise ValueError("basin thermal provider policy exceeds 16 KiB")
+        args.basin_thermal_sources = thermal_sources(decode(policy.read_bytes(), policy)[0])
     after = Release(args.jar, basin_bucket=args.basin_bucket)
     before = Release(args.against, basin_bucket=args.basin_bucket) if args.against else None
     changes = list(after.changes(before))
@@ -746,6 +750,8 @@ def main(argv=None):
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="exercise direct alternatives and loader tag members in --craft scenarios")
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
+    parser.add_argument("--basin-thermal", type=Path, metavar="JSON",
+                        help="reviewed cooled/frozen block states for --basin checks")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
     if args.methods and not args.against:
@@ -789,6 +795,8 @@ def main(argv=None):
         parser.error("--item-alias requires --stonecut or --cook")
     if args.fluid and not (args.basin or args.bottling):
         parser.error("--fluid requires --basin or --bottling")
+    if args.basin_thermal and not args.basin:
+        parser.error("--basin-thermal requires --basin")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
