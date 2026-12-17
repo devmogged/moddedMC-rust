@@ -101,6 +101,28 @@ fn valid(chain: &[Rung]) -> Option<()> {
     Some(())
 }
 
+/// Validate the installed fixed slot order using each slot's effective identity
+/// (physical stack, or its saved memory filter when empty). A hole still
+/// consumes a rung. Items beyond the final decompression are incompatible.
+pub(crate) fn incompatible_slots<T: Clone + PartialEq>(
+    slots: &[Option<T>],
+    mut decompress: impl FnMut(&T) -> Option<T>,
+) -> Vec<usize> {
+    let Some(start) = slots.iter().position(Option::is_some) else {
+        return Vec::new();
+    };
+    let mut expected = slots[start].clone();
+    let mut rejects = Vec::new();
+    for (index, slot) in slots.iter().enumerate().skip(start) {
+        if let Some(present) = slot
+            && expected.as_ref() != Some(present)
+        {
+            rejects.push(index);
+        }
+        expected = expected.as_ref().and_then(&mut decompress);
+    }
+    rejects
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +135,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn admission_advances_across_holes_without_matching_the_wrong_rung() {
+        let next = |id: &&str| match *id {
+            "blue_ice" => Some("packed_ice"),
+            "packed_ice" => Some("ice"),
+            _ => None,
+        };
+        assert!(
+            incompatible_slots(&[None, Some("blue_ice"), None, Some("ice"), None], next).is_empty()
+        );
+        assert_eq!(
+            incompatible_slots(
+                &[Some("blue_ice"), None, Some("packed_ice"), Some("ice")],
+                next
+            ),
+            vec![2, 3]
+        );
+    }
     #[test]
     fn projections_are_overlapping_not_independent_inventories() {
         let chain = [r(1, 64, 1), r(2, 64, 9), r(3, 64, 4)];
