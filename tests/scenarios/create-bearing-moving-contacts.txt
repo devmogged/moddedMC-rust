@@ -22,20 +22,22 @@ cmd setblock 2790 281 2788 create:redstone_contact[facing=west,powered=false]
 cmd setblock 2792 281 2788 minecraft:redstone_lamp[lit=false]
 cmd kinetics 2790 279 2790 1
 await-cmd 10 ^Test passed$ && execute if block 2791 281 2790 minecraft:air if block 2791 281 2788 create:redstone_contact[facing=south,powered=false]
-await-cmd 12 block data: [12][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+await-cmd 24 ^Test passed$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] if block 2792 281 2788 minecraft:redstone_lamp[lit=true]
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 ^Test passed$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2792 281 2788 minecraft:redstone_lamp[lit=true]
 cmd save-all flush
 await 10 Saved the game
 bot quit
 stop
 
-start
-cmd tick freeze
-await 8 The game is frozen
+start frozen
 botstart tester
 await 25 \[bot\] joined as tester
 await-cmd 18 ^Test passed$ && execute if loaded 2790 280 2790 if block 2791 281 2790 minecraft:air
+cmd tick step 2
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:block_display,x=2790.5,y=281.5,z=2790.5,distance=..1] if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2792 281 2788 minecraft:redstone_lamp[lit=true]
 cmd tick unfreeze
-await-cmd 24 ^Test passed$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] if block 2792 281 2788 minecraft:redstone_lamp[lit=true]
 # Both are off while the actor is at the second station, which has the
 # facing that would be accepted by an unrotated east-facing calculation.
 await-cmd 12 block data: [89][0-9](?:\.[0-9]+)?f$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=false] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] if block 2792 281 2788 minecraft:redstone_lamp[lit=false] run data get block 2790 280 2790 Bearing.Angle
