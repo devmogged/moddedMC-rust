@@ -37,9 +37,10 @@ const MAIN: usize = 9;
 const ACCENT: usize = 27;
 const CREDIT: &str = "sophisticatedstorage:decoration_credit";
 const SELECTION: &str = "sophisticatedstorage:decoration_selection";
-const TINTS: &str = "sophisticatedstorage:decoration_tints";
-const CUSTOM: &str = "minecraft:custom_data";
-const DYE_TAGS: [&str; 3] = ["c:dyes/red", "c:dyes/green", "c:dyes/blue"];
+pub(crate) const TINTS: &str = "sophisticatedstorage:decoration_tints";
+pub(crate) const PAINTBRUSH: &str = "sophisticatedstorage:paintbrush";
+pub(crate) const CUSTOM: &str = "minecraft:custom_data";
+pub(crate) const DYE_TAGS: [&str; 3] = ["c:dyes/red", "c:dyes/green", "c:dyes/blue"];
 const DYES: [(&str, &str, i32); 16] = [
     ("white", "White", 0xf9fffe),
     ("orange", "Orange", 0xf9801d),
@@ -167,7 +168,7 @@ fn accepted(slot: usize, stack: &[u8]) -> Option<bool> {
     let id = filters::item_id(&stack)?;
     Some(match slot {
         // Scope: Storage's own registered base and tiered containers.
-        0 => blocks::STORAGE.iter().any(|block| block.id == id),
+        0 => id == PAINTBRUSH || blocks::STORAGE.iter().any(|block| block.id == id),
         1..PHYSICAL => moddedmc_api::tags::require()
             .ok()?
             .contains("item", DYE_TAGS[slot - 1], id),
@@ -187,7 +188,11 @@ pub(crate) fn routes(context: &[u8], stack: &[u8]) -> Option<u64> {
     }))
 }
 
-fn array<const N: usize>(data: &Compound, key: &str, empty: [i32; N]) -> Option<[i32; N]> {
+pub(crate) fn array<const N: usize>(
+    data: &Compound,
+    key: &str,
+    empty: [i32; N],
+) -> Option<[i32; N]> {
     match data.get(key) {
         None => Some(empty),
         Some(Value::IntArray(values)) => values.iter().copied().collect::<Vec<_>>().try_into().ok(),
@@ -195,7 +200,7 @@ fn array<const N: usize>(data: &Compound, key: &str, empty: [i32; N]) -> Option<
     }
 }
 
-fn colors(data: &Compound, key: &str) -> Option<[i32; 2]> {
+pub(crate) fn colors(data: &Compound, key: &str) -> Option<[i32; 2]> {
     let values = array(data, key, [NO_TINT; 2])?;
     values
         .iter()
@@ -203,14 +208,14 @@ fn colors(data: &Compound, key: &str) -> Option<[i32; 2]> {
         .then_some(values)
 }
 
-fn set_array<const N: usize>(data: &mut Compound, key: &str, values: [i32; N]) {
+pub(crate) fn set_array<const N: usize>(data: &mut Compound, key: &str, values: [i32; N]) {
     data.insert(
         key.into(),
         Value::IntArray(fastnbt::IntArray::new(values.to_vec())),
     );
 }
 
-fn compound_at_mut<'a>(root: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
+pub(crate) fn compound_at_mut<'a>(root: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
     match root
         .entry(key.to_owned())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -220,7 +225,7 @@ fn compound_at_mut<'a>(root: &'a mut Compound, key: &str) -> Option<&'a mut Comp
     }
 }
 
-fn item_colors(item: &Compound) -> Option<[i32; 2]> {
+pub(crate) fn item_colors(item: &Compound) -> Option<[i32; 2]> {
     let Some(components) = item.get("components") else {
         return Some([NO_TINT; 2]);
     };
@@ -295,6 +300,32 @@ pub(crate) fn table_drop() -> Option<Vec<u8>> {
     ]))
 }
 
+/// The release's brush stencil is configured, not painted: table dye slots
+/// and table credit are untouched, and an unset channel retains its old value.
+fn program_brush(before: [i32; 2], selected: [i32; 2], credit: [u8; 3]) -> Option<DyePlan> {
+    if selected == [NO_TINT; 2]
+        || selected == before
+        || credit
+            .into_iter()
+            .any(|n| n >= decoration_parts::ITEM_PARTS)
+    {
+        return None;
+    }
+    let colors = std::array::from_fn(|i| {
+        if selected[i] == NO_TINT {
+            before[i]
+        } else {
+            selected[i]
+        }
+    });
+    Some(DyePlan {
+        colors,
+        parts: [0; 3],
+        dye_items: [0; 3],
+        remaining_credit: credit,
+    })
+}
+
 fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
     let (_, source) = inv.preview(0)?;
     if accepted(0, &source) != Some(true) {
@@ -303,19 +334,18 @@ fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
     let mut item = decode_stack(&source)?;
     let credit = array(inv.entity_data(), CREDIT, [0; 3])?;
     let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
-    let stock = std::array::from_fn(|i| {
-        inv.preview(i + 1)
-            .filter(|(_, dye)| accepted(i + 1, dye) == Some(true))
-            .map_or(0, |(count, _)| count)
-    });
-    let plan = decoration_parts::plan(
-        item_colors(&item)?,
-        colors(inv.entity_data(), SELECTION)?,
-        [true; 2],
-        credit,
-        stock,
-    )
-    .ok()?;
+    let before = item_colors(&item)?;
+    let selected = colors(inv.entity_data(), SELECTION)?;
+    let plan = if filters::item_id(&item)? == PAINTBRUSH {
+        program_brush(before, selected, credit)?
+    } else {
+        let stock = std::array::from_fn(|i| {
+            inv.preview(i + 1)
+                .filter(|(_, dye)| accepted(i + 1, dye) == Some(true))
+                .map_or(0, |(count, _)| count)
+        });
+        decoration_parts::plan(before, selected, [true; 2], credit, stock).ok()?
+    };
     tint_item(&mut item, plan.colors)?;
     Some((item, plan))
 }
@@ -642,7 +672,8 @@ fn result(
     quick: bool,
 ) -> Option<()> {
     let (item, plan) = preview(inv)?;
-    debug_assert!((1..=decoration_parts::ITEM_PARTS).contains(&plan.parts.iter().sum::<u8>()));
+    debug_assert!(plan.parts.iter().sum::<u8>() <= decoration_parts::ITEM_PARTS);
+    debug_assert!(plan.parts != [0; 3] || filters::item_id(&item) == Some(PAINTBRUSH));
     let raw = cooking::bytes(&item)?;
     let native = API.get()?.stacks.info(&raw)?.max_count;
     let inventory = player_transactions::require_archive_transfers()
@@ -726,6 +757,17 @@ fn result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programming_brush_keeps_saved_parts_and_unset_channel_without_dye_debit() {
+        let quote = program_brush([0xff0000, 0x0000ff], [0x00ff00, NO_TINT], [7, 10, 0]).unwrap();
+        assert_eq!(quote.colors, [0x00ff00, 0x0000ff]);
+        assert_eq!(quote.remaining_credit, [7, 10, 0]);
+        assert_eq!(quote.parts, [0; 3]);
+        assert_eq!(quote.dye_items, [0; 3]);
+        assert!(program_brush(quote.colors, quote.colors, [7, 10, 0]).is_none());
+        assert!(program_brush(quote.colors, [NO_TINT; 2], [7, 10, 0]).is_none());
+    }
 
     #[test]
     fn tint_round_trip_keeps_unrelated_item_components_and_exact_source_count() {
