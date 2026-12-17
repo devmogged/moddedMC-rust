@@ -1275,11 +1275,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let wild = owner.is_none() && !crate::taming::is_tamed(mob);
-    let hungry = crate::hunger::level(mob) < 50;
+    let hungry = (tick_count() / 10).is_multiple_of(8) && crate::hunt::can_acquire(mob);
     if !wild && !hungry {
         return false;
     }
-    let mut best = None;
+    let mut best: Option<(i32, f64, bool)> = None;
     for id in entities.entities_in(
         world,
         add(view.position, [-64.0; 3]),
@@ -1289,23 +1289,27 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let Some((v, _, center, is_prey)) = target_info(world, mob, id) else {
             continue;
         };
-        if !(wild
+        let player = wild
             && crate::dragon_config::aggressive_wild("volitans")
-            && v.kind & ENTITY_PLAYER != 0
-            || hungry && is_prey)
-        {
+            && v.kind & ENTITY_PLAYER != 0;
+        if !(player || hungry && is_prey) {
             continue;
         }
         let d = distance(view.position, v.position);
         if d <= 64.0
-            && best.is_none_or(|(_, old)| d < old)
+            && best.is_none_or(|(_, old, was_player)| {
+                (player && !was_player) || (player == was_player && d < old)
+            })
             && clear_line(world, add(view.position, [0.0, 1.0, 0.0]), center)
         {
-            best = Some((id, d));
+            best = Some((id, d, player));
         }
     }
-    if let Some((id, _)) = best {
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+    if let Some((id, _, player)) = best
+        && crate::senses::set_combat_target(ai, world, mob, Some(id))
+        && !player
+    {
+        crate::hunt::mark_selected(world, mob, id);
     }
     false
 }
@@ -2135,9 +2139,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
     };
-    let target = ai
-        .target(mob)
-        .and_then(|id| target_info(world, mob, id).map(|info| (id, info)));
+    let target = ai.target(mob).and_then(|id| {
+        let (view, width, center, _) = target_info(world, mob, id)?;
+        Some((
+            id,
+            (view, width, center, crate::hunt::bite_only(world, mob, id)),
+        ))
+    });
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             eligible(mob)

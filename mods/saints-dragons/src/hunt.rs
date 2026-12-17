@@ -13,12 +13,46 @@ use std::{
 };
 
 pub const GOAL: u64 = 200;
+const START_HUNGER: i32 = 60;
+
+// DragonEntity.markPassiveHuntTarget records a UUID only when a targeting
+// behavior chose Source.HUNT. A diet tag is not a record of that decision.
+#[derive(Clone, Copy)]
+struct Prey {
+    id: i32,
+    uuid: [u8; 16],
+}
+
+impl Prey {
+    fn selected(world: World<'_>, id: i32) -> Option<Self> {
+        ENTITIES.get()?.with_entity(world, id, |target| {
+            if !passive(target) || target.flags() & ENTITY_ALIVE == 0 {
+                return None;
+            }
+            Some(Self {
+                id,
+                uuid: MOBS.get()?.uuid(target)?,
+            })
+        })?
+    }
+
+    fn matches(self, target: Entity<'_>) -> bool {
+        target.id() == self.id && MOBS.get().and_then(|m| m.uuid(target)) == Some(self.uuid)
+    }
+
+    fn current(self, mob: Entity<'_>) -> bool {
+        MOB_AI.get().is_some_and(|ai| {
+            ai.target(mob) == Some(self.id)
+                && ai
+                    .last_hurt_by(mob)
+                    .is_none_or(|(attacker, _)| attacker != self.id)
+        })
+    }
+}
+
 #[derive(Default)]
 struct Hunt {
-    prey: Option<i32>,
-    // DragonEntity.markPassiveHuntTarget is keyed to an actual hunt,
-    // not merely an entity whose type appears in a diet tag.
-    passive: Option<[u8; 16]>,
+    prey: Option<Prey>,
     site: Option<([f64; 3], u64)>,
     item: Option<i32>,
     next_drop_scan: u64,
@@ -65,25 +99,56 @@ pub(crate) fn tagged_prey(name: &str, target: Entity<'_>) -> bool {
 /// DragonTargetingHelper.isBiteOnlyPreyTarget: the hunt target must
 /// still be the same individual and must not have attacked the dragon.
 pub(crate) fn bite_only(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    let Some(uuid) = HUNTS
+    let Some(prey) = marked(mob, target) else {
+        return false;
+    };
+    ENTITIES
+        .get()
+        .and_then(|e| e.with_entity(world, target, |t| prey.matches(t)))
+        == Some(true)
+}
+
+fn marked(mob: Entity<'_>, id: i32) -> Option<Prey> {
+    let prey = HUNTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .and_then(|all| all.get(&mob.id()))
-        .filter(|h| h.prey == Some(target))
-        .and_then(|h| h.passive)
-    else {
-        return false;
-    };
-    let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
-        return false;
-    };
-    ai.last_hurt_by(mob)
-        .is_none_or(|(attacker, _)| attacker != target)
-        && entities.with_entity(world, target, |e| mobs.uuid(e)) == Some(Some(uuid))
+        .as_ref()?
+        .get(&mob.id())?
+        .prey?;
+    (prey.id == id && prey.current(mob)).then_some(prey)
+}
+
+pub(crate) fn bite_only_target(mob: Entity<'_>, target: Entity<'_>) -> bool {
+    marked(mob, target.id()).is_some_and(|prey| prey.matches(target))
+}
+
+/// The species-specific long-range scanners share the same admission gate
+/// as the short-range hunt, including the post-kill search exclusion.
+pub(crate) fn can_acquire(mob: Entity<'_>) -> bool {
+    eligible(mob) && hunger::level(mob) <= START_HUNGER && !active(mob.id())
+}
+
+pub(crate) fn mark_selected(world: World<'_>, mob: Entity<'_>, id: i32) {
+    if let Some(prey) = Prey::selected(world, id)
+        && prey.current(mob)
+    {
+        let mut lock = HUNTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let hunt = lock.get_or_insert_default().entry(mob.id()).or_default();
+        hunt.prey = Some(prey);
+        hunt.seen = tick_count();
+    }
 }
 
 fn passive(target: Entity<'_>) -> bool {
+    if target.as_player().is_some()
+        || MOBS
+            .get()
+            .and_then(|m| m.kind(target))
+            .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+            .is_some_and(|name| hunger::DRAGONS.contains(&name))
+    {
+        return false;
+    }
     // Fish in the release tags are WATER_AMBIENT, not Animal subclasses.
     target.is_animal() == Some(true)
         || matches!(
@@ -96,6 +161,7 @@ fn eligible(mob: Entity<'_>) -> bool {
     crate::config::gameplay("hungerDecayEnabled")
         && mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
+        && !crate::stun::raevyx_stunned(mob)
         && !crate::stun::volitans_stunned(mob)
         && !crate::stun::ignivorus_stunned(mob)
         && mob.vehicle().is_none()
@@ -149,9 +215,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let mut lock = HUNTS.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
     if !eligible(mob) {
-        if let Some(hunt) = all.remove(&mob.id())
-            && hunt.prey.is_some()
-            && hunt.prey == ai.target(mob)
+        if let Some(prey) = all.remove(&mob.id()).and_then(|hunt| hunt.prey)
+            && prey.current(mob)
+            && entities.with_entity(world, prey.id, |target| prey.matches(target)) == Some(true)
         {
             crate::senses::set_combat_target(ai, world, mob, None);
         }
@@ -159,50 +225,48 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     let hunt = all.entry(mob.id()).or_default();
     hunt.seen = now;
-    if let Some(prey) = hunt.prey {
-        match entities.with_entity(world, prey, |target| {
-            let alive = target.flags() & ENTITY_ALIVE != 0;
-            let credited = !alive
-                && (mobs.kill_credit(target) == Some(mob.id())
-                    || ai
-                        .last_hurt_by(target)
-                        .is_some_and(|(id, _)| id == mob.id()));
-            (alive, credited, target.view().map(|v| v.position))
-        }) {
-            Some((false, true, Some(pos))) => {
+    if let Some(prey) = hunt.prey.take() {
+        let status = entities
+            .with_entity(world, prey.id, |target| {
+                if !prey.matches(target) {
+                    return None;
+                }
+                let alive = target.flags() & ENTITY_ALIVE != 0;
+                let credited = !alive
+                    && (mobs.kill_credit(target) == Some(mob.id())
+                        || ai
+                            .last_hurt_by(target)
+                            .is_some_and(|(id, _)| id == mob.id()));
+                Some((alive, credited, target.view()?.position))
+            })
+            .flatten();
+        match status {
+            Some((false, true, pos)) => {
                 hunt.site = Some((pos, now + 60));
                 hunt.next_drop_scan = now;
-                hunt.prey = None;
-                if ai.target(mob) == Some(prey) {
+                if ai.target(mob) == Some(prey.id) {
                     crate::senses::set_combat_target(ai, world, mob, None);
                 }
             }
-            Some((true, _, _)) if ai.target(mob) == Some(prey) => return,
-            _ => hunt.prey = None,
+            Some((true, _, _)) if prey.current(mob) => {
+                if hunger::level(mob) <= START_HUNGER {
+                    hunt.prey = Some(prey);
+                    return;
+                }
+                crate::senses::set_combat_target(ai, world, mob, None);
+            }
+            _ => {}
         }
-        hunt.passive = None;
     }
-    if hunt.site.is_some()
-        && let Some(target) = ai.target(mob)
-        && entities.with_entity(world, target, |e| tagged_prey(name, e)) == Some(true)
-    {
-        crate::senses::set_combat_target(ai, world, mob, None);
-    }
+    // A retaliation or owner-defense target interrupts the food search even
+    // if its species is on the diet list. Do not silently adopt it as prey.
     if hunt.site.is_some_and(|(_, until)| now > until) || ai.target(mob).is_some() {
         hunt.site = None;
         hunt.item = None;
     }
-    if hunt.site.is_none()
-        && let Some(target) = ai.target(mob)
-        && entities.with_entity(world, target, |e| {
-            e.flags() & ENTITY_ALIVE != 0 && tagged_prey(name, e)
-        }) == Some(true)
-    {
-        hunt.prey = Some(target);
-    }
     if hunt.site.is_some()
         || ai.target(mob).is_some()
-        || hunger::level(mob) > 60
+        || hunger::level(mob) > START_HUNGER
         || !(now + mob.id() as u64).is_multiple_of(80)
     {
         return;
@@ -236,10 +300,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if let Some((_, id)) = nearest
         && crate::senses::set_combat_target(ai, world, mob, Some(id))
     {
-        hunt.prey = Some(id);
-        hunt.passive = entities
-            .with_entity(world, id, |e| if passive(e) { mobs.uuid(e) } else { None })
-            .flatten();
+        hunt.prey = Prey::selected(world, id);
     }
 }
 
@@ -302,17 +363,28 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(prey) = hunt.prey
         && name != "cindervane"
     {
-        if let Some(Some(pos)) =
-            entities.with_entity(world, prey, |target| target.view().map(|v| v.position))
+        if prey.current(mob)
+            && let Some(Some(pos)) = entities.with_entity(world, prey.id, |target| {
+                if !prey.matches(target) {
+                    return None;
+                }
+                Some(target.view()?.position)
+            })
         {
+            let close = flight::length_squared(flight::offset(pos, view.position)) <= 9.0;
+            let attack = close && now >= hunt.next_attack;
+            if attack {
+                hunt.next_attack = now + 20;
+            }
+            // Running host combat can re-enter a species' target check.
+            drop(lock);
             ai.look_at(mob, pos);
-            if flight::length_squared(flight::offset(pos, view.position)) <= 9.0 {
+            if close {
                 ai.stop(mob);
-                if now >= hunt.next_attack {
+                if attack {
                     let damage = crate::roster::melee_base(name, false).unwrap_or(4.0) as f32
                         * hunger::melee_multiplier(mob);
-                    ai.attack(world, mob, prey, damage);
-                    hunt.next_attack = now + 20;
+                    ai.attack(world, mob, prey.id, damage);
                 }
             } else {
                 ai.walk_to(mob, pos, 1.0);

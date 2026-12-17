@@ -1085,13 +1085,7 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
 }
 
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    MOB_AI
-        .get()
-        .and_then(|ai| ai.last_hurt_by(mob))
-        .is_none_or(|(attacker, _)| attacker != target)
-        && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, target, |e| crate::hunt::tagged_prey("ignivorus", e))
-        }) == Some(true)
+    crate::hunt::bite_only(world, mob, target)
 }
 
 /// Taming stun interrupts flight and active abilities and clears phase two.

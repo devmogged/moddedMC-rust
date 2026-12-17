@@ -1724,7 +1724,7 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
         Some((
             position,
             body.max[0] - body.min[0],
-            crate::hunt::tagged_prey("varasuchus", other),
+            crate::hunt::bite_only_target(mob, other),
         ))
     })?
 }
@@ -1934,8 +1934,8 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
         let at = view.position;
-        if hunger::level(mob) <= 60
-            && (tick_count() / 10).is_multiple_of(8)
+        if (tick_count() / 10).is_multiple_of(8)
+            && crate::hunt::can_acquire(mob)
             && let Some(id) = nearest(world, mob, at, 32.0, |other| {
                 crate::hunt::tagged_prey("varasuchus", other)
                     && other
@@ -1944,6 +1944,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             })
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
+            crate::hunt::mark_selected(world, mob, id);
             state(mob, |s| {
                 s.committed = false;
                 s.baby_protection_target = None;
