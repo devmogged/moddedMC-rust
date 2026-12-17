@@ -1,5 +1,31 @@
 {
   "groups": {
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;II)V",
+      "factory": null,
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "filterSlots",
+          "filterSlots",
+          {
+            "argument": 0
+          },
+          1,
+          20
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "slotsInRow",
+          "slotsInRow",
+          {
+            "argument": 1
+          },
+          1,
+          6
+        ]
+      ]
+    },
     "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig": {
       "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;)V",
       "factory": null,
@@ -101,6 +127,76 @@
           4,
           1,
           6
+        ]
+      ]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;III)V",
+      "factory": null,
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "filterSlots",
+          "filterSlots",
+          {
+            "argument": 0
+          },
+          1,
+          20
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "slotsInRow",
+          "slotsInRow",
+          {
+            "argument": 1
+          },
+          1,
+          6
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig",
+          "magnetRange",
+          "magnetRange",
+          {
+            "argument": 2
+          },
+          1,
+          20
+        ]
+      ]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;II)V",
+      "factory": null,
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "filterSlots",
+          "filterSlots",
+          {
+            "argument": 0
+          },
+          1,
+          20
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfigBase",
+          "slotsInRow",
+          "slotsInRow",
+          {
+            "argument": 1
+          },
+          1,
+          6
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig",
+          "voidAlwaysEnabled",
+          "voidAlwaysEnabled",
+          true,
+          null,
+          null
         ]
       ]
     }

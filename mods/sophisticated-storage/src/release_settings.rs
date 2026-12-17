@@ -33,9 +33,9 @@ pub(crate) const ADVANCED_JUKEBOX_UPGRADE: (usize, usize) = (12, 4);
 pub(crate) const ADVANCED_MAGNET_UPGRADE: (usize, usize, u8) = (16, 4, 5);
 pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
 
-// filterSlots, slotsInRow
-pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize) = (16, 4);
-pub(crate) const VOID_UPGRADE: (usize, usize) = (9, 3);
+// filterSlots, slotsInRow, voidAlwaysEnabled
+pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize, bool) = (16, 4, true);
+pub(crate) const VOID_UPGRADE: (usize, usize, bool) = (9, 3, true);
 
 // baseSlotLimitMultiplier, upgradeSlotCount
 pub(crate) const COPPER_LIMITED_BARREL1: (u32, usize) = (53, 1);

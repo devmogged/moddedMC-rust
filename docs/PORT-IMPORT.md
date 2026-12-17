@@ -215,6 +215,14 @@ index, not a shared constant. Every argument must reach exactly one ordered
 field, unchanged and within the provider's literal bounds, for every caller.
 Reordered, duplicated, omitted or computed arguments require review.
 
+A provider may forward an unchanged prefix to a parent before assigning
+its own fields. For example, the Magnet constructor forwards two slot
+settings, then assigns the third argument to its range. A concatenated
+display label is allowed only as a comment. A Boolean field such as
+`["voidAlwaysEnabled", "bool"]` requires a literal `define(String, boolean)`
+and a final field. The receipt records a JSON boolean and null bounds;
+numeric substitutes and inherited fields assigned twice fail review.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching

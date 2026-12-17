@@ -15,11 +15,13 @@ SPEC = """
 public class ModConfigSpec {
     public static class DoubleValue {}
     public static class IntValue {}
+    public static class BooleanValue {}
     public static class Builder {
         public Builder comment(String s) { return this; }
         public Builder push(String s) { return this; }
         public Builder pop() { return this; }
         public DoubleValue defineInRange(String key, double value, double min, double max) { throw new AssertionError(); }
+        public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
     }
 }"""
@@ -82,7 +84,71 @@ class Layout {
 """
 
 
+INHERITED = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Client {
+    final Controls quick;
+    final Controls careful;
+    Client(Builder b) {
+        quick = new Controls(b, "Quick", "quick", 8, 3);
+        careful = new Controls(b, "Careful", "careful", 4, 1);
+    }
+}
+class Count {
+    final IntValue count;
+    Count(Builder b, String label, String path, int n) {
+        b.push(path);
+        count = b.comment(label + " items").defineInRange("items", n, 1, 9);
+    }
+}
+class Controls extends Count {
+    final IntValue delay;
+    final BooleanValue repeat;
+    Controls(Builder b, String label, String path, int n, int ticks) {
+        super(b, label, path, n);
+        delay = b.defineInRange("delay", ticks, 1, 5);
+        repeat = b.comment("Autoplay").define("repeat", false);
+        b.pop();
+    }
+}
+"""
+
+
 class LibrarySettingsTest(JavaFixture):
+    def inherited(self, source=INHERITED):
+        _, lib, rules, report = self.releases(source)
+        rules["provider"]["groups"] = {
+            "demo/Controls": dict(fields=["quick", "careful"],
+                                  parameters=[["items", "usize", 1, 9], ["delay", "u8", 1, 5], ["repeat", "bool"]])}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], rules["provider"])
+        return report, rules, proof
+
+    def test_parent_uses_an_integer_prefix_and_child_owns_a_literal_boolean(self):
+        report, rules, proof = self.inherited()
+        selected = port_settings.select(report, rules, proof=proof)
+        self.assertEqual(selected["quick"]["defaults"], [8, 3, False])
+        self.assertEqual(selected["careful"]["defaults"], [4, 1, False])
+        self.assertEqual([p["owner"] for p in selected["quick"]["parameters"]],
+                         ["demo/Count", "demo/Controls", "demo/Controls"])
+        self.assertIn(b"const QUICK: (usize, u8, bool) = (8, 3, false);", port_settings.module(selected))
+        for col, value in ((3, 1), (3, "false"), (3, None), (4, 0), (5, 1)):
+            bad = deepcopy(proof)
+            bad["groups"]["demo/Controls"]["values"][-1][col] = value
+            with self.subTest(col=col, value=value), self.assertRaises(ValueError):
+                port_settings.select(report, rules, proof=bad)
+
+    def test_inherited_arguments_and_boolean_defaults_cannot_be_computed_or_reordered(self):
+        for old, new in (("super(b, label, path, n)", "super(b, label, path, ticks)"),
+                         ("super(b, label, path, n)", "super(b, label, path, 4)"),
+                         ('label + " items"', 'path + " items"'),
+                         ('"delay", ticks,', '"delay", n,'),
+                         ('"repeat", false', '"repeat", Boolean.getBoolean(path)'),
+                         ('"repeat", false', '"items", true'),
+                         ("final BooleanValue repeat", "BooleanValue repeat")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                report, rules, proof = self.inherited(INHERITED.replace(old, new))
+                port_settings.select(report, rules, proof=proof)
+
     def mixed(self, source=MIXED):
         app, lib, policy, report = self.releases(source)
         policy["provider"]["groups"] = {

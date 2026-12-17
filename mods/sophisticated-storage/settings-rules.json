@@ -3,6 +3,18 @@
   "provider": {
     "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec",
     "groups": {
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
+        "fields": ["advancedCompactingUpgrade", "feedingUpgrade", "advancedFeedingUpgrade", "filterUpgrade", "advancedFilterUpgrade", "pickupUpgrade", "advancedPickupUpgrade"],
+        "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
+      },
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig": {
+        "fields": ["magnetUpgrade", "advancedMagnetUpgrade"],
+        "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6], ["magnetRange", "u8", 1, 20]]
+      },
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig": {
+        "fields": ["voidUpgrade", "advancedVoidUpgrade"],
+        "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6], ["voidAlwaysEnabled", "bool"]]
+      },
       "net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeConfig": {
         "fields": ["advancedJukeboxUpgrade"],
         "parameters": [
@@ -44,18 +56,6 @@
     },
     "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
       "fields": ["compactingUpgrade"],
-      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
-    },
-    "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
-      "fields": ["advancedCompactingUpgrade", "feedingUpgrade", "advancedFeedingUpgrade", "filterUpgrade", "advancedFilterUpgrade", "pickupUpgrade", "advancedPickupUpgrade"],
-      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
-    },
-    "net/p3pp3rf1y/sophisticatedcore/upgrades/magnet/MagnetUpgradeConfig": {
-      "fields": ["magnetUpgrade", "advancedMagnetUpgrade"],
-      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6], ["magnetRange", "u8", 1, 20]]
-    },
-    "net/p3pp3rf1y/sophisticatedcore/upgrades/voiding/VoidUpgradeConfig": {
-      "fields": ["voidUpgrade", "advancedVoidUpgrade"],
       "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
     }
   },
