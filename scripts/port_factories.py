@@ -139,6 +139,10 @@ def discover(methods):
 
 
 def scan(jar, *, digest=None, owner=None):
+    from port_factory_item_guards import guarded_items
+    from port_factory_receivers import returned
+    from port_factory_variants import variant_families
+
     reader = Registrations()
     reader.markers = (owner.encode(),) if owner else (b"(Ljava/lang/String;Ljava/util/function/",
                                                       b"(Ljava/lang/String;Lcom/tterrag/registrate/")
@@ -152,7 +156,13 @@ def scan(jar, *, digest=None, owner=None):
             row["source"] = release.hashes.get(("class", row["constructor"] + ".class"))
         if "constructor" in row or "return_site" in row:
             row["factory_source"] = release.hashes.get(("class", row["factory"][0] + ".class"))
-    return dict(jar=str(jar), sha256=release.sha256, factories=rows), reader.labels
+    report = dict(jar=str(jar), sha256=release.sha256, factories=rows)
+    if evidence := variant_families(reader, methods, release.hashes):
+        returned(evidence, release.source_path, release.hashes)
+        report["variant_families"] = evidence
+        if guards := guarded_items(evidence, methods, release.hashes):
+            report["item_guards"] = guards
+    return report, reader.labels
 
 
 def select(jar, port, *, digest=None):
@@ -402,6 +412,11 @@ def main(argv=None):
             if args.json:
                 reports.append(report)
             else:
+                if families := report.get("variant_families"):
+                    ids = sum(len(f["variants"]) for f in families)
+                    print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
+                if guards := report.get("item_guards"):
+                    print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:

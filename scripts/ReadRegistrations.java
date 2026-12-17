@@ -464,6 +464,14 @@ class ReadRegistrations {
             tables(model, owner, mode.equals("--settings"));
             return;
         }
+        if (mode.equals("--factory-receivers")) {
+            receiverSites(model, owner);
+            return;
+        }
+        if (mode.equals("--factory-variants")) {
+            variantSites(model, owner);
+            return;
+        }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
         boolean entities = mode.equals("--entities") || mode.equals("--behavior");
@@ -809,6 +817,64 @@ class ReadRegistrations {
         return "LAMBDA " + symbol(d.name().stringValue()) + " " + symbol(d.type().stringValue())
                 + " " + handle.kind().name() + " " + symbol(owner.substring(1, owner.length() - 1))
                 + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
+    }
+
+    // Index exact dispatch candidates on a bounded set of allocation class
+    // frames. An opaque declaration must shadow the same signature in a parent.
+    static void receiverSites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        emitGoal(new StringBuilder(owner).append("\t<receiver>\t-\tSUPER ")
+                .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?")));
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String desc = symbol(method.methodType().stringValue());
+            if (name.equals("?") || desc.equals("?") || name.startsWith("<") || !desc.contains(")L")) continue;
+            if (method.flags().has(java.lang.reflect.AccessFlag.PUBLIC)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                tableMethod(owner, method, name, desc);
+            } else {
+                emitGoal(new StringBuilder(owner).append('\t').append(name).append('\t').append(desc).append("\t?"));
+            }
+        }
+    }
+
+    // Sparse auxiliary evidence for captured suppliers. Offsets count the same
+    // instructions as --tables; other readers still see opaque computed names.
+    static void variantSites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        final String header = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;";
+        final String result = ")Ljava/lang/invoke/CallSite;";
+        final String concat = header + "Ljava/lang/String;[Ljava/lang/Object;" + result;
+        final String lambda = header + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                + "Ljava/lang/invoke/MethodType;" + result;
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()
+                    || !method.code().get().exceptionHandlers().isEmpty() || name.equals("?") || type.equals("?")) continue;
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+            int pc = -1;
+            for (var element : method.code().get()) {
+                if (!(element instanceof Instruction)) continue;
+                ++pc;
+                if (!(element instanceof InvokeDynamicInstruction d)) continue;
+                var bootstrap = d.bootstrapMethod();
+                if (bootstrap.kind() != DirectMethodHandleDesc.Kind.STATIC) continue;
+                if (bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                        && bootstrap.methodName().equals("makeConcatWithConstants")
+                        && bootstrap.lookupDescriptor().equals(concat)
+                        && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                        && pattern.length() <= 256 && pattern.matches("[a-z0-9_./\\x01-]+") && pattern.indexOf(1) >= 0) {
+                    row.append("\tJOIN ").append(pc).append(' ').append(symbol(d.type().stringValue()))
+                            .append(' ').append(pattern.replace((char) 1, '$'));
+                } else if (bootstrap.lookupDescriptor().equals(lambda) && tableLambda(d).startsWith("LAMBDA get ")
+                        && d.bootstrapArgs().get(0) instanceof java.lang.constant.MethodTypeDesc erased
+                        && erased.descriptorString().equals("()Ljava/lang/Object;")
+                        && d.bootstrapArgs().get(2) instanceof java.lang.constant.MethodTypeDesc target) {
+                    row.append("\tGET ").append(pc).append(' ').append(symbol(target.descriptorString()));
+                } else continue;
+                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized variant sites");
+            }
+            if (row.indexOf("\tJOIN ") >= 0 || row.indexOf("\tGET ") >= 0) emitGoal(row);
+        }
     }
 
     public static void main(String[] args) throws IOException {

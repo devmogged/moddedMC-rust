@@ -67,6 +67,19 @@ The factory scan on the same lock traced 124 direct supplier constructions in Ve
 
 The same command locates 13 non-constructor returns for review. Storage Drawers has seven terminal `build` calls (two block entity types and five components). MoAnimals reads four serializer fields. Veggies Delight builds a creative tab and returns a placement callback reading a codec field. `return_site` records the instruction just before the object return; `preceding_calls` and `reads` describe the supplier, not argument flow. A `callback_field` belongs to the returned callback, not the supplier itself. None of these rows can bind a constructor. The caller warning still applies outside an unconditional initializer.
 
+For block registrations forwarded through wrappers, inspect `variant_families` separately from `factories`. Each site lists the wrapper, captured arguments (zero-based wrapper positions), opaque config calls, allocation and any following method or cast. Its `variants` give literal caller values, destination field, assembled ID and matching blockstate hash. The reader checks a final block-registry holder, an optional forwarding overload and exact Java string joins or literal boolean choices. It never infers an ID from the field name, executes an initializer or binds these entries to Rust.
+
+Storage Drawers 13.11.4 adds **138 IDs at 17 review sites**. It traces 91 captured variants, including `oak`, `1`, `false` → `storagedrawers:oak_full_drawers_1`. It traces another 47 literal wrappers with no captures, including controllers, a framed trim, the framing table and 43 meta blocks. For those meta blocks, `side_list_append` records the name added to a previously initialized final list. The separate `item_guards` evidence follows those entries into the same block-to-item iteration, verifies the path-membership check, and records the matched item registry and bypassed helper. `matched_ids` includes only entries whose registered path equals the literal actually appended. In the locked Drawers release, that one verified pass skips all 43 names. It says nothing about other explicit registration sites or creative-tab contents.
+
+Return analysis proves that 84 of these suppliers return the allocation after a same-receiver setter; 54 return it directly. A declared superclass result must follow the exact class chain in the release. Missing methods, replacements, conditional paths and unknown casts stay review-only. Five other blockstates were already named by direct factory evidence. The lone asset with no matched registration in these scans is `keybutton_personel.json`; do not guess a binding from its spelling. These are Java source results, not loader behavior or native gameplay parity.
+
+The four locked archives retain all 221 earlier rows; no extra sites appeared for the other three. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
+
+```sh
+python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.lock.json \
+  --jars cache/port-jars/updates --expect tests/fixtures/port-import/four-factory-evidence.json
+```
+
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
 #### Isolated creature regression
