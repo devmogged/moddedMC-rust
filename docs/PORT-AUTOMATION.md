@@ -67,6 +67,10 @@ The factory scan on the same lock traced 124 direct supplier constructions in Ve
 
 The same command locates 13 non-constructor returns for review. Storage Drawers has seven terminal `build` calls (two block entity types and five components). MoAnimals reads four serializer fields. Veggies Delight builds a creative tab and returns a placement callback reading a codec field. `return_site` records the instruction just before the object return; `preceding_calls` and `reads` describe the supplier, not argument flow. A `callback_field` belongs to the returned callback, not the supplier itself. None of these rows can bind a constructor. The caller warning still applies outside an unconditional initializer.
 
+For captured block suppliers, inspect `variant_families` separately from `factories`. Each site lists the wrapper, captured arguments (zero-based wrapper positions), opaque config calls, allocation and any following method or cast. Its `variants` give literal caller values, destination field, assembled ID and matching blockstate hash. The reader checks a final block-registry holder, an optional forwarding overload and exact Java string joins or literal boolean choices. It never infers an ID from the field name, executes an initializer or binds these entries to Rust.
+
+Storage Drawers 13.11.4 adds **91 IDs at five review sites**: 66 wood drawers, 11 trims, six framed drawers and eight compacting variants. For example, `oak`, `1`, `false` produce `storagedrawers:oak_full_drawers_1`. The later `setMatKey` call still needs review. The four locked archives retain all 221 earlier rows; no extra sites appeared for the other three. This does not establish storage or restart behavior.
+
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
 #### Isolated creature regression
