@@ -850,7 +850,7 @@ impl MechanicalPiston {
             translation(before),
             translation(self.data.offset),
         );
-        let contacts_changed = contraption.blocks.tick_linear_contacts(
+        let contacts_changed = contraption.blocks.tick_moving_contacts(
             world,
             crate::mounted_contacts::Owner::Piston(base),
             collider::Frame::translated(base, translation(self.data.offset)),

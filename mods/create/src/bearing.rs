@@ -99,6 +99,7 @@ pub struct MechanicalBearing {
     pub(crate) counter_clockwise: bool,
     displays: ContraptionDisplays,
     minute_displays: ContraptionDisplays,
+    contact_origin: Option<Pos>,
     assemble_next_tick: bool,
     previous_speed: f32,
 }
@@ -439,6 +440,12 @@ impl MechanicalBearing {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        if let Some(origin) = self.contact_origin.take() {
+            crate::mounted_contacts::clear_owner(
+                world,
+                crate::mounted_contacts::Owner::Bearing(origin),
+            );
+        }
         for body in self.data.dock_bodies() {
             body.clear_break_progress(world);
         }
@@ -581,6 +588,7 @@ impl MechanicalBearing {
             dirty |= self.assemble(world, blocks, pos, facing, kind, kinetics);
         }
         if self.data.running {
+            self.contact_origin = Some(pos);
             let axis = face_axis(facing);
             if !windmill && speed == 0.0 && self.disassemble(world, blocks, axis) {
                 return true;
@@ -618,6 +626,12 @@ impl MechanicalBearing {
                     axis,
                     before,
                     self.data.angle,
+                );
+                dirty |= contraption.blocks.tick_moving_contacts(
+                    world,
+                    crate::mounted_contacts::Owner::Bearing(pos),
+                    collider::Frame::rotating(anchor, axis, self.data.angle),
+                    stalled || (!windmill && speed == 0.0),
                 );
             }
             if moved {

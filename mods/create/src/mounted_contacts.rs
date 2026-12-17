@@ -1,4 +1,4 @@
-//! Create 6.0.10's moving Redstone Contact actor for translated contraptions.
+//! Create 6.0.10's moving Redstone Contact actor for native contraptions.
 //!
 //! A lease is a projection of a live piston actor, not an independently saved
 //! source of power. The actor retains its last admitted visit for reload; the
@@ -30,7 +30,7 @@ impl Target {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct Actors {
-    // Option separates old/uninitialized piston saves from a known empty body.
+    // Option separates old/uninitialized contraption saves from a known empty body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     actors: Option<Vec<Actor>>,
 }
@@ -50,6 +50,7 @@ pub(crate) enum Owner {
     Piston(Pos),
     RopePulley(Pos),
     Gantry(Pos),
+    Bearing(Pos),
 }
 
 #[derive(Default)]
@@ -115,6 +116,28 @@ fn sample(frame: Frame, local: [i32; 3], face: u8) -> Option<[i32; 3]> {
         .then(|| point.map(|x| x as i32))
 }
 
+fn receiver_face(frame: Frame, actor_face: u8) -> Option<u8> {
+    let normal = FACES.get(usize::from(actor_face))?.map(f64::from);
+    let normal = frame.to_world_direction(normal);
+    if !normal.iter().all(|value| value.is_finite()) {
+        return None;
+    }
+    let mut nearest = None;
+    let mut best = f64::NEG_INFINITY;
+    for (i, candidate) in FACES.iter().enumerate() {
+        let score: f64 = normal
+            .iter()
+            .zip(candidate)
+            .map(|(a, b)| a * f64::from(*b))
+            .sum();
+        if score > best {
+            best = score;
+            nearest = Some((i as u8) ^ 1);
+        }
+    }
+    nearest
+}
+
 impl Actor {
     fn advance(&mut self, world: World<'_>, after: Frame, cancelled: bool) -> bool {
         let current = sample(after, self.local, self.face);
@@ -130,7 +153,7 @@ impl Actor {
         self.last = previous.and(current).and_then(|coordinates| {
             let target = Target {
                 coordinates,
-                face: self.face ^ 1,
+                face: receiver_face(after, self.face)?,
             };
             (elevator::plain_contact_matches(world, target.pos(), target.face) == Some(true))
                 .then_some(target)
@@ -185,7 +208,8 @@ impl Actors {
                 }
                 let target = actor.last?;
                 let matching = elevator::plain_contact_matches(world, target.pos(), target.face);
-                if target.face != actor.face ^ 1
+                // Facing belongs to the admitted visit, not a later sub-cell rotation.
+                if target.face >= 6
                     || actor.visited != Some(target.coordinates)
                     || sample(after, actor.local, actor.face) != Some(target.coordinates)
                     || matching == Some(false)
@@ -275,6 +299,24 @@ mod tests {
         leases.replace(a, HashSet::new(), 14);
         assert_eq!(leases.expire(15), [target]);
         assert!(leases.targets.is_empty());
+    }
+
+    #[test]
+    fn rotating_contact_uses_the_transformed_approach_and_opposed_receiver() {
+        let anchor = Pos {
+            x: 2790,
+            y: 281,
+            z: 2790,
+        };
+        let straight = Frame::rotating(anchor, 1, 25.0);
+        assert_eq!(sample(straight, [1, 0, 0], 5), Some([2791, 281, 2789]));
+        assert_eq!(receiver_face(straight, 5), Some(4));
+        let turned = Frame::rotating(anchor, 1, 68.0);
+        assert_eq!(sample(turned, [1, 0, 0], 5), Some([2791, 281, 2788]));
+        assert_eq!(receiver_face(turned, 5), Some(3));
+        assert_eq!(receiver_face(Frame::rotating(anchor, 1, -90.0), 5), Some(2));
+        assert_eq!(receiver_face(turned, 1), Some(0));
+        assert_eq!(receiver_face(turned, 31), None);
     }
 
     #[test]

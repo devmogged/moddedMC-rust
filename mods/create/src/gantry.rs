@@ -485,7 +485,7 @@ impl GantryContraption {
         let anchor = self.anchor();
         let translation = FACES[usize::from(self.gantry_axis)]
             .map(|axis| f64::from(axis) * f64::from(self.offset));
-        self.blocks.tick_linear_contacts(
+        self.blocks.tick_moving_contacts(
             world,
             crate::mounted_contacts::Owner::Gantry(anchor),
             collider::Frame::translated(anchor, translation),

@@ -623,7 +623,7 @@ impl RopePulley {
     }
 
     fn update_moving_contacts(&mut self, world: World<'_>, pos: Pos, cancelled: bool) -> bool {
-        self.data.blocks.tick_linear_contacts(
+        self.data.blocks.tick_moving_contacts(
             world,
             crate::mounted_contacts::Owner::RopePulley(pos),
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
