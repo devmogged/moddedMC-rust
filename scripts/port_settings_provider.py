@@ -30,14 +30,90 @@ def prefixes(desc):
     return [base + ";" + "I" * n + ")V" for n in range(len(tail) - 1)]
 
 
-def assignment(code, child, fields, builder):
+LIST = "Ljava/util/List;"
+SUPPLIER = "Ljava/util/function/Supplier;"
+PREDICATE = "Ljava/util/function/Predicate;"
+
+
+def strings(value):
+    # List.of has distinct, non-varargs overloads up to ten values.
+    return (isinstance(value, list) and len(value) <= 10 and
+            all(isinstance(s, str) and re.fullmatch(r"[A-Za-z0-9_./-]{1,64}", s) for s in value))
+
+
+def check_lists(name, old, new):
+    if "&[&str]" not in old.get("types", ()):
+        return
+    for a, b in zip(old["defaults"], new["defaults"], strict=True):
+        if isinstance(a, list) and a != b:
+            raise ValueError(f"review changed provider list for {name}")
+
+
+def render_lists(name, profile):
+    """Keep case in reviewed tokens and render them as Rust slice literals."""
+    def group(parts):
+        return parts[0] if len(parts) == 1 else "(" + ", ".join(parts) + ")"
+
+    values = [("&" if isinstance(v, list) else "") + json.dumps(v) for v in profile["defaults"]]
+    declaration = f"pub(crate) const {name}: {group(profile['types'])} ="
+    title = group(values)
+    gap = "\n    " if len(declaration) + len(title) + 2 > 100 else " "
+    return f"{declaration}{gap}{title};"
+
+
+def supplied_strings(methods, owner, default, sample, predicate):
+    """Prove only the primary list. The example and validator are not defaults."""
+    def local(op, name, interface, descriptor):
+        return (len(op) == 7 and op[:5] == ("LAMBDA", name, "()" + interface, "STATIC", owner)
+                and op[5] != "?" and op[6] == descriptor)
+
+    if (not local(sample, "get", SUPPLIER, "()" + STRING)
+            or not local(predicate, "test", PREDICATE, "(Ljava/lang/Object;)Z")):
+        raise ValueError(f"{owner}: expected unbound sample and validator")
+    if default == ("LAMBDA", "get", "()" + SUPPLIER, "INTERFACE_STATIC", "java/util/List", "of", "()" + LIST):
+        return []
+    if not local(default, "get", SUPPLIER, "()" + LIST):
+        raise ValueError(f"{owner}: expected local list supplier")
+    body = methods.get(default[4:], ())
+    size = len(body) - 3
+    if (not 0 <= size <= 10 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
+            or body[-2] != ("INVOKESTATIC", "java/util/List", "of", "(" + "Ljava/lang/Object;" * size + ")" + LIST)
+            or any(len(op) != 2 or op[0] != "STRING" for op in body[1:-2])):
+        raise ValueError(f"{owner}: expected a literal List.of")
+    values = [op[1] for op in body[1:-2]]
+    if not strings(values):
+        raise ValueError(f"{owner}: unsupported list literal")
+    return values
+
+
+def skip_empty_caches(code, child, fields):
+    """Permit only direct null initialization of distinct mutable collection fields."""
+    seen = set()
+    while code[:2] == [("LOAD", "0"), ("ACONST_NULL",)]:
+        write = code[2] if len(code) > 2 else ()
+        if (len(write) != 4 or write[:2] != ("PUTFIELD", child) or write[2] in seen
+                or write[3] not in (LIST, "Ljava/util/Map;") or ("MUTABLE", *write[2:]) not in fields):
+            raise ValueError(f"{child}: unsupported null initializer")
+        seen.add(write[2])
+        code = code[3:]
+    return code
+
+
+def assignment(code, child, fields, builder, methods):
     """Read the complete key/default/call/store sequence after any field metadata."""
     spec = builder.removesuffix("$Builder")
     if len(code) < 4 or len(code[0]) != 2 or code[0][0] != "STRING" or not ID.fullmatch(code[0][1]):
         raise ValueError(f"{child}: expected a literal config key")
     key = code[0][1]
     result = f"L{spec}$BooleanValue;"
-    if code[2] == ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){result}"):
+    config = f"L{spec}$ConfigValue;"
+    list_call = ("INVOKEVIRTUAL", builder, "defineList", f"({STRING}{SUPPLIER}{SUPPLIER}{PREDICATE}){config}")
+    if len(code) >= 6 and code[4] == list_call:
+        if ("STRING_LIST", *code[5][2:]) not in fields:
+            raise ValueError(f"{child}.{key}: missing literal string list signature")
+        value = supplied_strings(methods, child, *code[1:4])
+        low, high, width, result = None, None, 6, config
+    elif code[2] == ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){result}"):
         if code[1] not in (("INT", "0"), ("INT", "1")):
             raise ValueError(f"{child}.{key}: expected a literal boolean")
         value, low, high = code[1][1] == "1", None, None
@@ -81,10 +157,12 @@ def configuration(methods, parents, child, desc, trail=()):
     close = [("LOAD", "1"), builder_call(builder, "pop"), ("POP",)]
     code = code[1:-1]
     if parent == "java/lang/Object":
-        start = [("LOAD", "0"), ("INVOKESPECIAL", parent, "<init>", "()V"), ("LOAD", "1")]
-        if code[:3] != start:
+        if code[:2] != [("LOAD", "0"), ("INVOKESPECIAL", parent, "<init>", "()V")]:
             raise ValueError(f"{child}: unrecognized builder setup")
-        code = code[3:]
+        code = skip_empty_caches(code[2:], child, fields)
+        if not code or code[0] != ("LOAD", "1"):
+            raise ValueError(f"{child}: missing builder")
+        code = code[1:]
         if code[:3] == [("LOAD", "2"), ("LABEL_TEXT",), builder_call(builder, "comment", STRING)]:
             code = code[3:]
         if code[:3] != path:
@@ -101,7 +179,7 @@ def configuration(methods, parents, child, desc, trail=()):
         values, closed = configuration(methods, parents, parent, inherited, (*trail, child))
         if closed:
             raise ValueError(f"{child}: parent already closed the config path")
-        code = code[len(start):]
+        code = skip_empty_caches(code[len(start):], child, fields)
 
     closed = code[-3:] == close
     if closed:
@@ -118,7 +196,7 @@ def configuration(methods, parents, child, desc, trail=()):
                 code = code[2:]
             else:
                 break
-        row, code = assignment(code, child, fields, builder)
+        row, code = assignment(code, child, fields, builder, methods)
         _, key, field, *_ = row
         if any(key == v[1] or field == v[2] for v in values):
             raise ValueError(f"{child}.{key}: ambiguous key or backing field")
@@ -255,7 +333,10 @@ def resolve(row, policy, proof, native_type):
                 if not isinstance(rule, list) or len(rule) not in (2, 4):
                     raise ValueError(f"{child}: expected a parameter and reviewed native bounds")
                 owner, key, field, default, low, high = entry
-                if rule[1] == "bool":
+                if rule[1] == "strings":
+                    valid = len(rule) == 2 and strings(default) and low is None and high is None
+                    bounds = []
+                elif rule[1] == "bool":
                     valid = type(default) is bool and low is None and high is None
                     bounds = []
                 else:
@@ -267,7 +348,7 @@ def resolve(row, policy, proof, native_type):
                         or any(p["field"] == field for p in parameters) or not valid):
                     raise ValueError(f"{child}: invalid provider key, value or range")
                 param = dict(owner=owner, key=key, field=field, bounds=bounds)
-                types.append(native_type(param, rule[1:]))
+                types.append("&[&str]" if rule[1] == "strings" else native_type(param, rule[1:]))
                 parameters.append(param)
                 keys.append(key)
                 defaults.append(default)

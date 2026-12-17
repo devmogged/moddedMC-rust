@@ -13,8 +13,9 @@ pub(crate) const FEEDING_UPGRADE: (usize, usize) = (9, 3);
 pub(crate) const FILTER_UPGRADE: (usize, usize) = (9, 3);
 pub(crate) const PICKUP_UPGRADE: (usize, usize) = (9, 3);
 
-// filterSlots, slotsInRow
-pub(crate) const COMPACTING_UPGRADE: (usize, usize) = (9, 3);
+// filterSlots, slotsInRow, additionalCompactingShapes, additionalCompactingShapeOverrides
+pub(crate) const COMPACTING_UPGRADE: (usize, usize, &[&str], &[&str]) =
+    (9, 3, &["111/101/111"], &[]);
 
 // smeltingSpeedMultiplier, fuelEfficiencyMultiplier, inputFilterSlots, inputFilterSlotsInRow, fuelFilterSlots, fuelFilterSlotsInRow
 pub(crate) const AUTO_BLASTING_UPGRADE: (f64, f64, usize, u8, usize, u8) = (1.0, 1.0, 8, 4, 4, 4);

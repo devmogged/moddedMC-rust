@@ -16,11 +16,15 @@ public class ModConfigSpec {
     public static class DoubleValue {}
     public static class IntValue {}
     public static class BooleanValue {}
+    public static class ConfigValue<T> {}
     public static class Builder {
         public Builder comment(String s) { return this; }
         public Builder push(String s) { return this; }
         public Builder pop() { return this; }
         public DoubleValue defineInRange(String key, double value, double min, double max) { throw new AssertionError(); }
+        public <T> ConfigValue<T> defineList(String key, java.util.function.Supplier<java.util.List<? extends String>> defaults,
+                                              java.util.function.Supplier<String> sample,
+                                              java.util.function.Predicate<Object> validator) { throw new AssertionError(); }
         public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
     }
@@ -114,7 +118,69 @@ class Controls extends Count {
 """
 
 
+LISTS = """
+import java.util.List;
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Client {
+    final Pattern pattern;
+    Client(Builder b) {
+        pattern = new Pattern(b, "Pattern", "pattern", 3);
+    }
+}
+class Pattern {
+    private List<String> cached = null;
+    final IntValue count;
+    final ConfigValue<List<? extends String>> rows;
+    final ConfigValue<List<String>> empty;
+    Pattern(Builder b, String label, String path, int n) {
+        b.push(path);
+        count = b.defineInRange("count", n, 1, 4);
+        rows = b.defineList("rows", () -> List.of("Ab", "11/01"), () -> "example", o -> o instanceof String);
+        empty = b.defineList("empty", List::of, () -> "other", o -> o instanceof String);
+        b.pop();
+    }
+}
+"""
+
+
 class LibrarySettingsTest(JavaFixture):
+    def lists(self, source=LISTS):
+        _, lib, policy, report = self.releases(source)
+        policy["provider"]["groups"] = {
+            "demo/Pattern": dict(fields=["pattern"],
+                                 parameters=[["count", "u8", 1, 4], ["rows", "strings"], ["empty", "strings"]])}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], policy["provider"])
+        return report, policy, proof
+
+    def test_typed_list_suppliers_preserve_case_and_do_not_import_examples(self):
+        report, policy, proof = self.lists()
+        selected = port_settings.select(report, policy, proof=proof)
+        self.assertEqual(selected["pattern"]["defaults"], [3, ["Ab", "11/01"], []])
+        self.assertEqual(selected["pattern"]["types"], ["u8", "&[&str]", "&[&str]"])
+        self.assertIn(b'(3, &["Ab", "11/01"], &[]);', port_settings.module(selected))
+        changed = deepcopy(selected)
+        changed["pattern"]["defaults"][1].append("new")
+        with self.assertRaises(ValueError):
+            port_settings.check_update(selected, changed)
+        for bad in ("single", ['"quoted"'], [True], ["abc"] * 11, ["line\nbreak"]):
+            corrupt = deepcopy(proof)
+            corrupt["groups"]["demo/Pattern"]["values"][1][3] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(report, policy, proof=corrupt)
+
+    def test_lists_refuse_erased_types_captures_and_nonliteral_suppliers(self):
+        for old, new in (("ConfigValue<List<String>> empty", "ConfigValue<List<Integer>> empty"),
+                         ("List::of", "java.util.Collections::emptyList"),
+                         ("() -> List.of(\"Ab\", \"11/01\")", "() -> List.of(path)"),
+                         ('"Ab", "11/01"', 'System.getProperty("example")'),
+                         ('"Ab", "11/01"', '"contains spaces"'),
+                         ("cached = null", "cached = List.of()"),
+                         ("() -> \"example\"", "() -> label"),
+                         ("o -> o instanceof String", "o -> o == label")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                report, policy, proof = self.lists(LISTS.replace(old, new))
+                port_settings.select(report, policy, proof=proof)
+
     def inherited(self, source=INHERITED):
         _, lib, rules, report = self.releases(source)
         rules["provider"]["groups"] = {

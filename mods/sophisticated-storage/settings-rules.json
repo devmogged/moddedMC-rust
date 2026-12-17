@@ -3,6 +3,15 @@
   "provider": {
     "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec",
     "groups": {
+      "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
+        "fields": ["compactingUpgrade"],
+        "parameters": [
+          ["filterSlots", "usize", 1, 20],
+          ["slotsInRow", "usize", 1, 6],
+          ["additionalCompactingShapes", "strings"],
+          ["additionalCompactingShapeOverrides", "strings"]
+        ]
+      },
       "net/p3pp3rf1y/sophisticatedcore/upgrades/FilteredUpgradeConfig": {
         "fields": ["advancedCompactingUpgrade", "feedingUpgrade", "advancedFeedingUpgrade", "filterUpgrade", "advancedFilterUpgrade", "pickupUpgrade", "advancedPickupUpgrade"],
         "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
@@ -53,10 +62,6 @@
         ["transferSpeedTicks", "u64", 1, 100],
         ["maxTransferStackSize", "u32", 1, 64]
       ]
-    },
-    "net/p3pp3rf1y/sophisticatedcore/upgrades/compacting/CompactingUpgradeConfig": {
-      "fields": ["compactingUpgrade"],
-      "parameters": [["filterSlots", "usize", 1, 20], ["slotsInRow", "usize", 1, 6]]
     }
   },
   "additional_values": {

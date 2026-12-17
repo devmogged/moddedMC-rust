@@ -223,6 +223,14 @@ display label is allowed only as a comment. A Boolean field such as
 and a final field. The receipt records a JSON boolean and null bounds;
 numeric substitutes and inherited fields assigned twice fail review.
 
+A final `ConfigValue<List<String>>` (or `? extends String`) can use a
+`["key", "strings"]` rule. The reader accepts `List::of` for an empty
+default, or a local, capture-free supplier returning `List.of` with up to
+ten short literal tokens. The example supplier and validation predicate
+are checked as separate, unbound arguments, never run or treated as
+defaults. Review changes to a list before regenerating. Storage's Compacting
+Upgrade reads its hollow 3×3 pattern and empty per-item overrides this way.
+
 For a new port, `--provider ... --write` creates the Rust file and
 `settings-provider.json`. For an existing port, generate into a fresh
 directory with the proposed rules, review both files and adopt the matching
