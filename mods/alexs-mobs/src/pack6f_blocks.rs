@@ -3,8 +3,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_output, block_physics,
     content::{
-        self, Block, BlockMaterial, ContentEvent, EntitySnapshot, Placement, ShapeBox, State,
-        World, WorldExtension,
+        self, Block, BlockMaterial, CollisionBox, ContentEvent, EntitySnapshot, Placement,
+        ShapeBox, State, World, WorldExtension,
     },
     entities::{self, ENTITY_LIVING},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
@@ -29,6 +29,7 @@ const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     c.require_replaced()?;
+    c.require_state_shapes()?;
     c.require_extension(WorldExtension::BlockEntities)?;
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
@@ -427,13 +428,13 @@ fn register_effigy(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn register_beak(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let props: Vec<_> = FACES
+    let variants: Vec<_> = FACES
         .iter()
-        .flat_map(|face| [false, true].map(|on| format!("facing={face},powered={on}")))
+        .flat_map(|&face| [false, true].map(|on| (face, format!("facing={face},powered={on}"))))
         .collect();
-    let states: Vec<_> = props
+    let states: Vec<_> = variants
         .iter()
-        .map(|properties| State {
+        .map(|(_, properties)| State {
             properties,
             physical: "minecraft:structure_void",
             model: "minecraft:block/purpur_block",
@@ -455,6 +456,22 @@ fn register_beak(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         Some(super::feeder::place),
     )?;
+    // BlockVoidWormBeak 1.22.9 has a selectable half-height horizontal outline
+    // or half-depth Y-facing outline, but no movement collision in either case.
+    for (face, properties) in variants {
+        let outline = if matches!(face, "up" | "down") {
+            CollisionBox {
+                min: [0., 0., 0.25],
+                max: [1., 1., 0.75],
+            }
+        } else {
+            CollisionBox {
+                min: [0., 0.25, 0.],
+                max: [1., 0.75, 1.],
+            }
+        };
+        c.set_state_shapes(reg, &format!("{BEAK}[{properties}]"), &[], &[outline], None)?;
+    }
     c.set_block_material(
         reg,
         BEAK,
