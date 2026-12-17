@@ -71,10 +71,13 @@ class Factories(JavaFixture):
                 static abstract class Wait { abstract boolean tick(); }
                 static class Clock extends Wait { boolean tick() { return true; } }
                 static class Bell extends Wait { boolean tick() { return false; } }
+                static class Alarm {}
+                static void act(String id, Supplier<Object> f) { throw new AssertionError(); }
                 static void define(String id, Supplier<Object> f) { throw new AssertionError(); }
                 static {
                     define("clock", Clock::new);
                     define("bell", Bell::new);
+                    act("clock", Alarm::new);
                     define("wrapped", () -> new Clock());
                 }
             }
@@ -84,7 +87,8 @@ class Factories(JavaFixture):
             for path in self.root.rglob("*.class"):
                 z.write(path, path.relative_to(self.root))
             z.writestr("fabric.mod.json", '{"id":"demo"}')
-            z.writestr("assets/demo/lang/en_us.json", '{"demo.wait.clock":"Clock","demo.wait.bell":"Ring"}')
+            z.writestr("assets/demo/lang/en_us.json", json.dumps({
+                "demo.wait.clock": "Clock", "demo.wait.bell": "Ring", "demo.action.clock": "Set clock"}))
         port = self.root / "demo"
         (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
         policy = port / port_factories.RULES
@@ -96,8 +100,8 @@ class Factories(JavaFixture):
         entries = [dict(jar=str(jar), port=str(port))]
         port_modules.refresh(entries, ["factory"], explicit=True, write=True)
 
-        def bind(*names, write=True):
-            row, = port_modules.refresh(entries, explicit=True, bind_factory=names, write=write)
+        def bind(*names, write=True, group=()):
+            row, = port_modules.refresh(entries, explicit=True, bind_factory=names, factory_group=group, write=write)
             return row["changes"]
 
         before = output.read_bytes()
@@ -114,6 +118,19 @@ class Factories(JavaFixture):
         self.assertEqual(json.loads(policy.read_text())["bindings"]["bell"], "demo.Registry$Bell")
         self.assertEqual(bind("bell"), [])
         self.check_sibling_binding(jar, port)
+        action = ("command", "act", "demo.action")
+        self.assertEqual(len(bind("clock", group=action)), 3)
+        self.assertEqual(bind("clock", group=action), [])
+        self.assertIn('COMMAND_CLOCK: (&str, &str) = ("demo:clock", "Set clock")', output.read_text())
+        self.assertEqual(port_factories.select(jar, port)[2]["command_clock"], "demo/Registry$Alarm.class")
+        before = output.read_bytes()
+        with self.assertRaisesRegex(ValueError, "changed factory group"):
+            bind("clock", group=("command", "act", "demo.wait"))
+        with self.assertRaisesRegex(ValueError, "repeated factory group"):
+            bind("clock", group=("other", "define", "demo.wait"))
+        with self.assertRaisesRegex(ValueError, "missing or indirect"):
+            bind("bell", group=action)
+        self.assertEqual(output.read_bytes(), before)
         with zipfile.ZipFile(jar, "a") as z:
             z.writestr("new.txt", "unreviewed release")
         with self.assertRaisesRegex(ValueError, "recorded release"):

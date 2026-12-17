@@ -238,5 +238,14 @@
       "com/simibubi/create/content/trains/schedule/condition/CargoThresholdCondition.test(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z",
       "com/simibubi/create/content/trains/schedule/condition/LazyTickedScheduleCondition.lazyTickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z"
     ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:content.on_tick",
+    "review": "Create advances its own instructions from the content tick. Review station order, arrival, restart and any add-on services.",
+    "targets": [
+      "com/simibubi/create/content/trains/schedule/destination/ScheduleInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;",
+      "com/simibubi/create/content/trains/schedule/destination/TextScheduleInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;"
+    ]
   }
 ]

@@ -7,6 +7,12 @@ pub(crate) const FLUID_THRESHOLD: (&str, &str) = ("create:fluid_threshold", "Flu
 #[rustfmt::skip]
 pub(crate) const IDLE: (&str, &str) = ("create:idle", "Cargo Inactivity");
 #[rustfmt::skip]
+pub(crate) const INSTRUCTION_DESTINATION: (&str, &str) = ("create:destination", "Travel to Station");
+#[rustfmt::skip]
+pub(crate) const INSTRUCTION_PACKAGE_DELIVERY: (&str, &str) = ("create:package_delivery", "Deliver Package");
+#[rustfmt::skip]
+pub(crate) const INSTRUCTION_PACKAGE_RETRIEVAL: (&str, &str) = ("create:package_retrieval", "Retrieve Package");
+#[rustfmt::skip]
 pub(crate) const ITEM_THRESHOLD: (&str, &str) = ("create:item_threshold", "Item Cargo Condition");
 #[rustfmt::skip]
 pub(crate) const PLAYER_COUNT: (&str, &str) = ("create:player_count", "Players Seated");

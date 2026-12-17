@@ -13,5 +13,16 @@
     "redstone_link": "com.simibubi.create.content.trains.schedule.condition.RedstoneLinkCondition",
     "time_of_day": "com.simibubi.create.content.trains.schedule.condition.TimeOfDayCondition",
     "unloaded": "com.simibubi.create.content.trains.schedule.condition.StationUnloadedCondition"
+  },
+  "groups": {
+    "instruction": {
+      "method": "registerInstruction",
+      "labels": "create.schedule.instruction",
+      "bindings": {
+        "destination": "com.simibubi.create.content.trains.schedule.destination.DestinationInstruction",
+        "package_delivery": "com.simibubi.create.content.trains.schedule.destination.DeliverPackagesInstruction",
+        "package_retrieval": "com.simibubi.create.content.trains.schedule.destination.FetchPackagesInstruction"
+      }
+    }
   }
 }

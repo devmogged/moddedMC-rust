@@ -525,10 +525,16 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             return UseResult::Fail;
         };
         let selection = station.selection();
-        if let Some(train) = data
-            .trains
-            .iter_mut()
-            .find(|train| train.dock() == Some(&selection))
+        let mut settings = context
+            .stack
+            .data()
+            .as_deref()
+            .and_then(super::schedule_mail::ItemData::decode);
+        if !settings.as_ref().is_some_and(|data| data.append)
+            && let Some(train) = data
+                .trains
+                .iter_mut()
+                .find(|train| train.dock() == Some(&selection))
         {
             if train.schedule.is_some() {
                 super::driving::message(
@@ -537,11 +543,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             }
-            let Some(settings) = context
-                .stack
-                .data()
-                .and_then(|bytes| super::schedule_mail::ItemData::decode(&bytes))
-            else {
+            let Some(settings) = settings else {
                 super::driving::message(
                     player,
                     "Use the schedule on the destination station first",
@@ -550,14 +552,18 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             };
             let schedule = if let Some(program) = settings.program {
                 schedule::Schedule::new_mail(world, content, train, selection, program)
-            } else if let Some(destination) = settings.station.filter(|destination| {
-                destination.dimension == dimension && *destination != selection
-            }) {
-                if !can_schedule(world, content, &destination) {
+            } else if let Some(destination) = settings.station {
+                let destinations = std::iter::once(destination)
+                    .chain(settings.following)
+                    .collect::<Vec<_>>();
+                if destinations
+                    .iter()
+                    .any(|stop| stop.dimension != dimension || !can_schedule(world, content, stop))
+                {
                     super::driving::message(player, "The destination station is unavailable");
                     return UseResult::Fail;
                 }
-                schedule::Schedule::new(world, content, train, selection, destination)
+                schedule::Schedule::new(world, content, train, selection, destinations)
             } else {
                 super::driving::message(
                     player,
@@ -588,14 +594,11 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             super::driving::message(player, &status);
             UseResult::Success
         } else {
-            let mut settings = context
-                .stack
-                .data()
-                .as_deref()
-                .and_then(super::schedule_mail::ItemData::decode)
-                .unwrap_or_default();
-            settings.station = Some(selection);
-            settings.program = None;
+            let settings = settings.get_or_insert_default();
+            if !settings.select(selection) {
+                super::driving::message(player, "Choose a different station on this route");
+                return UseResult::Fail;
+            }
             let Ok(bytes) = fastnbt::to_bytes(&settings) else {
                 return UseResult::Fail;
             };
@@ -704,8 +707,8 @@ pub(super) fn dispatch_train(
             state: request.flag_state,
             selector: content.describe_state(request.flag_state),
         });
-        let next =
-            schedule::Schedule::new(world, content, train, origin, destination)?.one_shot(flag);
+        let next = schedule::Schedule::new(world, content, train, origin, vec![destination])?
+            .one_shot(flag);
         if let Some((position, air)) = flag_site {
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
         }

@@ -92,7 +92,7 @@ cmd item replace entity tester hotbar.0 with create:schedule
 wait 0.75
 bot use-item main
 wait 0.5
-bot click-label Retrieve packages
+bot click-label Retrieve Package
 await 8 Mail schedule saved
 bot use 2451 100 2450
 await 8 Package retrieval schedule
