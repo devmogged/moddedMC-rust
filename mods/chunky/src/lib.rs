@@ -652,7 +652,12 @@ fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
     assert_eq!(selection.radius, 32.);
     assert!(selection.radius_z.is_none());
     assert_eq!(selection.shape, Shape::Square);
-    for corner in [ChunkPos(-3, 0), ChunkPos(-3, 4), ChunkPos(1, 0), ChunkPos(1, 4)] {
+    for corner in [
+        ChunkPos(-3, 0),
+        ChunkPos(-3, 4),
+        ChunkPos(1, 0),
+        ChunkPos(1, 4),
+    ] {
         assert!(selection.contains(corner));
     }
     assert!(!selection.contains(ChunkPos(2, 4)));
