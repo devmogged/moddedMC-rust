@@ -693,6 +693,9 @@ mod tests {
         assert_eq!(after[2], -4.5);
         let saved = fastnbt::to_bytes(&state).unwrap();
         let mut reopened: Saved = fastnbt::from_bytes(&saved).unwrap();
+        reopened.step_flights(|_| false);
+        assert_eq!(reopened.launched_items[0].elapsed, 0);
+        assert_eq!(reopened.launched_items[0].item, marker);
         for _ in 0..32 {
             reopened.step_flights(|_| true);
         }
