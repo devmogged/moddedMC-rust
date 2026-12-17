@@ -285,6 +285,14 @@ fn acid_damage(scale: f32, weak_bonus: f32, protected: bool) -> f32 {
     scale * if protected { 0.01 } else { 1.0 } + weak_bonus
 }
 
+fn shift(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
+    Pos {
+        x: pos.x + x,
+        y: pos.y + y,
+        z: pos.z + z,
+    }
+}
+
 #[cfg(test)]
 mod acid_tests {
     use super::acid_damage;
@@ -294,13 +302,5 @@ mod acid_tests {
         assert_eq!(acid_damage(1.0, 0.0, false), 1.0);
         assert_eq!(acid_damage(1.0, 0.0, true), 0.01);
         assert_eq!(acid_damage(0.5, 10.0, true), 10.005);
-    }
-}
-
-fn shift(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
     }
 }
