@@ -193,6 +193,9 @@ class DefaultBlockInputsFixtureTest(unittest.TestCase):
         raw, = port_recovery.render(self.row).values()
         text = raw.decode()
         self.assertEqual(text.count("# -Seed 1798114744109725866"), 1)
+        self.assertLess(text.index("typed-spout-fresh"), text.index("fluid-ready-0"))
+        ready = next(line for line in text.splitlines() if "typed-spout-fresh" in line)
+        self.assertEqual(ready.count("{ProcessingTicks:-1}"), 6)
         self.assertIn("cmd save-all flush\nawait 30 Saved the game\ncrash\n\nstart frozen", text)
         stations = self.row["machine"]["fluid_recipe"]["stations"]
         for phase in ("ready", "partial", "restored", "done", "reloaded"):

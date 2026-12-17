@@ -20,6 +20,7 @@ cmd setblock 1234 200 1218 minecraft:birch_log[axis=x]
 cmd setblock 1234 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
 cmd setblock 1238 200 1218 minecraft:dark_oak_log[axis=z]
 cmd setblock 1238 202 1218 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+await-cmd 20 ^Storage moddedmc:typed-spout-fresh has the following contents: && execute if data block 1218 202 1218 {ProcessingTicks:-1} if data block 1222 202 1218 {ProcessingTicks:-1} if data block 1226 202 1218 {ProcessingTicks:-1} if data block 1230 202 1218 {ProcessingTicks:-1} if data block 1234 202 1218 {ProcessingTicks:-1} if data block 1238 202 1218 {ProcessingTicks:-1} run data get storage moddedmc:typed-spout-fresh
 '''
 
 [machine.fluid_recipe]
