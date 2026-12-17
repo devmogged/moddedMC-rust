@@ -1,0 +1,29 @@
+# -Seed 42. The two nested is_ tags represent one category, not two raw tag IDs.
+mods target/mods/compasses.mmc
+datapack tests/scenarios/compasses-fixtures/nature-tags nature-tags
+start
+cmd datapack enable "file/nature-tags" last
+await 10 Loaded datapack 'nature-tags'
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
+cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
+bot hotbar 0
+wait 1
+bot use-item main
+await 10 \[bot\] dialog button: Sort: Name ->
+bot click-label Sort: Name
+await 10 \[bot\] dialog button: Sort: Source ->
+bot click-label Sort: Source
+await-all 10 \[bot\] dialog button: Sort: Tags -> && \[bot\] dialog: (?!.*fixture:)(?!.*Amber Grove, Amber Grove).*Tags: Amber Grove\b
+bot click-label minecraft:birch_forest
+await 10 Compass search started
+await 30 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
+bot expect inventory-within 10 tracker 36 minecraft:overworld -287 6
+await 15 \[bot\] expect inventory ok tracker 36 minecraft:overworld -287 6
+bot quit
+stop
+reject-log (?i)panicked|\[bot\] error:
