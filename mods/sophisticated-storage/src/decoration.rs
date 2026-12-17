@@ -31,7 +31,8 @@ use crate::{
 const MENU_MARKER: u64 = (1 << 62) | (1 << 61);
 const MENU_MASK: u64 = 7 << 61;
 const SLOTS: usize = 45;
-const PHYSICAL: usize = 4;
+const MATERIAL_SAMPLE: usize = 4;
+const PHYSICAL: usize = MATERIAL_SAMPLE + 1;
 const RESULT: usize = 8;
 const MAIN: usize = 9;
 const ACCENT: usize = 27;
@@ -169,9 +170,12 @@ fn accepted(slot: usize, stack: &[u8]) -> Option<bool> {
     Some(match slot {
         // Scope: Storage's own registered base and tiered containers.
         0 => id == PAINTBRUSH || blocks::STORAGE.iter().any(|block| block.id == id),
-        1..PHYSICAL => moddedmc_api::tags::require()
-            .ok()?
-            .contains("item", DYE_TAGS[slot - 1], id),
+        MATERIAL_SAMPLE => crate::barrel_material::sample(raw).is_some(),
+        1..MATERIAL_SAMPLE => {
+            moddedmc_api::tags::require()
+                .ok()?
+                .contains("item", DYE_TAGS[slot - 1], id)
+        }
         _ => false,
     })
 }
@@ -338,7 +342,34 @@ fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
     let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
     let before = item_colors(&item)?;
     let selected = colors(inv.entity_data(), SELECTION)?;
-    let plan = if filters::item_id(&item)? == PAINTBRUSH {
+    let brush = filters::item_id(&item)? == PAINTBRUSH;
+    if let Some((_, sample)) = inv.preview(MATERIAL_SAMPLE) {
+        if !brush {
+            return None;
+        }
+        // Stock approximation of a uniform material selection. Like the
+        // release's brush decorator, samples are not consumed when programmed.
+        let id = crate::barrel_material::sample(&sample)?;
+        let map = crate::barrel_material::compact([Some(id); 7]);
+        if crate::barrel_material::custom(&item)?
+            .and_then(|data| data.get(crate::barrel_material::MATERIALS))
+            == Some(&Value::Compound(map.clone()))
+        {
+            return None;
+        }
+        crate::barrel_material::write_item(&mut item, map)?;
+        tint_item(&mut item, [NO_TINT; 2])?;
+        return Some((
+            item,
+            DyePlan {
+                colors: [NO_TINT; 2],
+                parts: [0; 3],
+                dye_items: [0; 3],
+                remaining_credit: credit,
+            },
+        ));
+    }
+    let plan = if brush {
         program_brush(before, selected, credit)?
     } else {
         let stock = std::array::from_fn(|i| {
@@ -349,6 +380,10 @@ fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
         decoration_parts::plan(before, selected, [true; 2], credit, stock).ok()?
     };
     tint_item(&mut item, plan.colors)?;
+    if brush {
+        compound_at_mut(compound_at_mut(&mut item, "components")?, CUSTOM)?
+            .remove(crate::barrel_material::MATERIALS);
+    }
     Some((item, plan))
 }
 

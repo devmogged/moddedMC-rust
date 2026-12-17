@@ -138,7 +138,7 @@ fn apply_grid<'a>(mut existing: Leaves<'a>, parts: &[(isize, isize, &'a str)]) -
     Some(compact(existing))
 }
 
-fn custom(item: &Compound) -> Option<Option<&Compound>> {
+pub(crate) fn custom(item: &Compound) -> Option<Option<&Compound>> {
     let Some(components) = item.get("components") else {
         return Some(None);
     };
@@ -152,7 +152,7 @@ fn custom(item: &Compound) -> Option<Option<&Compound>> {
     }
 }
 
-fn write_item(item: &mut Compound, materials: Compound) -> Option<()> {
+pub(crate) fn write_item(item: &mut Compound, materials: Compound) -> Option<()> {
     let components = decoration::compound_at_mut(item, "components")?;
     let data = decoration::compound_at_mut(components, decoration::CUSTOM)?;
     data.insert(MATERIALS.into(), Value::Compound(materials));
@@ -172,6 +172,13 @@ fn item_tints(item: &mut Compound, materials: &Compound) -> Option<()> {
         decoration::tint_item(item, tints)?;
     }
     Some(())
+}
+
+pub(crate) fn sample(raw: &[u8]) -> Option<&'static str> {
+    let item = decode_stack(raw)?;
+    let id = filters::item_id(&item)?;
+    let material = *CUBES.iter().find(|&&candidate| candidate == id)?;
+    API.get()?.stacks.info(raw)?.block.then_some(material)
 }
 
 pub(crate) fn craft(recipe: &NativeRecipe<'_>) -> Option<Finished> {
@@ -198,11 +205,7 @@ pub(crate) fn craft(recipe: &NativeRecipe<'_>) -> Option<Finished> {
                 return None;
             }
         } else {
-            let approved = *CUBES.iter().find(|&&candidate| candidate == id)?;
-            if !API.get()?.stacks.info(raw)?.block {
-                return None;
-            }
-            materials.push((index, approved));
+            materials.push((index, sample(raw)?));
         }
     }
     let (index, mut item) = barrel?;
