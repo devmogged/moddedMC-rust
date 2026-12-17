@@ -210,7 +210,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Lootr
 - [x] Per-player loot containers
 - [x] Conversion and its restrictions
-- [x] Durable slot and cursor handling
+- [x] Durable slot and cursor handling. [Private chest contents](../tests/scenarios/sophisticated-backpacks-lootr-custody.txt) block duplicate backpack recovery until the original is gone.
 - [x] Administrative commands
 - [x] Comparator strength across all variants
 - [x] Release checks for 1.26.43.126 including [End ship chests](../tests/scenarios/lootr-end-ship-chest.txt), [frames](../tests/scenarios/lootr-end-ship-frame.txt), [team claims](../tests/scenarios/lootr-team-viewers.txt) and [Quark chests](../tests/scenarios/lootr-quark-chests.txt)

@@ -213,6 +213,10 @@ fn previous_directory(store: &dyn Store) -> Option<u64> {
     let Some(bytes) = store.previous_manifest() else {
         return Some(0);
     };
+    decode_previous_directory(&bytes)
+}
+
+fn decode_previous_directory(bytes: &[u8]) -> Option<u64> {
     let mut payload = bytes.strip_prefix(PREVIOUS_MANIFEST)?;
     let required = word_at(&mut payload)?;
     let initialized = word_at(&mut payload)?;
@@ -226,6 +230,56 @@ fn previous_directory(store: &dyn Store) -> Option<u64> {
         return None;
     }
     Some(initialized)
+}
+
+// The host can audit JSON and NBT for saved item stacks. Keep only the
+// validated directories and exact retirement markers in this envelope.
+// Live inventories must stay directly readable as NBT.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DirectoryRecord {
+    lootr_metadata: Vec<u8>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Metadata {
+    Manifest,
+    PreviousManifest,
+    LegacyMarker,
+    BankMarker,
+}
+
+impl Metadata {
+    fn accepts(self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Manifest => Manifest::decode(bytes).is_some(),
+            Self::PreviousManifest => decode_previous_directory(bytes).is_some(),
+            Self::LegacyMarker => bytes == MIGRATED,
+            Self::BankMarker => bytes == MIGRATED_SECTION,
+        }
+    }
+
+    pub(super) fn encode(self, bytes: &[u8]) -> Option<Vec<u8>> {
+        self.accepts(bytes).then_some(())?;
+        serde_json::to_vec(&DirectoryRecord {
+            lootr_metadata: bytes.to_vec(),
+        })
+        .ok()
+    }
+
+    pub(super) fn read(self, bytes: Vec<u8>) -> Vec<u8> {
+        // Preserve old saves and invalid records verbatim. A missing directory
+        // permits initialization, an unreadable one must still block it.
+        const MAX_RECORD: usize = 4 * (MANIFEST_PREFIX.len() + 93) + 32;
+        if bytes.first() == Some(&b'{')
+            && bytes.len() <= MAX_RECORD
+            && let Ok(record) = serde_json::from_slice::<DirectoryRecord>(&bytes)
+            && self.accepts(&record.lootr_metadata)
+        {
+            return record.lootr_metadata;
+        }
+        bytes
+    }
 }
 
 pub fn shard_for(container: &str) -> Option<usize> {
@@ -617,4 +671,40 @@ fn decode_legacy(bytes: &[u8]) -> Option<Archive> {
     }
     let archive: Archive = fastnbt::from_bytes(bytes).ok()?;
     (archive.validate() && archive.fits_id_space(MAX_ID)).then_some(archive)
+}
+
+#[cfg(test)]
+mod metadata_tests {
+    use super::*;
+
+    #[test]
+    fn only_known_directories_and_tombstones_are_rewritten() {
+        let mut manifest = Manifest::default();
+        manifest.required.insert(9);
+        manifest.initialized.insert(9);
+        manifest.compacted = true;
+        manifest.stamp = Some(LegacyStamp::of(None));
+        let mut previous = PREVIOUS_MANIFEST.to_vec();
+        previous.extend([0; 25]);
+        for (kind, old) in [
+            (Metadata::Manifest, manifest.encode()),
+            (Metadata::PreviousManifest, previous),
+            (Metadata::LegacyMarker, MIGRATED.to_vec()),
+            (Metadata::BankMarker, MIGRATED_SECTION.to_vec()),
+        ] {
+            let saved = kind.encode(&old).unwrap();
+            assert!(serde_json::from_slice::<serde_json::Value>(&saved).is_ok());
+            assert_eq!(kind.read(old.clone()), old);
+            assert_eq!(kind.read(saved.clone()), old);
+            assert!(kind.encode(&saved).is_none());
+            assert!(kind.encode(&old[..old.len() - 1]).is_none());
+        }
+        let archive = fastnbt::to_bytes(&Archive::default()).unwrap();
+        assert!(Metadata::LegacyMarker.encode(&archive).is_none());
+        assert_eq!(Metadata::LegacyMarker.read(archive.clone()), archive);
+        let bank = Metadata::BankMarker.encode(MIGRATED_SECTION).unwrap();
+        assert_eq!(Metadata::LegacyMarker.read(bank.clone()), bank);
+        manifest.initialized = Sections::default();
+        assert!(Metadata::Manifest.encode(&manifest.encode()).is_none());
+    }
 }
