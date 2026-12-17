@@ -2,7 +2,7 @@
 //! Uses real loaded vanilla villagers as inputs to worksite recruitment.
 //! The original entity NBT is embedded in recruit state for safe dismissal.
 
-use std::{collections::HashMap, sync::OnceLock};
+use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -1245,6 +1245,29 @@ pub(crate) fn eligible_villager(
         .map(|(id, data, _)| (id, data))
 }
 
+// The journal compares each drop with the host codec's full saved image.
+// Both new and pre-existing recruit kits can have just id and count, with
+// the empty component patch implicit. Add only that missing compound, keeping
+// every player-supplied patch byte-for-byte and never discarding extra data.
+fn restoration_drop(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
+    let mut input = std::io::Cursor::new(bytes);
+    let mut stack: Nbt = fastnbt::from_reader(&mut input).ok()?;
+    if input.position() != bytes.len() as u64 {
+        return None;
+    }
+    if stack.contains_key("components") {
+        return Some(Cow::Borrowed(bytes));
+    }
+    if stack.len() != 2
+        || !matches!(stack.get("id"), Some(Value::String(_)))
+        || !matches!(stack.get("count"), Some(Value::Int(1..=99)))
+    {
+        return None;
+    }
+    stack.insert("components".into(), Value::Compound(Nbt::new()));
+    fastnbt::to_bytes(&stack).ok().map(Cow::Owned)
+}
+
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     if !disband_with_faction(world, mob, state, None) {
         return false;
@@ -1305,15 +1328,19 @@ pub(crate) fn disband_with_faction(
         return false;
     }
     let arrows = state.arrow_stack();
-    let drops: Vec<_> = state
+    let Some(stacks) = state
         .equipment
         .iter()
         .flatten()
         .chain(arrows.iter())
         .chain(&state.food_reserve)
         .chain(&state.spare_equipment)
-        .map(Vec::as_slice)
-        .collect();
+        .map(|item| restoration_drop(item))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let drops: Vec<_> = stacks.iter().map(AsRef::as_ref).collect();
     if !crate::unit_counts::commit_removal(world, uuid, |archive| {
         replacement.restore_villager(world, mob, &expected, original, &drops, archive)
     }) {
@@ -2961,4 +2988,50 @@ pub(crate) fn formation_command(
         ));
     }
     1
+}
+
+#[cfg(test)]
+mod restoration_tests {
+    use super::*;
+
+    #[test]
+    fn default_kit_and_arrow_counts_have_explicit_empty_patches_on_dismissal() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        recruit.arrows = 52;
+        let arrows = recruit.arrow_stack().unwrap();
+        for item in recruit.equipment.iter().flatten().chain([&arrows]) {
+            let canonical = restoration_drop(item).unwrap();
+            let mut before: Nbt = fastnbt::from_bytes(item).unwrap();
+            before.insert("components".into(), Value::Compound(Nbt::new()));
+            let after: Nbt = fastnbt::from_bytes(&canonical).unwrap();
+            assert_eq!(before, after);
+            assert!(matches!(
+                restoration_drop(&canonical),
+                Some(Cow::Borrowed(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn dismissal_preserves_patches_and_rejects_partial_kit_images() {
+        let mut stack = Nbt::from([
+            (
+                "id".into(),
+                Value::String("minecraft:iron_chestplate".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Nbt::from([("minecraft:damage".into(), Value::Int(7))])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).unwrap();
+        assert_eq!(restoration_drop(&bytes).unwrap().as_ref(), bytes);
+        stack.remove("components");
+        let mut trailing = fastnbt::to_bytes(&stack).unwrap();
+        trailing.push(0);
+        assert!(restoration_drop(&trailing).is_none());
+        stack.insert("extra".into(), Value::Long(42));
+        assert!(restoration_drop(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+    }
 }
