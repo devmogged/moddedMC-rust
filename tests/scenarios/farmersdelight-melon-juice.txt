@@ -52,10 +52,13 @@ await-cmd 5 tester has the following entity data: 20$ && data get entity tester 
 bot use-item main
 wait 0.35
 bot release-item
+await 8 ^\[bot\] did: release-item$
 wait 2
 await-cmd 5 tester has the following entity data: 14f$ && data get entity tester Health
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:melon_juice 0
+# The completion sound follows server ticks, not wall time.
 bot use-item main
+await-all 30 ^\[bot\] did: use-item main$ && ^\[bot\] sound: entity\.generic\.drink$
 await-cmd 8 tester has the following entity data: 16f$ && data get entity tester Health
 await-cmd 5 tester has the following entity data: 20$ && data get entity tester foodLevel
 await-cmd 5 No items were found on player tester && clear tester farmersdelight:melon_juice 0
@@ -63,9 +66,12 @@ await-cmd 5 tester has the following entity data: "minecraft:glass_bottle" && da
 
 # Drinking from a stack returns a second bottle without losing the remaining juice.
 cmd item replace entity tester hotbar.1 with farmersdelight:melon_juice 2
+bot expect inventory-within 8 slot 37 farmersdelight:melon_juice 2
+await 10 ^\[bot\] expect inventory ok slot 37 farmersdelight:melon_juice 2$
 bot hotbar 1
-wait 0.5
+await 8 ^\[bot\] did: hotbar 1$
 bot use-item main
+await-all 30 ^\[bot\] did: use-item main$ && ^\[bot\] sound: entity\.generic\.drink$
 await-cmd 8 tester has the following entity data: 18f$ && data get entity tester Health
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:melon_juice 0
 await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
@@ -74,6 +80,7 @@ await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
 cmd gamemode creative tester
 await-cmd 5 tester has the following entity data: 18f$ && data get entity tester Health
 bot use-item main
+await-all 30 ^\[bot\] did: use-item main$ && ^\[bot\] sound: entity\.generic\.drink$
 await-cmd 8 tester has the following entity data: 20f$ && data get entity tester Health
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:melon_juice 0
 await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
