@@ -5679,6 +5679,31 @@ pub struct ArchivedCellTransitionV1 {
     ) -> bool,
 }
 
+/// Update the properties of several owned content cells without changing
+/// their block identities or saved entity data. The archive changes with them.
+#[repr(C)]
+pub struct ArchivedCellTransitionV2 {
+    pub base: ArchivedCellTransitionV1,
+    pub compare_states: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ArchivedCellTransitionV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(ArchivedCellTransitionV2, compare_states)
+            == size_of::<ArchivedCellTransitionV1>()
+    );
+    assert!(
+        size_of::<ArchivedCellTransitionV2>()
+            == size_of::<ArchivedCellTransitionV1>() + size_of::<usize>()
+    );
+};
+
 pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
 pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 

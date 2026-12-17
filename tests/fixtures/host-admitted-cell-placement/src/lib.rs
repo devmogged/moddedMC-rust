@@ -1,7 +1,7 @@
 //! Exercise explicit admitted cell plans independently of Storage.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     block_output::{self, ArchiveEdit, CellEdit},
     content::{self, Block, State},
     interaction::{self, InteractionExtension, PreUseRay},
@@ -56,7 +56,11 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
         } else {
             BLOCK
         };
-        let state = api.state(id)?;
+        let state = api.state(if id == BLOCK {
+            "abi_admitted_cells:cell[active=false]"
+        } else {
+            id
+        })?;
         let positions = [origin, secondary];
         let images = positions.map(|pos| {
             fastnbt::to_bytes(&HashMap::from([
@@ -116,6 +120,63 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
     true
 }
 
+fn activate(world: content::World<'_>) -> Option<bool> {
+    let key = *KEY.get()?;
+    let saved = saved_data::require().ok()?;
+    let old = saved.read(&world, key)?;
+    let archive = || ArchiveEdit {
+        key,
+        expected: Some(&old),
+        replacement: b"paired",
+    };
+    let api = content::require().ok()?;
+    let on = api.state("abi_admitted_cells:cell[active=true]")?;
+    let positions = [105, 106].map(|y| Pos {
+        x: 1024,
+        y,
+        z: 1030,
+    });
+    let [Some(a), Some(b)] = positions.map(|p| world.entity_snapshot(p)) else {
+        return None;
+    };
+    let mut edits = positions
+        .into_iter()
+        .zip([&a, &b])
+        .map(|(position, snapshot)| CellEdit {
+            position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            expected: Some(&snapshot.nbt),
+            replacement_state: on,
+            replacement: None,
+        })
+        .collect::<Vec<_>>();
+    let group = multi_entity_cas::require_archived_states().ok()?;
+    edits[1].incarnation += 1;
+    if group.compare(world, &edits, archive()) {
+        return None;
+    }
+    edits[1].incarnation = b.incarnation;
+    edits[1].replacement_state = api.state("abi_multibreak:lower")?;
+    if group.compare(world, &edits, archive()) {
+        return None;
+    }
+    edits[1].replacement_state = on;
+    if group.compare(
+        world,
+        &edits,
+        ArchiveEdit {
+            expected: Some(b"stale"),
+            ..archive()
+        },
+    ) || world.entity_snapshot(positions[0])?.state != a.state
+        || saved.read(&world, key)? != old
+    {
+        return None;
+    }
+    Some(group.compare(world, &edits, archive()) && saved.read(&world, key)? == b"paired")
+}
+
 struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -124,6 +185,7 @@ impl Mod for Fixture {
         saved_data::require()?;
         block_output::require()?.require_protection()?;
         multi_entity_cas::require_admitted_placement()?;
+        multi_entity_cas::require_archived_states()?;
         interaction::require()?.require_extension(InteractionExtension::PreUseRay)
     }
 
@@ -139,8 +201,8 @@ impl Mod for Fixture {
                 display_name: "Admitted cell fixture",
                 entity: BLOCK,
                 item_model: "minecraft:item/stone",
-                states: &[State {
-                    properties: "",
+                states: &["active=false", "active=true"].map(|properties| State {
+                    properties,
                     physical: "minecraft:stone",
                     model: "minecraft:block/stone",
                     rotating_model: "",
@@ -148,11 +210,22 @@ impl Mod for Fixture {
                     y: 0,
                     orientation: [0., 0., 0., 1.],
                     shape: &[],
-                }],
+                }),
             },
             None,
         )?;
+        reg.add_command("abi_activate_pair", "Toggle both cells", 0)?;
         interaction::require().unwrap().on_pre_use_ray(reg, place)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        let passed = content::require()
+            .ok()
+            .and_then(|api| api.command_world(&command))
+            .and_then(activate)
+            .unwrap_or(false);
+        moddedmc_api::info(&format!("activate protected pair passed={passed}"));
+        i32::from(passed)
     }
 }
 

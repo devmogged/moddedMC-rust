@@ -142,7 +142,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
-| [moddedmc:archived_cell_transition](#archived-plain-cell-transition-moddedmcarchived_cell_transition-v1) | v1 | `compare` |
+| [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2 | `compare_states` |
 | [moddedmc:armor_stands](#armor-stand-defaults-moddedmcarmor_stands-v1) | v1 | `enable_arms` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
@@ -9696,13 +9696,22 @@ same viewer, opaque presentation token and increasing input sequence as the
 view's slot controls. The submission receives the server's original view
 context and runs outside the native menu lock.
 
-### Archived plain cell transition (`moddedmc:archived_cell_transition` v1)
+### Archived cell transitions (`moddedmc:archived_cell_transition` v1 and v2)
 
 `multi_entity_cas::compare_archived_cell` commits one exact plain-cell
 transition and archive while fencing an unchanged content block entity.
 It admits a same-state plain cell as a guard. The caller chooses the
 states and owns the resource and gameplay checks.
 
+
+Version 2 adds `multi_entity_cas::require_archived_states()`. Its compare
+operation commits 1 to 8 distinct loaded block state changes and one exact
+archive edit together. All cells must belong to the archive's mod. Supply
+each expected state, incarnation and complete saved NBT, or zero and no NBT
+for an entityless cell. Supply a different state of the same block and leave
+replacement NBT absent. The host preserves each cell's entity data. This
+works for protected multi-block structures, including when no player is
+present to own the transaction.
 
 ### Imported entity persistent data
 

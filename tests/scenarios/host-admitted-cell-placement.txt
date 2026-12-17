@@ -67,6 +67,10 @@ await-cmd 5 ^Test passed$ && execute if block 1028 105 1030 minecraft:air if blo
 bot place 1029 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1029 mask=1 committed=false
 await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 minecraft:air if block 1029 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+# Stale second cell, cross-block substitution and stale archive all fail before a valid transition.
+cmd abi_activate_pair
+await 10 activate protected pair passed=true
+await-cmd 8 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell[active=true] if data block 1024 105 1030 {Marker:2091} if block 1024 106 1030 abi_admitted_cells:cell[active=true] if data block 1024 106 1030 {Marker:2091}
 cmd save-all flush
 await 20 Saved the game
 stop
@@ -76,6 +80,7 @@ await-cmd 30 ^Test passed$ && execute if loaded 1026 105 1030
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1029 abi_admitted_cells:cell if data block 1026 105 1030 {Marker:2091} if data block 1025 105 1029 {Marker:2091} if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+await-cmd 8 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell[active=true] if data block 1024 105 1030 {Marker:2091} if block 1024 106 1030 abi_admitted_cells:cell[active=true] if data block 1024 106 1030 {Marker:2091}
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

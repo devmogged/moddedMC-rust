@@ -1170,6 +1170,73 @@ pub static ARCHIVED_CELL_TRANSITION: abi::ArchivedCellTransitionV1 =
         compare: compare_archived_cell,
     };
 
+pub static ARCHIVED_CELL_TRANSITION_V2: abi::ArchivedCellTransitionV2 =
+    abi::ArchivedCellTransitionV2 {
+        base: abi::ArchivedCellTransitionV1 {
+            size: size_of::<abi::ArchivedCellTransitionV2>(),
+            compare: compare_archived_cell,
+        },
+        compare_states,
+    };
+
+unsafe extern "C" fn compare_states(
+    raw: abi::WorldRef,
+    cells: *const abi::OutputCellEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || crate::saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the host call borrows these initialized descriptors and world. Count is bounded above.
+    let (Some(world), cells, Some(archive)) = (unsafe {
+        (
+            crate::content::world(raw),
+            std::slice::from_raw_parts(cells, count),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(edit) = crate::block_output::archive_edit(archive) else {
+        return false;
+    };
+    let Target::Archive(key) = &edit.target else {
+        return false;
+    };
+    let Some((owner, _)) = key.split_once(':') else {
+        return false;
+    };
+    let Some(plan) = cells
+        .iter()
+        .map(|cell| {
+            let before = BlockStateId::from_runtime_id(cell.state)?;
+            let after = BlockStateId::from_runtime_id(cell.replacement_state)?;
+            let block = pumpkin_data::Block::from_state_id(before);
+            if before == after
+                || cell.replacement.len != 0
+                || crate::content::block_owner(block) != Some(owner)
+                || block.id != pumpkin_data::Block::from_state_id(after).id
+            {
+                return None;
+            }
+            let mut change = decode_cell(cell, before, after)?;
+            change
+                .replacement
+                .entity
+                .clone_from(&change.expected.entity);
+            Some(change)
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    settle_break_output(world, &plan, Some(edit), &[]).is_ok()
+}
+
 unsafe extern "C" fn compare_archived_cell(
     raw: abi::WorldRef,
     source: *const abi::OutputCellGuard,
