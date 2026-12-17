@@ -35,6 +35,7 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
+use shards::Metadata;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -660,26 +661,57 @@ struct ShardStore<'a> {
     world: World<'a>,
 }
 
+impl ShardStore<'_> {
+    fn metadata(&self, key: Key, kind: Metadata) -> Option<Vec<u8>> {
+        Some(kind.read(self.runtime.api.saved.read(&self.world, key)?))
+    }
+
+    fn write_metadata(&self, key: Key, kind: Metadata, bytes: &[u8]) -> bool {
+        kind.encode(bytes)
+            .is_some_and(|record| self.runtime.api.saved.write(&self.world, key, &record))
+    }
+
+    // Save-global records can block recovery in another mod even if nobody
+    // reopens a Lootr chest. Upgrade old metadata once, under the claim lock.
+    fn migrate_metadata(&self) {
+        static DONE: OnceLock<()> = OnceLock::new();
+        if DONE.get().is_some() {
+            return;
+        }
+        let Ok(_guard) = LOCK.lock() else { return };
+        let saved = self.runtime.api.saved;
+        let convert = |key, kind: Metadata| {
+            let Some(raw) = saved.read(&self.world, key) else {
+                return true;
+            };
+            kind.encode(&raw)
+                .is_none_or(|record| saved.write(&self.world, key, &record))
+        };
+        if convert(self.runtime.manifest, Metadata::Manifest)
+            && convert(self.runtime.legacy, Metadata::LegacyMarker)
+            && convert(self.runtime.previous_manifest, Metadata::PreviousManifest)
+            && self
+                .runtime
+                .previous_keys
+                .iter()
+                .all(|&key| convert(key, Metadata::BankMarker))
+        {
+            let _ = DONE.set(());
+        }
+    }
+}
+
 impl shards::Store for ShardStore<'_> {
     fn legacy(&self) -> Option<Vec<u8>> {
-        self.runtime
-            .api
-            .saved
-            .read(&self.world, self.runtime.legacy)
+        self.metadata(self.runtime.legacy, Metadata::LegacyMarker)
     }
 
     fn manifest(&self) -> Option<Vec<u8>> {
-        self.runtime
-            .api
-            .saved
-            .read(&self.world, self.runtime.manifest)
+        self.metadata(self.runtime.manifest, Metadata::Manifest)
     }
 
     fn write_manifest(&mut self, bytes: &[u8]) -> bool {
-        self.runtime
-            .api
-            .saved
-            .write(&self.world, self.runtime.manifest, bytes)
+        self.write_metadata(self.runtime.manifest, Metadata::Manifest, bytes)
     }
 
     fn read(&self, index: usize) -> Option<Vec<u8>> {
@@ -697,31 +729,25 @@ impl shards::Store for ShardStore<'_> {
     }
 
     fn previous_manifest(&self) -> Option<Vec<u8>> {
-        self.runtime
-            .api
-            .saved
-            .read(&self.world, self.runtime.previous_manifest)
+        self.metadata(self.runtime.previous_manifest, Metadata::PreviousManifest)
     }
 
     fn read_previous(&self, index: usize) -> Option<Vec<u8>> {
-        self.runtime
-            .api
-            .saved
-            .read(&self.world, *self.runtime.previous_keys.get(index)?)
+        self.metadata(
+            *self.runtime.previous_keys.get(index)?,
+            Metadata::BankMarker,
+        )
     }
 
     fn retire_previous(&mut self, index: usize, bytes: &[u8]) -> bool {
         self.runtime
             .previous_keys
             .get(index)
-            .is_some_and(|key| self.runtime.api.saved.write(&self.world, *key, bytes))
+            .is_some_and(|key| self.write_metadata(*key, Metadata::BankMarker, bytes))
     }
 
     fn mark_migrated(&mut self, bytes: &[u8]) -> bool {
-        self.runtime
-            .api
-            .saved
-            .write(&self.world, self.runtime.legacy, bytes)
+        self.write_metadata(self.runtime.legacy, Metadata::LegacyMarker, bytes)
     }
 }
 
@@ -1001,6 +1027,7 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    ShardStore { runtime, world }.migrate_metadata();
     visual::tick_lids(runtime, world, dimension);
     pot::forget_unloaded(world, events);
     let now = clock(world);
