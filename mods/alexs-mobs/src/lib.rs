@@ -1522,6 +1522,7 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         caiman::register(reg)?;
+        comb_jelly::register(reg)?;
         let physics = mobs::require_physics().map_err(missing)?;
         let behavior = mobs::require_behavior().map_err(missing)?;
         for kind in [pack5::ANACONDA, terrapin::KIND] {
@@ -1546,7 +1547,6 @@ impl Mod for AlexsMobs {
         skunk::register(reg)?;
         skelewag::register(reg)?;
         rain_frog::register(reg)?;
-        comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
         release_goals::register_replacements(reg)?;
