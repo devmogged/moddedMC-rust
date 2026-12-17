@@ -1,19 +1,28 @@
 //! Space Station Flame Drifter, Legendary Monsters 2.2.4. The Blaze is only
 //! its carrier: replacing the vanilla goals must not leave it inert.
+mod cycle;
+pub(crate) mod orbs;
+
+use cycle::{Action, Cycle};
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
-    entities::Entity,
+    effects::SOUND_HOSTILE,
+    entities::{ENTITY_BLOCKING, Entity},
     mob_ai::{Goal, goal_control, goal_phase},
     mobs,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena, endersent, wandering_eye, wilds};
+use crate::{
+    EFFECTS, ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, arena, endersent, flameborn_guard,
+    haunted_guard, wandering_eye, wilds,
+};
 
 pub const ID: &str = "legendary_monsters:flame_drifter";
 const TARGET: u64 = 0x4c4d_9901;
 const CHASE: u64 = 0x4c4d_9902;
 const LOOK: u64 = 0x4c4d_9903;
+const ATTACK: u64 = 0x4c4d_9904;
 
 static STATES: arena::Runtime<State> = arena::Runtime::new();
 
@@ -21,6 +30,11 @@ static STATES: arena::Runtime<State> = arena::Runtime::new();
 struct State {
     targeting: arena::TargetState,
     repath: u64,
+    cycle: Cycle,
+    pending: Action,
+    action: Action,
+    frame: u8,
+    origin: Option<[f64; 3]>,
 }
 
 // The two End creatures share priority 4 with snow golems, but their
@@ -33,7 +47,10 @@ fn priority(entity: Entity<'_>, kind: Option<&str>) -> Option<u8> {
 }
 
 fn update_target(world: World<'_>, mob: Entity<'_>) {
-    let Some(previous) = STATES.with(mob, |state| state.targeting) else {
+    let Some(previous) = STATES.with(mob, |state| {
+        state.cycle.tick();
+        state.targeting
+    }) else {
         return;
     };
     let next = arena::select_target_in_range(world, mob, previous, 2, 20.0, priority);
@@ -57,8 +74,158 @@ fn update_target(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    match phase {
+        goal_phase::CAN_START => {
+            let (Some(view), Some((_, at)), Some(cycle)) = (
+                mob.view(),
+                haunted_guard::target(world, mob),
+                STATES.with(mob, |s| s.cycle),
+            ) else {
+                return false;
+            };
+            let next = cycle.choose(arena::distance_squared(view.position, at).sqrt(), || {
+                mob.combat_random_float()
+            });
+            next != Action::Idle && STATES.with(mob, |s| s.pending = next).is_some()
+        }
+        goal_phase::CONTINUE => STATES.with(mob, |s| s.frame < s.action.duration()) == Some(true),
+        goal_phase::START => {
+            STATES.with(mob, |s| {
+                s.action = s.pending;
+                s.frame = 0;
+                s.origin = None;
+            });
+            arena::hold(mob);
+            false
+        }
+        goal_phase::TICK => {
+            frame(world, mob);
+            false
+        }
+        goal_phase::STOP => {
+            let right = mob.combat_random_int(2) == Some(1);
+            STATES.with(mob, |s| {
+                s.cycle.finish(s.action, right);
+                s.action = Action::Idle;
+                s.pending = Action::Idle;
+                s.origin = None;
+            });
+            false
+        }
+        _ => false,
+    }
+}
+
+fn frame(world: World<'_>, mob: Entity<'_>) {
+    let (Some(view), Some(effects)) = (mob.view(), EFFECTS.get()) else {
+        return;
+    };
+    let Some((action, frame, origin)) = STATES.with(mob, |s| {
+        s.frame = s.frame.saturating_add(1);
+        if s.action == Action::Dash && s.frame == 10 {
+            s.origin = Some(view.position);
+        }
+        (s.action, s.frame, s.origin)
+    }) else {
+        return;
+    };
+    let target = haunted_guard::target(world, mob);
+    if action.faces_target(frame)
+        && let Some((_, at)) = target
+    {
+        combat::face(mob, view.position, at);
+    }
+    let sound = |name: &str, volume, pitch| {
+        effects.play_sound(world, view.position, name, SOUND_HOSTILE, volume, pitch);
+    };
+    match (action, frame) {
+        (Action::Left | Action::Right, 4) => {
+            sound("legendary_monsters:flame_drifter_charge_shoot", 1.0, 1.25)
+        }
+        (Action::Left | Action::Right, 20) => {
+            sound("legendary_monsters:obliterator_arm_shoot", 1.0, 1.25);
+            orbs::cast(world, mob, action == Action::Right, target);
+        }
+        (Action::Dash, 15) => {
+            sound("legendary_monsters:cannon_shoot_1", 2.0, 0.75);
+            if let Some((_, [x, _, z])) = target {
+                let speed = f64::from(0.55_f32);
+                combat::motion(
+                    mob,
+                    [
+                        (x - view.position[0]) * speed,
+                        0.0,
+                        (z - view.position[2]) * speed,
+                    ],
+                );
+            }
+        }
+        (Action::Dash, 34) => {
+            if let Some(at) = origin
+                && clear_origin(world, mob, at)
+            {
+                effects.emit_game_event(world, "minecraft:teleport", view.position, Some(mob.id()));
+                mob.set_position(at);
+                mob.reset_fall_distance();
+                effects.play_sound(
+                    world,
+                    at,
+                    "minecraft:entity.shulker.teleport",
+                    SOUND_HOSTILE,
+                    4.0,
+                    1.0,
+                );
+            }
+        }
+        (Action::Spin, 21..=49) => {
+            if view.on_ground && target.is_some() {
+                let yaw = f64::from(mob.view().unwrap_or(view).body_yaw).to_radians();
+                let speed = f64::from(0.275_f32);
+                let [x, y, z] = view.motion;
+                combat::motion(mob, [(x - yaw.sin()) * speed, y, (z + yaw.cos()) * speed]);
+            }
+            if mob.age().is_some_and(|age| age % 5 == 0) {
+                sound("minecraft:entity.player.attack.sweep", 1.0, 0.5);
+            }
+        }
+        _ => {}
+    }
+    if let (Some(hit), Some(ai), Some(mobs)) = (action.sweep(frame), MOB_AI.get(), MOBS.get()) {
+        arena::sweep(world, mob, hit.radius, hit.height, 360.0, |victim, _, _| {
+            if mobs.kind(victim).is_some_and(wandering_eye::allied) {
+                return;
+            }
+            let blocking = victim.flags() & ENTITY_BLOCKING != 0;
+            if ai.attack(world, mob, victim.id(), hit.damage) {
+                sound("minecraft:entity.zombie.attack_iron_door", 1.0, 0.5);
+                if let Some(now) = victim.view() {
+                    let [x, y, z] = now.motion;
+                    combat::motion(victim, [x * 2.0, y + 0.5, z * 2.0]);
+                }
+                if hit.ignite {
+                    // setRemainingFireTicks replaces rather than extends a burn.
+                    mobs.set_on_fire(victim, 0);
+                    mobs.set_on_fire(victim, 60);
+                }
+            }
+            if blocking {
+                combat::disable_shield(victim, hit.shield);
+            }
+        });
+    }
+}
+
+// An occupied or unloaded point is not a valid return destination. Check
+// the 1.5 x 1.5 Drifter, not the narrower vanilla Blaze carrying it.
+fn clear_origin(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
+    at.iter().all(|c| c.is_finite() && c.abs() < 30_000_000.)
+        && flameborn_guard::body_clear(world, at, 0.75, 1.5, 0.75)
+        && flameborn_guard::entity_clear(world, mob, at, 0.75, 1.5, 0.75)
+}
+
 pub const fn owns_goal(key: u64) -> bool {
-    matches!(key, TARGET | CHASE | LOOK)
+    matches!(key, TARGET | CHASE | LOOK | ATTACK)
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -74,6 +241,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
+        ATTACK => attack(phase, world, mob),
         CHASE => arena::chase(
             phase,
             world,
@@ -109,6 +277,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     MOBS.get().ok_or(missing)?.on_death(registry, ID, death)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
+        (
+            ATTACK,
+            1,
+            goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
+        ),
         (CHASE, 2, goal_control::MOVE | goal_control::LOOK),
         (LOOK, 7, goal_control::LOOK),
     ] {
