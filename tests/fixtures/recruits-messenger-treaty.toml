@@ -1,0 +1,209 @@
+# The treaty, the courier's return state and the recipient's parcel are one
+# journal decision. Before the decision Bob can still answer with no treaty
+# or diamonds; after, exactly three tagged diamonds and a two-hour treaty
+# must survive both recovery boots, with neither duplicate nor ground item.
+name = "recruits-messenger-treaty"
+mods = ["recruits"]
+prepare = '''
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:messenger for 32 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}},limit=1] add courier
+await 15 Added tag 'courier'
+cmd tp alice 1038.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..4]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd execute at @e[tag=courier,limit=1] run tp alice ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..1.5]
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={dispatch:421}] 3
+await 15 Replaced a slot on alice
+bot input sneak
+bot use-entity villager 1038.5 101 1025.5 main
+await 15 Messenger parcel loaded
+bot input none
+cmd clear alice minecraft:diamond 0
+await 15 No items were found on player alice
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+botselect alice
+# Only two different faction leaders may send this treaty.
+bot cmd recruits messenger @e[tag=courier,limit=1] treaty bob 2
+await 15 Select your own nearby companion
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+bot expect inventory-within 10 slot 36 minecraft:emerald 10
+bot cmd recruits-faction create red
+await 15 Faction created
+cmd clear alice minecraft:emerald 0
+await 10 No items were found on player alice
+botselect bob
+cmd item replace entity bob hotbar.0 with minecraft:emerald 10
+bot expect inventory-within 10 slot 36 minecraft:emerald 10
+bot cmd recruits-faction create blue
+await 15 Faction created
+cmd clear bob minecraft:emerald 0
+await 10 No items were found on player bob
+botselect alice
+# Reject the first proposal. Bob must receive neither the three-hour
+# treaty nor its cargo, even if he replays the reply. The owner cannot
+# replenish the parcel: a new delivery must carry the same three diamonds.
+bot cmd recruits messenger @e[tag=courier,limit=1] treaty bob 3
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 60 Treaty from alice \(red\) for 3 hours
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty 0s
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Accept treaty
+bot click-match recruits:messenger/ /reject
+await 20 Treaty rejected
+bot click-replay
+await 15 Messenger reply could not be committed
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty 0s
+botselect alice
+cmd tick sprint 240t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd clear alice minecraft:diamond 0
+await 10 No items were found on player alice
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+bot cmd recruits messenger @e[tag=courier,limit=1] treaty bob 2
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 60 Treaty from alice \(red\) for 2 hours
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty 0s
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Accept treaty
+bot quit
+botselect alice
+bot quit
+'''
+trigger = '''
+cmd forceload add 1020 1020 1054 1035
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=courier]
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty 0s
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Accept treaty
+bot click-match recruits:messenger/ /accept
+'''
+success = '''
+await 20 Treaty accepted
+bot click-replay
+await 15 Messenger reply could not be committed
+cmd clear bob minecraft:diamond[minecraft:custom_data={dispatch:421}] 0
+await 10 Found 3 matching item
+cmd clear bob minecraft:diamond 0
+await 10 Found 3 matching item
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty (?:[4-6][0-9]{3}|7[01][0-9]{2}|7200)s
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await 10 ^Test passed$
+bot quit
+'''
+before = '''
+cmd forceload add 1020 1020 1054 1035
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=courier]
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty 0s
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Accept treaty
+bot quit
+'''
+after = '''
+cmd forceload add 1020 1020 1054 1035
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=courier]
+cmd clear bob minecraft:diamond[minecraft:custom_data={dispatch:421}] 0
+await 10 Found 3 matching item
+cmd clear bob minecraft:diamond 0
+await 10 Found 3 matching item
+bot cmd recruits-faction diplomacy
+await 15 red: Neutral; treaty (?:[4-6][0-9]{3}|7[01][0-9]{2}|7200)s
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await 10 ^Test passed$
+bot quit
+'''
