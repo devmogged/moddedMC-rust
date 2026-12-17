@@ -18,6 +18,8 @@ mod generation_map;
 mod help;
 mod patterns;
 mod shapes;
+#[cfg(test)]
+mod traversal_tests;
 mod trim;
 
 use patterns::{RegionCache, Snapshot};
