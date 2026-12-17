@@ -1,0 +1,12 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {"item": "minecraft:polished_granite"},
+    {"type": "neoforge:single", "amount": 750, "fluid": "minecraft:water"}
+  ],
+  "results": [
+    {"id": "minecraft:polished_granite"},
+    {"id": "minecraft:gold_ingot", "count": 2, "components": {"minecraft:custom_data": {"Marker": 26881}}},
+    {"id": "minecraft:copper_ingot", "count": 3, "components": {"minecraft:custom_data": {"Marker": 26882}}}
+  ]
+}
