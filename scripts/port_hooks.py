@@ -523,8 +523,8 @@ def bind_settings(row):
               for owner, names in row.get("config", {}).items() for name in names}
     if not fields:
         return
-    # Retain only exact links between inspected classes. No virtual dispatch,
-    # unrelated registrations, writes, inferred callbacks or class-name heuristics.
+    # Keep only exact links emitted by the reader: static calls and same-class
+    # private helpers, not virtual dispatch, writes or inferred callbacks.
     graph = {}
     budget = 16_384
     for method, refs in source.items():

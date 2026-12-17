@@ -491,7 +491,7 @@ def select(report, policy, *, proof=None):
     for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
         if name in chosen:
             raise ValueError(f"{name}: duplicate settings field")
-        chosen[name] = field
+        chosen[name] = dict(field, declaring=owner)
     if not chosen:
         raise ValueError("select at least one settings field")
     if "blocks" in policy:
