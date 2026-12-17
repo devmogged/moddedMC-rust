@@ -151,9 +151,7 @@ pub(crate) fn apply(
     let Value::Compound(custom) = components.get(decoration::CUSTOM)? else {
         return None;
     };
-    let Some(materials) = custom.get(MATERIALS) else {
-        return None;
-    };
+    let materials = custom.get(MATERIALS)?;
     // Material mode takes precedence over dyes, even for malformed selections.
     let Value::Compound(materials) = materials else {
         return Some(BlockUseResult::Success);
