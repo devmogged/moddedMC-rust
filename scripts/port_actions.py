@@ -30,14 +30,21 @@ def operation_evidence(action, port, code, site):
 
     module, method = match.groups()
     table = "".join(part.capitalize() for part in module.split("_"))
-    definitions = re.findall(rf"\bpub\s+struct\s+{table}V\d+\s*\{{(.*?)\n\}}", source(API / "abi.rs"), re.S)
+    abi = source(API / "abi.rs")
+    definitions = re.findall(rf"\bpub\s+struct\s+{table}V\d+\s*\{{(.*?)\n\}}", abi, re.S)
     if (not any(re.search(rf"\bpub\s+{method}\s*:", body) for body in definitions)
             or not re.search(rf"\bpub\s+mod\s+{module}\s*;", source(API / "lib.rs"))
             or not re.search(rf"\bpub\s+fn\s+{method}\s*\(", source(API / (module + ".rs")))):
         return f"{site}: no installed SDK method {name}"
     # This is deliberately narrow: registration must be visible in the
     # reviewed source. It cannot prove the receiver type or runtime control flow.
-    if not re.search(rf"\.\s*{method}\s*\(", source(port / action["rust"])):
+    rust = source(port / action["rust"])
+    # Methods such as register exist in many ABI tables. A bare call in
+    # unrelated code must not bind a profession to a wandering trader.
+    if (len(re.findall(rf"\bpub\s+{method}\s*:", abi)) > 1
+            and not re.search(rf"\b{module}\s*::\s*require\s*\(", rust)):
+        return f"{site}: no lookup of {module} in {action['rust']}"
+    if not re.search(rf"\.\s*{method}\s*\(", rust):
         return f"{site}: no call to {name} in {action['rust']}"
     return None
 

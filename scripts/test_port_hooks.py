@@ -204,6 +204,23 @@ class BindingSelectionTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "no reviewed handler"):
                     port_hooks.select([current()], [pattern])
 
+    def test_shared_register_operation_needs_the_correct_abi_lookup(self):
+        aliases = port_hooks.aliases()
+        base = "net/minecraftforge/event/village/"
+        villager = aliases[base + "VillagerTradesEvent"]["candidate"]
+        wandering = aliases[base + "WandererTradesEvent"]["candidate"]
+        self.assertEqual(villager, "moddedmc:villager_trades.register")
+        self.assertEqual(wandering, "moddedmc:wandering_trades.register")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "src").mkdir()
+            (root / "src/trades.rs").write_text("villager_trades::require()?.register(reg, &offer)?;"
+                                               " // wandering_trades::require()")
+            action = dict(rust="src/trades.rs", scenarios=["offer"], native_operation=villager)
+            self.assertIsNone(port_actions.operation_evidence(action, root, {}, "handler"))
+            action["native_operation"] = wandering
+            self.assertIn("no lookup", port_actions.operation_evidence(action, root, {}, "handler"))
+
     def test_reviewed_selectors_cover_previous_release_without_crossing_ports(self):
         hook = dict(owner="demo/Handler", method="apply()V", targets=[])
         other = dict(hook, method="apply(I)V")

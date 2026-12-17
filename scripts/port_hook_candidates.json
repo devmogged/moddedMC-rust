@@ -117,6 +117,20 @@
     ]
   },
   {
+    "candidate": "moddedmc:villager_trades.register",
+    "review": "Verify profession, career level, direction, item counts and demand. Fixed offers do not cover every trade factory.",
+    "targets": [
+      "net/minecraftforge/event/village/VillagerTradesEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:wandering_trades.register",
+    "review": "Check common and uncommon pools, configuration and random selection independently.",
+    "targets": [
+      "net/minecraftforge/event/village/WandererTradesEvent"
+    ]
+  },
+  {
     "candidate": "moddedmc:lifecycle.on_player_join",
     "review": "Compare join timing and data availability.",
     "targets": [

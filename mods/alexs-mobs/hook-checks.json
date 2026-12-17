@@ -1,4 +1,17 @@
 {
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerLoggedIn(Lnet/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent;)V": {
+    "rust": "src/pack6n_items.rs",
+    "native_operation": "moddedmc:lifecycle.on_player_join",
+    "scenarios": [
+      "w1-alexs-mobs-animal-dictionary",
+      "alexs-mobs-dictionary-opt-out"
+    ],
+    "review": "Check the ordinary first-login dictionary gift, restart without duplication, and giveBookOnStartup=false. No assertion about contributor-specific gifts or client rendering.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onProjectileHit(Lnet/minecraftforge/event/entity/ProjectileImpactEvent;)V": {
     "rust": "src/pack3_emu.rs",
     "native_operation": "moddedmc:mobs.on_projectile_impact",
@@ -10,6 +23,18 @@
     "mechanic": [
       "Alex's Mobs",
       "Remaining overworld species"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onTradeSetup(Lnet/minecraftforge/event/village/VillagerTradesEvent;)V": {
+    "rust": "src/cachalot_echo.rs",
+    "native_operation": "moddedmc:villager_trades.register",
+    "scenarios": [
+      "alexs-mobs-ambergris-trade"
+    ],
+    "review": "Open novice and apprentice fisherman menus. Only the apprentice buys one ambergris for twenty emeralds, with three uses and four XP. Take the result in Survival, then recheck the use counter, payment and payout after restart.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
     ]
   }
 }
