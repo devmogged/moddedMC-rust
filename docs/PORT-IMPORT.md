@@ -217,11 +217,18 @@ python scripts/port_recovery.py tests/fixtures/storagenetwork-overflow.toml --ou
 
 Each case starts from a saved setup. A normal run checks the live result. Three injected exits check the decision and retirement of the transfer, with three more for a ground drop. An exit must match the exact hook. Both recovery boots check the expected item count and identity. The generator controls the boot sequence and rejects edits to generated files on write. Without `--write`, a difference exits nonzero. Only use trusted local fixtures. Their steps run as server commands and bot input.
 
-Use `[fluid_cell]` for a [single-container transfer into a carried tank](../tests/fixtures/sophisticated-backpacks-cauldron-pump.toml) whose contents are opaque to server commands. Give `tester` two empty containers in distinct slots during `prepare`, out of pump range. Use `trigger` to bring the carrier into range and `open` to show the gauge. The generator checks the donor before the player rejoins, retries only a pre-commit failure, then clicks the gauge with each container. This adapter expects the first payout to return to `payout_slot` and the second container to stay on the cursor. A further restart must show the changed cell, exactly one filled container and one empty container without another click.
-
 Use `[[cells]]` for [multi-block placement and removal](../tests/fixtures/sophisticated-backpacks-deploy.toml). Supply each position once with its before and after block selectors. Include unchanged neighbors when the operation must preserve them. Set load to wait for all affected chunks. Add explicit data checks for identity and contents. The generated cases check the live result and both recovery boots at every transfer boundary.
 
 Add `[[player_items]]` to verify [player debits alongside placed cells](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml). Use one entry per item ID, with total `before` and `after` counts. An optional saved `slot` requires that slot to contain the entire total or to be empty at zero. The generator joins and quits `tester` on each boot. Keep the action in `trigger` and any additional NBT checks in `before` and `after`. Set `reverse_trigger` for an inverse action such as pickup. This adds four cases that save the deployed state, trigger pickup and check the same counts, slots and cells in reverse.
+
+For a [single-container transfer into an opaque carried tank](../tests/fixtures/sophisticated-backpacks-cauldron-pump.toml),
+use `[fluid_cell]`. Start `tester` out of pump range with two empty containers
+in distinct slots. Use `trigger` to bring the carrier into range and `open`
+to show the gauge. The generator checks the donor before the player rejoins,
+retries only a pre-commit failure, then clicks the gauge with each container.
+The first payout must return to `payout_slot` and the second container must
+stay on the cursor. A further restart must show the changed cell, exactly
+one filled container and one empty container without another click.
 
 Use `[portable]` for [upgrade-driven transfers between a carried menu and a block inventory](../tests/fixtures/sophisticated-backpacks-provider.toml). The fixture supplies the two upgrade IDs, action, saved block, test stack and menu layout. The generator gives the player the carrier and upgrade in the first two hotbar slots and opens the menu. The trusted `prepare` steps install the upgrade. Each direction starts from its own save. The generator presses the action from an empty hand and checks the carrier slot, marked block contents, loose items, nearby drops and menu count on recovery. This adapter expects a menu with the 36 player slots at the end and a block with a writable `Items` list.
 
