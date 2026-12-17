@@ -77,3 +77,7 @@ pub(crate) const GOLD_TANK: (u32, u8) = (32000, 3);
 pub(crate) const IRON_TANK: (u32, u8) = (16000, 2);
 pub(crate) const NETHERITE_TANK: (u32, u8) = (128000, 5);
 pub(crate) const WOOD_TANK: (u32, u8) = (8000, 1);
+
+// inputFilterSlots, inputFilterSlotsInRow, outputFilterSlots, outputFilterSlotsInRow, transferSpeedTicks, maxTransferStackSize
+pub(crate) const ADVANCED_HOPPER_UPGRADE: (usize, u8, usize, u8, u64, u32) = (4, 4, 4, 4, 2, 4);
+pub(crate) const HOPPER_UPGRADE: (usize, u8, usize, u8, u64, u32) = (2, 2, 2, 2, 8, 1);

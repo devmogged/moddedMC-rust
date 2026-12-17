@@ -127,11 +127,17 @@ The first replay replaced handwritten defaults with two reviewed module policies
 
 | Release pair or holdout | Generated Rust | Observed behavior |
 | --- | --- | --- |
-| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | 48 two-value profiles and three scalar defaults. Identical across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
+| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | The expanded policy reproduced 66 fields (138 defaults), including six arguments per Hopper tier, identically across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
 | Sophisticated Backpacks 26.3-3.26.23.2266 to 26.3-3.26.29.2294 | Six two-value profiles. Identical across the pair. | A filled backpack retained its inventory when crafted into copper. The update also contains optional Comforts recipes outside the selection. |
-| Storage Drawers 13.11.4 | No matching constructor. Its drawer settings take a parent object, name, integer and string array. | The holdout interaction remains open. |
+| Storage Drawers 13.11.4 | A parent-bound constructor scan found eight `unitsPerSlot` and seven `storageMultiplier` defaults, previously none. | A temporary reviewed Rust module compiled, matched all 15 values and reproduced its receipt. Drawer interactions remain open. |
 
-Both BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
+To repeat the settings scan, pass the locked JAR to `port_settings.py` and
+inspect `forwarded` on both declaring classes. The trial selected positive
+Java integers saved as `u32` in a separate directory, not a checked-in
+policy for the holdout. This change left the settings scans for the other
+three locked releases and all four registration-factory reports unchanged.
+
+Both original BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
 
 ### Accessory release checks
 

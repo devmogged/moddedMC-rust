@@ -21,7 +21,7 @@ use crate::{
     double_chests::Container,
     filters,
     inventory::{Compound, Inventory, stack_limit},
-    limited, shulkers, stack_upgrades,
+    limited, release_settings as release, shulkers, stack_upgrades,
 };
 
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
@@ -45,21 +45,18 @@ struct TransferConfig {
 
 impl Default for TransferConfig {
     fn default() -> Self {
+        // The two display widths belong to the release's panel. Managed
+        // inventories use a fixed nine-column layout in hopper_menu.
+        let tier = |advanced, (input_slots, _, output_slots, _, interval, limit)| Hopper {
+            advanced,
+            interval,
+            limit,
+            input_slots,
+            output_slots,
+        };
         Self {
-            basic: Hopper {
-                advanced: false,
-                interval: 8,
-                limit: 1,
-                input_slots: 2,
-                output_slots: 2,
-            },
-            advanced: Hopper {
-                advanced: true,
-                interval: 2,
-                limit: 4,
-                input_slots: 4,
-                output_slots: 4,
-            },
+            basic: tier(false, release::HOPPER_UPGRADE),
+            advanced: tier(true, release::ADVANCED_HOPPER_UPGRADE),
         }
     }
 }

@@ -310,6 +310,86 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 port_recovery.render(row | {"machine": machine | change})
 
+    def test_transfer_keeps_rejected_stack_and_merges_marked_items_once(self):
+        spec = TESTS / "fixtures/sophisticated-storage-hopper-tag-merge.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        for name, raw in cases.items():
+            frozen, done = raw.decode().split("start frozen\n")[1].split("cmd tick unfreeze\n")
+            precommit = "before-transfer-commit" in name
+            for phase, pending, checks in ((frozen, precommit, 1), (done, False, 2)):
+                self.assertIn('Items[{Slot:0b,id:"minecraft:stone",count:2}]', phase)
+                self.assertIn('tag_keys:["minecraft:planks"]', phase)
+                self.assertIn("unless data block 1025 100 1025 Items[1]", phase)
+                boundary = f"unless data block 1025 101 1025 Items[{2 if pending else 1}]"
+                self.assertEqual(phase.count(boundary), checks)
+                self.assertIn('Items[{Slot:0b,id:"minecraft:oak_planks",count:'
+                              + ('2' if pending else '5') + ',components:{"minecraft:custom_data":{Marker:2091}}}]',
+                              phase)
+                if pending:
+                    self.assertIn('Items[{Slot:1b,id:"minecraft:oak_planks",count:3,', phase)
+                else:
+                    self.assertIn("unless data block 1025 101 1025 Items[{Slot:1b}]", phase)
+            self.assertEqual(done.count('id:"minecraft:oak_planks",count:5'), 2)
+
+    def test_transfer_supports_partial_debits_and_distinct_empty_destinations(self):
+        source = {"pos": [1, 50, 1], "id": "minecraft:iron_ingot",
+                  "path": "Items", "slot": 8, "count": 7, "consume": 2,
+                  "to": {"pos": [1, 50, 1], "path": "Items", "slot": 1}}
+        fluid = {"pos": [1, 50, 2], "id": "minecraft:water", "amount": 500, "consume": 250,
+                 "path": "Tank.Fluid", "to": {"pos": [1, 50, 3], "path": "Fluid", "existing": 100}}
+        row = {"name": "pump", "mods": ["example"], "prepare": "cmd tick freeze",
+               "machine": {"transfers": [source, fluid]}}
+        body = port_recovery.render(row)["pump-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[{Slot:1b}]", body)
+        self.assertIn('Items[{Slot:8b,id:"minecraft:iron_ingot",count:5}]', body)
+        self.assertIn('Items[{Slot:1b,id:"minecraft:iron_ingot",count:2}]', body)
+        self.assertIn('Tank.Fluid{id:"minecraft:water",amount:250}', body)
+        self.assertIn('block 1 50 3 Fluid{id:"minecraft:water",amount:350}', body)
+
+    def test_exact_slots_check_occupied_entries_not_highest_slot(self):
+        dst = {"pos": [1, 49, 1], "path": "Items", "slot": 0}
+        src = {"pos": [1, 50, 1], "id": "minecraft:stone", "count": 3, "path": "Items", "slot": 26, "to": dst}
+        row = {"name": "push", "mods": ["example"], "prepare": "cmd tick freeze"}
+
+        def build(**options):
+            return port_recovery.render(row | {"machine": {"transfers": [src], "exact_slots": True} | options})
+
+        body = build()["push-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[1] unless data block 1 49 1 Items[0]", body)
+        self.assertIn("unless data block 1 50 1 Items[0] unless data block 1 49 1 Items[1]", body)
+        self.assertNotIn("unless data block 1 50 1 Items[0]", build(exact_slots=False)["push-normal.txt"].decode())
+        local = src | {"to": dst | {"pos": src["pos"]}, "consume": 1}
+        body = build(transfers=[local])["push-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[2]", body)
+        for path in ("Items", "Items[0]"):
+            alias = {"pos": src["pos"], "path": path, "id": "minecraft:dirt", "count": 1}
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                build(catalysts=[alias])
+        with self.assertRaises(ValueError):
+            build(exact_slots=1)
+        with self.assertRaises(ValueError):
+            build(transfers=[{"pos": src["pos"], "path": "Tank", "id": "minecraft:water", "amount": 250,
+                              "to": {"pos": dst["pos"], "path": "Tank"}}])
+
+    def test_transfer_rejects_ambiguous_slots_and_invalid_balances(self):
+        dst = {"pos": [1, 49, 1], "path": "Items", "slot": 0}
+        src = {"pos": [1, 50, 1], "path": "Items", "slot": 4}
+        transfer = src | {"id": "minecraft:stone", "count": 3, "to": dst}
+        row = {"name": "push", "mods": ["example"], "prepare": "cmd tick freeze"}
+        for change in (dict(slot=True), dict(slot=-1), dict(slot=128), dict(path="Items[4]"),
+                       dict(consume=4), dict(to=src), dict(to={}), dict(to=dst | {"existing": -1}),
+                       dict(to=dst | {"existing": True}), dict(to=dst | {"existing": 97}),
+                       dict(to=dst | {"count": 1}), dict(to=dst | {"id": "minecraft:diamond"}),
+                       dict(to=dst | {"path": "Items\nstop"}), dict(remainder_path="Other")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": [transfer | change]}})
+        for transfers in (None, {}, [], [None], [transfer, transfer]):
+            with self.subTest(transfers=transfers), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": transfers}})
+
     def test_deployed_pair_and_unchanged_carrier_recover_together(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-deploy.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

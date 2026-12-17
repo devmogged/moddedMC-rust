@@ -507,8 +507,11 @@ def machine_cases(row):
     if (row.keys() != {"name", "mods", "prepare", "machine"}
             or not isinstance(row["prepare"], str) or not row["prepare"].strip()
             or not isinstance(machine, dict)
-            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard"}
-            or not machine.get("inputs") or not (machine.get("outputs") or "drop" in machine)):
+            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard", "transfers", "exact_slots"}
+            or type(machine.get("exact_slots", False)) is not bool
+            or not isinstance(machine.get("transfers", []), list)
+            or not (machine.get("transfers") or
+                    (machine.get("inputs") and (machine.get("outputs") or "drop" in machine)))):
         raise ValueError("expected machine inputs, products and setup")
     guard = machine.get("guard", "")
     if not isinstance(guard, str) or (guard and not re.fullmatch(r"(?:if|unless) data block [^\r\n]+", guard)):
@@ -520,7 +523,10 @@ def machine_cases(row):
         quantity = "amount" if "amount" in entry and role != "drop" else "count"
         fields = {"pos", "id", quantity, "components"}
         if role != "drop":
-            fields.add("path")
+            fields.update(("path", "slot"))
+        if "slot" in entry and (type(entry["slot"]) is not int or not 0 <= entry["slot"] <= 127
+                                or "remainder_path" in entry or quantity != "count"):
+            raise ValueError("expected a byte slot in an item list")
         if role == "inputs":
             fields.update(("consume", "remainder_path"))
         pos, item, n = (entry.get(k) for k in ("pos", "id", quantity))
@@ -541,11 +547,13 @@ def machine_cases(row):
 
         return tuple(pos), match(n), match(n - consume)
 
-    def location(pos, path):
+    def location(pos, path, slot=None):
         if not isinstance(path, str) or not re.fullmatch(r"\w+(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)*", path, re.ASCII):
             raise ValueError("invalid machine stack path")
         site = loaded.setdefault(pos, " ".join(map(str, pos)))
-        return f"block {site} {path}"
+        if slot is not None and path.endswith("]"):
+            raise ValueError("expected a list path without a trailing index")
+        return f"block {site} {path}", slot
 
     before, after, loaded = {}, {}, {}
     for role in ("inputs", "catalysts", "outputs"):
@@ -554,7 +562,7 @@ def machine_cases(row):
             raise ValueError("expected a list of machine stacks")
         for entry in entries:
             pos, full, left = stack(entry, role)
-            key = location(pos, entry.get("path"))
+            key = location(pos, entry.get("path"), entry.get("slot"))
             # An output may reuse an input location once the remainder has moved.
             if (key in before and role != "outputs") or key in after:
                 raise ValueError("overlapping machine stacks")
@@ -567,6 +575,35 @@ def machine_cases(row):
                     raise ValueError("expected a distinct destination for a partial input")
             if role != "inputs" or left:
                 after[key] = left if role == "inputs" else full
+    # A transfer keeps its identity and components. Derive both sides from a
+    # single debit so a fixture cannot silently bless a loss or duplication.
+    for transfer in machine.get("transfers", []):
+        if not isinstance(transfer, dict) or "remainder_path" in transfer:
+            raise ValueError("expected a machine transfer")
+        source = transfer.copy()
+        destination = source.pop("to", None)
+        if (not isinstance(destination, dict) or not {"pos", "path"} <= destination.keys()
+                or destination.keys() - {"pos", "path", "slot", "existing"}):
+            raise ValueError("expected a transfer destination")
+        existing = destination.get("existing", 0)
+        if type(existing) is not int or existing < 0:
+            raise ValueError("invalid destination balance")
+        pos, full, left = stack(source, "inputs")
+        debit = location(pos, source.get("path"), source.get("slot"))
+        quantity = "amount" if "amount" in source else "count"
+        target = {k: v for k, v in source.items() if k not in ("pos", "path", "slot")}
+        target.update({k: v for k, v in destination.items() if k != "existing"})
+        target[quantity] = existing + target.pop("consume", source[quantity])
+        pos, merged, _ = stack(target, "outputs")
+        credit = location(pos, target["path"], target.get("slot"))
+        if debit == credit or any(key in before or key in after for key in (debit, credit)):
+            raise ValueError("overlapping machine transfer")
+        before[debit] = full
+        if left:
+            after[debit] = left
+        if existing:
+            before[credit] = stack(target | {quantity: existing}, "outputs")[1]
+        after[credit] = merged
     if before == after:
         raise ValueError("machine decision must be observable")
     ground = "drop" in machine
@@ -581,9 +618,32 @@ def machine_cases(row):
     drops = f"{one}@e[{near},nbt={{Item:{payout}}}]\n{one}@e[{near}]" if ground else none
     load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
 
+    locations = dict.fromkeys([*before, *after])
+    inventories = {}
+    if machine.get("exact_slots"):
+        inventories = dict.fromkeys((path for path, slot in locations if slot is not None), 0)
+        if not inventories or any(path == base or path.startswith(base + "[")
+                                  for path, slot in locations if slot is None for base in inventories):
+            raise ValueError("exact_slots needs sparse inventories without positional aliases")
+
     def observe(image):
-        checks = [f"if data {key}{image[key]}" if key in image else f"unless data {key}"
-                  for key in dict.fromkeys([*before, *after])]
+        checks = []
+        counts = inventories.copy()
+        for key in locations:
+            path, slot = key
+            match = image.get(key, "")
+            if match and path in counts:
+                counts[path] += 1
+            if slot is not None:
+                # Sparse saved inventories are keyed by Slot, not list index.
+                fields = "," + match[1:-1] if match else ""
+                path += f"[{{Slot:{slot}b{fields}}}]"
+            else:
+                path += match
+            checks.append(("if" if match else "unless") + " data " + path)
+        # Matching each distinct Slot proves a lower bound. Reject the first
+        # surplus entry too, including duplicates hidden under unrelated slots.
+        checks.extend(f"unless data {path}[{n}]" for path, n in counts.items())
         if guard:
             checks.append(guard)
         return "await-cmd 20 ^Test passed$ && execute " + " ".join(checks)
