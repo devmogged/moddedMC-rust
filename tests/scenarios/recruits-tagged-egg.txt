@@ -34,6 +34,10 @@ bot interact villager 1026.5 101 1025.5 main
 await 15 Equipped minecraft:iron_chestplate
 cmd clear alice minecraft:iron_chestplate 0
 await 5 No items were found on player alice
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add original
+await 15 Added tag 'original'
+bot cmd recruits ignore-orders @e[tag=original,limit=1]
+await 15 Updated 1 owned recruits
 bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 await 15 Wrote recruit to spawn egg
 bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
@@ -49,6 +53,8 @@ cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data
 await 5 following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".isOwned
 await 5 following entity data: 1b$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".Listen
+await 5 following entity data: 0b$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".RecruitsType
 await 5 following entity data: "recruits:recruit"$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".id
@@ -68,6 +74,14 @@ bot use 1021 100 1023
 wait 1
 bot cmd recruits status
 await 15 Your 3 loaded recruits
+# Both the admin copy and the consumed survival egg restored Listen=false.
+bot cmd recruits hold
+await 15 Order hold: updated 0/0
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=original]
+bot cmd recruits listen @e[tag=original,limit=1]
+await 15 Updated 1 owned recruits
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
 cmd clear alice recruits:recruit_spawn_egg 0
 await 5 No items were found on player alice
 bot quit
