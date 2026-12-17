@@ -112,3 +112,30 @@ python -B mods/farmersdelight/verify_villager_diet.py $jar `
 This checks the effective `minecraft:villager_picks_up` tag and
 `minecraft:villager_food` component (including its absence), not whether
 the AI picked an item up, bred or planted a crop.
+
+## Exercise chance cutting recipes without changing the ordinary board gate
+
+Use the pinned release as the provider. The ordinary `--board` check still skips
+random outputs. To test those recipes separately, give the tool Fortune I and
+set the per-level bonus to its upper bound in the local test world:
+
+```powershell
+python -B scripts/port_board_fortune.py $jar `
+  --ingredient minecraft:axes=minecraft:iron_axe `
+  --ingredient minecraft:hoes=minecraft:iron_hoe `
+  --ingredient minecraft:pickaxes=minecraft:iron_pickaxe `
+  --ingredient minecraft:shovels=minecraft:iron_shovel `
+  --out cache/fd-review/fortune.txt
+./scripts/scenario.ps1 -Scenario cache/fd-review/fortune.txt `
+  -ModsDirectory cache/fd-pack -RunDir run/fd-fortune -NoCache
+```
+
+Choose a fresh output file and use a trusted locally built package. The
+scenario installs the existing test fixture in that run only. It checks the
+enchantment, rejected tool, input debit, tool damage, each landed stack and
+the player's exact pickup counts. The JSON report retains the real chances;
+the projection affects only expected quantities, not recipe files or the mod.
+To review an add-on, also provide `--addon path/to/release.jar --package name`
+and stage its package beside Farmer's Delight. The helper rejects duplicate
+example input/tool pairs, including against the provider. It excludes
+conditional recipes and doesn't measure normal odds or cover every tag member.

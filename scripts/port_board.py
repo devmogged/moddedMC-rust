@@ -1,5 +1,7 @@
 """Generate Survival trials for deterministic Farmer's Delight cutting board recipes."""
 
+import re
+
 from port_crafting import item, simple_result
 from port_pot import example
 
@@ -102,7 +104,7 @@ def case_for(value, tags, competing):
     return dict(machine=TYPE, input=source, tool=tool, products=products)
 
 
-def board_steps(cases):
+def board_steps(cases, *, forced_fortune=False):
     pos = "4 152 4"
     board = "farmersdelight:cutting_board[facing=north,waterlogged=false]"
     drops = "@e[type=minecraft:item,x=4.5,y=152,z=4.5,distance=..6]"
@@ -120,8 +122,16 @@ def board_steps(cases):
         yield f"cmd kill {drops}"
         yield "cmd clear crafter"
         for index, key in enumerate((source, wrong, tool)):
+            if forced_fortune and index == 2:
+                key += "[minecraft:enchantments={fortune:1}]"
             yield f"cmd item replace entity crafter hotbar.{index} with {key}"
         yield f'await-cmd 5 ^Test passed$ && execute if data entity crafter Inventory[{{Slot:2b,id:"{tool}"}}]'
+        if forced_fortune:
+            shown = re.escape(source.removeprefix("minecraft:"))
+            yield f"bot expect inventory-within 8 slot 36 {source} 1"
+            yield rf"await 10 ^\[bot\] expect inventory ok slot 36 {shown} 1$"
+            yield ('await-cmd 5 following entity data: 1$ && data get entity crafter '
+                   'Inventory[{Slot:2b}].components."minecraft:enchantments"."minecraft:fortune"')
         yield "bot hotbar 0"
         yield f"bot use {pos} up"
         stored = f'if data block {pos} Inventory.Items[{{id:"{source}",count:1}}]'
@@ -135,6 +145,12 @@ def board_steps(cases):
         yield ('await-cmd 5 has the following entity data: 1$ && data get entity crafter '
                'Inventory[{Slot:2b}].components."minecraft:damage"')
         yield f"await-cmd 5 ^Test passed$ && execute unless data block {pos} Inventory.Items[0]"
+        if forced_fortune:
+            # Check each roll before teleport. Moving stacks can drift out of pickup range.
+            for product in case["products"]:
+                stack = '{id:"%s",count:%d}' % (product["id"], product["count"])
+                landed = drops[:-1] + ",nbt={Item:" + stack + ",OnGround:1b}]"
+                yield rf"await-cmd 5 ^Test passed\. Count: 1$ && execute if entity {landed}"
         yield f"cmd execute as {drops} run tp @s crafter"
         for product in case["products"]:
             yield (f'await-cmd 5 ^Found {product["count"]} matching item && '
