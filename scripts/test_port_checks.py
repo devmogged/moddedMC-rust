@@ -397,6 +397,38 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "boot 2, line 11: WARN Timed out"):
             port_checks.audit_boot([first, second], expected)
 
+    def test_process_exit_receipt_is_independent_of_server_save_and_stop(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        staged = [f"[mods] SHA256 {expected['demo']} demo.mmc",
+                  "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        begin = "11:22:34  INFO Stopped accepting incoming connections"
+        saved = "11:22:35  INFO Completed save!"
+        stopped = "11:22:36  INFO The server has stopped."
+        timeout = "11:22:35  WARN Timed out waiting for threads to join for world."
+        zero = "[scenario] normal-stop exit-code=0"
+
+        def receipts(*tail):
+            log.write_text("\n".join([*staged, begin, *tail, *staged, begin]))
+            return port_checks.boot_receipts(log)
+
+        for markers in [(saved,), (stopped,), (saved, stopped),
+                        (saved, stopped, "[bot] " + zero)]:
+            with self.subTest(markers=markers):
+                self.assertNotIn("process_exit", receipts(*markers)[0])
+        clean = receipts(saved, stopped, zero)
+        self.assertEqual(clean[0]["process_exit"], {"line": 6, "code": 0})
+        self.assertNotIn("process_exit", clean[1])
+        port_checks.audit_boot(clean, expected)
+        with self.assertRaisesRegex(ValueError, "server exited with 7"):
+            port_checks.audit_boot(receipts(saved, stopped, zero[:-1] + "7"), expected)
+        with self.assertRaisesRegex(ValueError, "Timed out waiting for threads"):
+            port_checks.audit_boot(receipts(timeout, saved, stopped, zero), expected)
+        with self.assertRaisesRegex(ValueError, "duplicate process-exit receipt"):
+            receipts(saved, stopped, zero, zero)
+        with self.assertRaisesRegex(ValueError, "malformed process-exit receipt"):
+            receipts(saved, stopped, zero + "9" * 11)
+
     def test_unfinished_shutdown_does_not_claim_a_save_or_infer_queue_size(self):
         boot = {}
         steps = ["INFO Stopped accepting incoming connections",

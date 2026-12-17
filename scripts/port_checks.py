@@ -211,6 +211,14 @@ def boot_receipts(log, *, max_boots=None):
             staging = False
             if not boots:
                 raise ValueError("missing package hashes before the first server launch")
+            if line.startswith("[scenario] normal-stop"):
+                exited = re.fullmatch(r"\[scenario\] normal-stop exit-code=(-?[0-9]{1,10})", line.rstrip("\r\n"))
+                if not exited or not -(1 << 31) <= int(exited[1]) < (1 << 31):
+                    raise ValueError(f"boot {len(boots)}, line {number}: malformed process-exit receipt")
+                if "process_exit" in boots[-1]:
+                    raise ValueError(f"boot {len(boots)}, line {number}: duplicate process-exit receipt")
+                boots[-1]["process_exit"] = dict(line=number, code=int(exited[1]))
+                continue
             if hit := re.search(r"\bINFO +moddedmc: loaded (\S+) \S+ from ", line):
                 boots[-1]["loaded"].append(hit[1])
             message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
@@ -270,6 +278,8 @@ def audit_boot(boots, expected):
         if boot["diagnostics"]:
             first = boot["diagnostics"][0]
             raise ValueError(f"boot {index}, line {first['line']}: {first['message']}")
+        if (exited := boot.get("process_exit")) and exited["code"] != 0:
+            raise ValueError(f"boot {index}, line {exited['line']}: server exited with {exited['code']}")
 
 
 def discover(patterns, subjects):
