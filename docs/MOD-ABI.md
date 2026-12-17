@@ -322,6 +322,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
+| [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
@@ -331,7 +332,6 @@ Calls are the functions in the newest version's table.
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
-| [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
