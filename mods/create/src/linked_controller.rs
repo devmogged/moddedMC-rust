@@ -357,6 +357,18 @@ pub(crate) fn use_item(
 
 static INPUTS: Mutex<Option<HashMap<usize, Inputs>>> = Mutex::new(None);
 
+pub(crate) fn any_pressed(key: &Key) -> bool {
+    INPUTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|worlds| {
+            worlds
+                .values()
+                .any(|inputs| inputs.active().any(|entry| &entry.key == key))
+        })
+}
+
 pub(crate) fn with_inputs<T>(world: World<'_>, f: impl FnOnce(&mut Inputs) -> T) -> T {
     let mut worlds = INPUTS
         .lock()

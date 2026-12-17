@@ -132,14 +132,74 @@ def module(selected):
     return ("\n".join(lines) + "\n").encode()
 
 
+def link_check(jar, port, key, like, scenarios, review, *, write=False):
+    """Reuse a reviewed sibling's Rust module and checklist entry for one exact override."""
+    import port_checks
+    import port_hooks
+    import port_modules
+    import port_plan
+    import port_probe
+
+    path = safe_path(port / "hook-checks.json")
+    inputs = port_modules.snapshot(port, ["factory"])
+    inputs[path] = path.read_bytes()
+    rules, _ = decode(inputs[path], path)
+    lock = port_modules.read_lock(port)
+    if not lock or "factory" not in lock["modules"]:
+        raise ValueError("bind the factory module before linking a check")
+    package = port_probe.package_name(port)
+    if (not scenarios or not review.strip() or package != lock["package"]
+            or any(package not in port_checks.packages(port_checks.fixture(name)) for name in scenarios)):
+        raise ValueError(f"expected review notes and scenarios loading {package}")
+    selected, _, sources = select(jar, port, digest=lock["sha256"])
+    raw = module(selected)
+    if (raw != (inputs[port / OUTPUT] or b"").replace(b"\r\n", b"\n")
+            or port_modules.describe(port, "factory", raw) != lock["modules"]["factory"]):
+        raise ValueError("review changed factory module or rules")
+    row, = port_hooks.report([dict(port=str(port), jar=str(jar))])["releases"]
+    if row.get("stale") or row["sha256"] != lock["sha256"]:
+        raise ValueError("release changed or stale hook checks")
+    output = dict(family="factory", sources=sources)
+    port_plan.factory_checks([output], row)
+    target, template = (output["checks"].get(k, {}) for k in (key, like))
+    if (target.get("status") not in ("unlinked", "linked") or template.get("status") != "linked"
+            or target["sdk"] != template["sdk"] or not template.get("rust") or not template.get("mechanic")
+            or target["handler"] == template["handler"]):
+        raise ValueError("choose distinct, unambiguous server overrides with the same SDK operation")
+    site = target["handler"]
+    action = dict(rust=template["rust"], mechanic=rules[template["handler"]]["mechanic"],
+                  scenarios=scenarios, review=review)
+    if site in rules and rules[site] != action:
+        raise ValueError(f"already reviewed {site}")
+    if write and site not in rules:
+        if port_modules.read_inputs(inputs) != inputs:
+            raise ValueError("factory inputs or hook checks changed during analysis")
+        rules[site] = action
+        write_files({path: (json.dumps(rules, indent=2) + "\n").encode()})
+    return {site: action}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="one JAR or a port_batch manifest")
     parser.add_argument("--port", type=Path, help="bind factories from a single reviewed release")
-    parser.add_argument("--write", action="store_true", help="create a new reviewed module")
+    parser.add_argument("--write", action="store_true", help="create a reviewed module or append a check")
+    parser.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
+    parser.add_argument("--like", metavar="SIBLING", help="reuse this binding's Rust module and mechanic")
+    parser.add_argument("--scenario", action="append", default=[])
+    parser.add_argument("--review", help="what the new check covers")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.link_check is not None:
+            if not (args.port and args.like and args.scenario and args.review):
+                parser.error("--link-check requires --port, --like, --scenario and --review")
+            result = link_check(args.source, args.port, args.link_check, args.like, args.scenario, args.review,
+                                write=args.write)
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.like is not None or args.scenario or args.review is not None:
+            parser.error("--like, --scenario and --review require --link-check")
         if args.port:
             selected, remaining, _ = select(args.source, args.port)
             files = changed_files({args.port / OUTPUT: module(selected)}, {}, args.write)

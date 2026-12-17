@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, hash_map::Entry},
-    sync::{Mutex, PoisonError},
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
 use fastnbt::Value;
@@ -23,6 +23,7 @@ use crate::{
     belt_tunnel::{read, shift},
     directed_detector::orientation,
     filtering,
+    linked_controller::Key,
     processing_recipes::item_id,
     steam_engine::{compose, spin},
 };
@@ -439,6 +440,21 @@ fn observed_strengths<const N: usize>(
     result
 }
 
+// Station waits run with the world map locked. Index the transmitting blocks
+// as they join, change frequency or power, and leave the loaded networks.
+static TRANSMITTING: LazyLock<Mutex<HashMap<(usize, Pos), Key>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// RedstoneLinkNetworkHandler.hasAnyLoadedPower ignores distance and dimension.
+pub(crate) fn any_loaded_power(key: &Key) -> bool {
+    let powered = TRANSMITTING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .any(|active| active == key);
+    powered || crate::linked_controller::any_pressed(key)
+}
+
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.
 pub(crate) fn update_network(
     world: World<'_>,
@@ -446,6 +462,14 @@ pub(crate) fn update_network(
     actor: Pos,
     key: &(Frequency, Frequency),
 ) {
+    {
+        let mut active = TRANSMITTING.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(link) = links.get(&actor).filter(|link| link.transmitted() > 0) {
+            active.insert((world.id(), actor), link.key.clone());
+        } else {
+            active.remove(&(world.id(), actor));
+        }
+    }
     let manual = crate::linked_controller::with_inputs(world, |inputs| {
         inputs
             .active()
