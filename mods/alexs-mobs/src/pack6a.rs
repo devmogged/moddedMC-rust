@@ -245,6 +245,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    entities::require()?.require_extension(EntitiesExtension::VerticalCollision)?;
+    mob_ai::require_ground_steering()?;
     content::require()?.require_extension(WorldExtension::LocalRain)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -318,6 +320,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    // EntityLobster is a walking WaterAnimal, not an AbstractFish. Use ordinary
+    // move control on land; its underwater travel override still owns swimming.
+    mob_ai::require_ground_steering()
+        .map_err(missing)?
+        .register(reg, LOBSTER)?;
     super::sunbird::register(reg)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {

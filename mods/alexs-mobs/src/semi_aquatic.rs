@@ -1,7 +1,7 @@
 //! Shared release movement for the AquaticMoveController species.
 use moddedmc_api::{
     Pos,
-    abi::MobNavigator,
+    abi::{CollisionBox, MobNavigator},
     content::World,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, StatefulGoal},
@@ -307,20 +307,48 @@ fn ready(mob: Entity<'_>) -> bool {
         .is_ok_and(|ai| ai.target(mob).is_some() || mob.combat_random_int(30) == Some(0))
 }
 
+// A cod carrier clears on_ground during its pre-AI flop, before the release
+// selector can see that the lobster landed. Recover only real floor contact,
+// not a ceiling hit or a point in mid-air. Never synthesize or cancel velocity.
+fn floor_contact([x, y, z]: [f64; 3], shape: &[CollisionBox]) -> bool {
+    shape.iter().any(|b| {
+        (y - b.max[1]).abs() < 1e-6
+            && (b.min[0]..=b.max[0]).contains(&x)
+            && (b.min[2]..=b.max[2]).contains(&z)
+    })
+}
+
+fn lobster_landed(world: World<'_>, mob: Entity<'_>, [x, y, z]: [f64; 3]) -> bool {
+    if mob.vertical_collision() != Some(true) {
+        return false;
+    }
+    let below = Pos::from_coords([x, y - 1e-6, z]);
+    let local = [
+        x - f64::from(below.x),
+        y - f64::from(below.y),
+        z - f64::from(below.z),
+    ];
+    world
+        .collision_shape(below)
+        .is_some_and(|shape| floor_contact(local, &shape))
+}
+
 impl StatefulGoal for FindWater {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
         let Some(view) = mob.view() else { return false };
         let pos = Pos::from_coords(view.position);
-        if !view.on_ground || water(world, pos) {
-            return false;
-        }
-        let Some((range, enter)) = mobs::require()
-            .ok()
-            .and_then(|m| Self::release_parameters(m.kind(mob)?))
-        else {
+        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(mob)) else {
             return false;
         };
-        if !enter(world, mob) || !ready(mob) {
+        if !view.on_ground
+            && (kind != super::pack6a::LOBSTER || !lobster_landed(world, mob, view.position))
+        {
+            return false;
+        }
+        let Some((range, enter)) = Self::release_parameters(kind) else {
+            return false;
+        };
+        if water(world, pos) || !enter(world, mob) || !ready(mob) {
             return false;
         }
         self.0 = search_water(world, pos, range, None, || mob.combat_random_int(range));
@@ -408,7 +436,20 @@ impl StatefulGoal for LeaveWater {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pos, bottom_motion, surface_candidate};
+    use super::{CollisionBox, Pos, bottom_motion, floor_contact, surface_candidate};
+
+    #[test]
+    fn lobster_floor_contact_distinguishes_landing_from_ceiling_and_air() {
+        let step = [CollisionBox {
+            min: [0.; 3],
+            max: [0.75, 0.5, 1.],
+        }];
+        assert!(floor_contact([0.5, 0.5, 0.5], &step));
+        assert!(!floor_contact([0.5, 0., 0.5], &step));
+        assert!(!floor_contact([0.5, 0.51, 0.5], &step));
+        assert!(!floor_contact([0.8, 0.5, 0.5], &step));
+        assert!(!floor_contact([0.5, 0.5, 0.5], &[]));
+    }
 
     #[test]
     fn surface_fish_use_the_world_sea_level_and_need_open_water_above() {
