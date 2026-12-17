@@ -83,27 +83,33 @@ impl Inventory {
         range: Range<usize>,
         slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> Option<()> {
-        let first = range.start;
-        let page = self.slots.get_mut(range)?;
-        if slots.len() != page.len() {
+        if slots.len() != self.slots.get(range.clone())?.len() {
             return None;
         }
-        for (offset, (slot, stack)) in page.iter_mut().zip(slots).enumerate() {
-            *slot = match stack {
-                Some(stack) => {
-                    let stack = decode_stack(stack)?;
-                    let index = first + offset;
+        // Validate the whole page before publishing slot or memory changes. A
+        // late malformed stack or conflicting reservation must not apply a prefix.
+        let mut replacement = Vec::with_capacity(slots.len());
+        for (index, stack) in range.clone().zip(slots) {
+            let stack = match stack {
+                Some(raw) => {
+                    let stack = decode_stack(raw)?;
                     if let Some(reserved) = locking::reserved(&self.entity, index)
                         && !matches!(stack.get("id"), Some(Value::String(id)) if id == reserved)
                     {
                         return None;
                     }
-                    locking::remember(&mut self.entity, index, &stack);
                     Some(stack)
                 }
                 None => None,
             };
+            replacement.push(stack);
         }
+        for (index, stack) in range.clone().zip(&replacement) {
+            if let Some(stack) = stack {
+                locking::remember(&mut self.entity, index, stack);
+            }
+        }
+        self.slots.get_mut(range)?.clone_from_slice(&replacement);
         Some(())
     }
 
@@ -586,5 +592,37 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
         (fill / slots as f64 * 14.0).floor().clamp(0.0, 14.0) as u8 + 1
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod atomic_pages {
+    use super::*;
+
+    #[test]
+    fn invalid_late_stack_does_not_publish_a_valid_prefix() {
+        let mut inv = Inventory::from_entity(Compound::new(), 3).unwrap();
+        let valid = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:iron_ingot".into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .unwrap();
+        let before = inv.slots.clone();
+        let before_tags = inv.entity.clone();
+        assert!(
+            inv.replace_page(
+                0..2,
+                [Some(valid.as_slice()), Some(b"broken".as_slice())].into_iter()
+            )
+            .is_none()
+        );
+        assert_eq!(inv.slots, before);
+        assert_eq!(inv.entity, before_tags);
+        assert!(
+            inv.replace_page(0..2, [Some(valid.as_slice()), None].into_iter())
+                .is_some()
+        );
+        assert_eq!(inv.preview(0).unwrap().0, 1);
+        assert!(inv.preview(1).is_none());
     }
 }
