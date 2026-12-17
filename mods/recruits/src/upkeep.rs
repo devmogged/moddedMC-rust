@@ -395,6 +395,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                                 return false;
                             };
                             if state.owner != Some(owner)
+                                || !state.listening
                                 || mob.flags() & ENTITY_ALIVE == 0
                                 || crate::special::delivering(&state)
                                 || selection

@@ -218,7 +218,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
         | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
-        | "shields-down" => None,
+        | "shields-down" | "clear-target" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -314,6 +314,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let mut recruit = read_state(mob)?;
+                        // AbstractRecruitEntity.isEffectedByCommand checks Listen.
+                        // Ownership is unchanged, so status still counts muted units.
+                        if !recruit.listening
+                            && !matches!(
+                                requested,
+                                "status" | "ungroup" | "disband" | "disband-keep-team"
+                            )
+                        {
+                            return None;
+                        }
                         if requested == "assign" {
                             let group = group.as_ref()?;
                             return group.assign(&mut recruit, owner).then(|| {
@@ -333,6 +343,15 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         let class = recruit.class.profile().id;
                         if requested != "status" && crate::special::delivering(&recruit) {
                             return Some((class, false));
+                        }
+                        // MessageClearTarget acts only on nearby units. Neither a
+                        // persisted order nor an unloaded-group replay should be
+                        // created for this transient combat reset.
+                        if requested == "clear-target" {
+                            return Some((
+                                class,
+                                recruit.army_leader.is_none() && clear_movement_target(world, mob),
+                            ));
                         }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
@@ -1957,11 +1976,14 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 }
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
-pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
-    if let Some(ai) = MOB_AI.get() {
-        let _ = ai.set_target(world, mob, None);
-        let _ = ai.clear_retaliation(mob);
-    }
+pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    let cleared = ai.set_target(world, mob, None);
+    // Also forget the attack that selected it, or neutral AI immediately
+    // reacquires the same attacker on its next scan.
+    ai.clear_retaliation(mob) && cleared
 }
 
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
@@ -1992,6 +2014,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 if other.owner != Some(owner)
+                    || !other.listening
                     || !selection.matches(&other, owner)
                     || other.army_leader.is_some()
                     || crate::special::delivering(&other)
@@ -2727,6 +2750,7 @@ fn formation_member(
     group: Option<&crate::groups::Selection>,
 ) -> bool {
     matches_army_selection(state, owner, group)
+        && state.listening
         && !crate::special::delivering(state)
         && state.army_leader.is_none()
 }

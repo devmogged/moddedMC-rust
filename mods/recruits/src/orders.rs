@@ -87,6 +87,8 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
         (Some(group_parent), "strategic-fire-off", &[][..]),
         (None, "remount", &[][..]),
         (Some(group_parent), "remount", &[][..]),
+        (None, "listen", &["recruit"][..]),
+        (None, "ignore-orders", &["recruit"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -114,7 +116,7 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 11).contains(&tag)
+    (FIRST..FIRST + 13).contains(&tag)
 }
 
 pub(crate) fn can_fire(state: &Recruit) -> bool {
@@ -185,7 +187,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let index = tag - FIRST;
     let mut selected = None;
-    if index == 2
+    let toggle = matches!(index, 11 | 12);
+    if (index == 2 || toggle)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -279,14 +282,27 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             };
                             if mob.flags() & ENTITY_ALIVE == 0
                                 || state.owner != Some(owner)
-                                || crate::special::delivering(&state)
-                                || state.army_leader.is_some()
+                                || (!toggle
+                                    && (!state.listening
+                                        || crate::special::delivering(&state)
+                                        || state.army_leader.is_some()))
                                 || group
                                     .as_ref()
                                     .is_some_and(|selection| !selection.matches(&state, owner))
-                                || (index == 2 && mobs.uuid(mob) != selected)
+                                || ((index == 2 || toggle)
+                                    && (selected.is_none() || mobs.uuid(mob) != selected))
                             {
                                 return false;
+                            }
+                            // MessageListen addresses one recruit, even when
+                            // it currently ignores broadcast commands.
+                            if toggle {
+                                return crate::groups::set_listening(
+                                    world,
+                                    mob,
+                                    state,
+                                    index == 11,
+                                );
                             }
                             if let Some(id) = mobs.uuid(mob) {
                                 seen.push(id);

@@ -383,6 +383,8 @@ pub struct Recruit {
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) hold_formation: bool,
+    /// MessageListen controls broadcast orders, not group or owner identity.
+    pub(crate) listening: bool,
     /// Remembered index shared by the upstream non-V formation layouts.
     pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
@@ -502,6 +504,7 @@ impl Recruit {
             route: None,
             formation: None,
             hold_formation: false,
+            listening: true,
             formation_index: None,
             target_order: None,
             remembered_mount: None,
@@ -620,6 +623,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.listening = true;
         self.army_leader = None;
         self.village_guard = false;
         self.retained_faction = None;
@@ -651,6 +655,7 @@ impl Recruit {
         };
         self.ownership_epoch = epoch;
         self.owner = Some(recipient);
+        self.listening = true;
         self.army_leader = None;
         self.retained_faction = None;
         self.force_shield = false;
@@ -689,6 +694,7 @@ impl Recruit {
         self.ownership_epoch = epoch;
         self.recalculate_cost();
         self.owner = None;
+        self.listening = true;
         self.army_leader = None;
         self.upkeep = None;
         self.retained_faction = faction;
@@ -1279,14 +1285,30 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 28;
         }
+        // Version 29 represents Listen=false. Keep old images unchanged
+        // for the default, including records with an existing trailer.
+        if !self.listening {
+            bytes.push(bytes[2]);
+            bytes[2] = 29;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=28) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=29) {
             return None;
         }
-        let hold_formation = raw[2] == 28;
+        let listening = raw[2] != 29;
+        let (raw, version) = if listening {
+            (raw, raw[2])
+        } else {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 2..=28) {
+                return None;
+            }
+            (base, version)
+        };
+        let hold_formation = version == 28;
         let (raw, version) = if hold_formation {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 2..=27) {
@@ -1294,7 +1316,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, version)
         };
         let (raw, version, spawn_bonuses) = if version == 27 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(33)?);
@@ -1577,6 +1599,9 @@ impl Recruit {
         if formation.is_some() && (owner.is_none() || order != Order::Follow) {
             return None;
         }
+        if !listening && owner.is_none() {
+            return None;
+        }
         if hold_formation && (owner.is_none() || order != Order::HoldHere) {
             return None;
         }
@@ -1771,6 +1796,7 @@ impl Recruit {
             route,
             formation,
             hold_formation,
+            listening,
             formation_index,
             target_order,
             remembered_mount,
@@ -1822,4 +1848,44 @@ pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
         _ => 0.0,
     };
     (points, if points > 0.0 { toughness } else { 0.0 })
+}
+
+#[cfg(test)]
+mod listening_tests {
+    use super::*;
+
+    #[test]
+    fn listening_defaults_to_true_and_composes_with_a_saved_formation() {
+        let mut unit = Recruit::new(Class::Shieldman, [0.; 3]);
+        assert!(unit.hire([1; 16], [1., 2., 3.]));
+        unit.group = Some([2; 16]);
+        unit.order = Order::HoldHere;
+        unit.hold_formation = true;
+        let previous = unit.encode();
+        assert_eq!(previous[2], 28);
+        assert_eq!(Recruit::decode(&previous), Some(unit.clone()));
+        unit.listening = false;
+        let mut saved = unit.encode();
+        assert_eq!(saved[2], 29);
+        assert_eq!(Recruit::decode(&saved), Some(unit.clone()));
+        *saved.last_mut().unwrap() = 29;
+        assert!(Recruit::decode(&saved).is_none());
+        unit.listening = true;
+        assert_eq!(unit.encode(), previous);
+    }
+
+    #[test]
+    fn listening_is_scoped_to_the_current_owner() {
+        let mut unit = Recruit::new(Class::Shieldman, [0.; 3]);
+        unit.listening = false;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert!(unit.listening);
+        unit.listening = false;
+        assert!(unit.transfer([1; 16], [2; 16]));
+        assert!(unit.listening);
+        unit.listening = false;
+        assert!(unit.dismiss());
+        assert!(unit.listening);
+    }
 }

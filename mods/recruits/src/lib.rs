@@ -64,7 +64,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 22] = [
+const ORDERS: [&str; 23] = [
     "status",
     "follow",
     "hold",
@@ -87,6 +87,7 @@ const ORDERS: [&str; 22] = [
     "shields-up",
     "shields-down",
     "disband-keep-team",
+    "clear-target",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;

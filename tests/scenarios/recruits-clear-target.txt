@@ -1,0 +1,103 @@
+# -Seed 1799152104185914547
+# Recruits 1.15.2 MessageClearTarget: reset neutral self-defence without
+# changing a saved movement order, and without disabling future retaliation.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add neutral_guard
+await 15 Added tag 'neutral_guard'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+bot cmd recruits neutral
+await 15 Order neutral: updated 1/1
+cmd tp alice 1021.5 101 1020.5
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1035.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1035.5 101 1025.5 if entity @a[name=bob,distance=..1]
+botselect bob
+cmd setblock 1034 101 1028 recruits:recruit_block
+await 20 Changed the block
+cmd summon minecraft:villager 1034.5 101 1025.5 {NoAI:1b,Age:0}
+cmd item replace entity bob hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on bob
+bot hotbar 0
+bot use 1034 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=!neutral_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,tag=!neutral_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add other_guard
+await 15 Added tag 'other_guard'
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd tp bob 1035.5 101 1020.5
+# Preserve unobstructed sight across the gap, but prevent a melee hit
+# from moving the other guard before both permission checks.
+cmd fill 1030 96 1020 1033 100 1036 minecraft:air
+await 15 ^Successfully filled
+await-cmd 20 ^Test passed$ && execute if block 1030 100 1025 minecraft:air if block 1033 100 1025 minecraft:air
+cmd damage @e[tag=neutral_guard,limit=1] 1 minecraft:mob_attack by @e[tag=other_guard,limit=1]
+await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on attacker if entity @s[tag=other_guard]
+await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+botselect bob
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 0/0
+botselect alice
+bot cmd recruits group red clear-target
+await 15 Order clear-target: updated 0/0
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+await 15 ^Test passed\. Count: 1$
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+# A command without a target/attacker has no execution branch. Write a tag
+# only if the relation still exists, and assert both player and guard remain.
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add retained_target
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
+cmd execute if entity @e[tag=other_guard] unless entity @e[tag=retained_target] unless entity @e[tag=retained_attacker] if entity @e[tag=neutral_guard]
+await 15 ^Test passed\. Count: 1$
+cmd tp @e[tag=neutral_guard,limit=1] 1029.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=neutral_guard,distance=..1]
+cmd damage @e[tag=neutral_guard,limit=1] 1 minecraft:mob_attack by @e[tag=other_guard,limit=1]
+await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+bot cmd recruits clear-target
+await 15 Order clear-target: updated 1/1
+wait 1
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add retained_target
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
+cmd execute if entity @e[tag=other_guard] unless entity @e[tag=retained_target] unless entity @e[tag=retained_attacker] if entity @e[tag=neutral_guard]
+await 15 ^Test passed\. Count: 1$
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+bot quit
+botselect bob
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop
