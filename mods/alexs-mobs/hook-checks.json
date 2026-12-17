@@ -27,6 +27,20 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingSetTargetEvent(Lnet/minecraftforge/event/entity/living/LivingChangeTargetEvent;)V": {
+    "rust": "src/murmur.rs",
+    "scenarios": [
+      "alexs-mobs-bug-pheromones",
+      "alexs-mobs-bug-pheromones-cleared",
+      "w1-alexs-mobs-kimono-target",
+      "alexs-mobs-kimono-reload"
+    ],
+    "review": "ServerEvents 1.22.9 cancels a new arthropod target with Bug Pheromones and an undead target wearing the Unsettling Kimono unless the target was the last attacker; ignores_kimono exempts some undead. item_target_veto uses mob_ai::require_target_veto().register (moddedmc:mob_target_veto.register; the table shares mob_ai.rs). The same spider retaliates through the effect or attacks after it clears, and the same zombie retaliates through a worn kimono. Enabling a test ignores_kimono tag also lets the same unprovoked zombie attack without re-equipping. Not all species or stock exceptions are covered.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerAttackEntityEvent(Lnet/minecraftforge/event/entity/player/AttackEntityEvent;)V": {
     "rust": "src/equipment.rs",
     "native_operation": "moddedmc:interaction.on_pre_attack",
