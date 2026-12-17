@@ -5,13 +5,15 @@ pub(crate) mod orbs;
 
 use cycle::{Action, Cycle};
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     effects::SOUND_HOSTILE,
     entities::{ENTITY_BLOCKING, Entity},
+    equipment::Equipment,
     mob_ai::{Goal, goal_control, goal_phase},
     mobs,
 };
+use std::sync::OnceLock;
 
 use crate::{
     EFFECTS, ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, arena, endersent, flameborn_guard,
@@ -25,6 +27,14 @@ const LOOK: u64 = 0x4c4d_9903;
 const ATTACK: u64 = 0x4c4d_9904;
 
 static STATES: arena::Runtime<State> = arena::Runtime::new();
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let equipment = moddedmc_api::equipment::require()?;
+    equipment.require_disable_active_shield()?;
+    let _ = EQUIPMENT.set(equipment);
+    Ok(())
+}
 
 #[derive(Default)]
 struct State {
@@ -196,7 +206,6 @@ fn frame(world: World<'_>, mob: Entity<'_>) {
             if mobs.kind(victim).is_some_and(wandering_eye::allied) {
                 return;
             }
-            let blocking = victim.flags() & ENTITY_BLOCKING != 0;
             if ai.attack(world, mob, victim.id(), hit.damage) {
                 sound("minecraft:entity.zombie.attack_iron_door", 1.0, 0.5);
                 if let Some(now) = victim.view() {
@@ -209,8 +218,12 @@ fn frame(world: World<'_>, mob: Entity<'_>) {
                     mobs.set_on_fire(victim, 60);
                 }
             }
-            if blocking {
-                combat::disable_shield(victim, hit.shield);
+            // The release drops the raised shield after the hit. A cooldown
+            // alone leaves the hand active and lets every sweep renew it.
+            if victim.flags() & ENTITY_BLOCKING != 0
+                && let Some(equipment) = EQUIPMENT.get()
+            {
+                equipment.disable_active_shield(victim, hit.shield);
             }
         });
     }

@@ -278,6 +278,7 @@ impl Mod for LegendaryMonsters {
         companions::require()?;
         skeletosaurus_egg::start()?;
         mini_boss::require()?;
+        flame_drifter::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
         lava_eater::require()?;
