@@ -20,10 +20,15 @@ class DeferredComponentSources(JavaFixture):
             "com/mojang/serialization/Codec": """
                 public interface Codec {
                     com.mojang.serialization.codecs.PrimitiveCodec INT = null;
+                    static Codec intRange(int low, int high) { throw new AssertionError(); }
                 }""",
             "com/mojang/serialization/codecs/PrimitiveCodec": """
                 public interface PrimitiveCodec extends com.mojang.serialization.Codec {}
                 """,
+            "net/minecraft/util/StringRepresentable": """
+                public interface StringRepresentable {
+                    class EnumCodec implements com.mojang.serialization.Codec {}
+                }""",
             "net/minecraft/network/codec/StreamCodec": "public interface StreamCodec {}",
             "net/minecraft/world/item/ItemStack": """
                 public class ItemStack {
@@ -66,6 +71,7 @@ class DeferredComponentSources(JavaFixture):
                 import net.neoforged.neoforge.registries.*;
                 public class Components {
                     static final Codec LOCAL = null;
+                    static final net.minecraft.util.StringRepresentable.EnumCodec ENUM = null;
                     static final StreamCodec LOCAL_WIRE = null;
                     static Codec MUTABLE = null;
                     static Codec choose() { throw new AssertionError(); }
@@ -83,6 +89,12 @@ class DeferredComponentSources(JavaFixture):
                         new DataComponentType.Builder().persistent(choose()).build());
                     static Supplier<?> UNSEALED_ENTRY = REAL.register("mutable_entry", () ->
                         new DataComponentType.Builder().persistent(LOCAL).build());
+                    static final Supplier<?> RANGE = REAL.register("bounded", () ->
+                        new DataComponentType.Builder().persistent(Codec.intRange(-2, 5)).build());
+                    static final Supplier<?> REVERSED = REAL.register("reversed", () ->
+                        new DataComponentType.Builder().persistent(Codec.intRange(5, -2)).build());
+                    static final Supplier<?> CHOSEN = REAL.register("enum_source", () ->
+                        new DataComponentType.Builder().persistent(ENUM).build());
                     static final DeferredHolder OTHER = WRONG.register("wrong_registry", () ->
                         new DataComponentType.Builder().persistent(LOCAL).build());
                 }""",
@@ -123,9 +135,13 @@ class DeferredComponentSources(JavaFixture):
     def test_direct_registry_does_not_promote_external_or_mutable_fields(self):
         self.assemble()
         data, _ = port_factories.scan(self.jar())
-        self.assertEqual(len(data["factories"]), 7)
+        self.assertEqual(len(data["factories"]), 10)
         rows = {r["id"]: r for r in data["component_codec_fields"]}
-        self.assertEqual(sorted(rows), ["demo:only_local", "demo:primitive_read", "demo:separate_names"])
+        self.assertEqual(sorted(rows), ["demo:bounded", "demo:enum_source", "demo:only_local",
+                                        "demo:primitive_read", "demo:separate_names"])
+        self.assertEqual(rows["demo:bounded"]["codecs"]["persistent"]["arguments"], [-2, 5])
+        self.assertIn("unresolved", rows["demo:bounded"]["codecs"]["persistent"])
+        self.assertIn("sha256", rows["demo:enum_source"]["codecs"]["persistent"])
         self.assertTrue(all(r["registration"] == "neoforge_deferred_register" for r in rows.values()))
         split = rows["demo:separate_names"]
         self.assertEqual(split["field"][1], "LOCAL_AND_EXTERNAL")

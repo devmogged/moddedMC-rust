@@ -15,6 +15,8 @@ ROOT = ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "DATA_CO
 START = [("STATIC",), ("INVOKESTATIC", TYPE, "builder", f"()L{BUILDER};")]
 NEW = [("STATIC",), ("NEW", BUILDER), ("DUP",), ("INVOKESPECIAL", BUILDER, "<init>", "()V")]
 PRIMITIVE = "Lcom/mojang/serialization/codecs/PrimitiveCodec;"
+ENUM_CODEC = "Lnet/minecraft/util/StringRepresentable$EnumCodec;"
+INT_RANGE = ("INVOKESTATIC", "com/mojang/serialization/Codec", "intRange", "(II)Lcom/mojang/serialization/Codec;")
 END = [("INVOKEVIRTUAL", BUILDER, "build", DESC), ("ARETURN",)]
 CACHE = ("INVOKEVIRTUAL", BUILDER, "cacheEncoding", f"()L{BUILDER};")
 KINDS = {
@@ -27,7 +29,7 @@ KINDS = {
 
 def operands(code):
     begin = len(START) if code[:2] == START else len(NEW) if code[:4] == NEW else 0
-    if not begin or not begin + 4 <= len(code) <= begin + 7 or code[-2:] != END:
+    if not begin or not begin + 4 <= len(code) <= begin + 9 or code[-2:] != END:
         return
     fields = {}
     cache = False
@@ -36,14 +38,23 @@ def operands(code):
         if ops[0] == CACHE and not cache:
             cache, ops = True, ops[1:]
             continue
+        if (len(ops) >= 4 and ops[0][0] == ops[1][0] == "INT" and ops[2] == INT_RANGE
+                and KINDS.get(ops[3], (None,))[0] == "persistent"):
+            low, high = int(ops[0][1]), int(ops[1][1])
+            if not -(2 ** 31) <= low <= high < 2 ** 31 or "persistent" in fields:
+                return
+            fields["persistent"] = dict(factory=INT_RANGE[1:], arguments=[low, high],
+                                        unresolved="library codec implementation not in this archive")
+            ops = ops[4:]
+            continue
         if len(ops) < 2 or ops[1] not in KINDS:
             return
         kind, want = KINDS[ops[1]]
         field = ops[0]
         if len(field) != 4 or field[0] != "GETSTATIC" or kind in fields:
             return
-        if field[3] != want and not (kind == "persistent" and field[1] == "com/mojang/serialization/Codec"
-                                     and field[3] == PRIMITIVE):
+        if field[3] != want and not (kind == "persistent" and (field[3] == ENUM_CODEC
+                or field[1] == "com/mojang/serialization/Codec" and field[3] == PRIMITIVE)):
             return
         fields[kind] = field[1:]
         ops = ops[2:]
@@ -55,6 +66,9 @@ def proven_fields(codecs, release, tables, *, deferred=False):
     """Separate verified local declarations from symbolic operands outside the archive."""
     known = {}
     for kind, source in codecs.items():
+        if isinstance(source, dict):
+            known[kind] = source
+            continue
         digest = release.hashes.get(("class", source[0] + ".class"))
         declarations = tables.get((source[0], "<fields>", "-"), ())
         if digest:
@@ -76,7 +90,8 @@ def resolve(release, methods, rows):
     callers = {key[0] for key in builders}
     with zipfile.ZipFile(release.source_path) as archive:
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>", "--factory-services": "<factory-service>"})
-        index.add(callers | {field[0] for fields, _ in builders.values() for field in fields.values()})
+        index.add(callers | {field[0] for fields, _ in builders.values() for field in fields.values()
+                             if not isinstance(field, dict)})
         tables, sites = index.tables["--tables"], index.tables["--factory-services"]
         candidates = [r for r in rows if r["caller"][0] in callers]
         entries = list(registrations(methods, sites, candidates, ROOT, DESC))
