@@ -276,29 +276,55 @@ struct Output {
     used: i64,
 }
 
-fn step(tier: usize, energy: i64, rpm: i32, multiplier: f32, extra: i64, enabled: bool) -> Output {
-    let total = f64::from(crate::config::get().motor_stress[tier] * multiplier)
-        * crate::config::get().motor_su;
-    let needed = (total * crate::config::get().su_to_energy).ceil() as i64;
-    let stored = energy.clamp(0, crate::config::get().motor_capacity[tier] + extra);
-    let used = if enabled { stored.min(needed) } else { 0 };
-    let (speed, stress) = if used > 0 {
-        (
-            rpm.clamp(
-                -crate::config::get().motor_speed[tier],
-                crate::config::get().motor_speed[tier],
-            ) as f32,
-            (total * f64::from(used as f32 / needed as f32)).ceil() as f32,
-        )
-    } else {
-        (0., 0.)
-    };
-    Output {
-        energy: stored - used,
-        speed,
-        stress,
-        used,
+// The installed Create kinetics v1 provider rejects speeds over 256 and
+// capacities which cannot be multiplied by its maximum native speed.
+const CREATE_MAX_RPM: f32 = 256.;
+
+fn supported_drive(kind: Kind, speed: f32, stress: f32) -> Option<Drive> {
+    if !speed.is_finite() || speed.abs() > CREATE_MAX_RPM || !stress.is_finite() || stress < 0. {
+        return None;
     }
+    let drive = kind.drive(speed, stress);
+    ((drive.capacity * CREATE_MAX_RPM).is_finite()).then_some(drive)
+}
+
+fn step(
+    kind: Kind,
+    energy: i64,
+    rpm: i32,
+    multiplier: f32,
+    extra: i64,
+    enabled: bool,
+    settings: &crate::config::Settings,
+) -> Output {
+    let tier = kind.tier;
+    let total = f64::from(settings.motor_stress[tier] * multiplier) * settings.motor_su;
+    // Java narrows Math.ceil to a signed int before asking its i64 store.
+    let needed = i64::from((total * settings.su_to_energy).ceil() as i32);
+    let stored = energy.clamp(0, settings.motor_capacity[tier] + extra);
+    let mut output = Output {
+        energy: stored,
+        speed: 0.,
+        stress: 0.,
+        used: 0,
+    };
+    let used = if enabled {
+        stored.min(needed).max(0)
+    } else {
+        0
+    };
+    if used == 0 {
+        return output;
+    }
+    let speed = rpm.clamp(-settings.motor_speed[tier], settings.motor_speed[tier]) as f32;
+    let stress = (total * f64::from(used as f32 / needed as f32)).ceil() as f32;
+    if supported_drive(kind, speed, stress).is_some() {
+        output.energy -= used;
+        output.speed = speed;
+        output.stress = stress;
+        output.used = used;
+    }
+    output
 }
 
 pub(crate) fn receive_energy(
@@ -428,14 +454,18 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             return true;
         };
         if motor.drive.is_none() {
-            let drive = if motor.restore {
-                motor
-                    .kind
-                    .drive(number(&tag, "aSpeed", 0.), number(&tag, "actualStress", 0.))
-            } else {
-                motor.kind.drive(0., 0.)
-            };
-            if !kinetics.register(world, pos, drive, motor.restore) {
+            let restored = motor
+                .restore
+                .then(|| {
+                    supported_drive(
+                        motor.kind,
+                        number(&tag, "aSpeed", 0.),
+                        number(&tag, "actualStress", 0.),
+                    )
+                })
+                .flatten();
+            let drive = restored.unwrap_or_else(|| motor.kind.drive(0., 0.));
+            if !kinetics.register(world, pos, drive, restored.is_some()) {
                 return true;
             }
             motor.drive = Some(drive);
@@ -446,12 +476,13 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         let (multiplier, extra) = extension(content, world, pos, motor.kind);
         let requested = number(&tag, "ScrollValue", 16.) as i32;
         let output = step(
-            motor.kind.tier,
+            motor.kind,
             energy(&tag),
             requested,
             multiplier,
             extra,
             needs_power(&tag) == world.has_neighbor_signal(pos),
+            crate::config::get(),
         );
         let drive = motor.kind.drive(output.speed, output.stress);
         let original = tag.clone();
@@ -473,8 +504,19 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         {
             return true;
         }
-        if motor.drive != Some(drive) && kinetics.update(world, pos, drive) {
-            motor.drive = Some(drive);
+        if motor.drive != Some(drive) {
+            if !world.entity_snapshot(pos).is_some_and(|current| {
+                current.state == snapshot.state && current.incarnation == snapshot.incarnation
+            }) {
+                return true;
+            }
+            if kinetics.update(world, pos, drive) {
+                motor.drive = Some(drive);
+            } else {
+                // Re-register before planning another debit rather than
+                // repeatedly charging against a missing provider node.
+                motor.drive = None;
+            }
         }
         true
     });
@@ -482,4 +524,61 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         worlds.values().any(|entries| !entries.is_empty()),
         Ordering::Release,
     );
+}
+
+#[cfg(test)]
+mod drive_tests {
+    use super::*;
+
+    const MOTOR: Kind = Kind { tier: 0, face: 5 };
+
+    #[test]
+    fn refused_host_drive_preserves_the_electrical_store() {
+        let mut config = crate::config::DEFAULT;
+        config.motor_speed[0] = 512;
+        assert_eq!(
+            step(MOTOR, 800, 300, 1., 0, true, &config),
+            Output {
+                energy: 800,
+                speed: 0.,
+                stress: 0.,
+                used: 0
+            },
+        );
+        config.motor_stress[0] = f32::MAX;
+        let huge = step(MOTOR, 800, 1, 8., 0, true, &config);
+        assert_eq!((huge.energy, huge.speed, huge.used), (800, 0., 0));
+        assert!(supported_drive(MOTOR, 0., 0.).is_some());
+    }
+
+    #[test]
+    fn signed_supported_drive_keeps_release_partial_and_saturated_debits() {
+        let mut config = crate::config::DEFAULT;
+        config.motor_speed[0] = 512;
+        let partial = step(MOTOR, 1, -256, 1., 0, true, &config);
+        assert_eq!(
+            partial,
+            Output {
+                energy: 0,
+                speed: -256.,
+                stress: 35.,
+                used: 1
+            }
+        );
+
+        config.su_to_energy = 1e9;
+        config.motor_capacity[0] = i64::from(i32::MAX);
+        let funded = step(
+            MOTOR,
+            3_000_000_000,
+            1,
+            1.,
+            i64::from(i32::MAX),
+            true,
+            &config,
+        );
+        assert_eq!(funded.used, i64::from(i32::MAX));
+        assert_eq!(funded.energy, 852_516_353);
+        assert_eq!(funded.stress, 512.);
+    }
 }
