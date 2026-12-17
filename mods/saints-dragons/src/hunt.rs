@@ -56,11 +56,36 @@ struct Hunt {
     site: Option<([f64; 3], u64)>,
     item: Option<i32>,
     next_drop_scan: u64,
+    move_refresh: u8,
     next_eat: u64,
     seen: u64,
 }
 
 impl Hunt {
+    fn reset_drop_search(&mut self, site: Option<([f64; 3], u64)>) {
+        self.site = site;
+        self.item = None;
+        self.next_drop_scan = 0;
+        self.move_refresh = 0;
+        // The separate meal interval outlives the search.
+    }
+
+    fn begin_drop_tick(&mut self) -> Option<[f64; 3]> {
+        let (site, _) = self.site?;
+        self.move_refresh = self.move_refresh.saturating_sub(1);
+        Some(site)
+    }
+
+    // DragonHuntAndEatBehaviour keeps an active path for ten behavior
+    // ticks. A finished or failed path can be requested again immediately.
+    fn should_request_move(&mut self, navigating: impl FnOnce() -> bool) -> bool {
+        if self.move_refresh > 0 && navigating() {
+            return false;
+        }
+        self.move_refresh = 10;
+        true
+    }
+
     // The Java behavior clears its rescan cooldown when prey dies, then
     // searches again five ticks after each scan if no food is tracked.
     fn should_scan_drops(&mut self, now: u64) -> bool {
@@ -243,8 +268,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             .flatten();
         match status {
             Some((false, true, pos)) => {
-                hunt.site = Some((pos, now + 60));
-                hunt.next_drop_scan = now;
+                hunt.reset_drop_search(Some((pos, now + 60)));
                 if ai.target(mob) == Some(prey.id) {
                     crate::senses::set_combat_target(ai, world, mob, None);
                 }
@@ -262,8 +286,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     // A retaliation or owner-defense target interrupts the food search even
     // if its species is on the diet list. Do not silently adopt it as prey.
     if hunt.site.is_some_and(|(_, until)| now > until) || ai.target(mob).is_some() {
-        hunt.site = None;
-        hunt.item = None;
+        hunt.reset_drop_search(None);
     }
     if hunt.site.is_some()
         || ai.target(mob).is_some()
@@ -377,7 +400,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return false;
     }
-    let Some((site, _)) = hunt.site else {
+    let Some(site) = hunt.begin_drop_tick() else {
         return false;
     };
     if hunt.item.is_some_and(|id| {
@@ -416,6 +439,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .body()
                 .map_or(1.5, |b| ((b.max[0] - b.min[0]) * 0.75 + 0.75).max(1.5));
             if flight::length_squared(flight::offset(pos, view.position)) > reach * reach {
+                if !hunt.should_request_move(|| ai.navigating(mob)) {
+                    return;
+                }
                 let wet = |p| {
                     matches!(
                         world.fluid_id(flight::cell(p)).as_deref(),
@@ -466,4 +492,63 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         });
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Hunt;
+
+    fn approach(hunt: &mut Hunt, navigating: bool) -> bool {
+        assert!(hunt.begin_drop_tick().is_some());
+        hunt.should_request_move(|| navigating)
+    }
+
+    #[test]
+    fn refreshes_an_active_path_every_ten_drop_ticks() {
+        let mut hunt = Hunt::default();
+        hunt.reset_drop_search(Some(([1.0; 3], 60)));
+        let requests: Vec<_> = (1..=31).filter(|_| approach(&mut hunt, true)).collect();
+        assert_eq!(requests, [1, 11, 21, 31]);
+        // Ticks without a usable drop still count; no new request on their own.
+        for _ in 0..9 {
+            assert!(hunt.begin_drop_tick().is_some());
+        }
+        assert!(approach(&mut hunt, true));
+    }
+
+    #[test]
+    fn idle_or_failed_paths_retry_without_waiting_and_restart_the_interval() {
+        let mut hunt = Hunt::default();
+        hunt.reset_drop_search(Some(([1.0; 3], 60)));
+        assert!(approach(&mut hunt, false));
+        assert!(!approach(&mut hunt, true));
+        assert!(approach(&mut hunt, false));
+        assert!(approach(&mut hunt, false));
+        for _ in 0..9 {
+            assert!(!approach(&mut hunt, true));
+        }
+        assert!(approach(&mut hunt, true));
+    }
+
+    #[test]
+    fn interrupted_search_cannot_delay_a_new_site_or_bypass_the_meal_interval() {
+        let mut hunt = Hunt {
+            next_eat: 25,
+            ..Hunt::default()
+        };
+        hunt.reset_drop_search(Some(([1.0; 3], 60)));
+        assert!(hunt.should_scan_drops(10));
+        hunt.item = Some(42);
+        assert!(approach(&mut hunt, true));
+        assert!(!approach(&mut hunt, true));
+
+        hunt.reset_drop_search(None);
+        assert!(hunt.begin_drop_tick().is_none());
+        assert_eq!(hunt.item, None);
+        hunt.reset_drop_search(Some(([5.0; 3], 72)));
+        assert_eq!(hunt.begin_drop_tick(), Some([5.0; 3]));
+        assert!(hunt.should_scan_drops(12));
+        assert!(hunt.should_request_move(|| true));
+        assert_eq!(hunt.next_eat, 25);
+    }
 }
