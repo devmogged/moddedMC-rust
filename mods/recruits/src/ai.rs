@@ -1301,12 +1301,12 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     && mobs.health(mob).is_some_and(|(health, maximum)| {
                         next.needs_to_eat(health, maximum, ai.target(mob).is_some())
                     }) {
-                    crate::units::eat_reserved(&mut next)
+                    crate::units::eat_reserved(mob, &mut next)
                 } else {
                     None
                 };
-                if (!changed && eaten.is_none()) || mobs.set_state(mob, &next.encode()) {
-                    if (morale_due && state.class != Class::Noble) || eaten.is_some() {
+                if eaten.is_some() || !changed || mobs.set_state(mob, &next.encode()) {
+                    if morale_due && state.class != Class::Noble {
                         apply_morale_effects(mob, &next);
                     }
                     if let Some(amount) = eaten {
@@ -2899,7 +2899,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
             goal_phase::START => {
-                crate::shield::quaff::recover(mob, &state);
+                crate::shield::consumption::recover(mob, &state);
                 false
             }
             goal_phase::TICK => {

@@ -5,7 +5,6 @@ use fastnbt::Value;
 use moddedmc_api::{
     content::World,
     entities::Entity,
-    equipment::Slot,
     mob_ai::goal_phase,
     stacks::{self, PotionEffect},
 };
@@ -15,7 +14,7 @@ use crate::{
     model::{self, Recruit},
 };
 
-use super::{EQUIPMENT, held_stack, shields};
+use super::consumption::{self, Use};
 
 fn needs_potion(health: f32, maximum: f32, enemy: f32) -> bool {
     health > 0.0 && enemy > 0.0 && (f64::from(health) <= f64::from(maximum) * 0.6 || enemy > health)
@@ -84,62 +83,16 @@ fn candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<usize
 }
 
 fn start(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
-    let (Some(slot), Some(bottle), Some(equipment), Some(mobs)) = (
+    let (Some(slot), Some(bottle)) = (
         candidate(world, mob, state),
         model::stack("minecraft:glass_bottle"),
-        EQUIPMENT.get(),
-        MOBS.get(),
     ) else {
         return false;
     };
-    let durable = state.equipment[1].as_deref();
-    // Let the shield goal publish any pending native wear before borrowing it.
-    if !crate::inventory::same_stack(held_stack(mob, false).as_deref(), durable) {
-        return false;
-    }
+    // Preserve the exact reserve slot even when every other slot is full.
     let mut next = state.clone();
     let potion = std::mem::replace(&mut next.spare_equipment[slot], bottle);
-    if !equipment.set_living_equipment(mob, Slot::OffHand, Some(&potion), true) {
-        return false;
-    }
-    // Like the source, charge the potion and return its bottle at START.
-    // Preserve the exact reserve slot, even when every other slot is full.
-    if !equipment.start_living_use(mob, false, 0) || !mobs.set_state(mob, &next.encode()) {
-        equipment.set_living_equipment(mob, Slot::OffHand, durable, true);
-        return false;
-    }
-    let mut map = shields();
-    let shield = map.entry(mob.id()).or_default();
-    shield.quaffing = true;
-    shield.saved = None; // Death must drop the saved shield, not the drinking pose.
-    shield.raised = false;
-    true
-}
-
-fn active(mob: Entity<'_>) -> bool {
-    shields()
-        .get(&mob.id())
-        .is_some_and(|shield| shield.quaffing)
-}
-
-fn restore(mob: Entity<'_>, state: &Recruit) -> bool {
-    EQUIPMENT.get().is_some_and(|equipment| {
-        equipment.set_living_equipment(mob, Slot::OffHand, state.equipment[1].as_deref(), true)
-    })
-}
-
-pub(crate) fn recover(mob: Entity<'_>, state: &Recruit) {
-    // A save can contain the temporary potion (or its native remainder).
-    // The durable reserve already contains the only withdrawable bottle.
-    if !active(mob)
-        && let Some(stack) = held_stack(mob, false)
-        && matches!(
-            model::item_id(&stack).as_deref(),
-            Some("minecraft:potion" | "minecraft:glass_bottle")
-        )
-    {
-        restore(mob, state);
-    }
+    consumption::begin(mob, &next, &potion, Use::Potion)
 }
 
 pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -147,19 +100,10 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         goal_phase::CAN_START => candidate(world, mob, state).is_some(),
         goal_phase::START => start(world, mob, state),
         goal_phase::CONTINUE => {
-            active(mob)
-                && EQUIPMENT
-                    .get()
-                    .and_then(|equipment| equipment.living_use_state(mob))
-                    .is_some_and(|usage| usage.main_hand == Some(false))
+            consumption::active(mob) == Some(Use::Potion) && consumption::using_offhand(mob)
         }
         goal_phase::STOP => {
-            if active(mob)
-                && restore(mob, state)
-                && let Some(shield) = shields().get_mut(&mob.id())
-            {
-                shield.quaffing = false;
-            }
+            consumption::finish(mob, state, Use::Potion);
             false
         }
         _ => false,

@@ -1088,10 +1088,14 @@ impl Recruit {
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
-    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+    pub(crate) fn nourish(&mut self, nutrition: i32, saturation: f32) {
         if self.hunger < 90 {
             self.adjust_hunger(((nutrition as f32 * 5.0 + saturation) * 60.0).round() as i16);
         }
+    }
+
+    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+        self.nourish(nutrition, saturation);
         self.adjust_morale(10);
     }
 

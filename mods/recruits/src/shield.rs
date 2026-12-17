@@ -1,4 +1,5 @@
 //! Shield goal and mod-owned offhand inventory from Recruits 1.15.2.
+pub(crate) mod consumption;
 pub(crate) mod quaff;
 
 use std::{
@@ -28,7 +29,7 @@ static SHIELDS: OnceLock<Mutex<HashMap<i32, ActiveShield>>> = OnceLock::new();
 
 #[derive(Default, Clone)]
 struct ActiveShield {
-    quaffing: bool,
+    consuming: Option<consumption::Use>,
     saved: Option<Vec<u8>>,
     raised: bool,
     raised_at: u64,
@@ -49,6 +50,7 @@ pub(crate) fn idle_hands(mob: Entity<'_>) -> bool {
         .get()
         .and_then(|equipment| equipment.living_use_state(mob))
         .is_some_and(|usage| usage.main_hand.is_none())
+        && consumption::active(mob).is_none()
 }
 
 pub(crate) fn held_stack(mob: Entity<'_>, main_hand: bool) -> Option<Vec<u8>> {
@@ -389,7 +391,10 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         return;
     };
     let mut shield = shields().get(&mob.id()).cloned().unwrap_or_default();
-    if shield.quaffing {
+    if let Some(kind) = shield.consuming {
+        if !consumption::using_offhand(mob) {
+            consumption::finish(mob, state, kind);
+        }
         return;
     }
     let saved = state.equipment[1]

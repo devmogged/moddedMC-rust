@@ -85,7 +85,6 @@ bot inventory-close
 # Once the potion finishes the food loop can spend its apple.
 cmd tick step 40
 await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
-await-cmd 15 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
 # 19 + 4 (potion) + 2.4 (apple), capped by the guard's actual maximum.
 # Spawn bonuses can raise this above the base 25; passive healing adds at most
 # 0.8 over this 40-tick window. Neither item in isolation can reach 25.
@@ -97,6 +96,11 @@ await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:air 0
 bot expect inventory-within 10 slot 6 minecraft:glass_bottle 1
 await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:glass_bottle 1
 bot inventory-close
+# Meals now run native use too. Give the second use its full duration;
+# verify the damaged shield returns, not an intact replacement.
+cmd tick step 40
+await-cmd 15 has the following entity data: 100s$ && data get entity @e[tag=clock,limit=1] Age
+await-cmd 15 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
 cmd tick unfreeze
 reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
 bot quit

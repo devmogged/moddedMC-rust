@@ -958,10 +958,10 @@ fn food_remainder(item: &[u8]) -> Option<Option<(Vec<u8>, u32)>> {
 }
 
 fn consume_reserved(
-    state: &mut Recruit,
+    state: &Recruit,
     slot: usize,
     remainder: Option<(Vec<u8>, u32)>,
-) -> Option<()> {
+) -> Option<Recruit> {
     let mut next = state.clone();
     let item = next.food_reserve.get(slot)?;
     let count = crate::model::stack_count(item)?;
@@ -975,12 +975,12 @@ fn consume_reserved(
     {
         return None;
     }
-    *state = next;
-    Some(())
+    Some(next)
 }
 
-/// Consume one reserved food item as part of the next persisted needs update.
-pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
+/// Commit the selected food, its remainder and the needs update together.
+pub(crate) fn eat_reserved(mob: Entity<'_>, state: &mut Recruit) -> Option<f32> {
+    use crate::shield::consumption::{self, Use};
     let inspection = stacks::require_inspection().ok()?;
     let (slot, food) = state
         .food_reserve
@@ -996,8 +996,18 @@ pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
                 .then_some((slot, food))
         })?;
     let remainder = food_remainder(&state.food_reserve[slot])?;
-    consume_reserved(state, slot, remainder)?;
-    state.eat(food.nutrition, food.saturation);
+    let mut next = consume_reserved(state, slot, remainder)?;
+    let item = &state.food_reserve[slot];
+    if consumption::native_meal(state, item) {
+        let dose = crate::model::with_stack_count(item, 1)?;
+        next.nourish(food.nutrition, food.saturation);
+        consumption::begin(mob, &next, &dose, Use::Meal).then_some(())?;
+    } else {
+        next.eat(food.nutrition, food.saturation);
+        MOBS.get()?.set_state(mob, &next.encode()).then_some(())?;
+        crate::ai::apply_morale_effects(mob, &next);
+    }
+    *state = next;
     Some(food.saturation)
 }
 
