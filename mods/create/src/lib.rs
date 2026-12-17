@@ -333,6 +333,7 @@ impl Mod for Create {
         extendo_grip::require()?;
         release_armor::require()?;
         release_catalog::require()?;
+        weighted_ejector::custody::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -637,6 +638,7 @@ impl Mod for Create {
             )?;
         }
         depot::register(*content, registry)?;
+        weighted_ejector::custody::register(registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
         funnel::register(*content, registry)?;
@@ -743,7 +745,8 @@ impl Mod for Create {
         interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
-            logistics_chain::pre_use_ray(context)
+            weighted_ejector::targeting::use_ray(context)
+                || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
         })?;

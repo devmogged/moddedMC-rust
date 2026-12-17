@@ -1,0 +1,67 @@
+# Stock-client-compatible Weighted Ejector placement fallback.
+# A server-clipped sneak/use selects a destination; a second real use must be
+# aligned and from the original selected stack. This is not the Java arc UI.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2494.5 105 2494.5 0 90
+await-cmd 20 ^Test passed && execute if loaded 2489 100 2491 if loaded 2498 106 2499
+cmd fill 2489 100 2491 2498 100 2499 minecraft:stone
+cmd fill 2489 101 2491 2498 106 2499 minecraft:air
+cmd setblock 2496 101 2494 create:depot
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:weighted_ejector
+cmd item replace entity tester hotbar.1 with create:weighted_ejector
+bot hotbar 0
+cmd tp tester 2496.5 103 2494.5 0 90
+bot look 0 90
+bot input sneak
+bot use 2496 101 2494 up
+bot input none
+
+# Another identical item in a different slot must not inherit the selection.
+bot hotbar 1
+cmd tp tester 2492.5 103 2494.5 0 90
+bot look 0 90
+bot use 2492 100 2494 up
+await-cmd 8 ^Test passed && execute if block 2492 101 2494 minecraft:air
+await-cmd 8 Found 2 matching item && clear tester create:weighted_ejector 0
+
+# Freshly select, then try a diagonal placement. Neither block nor hand changes.
+bot hotbar 0
+cmd tp tester 2496.5 103 2494.5 0 90
+bot look 0 90
+bot input sneak
+bot use 2496 101 2494 up
+bot input none
+cmd tp tester 2492.5 103 2495.5 0 90
+bot look 0 90
+bot use 2492 100 2495 up
+await-cmd 8 ^Test passed && execute if block 2492 101 2495 minecraft:air
+await-cmd 8 Found 2 matching item && clear tester create:weighted_ejector 0
+
+# The same valid lease then commits facing, exact target NBT and one item debit.
+cmd tp tester 2492.5 103 2494.5 0 90
+bot look 0 90
+bot use 2492 100 2494 up
+await-cmd 8 ^Test passed && execute if block 2492 101 2494 create:weighted_ejector[facing=east]
+await-cmd 8 block data: 4$ && data get block 2492 101 2494 WeightedEjector.Target.horizontal
+await-cmd 8 block data: 0$ && data get block 2492 101 2494 WeightedEjector.Target.vertical
+await-cmd 8 Found 1 matching item && clear tester create:weighted_ejector 0
+
+# Unpowered lid is a Depot-like hold; empty-hand recovery is sourced from
+# the same authoritative exact stack, not a second visual/cached owner.
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={ejector_proof:19}]
+bot hotbar 2
+bot use 2492 101 2494 up
+await-cmd 8 block data: 19$ && data get block 2492 101 2494 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
+await-cmd 8 No items were found && clear tester minecraft:iron_ingot 0
+bot use 2492 101 2494 up
+await-cmd 8 Found 1 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 8 Test passed && execute unless data block 2492 101 2494 WeightedEjector.HeldItem
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

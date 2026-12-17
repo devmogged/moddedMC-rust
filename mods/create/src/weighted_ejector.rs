@@ -2,6 +2,8 @@
 //!
 //! Each operation prepares a replacement. The caller must compare the *original*
 //! block entity and publish it, or return the unchanged original on rejection.
+pub(crate) mod custody;
+pub(crate) mod targeting;
 mod trajectory;
 mod visual;
 
@@ -200,6 +202,19 @@ fn load(expected: &moddedmc_api::content::EntitySnapshot, facing: u8) -> Option<
         Some(value) => fastnbt::from_value(value).ok()?,
         None => Saved::placed(facing)?,
     };
+    let valid = |t: Target| {
+        Target::new(t.horizontal, t.vertical, t.facing, targeting::DEFAULT_RANGE).is_some()
+    };
+    if !valid(saved.target)
+        || !(0.0..=1.0).contains(&saved.lid_progress)
+        || !(1..=64).contains(&saved.stack_size)
+        || saved
+            .launched_items
+            .iter()
+            .any(|flight| !valid(flight.target) || count(&flight.item) <= 0)
+    {
+        return None;
+    }
     Some((fields, saved))
 }
 
@@ -241,7 +256,6 @@ pub(crate) fn use_item(
     if !context.main_hand
         || context.face != 1
         || context.sneaking
-        || !context.with_item
         || !context.player.is_some_and(|player| player.may_build())
     {
         return BlockUseResult::TryEmptyHand;
@@ -256,7 +270,7 @@ pub(crate) fn use_item(
         return BlockUseResult::Fail;
     };
     let Some(hand) = context.stack.read() else {
-        return BlockUseResult::TryEmptyHand;
+        return take_held(context, &expected, fields, next);
     };
     let Ok(mut incoming) = fastnbt::from_bytes::<Value>(&hand) else {
         return BlockUseResult::Fail;
@@ -488,4 +502,51 @@ pub(crate) fn centered_item(
         .held_item
         .filter(|item| !item.is_empty() && 0.5 - item.pos <= 0.25)
         .map(|item| item.item)
+}
+
+fn take_held(
+    context: &moddedmc_api::interaction::UseBlock<'_>,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    fields: Compound,
+    mut next: Saved,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::{
+        interaction::BlockUseResult,
+        player_transactions::{self, BlockEntityEdit, SlotEdit},
+    };
+    let Some(held) = next.held_item.take() else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    let Some(player) = context.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(item) = held.bytes() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(replacement) = encode(fields, &next) else {
+        return BlockUseResult::Fail;
+    };
+    if player_transactions::require().is_ok_and(|tx| {
+        tx.compare(
+            context.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &[],
+                replacement: &item,
+            }],
+            Some(BlockEntityEdit {
+                position: context.position,
+                expected,
+                replacement: &replacement,
+            }),
+        )
+    }) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
 }
