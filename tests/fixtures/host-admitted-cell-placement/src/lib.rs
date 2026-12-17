@@ -15,10 +15,31 @@ static KEY: OnceLock<Key> = OnceLock::new();
 
 const BLOCK: &str = "abi_admitted_cells:cell";
 
+fn marker(id: &str, pos: Pos) -> Result<Vec<u8>, fastnbt::error::Error> {
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String(id.into())),
+        ("x", Value::Int(pos.x)),
+        ("y", Value::Int(pos.y)),
+        ("z", Value::Int(pos.z)),
+        ("Marker", Value::Int(2091)),
+    ]))
+}
+
 fn place(ctx: &PreUseRay<'_>) -> bool {
     let Some((clicked, 1)) = ctx.block else {
         return false;
     };
+    if clicked
+        == (Pos {
+            x: 1024,
+            y: 104,
+            z: 1031,
+        })
+    {
+        let passed = pickup(ctx).unwrap_or(false);
+        moddedmc_api::info(&format!("pickup protected pair passed={passed}"));
+        return true;
+    }
     if clicked.y != 104 || clicked.z != 1030 || !(1024..=1029).contains(&clicked.x) {
         return false;
     }
@@ -62,15 +83,7 @@ fn place(ctx: &PreUseRay<'_>) -> bool {
             id
         })?;
         let positions = [origin, secondary];
-        let images = positions.map(|pos| {
-            fastnbt::to_bytes(&HashMap::from([
-                ("id", Value::String(id.into())),
-                ("x", Value::Int(pos.x)),
-                ("y", Value::Int(pos.y)),
-                ("z", Value::Int(pos.z)),
-                ("Marker", Value::Int(2091)),
-            ]))
-        });
+        let images = positions.map(|pos| marker(id, pos));
         let [Ok(first), Ok(second)] = images else {
             return None;
         };
@@ -174,7 +187,117 @@ fn activate(world: content::World<'_>) -> Option<bool> {
     {
         return None;
     }
-    Some(group.compare(world, &edits, archive()) && saved.read(&world, key)? == b"paired")
+    // Ordinary setblock cannot seed protected cells. Use a distinct setup drop.
+    let position = Pos {
+        x: 1023,
+        ..positions[0]
+    };
+    let foreign = "abi_multibreak:lower";
+    let image = marker(foreign, position).ok()?;
+    let paper = fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String("minecraft:paper".into())),
+        ("count", Value::Int(1)),
+    ]))
+    .ok()?;
+    let seed = CellEdit {
+        position,
+        state: api.state("minecraft:air")?,
+        incarnation: 0,
+        expected: None,
+        replacement_state: api.state(foreign)?,
+        replacement: Some(&image),
+    };
+    Some(
+        group.compare(world, &edits, archive())
+            && saved.read(&world, key)? == b"paired"
+            && block_output::require()
+                .ok()?
+                .item(world, seed, None, &paper),
+    )
+}
+
+fn pickup(ctx: &PreUseRay<'_>) -> Option<bool> {
+    let saved = saved_data::require().ok()?;
+    let key = *KEY.get()?;
+    let world = ctx.world;
+    let before = saved.read(&world, key)?;
+    if before != b"paired" {
+        return None;
+    }
+    let archive = || ArchiveEdit {
+        key,
+        expected: Some(&before),
+        replacement: b"picked_up",
+    };
+    let slots = [SlotEdit {
+        slot: ctx.player.player_selected_slot()?,
+        expected: ctx.stack_nbt,
+        replacement: &[],
+    }];
+    let head = Pos {
+        x: 1024,
+        y: 105,
+        z: 1030,
+    };
+    let positions = [head, Pos { y: 106, ..head }, Pos { x: 1023, ..head }];
+    let [Some(a), Some(b), Some(other)] = positions.map(|p| world.entity_snapshot(p)) else {
+        return None;
+    };
+    let air = content::require().ok()?.state("minecraft:air")?;
+    let mut edits = positions
+        .into_iter()
+        .zip([&a, &b, &other])
+        .map(|(position, snapshot)| CellEdit {
+            position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            expected: Some(&snapshot.nbt),
+            replacement_state: air,
+            replacement: None,
+        })
+        .collect::<Vec<_>>();
+    let pickup = multi_entity_cas::require_archived_pickup().ok()?;
+    if pickup.remove(world, ctx.player, &slots, &edits, archive()) {
+        return None; // Real third cell belongs to another mod.
+    }
+    edits.pop();
+    edits[1].incarnation += 1;
+    if pickup.remove(world, ctx.player, &slots, &edits, archive()) {
+        return None;
+    }
+    edits[1].incarnation = b.incarnation;
+    if multi_entity_cas::require_player_removal()
+        .ok()?
+        .remove(world, ctx.player, &slots, &edits)
+        || pickup.remove(
+            world,
+            ctx.player,
+            &slots,
+            &edits,
+            ArchiveEdit {
+                expected: Some(b"stale"),
+                ..archive()
+            },
+        )
+        || pickup.remove(
+            world,
+            ctx.player,
+            &slots,
+            &edits,
+            ArchiveEdit {
+                replacement: &before,
+                ..archive()
+            },
+        )
+        || world.entity_snapshot(head)?.state != a.state
+        || saved.read(&world, key)? != before
+    {
+        return None;
+    }
+    Some(
+        pickup.remove(world, ctx.player, &slots, &edits, archive())
+            && saved.read(&world, key)? == b"picked_up",
+    )
 }
 
 struct Fixture;
@@ -185,6 +308,7 @@ impl Mod for Fixture {
         saved_data::require()?;
         block_output::require()?.require_protection()?;
         multi_entity_cas::require_admitted_placement()?;
+        multi_entity_cas::require_archived_pickup()?;
         multi_entity_cas::require_archived_states()?;
         interaction::require()?.require_extension(InteractionExtension::PreUseRay)
     }

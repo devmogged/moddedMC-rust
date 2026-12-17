@@ -6513,7 +6513,20 @@ pub struct AdmittedCellPlacementV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const AdmittedCellPlacement) -> bool,
 }
 
+/// V2 can also pick up custom cells together with the owning archive.
+#[repr(C)]
+pub struct AdmittedCellPlacementV2 {
+    pub base: AdmittedCellPlacementV1,
+    /// Remove up to eight owned cells. The exact, existing archive must change.
+    pub remove_archived: PlayerCellStateCompare,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(AdmittedCellPlacementV2, remove_archived)
+            == size_of::<AdmittedCellPlacementV1>()
+    );
+    assert!(size_of::<AdmittedCellPlacementV2>() == 3 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacement>() == 6 * size_of::<usize>());
     assert!(std::mem::offset_of!(AdmittedCellPlacement, collision_mask) == 5 * size_of::<usize>());
     assert!(size_of::<AdmittedCellPlacementV1>() == 2 * size_of::<usize>());

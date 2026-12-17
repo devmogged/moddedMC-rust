@@ -329,6 +329,15 @@ pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::Admitted
     place_player: crate::player_transactions::compare_player_admitted_placement,
 };
 
+pub static ADMITTED_CELL_PLACEMENT_V2: abi::AdmittedCellPlacementV2 =
+    abi::AdmittedCellPlacementV2 {
+        base: abi::AdmittedCellPlacementV1 {
+            size: size_of::<abi::AdmittedCellPlacementV2>(),
+            place_player: crate::player_transactions::compare_player_admitted_placement,
+        },
+        remove_archived: crate::player_transactions::compare_player_archived_removal,
+    };
+
 const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     abi::MultiEntityCasV2Removal {
         base: abi::MultiEntityCasV2Replacement {
