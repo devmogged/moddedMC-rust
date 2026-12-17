@@ -325,6 +325,12 @@ pub fn set_follow(mob: Entity<'_>) {
     }
 }
 
+/// Check the owner in a saved dragon without consulting the live host.
+pub(crate) fn saved_owner(bytes: &[i8]) -> Option<[u8; 16]> {
+    let bytes: Vec<_> = bytes.iter().copied().map(i8::cast_unsigned).collect();
+    Tamed::decode(&bytes).map(|state| state.owner)
+}
+
 pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
     tamed(mob).map(|state| state.owner)
 }

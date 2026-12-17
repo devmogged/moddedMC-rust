@@ -4,6 +4,7 @@ mods target/mods/saints-dragons.mmc
 start
 await 30 moddedmc: loaded saints-dragons
 cmd difficulty normal
+cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1034 1034
 await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
@@ -37,7 +38,7 @@ await 30 \[bot\] joined as tester
 bot expect entity-within 15 minecraft:ravager near 1027.5 200 1027.5 within 1 count 1
 await 20 \[bot\] expect entity ok minecraft:ravager
 bot use-entity ravager 1027.5 200 1027.5 off
-await-crash
+await-crash 35
 expect injected process termination at host_before_transfer_commit
 
 start-crash host_after_transfer_commit
@@ -49,14 +50,14 @@ await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b
 bot expect entity-within 15 minecraft:ravager near 1027.5 200 1027.5 within 1 count 1
 await 20 \[bot\] expect entity ok minecraft:ravager
 bot use-entity ravager 1027.5 200 1027.5 off
-await-crash
+await-crash 35
 expect injected process termination at host_after_transfer_commit
 
 recover-crash host_before_transfer_retirement
-await-crash
+await-crash 35
 expect injected process termination at host_before_transfer_retirement
 recover-crash host_before_transfer_retirement
-await-crash
+await-crash 35
 expect injected process termination at host_before_transfer_retirement
 
 start
@@ -70,6 +71,48 @@ await-cmd 10 following entity data: 3701$ && data get entity tester Inventory[{S
 await-cmd 10 following entity data: \[I; 114, 225, 336, 447\]$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".CindervaneData.UUID
 await-cmd 10 following entity data: "Ember"$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".CindervaneData.CustomName
 await-cmd 10 following entity data: 63f$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".CindervaneData.Health
+bot quit
+stop
+
+# A release refused before the decision must keep the full original offhand.
+start-crash host_before_transfer_commit
+await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+bot use 1027 199 1027 up off 0.5 1 0.5
+await-crash 35
+expect injected process termination at host_before_transfer_commit
+
+# Repeat the release after the rollback. Interrupt before the world sees the dragon.
+start-crash host_after_transfer_commit
+await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=binder_recovery]
+await-cmd 10 Found 1 matching && clear tester saintsdragons:cindervane_binder 0
+await-cmd 10 following entity data: \[I; 114, 225, 336, 447\]$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".CindervaneData.UUID
+bot use 1027 199 1027 up off 0.5 1 0.5
+await-crash 35
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash 35
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 35
+expect injected process termination at host_before_transfer_retirement
+
+start
+await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=binder_recovery]
+await-cmd 10 following entity data: \[I; 114, 225, 336, 447\]$ && data get entity @e[tag=binder_recovery,limit=1] UUID
+await-cmd 10 following entity data: "Ember"$ && data get entity @e[tag=binder_recovery,limit=1] CustomName
+await-cmd 10 following entity data: 63f$ && data get entity @e[tag=binder_recovery,limit=1] Health
+await-cmd 10 Found 1 matching && clear tester saintsdragons:cindervane_binder 0
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:5}] if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:cindervane_binder",count:1}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".IsBound
+await-cmd 10 following entity data: 3701$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
