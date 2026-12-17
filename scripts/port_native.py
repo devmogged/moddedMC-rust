@@ -300,14 +300,64 @@ def evidence(release, items, skipped, blocks=False):
             "nested_jars": sorted(path for kind, path in release.hashes if kind == "nested")}
 
 
+def full_hunger_steps(items):
+    """Check one representative per explicit full-hunger policy."""
+    samples = {}
+    for key, spec in sorted(items.items(),
+                            key=lambda row: (not row[1]["components"].get("minecraft:use_remainder"), row[0])):
+        components = spec["components"]
+        always = components.get("minecraft:food", {}).get("can_always_eat")
+        if type(always) is bool:
+            samples.setdefault(always, (key, components))
+    if not samples:
+        return
+    full = "await-cmd 5 tester has the following entity data: 20$ && data get entity tester foodLevel"
+    empty = "await-cmd 3 ^No items were found on player tester && clear tester * 0"
+    yield from ["cmd tick rate 20", "bot hotbar 0"]
+    for always, (key, components) in sorted(samples.items()):
+        container = components.get("minecraft:use_remainder")
+        if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", key):
+            raise ValueError("invalid food probe item ID")
+        held = f'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}",count:1}}]'
+        yield from [
+            "", f"# Full-hunger {'acceptance' if always else 'refusal'}: {key}", "cmd clear tester",
+            "cmd effect clear tester", "cmd effect give tester minecraft:saturation 1 20 true",
+            full, "cmd effect clear tester minecraft:saturation",
+            f"cmd item replace entity tester hotbar.0 with {key} 1", held,
+            "bot use-item main", r"await 8 ^\[bot\] did: use-item main$",
+        ]
+        if not always:
+            # Observe for longer than this item's entire use at the normal tick
+            # rate. An immediate unchanged-slot check would miss a delayed debit.
+            duration = components.get("minecraft:consumable", {}).get("consume_seconds", 1.6)
+            if type(duration) not in (float, int) or not 0 < duration <= 30:
+                raise ValueError("invalid food probe duration")
+            yield from [f"wait {max(2.0, duration + 1.0):.2f}", held, full,
+                        "await-cmd 3 Found 1 matching item && clear tester * 0"]
+        elif container:
+            remainder, count = container["id"], container["count"]
+            if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", remainder) or type(count) is not int or not 1 <= count <= 99:
+                raise ValueError("invalid food probe remainder")
+            yield (
+                'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory'
+                f'[{{Slot:0b,id:"{remainder}",count:{count}}}]'
+            )
+            yield f"await-cmd 3 Found {count} matching item && clear tester * 0"
+        else:
+            yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
+            yield empty
+    yield from ["cmd clear tester", "cmd effect clear tester"]
+
+
 def eating_steps(items):
     """Drain hunger, eat in Survival and verify the exact server-side result."""
     foods = [(key, item["components"]["minecraft:food"]) for key, item in sorted(items.items())
              if "minecraft:food" in item["components"]]
     if not foods:
         return
-    yield from ["cmd difficulty easy", "cmd gamerule natural_regeneration false", "cmd tick rate 100",
-                "bot hotbar 0"]
+    yield from ["cmd difficulty easy", "cmd gamerule natural_regeneration false"]
+    yield from full_hunger_steps(items)
+    yield from ["cmd tick rate 100", "bot hotbar 0"]
     for key, food in foods:
         level = min(20, food["nutrition"])
         saturation = min(float(level), food["saturation"])
