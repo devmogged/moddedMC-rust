@@ -400,6 +400,12 @@ pub struct Recruit {
 }
 
 impl Recruit {
+    /// ICompanion suppresses the owner's broadcasts while a commander
+    /// controls this recruit. A direct Listen packet must not detach it.
+    pub(crate) fn listens_to_owner(&self) -> bool {
+        self.listening && self.army_leader.is_none()
+    }
+
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {
         Self::with_spawn_seed(class, anchor, anchor[0].to_bits() ^ anchor[2].to_bits())
     }

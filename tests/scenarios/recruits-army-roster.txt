@@ -88,8 +88,15 @@ bot cmd recruits groups assign blue @e[tag=late,limit=1]
 await 15 Recruit assigned to group
 bot cmd recruits route army-show @e[tag=leader,limit=1]
 await 15 Assigned army: 1 saved recruit identities
+# Roster membership takes effect on the next companion guard tick.
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 bot cmd recruits hold
 await 15 Order hold: updated 2/3
+# The active escort takes orders from its commander. The leader and the
+# unassigned late hire can hear Alice; the named escort cannot.
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 2 owned recruits
 bot cmd recruits route create trail
 await 15 Route saved
 bot cmd recruits route import trail 1 "1046,101,1025,90"
@@ -115,12 +122,18 @@ await-cmd 75 roster-leader-arrived && execute positioned 1046.5 101 1025.5 if en
 await-cmd 60 roster-escort-arrived && execute at @e[tag=leader,limit=1] if entity @e[tag=escort,distance=..10] positioned 1027.5 101 1027.5 unless entity @e[tag=escort,distance=..6] run say roster-escort-arrived
 cmd execute positioned 1028.5 101 1026.5 if entity @e[tag=late,distance=..6] run say late-guard-stayed
 await 10 late-guard-stayed
+# A direct Ignore is allowed during the posting. Removing the commander
+# restores Listen on its roster, not merely the ownership link.
+bot cmd recruits ignore-orders @e[tag=escort,limit=1]
+await 15 Updated 1 owned recruits
 bot cmd recruits route army-clear @e[tag=leader,limit=1]
 await 15 Army roster cleared
 bot cmd recruits route army-show @e[tag=leader,limit=1]
 await 15 Assigned army: 0 saved recruit identities
 bot cmd recruits route clear @e[tag=leader,limit=1]
 await 15 Patrol route cleared
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 cmd save-all flush
 await 60 Saved the game
 bot quit
@@ -137,6 +150,33 @@ await 15 Assigned army: 0 saved recruit identities
 bot cmd recruits follow
 await 15 Order follow: updated 3/3
 await-cmd 45 old-escort-followed && execute at alice if entity @e[tag=escort,distance=..5] run say old-escort-followed
+# Take a new snapshot, now including both ordinary recruits. Neither
+# follower may be queued for the owner's formation while unloaded.
+bot cmd recruits route army-assign @e[tag=leader,limit=1]
+await 15 Army roster assigned
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 2 saved recruit identities
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 1 owned recruits
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
+cmd forceload remove 1020 1020 1054 1035
+await 20 Unmarked 6 chunks
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..2]
+await-cmd 60 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1023 101 1023 unless loaded 1030 101 1025
+bot cmd recruits group blue formation-follow line
+await 15 Formation line: updated 0, queued 1 for unloaded recruits \(1 selected\)
 bot quit
 reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
 stop

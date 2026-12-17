@@ -2047,9 +2047,8 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 if other.owner != Some(owner)
-                    || !other.listening
+                    || !other.listens_to_owner()
                     || !selection.matches(&other, owner)
-                    || other.army_leader.is_some()
                     || crate::special::delivering(&other)
                 {
                     return false;
@@ -2783,9 +2782,8 @@ fn formation_member(
     group: Option<&crate::groups::Selection>,
 ) -> bool {
     matches_army_selection(state, owner, group)
-        && state.listening
+        && state.listens_to_owner()
         && !crate::special::delivering(state)
-        && state.army_leader.is_none()
 }
 
 pub(crate) fn set_formation_post(

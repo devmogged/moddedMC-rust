@@ -122,7 +122,7 @@ impl Member {
             orders: [None; 3],
             dismiss_keep_team: None,
             formation_index: state.formation_index,
-            ignores_orders: !state.listening,
+            ignores_orders: !state.listens_to_owner(),
         })
     }
 
@@ -710,7 +710,7 @@ pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit
                 || member.group != group
                 || member.epoch != state.ownership_epoch
                 || member.formation_index != state.formation_index
-                || member.ignores_orders == state.listening
+                || member.ignores_orders == state.listens_to_owner()
                 || world.dimension_id() != Some(member.dimension.as_str())
                 || member.dismiss_keep_team.is_some()
                 || member.orders.iter().any(Option::is_some)

@@ -361,6 +361,8 @@ fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_stat
 
 fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
     if member.army_leader.take().is_some() {
+        // MessageRemoveAssignedGroupFromCompanion restores Listen before Hold.
+        member.listening = true;
         member.order = Order::Hold;
         member.anchor = at;
         member.target_order = None;
@@ -448,6 +450,12 @@ pub(crate) fn reconcile_companion(
     let changed = next != *state;
     if changed && !mobs.set_state(mob, &next.encode()) {
         return None;
+    }
+    if next.listens_to_owner() != state.listens_to_owner() {
+        // Guard ticks can hold a mutation fence, and mounted escorts must
+        // still obey their commander. Refresh the group projection in the
+        // existing identity-checked maintenance pass, never inside this goal.
+        crate::maintenance::enqueue_groups(world, mob, &next);
     }
     if let Some(ai) = MOB_AI.get() {
         if changed {
@@ -2288,6 +2296,26 @@ fn edit_leader(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn releasing_an_escort_restores_owner_orders_but_not_an_unrelated_muted_guard() {
+        let mut member = Recruit::new(Class::Recruit, [0.; 3]);
+        let leader = Recruit::new(Class::PatrolLeader, [0.; 3]);
+        assert!(member.hire([1; 16], [0.; 3]));
+        member.listening = false;
+        clear_companion_order(&mut member, [2.; 3]);
+        assert!(!member.listens_to_owner());
+        set_companion_order(&mut member, [7; 16], 3, &leader);
+        member.listening = true;
+        assert!(!member.listens_to_owner());
+        member.listening = false;
+        let mut loaded = Recruit::decode(&member.encode()).unwrap();
+        clear_companion_order(&mut loaded, [2.; 3]);
+        assert!(loaded.listens_to_owner());
+        assert_eq!(loaded.order, Order::Hold);
+        assert_eq!(loaded.anchor, [2.; 3]);
+        assert!(loaded.target_order.is_none());
+    }
 
     #[test]
     fn route_progress_and_villager_snapshot_survive_together() {

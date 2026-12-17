@@ -283,9 +283,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             if mob.flags() & ENTITY_ALIVE == 0
                                 || state.owner != Some(owner)
                                 || (!toggle
-                                    && (!state.listening
-                                        || crate::special::delivering(&state)
-                                        || state.army_leader.is_some()))
+                                    && (!state.listens_to_owner()
+                                        || crate::special::delivering(&state)))
                                 || group
                                     .as_ref()
                                     .is_some_and(|selection| !selection.matches(&state, owner))
