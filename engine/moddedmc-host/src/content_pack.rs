@@ -52,7 +52,7 @@ const PLACEHOLDER: &str = "moddedmc:block/placeholder";
 const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
 const MAX_CREATIVE_BYTES: usize = 512 * 1024;
 const MAX_CREATIVE_ENTRIES: usize = 4096;
-const MAX_ASSET: u64 = 8 * 1024 * 1024;
+pub const MAX_ASSET: u64 = 8 * 1024 * 1024;
 const MAX_CATALOG_FILES: usize = 120_000;
 const MAX_CATALOG_MANIFEST: usize = 24 * 1024 * 1024;
 
@@ -80,15 +80,38 @@ static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
     by_namespace: BTreeMap::new(),
 });
 
+type ArchiveBatch = (Arc<crate::mmc_archive::MmcArchive>, Vec<(String, usize)>);
+
+#[derive(Clone)]
+pub enum AssetRoot {
+    Dir(PathBuf),
+    Mmc(Arc<crate::mmc_archive::MmcArchive>),
+}
+
+#[derive(Clone)]
+pub enum ShippedAsset {
+    File(PathBuf),
+    Archive(Arc<crate::mmc_archive::MmcArchive>, usize, u64),
+}
+
+impl ShippedAsset {
+    fn len(&self) -> Option<u64> {
+        match self {
+            Self::File(path) => fs::metadata(path).ok().map(|meta| meta.len()),
+            Self::Archive(_, _, size) => Some(*size),
+        }
+    }
+}
+
 #[derive(Default)]
 struct AssetRoots {
-    all: Vec<PathBuf>,
+    all: Vec<AssetRoot>,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
 
 impl AssetRoots {
-    fn push(&mut self, root: PathBuf) {
+    fn push(&mut self, root: AssetRoot) {
         self.all.push(root);
         self.by_namespace.clear();
     }
@@ -105,33 +128,63 @@ impl AssetRoots {
             .collect()
     }
 
-    fn find(&mut self, path: &str) -> Option<PathBuf> {
+    fn find(&mut self, path: &str) -> Option<ShippedAsset> {
         let Some((namespace, _)) = path
             .strip_prefix("assets/")
             .and_then(|path| path.split_once('/'))
         else {
-            return self
-                .all
-                .iter()
-                .map(|root| root.join(path))
-                .find(|file| file.is_file());
+            for root in &self.all {
+                match root {
+                    AssetRoot::Dir(dir) => {
+                        let file = dir.join(path);
+                        if file.is_file() {
+                            return Some(ShippedAsset::File(file));
+                        }
+                    }
+                    AssetRoot::Mmc(archive) => {
+                        if let Some((index, size)) = archive.entry_meta(path) {
+                            return Some(ShippedAsset::Archive(Arc::clone(archive), index, size));
+                        }
+                    }
+                }
+            }
+            return None;
         };
-        // The pack build looks up about 100k paths, most of them absent. One directory walk per
+        // The pack build looks up about 100k paths, most of them absent. One index per
         // namespace replaces a filesystem probe per lookup.
         let files = self
             .by_namespace
             .entry(namespace.to_owned())
             .or_insert_with(|| {
                 let mut files = HashMap::new();
+                let ns_prefix = format!("assets/{namespace}/");
                 for (index, root) in self.all.iter().enumerate() {
-                    let mut prefix = format!("assets/{namespace}");
-                    list_asset_files(&root.join(&prefix), &mut prefix, &mut |file| {
-                        files.entry(file.to_owned()).or_insert(index);
-                    });
+                    match root {
+                        AssetRoot::Dir(dir) => {
+                            let mut prefix = format!("assets/{namespace}");
+                            list_asset_files(&dir.join(&prefix), &mut prefix, &mut |file| {
+                                files.entry(file.to_owned()).or_insert(index);
+                            });
+                        }
+                        AssetRoot::Mmc(archive) => {
+                            for file in archive.asset_paths() {
+                                if file.starts_with(&ns_prefix) {
+                                    files.entry(file.clone()).or_insert(index);
+                                }
+                            }
+                        }
+                    }
                 }
                 files
             });
-        files.get(path).map(|&root| self.all[root].join(path))
+        let &root_idx = files.get(path)?;
+        match &self.all[root_idx] {
+            AssetRoot::Dir(dir) => Some(ShippedAsset::File(dir.join(path))),
+            AssetRoot::Mmc(archive) => {
+                let (index, size) = archive.entry_meta(path)?;
+                Some(ShippedAsset::Archive(Arc::clone(archive), index, size))
+            }
+        }
     }
 }
 
@@ -167,7 +220,28 @@ pub fn add_asset_root(root: PathBuf) {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(root);
+        .push(AssetRoot::Dir(root));
+}
+
+pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
+    crate::text_localization::add_languages_from_archive(&archive);
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(AssetRoot::Mmc(archive));
+}
+
+pub fn close_archive_readers() {
+    let roots = ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .all
+        .clone();
+    for root in roots {
+        if let AssetRoot::Mmc(archive) = root {
+            archive.close_reader();
+        }
+    }
 }
 
 pub struct Catalog {
@@ -1111,6 +1185,7 @@ pub fn configure(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .by_namespace = BTreeMap::new();
+    close_archive_readers();
     Ok(display_models)
 }
 
@@ -2063,7 +2138,14 @@ fn has_overlay_descriptors(namespace: &str) -> bool {
     let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
     ["rigs", "meshes"].iter().any(|kind| {
         let directory = format!("assets/{namespace}/moddedmc/{kind}/moddedmc/display");
-        roots.all.iter().any(|root| root.join(&directory).is_dir())
+        let prefix = format!("{directory}/");
+        roots.all.iter().any(|root| match root {
+            AssetRoot::Dir(dir) => dir.join(&directory).is_dir(),
+            AssetRoot::Mmc(archive) => archive
+                .asset_paths()
+                .iter()
+                .any(|path| path.starts_with(&prefix)),
+        })
     })
 }
 
@@ -4170,9 +4252,9 @@ impl Pack {
         let Some(file) = shipped_asset(&descriptor) else {
             return Ok(false);
         };
-        let Some(definition) = fs::metadata(&file)
-            .ok()
-            .filter(|meta| meta.len() <= MAX_ITEM_DEFINITION_BYTES as u64)
+        let Some(definition) = file
+            .len()
+            .filter(|&len| len <= MAX_ITEM_DEFINITION_BYTES as u64)
             .and_then(|_| read_shipped_asset(&file))
             .filter(|bytes| bytes.len() <= MAX_ITEM_DEFINITION_BYTES)
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
@@ -5403,13 +5485,26 @@ impl Pack {
                 keys.insert(format!("assets/{namespace}/models/{path}.json"));
             }
         }
-        let mut files = Vec::new();
+        let mut disk_files = Vec::new();
+        let mut archive_batches: HashMap<usize, ArchiveBatch> = HashMap::new();
         let mut unshipped = BTreeMap::<String, Vec<String>>::new();
         {
             let mut roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
             for key in keys {
-                if let Some(file) = roots.find(&key) {
-                    files.push((file, key));
+                if let Some(asset) = roots.find(&key) {
+                    match asset {
+                        ShippedAsset::File(file) => disk_files.push((file, key)),
+                        ShippedAsset::Archive(archive, index, size) => {
+                            if size <= MAX_ASSET {
+                                let ptr = Arc::as_ptr(&archive) as usize;
+                                archive_batches
+                                    .entry(ptr)
+                                    .or_insert_with(|| (archive, Vec::new()))
+                                    .1
+                                    .push((key, index));
+                            }
+                        }
+                    }
                 } else if let Some((namespace, _)) = key
                     .strip_prefix("assets/")
                     .and_then(|path| path.split_once('/'))
@@ -5418,10 +5513,14 @@ impl Pack {
                 }
             }
         }
-        self.prefetched = files
+        self.prefetched = disk_files
             .into_par_iter()
-            .filter_map(|(file, key)| Some((key, read_shipped_asset(&file)?)))
+            .filter_map(|(file, key)| Some((key, read_shipped_file(&file)?)))
             .collect();
+        for (_, (archive, items)) in archive_batches {
+            self.prefetched
+                .extend(archive.read_batch_capped(&items, MAX_ASSET));
+        }
         for (namespace, keys) in unshipped {
             let Some(jar) = self.jar(&namespace) else {
                 continue;
@@ -5635,20 +5734,41 @@ pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
 
 // Add-ons can provide display parts without adding a block or item of their own.
 fn display_asset_namespaces() -> BTreeSet<String> {
-    ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .iter()
-        .flat_map(|root| fs::read_dir(root.join("assets")).into_iter().flatten())
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().join("moddedmc/display_parts.json").is_file())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|namespace| valid_model(&format!("{namespace}:display")))
-        .collect()
+    let mut namespaces = BTreeSet::new();
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for root in &roots.all {
+        match root {
+            AssetRoot::Dir(dir) => {
+                for entry in fs::read_dir(dir.join("assets"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    if entry.path().join("moddedmc/display_parts.json").is_file()
+                        && let Ok(namespace) = entry.file_name().into_string()
+                        && valid_model(&format!("{namespace}:display"))
+                    {
+                        namespaces.insert(namespace);
+                    }
+                }
+            }
+            AssetRoot::Mmc(archive) => {
+                for path in archive.asset_paths() {
+                    if let Some(rest) = path.strip_prefix("assets/")
+                        && let Some((namespace, tail)) = rest.split_once('/')
+                        && tail == "moddedmc/display_parts.json"
+                        && valid_model(&format!("{namespace}:display"))
+                    {
+                        namespaces.insert(namespace.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    namespaces
 }
 
-fn shipped_asset(path: &str) -> Option<PathBuf> {
+fn shipped_asset(path: &str) -> Option<ShippedAsset> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -5676,18 +5796,37 @@ fn sound_references(event: &Value) -> impl Iterator<Item = (&str, bool)> {
 }
 
 fn shipped_languages(directory: &str) -> BTreeSet<String> {
-    ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .iter()
-        .flat_map(|root| fs::read_dir(root.join(directory)).into_iter().flatten())
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            language_path(directory, &name)
-        })
-        .collect()
+    let mut languages = BTreeSet::new();
+    let prefix = format!("{directory}/");
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for root in &roots.all {
+        match root {
+            AssetRoot::Dir(dir) => {
+                for entry in fs::read_dir(dir.join(directory))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    if let Ok(name) = entry.file_name().into_string()
+                        && let Some(path) = language_path(directory, &name)
+                    {
+                        languages.insert(path);
+                    }
+                }
+            }
+            AssetRoot::Mmc(archive) => {
+                for path in archive.asset_paths() {
+                    if let Some(name) = path.strip_prefix(&prefix)
+                        && !name.contains('/')
+                        && let Some(lang) = language_path(directory, name)
+                    {
+                        languages.insert(lang);
+                    }
+                }
+            }
+        }
+    }
+    languages
 }
 
 fn valid_word_list(namespace: &str, path: &str) -> bool {
@@ -5721,7 +5860,19 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
     .then(|| format!("{directory}/{name}"))
 }
 
-pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
+pub fn read_shipped_asset(asset: &ShippedAsset) -> Option<Vec<u8>> {
+    match asset {
+        ShippedAsset::File(file) => read_shipped_file(file),
+        ShippedAsset::Archive(archive, index, size) => {
+            if *size > MAX_ASSET {
+                return None;
+            }
+            archive.read_index_capped(*index, MAX_ASSET)
+        }
+    }
+}
+
+pub fn read_shipped_file(file: &std::path::Path) -> Option<Vec<u8>> {
     let file = File::open(file).ok()?;
     let len = file.metadata().ok()?.len();
     if len > MAX_ASSET {
