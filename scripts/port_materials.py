@@ -32,7 +32,8 @@ def collect(release, blocks):
 
 def reconcile(checks, source, dependencies):
     """Other active packages may add an ID directly or extend a tag used by a sibling."""
-    by_id = {c["path"]: c["expected"] for c in checks}
+    # A literal strength argument is not evidence for any mining tag.
+    by_id = {c["path"]: c["expected"] for c in checks if "factory_strength" not in c}
     for tag in TAGS:
         ids, complete = port_blocks.mining_members(source, f"minecraft/tags/block/{tag}.json",
                                                   by_id, dependencies)
@@ -73,6 +74,9 @@ def commands(groups):
         x, y, z = position(index)
         if index < 256:
             steps.append(f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}")
+        if "factory_strength" in check:
+            # A crop or a thin floor covering may break on the next update over air.
+            steps.append(f"cmd setblock {x} {y - 1} {z} minecraft:dirt")
         steps.append(f"cmd setblock {x} {y} {z} {key}")
     replies = [f"^port_materials {i} " for i in range(len(groups))]
     # Allow lighting updates from the last placement to propagate.
@@ -100,17 +104,22 @@ def apply_results(log, groups):
         row.update(observed=observed, differences=changes, status="differs" if changes else "matches")
 
 
-def prepare(entries, directory, packages, patterns, sources):
+def prepare(entries, directory, packages, patterns, sources, *, factory_strength=False):
     reports, checks, matched = [], [], set()
-    indexed = port_native.analyze_many([e["jar"] for e in entries], ("blocks",))
+    kinds = ("blocks", "factory_strength") if factory_strength else ("blocks",)
+    indexed = port_native.analyze_many([e["jar"] for e in entries], kinds)
     for report, release, data in port_probe.stage_releases(entries, directory, packages, PROBE, indexed):
         blocks, skipped = data["blocks"]
+        extra, unresolved = data.get("factory_strength", ({}, {}))
+        if factory_strength:
+            report["factory_strength_review"] = unresolved
         ids = set()
         for pattern in patterns or ["*"]:
-            if found := fnmatch.filter(blocks, pattern):
+            if found := fnmatch.filter(blocks.keys() | extra.keys(), pattern):
                 matched.add(pattern)
                 ids.update(found)
-        rows = collect(release, {key: blocks[key] for key in ids})
+        rows = collect(release, {key: blocks[key] for key in ids & blocks.keys()})
+        rows.extend(extra[key] for key in sorted(ids & extra.keys()))
         sources.append(SimpleNamespace(issues=release.issues,
                                        data={p: v for p, v in release.data.items() if "/tags/block/" in p}))
         reports.append(dict(report, checks=rows, review=skipped))
@@ -124,7 +133,7 @@ def verify(entries, args):
     sources = []
 
     def stage(entries, directory, packages, patterns):
-        return prepare(entries, directory, packages, patterns, sources)
+        return prepare(entries, directory, packages, patterns, sources, factory_strength=args.factory_strength)
 
     def script(groups, support):
         sources.extend(port_jar.Release(path) for path in support)

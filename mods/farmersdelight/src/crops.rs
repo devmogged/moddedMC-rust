@@ -5,6 +5,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_physics,
     content::{Block, BlockUpdate, Content, ContentEvent, State, World, WorldExtension},
     effects::{self, Effects},
     fluid_world::{self, FluidWorld},
@@ -149,6 +150,7 @@ fn states() -> Option<&'static States> {
 }
 
 pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     content.require_state_shapes()?;
     content.require_block_entityless()?;
     content.require_block_itemless()?;
@@ -222,6 +224,12 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        if kind == RICE {
+            // Only the submerged stalk overrides wheat strength, not the panicles.
+            block_physics::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set(registry, NAMES[RICE], 0.2, 0.2, false, "minecraft:wheat")?;
+        }
         // Age, rope and support are block state properties. No crop stores a block entity.
         content.set_block_entityless(registry, NAMES[kind])?;
         // Rice already has the same block and item ID.

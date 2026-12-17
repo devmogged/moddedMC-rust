@@ -25,3 +25,28 @@ of files in the build. It does not replace a visual check with the client.
 
 Run `python -B mods/farmersdelight/tests/test_pie_assets.py` for the
 offline checks. No downloaded assets are needed for those.
+
+## Compare placed blocks with release strength overrides
+
+In 1.21.1-1.3.4 the rope post, rope gate, cutting board, organic compost and
+rice stalk each set hardness and blast resistance with one float. Check
+the packaged blocks against those factories using the same JAR as above,
+a JDK 25+ and a directory with matching `pack-dev` and `moddedmc-bot` binaries:
+
+```powershell
+python -B scripts/port_batch.py $jar --port-dir mods/farmersdelight `
+  --verify-blocks cache/fd-pack --factory-strength --bin-dir engine/target/pack --port-number 28644 `
+  --select farmersdelight:rope_fence --select farmersdelight:rope_fence_gate `
+  --select farmersdelight:cutting_board --select farmersdelight:organic_compost --select farmersdelight:rice
+```
+
+Omit all `--select` arguments to include every supported block. The extra
+checks compare only the literal `strength(F)` or `strength(FF)` input to a
+single placed state. They do not infer a block item, light, mining tags or
+gameplay. A missing or different block fails the probe; for example, the
+Cooking Pot should measure 0.5 / 6, not its carrier's 2 / 2.
+
+Inspect `results.json` in the printed trial directory. Each extra row has
+`factory_strength` provenance and remains in `review` even on a match.
+`factory_strength_review` explains unresolved declarations. Ordinary
+`--verify-blocks` checks and generated source are unchanged.

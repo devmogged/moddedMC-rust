@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    block_physics,
     content::{Block, Content, Placement, State, World, WorldExtension},
     effects::{self, Effects},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock, UseOnBlock, UseResult},
@@ -46,6 +47,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 const MUSHROOMS: [&str; 2] = ["minecraft:brown_mushroom", "minecraft:red_mushroom"];
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     for extension in [
         WorldExtension::SkyLight,
         WorldExtension::RawBrightness,
@@ -118,6 +120,10 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         },
         None,
     )?;
+    // The release changes the dirt copy to strength(1.2) and SoundType.CROP.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, COMPOST, 1.2, 1.2, false, "minecraft:wheat")?;
     content.add_block(
         reg,
         &Block {
