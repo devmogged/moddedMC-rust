@@ -465,7 +465,10 @@ def select(entries, args):
         raw = boot_scenario(names)
         case = dict(scenario="pack-boot", sha256=hashlib.sha256(raw).hexdigest(),
                     packages=names, status="pending")
-        asset_mode = "packaged-only" if getattr(args, "packaged_assets_only", False) else "default-discovery"
+        if getattr(args, "pinned_asset_sources_only", False):
+            asset_mode = "pinned-sources-preflight"
+        else:
+            asset_mode = "packaged-only" if getattr(args, "packaged_assets_only", False) else "default-discovery"
         return dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
     patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
@@ -657,8 +660,11 @@ def run(root, row, args, report):
             audit_boot(row["boots"], row["hashes"], require_process_exit=True)
 
         capture = capture_boot if report.get("pack_boot") else None
+        preflight = {}
+        if report.get("asset_mode") == "pinned-sources-preflight":
+            preflight["pinned_asset_preflight"] = lambda receipt: row.update(asset_preflight=receipt)
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
-                                 fail_fast=True, capture=capture, packaged_assets_only=packaged_only)
+                                 fail_fast=True, capture=capture, packaged_assets_only=packaged_only, **preflight)
         if current_digest() != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
@@ -816,6 +822,8 @@ def replay(args, report):
         command.append("--pack-boot")
         if report.get("asset_mode") == "packaged-only":
             command.append("--packaged-assets-only")
+        elif report.get("asset_mode") == "pinned-sources-preflight":
+            command.append("--pinned-asset-sources-only")
     for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package", "retry_from"):
         value = getattr(args, flag, None)
         for item in value if isinstance(value, list) else [value]:

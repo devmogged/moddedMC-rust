@@ -270,6 +270,68 @@ class GameplayChecks(unittest.TestCase):
         self.assertNotIn("--packaged-assets-only", port_checks.replay(args, default))
         self.assertIn("--packaged-assets-only", port_checks.replay(args, isolated))
 
+    def test_pinned_asset_preflight_refuses_unavailable_and_unknown_ancestor_sources(self):
+        trial = port_checks.port_trial
+        mid = self.root / "run"
+        world = mid / "catalog-test"
+        world.mkdir(parents=True)
+        caches = [p / "cache" for p in (world, mid, self.root)]
+        for cache in caches:
+            cache.mkdir()
+        pinned = caches[2] / "demo-pinned.jar"
+        pinned.touch()
+        unpinned = caches[1] / "demo-other.JAR"
+        unknown = caches[0] / "unknown.jar"
+        with patch.object(type(world), "parents", (mid, self.root)), patch.object(Path, "open", side_effect=AssertionError):
+            external_pin = trial.pinned_asset_cache_preflight
+            self.assertEqual(external_pin(world, [str(pinned)]),
+                             dict(status="no unpinned ambient JARs observed", caches=3, pinned_candidates=1))
+            pinned.unlink()
+            self.assertEqual(external_pin(world, [str(self.jar)])["pinned_candidates"], 0)
+            for extra in (unpinned, unknown):
+                extra.touch()
+            with self.assertRaisesRegex(ValueError, "unpinned or linked"):
+                external_pin(world, [str(self.jar)])
+            unknown.unlink()
+            with self.assertRaisesRegex(ValueError, "unpinned or linked"):
+                external_pin(world, [str(self.jar)])
+            unpinned.unlink()
+            caches[1].rmdir()
+            caches[1].touch()
+            with self.assertRaisesRegex(ValueError, "linked or not a directory"):
+                external_pin(world, [str(self.jar)])
+            with self.assertRaisesRegex(ValueError, "requires explicit local JARs"):
+                external_pin(world, [])
+
+    def test_pinned_asset_preflight_mode_keeps_other_modes_and_runs_before_launch(self):
+        self.package("demo")
+        trial = port_checks.port_trial
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--pinned-asset-sources-only"])
+        self.assertIn("--pinned-asset-sources-only requires --pack-boot", output.getvalue())
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--pack-boot", "--packaged-assets-only", "--pinned-asset-sources-only"])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_batch.main([*argv, "--pack-boot", "--pinned-asset-sources-only"]), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["asset_mode"], "pinned-sources-preflight")
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertIn("--pinned-asset-sources-only", port_checks.replay(args, report))
+
+        with (patch.object(trial, "ROOT", self.root), patch.object(trial.shutil, "which", return_value="pwsh"),
+              patch.object(trial, "binaries", return_value=("server", "bot")),
+              patch.dict(os.environ, {"MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}),
+              patch.object(trial, "run_script") as launch,
+              patch.object(trial, "pinned_asset_cache_preflight", side_effect=ValueError("unpinned candidate")) as guard):
+            with self.assertRaisesRegex(ValueError, "unpinned candidate"):
+                trial.build_and_run(self.root, [], self.fixture, args, [self.jar],
+                                    capture=lambda world: None, pinned_asset_preflight=lambda receipt: None)
+            self.assertEqual(guard.call_args.args[0].parent, self.root / "run")
+            self.assertEqual(guard.call_args.args[1], [str(self.jar)])
+            launch.assert_not_called()
+
     def test_packaged_only_subprocess_ignores_ambient_jars_but_still_fails_missing_assets(self):
         trial = port_checks.port_trial
         self.enterContext(patch.object(trial, "ROOT", self.root))
