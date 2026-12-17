@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 use moddedmc_api::{
     content::World,
     effects::SOUND_HOSTILE,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
     native_entity::{Event, Phase, Spawn},
 };
 
@@ -199,10 +199,13 @@ fn contact(world: World<'_>, source: Entity<'_>, at: [f64; 3], kind: Kind) {
         moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |victim| {
+            let Some(view) = victim.view() else {
+                return;
+            };
             if victim.flags() & ENTITY_ALIVE == 0
-                || victim
-                    .view()
-                    .is_none_or(|view| view.kind & ENTITY_LIVING == 0)
+                || view.kind & ENTITY_LIVING == 0
+                || (view.kind & ENTITY_PLAYER != 0
+                    && !matches!(mobs.game_mode(victim), Some(0 | 2)))
                 || victim.is_attackable() != Some(true)
                 || mobs.allied(source, victim)
             {

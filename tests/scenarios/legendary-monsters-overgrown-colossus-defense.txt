@@ -1,0 +1,43 @@
+# Legendary Monsters 2.2.4. Stop time to separate true damage filters
+# from vanilla hurt immunity and the two Colossus healing clocks.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-colossus-arena
+cmd attribute @e[tag=colossus,limit=1] minecraft:armor base set 0
+await 8 The base value for attribute .* set to 0
+cmd summon minecraft:cow 1041.5 160 1024.5 {NoAI:1b,Tags:["causing"]}
+cmd summon minecraft:cow 1041.5 160 1026.5 {NoAI:1b,Tags:["direct"]}
+cmd summon minecraft:arrow 1031 162 1024 {NoGravity:1b,Tags:["arrow"]}
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:arrow,tag=arrow]
+cmd damage @e[tag=colossus,limit=1] 8 minecraft:fall
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=colossus,limit=1] 8 minecraft:in_fire
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=colossus,limit=1] 8 minecraft:magic
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=colossus,limit=1] 35 minecraft:arrow by @e[tag=arrow,limit=1] from @e[tag=causing,limit=1]
+await 8 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 170f$ && data get entity @e[tag=colossus,limit=1] Health
+# Keep the damage type and the causing mob. Only the direct entity changes.
+cmd damage @e[tag=colossus,limit=1] 35 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=causing,limit=1]
+await-cmd 8 following entity data: 149f$ && data get entity @e[tag=colossus,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=causing,limit=1] Health
+cmd kill @e[tag=causing]
+cmd kill @e[tag=direct]
+cmd kill @e[tag=arrow]
+cmd tick sprint 120t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 170f$ && data get entity @e[tag=colossus,limit=1] Health
+cmd tp @e[tag=colossus,limit=1] 1045.5 160 1025.5
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 160 1025.5 if entity @e[tag=colossus,distance=19..21]
+cmd tick sprint 260t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 160 1025.5 if entity @e[tag=colossus,distance=..1]
+cmd kill @e[tag=colossus]
+cmd tick sprint 65t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:nature_crystal"}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach
