@@ -1175,9 +1175,68 @@ const DEBUG_ERRORS: u64 = 44;
 static LOG_ERRORS: AtomicBool = AtomicBool::new(false);
 
 static SELECTED_WORLD: Mutex<Option<String>> = Mutex::new(None);
-static PENDING: LazyLock<Mutex<HashMap<Option<String>, PendingAction>>> =
-    LazyLock::new(Default::default);
+static PENDING: LazyLock<Mutex<Confirmations>> = LazyLock::new(Default::default);
 static COMMAND_SERIAL: Mutex<()> = Mutex::new(());
+
+#[derive(Default)]
+struct Confirmations {
+    by_actor: HashMap<Option<String>, (Instant, PendingAction)>,
+}
+
+impl Confirmations {
+    fn insert(&mut self, actor: Option<String>, action: PendingAction, now: Instant) {
+        self.by_actor.insert(actor, (now, action));
+    }
+
+    fn take(&mut self, actor: &Option<String>, now: Instant) -> Option<PendingAction> {
+        // Chunky 1.5.120 PendingAction.hasExpired is strictly past one minute.
+        // Use elapsed time, not game ticks or an adjustable wall clock.
+        self.by_actor
+            .retain(|_, (created, _)| now.duration_since(*created) <= Duration::from_secs(60));
+        self.by_actor.remove(actor).map(|(_, action)| action)
+    }
+}
+
+#[cfg(test)]
+mod confirmation_tests {
+    use super::*;
+
+    #[test]
+    fn expires_after_one_minute_without_consuming_another_senders_request() {
+        let start = Instant::now();
+        let mut pending = Confirmations::default();
+        let player = Some("Alex".to_owned());
+        pending.insert(None, PendingAction::Cancel(vec![]), start);
+        pending.insert(
+            player.clone(),
+            PendingAction::Cancel(vec![]),
+            start + Duration::from_millis(1),
+        );
+        let now = start + Duration::from_millis(60_001);
+        assert!(pending.take(&None, now).is_none());
+        assert!(pending.take(&player, now).is_some());
+        assert!(pending.take(&player, now).is_none());
+    }
+
+    #[test]
+    fn replacement_gets_its_own_deadline() {
+        let mut pending = Confirmations::default();
+        let start = Instant::now();
+        pending.insert(None, PendingAction::Cancel(vec![]), start);
+        pending.insert(
+            None,
+            PendingAction::Start {
+                targets: vec![],
+                selection: CommandSelection::default(),
+            },
+            start + Duration::from_secs(40),
+        );
+        assert!(matches!(
+            pending.take(&None, start + Duration::from_secs(70)),
+            Some(PendingAction::Start { .. })
+        ));
+    }
+}
 
 enum PendingAction {
     Start {
@@ -1586,9 +1645,9 @@ impl Mod for Chunky {
                     ("[Chunky] This host cannot trim saved chunks.".to_owned(), 0)
                 } else if let Some((configured, bounds)) = prepared {
                     let selection = configured.selection;
-                    lock(&PENDING).insert(actor(), PendingAction::Trim { dimension: name.to_owned(), selection, inside, bounds });
+                    lock(&PENDING).insert(actor(), PendingAction::Trim { dimension: name.to_owned(), selection, inside, bounds }, Instant::now());
                     let side = if inside { "inside" } else { "outside" };
-                    (format!("{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. Filters: {filter}", describe_selection(name, selection)), 1)
+                    (format!("{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. This permanently deletes chunks. Back up the world first. Confirm within 60 seconds. Filters: {filter}", describe_selection(name, selection)), 1)
                 } else {
                     ("[Chunky] Invalid trim selection or filters.".to_owned(), 0)
                 }
@@ -1622,7 +1681,7 @@ impl Mod for Chunky {
             },
             RELOAD_TASKS => {
                 if lock(&TASKS).running.is_empty() {
-                    lock(&PENDING).clear();
+                    *lock(&PENDING) = Confirmations::default();
                     ("[Chunky] Checkpoints reloaded.".to_owned(), 1)
                 } else {
                     ("[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(), 0)
@@ -1768,8 +1827,8 @@ impl Mod for Chunky {
                 if let Some(limit) = api.radius_limit.filter(|limit| selection.selection.radius > *limit) {
                     (format!("[Chunky] Your host has limited the maximum pre-generation radius to {limit} to avoid excessive disk space usage. Reduce the radius or contact your host if you wish to have this limit removed."), 0)
                 } else if let Some(saved) = targets.iter().find(|target| target.saved.is_some()) {
-                    let message = format!("[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it.", saved.dimension);
-                    lock(&PENDING).insert(actor(), PendingAction::Start { targets, selection });
+                    let message = format!("[Chunky] {} has a saved task. Use /chunky continue or /chunky confirm to replace it within 60 seconds.", saved.dimension);
+                    lock(&PENDING).insert(actor(), PendingAction::Start { targets, selection }, Instant::now());
                     (message, 1)
                 } else {
                     return start_tasks(api, &command, targets, selection);
@@ -1781,11 +1840,11 @@ impl Mod for Chunky {
                 if targets.is_empty() {
                     (format!("[Chunky] No task is running or saved for {name}."), 0)
                 } else {
-                    lock(&PENDING).insert(actor(), PendingAction::Cancel(targets));
-                    ("[Chunky] Use /chunky confirm to cancel the selected tasks.".to_owned(), 1)
+                    lock(&PENDING).insert(actor(), PendingAction::Cancel(targets), Instant::now());
+                    ("[Chunky] Use /chunky confirm to cancel the selected tasks within 60 seconds.".to_owned(), 1)
                 }
             },
-            CONFIRM => match lock(&PENDING).remove(&actor()) {
+            CONFIRM => match lock(&PENDING).take(&actor(), Instant::now()) {
                 Some(PendingAction::Trim { dimension, selection, inside, bounds }) => {
                     let idle = {
                         let tasks = lock(&TASKS);
