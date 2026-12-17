@@ -1,11 +1,13 @@
 """Bounded JDK readers for local releases, with no mod code on the class path."""
 
+import atexit
 import hashlib
 import struct
 import subprocess
 import tempfile
 import zipfile
 from collections import Counter
+from functools import cache
 from pathlib import Path
 
 
@@ -22,15 +24,29 @@ def builder_call(op, owner, names, argument=""):
             and op[2] in names and op[3] == f"({argument})L{owner};")
 
 
+@cache
+def _compiled_reader(reader, source):
+    """Compile the local reader once per process. Never put a release on either class path."""
+    directory = tempfile.TemporaryDirectory()
+    atexit.register(directory.cleanup)
+    root = Path(directory.name)
+    path = root / (reader + ".java")
+    path.write_bytes(source)
+    cmd = ["javac", "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
+           "--class-path", str(root), "-d", str(root), str(path)]
+    process = subprocess.run(cmd, capture_output=True, timeout=90)
+    if process.returncode:
+        raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr.decode(errors="replace")[:400])
+    return str(root)
+
+
 def read_classes(reader, frames, *options):
-    # Source-file mode only compiles the reader. Each class has a four-byte
-    # big-endian length and a final zero length terminates the stream.
-    source = Path(__file__).with_name(reader + ".java").resolve()
+    # Each class has a four-byte big-endian length. A zero length terminates the stream.
+    source = Path(__file__).with_name(reader + ".java").read_bytes()
     frames.extend(bytes(4))
     try:
-        with tempfile.TemporaryDirectory() as empty:
-            cmd = ["java", "-Xmx256m", "--class-path", empty, "--source", "25", str(source), *options]
-            process = subprocess.run(cmd, input=frames, capture_output=True, timeout=90)
+        cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader(reader, source), reader, *options]
+        process = subprocess.run(cmd, input=frames, capture_output=True, timeout=90)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{reader} exceeded 90 seconds") from error
     finally:

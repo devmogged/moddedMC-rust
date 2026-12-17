@@ -28,7 +28,9 @@
       "Trains, tracks, stations and schedules"
     ],
     "scenarios": [
-      "create-train-station-waits"
+      "create-train-station-waits",
+      "create-train-wait-groups",
+      "railways-wait-alternatives"
     ],
     "review": "Check power at the station controller, not the track."
   },
@@ -72,7 +74,9 @@
       "Trains, tracks, stations and schedules"
     ],
     "scenarios": [
-      "create-train-wait-delay"
+      "create-train-wait-delay",
+      "create-train-wait-groups",
+      "railways-wait-alternatives"
     ],
     "review": "Observe the delay before departure and reclaim the editable schedule."
   },
@@ -119,7 +123,8 @@
     ],
     "scenarios": [
       "create-train-link-off",
-      "create-train-link-pair"
+      "create-train-link-pair",
+      "create-train-wait-groups"
     ],
     "review": "Wait across a restart for both frequencies in another loaded world. Inverted waits require all matching transmitters to lose power."
   }

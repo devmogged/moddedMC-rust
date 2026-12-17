@@ -75,7 +75,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Cargo Inactivity](../tests/scenarios/create-train-cargo-idle.txt) waits past the configured delay since the last item, fluid or mail exchange on any carriage.
   - [Players Seated](../tests/scenarios/create-train-players.txt) counts real player passengers at any seat in the train. Use `=2` for exactly two or `>=2` for at least two, up to 20. Right-click a carriage seat to board. Leashed mob boarding remains open.
   - [Redstone Link](../tests/scenarios/create-train-link-pair.txt) hears matching transmitters across loaded dimensions. Enter `powered minecraft:iron_ingot minecraft:gold_ingot` or [`unpowered`](../tests/scenarios/create-train-link-off.txt) for the empty pair. Omit a trailing slot or use `-` for an empty slot. Append `#RRGGBB` to match a dyed item.
-  - [The release factories](../mods/create/factory-rules.json) bind all nine built-in wait types. Multiple destinations and groups of conditions still need work.
+  - [The release factories](../mods/create/factory-rules.json) bind all nine built-in wait types. In **Wait groups**, `powered & redstone_link powered | delay 2min` waits for station power, then a wireless signal, with a two-minute alternative. [Completed steps survive restart](../tests/scenarios/create-train-wait-groups.txt). Multiple destinations remain open.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
@@ -368,7 +368,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Additional gauges
 - [ ] Rolling stock and schedules
   - [Folding Locometal doors](../tests/scenarios/railways-mounted-folding-doors.txt) move together, preserve the open state across restart and return both halves on disassembly.
-  - [Chunk Loaded](../tests/scenarios/railways-chunk-waits.txt) waits across a restart, then releases the train when a player returns to simulation range. Waypoints and the redstone link instruction remain open.
+  - [Chunk Loaded](../tests/scenarios/railways-chunk-waits.txt) waits across a restart, then releases the train when a player returns to simulation range. Use `powered | railways:loaded & delay 3s` for a [timed alternative](../tests/scenarios/railways-wait-alternatives.txt). Waypoints and the redstone link instruction remain open.
 
 ## Waystones
 - [x] Placement and travel

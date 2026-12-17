@@ -199,8 +199,13 @@ pub(super) struct Progress {
     pub(super) saved: String,
     #[serde(default)]
     pub(super) status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_ready")]
     pub(super) ready: bool,
+}
+
+// Untagged schedule variants buffer an NBT boolean as its original byte.
+fn read_ready<'de, D: serde::Deserializer<'de>>(input: D) -> Result<bool, D::Error> {
+    i8::deserialize(input).map(|value| value != 0)
 }
 
 impl Progress {
