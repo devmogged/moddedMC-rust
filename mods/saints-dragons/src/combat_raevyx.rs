@@ -16,6 +16,8 @@ pub const COMBAT: u64 = 121;
 pub const STORM_COMMAND: u64 = 130;
 const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
+// RaevyxStatProfile.GroundCombatBehaviour: edge-to-edge, not center distance.
+const BITE_ONLY_PREY_RANGE: f64 = 1.35;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
 const MAX_HEALTH: &str = "minecraft:max_health";
@@ -1494,7 +1496,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let to = observation.map_or(target.position, |o| o.center);
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
-            let beam_ok = !bite_only_prey(world, mob, id)
+            let passive_hunt = bite_only_prey(world, mob, id);
+            let beam_ok = !passive_hunt
                 && MOBS
                     .get()
                     .and_then(|m| {
@@ -1525,6 +1528,11 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             let mut choice = match air_control {
                 air::Control::Flying(choice) => choice,
+                // RaevyxGroundCombatBehaviour skips pressure, roar, beam,
+                // dash, rend and gore for explicitly selected passive prey.
+                air::Control::Ground if visible && passive_hunt => (gap <= BITE_ONLY_PREY_RANGE
+                    && state.ready(Attack::Bite))
+                .then_some(Attack::Bite),
                 air::Control::Ground if visible => {
                     state.update_ground_mode(gap, ai.last_hurt_by(mob).map(|(_, stamp)| stamp));
                     choose_ground(&mut state, gap, beam_ok, expected)
@@ -1626,7 +1634,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::swim_route::ground_anchor(world, id, target.position, target_width);
             let movement_gap =
                 (distance(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > 4.5 || !visible {
+            let stop_gap = if passive_hunt {
+                BITE_ONLY_PREY_RANGE
+            } else {
+                4.5
+            };
+            if movement_gap > stop_gap || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
                     ai.walk_to(mob, anchor, 1.45);
                 }

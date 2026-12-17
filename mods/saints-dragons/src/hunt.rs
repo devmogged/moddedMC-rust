@@ -57,7 +57,6 @@ struct Hunt {
     item: Option<i32>,
     next_drop_scan: u64,
     next_eat: u64,
-    next_attack: u64,
     seen: u64,
 }
 
@@ -369,43 +368,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(hunt) = lock.as_mut().and_then(|all| all.get_mut(&mob.id())) else {
         return false;
     };
-    let moving = hunt.site.is_some() || (name != "cindervane" && hunt.prey.is_some());
+    // DragonHuntAndEatBehaviour tracks a live animal but returns before
+    // producing movement. Let the species' combat goal own approach,
+    // targeting, ability timings and damage. The hunt moves only for drops.
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
-        return moving;
+        return hunt.site.is_some();
     }
     if phase != goal_phase::TICK {
-        return false;
-    }
-    if let Some(prey) = hunt.prey
-        && name != "cindervane"
-    {
-        if prey.current(mob)
-            && let Some(Some(pos)) = entities.with_entity(world, prey.id, |target| {
-                if !prey.matches(target) {
-                    return None;
-                }
-                Some(target.view()?.position)
-            })
-        {
-            let close = flight::length_squared(flight::offset(pos, view.position)) <= 9.0;
-            let attack = close && now >= hunt.next_attack;
-            if attack {
-                hunt.next_attack = now + 20;
-            }
-            // Running host combat can re-enter a species' target check.
-            drop(lock);
-            ai.look_at(mob, pos);
-            if close {
-                ai.stop(mob);
-                if attack {
-                    let damage = crate::roster::melee_base(name, false).unwrap_or(4.0) as f32
-                        * hunger::melee_multiplier(mob);
-                    ai.attack(world, mob, prey.id, damage);
-                }
-            } else {
-                ai.walk_to(mob, pos, 1.0);
-            }
-        }
         return false;
     }
     let Some((site, _)) = hunt.site else {
