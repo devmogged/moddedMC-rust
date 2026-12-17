@@ -1,0 +1,34 @@
+# -Seed 42. Sort individual structures by their first set, not the list of search groups.
+# With the namespace filter below, the paths are: far_ring, near_ring, none, none,
+# weighted_pair, weighted_pair. Structures tied within a set keep catalog order.
+mods target/mods/compasses.mmc
+datapack tests/scenarios/compasses-fixtures/custom-rings custom-rings
+datapack tests/scenarios/compasses-fixtures/pending-catalog/catalog-only catalog-only
+datapack tests/scenarios/compasses-fixtures/weighted-group weighted-group
+start
+await-all 15 Loaded datapack 'catalog-only' && Loaded datapack 'custom-rings' && Loaded datapack 'weighted-group'
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with explorerscompass:explorerscompass
+bot hotbar 0
+wait 1
+bot use-item main
+await 10 \[bot\] dialog button: Sort: Name ->
+bot cmd compasses filter aaa_compass_test
+await-all 10 \[bot\] dialog: .*Filter: aaa_compass_test\. && \[bot\] dialog button: aaa_compass_test:far_ring -> && \[bot\] dialog button: aaa_compass_test:unplaced -> && \[bot\] dialog button: aaa_compass_test:member_b ->
+bot click-label Sort: Name
+await 10 \[bot\] dialog button: Sort: Source ->
+bot click-label Sort: Source
+await 10 \[bot\] dialog button: Sort: Dimension ->
+bot click-label Sort: Dimension
+await 10 \[bot\] dialog button: Sort: XP cost ->
+bot click-label Sort: XP cost
+await-all 10 \[bot\] dialog button: Sort: Group -> && \[bot\] dialog button: aaa_compass_test:far_ring -> compasses:pick/[0-9a-f]+/0$ && \[bot\] dialog button: aaa_compass_test:near_ring -> compasses:pick/[0-9a-f]+/1$ && \[bot\] dialog button: aaa_compass_test:never_eligible -> compasses:pick/[0-9a-f]+/2$ && \[bot\] dialog button: aaa_compass_test:unplaced -> compasses:pick/[0-9a-f]+/3$ && \[bot\] dialog button: aaa_compass_test:member_a -> compasses:pick/[0-9a-f]+/4$ && \[bot\] dialog button: aaa_compass_test:member_b -> compasses:pick/[0-9a-f]+/5$
+bot click-label aaa_compass_test:near_ring
+await 10 Compass search started
+await 30 Found aaa_compass_test:near_ring at X 0, Z 0 in minecraft:overworld
+bot expect inventory-within 10 tracker 36 minecraft:overworld 0 0
+await 15 \[bot\] expect inventory ok tracker 36 minecraft:overworld 0 0
+bot quit
+stop
+reject-log (?i)panicked|\[bot\] error:
