@@ -1,5 +1,7 @@
 //! Dragon animation state and stock-client model attached to the living carrier.
 
+mod hunt_clips;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -216,13 +218,9 @@ pub(crate) fn interaction_eat(world: World<'_>, mob: Entity<'_>, species: &str) 
 // end of the clip. A later successful bite restarts this controller.
 fn interaction_eat_ticks(species: &str) -> Option<u64> {
     match species {
-        "cindervane" => Some(34),
-        "ignivorus" => Some(23),
-        "raevyx" | "varasuchus" => Some(40),
-        "volitans" => Some(35),
         "stegonaut" => Some(21),
         "nulljaw" => Some(51),
-        _ => None,
+        _ => hunt_clips::ticks(species),
     }
 }
 
