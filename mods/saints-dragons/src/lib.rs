@@ -203,6 +203,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::Damage)?;
+        entities.require_extension(EntitiesExtension::CombatEffects)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
         entities.require_extension(EntitiesExtension::Attackable)?;
@@ -303,6 +304,7 @@ impl Mod for SaintsDragons {
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
         moddedmc_api::container_loot::require()?.require_pools()?;
+        taming::grooming::require()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
         stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;

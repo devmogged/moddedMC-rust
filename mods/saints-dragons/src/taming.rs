@@ -20,6 +20,7 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearanc
 
 pub(crate) mod air_follow;
 pub(crate) mod cargo;
+pub(crate) mod grooming;
 mod ground_follow;
 
 pub const RIDE_OR_SIT: u64 = 5;
@@ -493,8 +494,8 @@ pub(crate) fn admin_tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> 
         && tame_with_order(world, mob, owner, Order::Follow)
 }
 
-/// Grooming loot tables in 0.9.88 each contain one guaranteed species scale.
-fn scale(kind: &str) -> Option<String> {
+/// Only these seven species expose a grooming table and a pluckable scale.
+fn grooming_species(kind: &str) -> Option<&str> {
     let species = kind.strip_prefix("saintsdragons:")?;
     matches!(
         species,
@@ -506,7 +507,7 @@ fn scale(kind: &str) -> Option<String> {
             | "varasuchus"
             | "volitans"
     )
-    .then(|| format!("{kind}_scale"))
+    .then_some(species)
 }
 
 fn brush_target(state: Option<Tamed>, health: Option<(f32, f32)>) -> Option<Tamed> {
@@ -515,12 +516,10 @@ fn brush_target(state: Option<Tamed>, health: Option<(f32, f32)>) -> Option<Tame
 
 /// DragonGroomingComponent.tryBrush.
 fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs), Some(stacks)) =
-        (click.player, click.mob, MOBS.get(), STACKS.get())
-    else {
+    let (Some(player), Some(mob), Some(mobs)) = (click.player, click.mob, MOBS.get()) else {
         return UseResult::Pass;
     };
-    let id = mobs.kind(mob).and_then(scale);
+    let species = mobs.kind(mob).and_then(grooming_species);
     let mut guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
     let timers = &mut guard.get_or_insert_default().brush;
     let Some(old) = brush_target(tamed(mob), mobs.health(mob)) else {
@@ -531,23 +530,21 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     if timers.contains_key(&mob.id()) {
         return UseResult::Consume;
     }
-    if (old.regrowth > 0 || id.is_none()) && old.happiness == 100 {
+    if (old.regrowth > 0 || species.is_none()) && old.happiness == 100 {
         mobs.message(player, "This dragon's scales are still growing.", true);
         return UseResult::Consume;
     }
     let Some(view) = mob.view() else {
         return UseResult::Fail;
     };
-    let count = if old.regrowth == 0 && id.is_some() {
-        (if golden { 6 } else { 1 }) + random(5) as i32
+    let (count, rewards) = if let Some(species) = species.filter(|_| old.regrowth == 0) {
+        let count = (if golden { 6 } else { 1 }) + random(5) as i32;
+        let Some(rewards) = grooming::roll(mob, player, species, count) else {
+            return UseResult::Fail;
+        };
+        (count, rewards)
     } else {
-        0
-    };
-    let Ok(reward) = fastnbt::to_bytes(&HashMap::from([
-        ("id", Value::String(id.unwrap_or_default())),
-        ("count", Value::Int(count)),
-    ])) else {
-        return UseResult::Fail;
+        (0, Vec::new())
     };
     let Some(original) = click.stack.read() else {
         return UseResult::Fail;
@@ -567,11 +564,8 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         mobs.set_state(mob, &old.encode());
         return UseResult::Fail;
     }
-    if count > 0
-        && stacks
-            .spawn(click.world, view.position, [0.0, 0.2, 0.0], &reward)
-            .is_none()
-    {
+    let drops = grooming::drop_at(click.world, view.position, &rewards);
+    if drops == grooming::Drops::RolledBack {
         if !click.creative {
             click.stack.write(&original);
         }
@@ -598,7 +592,11 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         };
         effects.play_sound(click.world, view.position, sound, SOUND_PLAYERS, 1.0, 1.0);
     }
-    if count > 0 {
+    if drops == grooming::Drops::Partial {
+        mobs.message(player, "Some grooming drops were blocked.", true);
+    } else if count > 0 && rewards.is_empty() {
+        mobs.message(player, "The brush yielded no drops.", true);
+    } else if count > 0 {
         mobs.message(player, &format!("Brushed off {count} scales."), true);
     } else {
         mobs.message(player, "Brushing raised the dragon's happiness.", true);
@@ -617,7 +615,7 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     let old = tamed(mob);
     let health = mobs.health(mob).map_or(0.0, |(health, _)| health);
     let kind = mobs.kind(mob).unwrap_or_default();
-    let id = scale(kind);
+    let id = grooming_species(kind).map(|_| format!("{kind}_scale"));
     let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
         crate::roster::display(kind.strip_prefix("saintsdragons:").unwrap_or(kind)).to_owned()
     });
