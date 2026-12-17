@@ -278,7 +278,7 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
         .fold(0, |mask, slot| mask | (1 << slot))
 }
 
-fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool {
+pub(crate) fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool {
     match (expected, actual) {
         (Some(expected), Some(actual)) => {
             expected == actual

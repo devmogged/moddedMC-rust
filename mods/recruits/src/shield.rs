@@ -1,4 +1,6 @@
 //! Shield goal and mod-owned offhand inventory from Recruits 1.15.2.
+pub(crate) mod quaff;
+
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -26,6 +28,7 @@ static SHIELDS: OnceLock<Mutex<HashMap<i32, ActiveShield>>> = OnceLock::new();
 
 #[derive(Default, Clone)]
 struct ActiveShield {
+    quaffing: bool,
     saved: Option<Vec<u8>>,
     raised: bool,
     raised_at: u64,
@@ -378,6 +381,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         return;
     };
     let mut shield = shields().get(&mob.id()).cloned().unwrap_or_default();
+    if shield.quaffing {
+        return;
+    }
     let saved = state.equipment[1]
         .as_deref()
         .filter(|stack| is_shield(stack));

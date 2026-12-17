@@ -42,6 +42,7 @@ const UPKEEP: u64 = 11;
 const REST: u64 = 12;
 const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
+const QUAFF: u64 = 15;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -338,6 +339,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (QUAFF, 1, 0),
         (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
@@ -2889,9 +2891,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == PROVISION_HORSE {
         return provision_horse(phase, world, mob, &state);
     }
+    if key == QUAFF {
+        return crate::shield::quaff::goal(phase, world, mob, &state);
+    }
     if key == SHIELD {
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
+            goal_phase::START => {
+                crate::shield::quaff::recover(mob, &state);
+                false
+            }
             goal_phase::TICK => {
                 crate::shield::tick(world, mob, &state);
                 false
