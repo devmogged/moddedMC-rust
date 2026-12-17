@@ -236,6 +236,7 @@ def boot_receipts(log, *, max_boots=None):
             message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
             if served := port_boot_assets.SERVED.fullmatch(message):
                 boot = boots[-1]
+                boot.setdefault("served_line", number)
                 if boot.setdefault("served_sha1", served[1]) != served[1]:
                     boot["served_sha1"] = None  # ambiguous, never guess from other cached archives
             if message == port_boot_assets.WARNING:
@@ -302,6 +303,12 @@ def audit_boot(boots, expected, *, require_process_exit=False, require_resource_
                 raise ValueError(f"boot {index}: missing or ambiguous bot resource pack fetch")
             if fetched["sha1"] != served:
                 raise ValueError(f"boot {index}, line {fetched['line']}: bot resource pack SHA-1 differs from server")
+            offered = boot.get("served_line")
+            shutdown = boot.get("shutdown", {}).get("start_line")
+            if (offered is None or offered >= fetched["line"]
+                    or (shutdown is not None and fetched["line"] >= shutdown)
+                    or (exited is not None and fetched["line"] >= exited["line"])):
+                raise ValueError(f"boot {index}, line {fetched['line']}: pack fetch outside the boot's offer/shutdown window")
 
 
 def discover(patterns, subjects):

@@ -445,6 +445,28 @@ class GameplayChecks(unittest.TestCase):
                 port_checks.audit_boot(receipts(second), packages, require_process_exit=True,
                                        require_resource_pack_fetch=True)
 
+    def test_strict_pack_fetch_must_be_after_this_offer_and_before_shutdown(self):
+        log = self.root / "pack-fetch-order.log"
+        package, digest = "a"*64, "b"*40
+        staged = f"[mods] SHA256 {package} demo.mmc\nINFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n"
+        offer = f"INFO moddedmc: serving resource pack on port 25565 (SHA-1 {digest})\n"
+        fetch = f"[bot] fetched content resource pack SHA-1 {digest}\n"
+        stopping = "INFO Stopped accepting incoming connections\n"
+        exited = "[scenario] normal-stop exit-code=0\n"
+        normal = offer + fetch + stopping + exited
+        for second in (normal, fetch + offer + stopping + exited,
+                       offer + stopping + fetch + exited, offer + exited + fetch):
+            log.write_text(staged + normal + staged + second)
+            receipts = port_checks.boot_receipts(log)
+            port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True)
+            if second == normal:
+                port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True,
+                                       require_resource_pack_fetch=True)
+            else:
+                with self.assertRaisesRegex(ValueError, "boot 2.*outside the boot's offer/shutdown window"):
+                    port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True,
+                                           require_resource_pack_fetch=True)
+
     def test_boot_audits_both_runs_and_rejects_new_diagnostics(self):
         log = self.root / "server.log"
         expected = {"demo": "a" * 64, "other": "b" * 64}
