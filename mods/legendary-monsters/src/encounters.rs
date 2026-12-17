@@ -647,7 +647,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
-        Some(resurrected_knight::ID) => resurrected_knight::spawned_from_structure(mob, nbt),
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::spawned_from_structure(kind, mob, nbt)
+        }
         _ => {
             if let Ok(fields) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt) {
                 match fields.get("id") {
@@ -675,8 +677,13 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     Some(fastnbt::Value::String(id)) if id == haunted_knight::ID => {
                         haunted_knight::spawned_from_structure(mob, nbt)
                     }
-                    Some(fastnbt::Value::String(id)) if id == resurrected_knight::ID => {
-                        resurrected_knight::spawned_from_structure(mob, nbt)
+                    Some(fastnbt::Value::String(id))
+                        if matches!(
+                            id.as_str(),
+                            resurrected_knight::ID | resurrected_knight::BEHEADED_ID
+                        ) =>
+                    {
+                        resurrected_knight::spawned_from_structure(id, mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_guard::ID => {
                         haunted_guard::spawned_from_structure(mob, nbt)
@@ -697,6 +704,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
         Some(frostbitten_golem::ID) => !frostbitten_golem::sleeping(mob),
         Some(shulker_mimic::ID) => !shulker_mimic::sleeping(mob),
         Some(skeletosaurus::ID) => !skeletosaurus::sleeping(mob),
+        Some(resurrected_knight::BEHEADED_ID) => !resurrected_knight::beheaded_asleep(mob),
         _ => true,
     }
 }
@@ -728,8 +736,8 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
-        Some(resurrected_knight::ID) => {
-            resurrected_knight::damage_allowed(world, mob, damage, amount)
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::damage_allowed(kind, world, mob, damage, amount)
         }
         Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
@@ -843,7 +851,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, dune_sentinel::ID, hurt)?;
     ai.on_hurt(registry, haunted_guard::ID, hurt)?;
     ai.on_hurt(registry, haunted_knight::ID, hurt)?;
-    ai.on_hurt(registry, resurrected_knight::ID, hurt)?;
     ai.on_hurt(registry, flameborn_guard::ID, hurt)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),

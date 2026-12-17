@@ -1,5 +1,5 @@
-//! Resurrected Knight 2.2.4: structure wake and inherited damage gates only.
-//! The duo attacks and full encounter are not ready for a spawn egg.
+//! Collapsed Kingdom knight structure wake and inherited damage gates in 2.2.4.
+//! Keep separate save identities; neither knight's attack loop or egg is in scope.
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -11,13 +11,48 @@ use moddedmc_api::{
     mobs,
 };
 
-use crate::{MOB_AI, MOBS, arena, haunted_guard, mini_boss};
+use crate::{EFFECTS, MOB_AI, MOBS, arena, haunted_guard, mini_boss};
 
 pub const ID: &str = "legendary_monsters:resurrected_knight";
-const MARKER: &[u8; 4] = b"LMR\x01";
-const TARGET: u64 = 0x4c4d_9b01;
-const WAKE: u64 = 0x4c4d_9b02;
-const SLEEP: u64 = 0x4c4d_9b03;
+pub const BEHEADED_ID: &str = "legendary_monsters:beheaded_knight";
+
+#[derive(Clone, Copy)]
+struct Knight {
+    id: &'static str,
+    marker: &'static [u8; 4],
+    goals: [u64; 3],
+}
+
+const KNIGHTS: [Knight; 2] = [
+    Knight {
+        id: ID,
+        marker: b"LMR\x01",
+        goals: [0x4c4d_9b01, 0x4c4d_9b02, 0x4c4d_9b03],
+    },
+    Knight {
+        id: BEHEADED_ID,
+        marker: b"LMB\x01",
+        goals: [0x4c4d_9c01, 0x4c4d_9c02, 0x4c4d_9c03],
+    },
+];
+
+fn knight(id: &str) -> Option<Knight> {
+    KNIGHTS.into_iter().find(|knight| knight.id == id)
+}
+
+fn goal_owner(key: u64) -> Option<(Knight, usize)> {
+    KNIGHTS.into_iter().find_map(|knight| {
+        knight
+            .goals
+            .into_iter()
+            .position(|k| k == key)
+            .map(|index| (knight, index))
+    })
+}
+
+// Both exact release IAttackGoal constructors use 45 ticks and <10 blocks.
+// Resurrected runs 9 → 10 → 0; Beheaded runs 8 → 9 → 0. Their NBT
+// stores either sleeping frame as a boolean, not the transient attack state.
 const WAKE_TICKS: i32 = 45;
 const WAKE_RANGE: f64 = 10.0;
 const FOLLOW_RANGE: f64 = 30.0;
@@ -48,16 +83,16 @@ impl Saved {
         })
     }
 
-    fn encode(&self) -> [u8; 9] {
+    fn encode(&self, knight: Knight) -> [u8; 9] {
         let mut bytes = [0; 9];
-        bytes[..4].copy_from_slice(MARKER);
+        bytes[..4].copy_from_slice(knight.marker);
         bytes[4] = u8::from(self.asleep);
         bytes[5..].copy_from_slice(&self.texture_variant.to_le_bytes());
         bytes
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() != 9 || !bytes.starts_with(MARKER) || bytes[4] > 1 {
+    fn decode(bytes: &[u8], knight: Knight) -> Option<Self> {
+        if bytes.len() != 9 || !bytes.starts_with(knight.marker) || bytes[4] > 1 {
             return None;
         }
         Some(Self {
@@ -67,17 +102,23 @@ impl Saved {
     }
 }
 
-fn saved(mob: Entity<'_>) -> Option<Saved> {
-    Saved::decode(&MOBS.get()?.state(mob)?)
+fn saved(mob: Entity<'_>, knight: Knight) -> Option<Saved> {
+    Saved::decode(&MOBS.get()?.state(mob)?, knight)
 }
 
-fn asleep(mob: Entity<'_>) -> bool {
-    saved(mob).is_some_and(|state| state.asleep)
+fn asleep(mob: Entity<'_>, knight: Knight) -> bool {
+    saved(mob, knight).is_some_and(|state| state.asleep)
 }
 
-pub(crate) fn spawned_from_structure(mob: Entity<'_>, nbt: &[u8]) {
-    if let (Some(mobs), Some(state)) = (MOBS.get(), Saved::from_structure(nbt)) {
-        mobs.set_state(mob, &state.encode());
+pub(crate) fn beheaded_asleep(mob: Entity<'_>) -> bool {
+    asleep(mob, KNIGHTS[1])
+}
+
+pub(crate) fn spawned_from_structure(kind: &str, mob: Entity<'_>, nbt: &[u8]) {
+    if let (Some(mobs), Some(knight), Some(state)) =
+        (MOBS.get(), knight(kind), Saved::from_structure(nbt))
+    {
+        mobs.set_state(mob, &state.encode(knight));
     }
 }
 
@@ -89,8 +130,8 @@ fn in_wake_range(distance_squared: f64) -> bool {
     (0.0..WAKE_RANGE.powi(2)).contains(&distance_squared)
 }
 
-fn ready_to_wake(world: World<'_>, mob: Entity<'_>) -> bool {
-    if !asleep(mob) {
+fn ready_to_wake(knight: Knight, world: World<'_>, mob: Entity<'_>) -> bool {
+    if !asleep(mob, knight) {
         return false;
     }
     let (Some(view), Some((_, at))) = (mob.view(), haunted_guard::target(world, mob)) else {
@@ -99,9 +140,9 @@ fn ready_to_wake(world: World<'_>, mob: Entity<'_>) -> bool {
     in_wake_range(arena::distance_squared(view.position, at))
 }
 
-fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+fn wake(knight: Knight, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
-        goal_phase::CAN_START => ready_to_wake(world, mob),
+        goal_phase::CAN_START => ready_to_wake(knight, world, mob),
         goal_phase::CONTINUE => {
             let started = STATES.with(mob, |state| state.wake_started).flatten();
             started
@@ -121,15 +162,15 @@ fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let started = STATES
                 .with(mob, |state| state.wake_started.take())
                 .flatten();
-            // The release persists both states 9 and 10 as sleeping. A reload
+            // The release persists both sleep and wake windup as sleeping. A reload
             // starts the wake goal anew rather than preserving its attack frame.
             if started
                 .zip(mob.age())
                 .is_some_and(|(start, now)| wake_finished(start, now))
-                && let (Some(mobs), Some(mut state)) = (MOBS.get(), saved(mob))
+                && let (Some(mobs), Some(mut state)) = (MOBS.get(), saved(mob, knight))
             {
                 state.asleep = false;
-                mobs.set_state(mob, &state.encode());
+                mobs.set_state(mob, &state.encode(knight));
             }
             false
         }
@@ -156,11 +197,20 @@ fn admitted(
     })
 }
 
-pub(crate) fn damage_allowed(world: World<'_>, mob: Entity<'_>, kind: &str, amount: f32) -> bool {
+pub(crate) fn damage_allowed(
+    species: &str,
+    world: World<'_>,
+    mob: Entity<'_>,
+    kind: &str,
+    amount: f32,
+) -> bool {
+    let Some(knight) = knight(species) else {
+        return true;
+    };
     let delta =
         haunted_guard::target(world, mob).and_then(|(_, at)| Some(at[1] - mob.view()?.position[1]));
     admitted(
-        asleep(mob),
+        asleep(mob, knight),
         kind,
         amount,
         mini_boss::bypasses_invulnerability(kind),
@@ -169,13 +219,16 @@ pub(crate) fn damage_allowed(world: World<'_>, mob: Entity<'_>, kind: &str, amou
     .is_some_and(|hit| hit == amount || mob.set_incoming_damage(hit) == Some(true))
 }
 
-pub const fn owns_goal(key: u64) -> bool {
-    matches!(key, TARGET | SLEEP | WAKE)
+pub fn owns_goal(key: u64) -> bool {
+    goal_owner(key).is_some()
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    match key {
-        TARGET => {
+    let Some((knight, index)) = goal_owner(key) else {
+        return false;
+    };
+    match index {
+        0 => {
             if phase == goal_phase::START
                 && let Some(mobs) = MOBS.get()
             {
@@ -196,12 +249,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
-        WAKE => wake(phase, world, mob),
-        SLEEP => {
+        1 => wake(knight, phase, world, mob),
+        2 => {
             if matches!(phase, goal_phase::START | goal_phase::TICK) {
                 arena::hold(mob);
             }
-            asleep(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+            asleep(mob, knight) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         _ => false,
     }
@@ -211,24 +264,31 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
     let body = goal_control::MOVE | goal_control::LOOK | goal_control::JUMP;
-    for (key, priority, controls) in [
-        (TARGET, 1, goal_control::TARGET),
-        (WAKE, 0, body),
-        (SLEEP, 1, body),
-    ] {
-        ai.add_goal(
-            registry,
-            &Goal {
-                kind: ID,
-                key,
-                priority,
-                controls,
-            },
-        )?;
+    let structures = mobs::require_structure_mobs().map_err(|_| missing)?;
+    for knight in KNIGHTS {
+        for (key, priority, controls) in [
+            (knight.goals[0], 1, goal_control::TARGET),
+            (knight.goals[1], 0, body),
+            (knight.goals[2], 1, body),
+        ] {
+            ai.add_goal(
+                registry,
+                &Goal {
+                    kind: knight.id,
+                    key,
+                    priority,
+                    controls,
+                },
+            )?;
+        }
+        structures.on_load(registry, knight.id, crate::encounters::structure_init)?;
+        ai.on_hurt(registry, knight.id, crate::encounters::hurt)?;
     }
-    mobs::require_structure_mobs()
-        .map_err(|_| missing)?
-        .on_load(registry, ID, crate::encounters::structure_init)
+    EFFECTS.get().ok_or(missing)?.on_effect(
+        registry,
+        BEHEADED_ID,
+        crate::encounters::effect_allowed,
+    )
 }
 
 #[cfg(test)]
@@ -251,11 +311,34 @@ mod tests {
                 texture_variant: 2
             }
         );
-        let mut awake = Saved::decode(&from_structure.encode()).unwrap();
-        awake.asleep = false;
-        assert_eq!(Saved::decode(&awake.encode()), Some(awake));
-        assert!(Saved::decode(b"LMC\x01\x01\0\0\0\0").is_none());
-        assert!(Saved::decode(b"LMR\x01\x02\0\0\0\0").is_none());
+        let [resurrected, beheaded] = KNIGHTS;
+        assert_eq!(
+            from_structure.encode(resurrected),
+            *b"LMR\x01\x01\x02\0\0\0"
+        );
+        assert_eq!(from_structure.encode(beheaded), *b"LMB\x01\x01\x02\0\0\0");
+        for (knight, other) in [(resurrected, beheaded), (beheaded, resurrected)] {
+            let sleep = from_structure.encode(knight);
+            let mut awake = Saved::decode(&sleep, knight).unwrap();
+            awake.asleep = false;
+            assert_eq!(Saved::decode(&awake.encode(knight), knight), Some(awake));
+            assert!(Saved::decode(&sleep, other).is_none());
+            let mut malformed = sleep;
+            malformed[4] = 2;
+            assert!(Saved::decode(&malformed, knight).is_none());
+        }
+    }
+
+    #[test]
+    fn goal_keys_are_species_scoped_and_unknown_keys_do_not_route() {
+        for knight in KNIGHTS {
+            for (index, key) in knight.goals.into_iter().enumerate() {
+                let (owner, found) = goal_owner(key).unwrap();
+                assert_eq!((owner.id, found), (knight.id, index));
+            }
+        }
+        assert!(!owns_goal(0x4c4d_9c00));
+        assert!(knight("minecraft:wither_skeleton").is_none());
     }
 
     #[test]

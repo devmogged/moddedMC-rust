@@ -21,3 +21,33 @@ Do not drop the first stab's hit because `MathUtils.toTicks(0.88f)` truncates to
 After a successful state 3 hit, `EntityUtil.cancelBuffs` operates on players only. The pinned release defaults enable both branches: interrupt active food with a 20-tick item cooldown, and replace Resistance above amplifier 1 with amplifier 0 at the remaining duration. The existing `equipment.stop_living_use` [explicitly excludes player entities](../../../api/src/equipment.rs), and `disable_active_shield` is not a substitute. Verify that the player can no longer finish consuming the food, the correct item is cooled down, and Resistance I retains the original remaining duration before treating a native gambit as complete.
 
 The egg remains unbound. Natural structure spawning, attack selection, the duo, drop parity and graphical acceptance are still open. No original template or game asset is included in this note or the synthetic fixture.
+
+## Beheaded Knight companion case
+
+The pinned release registers a separate 195-HP `BeheadedKnightEntity`. Its
+priority-0 `IAttackGoal` uses states 8 → 9 → 0, window 45, look cutoff 0, and
+range 10.0. The same exact constructor on Resurrected uses 9 → 10 → 0. The
+existing `port_goals.extract` reports both rows as custom/unsupported (18 total
+Beheaded goal declarations, 19 Resurrected); the importer does not turn the
+literal constructor into inferred combat.
+
+`BeheadedKnightEntity.addAdditionalSaveData` and `readAdditionalSaveData`
+preserve `is_Sleep` and `texture_variant`, including while the wake goal is
+active. The shared native adapter retains the existing `LMR\x01` bytes for
+Resurrected and uses a different `LMB\x01` prefix and three new goal keys for
+Beheaded. Both awake defenses use the inherited default 21 damage cap,
+refuse fall damage and refuse damage at an active target height delta of
+±4 or beyond; bypass-tagged damage is uncapped once those guards pass. The
+Beheaded sleep callback also refuses an incoming effect, matching its
+`canBeAffected` and `addEffect` overrides. These checks do not port other
+inherited reactions such as terrain breaking, home return or idle healing.
+
+Regenerate or verify both independently authored fixtures with
+`python3 tests/fixtures/legendary-resurrected-knight/generate.py` and
+`python3 tests/fixtures/legendary-resurrected-knight/generate.py --knight beheaded`.
+The [Beheaded Knight scenario](../../../tests/scenarios/legendary-monsters-beheaded-knight-wake.txt)
+uses seed 42, first proves the registered entity and platform, then observes
+sleep, wake, effect/damage gates and data across a clean restart. The old
+Resurrected fixture remains unchanged. Neither knight's egg is bound; their
+solo attacks, linked duo, natural structure generation, full death/drop
+lifecycle, settings beyond the tested defaults and graphics remain open.
