@@ -19,8 +19,22 @@ use crate::{
 };
 
 const CREDIT: &str = "sophisticatedstorage:paintbrush_material_credit";
-const PARTS_PER_BLOCK: u32 = 24;
-const SIMPLE: &str = "sophisticatedstorage:simple_material";
+pub(crate) const PARTS_PER_BLOCK: u32 = 24;
+pub(crate) const SIMPLE: &str = "sophisticatedstorage:simple_material";
+
+pub(crate) fn simple_holder_item(id: &str) -> bool {
+    matches!(
+        id,
+        "sophisticatedstorage:controller"
+            | "sophisticatedstorage:storage_link"
+            | crate::storage_io::IO
+            | crate::storage_io::INPUT
+            | crate::storage_io::OUTPUT
+    ) || id
+        .strip_prefix("sophisticatedstorage:")
+        .and_then(|name| name.strip_suffix("_storage_connector"))
+        .is_some_and(|wood| crate::wood::TYPES.contains(&wood))
+}
 
 fn holder(state: u32) -> Option<String> {
     let description = API.get()?.content.describe_state(state)?;
@@ -92,7 +106,7 @@ pub(crate) fn placed_holder(event: &BlockItemPlaced<'_>) {
     let _ = restore();
 }
 
-fn costs<'a>(before: Leaves<'_>, selected: Leaves<'a>) -> BTreeMap<&'a str, u32> {
+pub(crate) fn costs<'a>(before: Leaves<'_>, selected: Leaves<'a>) -> BTreeMap<&'a str, u32> {
     let mut out = BTreeMap::new();
     // Release traversal: inner top trim → top trim → side trim → bottom
     // trim, then top → side → bottom. Only top trim has a cost waiver
@@ -110,7 +124,7 @@ fn costs<'a>(before: Leaves<'_>, selected: Leaves<'a>) -> BTreeMap<&'a str, u32>
     out
 }
 
-fn payment(needed: u32, credit: u32) -> Option<(u32, u32)> {
+pub(crate) fn payment(needed: u32, credit: u32) -> Option<(u32, u32)> {
     if credit >= PARTS_PER_BLOCK {
         return None;
     }
