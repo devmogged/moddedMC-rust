@@ -19,6 +19,7 @@ cmd setblock 2790 281 2790 minecraft:slime_block
 cmd setblock 2791 281 2790 create:redstone_contact[facing=east,powered=false]
 cmd setblock 2791 281 2788 create:redstone_contact[facing=south,powered=false]
 cmd setblock 2790 281 2788 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2792 281 2788 minecraft:redstone_lamp[lit=false]
 cmd kinetics 2790 279 2790 1
 await-cmd 10 ^Test passed$ && execute if block 2791 281 2790 minecraft:air if block 2791 281 2788 create:redstone_contact[facing=south,powered=false]
 await-cmd 12 block data: [12][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
@@ -34,10 +35,10 @@ botstart tester
 await 25 \[bot\] joined as tester
 await-cmd 18 ^Test passed$ && execute if loaded 2790 280 2790 if block 2791 281 2790 minecraft:air
 cmd tick unfreeze
-await-cmd 24 ^Test passed$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false]
+await-cmd 24 ^Test passed$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=true] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] if block 2792 281 2788 minecraft:redstone_lamp[lit=true]
 # Both are off while the actor is at the second station, which has the
 # facing that would be accepted by an unrotated east-facing calculation.
-await-cmd 12 block data: [89][0-9](?:\.[0-9]+)?f$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=false] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] run data get block 2790 280 2790 Bearing.Angle
+await-cmd 12 block data: [89][0-9](?:\.[0-9]+)?f$ && execute if block 2791 281 2788 create:redstone_contact[facing=south,powered=false] if block 2790 281 2788 create:redstone_contact[facing=west,powered=false] if block 2792 281 2788 minecraft:redstone_lamp[lit=false] run data get block 2790 280 2790 Bearing.Angle
 cmd kinetics 2790 279 2790 0
 await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_contact[facing=north,powered=false] if block 2791 281 2788 create:redstone_contact[facing=south,powered=false]
 reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
