@@ -29,6 +29,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::Dimension,
         WorldExtension::GameTime,
         WorldExtension::Random,
+        WorldExtension::FluidId,
+        WorldExtension::Survival,
+        WorldExtension::DimensionMinimumY,
     ] {
         content.require_extension(extension)?;
     }
@@ -286,26 +289,67 @@ fn water(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|id| tags.contains("fluid", "minecraft:water", &id))
 }
 
+fn column_y(current: i32, bottom: i32, top: i32, daylight: bool) -> Option<i32> {
+    if bottom > top {
+        return None;
+    }
+    let depth = (top - bottom) as f32;
+    let (low, high) = if daylight {
+        (bottom + (depth * 0.85) as i32, top)
+    } else {
+        (bottom + (depth * 0.25) as i32, top - (depth * 0.85) as i32)
+    };
+    // Minecraft's Mth.clamp returns the low bound first, even when the
+    // release's two night bounds are inverted.
+    Some(if current < low {
+        low
+    } else {
+        current.min(high)
+    })
+}
+
 fn local_center(world: World<'_>, start: Pos) -> Option<Pos> {
+    let min = world.min_y()?;
+    let clock = world.day_time()?;
+    let daylight = !clock.fixed_time && clock.ticks.rem_euclid(24_000) < 12_000;
+    let sample = |start_y: i32, step: i32| {
+        let mut p = Pos {
+            y: start_y,
+            ..start
+        };
+        // Bounded loaded-fluid scan at the release's five-cell stride.
+        for _ in 0..128 {
+            if p.y <= min || !water(world, p) {
+                break;
+            }
+            p.y = p.y.saturating_add(step);
+        }
+        p.y.max(min)
+    };
+    let top = sample(start.y.saturating_add(1), 5);
+    let bottom = sample(start.y.saturating_sub(1), -5);
+    let center = Pos {
+        y: column_y(start.y, bottom, top, daylight)?,
+        ..start
+    };
     for _ in 0..15 {
         let d = [
-            world.random_int(7)?,
-            world.random_int(7)?,
-            world.random_int(7)?,
+            world.random_int(3)?,
+            world.random_int(3)?,
+            world.random_int(3)?,
         ]
-        .map(|x| x - 3);
+        .map(|x| x - 1);
         let p = Pos {
-            x: start.x.saturating_add(d[0]),
-            y: start.y.saturating_add(d[1]),
-            z: start.z.saturating_add(d[2]),
+            x: center.x.saturating_add(d[0]),
+            y: center.y.saturating_add(d[1]),
+            z: center.z.saturating_add(d[2]),
         };
-        if water(world, p) {
+        if p.y > min.saturating_add(1) && water(world, p) {
             return Some(p);
         }
     }
-    water(world, start).then_some(start)
+    water(world, center).then_some(center)
 }
-
 #[derive(Default)]
 struct Baitball {
     active: Option<(i32, Circle)>,
@@ -439,6 +483,14 @@ impl StatefulGoal for Baitball {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_column_clamps_keep_day_night_bias() {
+        assert_eq!(column_y(20, 0, 40, true), Some(34));
+        assert_eq!(column_y(20, 0, 40, false), Some(6));
+        assert_eq!(column_y(1, 0, 40, false), Some(10));
+        assert_eq!(column_y(0, 1, 0, true), None);
+    }
+
     #[test]
     fn release_orbit_shrinks_and_reverses_direction() {
         let center = [0.0, -80.0, 0.0];
