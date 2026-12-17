@@ -206,9 +206,9 @@ impl Saved {
         admitted
     }
 
-    fn step_flights(&mut self) {
+    fn step_flights(&mut self, mut can_advance: impl FnMut(&Flight) -> bool) {
         for flight in &mut self.launched_items {
-            if !flight.due() {
+            if !flight.due() && can_advance(flight) {
                 flight.elapsed = flight.elapsed.saturating_add(1);
             }
         }
@@ -389,6 +389,29 @@ pub(crate) fn event(
     }
 }
 
+/// Flights travel along one cardinal horizontal axis. Every crossed column is
+/// checked without loading chunks, including a segment straddling a boundary.
+fn loaded_flight_columns(
+    from: [f64; 3],
+    to: [f64; 3],
+    mut loaded: impl FnMut(moddedmc_api::Pos) -> bool,
+) -> bool {
+    if !from.into_iter().chain(to).all(f64::is_finite) {
+        return false;
+    }
+    let [x0, y0, z0] = from.map(|n| n.floor() as i32);
+    let [x1, y1, z1] = to.map(|n| n.floor() as i32);
+    if (x0 != x1 && z0 != z1) || x0.abs_diff(x1).max(z0.abs_diff(z1)) > 32 {
+        return false;
+    }
+    loaded(moddedmc_api::Pos {
+        x: x0,
+        y: y0,
+        z: z0,
+    }) && (x0.min(x1)..=x0.max(x1))
+        .all(|x| (z0.min(z1)..=z0.max(z1)).all(|z| loaded(moddedmc_api::Pos { x, y: y1, z })))
+}
+
 /// Prepare only full direct arrivals. For a denied, partial, changed or
 /// unloaded target, flight custody stays with the source until settlement.
 fn prepare_arrival(
@@ -459,7 +482,16 @@ pub(crate) fn tick(
             item.prev_pos = item.pos;
             item.pos = (item.pos + 0.125).min(0.5);
         }
-        next.step_flights();
+        next.step_flights(|flight| {
+            let tick = f64::from(flight.elapsed);
+            let Some((from, to)) = flight
+                .position(pos, tick)
+                .zip(flight.position(pos, tick + 1.0))
+            else {
+                return false;
+            };
+            loaded_flight_columns(from, to, |cell| world.block_state(cell).is_some())
+        });
 
         // A denied flight retains custody, but cannot block a later due flight
         // whose captured target is currently admissible. Compare only one pair
@@ -570,6 +602,30 @@ mod tests {
     }
 
     #[test]
+    fn flight_columns_reject_unloaded_middle_and_accept_signed_chunk_boundary() {
+        let mut visited = Vec::new();
+        assert!(!loaded_flight_columns(
+            [-17.5, 82.2, 1.5],
+            [-14.5, 83.1, 1.5],
+            |pos| {
+                visited.push((pos.x, pos.y, pos.z));
+                pos.x != -16
+            }
+        ));
+        assert!(visited.contains(&(-16, 83, 1)));
+        assert!(loaded_flight_columns(
+            [-15.5, 83.1, 1.5],
+            [-18.5, 82.2, 1.5],
+            |_| true
+        ));
+        assert!(!loaded_flight_columns(
+            [0.5, 83.1, 0.5],
+            [1.5, 82.2, 1.5],
+            |_| true
+        ));
+    }
+
+    #[test]
     fn denied_due_target_does_not_take_or_hide_a_later_admissible_flight() {
         let mut source = Saved::placed(5).unwrap();
         let marker = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32});
@@ -638,7 +694,7 @@ mod tests {
         let saved = fastnbt::to_bytes(&state).unwrap();
         let mut reopened: Saved = fastnbt::from_bytes(&saved).unwrap();
         for _ in 0..32 {
-            reopened.step_flights();
+            reopened.step_flights(|_| true);
         }
         let (committed, payout) = reopened.prepare_settlement(0).unwrap();
         assert_eq!(payout.item, marker);
