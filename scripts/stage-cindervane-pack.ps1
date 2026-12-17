@@ -670,7 +670,11 @@ try {
                 }
                 foreach ($entry in $inputJar.Entries) {
                     $path = $entry.FullName
-                    if ($path -eq "$assets/sounds.json" -or
+                    # Seven advancement-only items have their own model paths,
+                    # including two irregular plural textures and six animations.
+                    if ($path -cmatch '^assets/saintsdragons/models/item/[a-z0-9_]+_icon\.json$' -or
+                        $path -cmatch '^assets/saintsdragons/textures/item/advancements/[a-z0-9_]+\.png(?:\.mcmeta)?$' -or
+                        $path -eq "$assets/sounds.json" -or
                         $path -cmatch '^assets/saintsdragons/sounds/[a-z0-9_./-]+\.ogg$') {
                         $copies[$path] = $path
                     }
