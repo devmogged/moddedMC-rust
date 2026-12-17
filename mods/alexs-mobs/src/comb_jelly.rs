@@ -4,10 +4,12 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{ItemUse, ItemUseStagePhase, UseMob, UseResult},
+    interaction::{self, ItemUse, ItemUseStagePhase, PreUseRay, UseMob, UseResult},
     items::{self, Item},
     mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    player_swing,
+    player_transactions::{self, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +78,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     world.require_extension(WorldExtension::RawBrightness)?;
     entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
     entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
+    player_transactions::require()?;
+    player_swing::require()?;
+    interaction::require()?.require_extension(interaction::InteractionExtension::BlockUse)?;
     mobs::require_physics()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
@@ -153,6 +159,86 @@ fn sponge_removes_rainbow(item: &str, kind: i32) -> bool {
     item == "minecraft:sponge" && kind > 0
 }
 
+fn wet_sponge() -> Option<Vec<u8>> {
+    let wet = super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:wet_sponge".into()),
+        ),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    fastnbt::to_bytes(&wet).ok()
+}
+
+// ServerEvents.onUseItemAir: a miss washes the player, never a targeted block.
+// Only an empty offhand may fall back to the selected main-hand stack.
+pub(super) fn wash_self(ctx: &PreUseRay<'_>, held: Option<super::MobNbt>) -> Option<()> {
+    if ctx.block.is_some() || (held.is_none() && ctx.main_hand) {
+        return None;
+    }
+    let player = ctx.player;
+    let kind = read_rainbow(player);
+    if kind <= 0 {
+        return None;
+    }
+    let slot = if ctx.main_hand || held.is_none() {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let fallback;
+    let (before, stack) = match held {
+        Some(stack) => (ctx.stack_nbt, stack),
+        None => {
+            fallback = player.player_inventory_stack(slot)?;
+            (fallback.as_slice(), fastnbt::from_bytes(&fallback).ok()?)
+        }
+    };
+    let fastnbt::Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    if !sponge_removes_rainbow(id, kind) {
+        return None;
+    }
+    let mode = mobs::require().ok()?.game_mode(player)?;
+    let remaining = super::pack2_items::debit_one(stack)?;
+    let wet = wet_sponge()?;
+    let tx = player_transactions::require().ok()?;
+    let interaction = interaction::require().ok()?;
+    let swing = player_swing::require().ok()?;
+    let actor = player.as_player()?;
+    if !(0..=2).contains(&mode) || !set_rainbow(player, 0) {
+        return None;
+    }
+    // PreUseRay lends a snapshot, not a mutable hand. Debit the exact slot
+    // before ordinary inventory insertion (or a loose wet sponge on overflow).
+    let swap = |expected: &[u8], replacement: &[u8]| {
+        tx.compare(
+            ctx.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected,
+                replacement,
+            }],
+            None,
+        )
+    };
+    if mode != 1 && !swap(before, &remaining) {
+        set_rainbow(player, kind);
+        return None;
+    }
+    if !interaction.give(player, &wet) {
+        if mode != 1 {
+            swap(&remaining, before);
+        }
+        set_rainbow(player, kind);
+        return None;
+    }
+    swing.swing(actor, true);
+    Some(())
+}
+
 // ServerEvents.java:399-410: a dry sponge removes the effect and becomes wet.
 pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
     let (Some(target), Some(_)) = (click.mob, click.player) else {
@@ -168,14 +254,7 @@ pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
     if !sponge_removes_rainbow(&item, kind) {
         return UseResult::Pass;
     }
-    let wet = super::MobNbt::from([
-        (
-            "id".into(),
-            fastnbt::Value::String("minecraft:wet_sponge".into()),
-        ),
-        ("count".into(), fastnbt::Value::Int(1)),
-    ]);
-    let Ok(bytes) = fastnbt::to_bytes(&wet) else {
+    let Some(bytes) = wet_sponge() else {
         return UseResult::Fail;
     };
     if !set_rainbow(target, 0) {

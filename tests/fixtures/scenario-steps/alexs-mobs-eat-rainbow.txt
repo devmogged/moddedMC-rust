@@ -1,0 +1,18 @@
+# Eat a named jelly in Survival, then verify the actual finish and its type.
+cmd difficulty normal
+cmd effect give keeper minecraft:hunger 30 255 true
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 12 following entity data: (?:[0-9]|1[0-9])$ && data get entity keeper foodLevel
+cmd effect clear keeper minecraft:hunger
+bot look 0 -85
+cmd item replace entity keeper hotbar.0 with alexsmobs:rainbow_jelly[minecraft:custom_name={text:"non-bi"}] 2
+await-cmd 10 following entity data: "alexsmobs:rainbow_jelly" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:rainbow_jelly 2
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 94t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 Found 1 matching item && clear keeper alexsmobs:rainbow_jelly 0
+await-cmd 8 following entity data: 3$ && data get entity keeper data."alexsmobs:rainbow_type".Type

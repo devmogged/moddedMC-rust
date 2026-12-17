@@ -350,21 +350,6 @@ fn ray_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRes
     ItemUseResult::Handled
 }
 
-fn shrink_one(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
-    let Value::Int(count) = nbt.get_mut("count")? else {
-        return None;
-    };
-    match *count {
-        1 => Some(Vec::new()),
-        2.. => {
-            *count -= 1;
-            fastnbt::to_bytes(&nbt).ok()
-        }
-        _ => None,
-    }
-}
-
 fn aim(yaw: f32, pitch: f32) -> [f64; 3] {
     let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
     [
@@ -492,7 +477,7 @@ fn find_ammo(player: Entity<'_>, item: &str) -> Option<(u32, Vec<u8>, Vec<u8>)> 
             return None;
         }
         let before = player.player_inventory_stack(slot)?;
-        let after = shrink_one(&before)?;
+        let after = super::pack2_items::debit_one(fastnbt::from_bytes(&before).ok()?)?;
         Some((slot, before, after))
     })
 }

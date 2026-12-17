@@ -34,20 +34,6 @@ fn mounted_charge_elapsed(mob: Entity<'_>, now: i64) -> Option<i64> {
     charge_elapsed(timestamp(&state, "Prepare")?, now)
 }
 
-fn wheat_remainder(mut stack: super::MobNbt) -> Option<Vec<u8>> {
-    let Value::Int(count) = stack.get_mut("count")? else {
-        return None;
-    };
-    match *count {
-        1 => Some(Vec::new()),
-        2.. => {
-            *count -= 1;
-            fastnbt::to_bytes(&stack).ok()
-        }
-        _ => None,
-    }
-}
-
 pub(super) fn use_charge(click: &PreUseRay<'_>, stack: super::MobNbt) -> bool {
     let player = click.player;
     let (Ok(mobs), Ok(entities), Some(now)) = (
@@ -94,7 +80,7 @@ pub(super) fn use_charge(click: &PreUseRay<'_>, stack: super::MobNbt) -> bool {
             {
                 return false;
             }
-            let Some(remaining) = wheat_remainder(stack) else {
+            let Some(remaining) = super::pack2_items::debit_one(stack) else {
                 return false;
             };
             let slot = if click.main_hand {
@@ -406,7 +392,8 @@ pub(super) fn rider_movement(
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, wheat_remainder};
+    use super::Value;
+    use crate::pack2_items::debit_one;
 
     #[test]
     fn mounted_wheat_debits_one_preserving_components_and_rejects_empty_stacks() {
@@ -421,14 +408,14 @@ mod tests {
                 )])),
             ),
         ]);
-        let remaining = wheat_remainder(wheat.clone()).unwrap();
+        let remaining = debit_one(wheat.clone()).unwrap();
         wheat.insert("count".into(), Value::Int(1));
         assert_eq!(
             fastnbt::from_bytes::<crate::MobNbt>(&remaining).unwrap(),
             wheat
         );
-        assert_eq!(wheat_remainder(wheat.clone()), Some(Vec::new()));
+        assert_eq!(debit_one(wheat.clone()), Some(Vec::new()));
         wheat.insert("count".into(), Value::Int(0));
-        assert_eq!(wheat_remainder(wheat), None);
+        assert_eq!(debit_one(wheat), None);
     }
 }

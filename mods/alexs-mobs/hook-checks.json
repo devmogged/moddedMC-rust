@@ -157,6 +157,21 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItemAir(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickEmpty;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_ray",
+    "scenarios": [
+      "alexs-mobs-sponge-air",
+      "alexs-mobs-sponge-air-offhand",
+      "alexs-mobs-sponge-air-restart",
+      "alexs-mobs-sponge-air-creative"
+    ],
+    "review": "RightClickEmpty in ServerEvents 1.22.9 resolves an empty offhand to the selected hand. vanilla_use forwards native air misses to comb_jelly::wash_self. Eat a named jelly, wash once with a dry sponge, reject a block hit and unrelated offhand, preserve remaining stack components, and check Creative and restart. These are server packet scenarios, not evidence of a Forge client event, animation or model.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItemOnBlock(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V": {
     "rust": "src/pack6j_blocks.rs",
     "native_operation": "moddedmc:interaction.on_vanilla_use_on_block",

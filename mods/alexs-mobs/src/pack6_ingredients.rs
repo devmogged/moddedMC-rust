@@ -14,8 +14,11 @@ const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
 
 // ServerEvents.onUseItem receives vanilla items too. on_use_item is
-// dispatched by the item's owning mod and therefore cannot see either one.
+// dispatched by the item's owning mod and therefore cannot see these uses.
 fn vanilla_use(ctx: &PreUseRay<'_>) -> bool {
+    if ctx.stack_nbt.is_empty() {
+        return super::comb_jelly::wash_self(ctx, None).is_some();
+    }
     let Ok(stack) = fastnbt::from_bytes::<super::MobNbt>(ctx.stack_nbt) else {
         return false;
     };
@@ -23,6 +26,7 @@ fn vanilla_use(ctx: &PreUseRay<'_>) -> bool {
         return false;
     };
     match id.as_str() {
+        "minecraft:sponge" => super::comb_jelly::wash_self(ctx, Some(stack)).is_some(),
         "minecraft:wheat" => super::pack3_elephant::use_charge(ctx, stack),
         GLASS_BOTTLE if super::config::lava_bottle_enabled() => try_fill_lava_bottle(ctx).is_some(),
         _ => false,
