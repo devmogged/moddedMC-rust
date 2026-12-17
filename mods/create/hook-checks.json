@@ -110,5 +110,17 @@
       "create-train-players"
     ],
     "review": "Wait for a real seated player across restart. A nearby player must not count. Verify delivery and dismount."
+  },
+  "com/simibubi/create/content/trains/schedule/condition/RedstoneLinkCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z": {
+    "rust": "src/trains/schedule_wait.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-link-off",
+      "create-train-link-pair"
+    ],
+    "review": "Wait across a restart for both frequencies in another loaded world. Inverted waits require all matching transmitters to lose power."
   }
 }

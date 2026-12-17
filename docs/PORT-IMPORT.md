@@ -115,6 +115,19 @@ The last two commands bootstrap and lock a reviewed set of IDs and English names
 
 To add a reviewed path, use `python scripts/port_batch.py cache/release.jar --port-dir mods/demo --modules --bind-factory unloaded`. Pass one or more literal paths and inspect the proposed files before adding `--write`. The importer looks up each constructor and updates the policy, Rust constants and lock together. This requires the recorded release and an exact match for previously reviewed files. Repeating an existing binding makes no changes.
 
+When two factories use the same Rust module, mechanic and SDK operation, link the
+new server check through its reviewed sibling. The importer resolves the exact
+JVM method, including its descriptor, from the locked release.
+
+```sh
+python scripts/port_factories.py cache/release.jar --port mods/create --link-check redstone_link --like powered --scenario create-train-link-off --scenario create-train-link-pair --review "Wait across a restart for both frequencies in another loaded world. Inverted waits require all matching transmitters to lose power."
+```
+
+Preview first, then add `--write` to append a new entry to `hook-checks.json`.
+An existing review cannot be replaced. Both sites must be distinct, unambiguous
+server overrides, and each named scenario must load this package. The link is a
+test selection rule. Run `--verify-actions` to establish actual behavior.
+
 ## Import a related group of fluids and buckets
 
 Use `port_fluids.py` without a port to list Registrate fluid factory descriptors and refusals. Review the factory and its helpers before binding it. The [Dragons Plus policy](../mods/create-dragons-plus/fluids-rules.json) selects the enabled Fabric dye feature, its tag groups, water solvent and 81,000 droplets per bucket. The reader checks the source, flowing fluid, bucket, item model, label and both mixing directions against the release. Optional variants stay in the report. Unknown conditions, ambiguous tags and fractional millibuckets stop generation.

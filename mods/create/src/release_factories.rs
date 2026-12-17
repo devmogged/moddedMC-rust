@@ -13,6 +13,8 @@ pub(crate) const PLAYER_COUNT: (&str, &str) = ("create:player_count", "Players S
 #[rustfmt::skip]
 pub(crate) const POWERED: (&str, &str) = ("create:powered", "Station Powered");
 #[rustfmt::skip]
+pub(crate) const REDSTONE_LINK: (&str, &str) = ("create:redstone_link", "Redstone Link");
+#[rustfmt::skip]
 pub(crate) const TIME_OF_DAY: (&str, &str) = ("create:time_of_day", "Time of Day");
 #[rustfmt::skip]
 pub(crate) const UNLOADED: (&str, &str) = ("create:unloaded", "Chunk Unloaded");

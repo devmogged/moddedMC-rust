@@ -2,12 +2,14 @@
 use super::{
     carriage::Train,
     schedule_cargo::Threshold,
-    schedule_conditions::{Progress, Settings},
+    schedule_conditions::{Progress, Settings, resource_id},
     station,
 };
 use crate::release_factories::{
-    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, TIME_OF_DAY, UNLOADED,
+    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, REDSTONE_LINK,
+    TIME_OF_DAY, UNLOADED,
 };
+use crate::{linked_controller::Key, redstone_link::Frequency};
 use moddedmc_api::{
     Pos,
     content::{Content, World},
@@ -20,6 +22,7 @@ pub(super) enum Wait {
     Time { target: i64, rotation: i64 },
     Players { target: usize, at_least: bool },
     Powered,
+    Link { key: Key, inverted: bool },
     Unloaded,
 }
 
@@ -28,6 +31,31 @@ fn number(text: &str, max: u32) -> Option<u32> {
         return None;
     }
     text.parse::<u32>().ok().filter(|&n| n <= max)
+}
+
+fn frequency(text: &str) -> Option<Frequency> {
+    if text == "-" {
+        return Some(Frequency::of(&fastnbt::nbt!({})));
+    }
+    let (id, dye) = match text.split_once('#') {
+        Some((item, rgb)) if rgb.len() == 6 && rgb.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            (item, i32::from_str_radix(rgb, 16).ok()?)
+        }
+        Some(_) => return None,
+        None => (text, -1),
+    };
+    if !resource_id(id)
+        || id == "minecraft:air"
+        || crate::millstone::max_count(&fastnbt::nbt!({"id":id,"count":1i32})) <= 0
+    {
+        return None;
+    }
+    Some(Frequency::from_sample(
+        &moddedmc_api::services::create_wireless_inputs::FrequencySample {
+            item: Some(id.to_owned()),
+            dye,
+        },
+    ))
 }
 
 impl Wait {
@@ -55,6 +83,20 @@ impl Wait {
             return Some(Self::Players {
                 target: number(value, 20)? as usize,
                 at_least,
+            });
+        }
+        if settings.id == REDSTONE_LINK.0 {
+            let mut fields = text.split_ascii_whitespace();
+            let inverted = match fields.next()? {
+                "powered" => false,
+                "unpowered" => true,
+                _ => return None,
+            };
+            let first = frequency(fields.next().unwrap_or("-"))?;
+            let second = frequency(fields.next().unwrap_or("-"))?;
+            return fields.next().is_none().then_some(Self::Link {
+                key: (first, second),
+                inverted,
             });
         }
         if settings.id == POWERED.0 && text.is_empty() {
@@ -111,6 +153,15 @@ impl Wait {
                     format!("Passengers: {present}/{target}"),
                 )
             }
+            Self::Link { key, inverted } => (
+                crate::redstone_link::any_loaded_power(&key) != inverted,
+                if inverted {
+                    "Waiting for link off"
+                } else {
+                    "Waiting for link on"
+                }
+                .into(),
+            ),
             Self::Powered => {
                 let powered = station.is_some_and(|pos| {
                     world

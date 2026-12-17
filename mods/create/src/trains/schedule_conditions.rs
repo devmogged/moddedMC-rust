@@ -13,7 +13,8 @@ use std::{
 
 use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
 use crate::release_factories::{
-    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, TIME_OF_DAY, UNLOADED,
+    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, REDSTONE_LINK,
+    TIME_OF_DAY, UNLOADED,
 };
 
 #[derive(Clone, Copy)]
@@ -49,6 +50,7 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
             (TIME_OF_DAY, "minecraft:clock", "08:00 2h"),
             (PLAYER_COUNT, "create:yellow_seat", "=0"),
             (POWERED, "minecraft:redstone_torch", ""),
+            (REDSTONE_LINK, crate::redstone_link::ID, "powered"),
             (UNLOADED, "minecraft:map", ""),
         ]
         .into_iter()

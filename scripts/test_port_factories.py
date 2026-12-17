@@ -4,7 +4,9 @@ import json
 import zipfile
 from unittest.mock import patch
 
+import port_actions
 import port_factories
+import port_hooks
 import port_modules
 import port_plan
 from port_test_fixture import JavaFixture
@@ -66,8 +68,9 @@ class Factories(JavaFixture):
         self.compile_fixture({"demo/Registry": """
             import java.util.function.Supplier;
             public class Registry {
-                static class Clock {}
-                static class Bell {}
+                static abstract class Wait { abstract boolean tick(); }
+                static class Clock extends Wait { boolean tick() { return true; } }
+                static class Bell extends Wait { boolean tick() { return false; } }
                 static void define(String id, Supplier<Object> f) { throw new AssertionError(); }
                 static {
                     define("clock", Clock::new);
@@ -110,10 +113,38 @@ class Factories(JavaFixture):
         self.assertIn("demo:bell", output.read_text())
         self.assertEqual(json.loads(policy.read_text())["bindings"]["bell"], "demo.Registry$Bell")
         self.assertEqual(bind("bell"), [])
+        self.check_sibling_binding(jar, port)
         with zipfile.ZipFile(jar, "a") as z:
             z.writestr("new.txt", "unreviewed release")
         with self.assertRaisesRegex(ValueError, "recorded release"):
             bind("clock")
+
+    def check_sibling_binding(self, jar, port):
+        tests = self.root / "tests"
+        (tests / "scenarios").mkdir(parents=True)
+        for name in ("clock", "bell", "other"):
+            package = "other" if name == "other" else "demo"
+            (tests / f"scenarios/{name}.txt").write_text(f"mods target/mods/{package}.mmc\n")
+        (self.root / "docs").mkdir()
+        (self.root / "docs/MECHANICS.md").write_text("## Demo\n- [ ] Waits\n")
+        (port / "src/waits.rs").touch()
+        clock = dict(rust="src/waits.rs", mechanic=["Demo", "Waits"], scenarios=["clock"], review="Clock time")
+        path = port / "hook-checks.json"
+        path.write_text(json.dumps({"demo/Registry$Clock.tick()Z": clock}))
+        before = path.read_bytes()
+        catalog = {"demo/Registry$Wait.tick()Z": dict(kind="override", candidate="demo:wait", review="Wait")}
+        with patch.object(port_actions, "TESTS", tests), patch.object(port_hooks, "aliases", return_value=catalog):
+            args = jar, port, "bell", "clock"
+            with self.assertRaisesRegex(ValueError, "loading demo"):
+                port_factories.link_check(*args, ["other"], "Wrong package", write=True)
+            preview = port_factories.link_check(*args, ["bell"], "Ring")
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(preview, {"demo/Registry$Bell.tick()Z": dict(clock, scenarios=["bell"], review="Ring")})
+            port_factories.link_check(*args, ["bell"], "Ring", write=True)
+            saved = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "already reviewed"):
+                port_factories.link_check(*args, ["clock"], "Replace", write=True)
+            self.assertEqual(path.read_bytes(), saved)
 
     def test_conditional_registration_cannot_be_bound_as_an_unconditional_reference(self):
         ops = [("STATIC",), ("GETSTATIC", "lib/Config", "enabled", "Z"), ("IFEQ", "6"), ("STRING", "gate"),
