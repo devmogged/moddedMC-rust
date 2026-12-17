@@ -97,9 +97,11 @@ The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned m
 
 #### Food helpers and independent returns
 
-On Farmer's Delight 1.3.4, recognizing short literal effect helpers and named food conversions raises the source scan from 46 to 73 food profiles and resolves 25 item registrations, without changing previously recognized items. This comparison links holder names from the exact Java release, not a running native provider. `RABBIT_STEW_BUFF` is a food profile for an override, not a newly registered stew. Alex's Caves 2.0.2 is unchanged, and a source-only replay without external providers leaves all four locked holdouts unchanged (including 37 registered Veggies Delight foods).
+On Farmer's Delight 1.3.4, recognizing short literal effect helpers and named food conversions raises the source scan from 46 to 73 food profiles. With the matching provider's reviewed drink class, 26 additional item registrations resolve without changing previously recognized items. Alex's Caves 2.0.2 is unchanged, and a source-only replay without external providers leaves all four locked holdouts unchanged (including 37 registered Veggies Delight foods).
 
 The native item and crafting probes also ran against a synthetic plain item with both returns. It refused use with a full hunger bar, and when eaten it gave one Bowl. The same item gave one Stick and no Bowl in a Survival table craft; a use-only variant had no crafting remainder. An intentionally wrong Bowl expectation failed after the craft succeeded. This checks the distinct return paths, not the upstream stew override or Nourishment gameplay.
+
+With the matching native Farmer's Delight package installed, two fresh server runs consumed the generated Beef Stew, Chicken Soup, Bone Broth and `RABBIT_STEW_BUFF` profiles under fixture IDs. All four yielded a Bowl and applied Nourishment. The shipped Beef Stew, Chicken Soup and Bone Broth item IDs separately passed the same assertions. `RABBIT_STEW_BUFF` is a source profile for a vanilla stew override, not a newly registered item; the override and client animation were not tested.
 
 ### Structure transfer check
 
