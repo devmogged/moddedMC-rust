@@ -400,10 +400,10 @@ pub struct Recruit {
 }
 
 impl Recruit {
-    /// ICompanion suppresses the owner's broadcasts while a commander
-    /// controls this recruit. A direct Listen packet must not detach it.
+    /// Neither a commander's escort nor an active Messenger is available
+    /// for owner broadcasts. A direct Listen packet must not detach either.
     pub(crate) fn listens_to_owner(&self) -> bool {
-        self.listening && self.army_leader.is_none()
+        self.listening && self.army_leader.is_none() && !crate::special::delivering(self)
     }
 
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {

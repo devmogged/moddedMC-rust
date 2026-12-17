@@ -578,6 +578,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 let Some(mut state) = ai::state(mob) else {
                     return false;
                 };
+                let was_listening = state.listens_to_owner();
                 if state.owner != Some(owner)
                     || mob.flags() & ENTITY_ALIVE == 0
                     || mob
@@ -642,7 +643,13 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     }
                     _ => return false,
                 }
-                mobs.set_state(mob, &state.encode())
+                if !mobs.set_state(mob, &state.encode()) {
+                    return false;
+                }
+                if state.listens_to_owner() != was_listening {
+                    crate::maintenance::enqueue_groups(world, mob, &state);
+                }
+                true
             })
         })
         .flatten()
@@ -824,6 +831,16 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
     });
 }
 
+// MessengerEntity.tick uses different arrival boundaries for the two
+// legs. Compare distanceToSqr directly: sqrt(60)^2 can round above 60.
+fn messenger_arrived(squared: f64, returning: bool) -> bool {
+    if returning {
+        squared < 50.
+    } else {
+        squared <= 60.
+    }
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     let (Some(mobs), Some(entities), Some(ai), Some(owner), Some(view)) = (
         MOBS.get(),
@@ -893,7 +910,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 return;
             };
             let arrived =
-                distance(view.position, destination).powi(2) <= if returning { 50.0 } else { 60.0 };
+                messenger_arrived(ai::distance_squared(view.position, destination), returning);
             if returning && ((arrived && seconds <= 295) || seconds == 0) {
                 state.order = if position.is_some() {
                     Order::Follow
@@ -902,8 +919,16 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 };
                 state.anchor = view.position;
                 state.move_target = None;
+                // The active mission suppresses Listen. Only arrival at the
+                // owner restores it, not a timeout or an offline fallback.
+                if arrived && position.is_some() {
+                    state.listening = true;
+                }
                 if mobs.set_state(mob, &state.encode()) {
                     ai.stop(mob);
+                    if state.listens_to_owner() {
+                        crate::maintenance::enqueue_groups(world, mob, &state);
+                    }
                 }
                 return;
             }
@@ -999,8 +1024,37 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
 }
 
 #[cfg(test)]
-mod scout_tests {
+mod mission_tests {
     use super::*;
+
+    #[test]
+    fn courier_uses_different_arrival_boundaries_and_stays_unavailable_until_idle() {
+        assert!(messenger_arrived(60., false));
+        assert!(!messenger_arrived(60.001, false));
+        assert!(messenger_arrived(49.999, true));
+        assert!(!messenger_arrived(50., true));
+        let mut courier = Recruit::new(Class::Messenger, [0.; 3]);
+        courier.owner = Some([1; 16]);
+        for phase in [
+            MessengerPhase::Outbound,
+            MessengerPhase::Waiting,
+            MessengerPhase::Answering,
+            MessengerPhase::Returning,
+        ] {
+            courier.mission = Some(Mission::Messenger {
+                recipient: [2; 16],
+                delivery: Delivery::Message("hello".to_string()),
+                seconds: 30,
+                phase,
+            });
+            courier.listening = true;
+            assert!(!courier.listens_to_owner());
+            let saved = Recruit::decode(&courier.encode()).unwrap();
+            assert!(!saved.listens_to_owner());
+        }
+        courier.mission = None;
+        assert!(courier.listens_to_owner());
+    }
 
     #[test]
     fn player_reports_use_block_bearings_and_truncated_three_dimensional_range() {

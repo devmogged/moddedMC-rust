@@ -465,7 +465,6 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                             if state.owner != Some(owner)
                                 || !state.listens_to_owner()
                                 || mob.flags() & ENTITY_ALIVE == 0
-                                || crate::special::delivering(&state)
                                 || selection
                                     .as_ref()
                                     .is_some_and(|group| !group.matches(&state, owner))

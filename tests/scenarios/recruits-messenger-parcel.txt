@@ -73,8 +73,18 @@ await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if
 botselect alice
 bot cmd recruits messenger @e[tag=courier,limit=1] send alice parcel421
 await 15 Select your own nearby companion
+# Messaging owns travel and temporary immunity until the courier is back.
+cmd tick freeze
+await 15 The game is frozen
 bot cmd recruits messenger @e[tag=courier,limit=1] send bob parcel421
 await 15 Companion mission updated
+bot cmd recruits group blue assign
+await 15 Order assign: updated 0/0
+cmd damage @e[tag=courier,limit=1] 1 minecraft:generic
+await 15 Target is invulnerable to the given damage type
+bot cmd recruits ignore-orders @e[tag=courier,limit=1]
+await 15 Updated 1 owned recruits
+cmd tick unfreeze
 bot cmd recruits messenger @e[tag=courier,limit=1] send bob duplicate
 await 15 Select your own nearby companion
 cmd tick sprint 300t
@@ -142,8 +152,12 @@ await 15 The game is sprinting
 await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
 await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
 botselect alice
+# MessengerEntity.tick restores Listen on reaching the owner even after
+# Ignore, and only this idle courier is vulnerable to generic damage.
 bot cmd recruits group blue hold
 await 15 Order hold: updated 1/1
+cmd damage @e[tag=courier,limit=1] 1 minecraft:generic
+await 15 Applied 1 damage
 # Send the same courier again without loading another parcel. Neither the
 # recovered cargo nor a replayed dialog action can grant the diamonds twice.
 cmd tp bob 1050.5 101 1025.5
