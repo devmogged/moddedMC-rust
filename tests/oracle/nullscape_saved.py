@@ -86,7 +86,7 @@ def compound(data):
     return result
 
 
-def chunk(folder, x, z, *, status="minecraft:full"):
+def anvil_record(folder, x, z):
     path = folder / f"r.{x >> 5}.{z >> 5}.mca"
     with path.open("rb") as region:
         region.seek(4 * ((x & 31) + 32 * (z & 31)))
@@ -103,7 +103,11 @@ def chunk(folder, x, z, *, status="minecraft:full"):
         data = reader.decompress(raw, MAX_NBT)
         if len(raw) != length - 1 or not reader.eof or reader.unused_data:
             raise ValueError("truncated, over-limit or trailing compressed data")
-    obj = compound(data)
+    return compound(data)
+
+
+def chunk(folder, x, z, *, status="minecraft:full"):
+    obj = anvil_record(folder, x, z)
     if (obj.get("xPos"), obj.get("zPos")) != (x, z):
         raise ValueError(f"misplaced chunk {x} {z}")
     if obj.get("Status") != status or obj.get("DataVersion") != DATA_VERSION:
