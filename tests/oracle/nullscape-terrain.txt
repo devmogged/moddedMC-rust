@@ -1,7 +1,6 @@
 # Nullscape 2.0.1+26.3 (Modrinth BJjbILcf), -Seed 12345 on both servers.
-# Use a new run directory per side. Stage the hash-verified ZIP contents under
-# cache/nullscape/pack-26-3/ with pack.mcmeta at its root. Do not mix packs.
-# Compare [probe] records. A successful command alone is not a parity result.
+# See nullscape_terrain.py for intake, staging and validation commands.
+# Use a new directory per side. A successful command alone is not a parity result.
 datapack cache/nullscape/pack-26-3 nullscape
 start
 cmd datapack enable "file/nullscape" last
