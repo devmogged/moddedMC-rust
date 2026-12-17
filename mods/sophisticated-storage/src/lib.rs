@@ -274,10 +274,11 @@ struct View {
     upgrade_slots: u8,
     primary_slots: u8,
     secondary_slots: u8,
+    compression: bool,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 38;
+    const CONTEXT_LEN: usize = 39;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -293,6 +294,7 @@ impl View {
         context[35] = self.upgrade_slots;
         context[36] = self.primary_slots;
         context[37] = self.secondary_slots;
+        context[38] = u8::from(self.compression);
         context
     }
 
@@ -315,6 +317,11 @@ impl View {
             upgrade_slots: *context.get(35)?,
             primary_slots: *context.get(36)?,
             secondary_slots: *context.get(37)?,
+            compression: match context[38] {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
         })
     }
 
@@ -342,7 +349,18 @@ impl View {
 
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
-        access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        if self.compression {
+            access.fill(Access {
+                take: false,
+                insert: false,
+            });
+            access[self.upgrade_range()].fill(Access {
+                take: true,
+                insert: false,
+            });
+        } else {
+            access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        }
         access
     }
 
@@ -385,15 +403,40 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     };
-    if compression::blocks_fallback(&snapshot.nbt) {
-        return BlockUseResult::Fail;
-    }
     if packing::is_packed_bytes(&snapshot.nbt) {
         return if event.with_item && (event.main_hand || storage.is_limited()) {
             BlockUseResult::Fail
         } else {
             BlockUseResult::Pass
         };
+    }
+    if compression::blocks_fallback(&snapshot.nbt) {
+        if event.with_item {
+            return BlockUseResult::Fail;
+        }
+        let open = || {
+            let player = event.player?.as_player()?;
+            let container = Container::load(event.world, event.position)?;
+            let inventory = container.inventory()?;
+            if !compression::active(storage, inventory.entity_data()) || container.other.is_some() {
+                return None;
+            }
+            Some(open_view(
+                event.world,
+                &player,
+                container.page(0)?,
+                &container,
+            ))
+        };
+        return if open().unwrap_or(false) {
+            BlockUseResult::Consume
+        } else {
+            BlockUseResult::Fail
+        };
+    }
+    if let Some(result) = compression::install(event, storage, &snapshot) {
+        upgrade_visual::refresh(event.world, event.position);
+        return result;
     }
     if let Some(result) = paintbrush::apply(event, &snapshot) {
         return result;
@@ -469,7 +512,11 @@ fn open_view(
         return false;
     };
     let view = container.view(page);
-    let controls = page.controls(view.position);
+    let controls = if view.compression {
+        Vec::new()
+    } else {
+        page.controls(view.position)
+    };
     if !view.reachable(player) {
         return false;
     }
@@ -480,7 +527,11 @@ fn open_view(
         context: &view.encode(),
     };
     let name = names::menu_name(&container.snapshot.nbt);
-    let mut title = page.title(name.as_deref().unwrap_or(storage.name));
+    let mut title = if view.compression {
+        "Compression Upgrade (remove only)".to_owned()
+    } else {
+        page.title(name.as_deref().unwrap_or(storage.name))
+    };
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
@@ -492,10 +543,17 @@ fn open_view(
         slots,
         &view.limits(page),
         Some(menu_capacity),
-        Some(stack_upgrades::convert),
+        if view.compression {
+            None
+        } else {
+            Some(stack_upgrades::convert)
+        },
         load,
     );
-    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
+    opened
+        && (view.compression
+            || view.upgrade_slots < 2
+            || api.routes.enable(player, menu, view.menu_id()))
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -532,10 +590,15 @@ fn valid_menu(event: Validity<'_>) -> bool {
     }
     view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
-            !compression::blocks_fallback(&container.snapshot.nbt)
-                && container
-                    .page(view.page)
-                    .is_some_and(|page| container.view(page) == view)
+            container
+                .page(view.page)
+                .is_some_and(|page| container.view(page) == view)
+                && (!view.compression
+                    || view.page == 0
+                        && container.other.is_none()
+                        && container.inventory().is_some_and(|inventory| {
+                            compression::active(container.storage, inventory.entity_data())
+                        }))
         })
 }
 
@@ -566,12 +629,19 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(page) = container.page(view.page) else {
         return;
     };
-    if compression::blocks_fallback(&container.snapshot.nbt) || container.view(page) != view {
+    if container.view(page) != view {
         return;
     }
     let Some(mut inventory) = container.inventory() else {
         return;
     };
+    if view.compression {
+        if compression::remove(&mut event, &container, page, view, inventory).is_some() {
+            upgrade_visual::refresh(world, container.position);
+            container.update_comparators(world);
+        }
+        return;
+    }
     let Some(before) = event.change.before_slots() else {
         return;
     };

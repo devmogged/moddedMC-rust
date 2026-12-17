@@ -15,8 +15,7 @@ const STORAGE_UPGRADE: &str = "sophisticatedstorage:compression_upgrade";
 const PHYSICAL_MODE: &str = "sophisticatedstorage:compression_physical_v1";
 
 /// A separate persisted mode prevents old/catalog-only upgrade items from
-/// silently acquiring a new storage interpretation. Native installation is
-/// intentionally still withheld until its refusal/removal surface is complete.
+/// silently acquiring a new storage interpretation.
 pub(crate) fn blocks_fallback(bytes: &[u8]) -> bool {
     fastnbt::from_bytes::<Compound>(bytes)
         .ok()
@@ -32,6 +31,114 @@ pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool 
             [Value::Compound(upgrade)] if crate::filters::item_id(upgrade) == Some(STORAGE_UPGRADE)
                 && upgrade.get("count") == Some(&Value::Int(1))
         )
+}
+
+pub(crate) fn install(
+    event: &moddedmc_api::interaction::UseBlock<'_>,
+    storage: &crate::blocks::Storage,
+    snapshot: &moddedmc_api::content::EntitySnapshot,
+) -> Option<moddedmc_api::interaction::BlockUseResult> {
+    use moddedmc_api::interaction::BlockUseResult;
+    if !event.with_item {
+        return None;
+    }
+    let hand = event.stack.read()?;
+    let mut upgrade = decode_stack(&hand)?;
+    if crate::filters::item_id(&upgrade) != Some(STORAGE_UPGRADE) {
+        return None;
+    }
+    let install = || {
+        if event.creative
+            || !event.main_hand
+            || event.player?.as_player().is_none()
+            || event.face != crate::limited::Direction::read(event.state)?.front
+            || storage.is_limited()
+            || storage.family != crate::blocks::Family::Barrel
+            || snapshot.state != event.state
+        {
+            return None;
+        }
+        crafting::require().ok()?.require_match_placement().ok()?;
+        let Value::Int(count) = upgrade.insert("count".into(), Value::Int(1))? else {
+            return None;
+        };
+        if count <= 0 {
+            return None;
+        }
+        let mut inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
+        let configured = crate::upgrade_slots::count(storage, inventory.entity_data());
+        if configured == 0
+            || inventory.capacity() < DEFAULT_MAX
+            || crate::locking::is_locked(inventory.entity_data())
+            || inventory
+                .page_stacks(0..DEFAULT_MAX)?
+                .into_iter()
+                .any(|slot| slot.is_some())
+            || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
+        {
+            return None;
+        }
+        let mut slots = vec![None; configured];
+        slots[0] = Some(upgrade);
+        crate::stack_upgrades::write_slots(inventory.entity_data_mut(), slots);
+        inventory
+            .entity_data_mut()
+            .insert(PHYSICAL_MODE.into(), Value::Byte(1));
+        let remainder = crate::limited::remainder(&hand, count - 1)?;
+        Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
+    };
+    Some(if install().unwrap_or(false) {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+/// The only accessible control while a compression bank is active is taking
+/// the exact installed upgrade. The locked physical bank is never projected as
+/// additional stock and never changes in the removal transaction.
+pub(crate) fn remove(
+    event: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
+    container: &crate::double_chests::Container,
+    page: crate::pages::Page,
+    view: crate::View,
+    mut inventory: Inventory,
+) -> Option<()> {
+    if !active(container.storage, inventory.entity_data())
+        || container.other.is_some()
+        || event.change.slots().len() != page.menu_slots()
+    {
+        return None;
+    }
+    let mut expected = event.change.before_slots()?;
+    if !inventory.matches_page(page.range(), expected.by_ref().take(page.item_count()))
+        || !inventory.matches_page(page.range(), event.change.slots().take(page.item_count()))
+    {
+        return None;
+    }
+    let before =
+        crate::stack_upgrades::decode_slots(expected.take(usize::from(view.upgrade_slots)))?;
+    let after = crate::stack_upgrades::decode_slots(
+        event
+            .change
+            .slots()
+            .skip(usize::from(view.upgrade_start))
+            .take(usize::from(view.upgrade_slots)),
+    )?;
+    let saved = crate::stack_upgrades::read_slots(
+        inventory.entity_data(),
+        usize::from(view.upgrade_slots),
+    )?;
+    if before != saved || after.iter().any(Option::is_some) || before.iter().flatten().count() != 1
+    {
+        return None;
+    }
+    crate::stack_upgrades::write_slots(inventory.entity_data_mut(), after);
+    inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
+    let replacement = inventory.encode()?;
+    event
+        .commit_block_entity(container.position, &container.snapshot, &replacement)
+        .then_some(())
 }
 
 const DEFAULT_MAX: usize = 5;

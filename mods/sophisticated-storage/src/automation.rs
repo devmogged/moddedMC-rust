@@ -577,6 +577,7 @@ pub(crate) fn persist_with(
         upgrade_slots: upgrade_slots as u8,
         primary_slots: inventory.capacity() as u8,
         secondary_slots: 0,
+        compression: compression::blocks_fallback(&snapshot.nbt),
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
