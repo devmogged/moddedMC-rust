@@ -299,7 +299,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
 }
 
 pub fn tick(world: World<'_>, e: Entity<'_>) {
-    let (Ok(m), Some(v)) = (mobs::require(), e.view()) else {
+    let Some(v) = e.view() else {
         return;
     };
     let mut s = State::load(e);
@@ -351,10 +351,9 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
             VARIANTS[s.variant.min(2)],
         );
     }
-    // Native cod handles air depletion and dry-out damage between ticks.
-    if let Ok(bytes) = serde_json::to_vec(&s) {
-        m.set_state(e, &bytes);
-    }
+    // Goals and bucket restoration read this same state. Writing the old
+    // fallback instead leaves glideIn frozen at its last goal update.
+    s.save(e);
 }
 
 pub fn hurt(world: World<'_>, e: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {

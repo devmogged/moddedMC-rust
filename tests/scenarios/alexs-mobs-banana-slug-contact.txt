@@ -1,0 +1,31 @@
+# EntityBananaSlug attaches on a vertical collision, not just a sturdy full cube.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart observer
+await 30 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 1032.5 150 1032.5
+await-cmd 40 ^Test passed && execute if loaded 1024 150 1024 if loaded 1039 150 1039
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+cmd setblock 1027 151 1027 minecraft:stone_slab[type=top]
+cmd tick freeze
+await 15 The game is frozen
+cmd summon alexsmobs:banana_slug 1027.5 150.95 1027.5 {PersistenceRequired:1b,Motion:[0d,0.4d,0d]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:banana_slug]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+cmd data get entity @e[type=alexsmobs:banana_slug,limit=1] Pos
+cmd data get entity @e[type=alexsmobs:banana_slug,limit=1] Motion
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:banana_slug,limit=1] NoGravity
+# Losing the surface releases the attachment, then native gravity brings it to the floor.
+cmd setblock 1027 151 1027 minecraft:air
+cmd tick sprint 30t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute as @e[type=alexsmobs:banana_slug,limit=1] if entity @s[nbt={OnGround:1b}] unless entity @s[nbt={NoGravity:1b}]
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity @e[type=alexsmobs:banana_slug,limit=1] Health
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
