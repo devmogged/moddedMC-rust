@@ -103,11 +103,16 @@ class ArtTest(unittest.TestCase):
         texture = "assets/demo/textures/block/rotor.png"
         source = "assets/demo/models/block/release_rotor.json"
         wrapper = "assets/demo/models/item/rotor.json"
-        release = {obj: b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+        mtl = "assets/demo/models/block/rotor.mtl"
+        parent = "assets/demo/models/block/rotor_materials.json"
+        release = {obj: b"mtllib rotor.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
                         b"usemtl rotor\nf 1/1 2/2 3/3\n",
                    texture: PIXEL, wrapper: {"parent": "demo:block/release_rotor"},
+                   mtl: b"newmtl rotor\nmap_Kd #rotor\n",
+                   parent: {"textures": {"metal": "demo:block/rotor"}},
                    source: {"loader": "neoforge:obj", "model": "demo:models/block/rotor.obj",
-                            "flip_v": True, "display": display}}
+                            "flip_v": True, "display": display, "parent": "demo:block/rotor_materials",
+                            "textures": {"rotor": "#metal"}}}
         self.release(release)
         report, staged = port_art.stage(self.port, [self.jar])
         self.assertEqual(report["obj_items"], 1)
@@ -116,6 +121,11 @@ class ArtTest(unittest.TestCase):
         scoped, _ = port_art.stage(self.port, [self.jar], registered=registered,
                                    select=["demo:rotor"], only_registered=True)
         self.assertEqual(scoped["obj_items"], 1)
+        release[parent]["textures"]["metal"] = "demo:block/wrong"
+        self.release(release)
+        with self.assertRaisesRegex(ValueError, "release OBJ item texture differs"):
+            port_art.stage(self.port, [self.jar])
+        release[parent]["textures"]["metal"] = "demo:block/rotor"
         release[source]["display"] = {"gui": {"rotation": [30, 45, 0]}}
         self.release(release)
         with self.assertRaisesRegex(ValueError, "source or transforms differ"):

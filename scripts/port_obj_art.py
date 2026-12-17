@@ -1,6 +1,7 @@
 """Audit the bounded OBJ display parts converted by the native host."""
 
 import math
+import re
 
 from port_jar import decode
 from port_model_report import valid_id
@@ -149,6 +150,68 @@ def item_transforms(model):
     return display
 
 
+def release_item_materials(model, part, read):
+    """Match each native OBJ material to the release MTL's resolved texture alias."""
+    obj = asset(part["obj"], "models", ".obj")
+    lines = read(obj, stage=False).decode("utf-8").splitlines()
+    libraries = [line.split() for line in lines if line.split()[:1] == ["mtllib"]]
+    if not libraries:
+        return
+    if (len(libraries) != 1 or len(libraries[0]) != 2
+            or not re.fullmatch(r"[a-z0-9_-]+\.mtl", libraries[0][1])):
+        raise ValueError(f"unsupported OBJ material library in {obj}")
+    material_file = obj.rsplit("/", 1)[0] + "/" + libraries[0][1]
+    maps = {}
+    current = None
+    for line in read(material_file, stage=False).decode("utf-8").splitlines():
+        tokens = line.split()
+        if tokens[:1] == ["newmtl"]:
+            if len(tokens) != 2 or tokens[1] in maps:
+                raise ValueError(f"invalid OBJ material in {material_file}")
+            current = tokens[1]
+            maps[current] = None
+        elif tokens[:1] == ["map_Kd"]:
+            if len(tokens) != 2 or current is None or maps[current] is not None:
+                raise ValueError(f"invalid OBJ diffuse map in {material_file}")
+            maps[current] = tokens[1]
+
+    textures = {}
+    seen = set()
+    while True:
+        current_textures = model.get("textures", {})
+        if not isinstance(current_textures, dict):
+            raise ValueError("invalid OBJ item texture table")
+        for key, value in current_textures.items():
+            textures.setdefault(key, value)
+        parent = model.get("parent")
+        if not isinstance(parent, str) or ":" not in parent or parent.startswith("minecraft:"):
+            break
+        if not valid_id(parent) or parent in seen or len(seen) >= 16:
+            raise ValueError("invalid OBJ item texture inheritance")
+        seen.add(parent)
+        namespace, path = parent.split(":", 1)
+        parent_file = f"assets/{namespace}/models/{path}.json"
+        model = decode(read(parent_file, stage=False), parent_file)[0]
+        if not isinstance(model, dict):
+            raise ValueError(f"invalid OBJ item parent {parent_file}")
+
+    for material, expected in part["textures"].items():
+        value = maps.get(material)
+        aliases = set()
+        while isinstance(value, str) and value.startswith("#"):
+            if value in aliases or len(aliases) >= 32:
+                raise ValueError(f"circular OBJ item texture alias {value}")
+            aliases.add(value)
+            value = textures.get(value[1:])
+        if isinstance(value, str) and ":" not in value:
+            value = "minecraft:" + value
+        if not valid_id(value):
+            raise ValueError(f"unresolved OBJ item texture for {material} in {material_file}")
+        namespace, path = value.split(":", 1)
+        if f"{namespace}:textures/{path}.png" != expected:
+            raise ValueError(f"release OBJ item texture differs for {material} in {material_file}")
+
+
 def check_items(namespace, read, visit, served, client, selected=None):
     """An opt-in inventory mesh must resolve to a shared native part and a vanilla fallback."""
     base = f"assets/{namespace}"
@@ -190,6 +253,7 @@ def check_items(namespace, read, visit, served, client, selected=None):
         transforms = item_transforms(stock)
         if "loader" in stock:
             raise ValueError(f"non-vanilla item mesh fallback {fallback}")
+        check(part, namespace, key, read, visit, served, client)
         if served:
             item_name = f"{base}/items/{item}.json"
             expected = {"model": {"type": "minecraft:model", "model": row["fallback"]}}
@@ -208,6 +272,6 @@ def check_items(namespace, read, visit, served, client, selected=None):
             if (item_transforms(model) != transforms or model.get("model") != part["obj"]
                     or model.get("loader") not in {"forge:obj", "neoforge:obj"} or model.get("flip_v") is not True):
                 raise ValueError(f"release OBJ item source or transforms differ in {source}")
-        check(part, namespace, key, read, visit, served, client)
+            release_item_materials(model, part, read)
         visit(fallback, name)
     return len(items)

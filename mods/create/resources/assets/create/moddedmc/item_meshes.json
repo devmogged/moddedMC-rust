@@ -3,5 +3,10 @@
     "part": "crushing_wheel",
     "source": "create:block/crushing_wheel/item",
     "fallback": "create:block/moddedmc/mesh_item/crushing_wheel"
+  },
+  "mechanical_roller": {
+    "part": "mechanical_roller",
+    "source": "create:block/mechanical_roller/item",
+    "fallback": "create:block/moddedmc/mesh_item/mechanical_roller"
   }
 }
