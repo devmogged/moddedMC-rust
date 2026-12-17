@@ -412,7 +412,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if compression::blocks_fallback(&snapshot.nbt) {
         if event.with_item {
-            return BlockUseResult::Fail;
+            return BlockUseResult::TryEmptyHand;
         }
         let open = || {
             let player = event.player?.as_player()?;
