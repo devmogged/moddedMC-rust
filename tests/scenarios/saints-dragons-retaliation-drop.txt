@@ -1,0 +1,45 @@
+mods target/mods/saints-dragons.mmc
+# A pig is on the Raevyx prey list, but a retaliation kill is not a hunt.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+await 10 Set minecraft:overworld to 18000
+cmd tp tester 1025.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Keep this ground hunting fixture below the flight ceiling.
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn raevyx 1025 100 1025
+await 30 saintsdragons:raevyx: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..16,sort=nearest,limit=1] add hunger_test
+await 10 Added tag
+cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+# Hunger 70 allows eating, but is above the 60 threshold for starting a hunt.
+cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
+await 10 Modified entity data
+cmd summon minecraft:pig 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
+await 10 Summoned new Pig
+cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
+await 10 Applied 1 damage to Ravager
+await-cmd 30 ^Test passed && execute unless entity @e[tag=challenger]
+# Wait out the 60-tick fresh-drop search window. The pork must not be consumed.
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:porkchop"}}]
+cmd tick unfreeze
+reject-log (?i)saintsdragons:raevyx_eat|panicked|failed to register|\[bot\] error
+bot quit
+stop
