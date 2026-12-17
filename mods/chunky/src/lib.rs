@@ -559,6 +559,7 @@ static TASKS: LazyLock<Mutex<Tasks>> = LazyLock::new(|| {
 static DRAINED: Condvar = Condvar::new();
 
 enum Event {
+    Region(Option<Box<[u8; 1024]>>),
     Chunk {
         index: u64,
         pos: ChunkPos,
@@ -1014,7 +1015,8 @@ fn run(
         }
         let paused = || task.paused.load(Relaxed) || task.paused_for_players.load(Relaxed);
         rate.update(now, task.rate_limit.load(Relaxed));
-        while sent < total && pending.len() < limit && !paused() && !ended() {
+        let active = || !paused() && !ended();
+        while sent < total && pending.len() < limit && !cache.waiting() && active() {
             let Some(&pos) = positions.peek() else {
                 task.stopping.store(true, Relaxed);
                 break;
@@ -1028,10 +1030,20 @@ fn run(
                 task.done.fetch_add(1, Relaxed);
                 continue;
             }
-            let status = if config.force_load_existing_chunks {
-                moddedmc_api::abi::REGION_STATUS_UNKNOWN
-            } else {
-                cache.status(chunks, &task.world, pos)
+            // A cold saved region can take longer than the checkpoint interval.
+            // Keep handling pause, cancel, completions and checkpoints meanwhile.
+            let Some(status) = cache.poll(
+                pos,
+                config.force_load_existing_chunks,
+                active,
+                |ChunkPos(x, z)| {
+                    let events = task.events.clone();
+                    chunks.region_status(&task.world, x, z, move |status| {
+                        let _ = events.send(Event::Region(status.map(Box::new)));
+                    })
+                },
+            ) else {
+                break;
             };
             if status == moddedmc_api::abi::REGION_STATUS_FULL {
                 positions.next();
@@ -1074,7 +1086,8 @@ fn run(
             pending.insert(sent, generation);
             sent += 1;
         }
-        if pending.is_empty() && (sent == total || ended()) {
+        // A stopped worker must drain the accepted region callback too.
+        if pending.is_empty() && !cache.waiting() && (sent == total || ended()) {
             break;
         }
 
@@ -1091,13 +1104,18 @@ fn run(
             checkpoint_at = now + PROGRESS_EVERY;
         }
         let next_periodic = checkpoint_at.min(report_at).min(player_check_at);
-        let next_wake =
-            if sent < total && pending.len() < limit && !paused() && !ended() && rate.limit > 0 {
-                next_periodic.min(rate.wake_at(now, pending.len()))
-            } else {
-                next_periodic
-            };
+        let next_wake = if sent < total
+            && pending.len() < limit
+            && !cache.waiting()
+            && active()
+            && rate.limit > 0
+        {
+            next_periodic.min(rate.wake_at(now, pending.len()))
+        } else {
+            next_periodic
+        };
         match receive.recv_timeout(next_wake.saturating_duration_since(Instant::now())) {
+            Ok(Event::Region(status)) => cache.complete(status),
             Ok(Event::Chunk {
                 index,
                 pos,

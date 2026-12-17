@@ -257,19 +257,54 @@ fn append_interior(
 #[derive(Default)]
 pub(super) struct RegionCache {
     regions: HashMap<ChunkPos, Box<[u8; 1024]>>,
+    pending: Option<ChunkPos>,
 }
 
 impl RegionCache {
-    pub fn status(&mut self, chunks: Chunks, dimension: &str, pos: ChunkPos) -> u8 {
+    pub fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// The next position stays at the head of the iterator until its status is
+    /// ready. The host owns one callback; only the worker can advance the task.
+    pub fn poll(
+        &mut self,
+        pos: ChunkPos,
+        force: bool,
+        active: impl Fn() -> bool,
+        request: impl FnOnce(ChunkPos) -> bool,
+    ) -> Option<u8> {
+        if self.waiting() || !active() {
+            return None;
+        }
+        if force {
+            return Some(REGION_STATUS_UNKNOWN);
+        }
         let (region, index) = Self::key(pos);
-        if self.regions.len() >= 128 && !self.regions.contains_key(&region) {
+        if let Some(statuses) = self.regions.get(&region) {
+            return Some(statuses[index]);
+        }
+        self.pending = Some(region);
+        if request(region) {
+            return None;
+        }
+        // Rejected requests own no callback. Keep the previous fallback and
+        // recheck a pause/cancellation that arrived inside the host call.
+        self.complete(None);
+        active().then_some(REGION_STATUS_UNKNOWN)
+    }
+
+    pub fn complete(&mut self, status: Option<Box<[u8; 1024]>>) {
+        let Some(region) = self.pending.take() else {
+            return;
+        };
+        if self.regions.len() >= 128 {
             self.regions.clear();
         }
-        self.regions.entry(region).or_insert_with(|| {
-            Box::new(
-                region_status(chunks, dimension, region).unwrap_or([REGION_STATUS_UNKNOWN; 1024]),
-            )
-        })[index]
+        self.regions.insert(
+            region,
+            status.unwrap_or_else(|| Box::new([REGION_STATUS_UNKNOWN; 1024])),
+        );
     }
 
     pub fn set_full(&mut self, pos: ChunkPos) {
@@ -289,4 +324,121 @@ impl RegionCache {
 
 pub(super) fn requires_full_generation(status: u8) -> bool {
     matches!(status, REGION_STATUS_EMPTY | REGION_STATUS_PARTIAL)
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn delayed_read_never_dispatches_after_pause_or_cancel() {
+        let active = Cell::new(true);
+        let pos = ChunkPos(-1, 33);
+        let mut cache = RegionCache::default();
+        let running = || active.get();
+        let first = cache.poll(pos, false, running, |region| {
+            assert_eq!(region, ChunkPos(-1, 1));
+            true
+        });
+        assert_eq!(first, None);
+        assert!(cache.waiting());
+        // A checkpoint, wake or switch to force-load cannot overtake this read.
+        assert_eq!(cache.poll(pos, true, running, |_| unreachable!()), None);
+        active.set(false);
+        let mut states = Box::new([REGION_STATUS_FULL; 1024]);
+        states[63] = REGION_STATUS_PARTIAL;
+        cache.complete(Some(states));
+        assert!(!cache.waiting());
+        for force in [false, true] {
+            assert_eq!(cache.poll(pos, force, running, |_| unreachable!()), None);
+        }
+        // Only an explicit resume can release the same queued coordinate.
+        active.set(true);
+        assert_eq!(
+            cache.poll(pos, false, running, |_| unreachable!()),
+            Some(REGION_STATUS_PARTIAL)
+        );
+        cache.set_full(pos);
+        assert_eq!(
+            cache.poll(pos, false, running, |_| unreachable!()),
+            Some(REGION_STATUS_FULL)
+        );
+    }
+
+    #[test]
+    fn completion_cannot_skip_a_checkpoint_or_overtake_the_next_position() {
+        use crate::Event;
+        use std::sync::mpsc;
+
+        let mut cache = RegionCache::default();
+        let (tx, rx) = mpsc::channel();
+        let pos = ChunkPos(16, -1);
+        let mut submitted = Vec::new();
+        let mut queue = [pos, ChunkPos(32, -1)].into_iter().peekable();
+        let cancelled = Cell::new(false);
+        let active = || !cancelled.get();
+        let mut pump = |cache: &mut RegionCache| {
+            let next = *queue.peek().unwrap();
+            if cache
+                .poll(next, false, active, |region| {
+                    assert_eq!(region, ChunkPos(0, -1));
+                    tx.send(Event::Checkpoint).unwrap();
+                    true
+                })
+                .is_some()
+            {
+                submitted.push(queue.next().unwrap());
+            }
+        };
+        pump(&mut cache);
+        // Before the delayed reply, a checkpoint and a cancel both wake the worker.
+        assert!(matches!(rx.try_recv().unwrap(), Event::Checkpoint));
+        pump(&mut cache);
+        cancelled.set(true);
+        tx.send(Event::Wake).unwrap();
+        tx.send(Event::Region(Some(Box::new([REGION_STATUS_EMPTY; 1024]))))
+            .unwrap();
+        assert!(matches!(rx.try_recv().unwrap(), Event::Wake));
+        pump(&mut cache);
+        assert!(cache.waiting());
+        let Event::Region(status) = rx.try_recv().unwrap() else {
+            panic!("duplicate lookup");
+        };
+        cache.complete(status);
+        pump(&mut cache);
+        assert!(!cache.waiting());
+        assert!(submitted.is_empty());
+        assert_eq!(queue.peek(), Some(&pos));
+    }
+
+    #[test]
+    fn rejected_or_unavailable_status_does_not_wait_or_mark_chunks_full() {
+        let active = Cell::new(true);
+        let mut cache = RegionCache::default();
+        let pos = ChunkPos(0, 0);
+        let running = || active.get();
+        // A rejected host call may have raced with shutdown.
+        assert_eq!(
+            cache.poll(pos, false, running, |_| {
+                active.set(false);
+                false
+            }),
+            None
+        );
+        assert!(!cache.waiting());
+        active.set(true);
+        assert_eq!(
+            cache.poll(pos, false, running, |_| unreachable!()),
+            Some(REGION_STATUS_UNKNOWN)
+        );
+        let other = ChunkPos(32, 0);
+        assert_eq!(cache.poll(other, false, running, |_| true), None);
+        cache.complete(None);
+        assert!(!cache.waiting());
+        assert_eq!(
+            cache.poll(other, false, running, |_| unreachable!()),
+            Some(REGION_STATUS_UNKNOWN)
+        );
+    }
 }
