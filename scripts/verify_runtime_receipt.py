@@ -1,6 +1,6 @@
 """Read-only Windows host/package handoff check from the repository root.
 
-python scripts/verify_runtime_receipt.py cache/scenario-results/dot-host-50327ecc.json --base HEAD
+Usage: python scripts/verify_runtime_receipt.py handoff.json --base origin/main
 The input receipt is an independently accepted digest record, not an attestation.
 Host receipt fields: root, engine (engine/pumpkin gitlink), api, path, host, bot. Optional packages:
 [{"mod":"slug","root":"build commit","tree":"mod tree","api":"SDK tree","engine":"gitlink",
@@ -8,7 +8,13 @@ Host receipt fields: root, engine (engine/pumpkin gitlink), api, path, host, bot
   "id":"declared mod ID","version":"mod version","abi":1}].
 Relative files stay in this checkout's target; an external package needs an
 explicit --approved-package file. Run in the host artifact owner's
-checkout. No fetching, launching, or runtime/graphical compatibility claim.
+checkout. Launch from the verified versioned path, never rotating Cargo output.
+The checker separately verifies the mode-160000 engine/pumpkin gitlink and
+reports the mode-040000 engine source tree. Rerun on host-affecting base changes.
+
+JSON phase artifact_preflight: ready (exit 0), stale_inputs (exit 1), or
+blocked (exit 2). Gameplay is always not_run. Report setup timeouts and
+gameplay failures separately. No fetching, launching, or runtime claim.
 """
 import argparse
 import hashlib
@@ -202,7 +208,8 @@ def preflight_outcome(result):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("receipt", help="JSON path or - for standard input")
     parser.add_argument("--approved-package", action="append", type=Path, default=[],
                         help="one explicitly approved absolute canonical .mmc path")
