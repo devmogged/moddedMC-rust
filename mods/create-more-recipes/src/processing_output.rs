@@ -99,7 +99,7 @@ impl ProcessingOutput {
     }
 }
 
-fn json_to_nbt(value: &Json) -> Option<Value> {
+pub(super) fn json_to_nbt(value: &Json) -> Option<Value> {
     match value {
         Json::Null => None,
         Json::Bool(v) => Some(Value::Byte(i8::from(*v))),

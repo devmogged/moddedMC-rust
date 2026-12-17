@@ -418,6 +418,23 @@ matching stack per successful target, the total number of marked stacks
 and no other loose stacks in the work area, both before and after reload.
 Naturally dropped items in distant chunks or deep caves are not outputs.
 
+For a non-consumed catalyst and a carrier holding one result stack, use
+`machine.catalyst` as in the [fan fixture](../tests/fixtures/cmr-fan-predicates.toml).
+Specify the `carrier` block, its `held` stack and `buffer` list paths, and
+a local `datapack` name. Supply one to nine stations with distinct carrier
+`pos` and catalyst `site`, expected `block` state, `input` and `count`.
+Choose either `retain = true` or a distinct `output` and `per_input` count.
+Finish with a working control so refusal is observed after processing.
+The fixture prepares the powered stations and leaves the player empty.
+
+Use `marker` and optional `detail` for integer `Marker` and `Detail` in
+custom data, and `repair` for a separate repair cost. Label same-item
+payouts with distinct input markers (retained) or `result_marker` values
+(converted). The Survival bot checks one debit at a time, confirms the
+catalyst and carrier after a saved crash, then collects every payout.
+A final restart checks the player totals, empty buffers and local drops.
+These are saved-state checks, not an injected mid-transaction failure.
+
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
 Describe each source once and give its destination in `to` with `pos`, `path`,

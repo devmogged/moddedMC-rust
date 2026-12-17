@@ -625,6 +625,15 @@ def fixture_steps(field, source):
     return source.strip()
 
 
+def datapack_steps(pack):
+    if not isinstance(pack, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", pack):
+        raise ValueError("expected a single local datapack fixture name")
+    return f"datapack tests/fixtures/{pack} {pack}", [
+        f'cmd datapack enable "file/{pack}" last',
+        f"await 30 Loaded datapack '{pack}'|already enabled",
+    ]
+
+
 def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
     """For in-place recipes, kill after a saved partial result, not at an invented transfer hook."""
     checkpoint = row["machine"]["checkpoint"]
@@ -634,11 +643,8 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
     steps = [package_line(row)]
     enable = []
     if "datapack" in checkpoint:
-        pack = checkpoint["datapack"]
-        if not isinstance(pack, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", pack):
-            raise ValueError("expected a single local datapack fixture name")
-        steps.append(f"datapack tests/fixtures/{pack} {pack}")
-        enable = [f'cmd datapack enable "file/{pack}" last', f"await 30 Loaded datapack '{pack}'|already enabled"]
+        stage, enable = datapack_steps(checkpoint["datapack"])
+        steps.append(stage)
     if "config" in checkpoint:
         pair = checkpoint["config"]
         if (not isinstance(pair, list) or len(pair) != 2 or not all(
@@ -658,6 +664,9 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
 def machine_cases(row):
     """Observe an armed automatic recipe before a retry and after one complete operation."""
     machine = row["machine"]
+    if isinstance(machine, dict) and "catalyst" in machine:
+        from port_catalyst_checks import catalyst_case
+        return catalyst_case(row, package_line, fixture_steps, datapack_steps, encode_steps)
     if isinstance(machine, dict) and "fluid_recipe" in machine:
         from port_fluid_machine_checks import block_recipe_checkpoint
         return block_recipe_checkpoint(row, checkpoint_case)

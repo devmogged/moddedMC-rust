@@ -79,37 +79,134 @@ fn still_fluid(id: &str) -> String {
     }
 }
 
+// An unfamiliar predicate is not an item wildcard. A custom catalyst wins
+// over Create's built-in fan type, so reject the complete recipe before
+// advertising its catalyst, even for an unsupported alternative.
 fn item_ingredient(
     value: &Json,
     tags: &impl Fn(&str, &str) -> Vec<String>,
     out: &mut HashSet<String>,
-) {
+) -> Option<()> {
     match value {
-        Json::String(id) => {
+        Json::String(id) if !id.is_empty() => {
             if let Some(tag) = id.strip_prefix('#') {
-                out.extend(tags("item", tag));
+                out.extend(tags("item", &canonical(tag)));
             } else {
                 out.insert(canonical(id));
             }
         }
-        Json::Array(values) => {
+        Json::Array(values) if !values.is_empty() => {
             for value in values {
-                item_ingredient(value, tags, out);
+                item_ingredient(value, tags, out)?;
             }
         }
-        Json::Object(value) => {
+        Json::Object(value) if value.len() == 1 => {
             if let Some(id) = value.get("item").and_then(Json::as_str) {
                 out.insert(canonical(id));
-            } else if let Some(tag) = value.get("tag").and_then(Json::as_str) {
-                out.extend(tags("item", tag));
+            } else {
+                out.extend(tags("item", &canonical(value.get("tag")?.as_str()?)));
             }
         }
-        _ => {}
+        _ => return None,
+    }
+    Some(())
+}
+
+enum Predicate {
+    Item,
+    Strict(Vec<u8>),
+    Selected(Vec<(String, Vec<u8>)>),
+}
+
+impl Predicate {
+    fn matches(&self, actual: &[u8], stacks: ItemStacks) -> bool {
+        match self {
+            Self::Item => true,
+            Self::Strict(template) => {
+                stacks.matches_components(actual, template, true, true) == Some(true)
+            }
+            Self::Selected(components) => components
+                .iter()
+                .all(|(key, value)| stacks.component(actual, key).as_ref() == Some(value)),
+        }
     }
 }
 
+fn component_items(
+    raw: &Json,
+    tags: &impl Fn(&str, &str) -> Vec<String>,
+) -> Option<HashSet<String>> {
+    let mut ids = HashSet::new();
+    match raw {
+        Json::String(_) => item_ingredient(raw, tags, &mut ids)?,
+        Json::Array(values) => {
+            for value in values {
+                let id = value.as_str()?;
+                if id.is_empty() || id.starts_with('#') {
+                    return None;
+                }
+                ids.insert(canonical(id));
+            }
+        }
+        _ => return None,
+    }
+    (!ids.is_empty()).then_some(ids)
+}
+
+fn parse_input(
+    raw: &Json,
+    tags: &impl Fn(&str, &str) -> Vec<String>,
+    stacks: ItemStacks,
+) -> Option<HashMap<String, Predicate>> {
+    if raw.get("type").is_none() {
+        let mut ids = HashSet::new();
+        item_ingredient(raw, tags, &mut ids)?;
+        ids.retain(|id| stacks.registry_id(id).is_some());
+        return (!ids.is_empty())
+            .then(|| ids.into_iter().map(|id| (id, Predicate::Item)).collect());
+    }
+    // NeoForge DataComponentIngredient: partial means equality of each
+    // named component, not a subset match inside a custom-data compound.
+    if raw.get("type")?.as_str()? != "neoforge:components"
+        || raw
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "type" | "items" | "components" | "strict"))
+    {
+        return None;
+    }
+    let ids = component_items(raw.get("items")?, tags)?;
+    let components = raw.get("components")?.as_object()?;
+    let strict = raw.get("strict").map_or(Some(false), Json::as_bool)?;
+    let mut inputs = HashMap::new();
+    for id in ids {
+        let output =
+            ProcessingOutput::parse(&serde_json::json!({"id":id,"components":components}))?;
+        let template = output.encode(stacks)?;
+        let mut selected = Vec::new();
+        for (key, expected) in components {
+            let actual = stacks.component(&template, key)?;
+            let saved: HashMap<String, Value> = fastnbt::from_bytes(&actual).ok()?;
+            // A malformed patch must not silently turn into a default.
+            if saved.get("value")? != &crate::processing_output::json_to_nbt(expected)? {
+                return None;
+            }
+            selected.push((key.clone(), actual));
+        }
+        inputs.insert(
+            id,
+            if strict {
+                Predicate::Strict(template)
+            } else {
+                Predicate::Selected(selected)
+            },
+        );
+    }
+    Some(inputs)
+}
+
 struct Recipe {
-    inputs: HashSet<String>,
+    inputs: HashMap<String, Predicate>,
     blocks: HashSet<String>,
     fluids: HashSet<String>,
     results: Vec<u8>,
@@ -120,20 +217,26 @@ impl Recipe {
         raw: &Json,
         tags: &impl Fn(&str, &str) -> Vec<String>,
         block_item: &impl Fn(&str) -> Option<String>,
+        stacks: ItemStacks,
     ) -> Option<Self> {
         if raw.get("type")?.as_str()? != "cmr:custom_fan" {
             return None;
         }
-        let mut item_inputs = Vec::new();
+        let mut input = None;
+        let mut blocks = HashSet::new();
         let mut fluids = HashSet::new();
-        let mut fluid_count = 0;
+        let mut have_block = false;
+        let mut have_fluid = false;
         for ingredient in raw.get("ingredients")?.as_array()? {
             match ingredient.get("type").and_then(Json::as_str) {
                 Some("neoforge:single" | "neoforge:tag") => {
-                    fluid_count += 1;
-                    if fluid_count > 1 || ingredient.get("amount")?.as_u64()? == 0 {
+                    if have_fluid
+                        || ingredient.as_object()?.len() != 3
+                        || ingredient.get("amount")?.as_u64()? == 0
+                    {
                         return None;
                     }
+                    have_fluid = true;
                     let ids = if ingredient.get("type")?.as_str()? == "neoforge:single" {
                         vec![canonical(ingredient.get("fluid")?.as_str()?)]
                     } else {
@@ -141,25 +244,16 @@ impl Recipe {
                     };
                     fluids.extend(ids.iter().map(|id| still_fluid(id)));
                 }
-                _ => {
+                _ if input.is_none() => input = Some(parse_input(ingredient, tags, stacks)?),
+                _ if !have_block => {
+                    have_block = true;
                     let mut items = HashSet::new();
-                    item_ingredient(ingredient, tags, &mut items);
-                    if items.is_empty() {
-                        return None;
-                    }
-                    item_inputs.push(items);
+                    item_ingredient(ingredient, tags, &mut items)?;
+                    blocks.extend(items.iter().filter_map(|id| block_item(id)));
                 }
+                _ => return None,
             }
         }
-        if !(1..=2).contains(&item_inputs.len()) {
-            return None;
-        }
-        let blocks: HashSet<_> = item_inputs
-            .get(1)
-            .into_iter()
-            .flatten()
-            .filter_map(|id| block_item(id))
-            .collect();
         if blocks.is_empty() && fluids.is_empty() {
             return None;
         }
@@ -171,8 +265,11 @@ impl Recipe {
             .iter()
             .map(ProcessingOutput::parse)
             .collect::<Option<Vec<_>>>()?;
+        for output in &outputs {
+            output.encode(stacks)?;
+        }
         Some(Self {
-            inputs: item_inputs.remove(0),
+            inputs: input?,
             blocks,
             fluids,
             results: serde_json::to_vec(&outputs).ok()?,
@@ -202,10 +299,17 @@ impl Book {
         self.blocks.contains(block) || (!fluid.is_empty() && self.fluids.contains(fluid))
     }
 
-    fn recipe(&self, block: &str, fluid: &str, input: &str) -> Option<&[u8]> {
+    fn recipe(&self, block: &str, fluid: &str, input: &str, stack: &[u8]) -> Option<&[u8]> {
+        let stacks = *STACKS.get()?;
         self.recipes
             .iter()
-            .find(|recipe| recipe.matches_catalyst(block, fluid) && recipe.inputs.contains(input))
+            .find(|recipe| {
+                recipe.matches_catalyst(block, fluid)
+                    && recipe
+                        .inputs
+                        .get(input)
+                        .is_some_and(|rule| rule.matches(stack, stacks))
+            })
             .map(|recipe| recipe.results.as_slice())
     }
 }
@@ -250,6 +354,7 @@ fn with_book<R>(f: impl FnOnce(&Book) -> R) -> Option<R> {
                 &raw,
                 &|registry, tag| tags.values(registry, tag).unwrap_or_default(),
                 &block_item,
+                *STACKS.get()?,
             ) {
                 book.insert(recipe);
             }
@@ -276,15 +381,16 @@ unsafe extern "C" fn recipe(
 ) -> bool {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // SAFETY: Create lends the saved stack and strings for this query.
-        let Ok(Value::Compound(input)) = fastnbt::from_bytes::<Value>(unsafe { stack.bytes() })
-        else {
+        let raw = unsafe { stack.bytes() };
+        let Ok(Value::Compound(input)) = fastnbt::from_bytes::<Value>(raw) else {
             return false;
         };
         let Some(Value::String(input)) = input.get("id") else {
             return false;
         };
         with_book(|book| {
-            let Some(results) = book.recipe(unsafe { block.str() }, unsafe { fluid.str() }, input)
+            let Some(results) =
+                book.recipe(unsafe { block.str() }, unsafe { fluid.str() }, input, raw)
             else {
                 return false;
             };
@@ -295,4 +401,46 @@ unsafe extern "C" fn recipe(
         .unwrap_or(false)
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unfamiliar_item_predicates_never_fall_back_to_an_id() {
+        let tags = |_: &str, _: &str| vec!["minecraft:sand".into()];
+        for invalid in [
+            json!({"item":"sand","type":"example:requires_mark"}),
+            json!({"item":"sand","components":{"minecraft:custom_data":{}}}),
+            json!({"item":"sand","tag":"c:sands"}),
+            json!(["sand",{"type":"example:unhandled","tag":"c:sands"}]),
+            json!([]),
+        ] {
+            assert!(
+                item_ingredient(&invalid, &tags, &mut HashSet::new()).is_none(),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn component_holder_sets_resolve_ids_or_a_tag_but_not_mixed_forms() {
+        let tags = |kind: &str, tag: &str| {
+            assert_eq!((kind, tag), ("item", "example:stones"));
+            vec!["minecraft:stone".into(), "minecraft:tuff".into()]
+        };
+        let expected = HashSet::from(["minecraft:stone".into(), "minecraft:tuff".into()]);
+        for source in [json!(["stone", "minecraft:tuff"]), json!("#example:stones")] {
+            assert_eq!(component_items(&source, &tags).as_ref(), Some(&expected));
+        }
+        for invalid in [
+            json!([]),
+            json!({"item":"stone"}),
+            json!(["stone", "#example:stones"]),
+        ] {
+            assert!(component_items(&invalid, &tags).is_none());
+        }
+    }
 }

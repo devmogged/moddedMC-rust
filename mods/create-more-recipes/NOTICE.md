@@ -58,3 +58,19 @@ uses a local datapack, not an additional shipped recipe. It tests two
 component-bearing byproducts across a saved checkpoint and final restart,
 an underfilled tank and five unsupported or malformed recipe controls.
 These checks do not claim atomic world edits, tank debits and item drops.
+
+[CustomFanRecipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/CustomFanRecipe.java#L25-L53)
+tests the input stack separately from its block or fluid catalyst.
+For [NeoForge component ingredients](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/crafting/DataComponentIngredient.java#L37-L67),
+strict matching compares the full effective component set, not the count.
+Partial matching permits other components, but each specified value must
+match in full. The port accepts item IDs or a tag and component values it
+can round-trip through the stack API. Unsupported predicates are excluded
+before claiming a catalyst, rather than silently reduced to an item ID.
+
+The [synthetic fan recipe controls](../../tests/fixtures/cmr-fan-predicates.toml)
+drive six Survival depots. An unknown predicate must yield to ordinary
+haunting. Wrong markers, extra strict components and an extra field within
+a partial component must keep the original inputs. Positive controls count
+the output per input. The server is killed after saving and before pickup;
+this checks saved ownership and a later restart, not an atomic transfer.
