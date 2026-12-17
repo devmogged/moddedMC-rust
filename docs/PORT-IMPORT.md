@@ -902,6 +902,17 @@ python scripts/port_batch.py cache/releases.json --hooks --select "*FallingBlock
 python scripts/port_batch.py recompiler/corpus/top500.tsv --hooks --corpus-cache cache/corpus
 ```
 
+Use a reviewed checkbox, Rust module or scenario to select linked Java handlers.
+The same selectors work with `--verify-actions`. They use the current local
+hook bindings for both versions and report any unmatched selector. These
+selections cover reviewed sites only. Use the SDK target for unlinked sites too.
+
+```sh
+python scripts/port_batch.py cache/releases.json --hooks --select "mechanic:Create/Trains*"
+python scripts/port_batch.py cache/releases.json --verify-actions target/mods --select "rust:create/src/trains/schedule_wait.rs"
+python scripts/port_batch.py cache/releases.json --verify-actions target/mods --select "scenario:create-train-players"
+```
+
 The first table ranks possible ABI calls by distinct port paths and then by Java methods. [The mapping](../scripts/port_hook_candidates.json) records review questions for each candidate. Separate tables rank unmapped targets and registration call signatures. An unmapped target may already have a Rust equivalent. Two releases from one port count once toward its reach.
 
 Use `--select` to limit the hooks and registrations by a case-sensitive glob matching a port, class, handler signature, target, registration call or candidate. Repeat it for alternatives. The short report shows matching server methods. In the JSON report, inspect `releases[].hooks` for full JVM descriptors, explicit Mixin annotation values such as `at`, `ordinal`, priority and cancellation, direct calls from annotated methods and event listener hints. A method name can hide very different work. For example, the same falling-block tick is patched at entry, around a block entity update and after movement in different packs.

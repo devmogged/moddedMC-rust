@@ -77,7 +77,7 @@ pub(super) struct Carriage {
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct TrainSeat {
     local: [i32; 3],
     carrier: [i8; 16],
@@ -275,7 +275,7 @@ impl Train {
                 .seats()
                 .filter_map(|local| {
                     let local = coords(local);
-                    let (_, carrier) = crate::seat::mounted_mob(world, offset(anchor, local))?;
+                    let carrier = crate::seat::mounted_carrier(world, offset(anchor, local))?;
                     Some(TrainSeat {
                         local,
                         carrier: carrier.map(u8::cast_signed),
@@ -427,6 +427,27 @@ impl Train {
         }
     }
 
+    pub(super) fn player_passengers(&self, world: World<'_>) -> Option<usize> {
+        let entities = crate::ENTITIES.get()?;
+        let players = entities.players(world);
+        let mut aboard = HashSet::new();
+        for seat in self.carriages.iter().flat_map(|carriage| &carriage.seats) {
+            if let Some(id) = seat.carrier_id(world) {
+                entities.with_entity(world, id, |carrier| {
+                    if crate::seat::is_train_carrier(carrier) {
+                        aboard.extend(
+                            players
+                                .iter()
+                                .copied()
+                                .filter(|&player| carrier.has_indirect_passenger(player)),
+                        );
+                    }
+                });
+            }
+        }
+        Some(aboard.len())
+    }
+
     pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {
         let mut ok = true;
         for seat in self.carriages.iter().flat_map(|carriage| &carriage.seats) {
@@ -456,6 +477,7 @@ impl Train {
         self.fuel_ticks = source.fuel_ticks;
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
+            carriage.seats.clone_from(&moved.seats);
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
             carriage.flywheel_angle = moved.flywheel_angle;
@@ -1120,8 +1142,32 @@ impl CarriageDisplays {
         carriage: &mut Carriage,
         door_toggles: &mut Vec<(fastnbt::Value, bool)>,
     ) -> bool {
-        self.blocks
-            .apply_clicks_with_door_toggles(world, &mut carriage.blocks, Some(door_toggles))
+        let mut seats = Vec::new();
+        let mut changed = self.blocks.apply_carriage_clicks(
+            world,
+            &mut carriage.blocks,
+            door_toggles,
+            &mut seats,
+        );
+        for (local, player) in seats {
+            let index = carriage.seats.iter().position(|seat| seat.local == local);
+            let carrier = index.and_then(|i| carriage.seats[i].carrier_id(world));
+            if let Some(uuid) =
+                crate::seat::board_train(world, carriage.seat_position(local), player, carrier)
+            {
+                let seat = TrainSeat {
+                    local,
+                    carrier: uuid.map(u8::cast_signed),
+                };
+                if let Some(i) = index {
+                    carriage.seats[i] = seat;
+                } else {
+                    carriage.seats.push(seat);
+                }
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub(super) fn has_doors(&mut self, carriage: &Carriage) -> bool {

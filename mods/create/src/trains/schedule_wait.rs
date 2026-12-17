@@ -6,7 +6,7 @@ use super::{
     station,
 };
 use crate::release_factories::{
-    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
+    DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, TIME_OF_DAY, UNLOADED,
 };
 use moddedmc_api::{
     Pos,
@@ -18,6 +18,7 @@ pub(super) enum Wait {
     Idle(u32),
     Cargo(Threshold),
     Time { target: i64, rotation: i64 },
+    Players { target: usize, at_least: bool },
     Powered,
     Unloaded,
 }
@@ -45,6 +46,16 @@ impl Wait {
         }
         if settings.id == ITEM_THRESHOLD.0 || settings.id == FLUID_THRESHOLD.0 {
             return Threshold::parse(text, settings.id == FLUID_THRESHOLD.0).map(Self::Cargo);
+        }
+        if settings.id == PLAYER_COUNT.0 {
+            let (value, at_least) = match text.strip_prefix(">=") {
+                Some(n) => (n, true),
+                None => (text.strip_prefix('=').unwrap_or(text), false),
+            };
+            return Some(Self::Players {
+                target: number(value, 20)? as usize,
+                at_least,
+            });
         }
         if settings.id == POWERED.0 && text.is_empty() {
             return Some(Self::Powered);
@@ -91,6 +102,15 @@ impl Wait {
                 station.and_then(|pos| world.entity_ticking(pos)) == Some(false),
                 "Waiting for chunk unload".into(),
             ),
+            Self::Players { target, at_least } => {
+                let Some(present) = train.player_passengers(world) else {
+                    return progress.set_error("Cannot count train passengers");
+                };
+                (
+                    present == target || at_least && present > target,
+                    format!("Passengers: {present}/{target}"),
+                )
+            }
             Self::Powered => {
                 let powered = station.is_some_and(|pos| {
                     world
@@ -174,6 +194,28 @@ mod tests {
         Settings {
             id: id.into(),
             value: value.into(),
+        }
+    }
+
+    #[test]
+    fn passenger_count_distinguishes_exact_and_at_least_and_bounds_the_scroll_input() {
+        let parse = |value| Wait::parse(&settings(PLAYER_COUNT.0, value));
+        assert!(matches!(
+            parse("=0"),
+            Some(Wait::Players {
+                target: 0,
+                at_least: false
+            })
+        ));
+        assert!(matches!(
+            parse(">=20"),
+            Some(Wait::Players {
+                target: 20,
+                at_least: true
+            })
+        ));
+        for value in ["", "-1", ">=21", ">1", "1.5", "=1 mob"] {
+            assert!(parse(value).is_none());
         }
     }
 

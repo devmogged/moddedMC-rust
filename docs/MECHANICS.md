@@ -73,7 +73,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Chunk Unloaded](../tests/scenarios/railways-chunk-waits.txt) checks entity simulation at the station controller. A visible station can be outside simulation distance.
   - [Station Powered](../tests/scenarios/create-train-station-waits.txt) waits for power at the actual station, survives restart and returns an editable schedule. [Scheduled Delay](../tests/scenarios/create-train-wait-delay.txt) accepts 0 to 120 ticks, seconds or minutes (`5s`, `20t`, `2min`). [Time of Day](../tests/scenarios/create-train-wait-clock.txt) accepts a clock and optional repeat interval (`08:00 2h`).
   - [Cargo Inactivity](../tests/scenarios/create-train-cargo-idle.txt) waits past the configured delay since the last item, fluid or mail exchange on any carriage.
-  - [The release factories](../mods/create/factory-rules.json) bind seven of nine built-in wait types. Multiple destinations, groups of conditions, passenger counts and redstone links still need work.
+  - [Players Seated](../tests/scenarios/create-train-players.txt) counts real player passengers at any seat in the train. Use `=2` for exactly two or `>=2` for at least two, up to 20. Right-click a carriage seat to board. Leashed mob boarding remains open.
+  - [The release factories](../mods/create/factory-rules.json) bind eight of nine built-in wait types. Multiple destinations, groups of conditions and redstone links still need work.
 - [ ] Palettes and doors
 - [ ] Client parity: models, ponder, sounds
 

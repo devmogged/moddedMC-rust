@@ -9,6 +9,8 @@ pub(crate) const IDLE: (&str, &str) = ("create:idle", "Cargo Inactivity");
 #[rustfmt::skip]
 pub(crate) const ITEM_THRESHOLD: (&str, &str) = ("create:item_threshold", "Item Cargo Condition");
 #[rustfmt::skip]
+pub(crate) const PLAYER_COUNT: (&str, &str) = ("create:player_count", "Players Seated");
+#[rustfmt::skip]
 pub(crate) const POWERED: (&str, &str) = ("create:powered", "Station Powered");
 #[rustfmt::skip]
 pub(crate) const TIME_OF_DAY: (&str, &str) = ("create:time_of_day", "Time of Day");
