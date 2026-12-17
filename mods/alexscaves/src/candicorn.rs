@@ -78,6 +78,26 @@ fn can_stab(frame: u8) -> bool {
     (9..=12).contains(&frame)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Opening {
+    Stab,
+    Charge,
+    Chase,
+    Hold,
+}
+
+fn opening(distance: f64, close: f64, visible: bool, cooldown: u8) -> Opening {
+    if visible && distance < close {
+        Opening::Stab
+    } else if visible && distance > close && distance < 15.0 && cooldown == 0 {
+        Opening::Charge
+    } else if distance > close {
+        Opening::Chase
+    } else {
+        Opening::Hold
+    }
+}
+
 impl Defense {
     fn set_running(&mut self, mob: Entity<'_>, running: bool) {
         if self.run == running {
@@ -111,7 +131,8 @@ impl StatefulGoal for Defense {
             return false;
         };
         // Do not take over rider inputs, wild herd protection or immobile baby combat.
-        if registry.pet_owner(mob).is_none()
+        if crate::mob_catalog::logical_entity_id(mob) != ID
+            || registry.pet_owner(mob).is_none()
             || !registry.passengers(mob).is_empty()
             || mob.age().is_none_or(|age| age < 0)
             || mob.flags() & abi::ENTITY_PASSENGER != 0
@@ -253,23 +274,24 @@ impl StatefulGoal for Defense {
             return;
         }
 
-        if visible && distance < close {
-            self.stab = Some(0);
-        } else if visible && distance > close && distance < 15.0 && self.cooldown == 0 {
-            self.charge = Some(Charge {
-                origin: view.position,
-                destination: position,
-                ticks: 0,
-            });
-        } else if distance > close {
-            self.since_path = self.since_path.saturating_sub(1);
-            if self.since_path == 0 {
-                ai.walk_to(mob, position, 1.0);
-                self.since_path = 4;
+        match opening(distance, close, visible, self.cooldown) {
+            Opening::Stab => self.stab = Some(0),
+            Opening::Charge => {
+                self.charge = Some(Charge {
+                    origin: view.position,
+                    destination: position,
+                    ticks: 0,
+                });
             }
-            self.set_running(mob, true);
-        } else {
-            self.set_running(mob, false);
+            Opening::Chase => {
+                self.since_path = self.since_path.saturating_sub(1);
+                if self.since_path == 0 {
+                    ai.walk_to(mob, position, 1.0);
+                    self.since_path = 4;
+                }
+                self.set_running(mob, true);
+            }
+            Opening::Hold => self.set_running(mob, false),
         }
     }
 }
@@ -277,6 +299,18 @@ impl StatefulGoal for Defense {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_opening_requires_visibility_and_strict_charge_corridor() {
+        assert_eq!(opening(2.49, 2.5, true, 0), Opening::Stab);
+        assert_eq!(opening(2.5, 2.5, true, 0), Opening::Hold);
+        assert_eq!(opening(2.5, 2.5, false, 0), Opening::Hold);
+        assert_eq!(opening(2.51, 2.5, true, 0), Opening::Charge);
+        assert_eq!(opening(14.99, 2.5, true, 0), Opening::Charge);
+        assert_eq!(opening(15.0, 2.5, true, 0), Opening::Chase);
+        assert_eq!(opening(8.0, 2.5, false, 0), Opening::Chase);
+        assert_eq!(opening(8.0, 2.5, true, 1), Opening::Chase);
+    }
 
     #[test]
     fn release_stab_frame_and_charge_squared_distance_boundaries() {
