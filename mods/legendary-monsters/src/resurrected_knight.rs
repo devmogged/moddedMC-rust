@@ -20,6 +20,7 @@ pub const BEHEADED_ID: &str = "legendary_monsters:beheaded_knight";
 struct Knight {
     id: &'static str,
     marker: &'static [u8; 4],
+    death_ticks: u8,
     goals: [u64; 3],
 }
 
@@ -27,11 +28,13 @@ const KNIGHTS: [Knight; 2] = [
     Knight {
         id: ID,
         marker: b"LMR\x01",
+        death_ticks: 100,
         goals: [0x4c4d_9b01, 0x4c4d_9b02, 0x4c4d_9b03],
     },
     Knight {
         id: BEHEADED_ID,
         marker: b"LMB\x01",
+        death_ticks: 60,
         goals: [0x4c4d_9c01, 0x4c4d_9c02, 0x4c4d_9c03],
     },
 ];
@@ -305,6 +308,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn death(_: World<'_>, mob: Entity<'_>) {
+    let Some(knight) = MOBS.get().and_then(|mobs| mobs.kind(mob)).and_then(knight) else {
+        return;
+    };
+    // The pinned tickDeath overrides remove the two carriers at distinct
+    // deadlines. This lifetime does not reproduce their rendered poses.
+    if let Ok(health) = mobs::require_health() {
+        health.set_death_animation_ticks(mob, knight.death_ticks);
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
@@ -328,6 +342,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         structures.on_load(registry, knight.id, crate::encounters::structure_init)?;
         ai.on_hurt(registry, knight.id, crate::encounters::hurt)?;
+        MOBS.get()
+            .ok_or(missing)?
+            .on_death(registry, knight.id, death)?;
     }
     EFFECTS.get().ok_or(missing)?.on_effect(
         registry,
@@ -384,6 +401,16 @@ mod tests {
         }
         assert!(!owns_goal(0x4c4d_9c00));
         assert!(knight("minecraft:wither_skeleton").is_none());
+    }
+
+    #[test]
+    fn death_deadlines_do_not_alias_the_vanilla_carrier_or_each_other() {
+        assert_eq!(knight(ID).map(|spec| spec.death_ticks), Some(100));
+        assert_eq!(knight(BEHEADED_ID).map(|spec| spec.death_ticks), Some(60));
+        assert_eq!(
+            knight("minecraft:wither_skeleton").map(|spec| spec.death_ticks),
+            None
+        );
     }
 
     #[test]

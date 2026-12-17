@@ -105,3 +105,46 @@ uses the authored platform and confirms actual entity ticks using an independent
 effect countdown. Its controls separate an active target, 14 blocks and 16
 blocks, the 99/100-tick return deadline, and a fresh countdown on cold reload
 with the exact same recorded anchor.
+
+## Death boundary and source loot
+
+The 2.2.4 Knights call the inherited `die` before setting their own rendered
+state (Beheaded 5, Resurrected 8). Each `tickDeath` increments its own counter
+and removes the entity at equality: Beheaded 60 ticks, Resurrected 100, then
+emits the source game event. The existing native health interface supplies
+the removal timer; neither the animation pose nor game-event ordering is
+claimed. The exact pinned entity loot JSON was independently compared with
+the native data (identical parsed contents). Both always include one metal
+debris; Beheaded adds one key blade and Resurrected one key ring.
+
+The [Beheaded](../../../tests/scenarios/legendary-monsters-beheaded-knight-death.txt)
+and [Resurrected](../../../tests/scenarios/legendary-monsters-resurrected-knight-death.txt)
+synthetic scenarios check health zero while the carrier is still present, an
+independent pig effect clock, the distinct N−1/N removal deadline, both exact
+loot stacks, no other Knight key part and no default skeleton bone/coal. They
+do not check client rendering, drop timing within the death animation, XP or
+other environments. Neither egg is made spawnable by this work.
+
+This receipt is pinned to JAR SHA-256
+`5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136`.
+The exact methods are `BeheadedKnight.BeheadedKnightEntity.tickDeath()V` and
+`ResurrectedKnight.ResurrectedKnightEntity.tickDeath()V` under
+`net.miauczel.legendary_monsters.entity.AnimatedMonster.Mobs.CollapsedKingdom`.
+They inherit their Java death method through several classes. The existing
+`--hooks --select '*tickDeath*'` scan has no matching direct catalog
+overrides; no stale `hook-checks.json` links are added. The reviewed native
+route is `moddedmc:mobs.on_death` to
+`moddedmc:mob_health.set_death_animation_ticks`, using the existing
+optional interface when present.
+
+Select the tests explicitly through the importer, using a known package and
+a separately verified compatible test host:
+
+```sh
+python3 scripts/port_batch.py <2.2.4.jar> --port-dir mods/legendary-monsters \
+  --verify-actions <known-package-directory> \
+  --scenario legendary-monsters-beheaded-knight-death \
+  --scenario legendary-monsters-resurrected-knight-death
+```
+
+An explicit selection is not a native pass or a new generic extractor.
