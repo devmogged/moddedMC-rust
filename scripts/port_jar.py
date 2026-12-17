@@ -221,11 +221,24 @@ def category(name):
     return "other"
 
 
+def comment_only_entity_alias(path, first, second):
+    """An entity folder migration may have added only loader-ignored prose."""
+    if path.split("/")[1:3] != ["tags", "entity_type"]:
+        return False
+    if any(reason(path, value, set()) for value in (first, second)):
+        return False
+    # reason() has checked the schema, literal IDs and required booleans.
+    # Retain ordering, optionality and presence of an explicit replace flag.
+    return ({k: v for k, v in first.items() if k != "__comment"}
+            == {k: v for k, v in second.items() if k != "__comment"})
+
+
 class Release:
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True):
         self.source_path = Path(path)
         self.data = {}
         self.issues = {}
+        self.comment_aliases = {}
         self.converted = {}
         self.basin_bucket = basin_bucket
         self.hashes = {}
@@ -262,6 +275,14 @@ class Release:
                         value = None
                     previous = self.hashes.get((kind, name))
                     if previous and previous != digest:
+                        if (name not in self.issues
+                                and comment_only_entity_alias(name, self.data[name][0], value)):
+                            # Keep the singular source bytes independent of ZIP order.
+                            # Default intake still reports a conflict until reviewed.
+                            self.comment_aliases[name] = (
+                                (value, raw, digest) if entry.orig_filename[5:] == name
+                                else (*self.data[name], previous)
+                            )
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     kind_path = name.split("/")[1:3]
@@ -283,6 +304,15 @@ class Release:
                             value, self.converted[name] = decode(raw, name)
                     self.data[name] = (value, raw)
                 self.hashes[kind, name] = digest
+
+    def resolve_entity_tag_comments(self, exact_paths):
+        """Only exact canonical paths qualify. Never accept a wildcard as review."""
+        for path in self.comment_aliases.keys() & set(exact_paths):
+            if self.issues.get(path) == "conflicting plural and singular resources":
+                value, raw, digest = self.comment_aliases[path]
+                self.data[path] = (value, raw)
+                self.hashes["data", path] = digest
+                del self.issues[path]
 
     def changes(self, before):
         previous = before.hashes if before else {}
@@ -571,6 +601,13 @@ def summary(report):
 def run(args):
     after = Release(args.jar, basin_bucket=args.basin_bucket)
     before = Release(args.against, basin_bucket=args.basin_bucket) if args.against else None
+    if args.resolve_entity_tag_comments:
+        if not args.select or any(canonical(path) != path or path.split("/")[1:3] != ["tags", "entity_type"]
+                                  for path in args.select):
+            raise ValueError("expected exact --select paths for reviewed entity tag aliases")
+        after.resolve_entity_tag_comments(args.select)
+        if before:
+            before.resolve_entity_tag_comments(args.select)
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
@@ -701,6 +738,8 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
+    parser.add_argument("--resolve-entity-tag-comments", action="store_true",
+                        help="review exact --select entity tag aliases differing only in __comment")
     parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
                         help="select missing Forge tags backed by the current release and --verify-tags")
     parser.add_argument("--reviewed-maps", action="store_true",

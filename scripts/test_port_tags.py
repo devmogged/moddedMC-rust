@@ -88,6 +88,28 @@ class TagProbeTest(unittest.TestCase):
             self.assertEqual(len(report["review"]), 1)
             self.assertNotIn("stop", rows)
 
+    def test_exact_entity_probe_can_review_comment_alias_without_hiding_real_conflicts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "demo.mmc").write_bytes(b"fixture")
+            jar = root / "demo.jar"
+            path = "demo/tags/entity_type/friendly.json"
+            conflict = "demo/tags/entity_type/conflict.json"
+            with zipfile.ZipFile(jar, "w") as archive:
+                for name in (path, conflict):
+                    archive.writestr("data/" + name, '{"values":["demo:pig"]}')
+                    old = {"values": ["demo:pig" if name == path else "demo:fish"], "__comment": "old"}
+                    archive.writestr("data/" + name.replace("_type/", "_types/"), json.dumps(old))
+                archive.writestr("data/demo/tags/entity_types/wild.json", '{"values":["demo:bird"]}')
+            for label, patterns, expected in (("broad", ["*/tags/entity_type/*"], [conflict, path]),
+                                               ("exact", ["*/tags/entity_type/*", path, conflict], [conflict])):
+                trial = root / label
+                trial.mkdir()
+                reports, _ = port_tags.prepare([{"port": "mods/demo", "jar": str(jar)}], trial,
+                                               root, patterns)
+                self.assertEqual([item["path"] for item in reports[0]["review"]], expected)
+                self.assertEqual(len(reports[0]["checks"]), 3 - len(expected))
+
     def test_optional_children_are_checked_for_every_registered_member(self):
         groups = [[{"required": True}, {"required": False}] for _ in range(5)]
         port_tags.apply_results("  ok: port_tags 0 PRENT\n", groups)

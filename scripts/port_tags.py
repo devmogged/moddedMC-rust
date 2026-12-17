@@ -114,6 +114,9 @@ def prepare(entries, directory, packages, patterns):
         return registry in (["tags", "block"], ["tags", "item"])
 
     for report, release, paths in port_probe.stage(entries, directory, packages, patterns, PROBE, accepts):
+        # This read-only membership probe may resolve a comment-only alias
+        # when the caller names that exact entity tag. Wildcards stay review.
+        release.resolve_entity_tag_comments(entity_patterns)
         checks, review = collect(release, paths, 250_000 - total)
         reports.append(dict(report, checks=checks, review=review))
         total += len(checks)
