@@ -4,21 +4,43 @@
     "scenarios": [
       "legendary-monsters-incoming-damage"
     ],
-    "review": "Check eligible incoming hits against the causing entity: 50% chance of 4 unattributed cactus damage. The frozen group verifies the amount, not the probability. Ordinary spiders must not retaliate.",
+    "review": "Check the moddedmc:mob_ai.on_hurt dispatcher reflects 4 points onto the causing entity, not the direct one. The frozen test measures the amount, not the 50% distribution. Ordinary spiders must not retaliate.",
     "mechanic": [
       "Legendary Monsters",
       "Missing mobs and their AI"
     ]
   },
   "net/miauczel/legendary_monsters/entity/ai/AncientGuardianHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
-    "rust": "src/ancient_guardian.rs",
+    "rust": "src/encounters.rs",
     "scenarios": [
       "legendary-monsters-incoming-damage"
     ],
-    "review": "Check eligible incoming hits against the causing entity: 50% chance of 6 unattributed cactus damage. The frozen group verifies the amount, not the probability. Ordinary spiders must not retaliate.",
+    "review": "Trace the moddedmc:mob_ai.on_hurt dispatcher through ancient_guardian.rs to reflect_cactus. Verify a 6-point reflection onto the causing entity, not the direct one. The frozen test measures the amount, not the 50% distribution.",
     "mechanic": [
       "Legendary Monsters",
       "Missing mobs and their AI"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/FrostbittenShieldHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "legendary-monsters-reactive-shields"
+    ],
+    "review": "Use moddedmc:equipment.on_blocking_hurt, not the generic mob callback inferred from the event type. Check Frostbitten Shield freeze in either hand and verify offhand persistence across restart.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/ShulkerShieldHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "legendary-monsters-shulker-shield"
+    ],
+    "review": "Use moddedmc:equipment.on_blocking_hurt, not the generic mob callback inferred from the event type. Check Shulker Shield hidden Levitation II for 40 ticks on the causing attacker, not the direct entity. The scenario does not measure the 60% roll rate.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
     ]
   }
 }
