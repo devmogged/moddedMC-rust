@@ -57,8 +57,14 @@ await-cmd 20 Test passed && execute if entity @e[type=farmersdelight:rotten_toma
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=true}]
+bot particles-clear
+await 5 \[bot\] did: particles-clear
 cmd tick unfreeze
 await-cmd 12 Test passed && execute unless entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..10]
+bot expect particle minecraft:item near 1033 200 1033 within 1 count 0 packets 12
+await 8 \[bot\] expect particle ok .*\(12 packets\)
+bot expect particle minecraft:item near 1033 200 1033 within 1 count 12 packets 0
+await 8 \[bot\] expect particle ok .*\(0 packets\)
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
