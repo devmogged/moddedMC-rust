@@ -86,7 +86,7 @@ def compound(data):
     return result
 
 
-def chunk(folder, x, z):
+def chunk(folder, x, z, *, status="minecraft:full"):
     path = folder / f"r.{x >> 5}.{z >> 5}.mca"
     with path.open("rb") as region:
         region.seek(4 * ((x & 31) + 32 * (z & 31)))
@@ -106,8 +106,8 @@ def chunk(folder, x, z):
     obj = compound(data)
     if (obj.get("xPos"), obj.get("zPos")) != (x, z):
         raise ValueError(f"misplaced chunk {x} {z}")
-    if obj.get("Status") != "minecraft:full" or obj.get("DataVersion") != DATA_VERSION:
-        raise ValueError(f"expected full 26.3 chunk at {x} {z}")
+    if obj.get("Status") != status or obj.get("DataVersion") != DATA_VERSION:
+        raise ValueError(f"expected {status} 26.3 chunk at {x} {z}")
     return obj
 
 
@@ -195,12 +195,16 @@ def differences(subject, reference):
     return counts, first
 
 
-def compare(native, java):
-    pack = terrain.pinned_pack()
-    terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
+def check_jar(java):
     with (java / "versions/26.3/server-26.3.jar").open("rb") as jar:
         if hashlib.file_digest(jar, "sha256").hexdigest() != JAVA_263:
             raise ValueError("expected Mojang 26.3 server")
+
+
+def compare(native, java):
+    pack = terrain.pinned_pack()
+    terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
+    check_jar(java)
     total = Counter()
     for name, (cx, cz) in TARGETS.items():
         for x in range(cx - 1, cx + 2):

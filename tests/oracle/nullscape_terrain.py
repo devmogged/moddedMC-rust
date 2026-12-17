@@ -71,7 +71,7 @@ def stage(folder, pack):
     verify(folder, pack)
 
 
-def parse(lines):
+def probe_values(lines, scenario):
     values = {}
     for line in lines:
         if not line.startswith("[probe]"):
@@ -80,10 +80,15 @@ def parse(lines):
         if not match or match[1] in values:
             raise ValueError(f"invalid or duplicate probe: {line}")
         values[match[1]] = int(match[2])
-    fixture = Path(__file__).with_name("nullscape-terrain.txt").read_text(encoding="utf-8")
+    fixture = Path(__file__).with_name(scenario).read_text(encoding="utf-8")
     expected = re.findall(r"^probe (\w+) ", fixture, re.MULTILINE)
     if len(expected) != len(values) or set(expected) != values.keys():
         raise ValueError(f"missing or extra probes: {sorted(set(expected) ^ values.keys())}")
+    return values
+
+
+def parse(lines):
+    values = probe_values(lines, "nullscape-terrain.txt")
     custom = False
     terrain = False
     for site in SITES:
@@ -128,7 +133,7 @@ def check_phases(lines, *, java):
         raise ValueError("expected three 26.3 starts with Nullscape enabled on both sampled boots")
 
 
-def read_run(run, pack, *, java):
+def read_run(run, pack, *, java, parse_probes=parse):
     packs = run / "world/datapacks"
     if {p.name for p in packs.iterdir()} != {"nullscape"} or any((run / "mods").glob("*")):
         raise ValueError(f"{run}: expected only Nullscape")
@@ -145,7 +150,7 @@ def read_run(run, pack, *, java):
         raise ValueError(f"{run}: ambiguous server or wrong seed")
     lines = (run / "scenario.log").read_text(encoding="utf-8-sig").splitlines()
     check_phases(lines, java=java)
-    return parse(lines)
+    return parse_probes(lines)
 
 
 def compare(native, java):
