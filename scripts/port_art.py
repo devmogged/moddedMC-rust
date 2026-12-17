@@ -227,6 +227,29 @@ def item_models(node, client=None):
             yield name
 
 
+def fluid_sprite_roots(assets, resources, read, served, client):
+    """Follow virtual fluid sprites to the same block-atlas aliases as the host."""
+    roots = {}
+    for path in sorted(assets.glob("*/moddedmc/fluid_sprites.json")):
+        name = path.relative_to(resources).as_posix()
+        namespace = path.parent.parent.name
+        entries = decode(read(name, definition=True), name)[0]
+        if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
+            raise ValueError(f"invalid fluid sprite catalog {name}")
+        for sprite in entries:
+            if not isinstance(sprite, str) or not sprite.startswith(namespace + ":"):
+                raise ValueError(f"invalid fluid sprite namespace in {name}")
+            texture = sprite.split(":", 1)[1]
+            if served and not texture.startswith("block/"):
+                texture = f"block/moddedmc/fluid/{texture}"
+            target = location(f"{namespace}:{texture}", "textures", ".png", client=client)
+            if target is not None:
+                if target in roots:
+                    raise ValueError(f"duplicate fluid sprite in {name}: {target}")
+                roots[target] = name
+    return roots
+
+
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
           packaged=None, signs=None, client=None, only_registered=False):
     """Stage missing files, or verify what the server actually sends for each native definition."""
@@ -379,6 +402,9 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
         for value in models:
             if root := location(value, client=client):
                 roots[root] = "--model"
+        virtual_fluids = (fluid_sprite_roots(assets, resources, read, served, client)
+                          if assets is not None and not only_registered else {})
+        roots.update(virtual_fluids)
         if screens:
             screen_roots, recipes = port_screen_art.roots(resources, read)
             if not screen_roots:
@@ -473,6 +499,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     review[key] = str(error)
     report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
                   staged=len(files), bytes=sum(map(len, files.values())))
+    if virtual_fluids:
+        report["virtual_fluid_sprites"] = len(virtual_fluids)
     if client:
         report["client"] = client.identity
     if screens:

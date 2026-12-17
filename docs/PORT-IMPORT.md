@@ -486,6 +486,8 @@ The reader starts from local model JSON, display parts and explicit item definit
 
 `--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. Exercise custom meshes, sound, poses and motion separately.
 
+Full-port audits also follow `moddedmc/fluid_sprites.json` to each virtual fluid's texture and animation metadata. Served audits look for the host's `block/moddedmc/fluid/` atlas alias when the source texture lives outside `block/`.
+
 ### Discover models from installed packages
 
 Build the current pack server and bot. Supply a directory of **trusted native packages** and the matching local release JARs. Only the native packages execute. A manifest is an array of `{"port":"mods/demo","jar":"cache/demo.jar"}` entries. Use a separate run for each version.
