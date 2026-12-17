@@ -11,6 +11,13 @@
       },
       "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
     },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "4796e23206335a0af4a045877cf8d7b4f2a94b6ce9749eecba17b86f4f8f3e9a"
+      },
+      "sha256": "8f73cf0334cd7976c585c73e726eb56216e0b52ded86300b67698c9922928fed"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {

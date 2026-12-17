@@ -1,0 +1,7 @@
+cmd forceload add 1025 1023 1025 1027
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1027 if block 1025 100 1027 sophisticatedstorage:barrel if data block 1025 100 1027 {"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"sophisticatedstorage:paintbrush",count:1,components:{"minecraft:custom_data":{Marker:42212,"sophisticatedstorage:decoration_tints":[I;11546150,3949738],"sophisticatedstorage:paintbrush_credit":[I;0,20,0]}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:green_dye",count:1,components:{"minecraft:custom_data":{Marker:42213}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{Marker:42211}}}]
+await-cmd 15 No items were found && clear tester minecraft:red_dye 0
+await-cmd 15 No items were found && clear tester minecraft:blue_dye 0

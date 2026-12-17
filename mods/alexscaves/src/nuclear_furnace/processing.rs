@@ -436,6 +436,9 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
 }
 
 fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
+    if let Some(altar) = crate::abyssal_altar::drops(&drop) {
+        return Some(altar);
+    }
     if !states()?.cores.contains(&drop.state) {
         return None;
     }
