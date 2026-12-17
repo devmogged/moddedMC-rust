@@ -115,6 +115,15 @@ The last two commands bootstrap and lock a reviewed set of IDs and English names
 
 To add a reviewed path, use `python scripts/port_batch.py cache/release.jar --port-dir mods/demo --modules --bind-factory unloaded`. Pass one or more literal paths and inspect the proposed files before adding `--write`. The importer looks up each constructor and updates the policy, Rust constants and lock together. This requires the recorded release and an exact match for previously reviewed files. Repeating an existing binding makes no changes.
 
+When the same owner registers several kinds of entries, bind each additional
+method under a separate prefix. For example, Create registers both conditions
+and instructions. Preview the instruction bindings with
+`python scripts/port_batch.py cache/release.jar --port-dir mods/create --modules --factory-group instruction registerInstruction create.schedule.instruction --bind-factory destination package_delivery package_retrieval`.
+The group prefixes the Rust constants and check keys, such as
+`instruction_destination`. The release ID stays `create:destination`. The
+importer rejects collisions and changes to a recorded group's method or label
+prefix. Use the prefixed key when adding a scenario with `--cover`.
+
 When two factories use the same Rust module, mechanic and SDK operation, link the
 new server check through its reviewed sibling. The importer resolves the exact
 JVM method, including its descriptor, from the locked release.

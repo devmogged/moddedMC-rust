@@ -1,4 +1,4 @@
-//! Train Schedule items and the station/delay subset of Create's ScheduleRuntime.
+//! Train Schedule items and the native station and mail paths through Create's ScheduleRuntime.
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashMap},
@@ -54,7 +54,7 @@ pub(super) struct Schedule {
     // Older archives held every schedule on the first carriage.
     #[serde(rename = "ScheduleHolderIndex", default)]
     holder: usize,
-    stops: [Selection; 2],
+    stops: Vec<Selection>,
     next: usize,
     waiting: u16,
     cyclic: bool,
@@ -64,7 +64,7 @@ pub(super) struct Schedule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     condition: Option<Waits<Progress>>,
     #[serde(default = "unknown_transit_times")]
-    transit_times: [i32; 2],
+    transit_times: Vec<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flag: Option<WhistleFlag>,
     #[serde(default)]
@@ -95,8 +95,8 @@ struct MailProgress {
     destination: Option<Selection>,
 }
 
-fn unknown_transit_times() -> [i32; 2] {
-    [-1; 2]
+fn unknown_transit_times() -> Vec<i32> {
+    vec![-1; 2]
 }
 
 impl Train {
@@ -130,8 +130,10 @@ impl Schedule {
     }
 
     fn record_transit(&mut self, ticks: i32) {
-        if self.mail.is_none() && ticks > 0 {
-            let previous = &mut self.transit_times[self.next];
+        if self.mail.is_none()
+            && ticks > 0
+            && let Some(previous) = self.transit_times.get_mut(self.next)
+        {
             *previous = if *previous > 0 {
                 ((*previous as i64 + ticks as i64) / 2) as i32
             } else {
@@ -140,7 +142,17 @@ impl Schedule {
         }
     }
 
-    /// Predictions for the native two-stop/dynamic-mail schedule model.
+    fn following(&self, index: usize) -> Option<usize> {
+        if self.mail.is_some() {
+            None
+        } else if index + 1 < self.stops.len() {
+            Some(index + 1)
+        } else {
+            self.cyclic.then_some(0)
+        }
+    }
+
+    /// Predict at most a single cycle, including the current dock.
     /// A non-time wait has no known duration, so later arrivals are omitted.
     pub(super) fn predictions(
         &self,
@@ -187,7 +199,7 @@ impl Schedule {
             return result;
         }
         let learned = if self.mail.is_none() {
-            self.transit_times[self.next]
+            self.transit_times.get(self.next).copied().unwrap_or(-1)
         } else {
             -1
         };
@@ -199,32 +211,30 @@ impl Schedule {
         } else {
             remaining.saturating_add(i32::from(self.waiting))
         };
-        let next = (self.mail.is_none() && self.cyclic).then(|| &self.stops[self.next ^ 1]);
-        add(
-            destination,
-            ticks,
-            next.and_then(|stop| names.get(stop))
-                .map_or("", String::as_str),
-        );
-        // At most one cycle of arrivals; when already docked, the current row
-        // accounts for the other stop. Future add-on wait durations are unknown.
-        if dock.is_none()
-            && self.condition.is_none()
-            && let Some(next) = next
-        {
-            let next_time = self.transit_times[self.next ^ 1];
-            let time = if ticks < 0 || next_time < 0 {
+        let mut index = self.next;
+        let mut arrival = ticks;
+        let mut stop = destination;
+        for _ in usize::from(dock.is_some())..self.stops.len() {
+            let next = self.following(index);
+            add(
+                stop,
+                arrival,
+                next.and_then(|i| names.get(&self.stops[i]))
+                    .map_or("", String::as_str),
+            );
+            let Some(i) = next.filter(|_| self.condition.is_none()) else {
+                break;
+            };
+            index = i;
+            stop = &self.stops[index];
+            let transit = self.transit_times.get(index).copied().unwrap_or(-1);
+            arrival = if arrival < 0 || transit < 0 {
                 -1
             } else {
-                ticks
+                arrival
                     .saturating_add(i32::from(DEFAULT_WAIT))
-                    .saturating_add(next_time)
+                    .saturating_add(transit)
             };
-            add(
-                next,
-                time,
-                names.get(destination).map_or("", String::as_str),
-            );
         }
         result
     }
@@ -234,44 +244,43 @@ impl Schedule {
         content: Content,
         train: &mut Train,
         start: Selection,
-        destination: Selection,
+        destinations: Vec<Selection>,
     ) -> Option<Self> {
         let network = railway::read(&world).ok()?;
         train.recover_wheels(&network, world, content)?;
         train.reattach_wheels(&network)?;
         let graph = train.graph(&network)?;
-        let (target, offset) = station_point(world, content, &network, &destination)?;
         let gauges = train.pathfinding_gauges();
-        Route::new(
-            graph,
-            train.end_wheel(true)?,
-            target,
-            offset,
-            content,
-            gauges,
-        )?;
+        let mut wheel = train.end_wheel(true)?.clone();
+        let mut stops = vec![start];
+        // Validate every directed leg before consuming the player's schedule.
+        for destination in destinations {
+            if stops.last() == Some(&destination) {
+                return None;
+            }
+            let (target, offset) = station_point(world, content, &network, &destination)?;
+            Route::new(graph, &wheel, target, offset, content, gauges)?;
+            wheel = TravellingPoint::new(target, offset);
+            stops.push(destination);
+        }
+        if stops.len() < 2 {
+            return None;
+        }
         let cyclic =
-            station_point(world, content, &network, &start).is_some_and(|(start, start_offset)| {
-                Route::new(
-                    graph,
-                    &TravellingPoint::new(target, offset),
-                    start,
-                    start_offset,
-                    content,
-                    gauges,
-                )
-                .is_some()
+            station_point(world, content, &network, &stops[0]).is_some_and(|(target, offset)| {
+                Route::new(graph, &wheel, target, offset, content, gauges).is_some()
             });
+        let transit_times = vec![-1; stops.len()];
         Some(Self {
             holder: train.cab().unwrap_or(0),
-            stops: [start, destination],
+            stops,
             next: 1,
             waiting: DEFAULT_WAIT,
             cyclic,
             finished: false,
             mail: None,
             condition: None,
-            transit_times: unknown_transit_times(),
+            transit_times,
             flag: None,
             automatic: false,
         })
@@ -291,7 +300,7 @@ impl Schedule {
         let delivery = program.retrieve.is_none();
         Some(Self {
             holder: train.cab().unwrap_or(0),
-            stops: [start.clone(), start],
+            stops: vec![start.clone(), start],
             next: 0,
             waiting: DEFAULT_WAIT,
             cyclic: false,
@@ -377,18 +386,15 @@ impl Schedule {
     }
 
     fn item_data(&self) -> Option<Vec<u8>> {
-        if let Some(condition) = &self.condition {
-            return ItemData::for_condition(
-                self.mail.as_ref().map(|mail| mail.program.clone()),
-                self.mail.is_none().then(|| self.stops[1].clone()),
-                condition.settings(),
-            );
-        }
-        if let Some(mail) = &self.mail {
-            ItemData::for_program(mail.program.clone())
-        } else {
-            fastnbt::to_bytes(&self.stops[1]).ok()
-        }
+        ItemData::reclaimed(
+            self.mail.as_ref().map(|mail| mail.program.clone()),
+            if self.mail.is_some() {
+                &[]
+            } else {
+                self.stops.get(1..)?
+            },
+            self.condition.as_ref().map(Waits::settings),
+        )
     }
 
     pub(super) fn set_condition(&mut self, settings: Waits<Settings>) {
@@ -441,13 +447,62 @@ impl Schedule {
             }
             return;
         }
-        if self.cyclic {
-            self.next ^= 1;
+        if let Some(next) = self.following(self.next) {
+            self.next = next;
             self.waiting = wait;
         } else {
             self.finished = true;
         }
     }
+}
+
+#[test]
+fn old_return_leg_and_reclaimed_destinations_keep_their_order() {
+    #[derive(Serialize)]
+    struct Legacy {
+        stops: [Selection; 2],
+        next: usize,
+        waiting: u16,
+        cyclic: bool,
+        finished: bool,
+        transit_times: [i32; 2],
+    }
+    let station = |x| Selection {
+        dimension: "minecraft:overworld".into(),
+        target: [x, 70, 0],
+        front: true,
+        curve: None,
+    };
+    let bytes = fastnbt::to_bytes(&Legacy {
+        stops: [station(10), station(20)],
+        next: 0,
+        waiting: 30,
+        cyclic: true,
+        finished: false,
+        transit_times: [125, 60],
+    })
+    .unwrap();
+    let mut schedule: Schedule = fastnbt::from_bytes(&bytes).unwrap();
+    assert_eq!(schedule.destination(), Some(&station(10)));
+    schedule.record_transit(135);
+    assert_eq!(schedule.transit_times, [130, 60]);
+    schedule.arrive();
+    assert_eq!(schedule.destination(), Some(&station(20)));
+    let original = schedule.item_data().unwrap();
+    assert_eq!(
+        fastnbt::from_bytes::<Selection>(&original).unwrap(),
+        station(20)
+    );
+
+    schedule.stops.push(station(30));
+    schedule.transit_times.push(-1);
+    schedule.arrive();
+    assert_eq!(schedule.destination(), Some(&station(30)));
+    let item = ItemData::decode(&schedule.item_data().unwrap()).unwrap();
+    assert_eq!(item.station, Some(station(20)));
+    assert_eq!(item.following, [station(30)]);
+    schedule.arrive();
+    assert_eq!(schedule.destination(), Some(&station(10)));
 }
 
 pub(super) fn replace_flag(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {

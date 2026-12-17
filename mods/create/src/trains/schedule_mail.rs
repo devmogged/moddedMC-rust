@@ -6,6 +6,9 @@ use super::{
     schedule_groups::Waits,
     targeting::Selection,
 };
+use crate::release_factories::{
+    INSTRUCTION_DESTINATION, INSTRUCTION_PACKAGE_DELIVERY, INSTRUCTION_PACKAGE_RETRIEVAL,
+};
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player,
     interaction::{self, ItemUse, ItemUsePhase, ItemUseResult, PlayerStackData},
@@ -19,6 +22,8 @@ use std::{
     },
 };
 
+// Keep route validation and the held item's serialized data bounded.
+const MAX_DESTINATIONS: usize = 64;
 const PREFIX: &str = "create:mail_schedule/";
 static STACKS: OnceLock<PlayerStackData> = OnceLock::new();
 static NONCE: AtomicI64 = AtomicI64::new(1);
@@ -53,6 +58,10 @@ pub(super) struct ItemData {
     pub(super) program: Option<Program>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) station: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) following: Vec<Selection>,
+    #[serde(default)]
+    pub(super) append: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) condition: Option<Waits<Settings>>,
 }
@@ -60,7 +69,11 @@ pub(super) struct ItemData {
 impl ItemData {
     pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
         if let Ok(data) = fastnbt::from_bytes::<Self>(bytes) {
-            if data.program.as_ref().is_none_or(Program::valid) {
+            if data.program.as_ref().is_none_or(Program::valid)
+                && data.following.len() < MAX_DESTINATIONS
+                && (data.following.is_empty() || data.station.is_some())
+                && (data.program.is_none() || (data.station.is_none() && !data.append))
+            {
                 return Some(data);
             }
             return None;
@@ -71,26 +84,45 @@ impl ItemData {
         })
     }
 
-    pub(super) fn for_program(program: Program) -> Option<Vec<u8>> {
-        fastnbt::to_bytes(&Self {
-            nonce: NONCE.fetch_add(1, Ordering::Relaxed),
-            program: Some(program),
-            station: None,
-            condition: None,
-        })
-        .ok()
+    pub(super) fn select(&mut self, destination: Selection) -> bool {
+        if self.append
+            && let Some(first) = &self.station
+        {
+            let previous = self.following.last().unwrap_or(first);
+            if *previous == destination
+                || previous.dimension != destination.dimension
+                || self.following.len() + 1 >= MAX_DESTINATIONS
+            {
+                return false;
+            }
+            self.following.push(destination);
+        } else {
+            self.station = Some(destination);
+            self.following.clear();
+        }
+        self.append = false;
+        self.program = None;
+        true
     }
 
-    pub(super) fn for_condition(
+    pub(super) fn reclaimed(
         program: Option<Program>,
-        station: Option<Selection>,
-        condition: Waits<Settings>,
+        destinations: &[Selection],
+        condition: Option<Waits<Settings>>,
     ) -> Option<Vec<u8>> {
+        if program.is_none()
+            && condition.is_none()
+            && let [station] = destinations
+        {
+            return fastnbt::to_bytes(station).ok();
+        }
         fastnbt::to_bytes(&Self {
             nonce: NONCE.fetch_add(1, Ordering::Relaxed),
             program,
-            station,
-            condition: Some(condition),
+            station: destinations.first().cloned(),
+            following: destinations.get(1..).unwrap_or_default().to_vec(),
+            append: false,
+            condition,
         })
         .ok()
     }
@@ -157,9 +189,10 @@ fn show(player: &Player<'_>, data: &ItemData) {
     let mut actions = HashMap::new();
     let mut free_text_actions = Vec::new();
     for (label, op, typed) in [
-        ("Retrieve packages", "retrieve", true),
-        ("Deliver packages", "deliver", false),
+        (INSTRUCTION_PACKAGE_RETRIEVAL.1, "retrieve", true),
+        (INSTRUCTION_PACKAGE_DELIVERY.1, "deliver", false),
         ("Retrieve then deliver", "both", true),
+        (INSTRUCTION_DESTINATION.1, "append", false),
     ] {
         let plain = action(op);
         actions.insert(plain.clone(), false);
@@ -177,7 +210,13 @@ fn show(player: &Player<'_>, data: &ItemData) {
         });
     }
     let mut current = data.program.as_ref().map_or_else(
-        || "Station schedule".to_owned(),
+        || match &data.station {
+            Some(_) => format!(
+                "Station schedule ({} destinations)",
+                data.following.len() + 1
+            ),
+            None => "Station schedule".to_owned(),
+        },
         |program| match (&program.retrieve, program.deliver) {
             (Some(filter), true) => format!(
                 "Retrieve {} then deliver",
@@ -258,7 +297,7 @@ fn show(player: &Player<'_>, data: &ItemData) {
     let conditions = !definitions.is_empty() || data.condition.is_some();
     if conditions {
         // Conditions are the first visible choices; ordinary mail actions remain available.
-        rows.rotate_left(3);
+        rows.rotate_left(4);
     }
     let title = if conditions {
         "Train Schedule"
@@ -315,7 +354,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 deliver: op == "both_filter",
             })
         }
-        ("condition" | "condition_value" | "groups", Some(_)) | ("clear_condition", None) => None,
+        ("condition" | "condition_value" | "groups", Some(_))
+        | ("clear_condition" | "append", None) => None,
         _ => return,
     };
     let session = {
@@ -333,7 +373,17 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     let message = if let Some(program) = program {
         data.program = Some(program);
         data.station = None;
+        data.following.clear();
+        data.append = false;
         "Mail schedule saved"
+    } else if op == "append" {
+        if data.following.len() + 1 >= MAX_DESTINATIONS {
+            player.action_bar("Train Schedule is full");
+            return;
+        }
+        data.program = None;
+        data.append = true;
+        "Use the schedule on a station to add a destination"
     } else if op == "clear_condition" {
         data.condition = None;
         "Schedule condition cleared"

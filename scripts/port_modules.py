@@ -113,7 +113,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-def prepare(port, current, previous, adopt, regenerate=(), bind_factory=()):
+def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=()):
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
         raise ValueError(f"{port}: refresh generated projects with --projects")
@@ -199,10 +199,11 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=()):
             raise ValueError(f"{port}: bind factories only on the unchanged recorded release")
         policy = port / port_factories.RULES
         rule = decode(inputs[policy], policy)[0]
-        if set(bind_factory) - rule["bindings"].keys():
+        family = port_factories.group(rule, factory_group)
+        if set(bind_factory) - family["bindings"].keys():
             selected, _, _ = port_factories.resolve(current["jar"], rule, digest=current["sha256"],
-                                                      additions=bind_factory)
-            rule["bindings"] = dict(sorted(rule["bindings"].items()))
+                                                     additions=bind_factory, factory_group=factory_group)
+            family["bindings"] = dict(sorted(family["bindings"].items()))
             pending[policy] = (json.dumps(rule, indent=2) + "\n").encode()
             output = port / port_factories.OUTPUT
             pending[output] = port_factories.module(selected)
@@ -214,7 +215,7 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=()):
     return inputs, pending, lock
 
 
-def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), write=False, explicit=False):
+def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False):
     """Check every port before writing. Paths always come from the fixed family list."""
     scans = []
     ports = set()
@@ -230,6 +231,8 @@ def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), write=False, e
         raise ValueError("choose reviewed families from " + ", ".join(OUTPUTS))
     if regenerate and (adopt or len(scans) != len(entries)):
         raise ValueError("regenerate separately from adoption and release comparisons")
+    if factory_group and not bind_factory:
+        raise ValueError("choose paths with --bind-factory for the factory group")
     if bind_factory and (not explicit or len(scans) != 1 or adopt or regenerate):
         raise ValueError("bind factories separately on one explicit port and its reviewed release")
     if adopt and (not explicit or len(scans) != 1):
@@ -242,7 +245,7 @@ def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), write=False, e
         port = Path(entry["port"])
         current = next(releases)
         previous = next(releases) if "against" in entry else None
-        inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory)
+        inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory, factory_group)
         unused.difference_update(lock["modules"])
         changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),
                             changes=[p.relative_to(port).as_posix() for p in files]))

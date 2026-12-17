@@ -127,5 +127,41 @@
       "create-train-wait-groups"
     ],
     "review": "Wait across a restart for both frequencies in another loaded world. Inverted waits require all matching transmitters to lose power."
+  },
+  "com/simibubi/create/content/trains/schedule/destination/DestinationInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;": {
+    "rust": "src/trains/schedule.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-train-multiple-stops",
+      "create-train-display-schedule"
+    ],
+    "review": "Reject a route with an unreachable second leg, stop at the intermediate station and resume after restart."
+  },
+  "com/simibubi/create/content/trains/schedule/destination/DeliverPackagesInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;": {
+    "rust": "src/trains/schedule.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-logistics-train-delivery-schedule",
+      "create-logistics-train-retrieval-schedule"
+    ],
+    "review": "Deliver only addressed cargo and leave unrelated packages on the train across restart."
+  },
+  "com/simibubi/create/content/trains/schedule/destination/FetchPackagesInstruction.start(Lcom/simibubi/create/content/trains/schedule/ScheduleRuntime;Lnet/minecraft/world/level/Level;)Lcom/simibubi/create/content/trains/graph/DiscoveredPath;": {
+    "rust": "src/trains/schedule.rs",
+    "mechanic": [
+      "Create",
+      "Trains, tracks, stations and schedules"
+    ],
+    "scenarios": [
+      "create-logistics-train-retrieval-schedule",
+      "railways-track-coupler"
+    ],
+    "review": "Collect outbound parcels before delivery and keep the schedule on its carriage when trains split."
   }
 }

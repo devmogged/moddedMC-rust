@@ -85,15 +85,57 @@ def select(jar, port, *, digest=None):
     return resolve(jar, rule, digest=digest)
 
 
-def resolve(jar, rule, *, digest, additions=()):
+def group(rule, specification):
+    """Add an explicitly named method group without changing existing bindings."""
+    if not specification:
+        return rule
+    name, method, labels = specification
+    if (not re.fullmatch("[a-z][a-z0-9_]*", name) or not re.fullmatch("[A-Za-z_$][A-Za-z0-9_$]*", method)
+            or not re.fullmatch(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*", labels)):
+        raise ValueError("invalid factory group, registration method or label prefix")
+    groups = rule.setdefault("groups", {})
+    nested = groups.setdefault(name, dict(method=method, labels=labels, bindings={}))
+    if nested["method"] != method or nested["labels"] != labels:
+        raise ValueError(f"review changed factory group {name}")
+    return nested
+
+
+def resolve(jar, rule, *, digest, additions=(), factory_group=()):
     """Validate all bindings, including explicitly requested paths on the locked release."""
-    if (not isinstance(rule, dict) or rule.keys() != {"owner", "method", "namespace", "labels", "bindings"}
-            or not all(isinstance(rule[key], str) and rule[key] for key in ("owner", "method", "namespace", "labels"))
-            or not isinstance(rule["bindings"], dict) or not rule["bindings"]):
+    if (not isinstance(rule, dict) or rule.keys() - {"owner", "method", "namespace", "labels", "bindings", "groups"}
+            or not all(isinstance(rule.get(key), str) and rule[key] for key in ("owner", "namespace"))
+            or not isinstance(rule.get("groups", {}), dict)):
         raise ValueError(f"invalid {RULES}")
     owner = rule["owner"].replace(".", "/")
     report, labels = scan(jar, digest=digest, owner=owner)
-    namespace = rule["namespace"]
+    active = group(rule, factory_group)
+    selected, remaining, sources, methods = {}, [], {}, set()
+    for name, family in [("", rule), *sorted(rule.get("groups", {}).items())]:
+        if (not isinstance(family, dict) or (family is not rule and (
+                not re.fullmatch("[a-z][a-z0-9_]*", name)
+                or family.keys() != {"method", "labels", "bindings"}))
+                or not all(isinstance(family.get(k), str) and family[k] for k in ("method", "labels"))
+                or not isinstance(family.get("bindings"), dict)
+                or not (family["bindings"] or (family is active and additions))
+                or family["method"] in methods):
+            raise ValueError(f"invalid or repeated factory group in {RULES}")
+        methods.add(family["method"])
+        bound, other, owners = resolve_group(report, labels, owner, rule["namespace"], family,
+                                             additions if family is active else ())
+        prefix = name + "_" if name else ""
+        for path in [*bound, *other]:
+            key = prefix + path
+            if key in selected or key in remaining:
+                raise ValueError(f"ambiguous factory constant {key}")
+            if path in bound:
+                selected[key] = bound[path]
+                sources[key] = owners[path]
+            else:
+                remaining.append(key)
+    return selected, sorted(remaining), sources
+
+
+def resolve_group(report, labels, owner, namespace, rule, additions):
     candidates = [row for row in report["factories"] if row["register"] == (owner, rule["method"], SIGNATURE)
                   and row["caller"][0] == owner]
     found = {}
