@@ -352,16 +352,12 @@ impl State {
         true
     }
     fn collision(&mut self, x_axis: bool, jitter: i32) {
-        if self.bounce == 0 {
-            self.bounce = 10;
-            self.yaw = (if x_axis {
-                self.yaw - 180.
-            } else {
-                180. - self.yaw
-            }) + jitter as f32;
+        self.bounce = 10;
+        self.yaw = (if x_axis {
+            self.yaw - 180.
         } else {
-            self.limit -= 30;
-        }
+            180. - self.yaw
+        }) + jitter as f32;
     }
 }
 fn spin_delta(yaw: f32, baby: bool, motion: [f64; 2]) -> [f64; 2] {
@@ -492,33 +488,34 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     if s.limit != 0 || s.roll != 0 {
         ai.stop(e);
         if s.spin_tick(random(30)) {
+            let mut vertical = v.motion[1];
             if s.roll == 1 {
                 s.delta = spin_delta(s.yaw, baby, [v.motion[0], v.motion[2]]);
-            } else if m.movement_collided(e) == Some(true) {
-                // shortcut: the collision flag has no contact normal. Probe along X
-                // to distinguish the two horizontal reflection axes.
-                let x = [
-                    v.position[0] + s.delta[0],
-                    v.position[1] + 0.2,
-                    v.position[2],
-                ];
-                let x_axis = world
-                    .raycast(v.position, x, Some(e.id()))
-                    .is_some_and(|(b, _)| b.is_some());
-                let reflect = s.bounce == 0;
-                s.collision(x_axis, random(40) as i32 - 20);
-                if reflect {
+                vertical = 0.;
+            }
+            if e.horizontal_collision() == Some(true) {
+                // EntityTerrapin.collideDirectionAndSound uses a collider trace
+                // over the full spin vector. An ordinary landing is not a wall.
+                if s.bounce == 0 {
+                    let to = [
+                        v.position[0] + s.delta[0],
+                        v.position[1] + vertical,
+                        v.position[2] + s.delta[1],
+                    ];
+                    let x_axis = world
+                        .clip_colliders(v.position, to)
+                        .is_some_and(|hit| matches!(hit.face, 4 | 5));
+                    s.collision(x_axis, random(40) as i32 - 20);
                     s.delta = spin_delta(s.yaw, baby, [0.; 2]);
+                    vertical = 0.;
+                } else {
+                    s.limit -= 30;
                 }
             }
             s.bounce = s.bounce.saturating_sub(1);
             e.change(&abi::EntityChange {
                 mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_HEAD_YAW | abi::SET_BODY_YAW,
-                motion: [
-                    s.delta[0],
-                    if s.roll == 1 { 0. } else { v.motion[1] },
-                    s.delta[1],
-                ],
+                motion: [s.delta[0], vertical, s.delta[1]],
                 yaw: s.yaw,
                 head_yaw: s.yaw,
                 body_yaw: s.yaw,
@@ -1145,6 +1142,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_native_block_loot()?;
+    content::require()?.require_extension(content::WorldExtension::ClipColliders)?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     interaction::require()?.require_extension(InteractionExtension::HandBlockStateTransaction)?;
     mobs::require_loot()?;
@@ -1294,4 +1292,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wall_axes_apply_the_release_turn_before_random_deflection() {
+        let mut state = State {
+            yaw: 45.,
+            ..Default::default()
+        };
+        state.collision(true, 19);
+        assert_eq!((state.yaw, state.bounce), (-116., 10));
+        state.yaw = 45.;
+        state.collision(false, -20);
+        assert_eq!(state.yaw, 115.);
+    }
 }

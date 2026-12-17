@@ -1530,6 +1530,7 @@ impl Mod for AlexsMobs {
             physics.configure(reg, kind, travel_override)?;
         }
         for kind in [
+            straddler::KIND,
             pack6a::SUNBIRD,
             comb_jelly::KIND,
             pack6a::LOBSTER,
@@ -1776,6 +1777,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         return false;
     };
     match mobs.kind(mob) {
+        Some(straddler::KIND) => straddler::travel(mob, input),
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
         Some(alligator_snapping_turtle::KIND) => semi_aquatic::bottom_travel(mob, input, 1.),
         Some(pack6a::LOBSTER) => semi_aquatic::bottom_travel(mob, input, 1.4),
