@@ -307,13 +307,20 @@ pub(super) fn key(
         .all
         .clone();
     for root in &roots {
-        let _ = writeln!(digest, "root {}", root.display());
-        let addressed = root
-            .parent()
-            .and_then(Path::file_name)
-            .is_some_and(|name| name == ".cache");
-        if !addressed {
-            tree(&mut digest, root);
+        match root {
+            super::AssetRoot::Dir(dir) => {
+                let _ = writeln!(digest, "root {}", dir.display());
+                let addressed = dir
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|name| name == ".cache");
+                if !addressed {
+                    tree(&mut digest, dir);
+                }
+            }
+            super::AssetRoot::Mmc(archive) => {
+                let _ = writeln!(digest, "root-mmc {}", archive.key);
+            }
         }
     }
     let mut variables: Vec<_> = std::env::vars_os()
