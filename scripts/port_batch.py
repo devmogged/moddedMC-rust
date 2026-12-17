@@ -208,6 +208,8 @@ def parse_args(argv):
     generated = parser.add_mutually_exclusive_group()
     generated.add_argument("--pack-boot", action="store_true",
                            help="verify all selected native packages together through login, save and restart")
+    parser.add_argument("--packaged-assets-only", action="store_true",
+                        help="disable release JAR and cache fallback during --pack-boot")
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
@@ -251,6 +253,8 @@ def parse_args(argv):
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.no_cache or automatic) and not args.verify_actions:
         parser.error("generated checks and --no-cache require --verify-actions")
+    if args.packaged_assets_only and not args.pack_boot:
+        parser.error("--packaged-assets-only requires --pack-boot")
     if args.scenario and not (args.verify_actions or args.verify_client):
         parser.error("--scenario requires --verify-actions or --verify-client")
     if args.retry_from and not args.scenario:

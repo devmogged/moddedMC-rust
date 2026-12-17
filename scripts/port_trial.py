@@ -135,9 +135,12 @@ def build_workspace_mods(directory, names):
 
 
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,
-                  capture=None, reuse=False, fail_fast=False, packaged_art=False, model_states=()):
+                  capture=None, reuse=False, fail_fast=False, packaged_art=False, model_states=(),
+                  packaged_assets_only=False):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
+    if packaged_assets_only and assets:
+        raise ValueError("packaged-only checks cannot supply release asset JARs")
     shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
         raise ValueError("the server scenario requires PowerShell")
@@ -159,6 +162,11 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     built = time.monotonic()
     # The original releases are local asset sources, never placed in the server's mods directory.
     env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(assets)
+    if packaged_assets_only:
+        env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
+        # Empty search entries: keep scenario.ps1 from replacing an empty variable
+        # with main-checkout JARs. The host separately skips all JAR discovery.
+        env["MODDEDMC_ASSET_JARS"] = os.pathsep
     if packaged_art:
         env["MODDEDMC_HARNESS_MODEL_REPORT"] = "1"
         env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"

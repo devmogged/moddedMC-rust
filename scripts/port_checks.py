@@ -397,7 +397,8 @@ def select(entries, args):
         raw = boot_scenario(names)
         case = dict(scenario="pack-boot", sha256=hashlib.sha256(raw).hexdigest(),
                     packages=names, status="pending")
-        return dict(releases=releases, cases=[case], client=[], pack_boot=True)
+        asset_mode = "packaged-only" if getattr(args, "packaged_assets_only", False) else "default-discovery"
+        return dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
     patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
     for name in explicit | discover(patterns, references):
@@ -575,7 +576,8 @@ def run(root, row, args, report):
             raise ValueError(f"{scenario.name} changed during selection")
         seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
         row["seed"] = int(seed[1]) if seed else port_trial.DEFAULT_SEED
-        jars = [r["jar"] for r in report["releases"]]
+        packaged_only = report.get("asset_mode") == "packaged-only"
+        jars = [] if packaged_only else [r["jar"] for r in report["releases"]]
 
         def capture_boot(world):
             server_log = directory / "server.log"
@@ -588,7 +590,7 @@ def run(root, row, args, report):
 
         capture = capture_boot if report.get("pack_boot") else None
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
-                                 fail_fast=True, capture=capture)
+                                 fail_fast=True, capture=capture, packaged_assets_only=packaged_only)
         if current_digest() != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
@@ -667,6 +669,8 @@ def verify(entries, args):
         else:
             for row in report["cases"]:
                 print(row["scenario"], row.get("reason") or ", ".join(row["packages"]))
+            if report.get("pack_boot"):
+                print(f"Asset mode: {report['asset_mode']}")
             print(f"{report['counts'].get('pending', 0)} available, {report['counts'].get('blocked', 0)} blocked")
         return int(any(row["status"] == "blocked" for row in report["cases"]))
     parent = port_trial.ROOT / "cache/port-trials"
@@ -740,6 +744,8 @@ def replay(args, report):
         command.append("--" + family)
     if report.get("pack_boot"):
         command.append("--pack-boot")
+        if report.get("asset_mode") == "packaged-only":
+            command.append("--packaged-assets-only")
     for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package", "retry_from"):
         value = getattr(args, flag, None)
         for item in value if isinstance(value, list) else [value]:

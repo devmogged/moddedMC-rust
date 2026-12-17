@@ -1051,6 +1051,13 @@ Use `--list-scenarios --json` first to read package IDs and dependencies without
 Missing providers, duplicate declarations, self-dependencies and cycles block the run. Supply missing
 providers explicitly and inspect the reported graph before running trusted native code.
 
+Add `--packaged-assets-only` to `--pack-boot` to check assets without original-release JARs.
+The pinned host's package-only mode skips both explicit JAR sources and ancestor cache discovery.
+The build uses the same selected native packages; input releases still identify those packages
+and are never copied into the trial. Listing and results record `asset_mode`, and replay preserves
+the flag. Without it, ordinary asset discovery and any existing environment overrides stay in
+effect. A clean assisted boot does not prove package-only readiness.
+
 The generated scenario requires every package to load on each of two boots. The same player joins
 both times. Three marked emeralds must survive the stop and restart, with their data intact on the
 server and the correct count in the client's hotbar. This check always runs fresh and

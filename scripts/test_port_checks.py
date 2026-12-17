@@ -2,10 +2,11 @@
 
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -246,6 +247,81 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(port_checks.port_server.digest(self.fixture), case["sha256"])
         with self.assertRaisesRegex(ValueError, "native packages"):
             port_checks.boot_scenario(["demo\nstart"])
+
+    def test_packaged_only_is_opt_in_and_preserves_the_selected_cases_and_replay(self):
+        self.package("demo")
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--packaged-assets-only"])
+        self.assertIn("--packaged-assets-only requires --pack-boot", output.getvalue())
+
+        argv.append("--pack-boot")
+        reports = []
+        for extra in ([], ["--packaged-assets-only"]):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([*argv, *extra]), 0)
+            reports.append(json.loads(output.getvalue()))
+        default, isolated = reports
+        self.assertEqual([r["asset_mode"] for r in reports], ["default-discovery", "packaged-only"])
+        self.assertEqual(default["cases"], isolated["cases"])
+        self.assertEqual(default["releases"], isolated["releases"])
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertNotIn("--packaged-assets-only", port_checks.replay(args, default))
+        self.assertIn("--packaged-assets-only", port_checks.replay(args, isolated))
+
+    def test_packaged_only_subprocess_ignores_ambient_jars_but_still_fails_missing_assets(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        self.package("demo")
+        package = port_checks.port_server.digest(self.root / "demo.mmc")
+        args = SimpleNamespace(scenario=[], pack_boot=True, with_package=[], packaged_assets_only=True,
+                               verify_actions=self.root, port_number=25566, no_cache=False)
+        report = port_checks.select(self.entries, args)
+        report["runtime"] = {"packages": {"demo": package}}
+        case, = report["cases"]
+        port_checks.preflight(self.entries, self.root, [case])
+
+        def fake(shell, script, params, log, env):
+            self.assertEqual(script, "scenario.ps1")
+            self.assertIn("-NoCache", params)
+            self.assertEqual(env["MODDEDMC_ASSET_JARS"], os.pathsep)
+            self.assertEqual(env["MODDEDMC_PACKAGED_ASSETS_ONLY"], "1")
+            world = self.root / params[params.index("-RunDir") + 1]
+            boot = (f"[mods] SHA256 {package} demo.mmc\n"
+                    "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n")
+            (world / "scenario.log").write_text(boot + port_checks.port_boot_assets.WARNING + "\n" + boot)
+            log.write_text(boot * 2)
+
+        ambient = {"MODDEDMC_ASSET_JARS": "unrelated.jar", "MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}
+        with patch.dict(os.environ, ambient), patch.object(trial, "run_script", side_effect=fake) as launch:
+            port_checks.run(self.root, case, args, report)
+            self.assertEqual(os.environ["MODDEDMC_ASSET_JARS"], "unrelated.jar")
+            launch.assert_called_once()
+        self.assertEqual(case["status"], "failed")
+        self.assertIn("some content pack assets are missing", case["first"]["reason"])
+        self.assertEqual([b["unexpected"] for b in case["boots"]], [1, 0])
+
+    def test_packaged_only_refuses_reference_jar_and_default_env_is_unchanged(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        args = SimpleNamespace(port_number=25566)
+        directory = self.root / "trial"
+        directory.mkdir()
+        with patch.object(trial, "run_script") as launch:
+            with self.assertRaisesRegex(ValueError, "cannot supply release asset JARs"):
+                trial.build_and_run(directory, [], self.fixture, args, [self.jar], packaged_assets_only=True)
+            launch.assert_not_called()
+            with patch.dict(os.environ, {"MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}):
+                trial.build_and_run(directory, [], self.fixture, args, [self.jar])
+            launch.assert_called_once()
+            env = launch.call_args.args[-1]
+        self.assertEqual(env["MODDEDMC_PACKAGED_ASSETS_ONLY"], "0")
+        self.assertEqual(env["MODDEDMC_ASSET_JARS"], str(self.jar))
 
     def test_boot_audits_both_runs_and_rejects_new_diagnostics(self):
         log = self.root / "server.log"
