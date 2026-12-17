@@ -208,6 +208,14 @@ impl Saved {
         }
     }
 
+    fn first_due<T>(&self, mut prepare: impl FnMut(usize, &Flight) -> Option<T>) -> Option<T> {
+        self.launched_items
+            .iter()
+            .enumerate()
+            .filter(|(_, flight)| flight.due())
+            .find_map(|(index, flight)| prepare(index, flight))
+    }
+
     /// Prepare a settlement replacement only. This does *not* publish a target
     /// deposit or item drop; the common cell transaction must commit both owners.
     fn prepare_settlement(&self, index: usize) -> Option<(Self, Flight)> {
@@ -450,29 +458,22 @@ pub(crate) fn tick(
         // A denied flight retains custody, but cannot block a later due flight
         // whose captured target is currently admissible. Compare only one pair
         // against this source snapshot, then plan again on the next tick.
-        let settle = next
-            .launched_items
-            .iter()
-            .enumerate()
-            .find_map(|(index, flight)| {
-                if !flight.due() {
-                    return None;
-                }
-                let destination = flight.target.block_pos(pos)?;
-                let target = world.entity_snapshot(destination)?;
-                let (depot, target_bytes) =
-                    prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
-                let (settled, _) = next.prepare_settlement(index)?;
-                let source_bytes = encode(fields.clone(), &settled)?;
-                Some((
-                    settled,
-                    destination,
-                    target,
-                    depot,
-                    target_bytes,
-                    source_bytes,
-                ))
-            });
+        let settle = next.first_due(|index, flight| {
+            let destination = flight.target.block_pos(pos)?;
+            let target = world.entity_snapshot(destination)?;
+            let (depot, target_bytes) =
+                prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
+            let (settled, _) = next.prepare_settlement(index)?;
+            let source_bytes = encode(fields.clone(), &settled)?;
+            Some((
+                settled,
+                destination,
+                target,
+                depot,
+                target_bytes,
+                source_bytes,
+            ))
+        });
         if let Some((settled, destination, target, depot, target_bytes, source_bytes)) = settle
             && let Ok(cells) = multi_entity_cas::require()
             && cells.compare(
@@ -560,6 +561,35 @@ mod tests {
         assert_eq!(receiver.admit(&single, 64, true), 1);
         assert_eq!(receiver.held_item.as_ref().unwrap().item, pair);
         assert!(!receiver.launch_centered(true));
+    }
+
+    #[test]
+    fn denied_due_target_does_not_take_or_hide_a_later_admissible_flight() {
+        let mut source = Saved::placed(5).unwrap();
+        let marker = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":1i32});
+        for (distance, elapsed) in [(1, 0), (2, 200), (3, 200)] {
+            source.launched_items.push(Flight {
+                item: marker.clone(),
+                target: Target::new(distance, 0, 5, 8).unwrap(),
+                elapsed,
+            });
+        }
+        let mut probed = Vec::new();
+        let (next, paid) = source
+            .first_due(|index, flight| {
+                probed.push(flight.target.horizontal);
+                if flight.target.horizontal == 2 {
+                    return None;
+                }
+                source.prepare_settlement(index)
+            })
+            .unwrap();
+        assert_eq!(probed, [2, 3]);
+        assert_eq!(paid.target.horizontal, 3);
+        assert_eq!(source.launched_items.len(), 3);
+        assert_eq!(next.launched_items.len(), 2);
+        assert_eq!(next.launched_items[1].target.horizontal, 2);
+        assert_eq!(next.launched_items[1].item, marker);
     }
 
     #[test]
