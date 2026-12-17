@@ -38,6 +38,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require()?.require_extension(InteractionExtension::HandBlockTransaction)?;
     block_output::require_positioned()?;
     multi_entity_cas::require()?;
+    stacks::require()?.require_extension(stacks::StacksExtension::Match)?;
     moddedmc_api::effects::require()?.require_particle_options()?;
     let physics = block_physics::require()?;
     physics.require_step()?;
@@ -598,23 +599,52 @@ impl Capsid {
         Some((converted, remainder))
     }
 
-    fn lift_into_empty(&self, upper: &Self, item_limit: u32) -> Option<(Self, Self)> {
-        if upper.stack.is_some() {
-            return None;
-        }
+    fn lift_into(
+        &self,
+        upper: &Self,
+        item_limit: u32,
+        matches_components: impl FnOnce(&super::MobNbt) -> bool,
+    ) -> Option<(Self, Self)> {
         let stack = self.stack.as_ref()?;
-        self.item_id()?;
+        let item = self.item_id()?;
         let Value::Int(count) = stack.get("count")? else {
             return None;
         };
-        if !(1..=item_limit.min(64)).contains(&u32::try_from(*count).ok()?) {
+        let limit = i32::try_from(item_limit.min(64)).ok()?;
+        if !(1..=limit).contains(count) {
             return None;
         }
+
+        let (count, transform) = if let Some(existing) = &upper.stack {
+            let Value::Int(existing_count) = existing.get("count")? else {
+                return None;
+            };
+            let total = count.checked_add(*existing_count)?;
+            if *existing_count < 1 || total > limit || upper.item_id() != Some(item) {
+                return None;
+            }
+            // Compare the complete saved payload as well as effective native
+            // components. Do not merge unequal opaque metadata or lose tags.
+            if stack.len() != existing.len()
+                || stack
+                    .iter()
+                    .any(|(key, value)| key != "count" && existing.get(key) != Some(value))
+                || !matches_components(existing)
+            {
+                return None;
+            }
+            (total, upper.transform)
+        } else {
+            (*count, 0)
+        };
+        let mut received = stack.clone();
+        received.insert("count".into(), Value::Int(count));
 
         Some((
             Self::default(),
             Self {
-                stack: Some(stack.clone()),
+                stack: Some(received),
+                transform,
                 ..Self::default()
             },
         ))
@@ -896,9 +926,6 @@ fn tick_capsid_lift(
     let Ok(destination) = fastnbt::from_bytes::<Capsid>(&upper.nbt) else {
         return;
     };
-    if destination.stack.is_some() {
-        return;
-    }
     let (Some(bytes), Ok(stacks), Ok(cas)) = (
         source
             .stack
@@ -912,7 +939,11 @@ fn tick_capsid_lift(
     let Some(info) = stacks.info(&bytes) else {
         return;
     };
-    let Some((cleared, mut received)) = source.lift_into_empty(&destination, info.max_count) else {
+    let Some((cleared, mut received)) = source.lift_into(&destination, info.max_count, |upper| {
+        fastnbt::to_bytes(upper).ok().is_some_and(|upper| {
+            stacks.matches_components(&bytes, &upper, true, true) == Some(true)
+        })
+    }) else {
         return;
     };
     if !received.bind_current_stack() {
@@ -1162,25 +1193,90 @@ mod capsid_conservation_tests {
     }
 
     #[test]
-    fn lift_moves_the_entire_tagged_stack_and_rejects_nonempty_or_invalid_inputs() {
+    fn empty_lift_moves_the_entire_tagged_stack_and_rejects_invalid_inputs() {
         let source = input(64);
-        let (lower, upper) = source.lift_into_empty(&Capsid::default(), 64).unwrap();
+        let (lower, upper) = source
+            .lift_into(&Capsid::default(), 64, |_| {
+                panic!("empty upper needs no comparison")
+            })
+            .unwrap();
         assert!(lower.stack.is_none());
         assert_eq!(lower.transform, 0);
         assert_eq!(upper.stack, source.stack);
         assert_eq!(upper.transform, 0);
         assert!(upper.capsid_recipe.is_none());
-        assert!(source.lift_into_empty(&input(1), 64).is_none());
-        assert!(source.lift_into_empty(&Capsid::default(), 63).is_none());
-        assert!(input(65).lift_into_empty(&Capsid::default(), 127).is_none());
-        assert!(input(-1).lift_into_empty(&Capsid::default(), 64).is_none());
+        assert!(source.lift_into(&Capsid::default(), 63, |_| true).is_none());
+        assert!(
+            input(65)
+                .lift_into(&Capsid::default(), 127, |_| true)
+                .is_none()
+        );
+        assert!(
+            input(-1)
+                .lift_into(&Capsid::default(), 64, |_| true)
+                .is_none()
+        );
         let mut malformed = input(2);
         malformed
             .stack
             .as_mut()
             .unwrap()
             .insert("count".into(), Value::Byte(2));
-        assert!(malformed.lift_into_empty(&Capsid::default(), 64).is_none());
+        assert!(
+            malformed
+                .lift_into(&Capsid::default(), 64, |_| true)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn occupied_lift_fills_the_remaining_space_without_restarting_the_upper() {
+        let source = input(2);
+        let mut target = input(1);
+        target.transform = 77;
+        let (cleared, received) = source
+            .lift_into(&target, 3, |existing| {
+                Some(existing) == target.stack.as_ref()
+            })
+            .unwrap();
+        assert!(cleared.stack.is_none());
+        assert_eq!(received.stack, input(3).stack);
+        assert_eq!(received.transform, 77);
+        assert_eq!(source.stack, input(2).stack);
+        assert_eq!(target.stack, input(1).stack);
+        assert!(
+            source
+                .lift_into(&target, 2, |_| panic!("no partial transfer"))
+                .is_none()
+        );
+        assert!(source.lift_into(&target, 3, |_| false).is_none());
+    }
+
+    #[test]
+    fn occupied_lift_requires_same_item_and_complete_saved_payload() {
+        let source = input(2);
+        let mut different = input(1);
+        different
+            .stack
+            .as_mut()
+            .unwrap()
+            .insert("components".into(), Value::Compound(HashMap::new()));
+        assert!(
+            source
+                .lift_into(&different, 64, |_| panic!("different saved tags"))
+                .is_none()
+        );
+        let mut other_item = input(1);
+        other_item
+            .stack
+            .as_mut()
+            .unwrap()
+            .insert("id".into(), Value::String("minecraft:cod".into()));
+        assert!(
+            source
+                .lift_into(&other_item, 64, |_| panic!("different item IDs"))
+                .is_none()
+        );
     }
 
     #[test]
