@@ -15,7 +15,9 @@ NEO = port_wrappers.NEO
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 BOWL = "net/minecraft/world/item/BowlFoodItem"
-CONTAINERS = {"BOWL", "TURTLE_SCUTE", "NAUTILUS_SHELL", "GLASS_BOTTLE"}
+# Direct named vanilla fields whose registered item IDs are known. Legacy
+# SRG names and custom holders need a separate mapping or adapter.
+VANILLA_REMAINDERS = {"BOWL", "BUCKET", "GLASS_BOTTLE", "NAUTILUS_SHELL", "STICK", "TURTLE_SCUTE"}
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
@@ -157,7 +159,7 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def properties(code, methods, values, *, consumable=False, holders=None):
+def property_chain(code, methods, values, *, holders=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.
     for _ in range(4):
@@ -177,6 +179,7 @@ def properties(code, methods, values, *, consumable=False, holders=None):
         raise ValueError("custom item properties")
     components = {}
     meat = False
+    remainder = None
     i = 3
     while i < len(code):
         op = code[i]
@@ -193,11 +196,12 @@ def properties(code, methods, values, *, consumable=False, holders=None):
                 raise ValueError("invalid stack limit")
             components["minecraft:max_stack_size"] = int(op[1])
             i += 1
-        elif (consumable and i + 1 < len(code) and op[:2] == ("GETSTATIC", ITEM + "s")
-              and op[2] in CONTAINERS and op[3] == f"L{ITEM};"
+        elif (i + 1 < len(code) and op[:2] == ("GETSTATIC", ITEM + "s")
+              and op[2] in VANILLA_REMAINDERS and op[3] == f"L{ITEM};"
               and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
-            # Farmer's Delight also returns the crafting container after eating.
-            components["minecraft:use_remainder"] = {"id": "minecraft:" + op[2].lower(), "count": 1}
+            if remainder is not None:
+                raise ValueError("repeated crafting remainder")
+            remainder = "minecraft:" + op[2].lower()
             i += 1
         elif i + 1 < len(code) and op[0] == "GETSTATIC" and builder_call(
                 code[i + 1], PROPS, {"food", "m_41489_"}, f"L{FOOD};"):
@@ -218,6 +222,14 @@ def properties(code, methods, values, *, consumable=False, holders=None):
         else:
             raise ValueError("custom property chain")
         i += 1
+    return components, meat, remainder
+
+
+def properties(code, methods, values, *, holders=None):
+    """Read properties for callers that cannot register a crafting remainder."""
+    components, meat, remainder = property_chain(code, methods, values, holders=holders)
+    if remainder is not None:
+        raise ValueError("review crafting remainder on custom factory")
     return components, meat
 
 
@@ -270,9 +282,7 @@ def item_components(factory, modifiers, methods, values, holders=None, *, drinks
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat = properties(
-        chain, methods, values, consumable=owner == CONSUMABLE or drink is not None, holders=holders)
-    remainder = None
+    components, meat, remainder = property_chain(chain, methods, values, holders=holders)
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
             raise ValueError("custom bowl food")
@@ -280,7 +290,9 @@ def item_components(factory, modifiers, methods, values, holders=None, *, drinks
     if owner == CONSUMABLE or drink is not None:
         if "minecraft:food" not in components:
             raise ValueError("non-food consumable")
-        remainder = components.get("minecraft:use_remainder", {}).get("id")
+        if remainder:
+            # The reviewed parent returns the crafting container after consumption.
+            components["minecraft:use_remainder"] = {"id": remainder, "count": 1}
         if drink is not None:
             # Keep the food record and its effects; the verified subclass only
             # replaces use duration and presentation.

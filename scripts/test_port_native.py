@@ -535,16 +535,18 @@ class NativeTest(JavaFixture):
                 release.writestr(f"assets/demo/models/item/{key}.json", "{}")
             release.writestr("assets/demo/lang/en_us.json", json.dumps({f"item.demo.{key}": key for key in names}))
         _, items, skipped = port_native.extract(jar, ["demo:" + key for key in names])
-        self.assertEqual(set(items), {"demo:salad", "demo:stew"})
-        self.assertEqual(set(skipped), {"demo:" + key for key in names[2:]})
+        self.assertEqual(set(items), {"demo:salad", "demo:stew", "demo:plain"})
+        self.assertEqual(set(skipped), {"demo:other", "demo:risky", "demo:custom_tip", "demo:empty"})
         self.assertEqual(skipped["demo:empty"], "non-food consumable")
         self.assertEqual(items["demo:salad"]["crafting_remainder"], "minecraft:bowl")
+        self.assertEqual(items["demo:plain"]["crafting_remainder"], "minecraft:bowl")
+        self.assertNotIn("minecraft:use_remainder", items["demo:plain"]["components"])
         components = items["demo:stew"]["components"]
         self.assertEqual(components["minecraft:max_stack_size"], 16)
         self.assertEqual(components["minecraft:use_remainder"], {"id": "minecraft:turtle_scute", "count": 1})
         self.assertIn('("demo:stew", "minecraft:turtle_scute")', port_native.module(items).decode())
         script = port_native.scenario(["demo"], items, eat=True).decode()
-        self.assertEqual(script.count("bot use-item main"), 4)
+        self.assertEqual(script.count("bot use-item main"), 5)
         self.assertIn("Found 2 matching item && clear tester minecraft:turtle_scute 0", script)
 
     def test_paired_block_helper_uses_constructor_even_with_one_model(self):
