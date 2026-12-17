@@ -1006,6 +1006,41 @@ pub(crate) fn prepare_weighted_arrival(
         return None;
     }
     next.dirty = false;
-    let bytes = next.save().ok()?;
+    let bytes = weighted_arrival_image(&expected.nbt, next.held_item.as_ref()?)?;
     Some((next, bytes))
+}
+
+/// The journal needs the complete cell image, not the partial payload of
+/// World::set_entity. A weighted arrival changes only the Depot's held slot.
+fn weighted_arrival_image(expected: &[u8], held: &TransportedItemStack) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(expected).ok()?;
+    fields.insert("HeldItem".into(), fastnbt::to_value(held).ok()?);
+    fastnbt::to_bytes(&fields).ok()
+}
+
+#[cfg(test)]
+mod weighted_arrival_tests {
+    use super::*;
+
+    #[test]
+    fn journal_arrival_changes_only_held_slot_and_keeps_complete_identity() {
+        let original = fastnbt::nbt!({
+            "id": "create:depot",
+            "x": 2451i32, "y": 101i32, "z": 2450i32,
+            "OutputBuffer": {"Size": 8i32, "Items": [], "unknown": 91i32},
+            "future_metadata": {"owner": "test"}
+        });
+        let marked = fastnbt::nbt!({
+            "id": "minecraft:iron_ingot", "count": 1i32,
+            "components": {"minecraft:custom_data": {"ejector_proof": 17i32}}
+        });
+        let held = TransportedItemStack::new(marked.clone());
+        let encoded =
+            weighted_arrival_image(&fastnbt::to_bytes(&original).unwrap(), &held).unwrap();
+        let mut actual: HashMap<String, Value> = fastnbt::from_bytes(&encoded).unwrap();
+        let stack: TransportedItemStack =
+            fastnbt::from_value(&actual.remove("HeldItem").unwrap()).unwrap();
+        assert_eq!(stack.item, marked);
+        assert_eq!(Value::Compound(actual), original);
+    }
 }
