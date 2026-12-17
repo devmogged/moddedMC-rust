@@ -1,0 +1,88 @@
+mods target/mods/saints-dragons.mmc
+start
+await-all 30 moddedmc: loaded saints-dragons\s
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd gamemode survival crafter
+cmd fill 3 151 1 5 151 3 minecraft:stone
+cmd clear crafter
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/arrow_of_venom=false,saintsdragons:recipes/atroxiia_binder=false,saintsdragons:recipes/blood_tempest_boots=false,saintsdragons:recipes/blood_tempest_chestplate=false,saintsdragons:recipes/blood_tempest_helmet=false,saintsdragons:recipes/blood_tempest_katana=false,saintsdragons:recipes/blood_tempest_leggings=false,saintsdragons:recipes/cindervane_binder=false,saintsdragons:recipes/cooked_moop=false,saintsdragons:recipes/cooked_mossback=false,saintsdragons:recipes/draconian_armor=false,saintsdragons:recipes/draconian_controller=false}]
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/draconic_codex=false,saintsdragons:recipes/draconic_crucible=false,saintsdragons:recipes/dragon_binder_core=false,saintsdragons:recipes/dragon_brush=false,saintsdragons:recipes/dragonheart_alloy=false,saintsdragons:recipes/dragonheart_alloy_block=false,saintsdragons:recipes/dragonheart_alloy_crafting_table=false,saintsdragons:recipes/dragonheart_block=false,saintsdragons:recipes/dragonheart_chunk=false,saintsdragons:recipes/dragonlord_boots=false,saintsdragons:recipes/dragonlord_chestplate=false,saintsdragons:recipes/dragonlord_helmet=false}]
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/dragonlord_leggings=false,saintsdragons:recipes/dragonlord_sword=false,saintsdragons:recipes/golden_dragon_brush=false,saintsdragons:recipes/hearty_dragon_meal=false,saintsdragons:recipes/ignivorus_binder=false,saintsdragons:recipes/ignivorus_incubator_block=false,saintsdragons:recipes/nulljaw_binder=false,saintsdragons:recipes/raevyx_binder=false,saintsdragons:recipes/raw_worldroot=false,saintsdragons:recipes/raw_worldroot_block=false,saintsdragons:recipes/scale_plucker=false,saintsdragons:recipes/searing_coal=false}]
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/stegonaut_binder=false,saintsdragons:recipes/varasuchus_binder=false,saintsdragons:recipes/volitans_binder=false,saintsdragons:recipes/worldroot_block=false,saintsdragons:recipes/worldroot_ingot=false,saintsdragons:recipes/worldroot_ingot_crafting_table=false,saintsdragons:recipes/worldroot_tools=false}]
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:atroxiia_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/atroxiia_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:cindervane_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/cindervane_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:ignivorus_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:ignivorus_tooth",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:netherite_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/ignivorus_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:chorus_fruit",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:end_stone",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/nulljaw_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:netherite_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:raevyx_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/raevyx_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:stegonaut_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/stegonaut_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:nautilus_shell",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:varasuchus_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/varasuchus_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_binder_core",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:volitans_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:volitans_spine",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/volitans_binder=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:feather",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragonheart_chunk",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:raw_moop",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:raw_mossback",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:draconian_flesh",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:ender_pearl",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:ancient_dragonite_fragment",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:echo_shard",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragonheart_alloy",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragonheart_alloy_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragonheart_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:dragon_brush",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:egg",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:ignivorus_heart",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:raw_worldroot_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/arrow_of_venom=true,saintsdragons:recipes/dragon_brush=true,saintsdragons:recipes/blood_tempest_boots=true,saintsdragons:recipes/blood_tempest_chestplate=true,saintsdragons:recipes/blood_tempest_helmet=true,saintsdragons:recipes/blood_tempest_katana=true,saintsdragons:recipes/blood_tempest_leggings=true,saintsdragons:recipes/dragonheart_alloy=true,saintsdragons:recipes/dragonheart_block=true,saintsdragons:recipes/cooked_moop=true,saintsdragons:recipes/cooked_mossback=true,saintsdragons:recipes/draconian_armor=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/draconian_controller=true,saintsdragons:recipes/draconic_codex=true,saintsdragons:recipes/draconic_crucible=true,saintsdragons:recipes/dragon_binder_core=true,saintsdragons:recipes/dragonheart_alloy_block=true,saintsdragons:recipes/dragonlord_boots=true,saintsdragons:recipes/dragonlord_chestplate=true,saintsdragons:recipes/dragonlord_helmet=true,saintsdragons:recipes/dragonlord_leggings=true,saintsdragons:recipes/dragonlord_sword=true,saintsdragons:recipes/dragonheart_alloy_crafting_table=true,saintsdragons:recipes/dragonheart_chunk=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/golden_dragon_brush=true,saintsdragons:recipes/hearty_dragon_meal=true,saintsdragons:recipes/ignivorus_incubator_block=true,saintsdragons:recipes/raw_worldroot=true}]
+cmd clear crafter
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:raw_worldroot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:worldroot_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:cindervane_scale",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:worldroot_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/raw_worldroot_block=true,saintsdragons:recipes/worldroot_ingot=true,saintsdragons:recipes/scale_plucker=true,saintsdragons:recipes/worldroot_block=true,saintsdragons:recipes/worldroot_tools=true,saintsdragons:recipes/searing_coal=true,saintsdragons:recipes/worldroot_ingot_crafting_table=true}]
+cmd clear crafter
+cmd fill 3 151 1 5 151 3 minecraft:air
+cmd kill @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=4,dz=15]
+bot quit
+stop
