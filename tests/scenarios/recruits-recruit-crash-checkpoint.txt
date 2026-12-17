@@ -32,7 +32,10 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate[minecraft:damage=7]
-wait 1
+bot expect inventory-within 15 slot 36 minecraft:iron_chestplate 1
+await 20 \[bot\] did: expect inventory-within 15 slot 36 minecraft:iron_chestplate 1
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 2 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Equipped minecraft:iron_chestplate
 wait 1
@@ -62,7 +65,10 @@ await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\
 # Replacing the restored equipment returns the original stack, including its
 # component data, rather than reconstructing it from the armor attribute.
 cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate[minecraft:damage=11]
-wait 1
+bot expect inventory-within 15 slot 36 minecraft:diamond_chestplate 1
+await 20 \[bot\] did: expect inventory-within 15 slot 36 minecraft:diamond_chestplate 1
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 2 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager
 bot use-entity villager 1025.5 101 1025.5 main
 await-crash 20
 expect injected process termination at host_before_transfer_commit
@@ -99,14 +105,18 @@ await-cmd 15 has the following entity data: 7$ && data get entity alice Inventor
 await-cmd 15 has the following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
 # Leave the returned iron chestplate in slot zero. Stand outside the item
 # pickup radius so dismissal must emit exactly one patched diamond drop.
-cmd tp alice 1023 101 1025.5
-await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1023 101 1025.5 if entity @a[name=alice,distance=..0.3]
+cmd tp alice 1022.75 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1022.75 101 1025.5 if entity @a[name=alice,distance=..0.3]
 cmd item replace entity alice hotbar.1 with minecraft:bell
 await 15 Replaced a slot on alice
 bot hotbar 1
 bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Unit dismissed; original villager restored
+# A drop can scatter toward Alice before the following checks or reload.
+# Step back immediately without removing the drop or changing its pickup delay.
+cmd tp alice 1020.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1020.5 101 1025.5 if entity @a[name=alice,distance=..0.3]
 bot input none
 bot cmd recruits status
 await 15 Your 0 loaded recruits
