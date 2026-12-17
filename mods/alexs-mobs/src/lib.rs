@@ -1152,6 +1152,9 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        None if mob.registry_id() == "minecraft:player" => {
+            mimic_octopus::player_hurt_allowed(world, mob)
+        }
         Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
         Some(centipede::KIND | pack5::ANACONDA) => damage != "minecraft:in_wall",

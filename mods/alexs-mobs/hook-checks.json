@@ -11,6 +11,22 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingDamageEvent(Lnet/minecraftforge/event/entity/living/LivingDamageEvent;)V": {
+    "rust": "src/mimic_octopus.rs",
+    "native_operation": "moddedmc:mob_ai.on_hurt",
+    "scenarios": [
+      "alexs-mobs-mimic-owner",
+      "alexs-mobs-spiked-shell",
+      "alexs-mobs-emu-leggings-never",
+      "alexs-mobs-emu-leggings-always",
+      "alexs-mobs-soulsteal"
+    ],
+    "review": "Primary registration: veto a hit caused by the player's own Mimic Octopus through the shared src/lib.rs handler. Verify both sides of a bucket transfer; a second player, source-free damage and a plain cod still hurt. Other branches use equipment.on_worn_hurt (src/equipment.rs and src/pack3.rs) for Spiked Turtle Shell range and Emu Leggings projectile-only config controls, and entities.on_any_damage_accepted (src/brewing.rs) for Soulsteal III healing caps and rejected hits. These are named server cases, not a claim of matching event order, default probabilities or explosion physics.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerAttackEntityEvent(Lnet/minecraftforge/event/entity/player/AttackEntityEvent;)V": {
     "rust": "src/equipment.rs",
     "native_operation": "moddedmc:interaction.on_pre_attack",
