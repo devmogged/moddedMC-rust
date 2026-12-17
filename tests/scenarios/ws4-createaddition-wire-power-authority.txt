@@ -10,6 +10,8 @@ cmd setblock 1027 100 1025 createaddition:redstone_relay[facing=north,vertical=f
 await-cmd 10 relay_due=None && createaddition_wire 1027 100 1025
 cmd tick freeze
 cmd setblock 1028 100 1025 minecraft:redstone_block
+# Drain the queued neighbor event while keeping its later relay deadline frozen.
+cmd tick step 1
 await-cmd 10 relay_due=Some\([0-9]+\) && createaddition_wire 1027 100 1025
 cmd setblock 1027 100 1025 minecraft:stone
 cmd setblock 1028 100 1025 minecraft:air
