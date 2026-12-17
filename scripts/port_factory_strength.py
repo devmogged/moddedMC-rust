@@ -54,14 +54,25 @@ def forwarded(call, methods):
                         or len(op) > 1 and op[1] == P for op in body[index + 1:]))
 
 
-def literal(code, methods):
-    if (len(code) < 7 or any("?" in op for op in code) or code[0][0] != "NEW" or code[1] != ("DUP",)
+def literal(code, methods, *, factory_owner=None):
+    if (len(code) < 5 or any("?" in op for op in code) or code[0][0] != "NEW" or code[1] != ("DUP",)
             or code[-2:] != [("INVOKESPECIAL", code[0][1], "<init>", CTOR), ("ARETURN",)]):
         raise ValueError("not a direct properties constructor")
     ops = [blocks.named(op) for op in code[2:-2]]
+    if (factory_owner is not None and ops and ops[0][:2] == ("INVOKESTATIC", factory_owner)
+            and ops[0][3] == f"()L{P};"):
+        helper = methods.get(ops[0][1:], [])
+        if (not 2 <= len(helper) <= 32 or helper[-1] != ("ARETURN",)
+                or any("?" in op for op in helper)):
+            raise ValueError("unresolved static properties helper")
+        # At most one same-owner hop. The original allowlisted parser validates
+        # the entire expanded stack, so nested helpers/branches cannot resolve.
+        ops = [blocks.named(op) for op in helper[:-1]] + ops[1:]
+    if not ops:
+        raise ValueError("unresolved properties source")
     if ops[0] == ("INVOKESTATIC", P, "of", f"()L{P};"):
         i = 1
-    elif (ops[0][:2] == ("GETSTATIC", blocks.BASE + "Blocks") and ops[0][3] == f"L{blocks.BLOCK};"
+    elif (ops[0][:2] == ("GETSTATIC", blocks.BASE + "Blocks") and len(ops) >= 2 and ops[0][3] == f"L{blocks.BLOCK};"
           and ops[1] == ("INVOKESTATIC", P, "ofFullCopy", f"(L{blocks.BEHAVIOUR};)L{P};")):
         i = 2
     else:
@@ -70,7 +81,7 @@ def literal(code, methods):
     strength = None
     while i < len(ops):
         op = ops[i]
-        if builder_call(op, P, {"noOcclusion", "noCollission", "requiresCorrectToolForDrops"}):
+        if builder_call(op, P, {"noOcclusion", "noCollission", "requiresCorrectToolForDrops", "forceSolidOn"}):
             i += 1
         elif (op[0] == "GETSTATIC" and op[1] in DECORATORS
               and op[3] == f"L{op[1]};" and i + 1 < len(ops)
@@ -108,7 +119,7 @@ def analyze(methods, skipped):
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid block ID")
             body = methods.get(factory, [])
-            expected, overload = literal(body, methods)
+            expected, overload = literal(body, methods, factory_owner=factory[0])
             checks[key] = dict(path=key, expected=expected, factory_strength=dict(
                 factory=list(factory), constructor=body[0][1], arguments=overload))
         except ValueError as error:

@@ -238,7 +238,10 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
         raise ValueError("crop generation needs both item and block declarations")
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
         groups = method_groups([reg for _, reg in batch])
+        strength_groups = (method_groups([reg for _, reg in batch], "--factory-strength")
+                           if "factory_strength" in kinds else None)
         for (release, reg), methods in zip(batch, groups, strict=True):
+            strength_methods = next(strength_groups) if strength_groups is not None else None
             result = {}
             holders = None
             if "items" in kinds:
@@ -252,7 +255,7 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
                     result["factory_strength"] = port_fabric_strength.analyze(release)
                 else:
                     import port_factory_strength
-                    result["factory_strength"] = port_factory_strength.analyze(methods, result["blocks"][1])
+                    result["factory_strength"] = port_factory_strength.analyze(strength_methods, result["blocks"][1])
             if "crops" in kinds:
                 port_crops.attach(reg, methods, release, result, holders)
             yield release, result

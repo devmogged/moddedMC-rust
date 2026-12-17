@@ -33,6 +33,7 @@ class FactoryStrength(JavaFixture):
                         public Properties strength(float value) { return this; }
                         public Properties strength(float a, float b) { return this; }
                         public Properties dynamic() { return this; }
+                        public Properties forceSolidOn() { return this; }
                     }
                 }
             """,
@@ -52,7 +53,18 @@ class FactoryStrength(JavaFixture):
                     static final DeferredRegister<Block> B = DeferredRegister.createBlocks("demo");
                     static float amount;
                     static boolean enabled;
+                    private static Properties shared() {
+                        return Properties.of().forceSolidOn().strength(.5f);
+                    }
+                    private static Properties dynamicHelper() {
+                        return Properties.of().strength(amount);
+                    }
+                    private static Properties nested() { return shared(); }
                     static {
+                        B.register("helper", () -> new Thin(shared()));
+                        B.register("helper_dynamic", () -> new Thin(dynamicHelper()));
+                        B.register("helper_nested", () -> new Thin(nested()));
+                        B.register("helper_mutated", () -> new Mutates(shared()));
                         B.register("single", () -> new Thin(Properties.ofFullCopy(Blocks.WHEAT).strength(.2f)));
                         B.register("pair", () -> new Block(Properties.of().strength(.5f, 6f)));
                         B.register("mutable", () -> new Thin(Properties.of().strength(amount)));
@@ -77,13 +89,15 @@ class FactoryStrength(JavaFixture):
         supported, skipped = result["blocks"]
         self.assertFalse(supported)
         checks, review = result["factory_strength"]
-        self.assertEqual(set(checks), {"demo:single", "demo:pair"})
+        self.assertEqual(set(checks), {"demo:single", "demo:pair", "demo:helper"})
         self.assertEqual(checks["demo:single"]["expected"], dict(hardness=.2, resistance=.2))
         self.assertEqual(checks["demo:pair"]["expected"], dict(hardness=.5, resistance=6))
+        self.assertEqual(checks["demo:helper"]["expected"], dict(hardness=.5, resistance=.5))
         self.assertEqual(checks["demo:single"]["factory_strength"]["constructor"], "demo/Thin")
         self.assertEqual(checks["demo:pair"]["factory_strength"]["arguments"], "FF")
         self.assertEqual(set(review), {f"demo:{name}" for name in (
-            "mutable", "overrides", "twice", "unknown", "conditional", "dup")})
+            "mutable", "overrides", "twice", "unknown", "conditional", "dup",
+            "helper_dynamic", "helper_nested", "helper_mutated")})
         self.assertEqual(review["demo:dup"], "ambiguous registration")
         self.assertEqual(skipped.keys(), checks.keys() | review.keys())
 
