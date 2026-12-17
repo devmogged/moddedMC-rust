@@ -162,6 +162,33 @@ BOOT_NOTICES = {
 }
 
 
+SHUTDOWN_START = "INFO Stopped accepting incoming connections"
+SHUTDOWN_QUEUE = re.compile(r"INFO schedule: waiting for ([0-9]{1,9}) generation tasks to finish")
+SHUTDOWN_WAIT = re.compile(r"WARN Still waiting for [0-9]{1,9} tasks to complete \(waited [0-9]{1,9}ms\)")
+
+
+def shutdown_receipt(boot, message, line):
+    """Summarize the marked shutdown, without changing diagnostic acceptance."""
+    if message == SHUTDOWN_START:
+        boot.setdefault("shutdown", dict(start_line=line, queued_generation_peak=None,
+                                         join_timeouts=0, task_wait_notices=0,
+                                         save_completed_line=None, stopped_line=None))
+    shutdown = boot.get("shutdown")
+    if shutdown is None or shutdown["stopped_line"] is not None:
+        return
+    if queued := SHUTDOWN_QUEUE.fullmatch(message):
+        shutdown["queued_generation_peak"] = max(shutdown["queued_generation_peak"] or 0, int(queued[1]))
+    elif message == "WARN Timed out waiting for threads to join for world.":
+        shutdown["join_timeouts"] += 1
+    elif SHUTDOWN_WAIT.fullmatch(message):
+        # The wait notice does not itself identify the tasks; keep its count separate.
+        shutdown["task_wait_notices"] += 1
+    elif message == "INFO Completed save!":
+        shutdown["save_completed_line"] = shutdown["save_completed_line"] or line
+    elif message == "INFO The server has stopped.":
+        shutdown["stopped_line"] = line
+
+
 def boot_receipts(log):
     """Check the raw server log, not the runner's selected excerpts or an old cached pass."""
     notices = BOOT_NOTICES | {f"WARN No level.dat in world, creating a new world with seed {port_trial.DEFAULT_SEED}"}
@@ -191,6 +218,7 @@ def boot_receipts(log):
                     boot["served_sha1"] = None  # ambiguous, never guess from other cached archives
             if message == port_boot_assets.WARNING:
                 boots[-1]["placeholder_warning"] = True
+            shutdown_receipt(boots[-1], message, number)
             if re.match(r"^(?:WARN|ERROR|FATAL)\b", message):
                 boot = boots[-1]
                 if message in (notices if len(boots) == 1 else BOOT_NOTICES):

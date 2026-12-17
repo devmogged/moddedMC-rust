@@ -372,6 +372,43 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(len(boots[1]["diagnostics"]), 8)
         self.assertEqual(boots[1]["diagnostics"][0]["line"], 6)
 
+    def test_marked_shutdown_counts_are_bounded_and_do_not_allow_warnings(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        staged = [f"[mods] SHA256 {expected['demo']} demo.mmc",
+                  "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        begin = "11:22:34  INFO Stopped accepting incoming connections"
+        queue = "11:22:34  INFO schedule: waiting for 55 generation tasks to finish"
+        timeout = "11:22:35  WARN Timed out waiting for threads to join for world."
+        wait = "11:22:36  WARN Still waiting for 49 tasks to complete (waited 1000ms)"
+        saved = "11:22:37  INFO Completed save!"
+        stopped = "11:22:38  INFO The server has stopped."
+        lines = [*staged, queue, "[bot] " + begin, saved, *staged, begin, queue,
+                 queue.replace("55", "0"), timeout, *([wait] * 13), saved, stopped, wait]
+        log.write_text("\n".join(lines))
+        first, second = port_checks.boot_receipts(log)
+        self.assertNotIn("shutdown", first)
+        self.assertEqual(second["shutdown"], {
+            "start_line": 8, "queued_generation_peak": 55, "join_timeouts": 1,
+            "task_wait_notices": 13, "save_completed_line": 25, "stopped_line": 26,
+        })
+        self.assertEqual(second["unexpected"], 15)
+        self.assertEqual(len(second["diagnostics"]), 8)
+        with self.assertRaisesRegex(ValueError, "boot 2, line 11: WARN Timed out"):
+            port_checks.audit_boot([first, second], expected)
+
+    def test_unfinished_shutdown_does_not_claim_a_save_or_infer_queue_size(self):
+        boot = {}
+        steps = ["INFO Stopped accepting incoming connections",
+                 "INFO schedule: waiting for 1000000000 generation tasks to finish",
+                 "WARN Still waiting for 2 tasks to complete (waited 1000ms)"]
+        for line, message in enumerate(steps, 1):
+            port_checks.shutdown_receipt(boot, message, line)
+        self.assertEqual(boot["shutdown"], {
+            "start_line": 1, "queued_generation_peak": None, "join_timeouts": 0,
+            "task_wait_notices": 1, "save_completed_line": None, "stopped_line": None,
+        })
+
     def test_failed_boot_keeps_raw_evidence_after_the_temporary_world_is_removed(self):
         trial = port_checks.port_trial
         self.enterContext(patch.object(trial, "ROOT", self.root))

@@ -1066,6 +1066,10 @@ stage the selected package hashes and report the same loaded IDs. New WARN, ERRO
 messages fail with the boot number and log line. The report retains both launches' hashes,
 loaded IDs and warning/error counts even if the first boot produced a new warning. Review
 the first eight unexpected messages per boot in the report and the full hashed log for the rest.
+When the log marks shutdown, `shutdown` records the largest observed generation queue, counts
+world-join timeouts and task wait notices separately, and cites save and stop lines when present.
+An unobserved queue is unknown, not zero. A completed save does not waive shutdown warnings
+or prove all world data is correct.
 For the host's missing-assets warning, `placeholder_refs` reports up to eight generated JSON
 paths containing a literal placeholder reference, excluding the built-in placeholder model.
 The reader checks the served SHA-1 against the exact local ZIP before the temporary world is
