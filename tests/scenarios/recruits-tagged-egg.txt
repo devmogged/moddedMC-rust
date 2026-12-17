@@ -3,13 +3,14 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd op alice
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1023.5

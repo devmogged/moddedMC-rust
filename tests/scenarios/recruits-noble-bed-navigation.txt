@@ -3,7 +3,7 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1054 1035
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:advance_time false
@@ -13,7 +13,7 @@ cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
 cmd setblock 1040 101 1025 minecraft:red_bed[facing=east,part=foot]
 cmd setblock 1041 101 1025 minecraft:red_bed[facing=east,part=head]
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
 cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
