@@ -59,6 +59,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             controls: goal_control::MOVE,
         },
     )?;
+    goals.add::<SoloSwim>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0x0f42_980c_fcba_3c0d,
+            priority: 2,
+            controls: goal_control::MOVE,
+        },
+    )?;
     goals.add::<School>(
         registry,
         &Goal {
@@ -308,7 +317,7 @@ fn column_y(current: i32, bottom: i32, top: i32, daylight: bool) -> Option<i32> 
     })
 }
 
-fn local_center(world: World<'_>, start: Pos) -> Option<Pos> {
+fn local_center(world: World<'_>, start: Pos, span: i32) -> Option<Pos> {
     let min = world.min_y()?;
     let clock = world.day_time()?;
     let daylight = !clock.fixed_time && clock.ticks.rem_euclid(24_000) < 12_000;
@@ -334,11 +343,11 @@ fn local_center(world: World<'_>, start: Pos) -> Option<Pos> {
     };
     for _ in 0..15 {
         let d = [
-            world.random_int(3)?,
-            world.random_int(3)?,
-            world.random_int(3)?,
+            world.random_int(span)?,
+            world.random_int(span)?,
+            world.random_int(span)?,
         ]
-        .map(|x| x - 1);
+        .map(|x| x - span / 2);
         let p = Pos {
             x: center.x.saturating_add(d[0]),
             y: center.y.saturating_add(d[1]),
@@ -387,7 +396,7 @@ impl StatefulGoal for Baitball {
             }
             self.next_circle =
                 now.saturating_add(100 + i64::from(world.random_int(150).unwrap_or(0)));
-            let Some(center) = local_center(world, Pos::from_coords(view.position)) else {
+            let Some(center) = local_center(world, Pos::from_coords(view.position), 3) else {
                 return false;
             };
             let circle = Circle {
@@ -474,6 +483,59 @@ impl StatefulGoal for Baitball {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&(dim, leader));
         }
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
+}
+
+// The release uses the same column chooser with a six-cell candidate
+// cube for unaffiliated fish. Keep it below the school and baitball goals.
+#[derive(Default)]
+struct SoloSwim {
+    target: Option<Pos>,
+    until: i64,
+}
+
+impl StatefulGoal for SoloSwim {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(dim), Some(now), Some(view)) =
+            (world.dimension_id(), world.game_time(), mob.view())
+        else {
+            return false;
+        };
+        if !wet_fish(mob) {
+            return false;
+        }
+        {
+            let links = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
+            if links.iter().any(|(&(key, id), link)| {
+                key == dim && current(now, link.seen) && (id == mob.id() || link.leader == mob.id())
+            }) {
+                return false;
+            }
+        }
+        self.target = local_center(world, Pos::from_coords(view.position), 6);
+        self.target.is_some()
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Some(now), Some(target), Ok(ai)) =
+            (world.game_time(), self.target, mob_ai::require())
+        {
+            self.until = now.saturating_add(40);
+            ai.walk_to(mob, target.center(), 1.0);
+        }
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        wet_fish(mob)
+            && world.game_time().is_some_and(|now| now < self.until)
+            && mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
+    }
+
+    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+        self.target = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
         }
