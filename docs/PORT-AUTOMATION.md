@@ -77,6 +77,10 @@ The separate `block_entity_factory_links` section follows two of those builder s
 
 A `component_codec_fields` witness identifies the actual final fields passed to a literal `DataComponentType.builder()` before `build()`. The same Drawers release has five persistent fields (`controller_binding`, `drawer_count`, `keyring_content`, `frame_data`, `detached_drawer_content`); only the first and fourth explicitly pass a network codec. Although the keyring class exports a stream codec, this builder does not pass it. This distinction is source-only: no codec schema, wire fallback, NBT compatibility or native behavior is inferred.
 
+The same reader handles direct NeoForge `DeferredRegister` component calls, including builders created with `new`. Fields outside the inspected archive are unresolved references. Cached Sophisticated Storage 1.5.140 (SHA-256 `e9fc8ad47089ed8603f4d26bf7fe080a2ced42d4b19e0d714d469a1b00048832`) has exact operands for 21 of 25 sites: 11 local final declarations and 31 unresolved external field reads. Cached Sophisticated Core 1.5.48 (`121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec`) has 58 of 63 sites, with 34 local and 82 unresolved external reads. Unrecognized or computed codec operands stay review-only.
+
+A separate `literal_read_defaults` witness records only whole scalar getters that return one exact `ItemStack.getOrDefault` result. In Storage, the absent `locked` component reads as false while absent `tier_visible` reads as true. These are source operands, not evidence about component writes, stored values, game behavior, or encoding.
+
 The locked archives retain all 221 original factory rows. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
 
 ```sh
