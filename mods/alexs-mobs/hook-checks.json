@@ -1,0 +1,14 @@
+{
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onProjectileHit(Lnet/minecraftforge/event/entity/ProjectileImpactEvent;)V": {
+    "rust": "src/pack3_emu.rs",
+    "scenarios": [
+      "alexs-mobs-emu-ground-step",
+      "w1-alexs-mobs-emu-dodge-advancement"
+    ],
+    "review": "Verify the first sidestep on level ground, zero arrow piercing and the owner-only dodge advancement after restart. This does not prove wall or animation parity.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Remaining overworld species"
+    ]
+  }
+}

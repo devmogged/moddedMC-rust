@@ -192,6 +192,13 @@
     ]
   },
   {
+    "candidate": "moddedmc:mobs.on_projectile_impact",
+    "review": "Check the hit kind, owner, piercing and whether the handler cancels the original impact.",
+    "targets": [
+      "net/minecraftforge/event/entity/ProjectileImpactEvent"
+    ]
+  },
+  {
     "candidate": "moddedmc:mobs.on_spawn_context",
     "review": "Only for fresh spawns of registered mobs. Review reload and transfer behavior.",
     "targets": [

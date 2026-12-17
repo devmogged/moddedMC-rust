@@ -1914,7 +1914,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require()?.require_rider_offset()?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;

@@ -407,8 +407,44 @@ def activity(row, hook):
     return "conditional" if module.get("antiOverlap") else "default_on"
 
 
+def scenario_names(row):
+    """Index local test names, never paths supplied by the release. Hints are not bindings."""
+    tests = port_actions.TESTS
+    port = Path(row["port"]).absolute()
+    if port.parent != tests.parent / "mods" or not port.is_dir() or port.is_symlink():
+        return {}
+    directory = safe_path(tests / "scenarios", directory=True)
+    names = defaultdict(list)
+    prefix = port.name + "-"
+    for path in sorted(directory.glob("*.txt")):
+        if not port_actions.SCENARIO.fullmatch(path.stem) or path.is_symlink() or not path.is_file():
+            continue
+        name = path.stem.removeprefix("w1-")
+        if name.startswith(prefix):
+            # Require two complete, ordered words after the port prefix. Never
+            # match a generic handler such as ServerEvents.onLivingDamage.
+            words = name[len(prefix):].split("-")
+            if len(words) > 1:
+                names[tuple(words[:2])].append((words, path.stem))
+    return names
+
+
+def scenario_hints(hook, names):
+    """Suggest same-port names for an owning class, not evidence of target or check execution."""
+    owner = hook["owner"].rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[A-Z][A-Za-z0-9]{2,127}", owner):
+        return []
+    stem = re.sub(r"(?:(?:Hurt|Interact|Use|Tick|Attack|Damage|Spawn|Death)?Event|Module|Mixin|Entity|Block)$", "", owner)
+    stem = re.sub(r"^(?:Entity|Block|Item)(?=[A-Z])", "", stem)
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", stem).lower().split("-")
+    if len(words) < 2:
+        return []
+    return [name for tokens, name in names.get(tuple(words[:2]), ()) if tokens[:len(words)] == words][:5]
+
+
 def triage(row, mapping):
     """One row per exact JVM site. Keep registration, SDK and local test evidence independent."""
+    names = None
     sites = defaultdict(list)
     for hook in row["hooks"]:
         sites[port_actions.key(hook)].append(hook)
@@ -429,6 +465,25 @@ def triage(row, mapping):
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
         if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
             entry["category"] = category
+        entry["kinds"] = sorted({hook["kind"] for hook in hooks if "kind" in hook})
+        entry["targets"] = sorted({target for hook in hooks for target in hook["targets"]})
+        module = row.get("modules", {}).get(hooks[0]["owner"], {})
+        if flags := {k: module[k] for k in ("enabledByDefault", "clientReplacement", "antiOverlap") if k in module}:
+            entry["module"] = flags
+        if action and evidence != "stale":
+            # bind() validates the paths and resolves unique checklist labels.
+            # Do not pass through an unresolved label pair or stale check.
+            if isinstance(gap := action.get("mechanic"), dict):
+                entry["mechanic"] = gap
+            for field in ("rust", "scenarios", "client"):
+                if action.get(field):
+                    entry[field] = action[field]
+        elif (evidence == "unobserved" and "sdk_review" not in entry
+              and entry["activity"] in {"default_on", "unknown"}):
+            if names is None:
+                names = scenario_names(row)
+            if hints := scenario_hints(hooks[0], names):
+                entry["name_only_scenarios"] = hints
         result[key] = entry
     return result
 
@@ -563,6 +618,8 @@ def summary(result, limit):
             print(f"{row['port']}  {site}  [{operation}, {status}]")
             if evidence["operations"]:
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
+            if evidence.get("name_only_scenarios"):
+                print("  Name matches only: " + ", ".join(evidence["name_only_scenarios"]))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
                 if isinstance(mechanic := binding.get("mechanic"), dict):

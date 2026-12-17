@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -103,6 +104,39 @@ class BindingSelectionTest(unittest.TestCase):
         self.assertEqual(row["hooks"], old["hooks"])
         self.assertEqual(set(row["triage"]), {"demo/On.apply()V"})
 
+    def test_candidate_names_do_not_create_reviewed_or_runnable_evidence(self):
+        hooks = [dict(owner="demo/StoneBeetleHurtEvent", method=f"apply{index}()V",
+                      kind=kind, targets=["event"], phase="play")
+                 for index, kind in enumerate(["subscriber", "override", "mixin", "subscriber", "override"])]
+        hooks[1]["targets"].append("unmapped")
+        hooks[2]["client_only"] = True
+        hooks[3]["owner"] = "demo/StoneBeetleModule"
+        actions = {port_actions.key(hooks[4]): dict(scenarios=["removed"])}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            port = root / "mods" / "demo"
+            port.mkdir(parents=True)
+            tests = root / "tests"
+            (tests / "scenarios").mkdir(parents=True)
+            for name in ["demo-stone-beetle-defense", "w1-demo-stone-beetle", "other-stone-beetle",
+                         "demo-stone-beetles", "demo-stone-roll", "demo-stone-beetle.BAD"]:
+                (tests / "scenarios" / (name + ".txt")).touch()
+            row = dict(port=str(port), hooks=hooks, registrations=[], actions=actions,
+                       modules={hooks[3]["owner"]: dict(enabledByDefault=False)},
+                       stale=[port_actions.key(hooks[4]) + ": missing scenario"])
+            with patch.object(port_actions, "TESTS", tests):
+                row["triage"] = sites = port_hooks.triage(row, {"event": dict(candidate="sdk.hurt")})
+        first = sites[port_actions.key(hooks[0])]
+        self.assertEqual(first["name_only_scenarios"], ["demo-stone-beetle-defense", "w1-demo-stone-beetle"])
+        self.assertEqual((first["activity"], first["evidence"]), ("unknown", "unobserved"))
+        for hook in hooks[1:]:
+            self.assertNotIn("name_only_scenarios", sites[port_actions.key(hook)])
+        self.assertEqual(sites[port_actions.key(hooks[3])]["module"], {"enabledByDefault": False})
+        self.assertNotIn("scenarios", sites[port_actions.key(hooks[4])])
+        self.assertEqual(sites[port_actions.key(hooks[1])]["sdk_review"], "ambiguous")
+        with self.assertRaisesRegex(ValueError, "no reviewed handler"):
+            port_hooks.select([row], ["scenario:demo-stone-beetle-defense"])
+
     def test_reviewed_selectors_cover_previous_release_without_crossing_ports(self):
         hook = dict(owner="demo/Handler", method="apply()V", targets=[])
         other = dict(hook, method="apply(I)V")
@@ -160,6 +194,12 @@ class HookTest(JavaFixture):
             hook, = row["hooks"]
             self.assertEqual(port_actions.key(hook), site)
             self.assertEqual(hook["targets"], [contract])
+            task = row["triage"][site]
+            self.assertEqual((task["kinds"], task["targets"]), (["override"], [contract]))
+            self.assertEqual(task["operations"], ["test:checks.register"])
+            self.assertEqual(task["mechanic"]["line"], 2)
+            self.assertFalse(task["mechanic"]["checked"])
+            self.assertEqual(task["scenarios"], ["cargo"])
             port_plan.factory_checks([output], row)
             checks = output["checks"]
             self.assertEqual(checks["limit"]["status"], "linked")

@@ -307,6 +307,7 @@ def build(data, native, entries):
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
         event_counts["triage"] = port_hooks.triage_counts(events)
+        event_counts["sites"] = events["triage"]
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
@@ -403,6 +404,20 @@ def summary(report, limit):
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} {len(row['crops']['supported']):5} "
               f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
+        tasks = [(site, task) for site, task in row["hooks"].get("sites", {}).items()
+                 if (task.get("mechanic") and not task["mechanic"]["checked"]) or task.get("name_only_scenarios")]
+        if tasks:
+            print(f"    {len(tasks)} handler review leads (not test results).")
+            for site, task in tasks[:limit]:
+                print(f"      {site} [{task['activity']}/{task['evidence']}]")
+                if gap := task.get("mechanic"):
+                    print(f"        MECHANICS.md:{gap['line']} {gap['heading']} / {gap['label']}")
+                if task["operations"]:
+                    print("        SDK candidates: " + ", ".join(task["operations"]))
+                if task.get("scenarios"):
+                    print("        Linked scenarios: " + ", ".join(task["scenarios"]))
+                if task.get("name_only_scenarios"):
+                    print("        Name matches only: " + ", ".join(task["name_only_scenarios"]))
         refs = row["registry_references"]
         if refs and refs["missing"]:
             print(f"    {len(refs['missing'])} native references need review against the engine registries.")
