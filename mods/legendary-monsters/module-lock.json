@@ -24,6 +24,13 @@
       },
       "sha256": "0d36d2cc8e0786257c2c7c928c92c36e4696e55322564f001564ccd2c49f297f"
     },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "a77466564ae7a9894415383a47e12ebde4ffd10d3ddc6ca0d4db41eaf1500d30"
+      },
+      "sha256": "4ff6faa048b8c27cb92a330df1a8ec6ee7cc626e04a192d44fbe640f4c0f45df"
+    },
     "spawn": {
       "path": "src/release_spawns.rs",
       "rules": {
