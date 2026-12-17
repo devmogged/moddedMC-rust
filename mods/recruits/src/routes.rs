@@ -18,6 +18,9 @@ use crate::{
     tactics::{self, EnemyAction},
 };
 
+mod patrol;
+use patrol::Patrol;
+
 const FIRST: u64 = 1200;
 const MAX_POINTS: usize = 512;
 const MAX_ROUTES: usize = 32;
@@ -43,6 +46,7 @@ pub(crate) struct ActiveRoute {
     index: usize,
     remaining: u16,
     retreating: bool,
+    patrol: Patrol,
     resupply_seconds: u16,
     resupplying: bool,
 }
@@ -70,13 +74,14 @@ impl ActiveRoute {
             index,
             remaining: 0,
             retreating: false,
+            patrol: Patrol::default(),
             resupply_seconds: 0,
             resupplying: false,
         })
     }
 
     fn advance(&mut self) {
-        self.index = (self.index + 1) % self.points.len();
+        self.index = self.patrol.advance(self.index, self.points.len());
         self.remaining = 0;
     }
 
@@ -98,6 +103,7 @@ impl ActiveRoute {
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
         let index = self.index as u16
+            | self.patrol.flags()
             | if self.retreating { 0x8000 } else { 0 }
             | if self.id.is_some() { 0x4000 } else { 0 };
         out.extend_from_slice(&index.to_le_bytes());
@@ -120,7 +126,7 @@ impl ActiveRoute {
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
         let encoded_index = u16::from_le_bytes(raw.get(..2)?.try_into().ok()?);
         let retreating = encoded_index & 0x8000 != 0;
-        let index = usize::from(encoded_index & 0x3fff);
+        let (index, patrol) = Patrol::decode(encoded_index)?;
         let remaining = u16::from_le_bytes(raw.get(2..4)?.try_into().ok()?);
         let (payload, id) = if encoded_index & 0x4000 != 0 {
             let (payload, id) = raw.split_at_checked(raw.len().checked_sub(8)?)?;
@@ -169,6 +175,7 @@ impl ActiveRoute {
             index,
             remaining,
             retreating,
+            patrol,
             resupply_seconds,
             resupplying,
         })
@@ -813,6 +820,7 @@ pub(crate) fn retreat_if_needed(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     route.retreating = true;
+    route.patrol.reset_direction();
     route.remaining = 0;
     if !mobs.set_state(mob, &state.encode()) {
         return false;
@@ -879,7 +887,7 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         .map(|(a, b)| (a - b).powi(2))
         .sum();
     if squared > 5.0 {
-        let _ = ai.walk_to(mob, target, 1.0);
+        let _ = ai.walk_to(mob, target, route.patrol.speed());
     } else {
         ai.stop(mob);
         if phase == goal_phase::TICK {
@@ -1260,6 +1268,7 @@ pub(crate) fn register(
         ("map", &["name"][..]),
         ("army-screen", &["recruit"][..]),
         ("screen", &[][..]),
+        ("patrol", &["recruit", "pattern", "pace"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -1304,7 +1313,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..=FIRST + 18).contains(&tag)
+    (FIRST..=FIRST + 19).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -1315,7 +1324,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let name = commands.string(&command, "name").unwrap_or_default();
     let mut selected = None;
-    if matches!(tag - FIRST, 8 | 9 | 13..=15 | 17)
+    if matches!(tag - FIRST, 8 | 9 | 13..=15 | 17 | 19)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -1351,7 +1360,24 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         .with_entity_context(|world, sender| {
             let owner = mobs.uuid(sender)?;
             if tag == FIRST + 9 {
-                return Some(assign(world, sender, owner, selected?, None));
+                return Some(edit_leader(
+                    world,
+                    sender,
+                    owner,
+                    selected?,
+                    LeaderEdit::Clear,
+                ));
+            }
+            if tag == FIRST + 19 {
+                let pattern = commands.string(&command, "pattern")?;
+                let pace = commands.string(&command, "pace")?;
+                return Some(edit_leader(
+                    world,
+                    sender,
+                    owner,
+                    selected?,
+                    LeaderEdit::Patrol(&pattern, &pace),
+                ));
             }
             let Some(mut routes) = load(world) else {
                 return Some(Err("Saved routes are unreadable"));
@@ -1429,7 +1455,13 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     let Some(route) = routes.get(owner, &name) else {
                         return Some(Err("Unknown owned route"));
                     };
-                    return Some(assign(world, sender, owner, selected?, Some(route)));
+                    return Some(edit_leader(
+                        world,
+                        sender,
+                        owner,
+                        selected?,
+                        LeaderEdit::Assign(route),
+                    ));
                 }
                 10 => recipient.is_some_and(|recipient| routes.transfer(owner, &name, recipient)),
                 11 => {
@@ -1518,6 +1550,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 10 => command.reply("Route copied to recipient"),
                 13 => command.reply("Army roster assigned"),
                 14 => command.reply("Army roster cleared"),
+                19 => command.reply("Patrol direction and pace updated"),
                 _ => command.reply("Route saved"),
             }
             1
@@ -2152,12 +2185,18 @@ fn nearby_members(
     )
 }
 
-fn assign(
+enum LeaderEdit<'a> {
+    Assign(&'a Route),
+    Clear,
+    Patrol(&'a str, &'a str),
+}
+
+fn edit_leader(
     world: World<'_>,
     sender: Entity<'_>,
     owner: [u8; 16],
     selected: [u8; 16],
-    route: Option<&Route>,
+    edit: LeaderEdit<'_>,
 ) -> Result<(), &'static str> {
     let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
         return Err("Recruits unavailable");
@@ -2194,14 +2233,31 @@ fn assign(
                 return Err("Select your own living patrol leader");
             }
             let at = mob.view().ok_or("Leader position unavailable")?.position;
-            state.route = match route {
-                Some(route) => {
+            state.route = match edit {
+                LeaderEdit::Patrol(pattern, pace) => {
+                    let route = state.route.as_mut().ok_or("Assign a patrol route first")?;
+                    if !route.patrol.configure(pattern, pace) {
+                        return Err("Choose loop or return and slow, normal or fast");
+                    }
+                    // Retain the active waypoint, wait, roster and combat
+                    // target. The next navigation tick applies the new pace.
+                    return if mobs.set_state(mob, &state.encode()) {
+                        Ok(())
+                    } else {
+                        Err("Could not update leader")
+                    };
+                }
+                LeaderEdit::Assign(route) => {
                     let mut active = ActiveRoute::new(route.points.clone(), at)
                         .ok_or("Route must have valid waypoints")?;
                     active.id = Some(route.id);
+                    if let Some(previous) = &state.route {
+                        active.patrol = previous.patrol;
+                        active.patrol.reset_direction();
+                    }
                     Some(active)
                 }
-                None => None,
+                LeaderEdit::Clear => None,
             };
             state.move_target = None;
             state.clear_formation();

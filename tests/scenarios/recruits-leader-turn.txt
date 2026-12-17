@@ -1,0 +1,116 @@
+# -Seed 1799152104185914547
+# A right angle makes the default reverse course distinguishable from a loop.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade patrol_leader 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:patrol_leader: 64 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 64
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select patrol_leader blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:patrol_leader for 64 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}},limit=1] add leader
+await 15 Added tag 'leader'
+cmd clear alice minecraft:emerald 0
+await 10 No items were found on player alice
+bot cmd recruits route create trail
+await 15 Route saved
+bot cmd recruits route import trail 1 "1030,101,1022,4;1051,101,1022,8;1051,101,1033,1"
+await 15 Route saved
+bot cmd recruits route patrol @e[tag=leader,limit=1] loop fast
+await 15 Assign a patrol route first
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1042.5 101 1027.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=leader,distance=..20]
+botselect alice
+bot cmd recruits route assign trail @e[tag=leader,limit=1]
+await 15 Patrol route assigned and started
+# Another operator cannot make Alice's leader take a shortcut.
+botselect bob
+bot cmd recruits route patrol @e[tag=leader,limit=1] loop fast
+await 15 Select your own living patrol leader
+bot quit
+botselect alice
+bot cmd recruits route patrol @e[tag=leader,limit=1] loop invalid
+await 15 Choose loop or return and slow, normal or fast
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1033.5 if entity @e[tag=leader,distance=..2.24]
+# Upon leaving C, walk north to B; a C -> A shortcut is nowhere near B.
+await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1033.5 if entity @e[tag=leader,distance=8..]
+cmd execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=..5]
+await 5 ^Test passed\. Count: 1$
+await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+# No reassignment on restart. The saved return leg goes west to A, not to C.
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+# A valid speed edit must not reset the reverse leg or teleport the leader.
+bot cmd recruits route patrol @e[tag=leader,limit=1] return slow
+await 15 Patrol direction and pace updated
+cmd tick unfreeze
+await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=8..]
+cmd execute positioned 1051.5 101 1033.5 unless entity @e[tag=leader,distance=..6]
+await 5 ^Test passed$
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+# The same leader can now be told to loop C -> A, bypassing B.
+bot cmd recruits route patrol @e[tag=leader,limit=1] loop fast
+await 15 Patrol direction and pace updated
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1033.5 if entity @e[tag=leader,distance=..2.24]
+await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1033.5 if entity @e[tag=leader,distance=8..]
+cmd execute positioned 1051.5 101 1022.5 unless entity @e[tag=leader,distance=..6]
+await 5 ^Test passed$
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1022.5 if entity @e[tag=leader,distance=..2.24]
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error:
+stop
