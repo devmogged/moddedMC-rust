@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import port_model_report
+import port_obj_art
 import port_rig_art
 import port_screen_art
 import port_sign_art
@@ -268,6 +269,7 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     active = set()
     size = 0
     parts = 0
+    obj_parts = 0
     roots = {}
     screen_roots, recipes = {}, {}
     chest_catalog = {}
@@ -387,6 +389,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     try:
                         if display and isinstance(part, str):
                             part = {"model": {"type": "minecraft:model", "model": part}}
+                        if display and isinstance(part, dict) and "obj" in part:
+                            port_obj_art.check(part, path.parent.parent.name, key, read, visit, served, client)
+                            obj_parts += 1
+                            continue
                         if not isinstance(part, dict) or "obj" in part:
                             raise ValueError("unsupported display part")
                         if served:
@@ -501,6 +507,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                   staged=len(files), bytes=sum(map(len, files.values())))
     if virtual_fluids:
         report["virtual_fluid_sprites"] = len(virtual_fluids)
+    if obj_parts:
+        report["obj_display_parts"] = obj_parts
     if client:
         report["client"] = client.identity
     if screens:

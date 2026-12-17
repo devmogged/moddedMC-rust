@@ -919,6 +919,7 @@ pub struct Kinetics {
     pub(crate) brass_tunnels: HashMap<Pos, crate::brass_tunnel::TunnelData>,
     pub(crate) pending_tunnel_casings: Vec<Pos>,
     pub crushers: HashMap<Pos, crate::crusher::Controller>,
+    pub(crate) crusher_wheel_displays: rustc_hash::FxHashMap<Pos, crate::crusher::WheelDisplay>,
     pub recipes: Option<std::sync::Arc<crate::processing_recipes::RecipeBook>>,
     /// Every subsystem scans this each tick, so it uses a fast hasher.
     pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,

@@ -2976,7 +2976,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
-        crusher::tick(world, states, kinetics);
+        crusher::tick(world, states, kinetics, time);
         let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
         basin_visuals.tick(world, kinetics, time);
         kinetics.basin_visuals = basin_visuals;
