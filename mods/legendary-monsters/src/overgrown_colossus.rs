@@ -3,6 +3,7 @@
 mod cycle;
 mod defense;
 mod lifecycle;
+mod terrain;
 pub(crate) mod waves;
 
 use cycle::{Action, Cooldowns, Sweep};
@@ -166,6 +167,7 @@ fn tick_action(world: World<'_>, mob: Entity<'_>, action: Action, frame: u8) {
         effects.play_sound(world, view.position, name, SOUND_HOSTILE, volume, 1.0);
     };
     let [vx, vy, vz] = view.motion;
+    terrain::clear_path(world, mob, view.position, action);
     match (action, frame) {
         (Action::Wake, _) => arena::hold(mob),
         (Action::Swing, 15) | (Action::Lunge, 17) | (Action::Smash, 12) => {
