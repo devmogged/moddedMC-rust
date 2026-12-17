@@ -269,6 +269,25 @@ fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
         });
     }
 }
+// MooseAIJostle: only the approach uses navigation. At close range the
+// movement controller works in local coordinates, relative to the opponent.
+#[derive(Debug, PartialEq)]
+enum JostleMotion {
+    Approach,
+    BackOff,
+    Strafe(f32),
+}
+
+fn jostle_motion(distance: f64, direction: bool) -> JostleMotion {
+    if distance < 4. {
+        JostleMotion::BackOff
+    } else if distance > 4.5 {
+        JostleMotion::Approach
+    } else {
+        JostleMotion::Strafe(if direction { -0.2 } else { 0.2 })
+    }
+}
+
 fn eligible(mob: Entity<'_>, s: &State) -> bool {
     !baby(mob)
         && s.jostle_ready()
@@ -452,36 +471,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 };
                 if phase == goal_phase::TICK {
-                    // MooseAIJostle.java:77-132. Navigation substitutes for native MoveControl.strafe.
                     ai.look_at(mob, t.position);
                     let dx = v.position[0] - t.position[0];
                     let dz = v.position[2] - t.position[2];
-                    let d = dx.hypot(dz);
-                    if d > 4.5 {
-                        ai.walk_to(mob, t.position, 1.);
-                    } else if d > 0. {
-                        ai.stop(mob);
-                        if d < 4. {
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] + dx / d,
-                                    v.position[1],
-                                    v.position[2] + dz / d,
-                                ],
-                                0.5,
-                            );
-                        } else {
-                            let side = if s.direction { -1. } else { 1. };
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] - dz / d * side,
-                                    v.position[1],
-                                    v.position[2] + dx / d * side,
-                                ],
-                                0.2,
-                            );
+                    match jostle_motion(dx.hypot(dz), s.direction) {
+                        JostleMotion::Approach => {
+                            ai.walk_to(mob, t.position, 1.);
+                        }
+                        JostleMotion::BackOff => {
+                            ai.stop(mob);
+                            ai.strafe(mob, -0.5, 0.);
+                        }
+                        JostleMotion::Strafe(side) => {
+                            ai.stop(mob);
+                            ai.strafe(mob, 0., side);
                             if random(55) == 0 && v.on_ground {
                                 push(mob, t.position, 0.2, 0.3);
                             }
@@ -658,17 +661,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         };
     }
     s.snow_ticks = s.snow_ticks.saturating_sub(1);
-    if s.snow_ticks == 0 {
+    if s.snow_ticks == 0 || mob.age() == Some(1) {
         s.snow_ticks = 200 + random(400) as u32;
         if s.snowy {
             if !s.permanent_snow {
                 s.snowy = false;
             } // Source's server-side condition is unconditional.
         } else {
-            // shortcut: cold biome and sky exposure substitute for native position-dependent snowfall.
-            let p = position(v.position);
-            s.snowy=world.weather_state().is_some_and(|w|w.raining) && world.can_see_sky(p)
-                && world.in_biome(p,"#forge:is_snowy|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|minecraft:grove|minecraft:snowy_slopes|minecraft:frozen_peaks|minecraft:jagged_peaks")==Some(true);
+            // EntityGrizzlyBear.isSnowingAt also checks the heightmap and
+            // the biome's temperature at the animal's actual elevation.
+            s.snowy = world.snowing_at(position(v.position)) == Some(true);
         }
     }
     s.save(mob);
@@ -757,6 +759,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(content::WorldExtension::LocalSnow)?;
     entities::require()?.require_extension(entities::EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     mobs::require_loot()?.require_select_default()?;
@@ -844,4 +847,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:moose_hurt",
         "minecraft:entity.cow.step",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{JostleMotion::*, jostle_motion};
+
+    #[test]
+    fn jostling_strafes_inclusively_at_both_spacing_limits() {
+        assert_eq!(jostle_motion(0., false), BackOff);
+        assert_eq!(jostle_motion(3.99, true), BackOff);
+        assert_eq!(jostle_motion(4., false), Strafe(0.2));
+        assert_eq!(jostle_motion(4.5, true), Strafe(-0.2));
+        assert_eq!(jostle_motion(4.51, false), Approach);
+    }
 }
