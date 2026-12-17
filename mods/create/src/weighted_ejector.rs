@@ -474,3 +474,18 @@ mod tests {
         assert_eq!(reopened.launched_items[0].item, marker);
     }
 }
+
+/// Item Names reads the release Depot handler's 0.25 centered window,
+/// never an airborne stack that only remains saved for custody.
+pub(crate) fn centered_item(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    facing: u8,
+) -> Option<Value> {
+    let expected = world.entity_snapshot(pos)?;
+    let (_, saved) = load(&expected, facing)?;
+    saved
+        .held_item
+        .filter(|item| !item.is_empty() && 0.5 - item.pos <= 0.25)
+        .map(|item| item.item)
+}
