@@ -1,6 +1,15 @@
 [
   {
     "kind": "override",
+    "candidate": "moddedmc:block_ticks.register",
+    "review": "Check superclass side effects, placement and neighbor scheduling order, and whether a successful replacement suppresses a separate effect.",
+    "targets": [
+      "net/minecraft/world/level/block/LiquidBlock.m_6807_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V",
+      "net/minecraft/world/level/block/LiquidBlock.m_6861_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;Lnet/minecraft/core/BlockPos;Z)V"
+    ]
+  },
+  {
+    "kind": "override",
     "candidate": "moddedmc:interaction.on_use_block",
     "review": "Check the exact interacting stack and player permissions. Preserve the block action independently of any guarded actor cost.",
     "targets": [
