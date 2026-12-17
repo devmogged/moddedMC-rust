@@ -59,6 +59,20 @@ component-bearing byproducts across a saved checkpoint and final restart,
 an underfilled tank and five unsupported or malformed recipe controls.
 These checks do not claim atomic world edits, tank debits and item drops.
 
+Block Spout transforms the current work cell using
+[Create 6.0.7's property-copy rule](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.7/src/main/java/com/simibubi/create/foundation/utility/BlockHelper.java).
+For different blocks, the Rust port copies a supported boolean or common
+enum property only when both blocks expose the same value domain. It
+round-trips the full result state, retaining defaults for destination-only
+or unclassified fields. A six-way facing is not a horizontal facing,
+even if both permit the source's direction.
+
+The [shared properties](../../tests/fixtures/cmr-block-spout-properties.toml)
+and [different domains](../../tests/fixtures/cmr-block-spout-property-domains.toml)
+fixtures check the exact block state, tank debit and underfilled control
+across a saved forced stop and another restart. These are synthetic
+recipes and use no mod assets.
+
 [CustomFanRecipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/CustomFanRecipe.java#L25-L53)
 tests the input stack separately from its block or fluid catalyst.
 For [NeoForge component ingredients](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/crafting/DataComponentIngredient.java#L37-L67),

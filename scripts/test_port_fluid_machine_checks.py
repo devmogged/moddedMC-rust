@@ -128,3 +128,55 @@ class FluidByproductTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             machine = self.machine | {"fluid_recipe": self.recipe | {"stations": nearby}}
             port_recovery.render(self.row | {"machine": machine})
+
+
+class FluidBlockPropertiesTest(unittest.TestCase):
+    def setUp(self):
+        self.spec = TESTS / "fixtures/cmr-block-spout-properties.toml"
+        self.row = tomllib.loads(self.spec.read_text(encoding="utf-8"))
+        self.machine = self.row["machine"]
+        self.recipe = self.machine["fluid_recipe"]
+
+    def render(self, **fields):
+        machine = self.machine | {"fluid_recipe": self.recipe | fields}
+        return next(iter(port_recovery.render(self.row | {"machine": machine}).values())).decode()
+
+    def test_exact_state_keeps_base_id_matching_and_survives_saved_checkpoint(self):
+        self.assertEqual(port_recovery.generate(self.spec, TESTS / "scenarios", False), [])
+        source, other, idle = self.recipe["stations"]
+        text = self.render()
+        for phase in ("ready", "partial", "restored", "done", "reloaded"):
+            prefix = f"^Storage moddedmc:fluid-{phase}-"
+            checks = [line for line in text.splitlines() if prefix in line]
+            self.assertEqual(len(checks), 3)
+            finished = phase in {"done", "reloaded"}
+            for index, station in enumerate((source, other, idle)):
+                expected = station["result"] if finished and station is not idle else station["block"]
+                self.assertIn(f"if block {' '.join(map(str, station['target']))} {expected} ", checks[index])
+                self.assertEqual("amount:500" in checks[index], finished and station is source)
+                self.assertEqual("unless data block" in checks[index], finished and station is other)
+        self.assertLess(text.index("cmd save-all flush"), text.index("\ncrash\n"))
+
+    def test_state_expectations_do_not_change_the_recipe_or_step_language(self):
+        station = self.recipe["stations"][0]
+        for mutation in (
+            {"block": "minecraft:oak_trapdoor[facing=east,facing=west]"},
+            {"block": "minecraft:oak_trapdoor[open=true] run stop"},
+            {"block": "minecraft:oak_trapdoor[]"},
+            {"result": "minecraft:oak_stairs[facing=east]"},
+            {"result": "minecraft:spruce_stairs[waterlogged=true]\nstart"},
+            {"result": "minecraft:spruce_stairs[facing=east", "amount": 249},
+            {"amount": 249}, {"fluid": "minecraft:lava"},
+        ):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                self.render(stations=[station | mutation])
+
+    def test_incompatible_domain_fixture_keeps_the_declared_default(self):
+        path = TESTS / "fixtures/cmr-block-spout-property-domains.toml"
+        self.assertEqual(port_recovery.generate(path, TESTS / "scenarios", False), [])
+        row = tomllib.loads(path.read_text(encoding="utf-8"))
+        text = next(iter(port_recovery.render(row).values())).decode()
+        for phase in ("done", "reloaded"):
+            for index in (0, 1):
+                witness = next(line for line in text.splitlines() if f"fluid-{phase}-{index} " in line)
+                self.assertIn("minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]", witness)

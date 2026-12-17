@@ -14,6 +14,7 @@ mod processing_ingredient;
 mod processing_output;
 mod smithing_press;
 mod smithing_runtime;
+mod spout_state;
 mod spout_tank;
 mod spout_visuals;
 
@@ -705,7 +706,7 @@ impl BlockSpoutEntry {
             let output_state = completed
                 .block
                 .as_deref()
-                .and_then(|id| content.state(id))
+                .and_then(|id| spout_state::output_state(content, target_state[0], id))
                 .or_else(|| content.state("minecraft:air"));
             if let Some(state) = output_state {
                 let _ = world.write(&[BlockUpdate {
