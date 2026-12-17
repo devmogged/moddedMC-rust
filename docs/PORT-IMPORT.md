@@ -450,6 +450,15 @@ one keeps that component. Use `marker` with `slot` in `[[player_items]]` to
 verify a signed `minecraft:custom_data.Marker` on every nonempty image, as in
 the [Frozen Cake fixture](../tests/fixtures/cmr-cooler-cake.toml).
 
+For a block interaction that must preserve the clicked hand, use
+`[[block_use_guard]]` as in the [Cooler goggles fixture](../tests/fixtures/cmr-cooler-goggles-use.toml).
+Give each click a separate loaded cell, main-hand slot, exact marked item or
+empty slot, and the same field names before and after. Use a boolean for a byte
+tag, an integer for an integer tag, or `"absent"` for a missing field. The
+generated scenario waits for the server to acknowledge a second packet on
+the same client connection before checking the hand, state and each field
+separately. This is a gameplay check, not a transfer or crash boundary.
+
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
 ```

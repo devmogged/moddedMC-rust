@@ -918,6 +918,9 @@ def render(row, *, settled=None, automatic=False):
         return result_cases(row)
     if "break_inventory" in row:
         return break_inventory_cases(row)
+    if "block_use_guard" in row:
+        from port_guarded_block_use import guarded_use_cases
+        return guarded_use_cases(row)
     if "use_item" in row:
         from port_use_checks import use_checks
         return use_checks(row)

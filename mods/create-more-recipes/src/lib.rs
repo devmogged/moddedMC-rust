@@ -780,7 +780,13 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(&(facing, heat)) = states().by_id.get(&context.state) else {
         return BlockUseResult::Pass;
     };
-    let id = held_id(context);
+    // The default block callback gets an empty stand-in even for a held item.
+    // Only the actual hand in useItemOn can remove fitted goggles.
+    if !context.with_item {
+        return BlockUseResult::Pass;
+    }
+    let empty_hand = context.stack.count() == 0;
+    let id = if empty_hand { None } else { held_id(context) };
     let mut locked = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     let worlds = locked.get_or_insert_with(HashMap::new);
     let coolers = &mut worlds.entry(context.world.id()).or_default().coolers;
@@ -789,12 +795,16 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         .or_insert_with(|| CoolerEntry::load(context.world, context.position, facing, heat));
     HAS_ENTRIES.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut next = *entry;
-    if context.with_item && id.as_deref() == Some("create:goggles") && !entry.goggles {
+    if id.as_deref() == Some("create:goggles") {
+        if entry.goggles {
+            return BlockUseResult::TryEmptyHand;
+        }
         next.goggles = true;
-    } else if !context.with_item && entry.goggles {
+    } else if empty_hand {
+        if !entry.goggles {
+            return BlockUseResult::Pass;
+        }
         next.goggles = false;
-    } else if !context.with_item {
-        return BlockUseResult::Pass;
     } else {
         let Some(id) = id else {
             return BlockUseResult::TryEmptyHand;
@@ -827,8 +837,8 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             ),
         };
         if !accepted {
-            // Consume the interaction, not the item. TryEmptyHand removes
-            // goggles, and Fail still lets the held bucket place powder snow.
+            // Consume the interaction, not the item, so the refused bucket
+            // cannot fall back to placing powder snow.
             return BlockUseResult::Consume;
         }
 
