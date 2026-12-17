@@ -2,10 +2,17 @@
   "star": {
     "lifetime": 16,
     "start_size": 0.15,
-    "end_size": 0.15,
+    "end_size": 0.3,
     "fade_in_ticks": 0.5,
     "fade_out_fraction": 0.0625,
-    "flat": false
+    "flat": false,
+    "trail": {
+      "ticks_per_frame": 1,
+      "color": [1, 1, 1],
+      "alpha": 1,
+      "friction": 0.86,
+      "growth": 0
+    }
   },
   "steam": {
     "lifetime": 80,
