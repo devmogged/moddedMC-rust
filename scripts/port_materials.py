@@ -113,6 +113,9 @@ def prepare(entries, directory, packages, patterns, sources, *, factory_strength
         extra, unresolved = data.get("factory_strength", ({}, {}))
         if factory_strength:
             report["factory_strength_review"] = unresolved
+            # Some Fabric IDs have no ordinary declaration. Count their review
+            # reasons once, without overriding any existing block diagnostics.
+            skipped = unresolved | skipped
         ids = set()
         for pattern in patterns or ["*"]:
             if found := fnmatch.filter(blocks.keys() | extra.keys(), pattern):
