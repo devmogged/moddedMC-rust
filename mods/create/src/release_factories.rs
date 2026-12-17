@@ -3,6 +3,10 @@
 #[rustfmt::skip]
 pub(crate) const DELAY: (&str, &str) = ("create:delay", "Scheduled Delay");
 #[rustfmt::skip]
+pub(crate) const FLUID_THRESHOLD: (&str, &str) = ("create:fluid_threshold", "Fluid Cargo Condition");
+#[rustfmt::skip]
+pub(crate) const ITEM_THRESHOLD: (&str, &str) = ("create:item_threshold", "Item Cargo Condition");
+#[rustfmt::skip]
 pub(crate) const POWERED: (&str, &str) = ("create:powered", "Station Powered");
 #[rustfmt::skip]
 pub(crate) const TIME_OF_DAY: (&str, &str) = ("create:time_of_day", "Time of Day");

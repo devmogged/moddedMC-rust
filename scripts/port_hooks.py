@@ -204,6 +204,8 @@ def record(row, path, result):
         if len(active) > 64 or len(active) * len(json.dumps(common)) > 2 << 20:
             row["review"].append(f"{owner}.{signature}: excessive annotations or calls")
             continue
+        if targets := method.get("overrides"):
+            row["hooks"].append(dict(common, kind="override", targets=targets, evidence="direct_supertype"))
         for annotation in active:
             kind = simple(annotation)
             phase = ZETA_EVENTS.get(annotation["@"])
@@ -247,15 +249,17 @@ def record(row, path, result):
 
 
 class Batch:
-    def __init__(self, trace=False):
+    def __init__(self, trace=False, overrides=()):
         self.trace = trace
+        self.overrides = overrides
+        self.markers = MARKERS + tuple(sorted({target.partition(".")[0].encode() for target in overrides}))
         self.frames = bytearray()
         self.pending = []
 
     def visit(self, row, kind, name, raw):
         if kind == "mixin":
             config(row, name, raw)
-        if kind != "class" or (not self.trace and not any(src in raw for src in MARKERS)):
+        if kind != "class" or (not self.trace and not any(src in raw for src in self.markers)):
             return
         if name.startswith("META-INF/"):
             row["review"].append(f"{name}: versioned or embedded class")
@@ -270,7 +274,7 @@ class Batch:
     def finish(self):
         if not self.pending:
             return
-        lines = read_classes("ReadPortHooks", self.frames, *(["trace"] if self.trace else []))
+        lines = read_classes("ReadPortHooks", self.frames, *self.overrides, *(["trace"] if self.trace else []))
         for (row, name), line in zip(self.pending, lines, strict=True):
             row["raw"].append((name, json.loads(line)))
         self.pending.clear()
@@ -289,7 +293,8 @@ def aliases():
 
 
 def scan(entries, trace=()):
-    batches = Batch(), Batch(True)
+    contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
+    batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
     seen = set()
     for index, entry in enumerate(entries):
@@ -345,7 +350,7 @@ def rank(rows):
                 counts["unresolved"] += 1
                 continue
             site = (hook["owner"], hook["method"])
-            kind = "mixin" if hook["kind"] == "mixin" else "event"
+            kind = hook["kind"] if hook["kind"] in ("mixin", "override") else "event"
             for target in hook["targets"]:
                 if client_target(target):
                     continue
@@ -433,7 +438,8 @@ def report(entries, patterns=(), comparisons=None):
 def summary(result, limit):
     counts = Counter(result["totals"])
     print(f"Scanned {counts['releases']} releases for {counts['ports']} ports. Found {counts['mixin']} "
-          f"Mixin declarations, {counts['subscriber']} subscribers and {counts['listener']} listener sites.")
+          f"Mixin declarations, {counts['subscriber']} subscribers, {counts['listener']} listener sites "
+          f"and {counts['override']} matching overrides.")
     print(f"Excluded {counts['client_only']} client hooks and {counts['unresolved']} unresolved hooks "
           f"from the ranking. Review {counts['review']} warnings and {counts['nested']} nested archives.")
     if result.get("uncached"):

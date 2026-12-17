@@ -195,11 +195,11 @@ pub(crate) fn any_item(tag: &Tag, matches: impl Fn(&Value) -> bool) -> bool {
     Inventory::load(tag).is_some_and(|inv| inv.slots.iter().flatten().any(matches))
 }
 
-pub(crate) fn occupied_slots(tag: &Tag, emit: &mut dyn FnMut(usize)) {
+pub(crate) fn occupied_slots(tag: &Tag, emit: &mut dyn FnMut(usize, &Value)) {
     if let Some(inv) = Inventory::load(tag) {
         for (slot, item) in inv.slots.iter().enumerate() {
-            if item.is_some() {
-                emit(slot);
+            if let Some(item) = item {
+                emit(slot, item);
             }
         }
     }

@@ -69,9 +69,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Displays and redstone controls
 - [x] Interrupted saves keep inputs and outputs
 - [ ] Trains, tracks, stations and schedules
+  - [Item](../tests/scenarios/create-train-cargo-storage.txt) and [fluid](../tests/scenarios/create-train-cargo-fluids.txt) waits use mounted inventories and tanks. Compare counts with `>10`, `=3 stacks minecraft:copper_ingot` or `=1 minecraft:water_bucket`. Only full stacks count in stack mode. Fluid comparisons use millibuckets. The editor accepts simple item IDs. Configured filter stacks remain open.
   - [Chunk Unloaded](../tests/scenarios/railways-chunk-waits.txt) checks entity simulation at the station controller. A visible station can be outside simulation distance.
   - [Station Powered](../tests/scenarios/create-train-station-waits.txt) waits for power at the actual station, survives restart and returns an editable schedule. Scheduled Delay accepts 0 to 120 ticks, seconds or minutes (`5s`, `20t`, `2min`). Time of Day accepts a clock and optional repeat interval (`08:00 2h`).
-  - [The release factories](../mods/create/factory-rules.json) bind three of nine built-in wait types. Multiple destinations, groups of conditions and the remaining types still need work.
+  - [The release factories](../mods/create/factory-rules.json) bind six of nine built-in wait types. Multiple destinations, groups of conditions, passenger counts, cargo inactivity and redstone links still need work.
 - [ ] Palettes and doors
 - [ ] Client parity: models, ponder, sounds
 

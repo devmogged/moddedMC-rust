@@ -11,6 +11,7 @@ from unittest.mock import patch
 import port_actions
 import port_batch
 import port_hooks
+import port_plan
 from port_test_fixture import JavaFixture
 
 MIXIN = "org/spongepowered/asm/mixin"
@@ -77,6 +78,57 @@ SOURCES = {
 
 
 class HookTest(JavaFixture):
+    def test_override_contract_binds_only_the_exact_parent_and_signature(self):
+        self.compile_fixture({
+            "demo/Wait": "public abstract class Wait { protected abstract boolean matches(int count); }",
+            "demo/Limit": """public class Limit extends Wait {
+                protected boolean matches(int count) { return count > 3; }
+                public boolean matches(long count) { return true; }
+            }""",
+            "demo/Other": """public class Other {
+                public boolean matches(int count) { return true; }
+                public Wait make() { return new Limit(); }
+            }""",
+        })
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+        entries = [dict(port=str(self.root), jar=str(jar))]
+        site = "demo/Limit.matches(I)Z"
+        contract = "demo/Wait.matches(I)Z"
+        catalog = {contract: dict(kind="override", candidate="test:checks.register", review="Test the boundary.")}
+        (self.root / "hook-checks.json").write_text(json.dumps({
+            site: dict(review="Count the cargo.", mechanic=["Train", "Cargo"], scenarios=["cargo"])}))
+        tests = self.root / "tests"
+        (tests / "scenarios").mkdir(parents=True)
+        (tests / "scenarios/cargo.txt").touch()
+        docs = self.root / "docs"
+        docs.mkdir()
+        checklist = docs / "MECHANICS.md"
+        checklist.write_text("## Train\n- [ ] Cargo\n")
+        output = dict(family="factory", sources={"limit": "demo/Limit.class", "other": "demo/Other.class"})
+        with patch.object(port_actions, "TESTS", tests), patch.object(port_hooks, "aliases", return_value=catalog):
+            row, = port_hooks.report(entries)["releases"]
+            hook, = row["hooks"]
+            self.assertEqual(port_actions.key(hook), site)
+            self.assertEqual(hook["targets"], [contract])
+            port_plan.factory_checks([output], row)
+            checks = output["checks"]
+            self.assertEqual(checks["limit"]["status"], "linked")
+            self.assertEqual(checks["limit"]["mechanic"]["line"], 2)
+            self.assertFalse(checks["limit"]["mechanic"]["checked"])
+            self.assertEqual(checks["other"]["status"], "unobserved")
+            hook["client_only"] = True
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "client_only")
+            row["hooks"].append(dict(hook, method="other()Z"))
+            port_plan.factory_checks([output], row)
+            self.assertEqual(output["checks"]["limit"]["status"], "ambiguous")
+            checklist.write_text("## Train\n- [x] Cargo\n- [ ] Cargo\n")
+            port_actions.bind(row)
+            self.assertIn("ambiguous mechanic", row["stale"][0])
+
     def test_zeta_update_follows_helpers_lambdas_and_removed_field_writes(self):
         zeta = "org/violetmoon/zeta/"
         event = zeta + "event/play/entity/player/ZRightClickBlock"
@@ -222,6 +274,13 @@ class HookTest(JavaFixture):
         abi = (Path(__file__).resolve().parents[1] / "api/src/abi.rs").read_text(encoding="utf-8")
         for candidate in {group["candidate"] for group in port_hooks.aliases().values()}:
             key, function = candidate.split(".")
+            if not key.startswith("moddedmc:"):
+                service = key.replace(":", "_")
+                source = Path(__file__).resolve().parents[1] / f"api/src/services/{service}.rs"
+                code = source.read_text(encoding="utf-8")
+                self.assertIn(f'pub const NAME: &str = "{key}"', code)
+                self.assertRegex(code, rf"pub fn {function}\(")
+                continue
             self.assertIn(f'"{key}"', abi)
             name = "".join(word.capitalize() for word in key.split(":")[1].split("_"))
             tables = re.findall(r"pub struct " + name + r"V\d+ \{(.*?)\n\}", abi, re.S)

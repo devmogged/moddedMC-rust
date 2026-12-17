@@ -12,7 +12,9 @@ use std::{
 };
 
 use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
-use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY, UNLOADED};
+use crate::release_factories::{
+    DELAY, FLUID_THRESHOLD, ITEM_THRESHOLD, POWERED, TIME_OF_DAY, UNLOADED,
+};
 
 #[derive(Clone, Copy)]
 enum Handler {
@@ -41,6 +43,8 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
     Mutex::new(
         [
             (DELAY, "minecraft:repeater", "5s"),
+            (ITEM_THRESHOLD, "minecraft:chest", ">10"),
+            (FLUID_THRESHOLD, "minecraft:bucket", ">10"),
             (TIME_OF_DAY, "minecraft:clock", "08:00 2h"),
             (POWERED, "minecraft:redstone_torch", ""),
             (UNLOADED, "minecraft:map", ""),
@@ -78,7 +82,7 @@ fn bounded(value: &str, max: usize) -> bool {
     value.len() <= max && !value.chars().any(char::is_control)
 }
 
-fn resource_id(id: &str) -> bool {
+pub(super) fn resource_id(id: &str) -> bool {
     let Some((namespace, path)) = id.split_once(':') else {
         return false;
     };
@@ -231,7 +235,7 @@ impl Progress {
         }
         let Handler::Addon { validate, evaluate } = def.handler else {
             return match Wait::parse(&self.settings) {
-                Some(wait) => wait.tick(world, content, station, self),
+                Some(wait) => wait.tick(world, content, train, station, self),
                 None => self.set_error("Invalid schedule condition"),
             };
         };
@@ -257,7 +261,15 @@ impl Progress {
         self.evaluate(evaluate, &energy, ticking)
     }
 
-    fn set_error(&mut self, text: &str) -> bool {
+    pub(super) fn counter(&self) -> Option<u32> {
+        if self.saved.is_empty() {
+            Some(0)
+        } else {
+            self.saved.parse().ok()
+        }
+    }
+
+    pub(super) fn set_error(&mut self, text: &str) -> bool {
         if self.status == text {
             return false;
         }

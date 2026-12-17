@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+import port_actions
 import port_books
 import port_breeding
 import port_diets
@@ -255,6 +256,33 @@ def goal_report(row, port, gaps, outputs):
     return result
 
 
+def factory_checks(outputs, events):
+    """Join constructor owners to exact override sites. A linked test has not necessarily run."""
+    by_owner = defaultdict(list)
+    for hook in events["hooks"]:
+        if hook["kind"] == "override":
+            by_owner[hook["owner"] + ".class"].append(hook)
+    for output in outputs:
+        if output.get("family") != "factory" or "sources" not in output:
+            continue
+        mapping = port_hooks.aliases()
+        checks = {}
+        for key, path in output["sources"].items():
+            sites = by_owner[path]
+            if len(sites) != 1:
+                checks[key] = dict(status="ambiguous" if sites else "unobserved",
+                                   handlers=sorted(port_actions.key(h) for h in sites))
+                continue
+            hook, = sites
+            handler = port_actions.key(hook)
+            action = events.get("actions", {}).get(handler, {})
+            sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
+            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
+                      else "linked" if action.get("scenarios") else "unlinked")
+            checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
+        output["checks"] = checks
+
+
 def build(data, native, entries):
     registries, hashes = port_registry.registries()
     goals = port_goals.batch(entries, with_sounds=True)
@@ -270,6 +298,7 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         outputs = list(generated(entry, ai, peers=peers))
+        factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)
         if audit := port_modules.audit(entry, outputs):

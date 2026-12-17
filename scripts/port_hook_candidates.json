@@ -227,5 +227,16 @@
       "net/minecraftforge/event/entity/player/PlayerWakeUpEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerWakeUpEvent"
     ]
+  },
+  {
+    "kind": "override",
+    "candidate": "create:schedule_conditions.register",
+    "review": "Check the schedule factory, saved context and completion boundary at a docked train.",
+    "targets": [
+      "com/simibubi/create/content/trains/schedule/condition/ScheduleWaitCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z",
+      "com/simibubi/create/content/trains/schedule/condition/TimedWaitCondition.tickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z",
+      "com/simibubi/create/content/trains/schedule/condition/CargoThresholdCondition.test(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z",
+      "com/simibubi/create/content/trains/schedule/condition/LazyTickedScheduleCondition.lazyTickCompletion(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/entity/Train;Lnet/minecraft/nbt/CompoundTag;)Z"
+    ]
   }
 ]
