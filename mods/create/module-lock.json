@@ -17,6 +17,13 @@
         "machine-rules.json": "d4994951c485a08d5498888bda8dd8027ac35935ed5adc0d3b5638bcbc0e12b3"
       },
       "sha256": "7b070e57e27572aa5d89ed4340b81b1ce7b0b500a0e1ac0dff6f34edce5b4e1a"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "c601b23dc51395514bc640f5dc83e77dc0bf919872694b522a6e4b00ba361104"
+      },
+      "sha256": "a0f8d6a897de69f75c5e2e4a442306a893812e6993f9320d71be9f8e2acf1742"
     }
   },
   "package": "create",

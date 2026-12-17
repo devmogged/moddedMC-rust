@@ -58,6 +58,7 @@ mod release_diets;
 mod release_entities;
 mod release_goals;
 mod release_item_catalog;
+mod release_saved_fields;
 mod release_sounds;
 mod release_spawns;
 mod sea_pig;

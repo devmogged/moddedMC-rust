@@ -1,11 +1,17 @@
 //! Close-range Deep One claim and controlled altar settlement from the 2.0.2 release.
-//! Long-range POI navigation, donor reputation, and animations are separate.
+//! Loaded altar navigation is native; donor reputation and animations remain separate.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, block_output, block_ticks, container_loot,
-    content::{Content, EntitySnapshot, World},
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_output, block_ticks,
+    container_loot,
+    content::{Content, EntitySnapshot, World, WorldExtension},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
-    mob_ai::{self, MobAiExtension},
+    mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
     mobs,
     player_transactions::BlockEntityEdit,
     stacks,
@@ -62,11 +68,191 @@ impl Role {
     }
 }
 
-pub(crate) fn require(_content: Content) -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
+    content.require_extension(WorldExtension::Dimension)?;
+    content.require_extension(WorldExtension::Random)?;
+    mob_ai::require_stateful_goals()?;
     container_loot::require_entity_loot()?;
     stacks::require()?;
+    Ok(())
+}
+
+// No generic custom-POI query exists in this SDK. This index is only a
+// discovery hint from loaded altar ticks, never an authority over item custody.
+const MAX_AGE: i64 = 40;
+type OfferIndex = HashMap<(&'static str, Pos), i64>;
+#[derive(Default)]
+struct LoadedOffers {
+    entries: OfferIndex,
+    last_prune: i64,
+}
+static LOADED_OFFERS: LazyLock<Mutex<LoadedOffers>> = LazyLock::new(Mutex::default);
+
+fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum()
+}
+
+fn altar_feet(pos: Pos) -> [f64; 3] {
+    let [x, _, z] = pos.center();
+    [x, f64::from(pos.y), z]
+}
+
+fn recent(now: i64, last: i64) -> bool {
+    now >= last && now.saturating_sub(last) <= MAX_AGE
+}
+
+fn candidates(index: &OfferIndex, dimension: &str, start: Pos, now: i64) -> Vec<Pos> {
+    let mut found = index
+        .iter()
+        .filter_map(|(&(world, pos), &last)| {
+            let distance = distance_sq(start.center(), pos.center());
+            (world == dimension && recent(now, last) && distance <= 4096.0)
+                .then_some((distance, pos))
+        })
+        .collect::<Vec<_>>();
+    found.sort_unstable_by(|(a, p), (b, q)| {
+        a.total_cmp(b)
+            .then_with(|| (p.x, p.y, p.z).cmp(&(q.x, q.y, q.z)))
+    });
+    found.into_iter().map(|(_, pos)| pos).collect()
+}
+
+fn tagged_payment(stack: &Nbt) -> bool {
+    fastnbt::to_bytes(stack).ok().is_some_and(|raw| {
+        stacks::require().ok().and_then(|api| api.in_tag(&raw, TAG)) == Some(true)
+    })
+}
+
+fn ready(state: u32, nbt: &Nbt, now: i64) -> bool {
+    let last = match nbt.get(COOLDOWN) {
+        Some(Value::Long(last)) => *last,
+        None => 0,
+        _ => return false,
+    };
+    now.saturating_sub(last) >= 100
+        && abyssal_altar::altar_states(state).is_some_and(|(active, _)| !active)
+        && !nbt.contains_key(CLAIM)
+        && !nbt.contains_key(abyssal_altar::PENDING)
+        && matches!(nbt.get(OFFER), Some(Value::Compound(stack)) if tagged_payment(stack))
+}
+
+fn still_available(world: World<'_>, pos: Pos, now: i64) -> bool {
+    world.entity_snapshot(pos).is_some_and(|snapshot| {
+        fastnbt::from_bytes::<Nbt>(&snapshot.nbt).is_ok_and(|nbt| ready(snapshot.state, &nbt, now))
+    })
+}
+
+#[derive(Default)]
+struct Approach {
+    remembered: Option<Pos>,
+    target: Option<Pos>,
+    search_after: Option<i64>,
+    route_after: i64,
+}
+
+impl StatefulGoal for Approach {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(now), Some(dimension), Some(view), Ok(ai)) = (
+            world.game_time(),
+            world.dimension_id(),
+            mob.view(),
+            mob_ai::require(),
+        ) else {
+            return false;
+        };
+        if mob.flags() & ENTITY_ALIVE == 0 || ai.target(mob).is_some() {
+            return false;
+        }
+        let due = self.search_after.get_or_insert(now.saturating_add(10));
+        if now < *due {
+            return false;
+        }
+        *due = now.saturating_add(150 + i64::from(world.random_int(100).unwrap_or(0)));
+        let origin = Pos::from_coords(view.position);
+        if let Some(pos) = self.remembered
+            && distance_sq(origin.center(), pos.center()) <= 4096.0
+            && still_available(world, pos, now)
+        {
+            *due = now.saturating_add(10);
+            self.target = Some(pos);
+            return true;
+        }
+        let nearby = candidates(
+            &LOADED_OFFERS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entries,
+            dimension,
+            origin,
+            now,
+        );
+        self.target = nearby
+            .into_iter()
+            .find(|&pos| still_available(world, pos, now));
+        self.remembered = self.target;
+        self.target.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(pos), Some(now), Ok(ai)) = (self.target, world.game_time(), mob_ai::require())
+        else {
+            return false;
+        };
+        mob.flags() & ENTITY_ALIVE != 0
+            && ai.target(mob).is_none()
+            && still_available(world, pos, now)
+    }
+
+    fn start(&mut self, _: World<'_>, _: Entity<'_>) {
+        self.route_after = i64::MIN;
+    }
+
+    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let (Some(pos), Some(now), Some(view), Ok(ai)) = (
+            self.target,
+            world.game_time(),
+            mob.view(),
+            mob_ai::require(),
+        ) else {
+            return;
+        };
+        let target = altar_feet(pos);
+        let distance = distance_sq(view.position, target);
+        if distance < 64.0 {
+            ai.look_at(mob, pos.center());
+        }
+        if distance <= 9.0 {
+            ai.stop(mob);
+        } else if now >= self.route_after && !ai.navigating(mob) {
+            self.route_after = now.saturating_add(10);
+            ai.walk_to(mob, target, 1.0);
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+        self.target = None;
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let goals =
+        mob_ai::require_stateful_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for role in [Role::DeepOne, Role::Knight, Role::Mage] {
+        goals.add::<Approach>(
+            registry,
+            &Goal {
+                kind: role.id(),
+                key: 0xf5ad_7e31_da62_0ac4,
+                priority: 1,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
     Ok(())
 }
 
@@ -76,7 +262,7 @@ fn near(pos: [f64; 3], altar: [f64; 3]) -> Option<f64> {
         .zip(altar)
         .map(|(a, b)| (a - b).powi(2))
         .sum();
-    (sq < 9.0).then_some(sq)
+    (sq <= 9.0).then_some(sq)
 }
 
 fn eligible(world: World<'_>, altar: Pos, actor: Entity<'_>) -> Option<(f64, Role)> {
@@ -86,7 +272,7 @@ fn eligible(world: World<'_>, altar: Pos, actor: Entity<'_>) -> Option<(f64, Rol
     if actor.flags() & ENTITY_ALIVE == 0 || ai.target(actor).is_some() {
         return None;
     }
-    let d2 = near(actor.view()?.position, altar.center())?;
+    let d2 = near(actor.view()?.position, altar_feet(altar))?;
     (world.game_time().is_some()).then_some((d2, role))
 }
 
@@ -103,12 +289,12 @@ fn start(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i6
     let Value::Compound(payment) = nbt.get(OFFER)?.clone() else {
         return None;
     };
-    let payment_bytes = fastnbt::to_bytes(&payment).ok()?;
-    if stacks::require().ok()?.in_tag(&payment_bytes, TAG) != Some(true) {
+
+    if !tagged_payment(&payment) {
         return None;
     }
     let api = entities::require().ok()?;
-    let center = pos.center();
+    let center = altar_feet(pos);
     let candidate = api
         .entities_in(world, center.map(|x| x - 3.0), center.map(|x| x + 3.0), -1)
         .into_iter()
@@ -221,6 +407,19 @@ fn settle(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i
 }
 
 pub(crate) fn call(world: World<'_>, pos: Pos, old: &EntitySnapshot, nbt: Nbt, now: i64) {
+    if let Some(dimension) = world.dimension_id() {
+        let eligible = ready(old.state, &nbt, now);
+        let mut index = LOADED_OFFERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if !recent(now, index.last_prune) {
+            index.entries.retain(|_, last| recent(now, *last));
+            index.last_prune = now;
+        }
+        if eligible {
+            index.entries.insert((dimension, pos), now);
+        } else {
+            index.entries.remove(&(dimension, pos));
+        }
+    }
     let (is_claim, has_offer) = (nbt.contains_key(CLAIM), nbt.contains_key(OFFER));
     let next = if is_claim {
         settle(world, pos, old, nbt, now)
@@ -237,6 +436,26 @@ pub(crate) fn call(world: World<'_>, pos: Pos, old: &EntitySnapshot, nbt: Nbt, n
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn loaded_altars_are_nearest_first_and_never_cross_dimension_or_range() {
+        let pos = |x| Pos { x, y: 0, z: 0 };
+        let origin = pos(0);
+        let entries = OfferIndex::from([
+            (("minecraft:overworld", pos(64)), 90),
+            (("minecraft:overworld", pos(65)), 100),
+            (("minecraft:overworld", pos(11)), 59),
+            (("minecraft:overworld", pos(20)), 101),
+            (("minecraft:overworld", pos(-12)), 60),
+            (("minecraft:overworld", pos(12)), 98),
+            (("minecraft:the_nether", pos(2)), 99),
+        ]);
+        assert_eq!(
+            candidates(&entries, "minecraft:overworld", origin, 100),
+            vec![pos(-12), pos(12), pos(64)]
+        );
+        assert_eq!(altar_feet(Pos { x: -1, y: 5, z: 2 }), [-0.5, 5.0, 2.5]);
+    }
+
     #[test]
     fn release_roles_select_different_native_pools_and_strict_late_animation_tick() {
         let ids = [
@@ -255,7 +474,7 @@ mod tests {
             ]
         );
         assert_eq!(Role::from_id("minecraft:drowned"), None);
-        assert_eq!(near([3.0, 0.0, 0.0], [0.0; 3]), None);
+        assert_eq!(near([3.0, 0.0, 0.0], [0.0; 3]), Some(9.0));
         assert_eq!(near([2.5, 0.0, 0.0], [0.0; 3]), Some(6.25));
     }
 }
