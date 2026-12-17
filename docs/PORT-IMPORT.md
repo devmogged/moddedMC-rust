@@ -221,6 +221,15 @@ Use `[[cells]]` for [multi-block placement and removal](../tests/fixtures/sophis
 
 Add `[[player_items]]` to verify [player debits alongside placed cells](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml). Use one entry per item ID, with total `before` and `after` counts. An optional saved `slot` requires that slot to contain the entire total or to be empty at zero. The generator joins and quits `tester` on each boot. Keep the action in `trigger` and any additional NBT checks in `before` and `after`. Set `reverse_trigger` for an inverse action such as pickup. This adds four cases that save the deployed state, trigger pickup and check the same counts, slots and cells in reverse.
 
+For a [single-container transfer into an opaque carried tank](../tests/fixtures/sophisticated-backpacks-cauldron-pump.toml),
+use `[fluid_cell]`. Start `tester` out of pump range with two empty containers
+in distinct slots. Use `trigger` to bring the carrier into range and `open`
+to show the gauge. The generator checks the donor before the player rejoins,
+retries only a pre-commit failure, then clicks the gauge with each container.
+The first payout must return to `payout_slot` and the second container must
+stay on the cursor. A further restart must show the changed cell, exactly
+one filled container and one empty container without another click.
+
 Use `[portable]` for [upgrade-driven transfers between a carried menu and a block inventory](../tests/fixtures/sophisticated-backpacks-provider.toml). The fixture supplies the two upgrade IDs, action, saved block, test stack and menu layout. The generator gives the player the carrier and upgrade in the first two hotbar slots and opens the menu. The trusted `prepare` steps install the upgrade. Each direction starts from its own save. The generator presses the action from an empty hand and checks the carrier slot, marked block contents, loose items, nearby drops and menu count on recovery. This adapter expects a menu with the 36 player slots at the end and a block with a writable `Items` list.
 
 For a menu with an initially empty saved stack list, use the [cable rack fixture](../tests/fixtures/storagenetwork-upgrade-rack.toml).

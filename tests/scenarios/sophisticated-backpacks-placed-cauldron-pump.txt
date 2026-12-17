@@ -1,0 +1,76 @@
+# A placed pump must drain exactly one lava bucket and return it after restart.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd weather clear
+cmd forceload add 1025 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+cmd setblock 1025 101 1024 minecraft:lava_cauldron
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:pump_upgrade
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"sophisticatedbackpacks:pump_upgrade"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+await 12 expect inventory ok slot 10 bucket 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 1 minecraft:paper 1
+bot expect inventory-within 10 slot 11 minecraft:bucket 1
+await 12 expect inventory ok slot 11 bucket 1
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 10 ^Test passed$ && execute if block 1025 101 1024 minecraft:lava_cauldron
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block if block 1025 101 1024 minecraft:cauldron
+bot quit
+stop
+
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block if block 1025 101 1024 minecraft:cauldron
+bot hotbar 0
+bot use 1024 101 1024 south
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 11 minecraft:bucket 1
+await 12 expect inventory ok slot 11 bucket 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 10 minecraft:comparator 1
+await 12 expect inventory ok slot 10 comparator 1
+bot inventory-click 10 left
+wait 1
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block if block 1025 101 1024 minecraft:lava_cauldron
+bot quit
+stop
+
+# Remove the filled cauldron. There must be no second bucket to export.
+start
+expect sophisticated_backpacks ready
+cmd forceload add 1025 1024
+await-cmd 30 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block if block 1025 101 1024 minecraft:lava_cauldron
+cmd setblock 1025 101 1024 minecraft:cauldron
+wait 4
+await-cmd 10 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block if block 1025 101 1024 minecraft:cauldron
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:|clicked invalid slot
