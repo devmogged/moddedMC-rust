@@ -33,8 +33,8 @@ use moddedmc_api::{
     effects::{self, Effects, ParticleOption},
     entities::{self, EntitiesExtension},
     interaction::{
-        self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseMob, UseOnBlock,
-        UseResult,
+        self, BlockUseResult, Interaction, InteractionExtension, PreUseRay, UseBlock, UseMob,
+        UseOnBlock, UseResult,
     },
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileImpact},
@@ -113,6 +113,8 @@ impl Mod for CreateMoreRecipes {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::LivingItemUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
+        interaction.require_extension(InteractionExtension::UseRayExchange)?;
         cooler_payment::require(interaction)?;
         let _ = MOB_CONTAINERS.set(interaction::require_mob_containers()?);
         let _ = INTERACTION.set(interaction);
@@ -233,6 +235,10 @@ impl Mod for CreateMoreRecipes {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_pre_use_ray(registry, capture_stacked_spawner)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -987,34 +993,80 @@ fn capturable_spawner(data: &HashMap<String, Value>, capturable: impl Fn(&str) -
     }
 }
 
-fn capture_spawner(context: &mut UseOnBlock<'_>) -> UseResult {
-    if context.item != EMPTY_COOLER {
-        return UseResult::Pass;
-    }
-    let Some(data) = context
-        .world
-        .block_entity(context.position)
+fn eligible_spawner(world: World<'_>, pos: Pos) -> bool {
+    let Some(data) = world
+        .block_entity(pos)
         .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
     else {
-        return UseResult::Pass;
+        return false;
     };
-    if !capturable_spawner(&data, |id| {
+    capturable_spawner(&data, |id| {
         TAGS.get()
             .is_some_and(|tags| tags.contains("entity_type", "cmr:snowman_cooler_capturable", id))
-    }) {
+    })
+}
+
+// EmptyCoolerBlockItem.giveBurnerItemTo returns a product to the inventory
+// when the clicked stack survives. Only the host can journal its overflow
+// drop with the matching hand debit; do this before ordinary hand writeback.
+fn capture_stacked_spawner(ray: &PreUseRay<'_>) -> bool {
+    static SPAWNER: OnceLock<u32> = OnceLock::new();
+    let Some((pos, _)) = ray.block else {
+        return false;
+    };
+    if !ray.may_build || ray.stack_nbt.is_empty() {
+        return false;
+    }
+    // This is a global hook. Never decode the held stack or a block entity
+    // on unrelated clicks.
+    let expected = *SPAWNER.get_or_init(|| {
+        CONTENT
+            .get()
+            .and_then(|content| content.state("minecraft:spawner"))
+            .unwrap_or(UNLOADED_STATE)
+    });
+    let mut state = [UNLOADED_STATE];
+    if expected == UNLOADED_STATE || !ray.world.read(&[pos], &mut state) || state[0] != expected {
+        return false;
+    }
+    let Ok(stack) = fastnbt::from_bytes::<HashMap<String, Value>>(ray.stack_nbt) else {
+        return false;
+    };
+    if !matches!(stack.get("id"), Some(Value::String(id)) if id == EMPTY_COOLER)
+        || !matches!(stack.get("count"), Some(Value::Int(n)) if *n > 1)
+        || !eligible_spawner(ray.world, pos)
+    {
+        return false;
+    }
+    let Some(product) = item_nbt(COOLER) else {
+        return false;
+    };
+    if !ray.exchange(pos, expected, &product) {
+        return false;
+    }
+    capture_effects(ray.world, center(pos), Some(ray.player.id()));
+    true
+}
+
+fn capture_spawner(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item != EMPTY_COOLER || !eligible_spawner(context.world, context.position) {
         return UseResult::Pass;
+    }
+    // A rejected stack exchange must not fall through to a split give/shrink
+    // or place an empty cooler. One input instead replaces that exact hand.
+    if context.stack.count() != 1 {
+        return UseResult::Fail;
     }
     let Some(bytes) = item_nbt(COOLER) else {
         return UseResult::Fail;
     };
-    if !context.creative && context.stack.count() == 1 {
-        if !context.stack.write(&bytes) {
-            return UseResult::Fail;
-        }
-    } else if !context.give(&bytes) {
+    let delivered = if context.creative {
+        context.give(&bytes)
+    } else {
+        context.stack.write(&bytes)
+    };
+    if !delivered {
         return UseResult::Fail;
-    } else if !context.creative {
-        context.stack.shrink(1);
     }
     capture_effects(
         context.world,

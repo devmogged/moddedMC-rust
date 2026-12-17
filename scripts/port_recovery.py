@@ -314,24 +314,39 @@ def result_cases(row):
 
 def delivery_cases(row):
     """Repeat a player-triggered transfer with room for its payout and with all slots full."""
-    fields = {"name", "mods", "prepare", "trigger", "before", "after", "delivery"}
+    delivery = row.get("delivery")
+    if not isinstance(delivery, dict):
+        raise ValueError("expected a delivery table")
+    unchanged = "unchanged_block" in delivery
+    fields = {"name", "mods", "prepare", "trigger", "delivery"}
+    if not unchanged:
+        fields.update(("before", "after"))
     if (set(row) != fields or not isinstance(row["name"], str)
             or any(not isinstance(row[k], str) or not row[k].strip()
-                   for k in ("prepare", "trigger", "before", "after"))
-            or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held", "modes", "offhand", "held_limit"} != {"pos", "item", "count"}):
+                   for k in fields - {"name", "mods", "delivery"})
+            or delivery.keys() - {"held", "modes", "offhand", "held_limit", "unchanged_block"}
+            != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
-    pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
+    pos, item, count = (delivery[k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
             or any(type(n) is not int or not -(2**31) <= n < 2**31 for n in pos)
             or not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item)
             or item in ("minecraft:cobblestone", "minecraft:air")
             or type(count) is not int or not 1 <= count <= 99):
         raise ValueError("invalid delivery position, item or count")
-    before, after = (row[k].strip() for k in ("before", "after"))
-    if before == after or not all(re.search(r"^await-cmd ", s, re.M) for s in (before, after)):
-        raise ValueError("expected distinct source observations")
     x, y, z = pos
+    if unchanged:
+        # No world debit: the exact hand and payout are the two owners.
+        block = delivery["unchanged_block"]
+        if ("held" not in delivery or not isinstance(block, str)
+                or block in ("minecraft:air", "minecraft:cave_air", "minecraft:void_air")
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", block)):
+            raise ValueError("an unchanged block requires a block id and a held debit")
+        before = after = f"await-cmd 10 ^Test passed$ && execute if block {x} {y} {z} {block}"
+    else:
+        before, after = (row[k].strip() for k in ("before", "after"))
+        if before == after or not all(re.search(r"^await-cmd ", s, re.M) for s in (before, after)):
+            raise ValueError("expected distinct source observations")
     join = (f"await-cmd 30 ^Test passed$ && execute if loaded {x} {y} {z}\n"
             "botstart tester\nawait 30 \\[bot\\] joined as tester")
     capacity_count = 36 * 64
@@ -403,10 +418,15 @@ def delivery_cases(row):
         ready = f"{initial}\n{prior}\n{none}{capacity}"
         payout = f"{empty}\n{dropped}" if overflow else f"{credit}\n{none}"
         done = f"{final}\n{payout}{capacity}\nbot quit"
-        cases.update(render(dict(name=f"{row['name']}-{mode}", mods=row["mods"], drop=overflow,
-                                 prepare=f"{setup}\n{ready}\nbot quit",
-                                 trigger=f"{join}\n{ready}\n{row['trigger'].strip()}",
-                                 success=done, before=f"{join}\n{ready}\nbot quit", after=f"{join}\n{done}")))
+        outcomes = render(dict(name=f"{row['name']}-{mode}", mods=row["mods"], drop=overflow,
+                               prepare=f"{setup}\n{ready}\nbot quit",
+                               trigger=f"{join}\n{ready}\n{row['trigger'].strip()}",
+                               success=done, before=f"{join}\n{ready}\nbot quit", after=f"{join}\n{done}"))
+        # A player-only exchange has no cross-owner transfer hook to interrupt.
+        # Overflow is different: ground publication and the debit share a journal.
+        if unchanged and not overflow:
+            outcomes = {path: body for path, body in outcomes.items() if path.endswith("-normal.txt")}
+        cases.update(outcomes)
     return cases
 
 
