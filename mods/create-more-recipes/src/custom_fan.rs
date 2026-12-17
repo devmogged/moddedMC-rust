@@ -15,7 +15,7 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
-use super::processing_output::ProcessingOutput;
+use super::{processing_ingredient::ItemInput, processing_output::ProcessingOutput};
 
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static BLOCK_ITEMS: OnceLock<ContainerLoot> = OnceLock::new();
@@ -84,13 +84,13 @@ fn still_fluid(id: &str) -> String {
 // advertising its catalyst, even for an unsupported alternative.
 fn item_ingredient(
     value: &Json,
-    tags: &impl Fn(&str, &str) -> Vec<String>,
+    tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
     out: &mut HashSet<String>,
 ) -> Option<()> {
     match value {
         Json::String(id) if !id.is_empty() => {
             if let Some(tag) = id.strip_prefix('#') {
-                out.extend(tags("item", &canonical(tag)));
+                out.extend(tags("item", &canonical(tag)).unwrap_or_default());
             } else {
                 out.insert(canonical(id));
             }
@@ -104,7 +104,9 @@ fn item_ingredient(
             if let Some(id) = value.get("item").and_then(Json::as_str) {
                 out.insert(canonical(id));
             } else {
-                out.extend(tags("item", &canonical(value.get("tag")?.as_str()?)));
+                out.extend(
+                    tags("item", &canonical(value.get("tag")?.as_str()?)).unwrap_or_default(),
+                );
             }
         }
         _ => return None,
@@ -112,101 +114,8 @@ fn item_ingredient(
     Some(())
 }
 
-enum Predicate {
-    Item,
-    Strict(Vec<u8>),
-    Selected(Vec<(String, Vec<u8>)>),
-}
-
-impl Predicate {
-    fn matches(&self, actual: &[u8], stacks: ItemStacks) -> bool {
-        match self {
-            Self::Item => true,
-            Self::Strict(template) => {
-                stacks.matches_components(actual, template, true, true) == Some(true)
-            }
-            Self::Selected(components) => components
-                .iter()
-                .all(|(key, value)| stacks.component(actual, key).as_ref() == Some(value)),
-        }
-    }
-}
-
-fn component_items(
-    raw: &Json,
-    tags: &impl Fn(&str, &str) -> Vec<String>,
-) -> Option<HashSet<String>> {
-    let mut ids = HashSet::new();
-    match raw {
-        Json::String(_) => item_ingredient(raw, tags, &mut ids)?,
-        Json::Array(values) => {
-            for value in values {
-                let id = value.as_str()?;
-                if id.is_empty() || id.starts_with('#') {
-                    return None;
-                }
-                ids.insert(canonical(id));
-            }
-        }
-        _ => return None,
-    }
-    (!ids.is_empty()).then_some(ids)
-}
-
-fn parse_input(
-    raw: &Json,
-    tags: &impl Fn(&str, &str) -> Vec<String>,
-    stacks: ItemStacks,
-) -> Option<HashMap<String, Predicate>> {
-    if raw.get("type").is_none() {
-        let mut ids = HashSet::new();
-        item_ingredient(raw, tags, &mut ids)?;
-        ids.retain(|id| stacks.registry_id(id).is_some());
-        return (!ids.is_empty())
-            .then(|| ids.into_iter().map(|id| (id, Predicate::Item)).collect());
-    }
-    // NeoForge DataComponentIngredient: partial means equality of each
-    // named component, not a subset match inside a custom-data compound.
-    if raw.get("type")?.as_str()? != "neoforge:components"
-        || raw
-            .as_object()?
-            .keys()
-            .any(|key| !matches!(key.as_str(), "type" | "items" | "components" | "strict"))
-    {
-        return None;
-    }
-    let ids = component_items(raw.get("items")?, tags)?;
-    let components = raw.get("components")?.as_object()?;
-    let strict = raw.get("strict").map_or(Some(false), Json::as_bool)?;
-    let mut inputs = HashMap::new();
-    for id in ids {
-        let output =
-            ProcessingOutput::parse(&serde_json::json!({"id":id,"components":components}))?;
-        let template = output.encode(stacks)?;
-        let mut selected = Vec::new();
-        for (key, expected) in components {
-            let actual = stacks.component(&template, key)?;
-            let saved: HashMap<String, Value> = fastnbt::from_bytes(&actual).ok()?;
-            // A malformed patch must not silently turn into a default.
-            if saved.get("value")? != &crate::processing_output::json_to_nbt(expected)? {
-                return None;
-            }
-            selected.push((key.clone(), actual));
-        }
-        inputs.insert(
-            id,
-            if strict {
-                Predicate::Strict(template)
-            } else {
-                Predicate::Selected(selected)
-            },
-        );
-    }
-    Some(inputs)
-}
-
 struct Recipe {
-    inputs: HashMap<String, Predicate>,
+    inputs: ItemInput,
     blocks: HashSet<String>,
     fluids: HashSet<String>,
     results: Vec<u8>,
@@ -215,7 +124,7 @@ struct Recipe {
 impl Recipe {
     fn parse(
         raw: &Json,
-        tags: &impl Fn(&str, &str) -> Vec<String>,
+        tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
         block_item: &impl Fn(&str) -> Option<String>,
         stacks: ItemStacks,
     ) -> Option<Self> {
@@ -240,11 +149,17 @@ impl Recipe {
                     let ids = if ingredient.get("type")?.as_str()? == "neoforge:single" {
                         vec![canonical(ingredient.get("fluid")?.as_str()?)]
                     } else {
-                        tags("fluid", ingredient.get("tag")?.as_str()?)
+                        tags("fluid", ingredient.get("tag")?.as_str()?).unwrap_or_default()
                     };
                     fluids.extend(ids.iter().map(|id| still_fluid(id)));
                 }
-                _ if input.is_none() => input = Some(parse_input(ingredient, tags, stacks)?),
+                _ if input.is_none() => {
+                    input = Some(ItemInput::parse(
+                        ingredient,
+                        &|tag| tags("item", tag),
+                        stacks,
+                    )?);
+                }
                 _ if !have_block => {
                     have_block = true;
                     let mut items = HashSet::new();
@@ -304,11 +219,7 @@ impl Book {
         self.recipes
             .iter()
             .find(|recipe| {
-                recipe.matches_catalyst(block, fluid)
-                    && recipe
-                        .inputs
-                        .get(input)
-                        .is_some_and(|rule| rule.matches(stack, stacks))
+                recipe.matches_catalyst(block, fluid) && recipe.inputs.matches(input, stack, stacks)
             })
             .map(|recipe| recipe.results.as_slice())
     }
@@ -352,7 +263,7 @@ fn with_book<R>(f: impl FnOnce(&Book) -> R) -> Option<R> {
             };
             if let Some(recipe) = Recipe::parse(
                 &raw,
-                &|registry, tag| tags.values(registry, tag).unwrap_or_default(),
+                &|registry, tag| tags.values(registry, tag),
                 &block_item,
                 *STACKS.get()?,
             ) {
@@ -411,7 +322,7 @@ mod tests {
 
     #[test]
     fn unfamiliar_item_predicates_never_fall_back_to_an_id() {
-        let tags = |_: &str, _: &str| vec!["minecraft:sand".into()];
+        let tags = |_: &str, _: &str| Some(vec!["minecraft:sand".into()]);
         for invalid in [
             json!({"item":"sand","type":"example:requires_mark"}),
             json!({"item":"sand","components":{"minecraft:custom_data":{}}}),
@@ -423,25 +334,6 @@ mod tests {
                 item_ingredient(&invalid, &tags, &mut HashSet::new()).is_none(),
                 "{invalid}"
             );
-        }
-    }
-
-    #[test]
-    fn component_holder_sets_resolve_ids_or_a_tag_but_not_mixed_forms() {
-        let tags = |kind: &str, tag: &str| {
-            assert_eq!((kind, tag), ("item", "example:stones"));
-            vec!["minecraft:stone".into(), "minecraft:tuff".into()]
-        };
-        let expected = HashSet::from(["minecraft:stone".into(), "minecraft:tuff".into()]);
-        for source in [json!(["stone", "minecraft:tuff"]), json!("#example:stones")] {
-            assert_eq!(component_items(&source, &tags).as_ref(), Some(&expected));
-        }
-        for invalid in [
-            json!([]),
-            json!({"item":"stone"}),
-            json!(["stone", "#example:stones"]),
-        ] {
-            assert!(component_items(&invalid, &tags).is_none());
         }
     }
 }

@@ -68,6 +68,19 @@ match in full. The port accepts item IDs or a tag and component values it
 can round-trip through the stack API. Unsupported predicates are excluded
 before claiming a catalyst, rather than silently reduced to an item ID.
 
+The release delegates to NeoForge's 1.21.1 item-ingredient codec. Fan inputs
+support [unions](https://github.com/neoforged/NeoForge/blob/2ffbdab6d4ef41bce895fbeb14cca0795af239f0/src/main/java/net/neoforged/neoforge/common/crafting/CompoundIngredient.java),
+[intersections](https://github.com/neoforged/NeoForge/blob/2ffbdab6d4ef41bce895fbeb14cca0795af239f0/src/main/java/net/neoforged/neoforge/common/crafting/IntersectionIngredient.java)
+and [set difference](https://github.com/neoforged/NeoForge/blob/2ffbdab6d4ef41bce895fbeb14cca0795af239f0/src/main/java/net/neoforged/neoforge/common/crafting/DifferenceIngredient.java)
+composed from item, tag and supported component predicates. This covers
+named compounds and the vanilla-style list form. A missing tag or unknown
+child rejects the recipe; a defined empty tag contributes no items. The
+compiler bounds nested expressions and item expansion before registration.
+The [compound controls](../../tests/fixtures/cmr-fan-composite-inputs.toml)
+exercise a strict union, component-dependent intersection, exclusion and
+an unsupported negative child. These local recipes are test fixtures, not
+extra shipped recipes or support for every NeoForge codec.
+
 The [synthetic fan recipe controls](../../tests/fixtures/cmr-fan-predicates.toml)
 drive six Survival depots. An unknown predicate must yield to ordinary
 haunting. Wrong markers, extra strict components and an extra field within

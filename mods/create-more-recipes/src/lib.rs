@@ -10,6 +10,7 @@ mod cooler_effects;
 mod cooler_payment;
 mod cooler_visuals;
 mod custom_fan;
+mod processing_ingredient;
 mod processing_output;
 mod smithing_press;
 mod smithing_runtime;
