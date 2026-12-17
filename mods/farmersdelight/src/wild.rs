@@ -45,6 +45,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 struct States {
     air: u32,
+    other_air: [Option<u32>; 2],
     plants: [Option<u32>; PLANTS.len()],
     rice: [[Option<u32>; 2]; 2],
 }
@@ -69,6 +70,7 @@ fn states() -> Option<&'static States> {
     let content = crate::CONTENT.get()?;
     let states = States {
         air: content.state("minecraft:air")?,
+        other_air: ["minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id)),
         plants: PLANTS.map(|(id, _)| content.state(id)),
         rice: ["lower", "upper"].map(|half| {
             [false, true].map(|waterlogged| {
@@ -202,7 +204,7 @@ pub(super) fn place_rice(context: Placement<'_>) -> Option<u32> {
         .inspect(context.world, context.position)?;
     if source.source
         && source.fluid.as_deref() == Some("minecraft:water")
-        && at(context.world, upper(context.position)) == Some(ids.air)
+        && at(context.world, upper(context.position)).is_some_and(|top| ids.is_air(top))
     {
         return ids.rice[0][1];
     }
@@ -216,6 +218,12 @@ enum RiceHalf {
 }
 
 impl States {
+    // WildRiceBlock.getStateForPlacement uses BlockState.isAir, not
+    // replaceability. Only loaded cells reach this predicate.
+    fn is_air(&self, state: u32) -> bool {
+        state == self.air || self.other_air.contains(&Some(state))
+    }
+
     fn rice_half(&self, state: u32) -> Option<RiceHalf> {
         if self.rice[0].contains(&Some(state)) {
             Some(RiceHalf::Lower)
@@ -265,8 +273,8 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
         );
     }
     let below = at(world, lower(pos)).is_some_and(|base| floor_supported(base, false));
-    let upper_fits =
-        at(world, upper(pos)).is_some_and(|top| top == ids.air || ids.rice[1].contains(&Some(top)));
+    let upper_fits = at(world, upper(pos))
+        .is_some_and(|top| ids.is_air(top) || ids.rice[1].contains(&Some(top)));
     let water = HOST
         .get()?
         .fluids
@@ -299,13 +307,11 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
     if !ids.rice[0].contains(&Some(context.state)) {
         return None;
     }
+    let top = upper(context.position);
+    let previous = at(context.world, top).filter(|&state| ids.is_air(state))?;
     context
         .world
-        .compare_transition(
-            update(upper(context.position), ids.rice[1][0]?),
-            ids.air,
-            None,
-        )
+        .compare_transition(update(top, ids.rice[1][0]?), previous, None)
         .then_some(())
 }
 
@@ -400,6 +406,27 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::RiceHalf::{Lower, Upper};
+
+    #[test]
+    fn rice_accepts_only_resolved_air_variants() {
+        let ids = super::States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            plants: [None; super::PLANTS.len()],
+            rice: [[None; 2]; 2],
+        };
+        for air in [0, 17, 27] {
+            assert!(ids.is_air(air));
+        }
+        assert!(!ids.is_air(8));
+        assert!(!ids.is_air(super::UNLOADED_STATE));
+        let partial = super::States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert!(!partial.is_air(17));
+        assert!(partial.is_air(27));
+    }
 
     #[test]
     fn rice_rechecks_only_the_changed_vertical_face() {
