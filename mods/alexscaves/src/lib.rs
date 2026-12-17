@@ -68,6 +68,7 @@ mod static_materials;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
+mod tripodfish_perch;
 mod vessels;
 mod wood_fixtures;
 mod workstations;
