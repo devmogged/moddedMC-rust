@@ -15,9 +15,13 @@ def valid_id(value):
     return all(identifier(part) for part in (namespace, *path.split("/")))
 
 
-def selection(path, patterns, served_sha256=None):
+class ReportTooLarge(ValueError):
+    """A caller may retry with a smaller selection of state IDs."""
+
+
+def read(path, served_sha256=None):
     if safe_path(path).stat().st_size > MAX_MEMBER:
-        raise ValueError("oversized native model report")
+        raise ReportTooLarge("oversized native model report")
     row = decode(path.read_bytes(), str(path))[0]
     fields = {"version", "pack_sha256", "blocks", "items", "special", "chests", "packaged_only"}
     if isinstance(row, dict) and row.get("version") == 2:
@@ -45,6 +49,12 @@ def selection(path, patterns, served_sha256=None):
         raise ValueError("invalid native model registration")
     if row["version"] == 2:
         validate_states(row["states"], blocks)
+    return row
+
+
+def selection(path, patterns, served_sha256=None):
+    row = read(path, served_sha256)
+    keys = row["blocks"].keys() | row["items"].keys()
     if not patterns:
         raise ValueError("select registrations by ID, for example --select 'demo:*'")
     chosen = set()
@@ -71,7 +81,9 @@ def validate_states(states, blocks):
             raise ValueError(f"{key}: missing native model states")
         for pair in entries:
             count += 1
-            if (count > MAX_ENTRIES or not isinstance(pair, list) or len(pair) != 2
+            if count > MAX_ENTRIES:
+                raise ReportTooLarge("too many native model states")
+            if (not isinstance(pair, list) or len(pair) != 2
                     or not isinstance(pair[0], dict) or not isinstance(pair[1], str)
                     or (pair[1] and pair[1] not in roots)
                     or not all(k and isinstance(v, str) and v for k, v in pair[0].items())):

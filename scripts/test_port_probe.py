@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import port_item_probe
 import port_probe
+import port_states
 import port_tags
 
 
@@ -53,6 +54,63 @@ class PackProbeTest(unittest.TestCase):
         for invalid in ("native-pair", "../unrelated", "bad.name", "con", port_tags.PROBE):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_probe.stage_package(invalid, self.trial, self.root, port_tags.PROBE)
+
+    def test_release_conditions_must_coexist_on_one_native_state(self):
+        entry = self.reference("devices")
+        with zipfile.ZipFile(entry["jar"], "a") as jar:
+            jar.writestr("assets/demo/blockstates/panel.json", json.dumps({"multipart": [
+                {"when": {"OR": [{"lit": True, "facing": "east|west"}, {"lit": False}]}, "apply": {}},
+                {"when": {"facing": "north"}, "apply": {}}, {"apply": {}}]}))
+            jar.writestr("assets/demo/blockstates/bin.json", '{"variants":{"open=true,facing=east":{}}}')
+            jar.writestr("assets/demo/blockstates/bad.json", '{"variants":{"a=b,a=c":{}}}')
+            jar.writestr("assets/foreign/blockstates/unused.json", "{}")
+        matched = set()
+        _, (blocks, review) = port_states.scan(entry["jar"], ["demo:*"], matched)
+        self.assertEqual(matched, {"demo:*"})
+        self.assertEqual(blocks["demo:bin"], ["facing=east,open=true"])
+        self.assertEqual(blocks["demo:panel"], ["facing=east,lit=true", "facing=north", "facing=west,lit=true",
+                                                "lit=false"])
+        self.assertEqual(len(review), 1)
+        self.assertIn("repeated", review[0]["reason"])
+        self.assertEqual(blocks["demo:bad"], [""])
+        native = {"blocks": {"demo:panel": []}, "states": {"demo:panel": [
+            [{"facing": "east", "lit": "true", "waterlogged": "false"}, ""],
+            [{"facing": "west", "lit": "false", "waterlogged": "true"}, ""]]}}
+        checks = port_states.compare("demo:panel", blocks["demo:panel"] + ["powered=true", ""], native)
+        self.assertEqual([c["status"] for c in checks], ["matches", "missing value", "missing combination",
+                                                        "matches", "missing property", "registered only"])
+        self.assertEqual(checks[1]["available"], {"facing": ["east", "west"]})
+        self.assertEqual(port_states.compare("demo:bin", blocks["demo:bin"], native)[0]["status"], "missing block")
+
+    def test_unsupported_or_excessive_state_expansion_requires_review(self):
+        for condition in [{"colour": "!red"}, {"AND": [{"age": "1"}]},
+                          {f"p{i}": "false|true" for i in range(13)}]:
+            with self.subTest(condition=condition), self.assertRaises(ValueError):
+                port_states.selectors({"multipart": [{"when": condition, "apply": {}}]})
+        with self.assertRaisesRegex(ValueError, "did not report"):
+            port_states.compare("demo:lamp", ["age=1"], {"blocks": {"demo:lamp": []}, "states": {}})
+
+    def test_oversized_registry_is_split_without_losing_states_or_mixing_packages(self):
+        keys = {"demo:left": ["age=1"], "demo:right": ["age=2"]}
+        groups = []
+
+        def capture(directory, args, names, states):
+            groups.append(states)
+            path = directory / "registry.json"
+            path.write_text(json.dumps(dict(
+                version=2, pack_sha256="0" * 64, packaged_only=True, items={}, special={}, chests={},
+                blocks=dict.fromkeys(keys, []), states={k: [[{"age": str(i)}, ""] for i in (0, 1)] for k in states})))
+            return dict(report=path, sha256="0" * 64, packages={"demo": names[0]})
+
+        with patch("port_states.port_art_trial.capture", side_effect=capture), patch("port_model_report.MAX_ENTRIES", 3):
+            observed, _, _ = port_states.registry(self.trial, None, ["same"], keys)
+            self.assertEqual(groups, [list(keys), ["demo:left"], ["demo:right"]])
+            self.assertEqual(observed["demo:left"][0]["status"], "matches")
+            self.assertEqual(observed["demo:right"][0]["status"], "missing value")
+            with patch("port_states.port_art_trial.capture",
+                       side_effect=lambda d, a, n, states: capture(d, a, [len(groups)], states)):
+                with self.assertRaisesRegex(ValueError, "packages changed"):
+                    port_states.registry(self.trial, None, ["different"], keys)
 
     def test_registry_only_is_distinct_from_checked_item_defaults(self):
         entry = self.reference("foods")

@@ -1878,6 +1878,15 @@ The trial builds disposable packages. It checks each registered state count and 
 
 The project and pack suites also run a material probe before gameplay. Use `--verify-blocks` to run it on trusted existing packages. It places up to 1,024 default states in a fresh world above the terrain, 16 blocks apart. It measures hardness, blast resistance and light with the sky channel masked. It compares pickaxe, shovel, axe and hoe membership and the stone, iron and diamond tool tiers with the release, including unintended tags inherited from a vanilla template. An unresolved nested tag prevents a negative assertion for that tag. Inspect `expected`, `observed` and `differences` in the report. The probe covers supported declarations only. Skipped constructors appear separately under `review`.
 
+To check a block family even when the constructor is unknown, compare the release selectors with a fresh server registry.
+
+```powershell
+python scripts/port_batch.py cache/port-jars/FarmersDelight-1.21.1-1.3.4.jar --port-dir mods/farmersdelight --verify-states target/mods
+python scripts/port_batch.py cache/releases.json --verify-states target/mods --select "quark:*_stairs" --select "alexscaves:*_slab"
+```
+
+`--verify-states` reads variant keys and positive multipart conditions, including flat `OR` and `|` alternatives. Each combination must exist on one native state. Extra properties such as waterlogging are allowed. A missing block, property, value or combination fails the check. Inspect `available` in `results.json` for native alternatives. A bare selector checks registration only. Unsupported conditions stay in `review`. This does not test placement, hidden properties, gameplay or whether a module is enabled.
+
 Review the selected IDs and their release code before writing. Output includes `src/release_blocks.rs`, supported self-drop loot tables and selected mining and tool-tier members, including those reached through local nested tags. Import additional tags and recipes separately. Keep the original assets available to the host. A write refuses conflicting files, including mining tags shared with existing blocks. Use `--against` with the previous JAR and the same selection to update clean outputs. A changed template, a removed resource or a local edit needs review.
 
 For existing crates, call `release_blocks::start()?` at startup and `release_blocks::register(registry, release_blocks::place)?` during registration. The SDK shares one placement callback per mod. If a port already has one, pass that callback and dispatch the generated pillars to `release_blocks::place` from it. Keep special mechanics outside the generated module.
