@@ -15,37 +15,35 @@ cmd setblock 2496 101 2494 create:depot
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:weighted_ejector
 cmd item replace entity tester hotbar.1 with create:weighted_ejector
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"create:weighted_ejector",count:1}] if data entity tester Inventory[{Slot:1b,id:"create:weighted_ejector",count:1}]
 bot hotbar 0
-cmd tp tester 2496.5 103 2494.5 0 90
-bot look 0 90
+cmd tp tester 2496.5 101 2493.5 0 0
 bot input sneak
-bot use 2496 101 2494 up
+bot use 2496 101 2494 up main 0.5 0.5 0.5
 bot input none
+await-cmd 8 ^Test passed && execute if block 2496 102 2494 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:weighted_ejector",count:1}]
 
 # Another identical item in a different slot must not inherit the selection.
 bot hotbar 1
-cmd tp tester 2492.5 103 2494.5 0 90
-bot look 0 90
+cmd tp tester 2492.5 101 2493.5 0 0
 bot use 2492 100 2494 up
 await-cmd 8 ^Test passed && execute if block 2492 101 2494 minecraft:air
 await-cmd 8 Found 2 matching item && clear tester create:weighted_ejector 0
 
 # Freshly select, then try a diagonal placement. Neither block nor hand changes.
 bot hotbar 0
-cmd tp tester 2496.5 103 2494.5 0 90
-bot look 0 90
+cmd tp tester 2496.5 101 2493.5 0 0
 bot input sneak
-bot use 2496 101 2494 up
+bot use 2496 101 2494 up main 0.5 0.5 0.5
 bot input none
-cmd tp tester 2492.5 103 2495.5 0 90
-bot look 0 90
+await-cmd 8 ^Test passed && execute if block 2496 102 2494 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:weighted_ejector",count:1}]
+cmd tp tester 2492.5 101 2496.5 0 0
 bot use 2492 100 2495 up
 await-cmd 8 ^Test passed && execute if block 2492 101 2495 minecraft:air
 await-cmd 8 Found 2 matching item && clear tester create:weighted_ejector 0
 
 # The same valid lease then commits facing, exact target NBT and one item debit.
-cmd tp tester 2492.5 103 2494.5 0 90
-bot look 0 90
+cmd tp tester 2492.5 101 2493.5 0 0
 bot use 2492 100 2494 up
 await-cmd 8 ^Test passed && execute if block 2492 101 2494 create:weighted_ejector[facing=east]
 await-cmd 8 block data: 4$ && data get block 2492 101 2494 WeightedEjector.Target.horizontal
