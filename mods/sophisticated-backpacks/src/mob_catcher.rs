@@ -793,23 +793,6 @@ fn capture(
     UseResult::Consume
 }
 
-fn adjacent(position: Pos, face: u8) -> Option<Pos> {
-    let offset = match face {
-        0 => [0, -1, 0],
-        1 => [0, 1, 0],
-        2 => [0, 0, -1],
-        3 => [0, 0, 1],
-        4 => [-1, 0, 0],
-        5 => [1, 0, 0],
-        _ => return None,
-    };
-    Some(Pos {
-        x: position.x.checked_add(offset[0])?,
-        y: position.y.checked_add(offset[1])?,
-        z: position.z.checked_add(offset[2])?,
-    })
-}
-
 fn without_ground(nbt: &[u8]) -> bool {
     let Some(fields) = stack_fields(nbt) else {
         return false;
@@ -891,7 +874,7 @@ pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
     }
     let positions = [event.face, 1]
         .into_iter()
-        .filter_map(|face| adjacent(event.position, face));
+        .filter_map(|face| placed_transfer::adjacent(event.position, face));
     release_stored(
         event.world,
         player,
@@ -972,35 +955,16 @@ pub(super) fn release_from_menu(
     if !store.live_context(world, context) || store.canonical(context.bag) != context.bag {
         return false;
     }
-    let Some(view) = player.view() else {
-        return false;
-    };
-    let Some(eye) = player.eye_height() else {
-        return false;
-    };
-    let mut from = view.position;
-    from[1] += eye;
-    let (yaw, pitch) = (
-        f64::from(view.yaw).to_radians(),
-        f64::from(view.pitch).to_radians(),
-    );
     let range = player
         .attribute_value("minecraft:block_interaction_range")
-        .unwrap_or(4.5)
-        .clamp(0.0, 64.0);
-    let to = [
-        from[0] - yaw.sin() * pitch.cos() * range,
-        from[1] - pitch.sin() * range,
-        from[2] + yaw.cos() * pitch.cos() * range,
-    ];
-    let positions = world
-        .outline(from, to)
-        .filter(|hit| hit.hit)
+        .unwrap_or(4.5);
+    let positions = placed_transfer::aimed_block(world, player, range)
+        .map(|(_, hit)| hit)
         .into_iter()
         .flat_map(|hit| {
             [hit.face, 1]
                 .into_iter()
-                .filter_map(move |face| adjacent(hit.block, face))
+                .filter_map(move |face| placed_transfer::adjacent(hit.block, face))
         });
     matches!(
         release_stored(

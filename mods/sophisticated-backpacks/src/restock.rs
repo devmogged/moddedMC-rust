@@ -87,20 +87,8 @@ fn key_carrier(
 pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
     let Some(request) = (|| {
         let owner = Owner::capture(player)?;
-        let view = player.view()?;
-        let mut from = view.position;
-        from[1] += player.eye_height()?;
-        let yaw = f64::from(view.yaw).to_radians();
-        let pitch = f64::from(view.pitch).to_radians();
-        let range = player
-            .attribute_value("minecraft:block_interaction_range")?
-            .clamp(0.0, 64.0);
-        let to = [
-            from[0] - yaw.sin() * pitch.cos() * range,
-            from[1] - pitch.sin() * range,
-            from[2] + yaw.cos() * pitch.cos() * range,
-        ];
-        let hit = world.outline(from, to).filter(|hit| hit.hit)?;
+        let range = player.attribute_value("minecraft:block_interaction_range")?;
+        let (from, hit) = placed_transfer::aimed_block(world, player, range)?;
         if world
             .raycast(from, hit.location.0, Some(player.id()))?
             .1

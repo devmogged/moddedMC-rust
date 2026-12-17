@@ -235,7 +235,44 @@ pub(super) fn placement_facing(yaw: f32) -> HorizontalFacing {
     }
 }
 
-fn clear_placement(player: Entity<'_>, position: Pos) -> bool {
+pub(super) fn aimed_block(
+    world: World<'_>,
+    player: Entity<'_>,
+    range: f64,
+) -> Option<([f64; 3], moddedmc_api::abi::OutlineHit)> {
+    let view = player.view()?;
+    let mut from = view.position;
+    from[1] += player.eye_height()?;
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let range = range.clamp(0.0, 64.0);
+    let to = [
+        from[0] - yaw.sin() * pitch.cos() * range,
+        from[1] - pitch.sin() * range,
+        from[2] + yaw.cos() * pitch.cos() * range,
+    ];
+    let hit = world.outline(from, to).filter(|hit| hit.hit)?;
+    Some((from, hit))
+}
+
+pub(super) fn adjacent(position: Pos, face: u8) -> Option<Pos> {
+    let offset = match face {
+        0 => [0, -1, 0],
+        1 => [0, 1, 0],
+        2 => [0, 0, -1],
+        3 => [0, 0, 1],
+        4 => [-1, 0, 0],
+        5 => [1, 0, 0],
+        _ => return None,
+    };
+    Some(Pos {
+        x: position.x.checked_add(offset[0])?,
+        y: position.y.checked_add(offset[1])?,
+        z: position.z.checked_add(offset[2])?,
+    })
+}
+
+pub(super) fn clear_placement(player: Entity<'_>, position: Pos) -> bool {
     let origin = [position.x, position.y, position.z].map(f64::from);
     let min = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].min[i]) / 16.0);
     let max = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].max[i]) / 16.0);
@@ -258,25 +295,9 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     else {
         return UseResult::Fail;
     };
-    let Some(offset) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(usize::from(event.face)) else {
+    let Some(adjacent) = adjacent(event.position, event.face) else {
         return UseResult::Fail;
     };
-    let (Some(x), Some(y), Some(z)) = (
-        event.position.x.checked_add(offset[0]),
-        event.position.y.checked_add(offset[1]),
-        event.position.z.checked_add(offset[2]),
-    ) else {
-        return UseResult::Fail;
-    };
-    let adjacent = Pos { x, y, z };
     let Ok(content) = content::require() else {
         return UseResult::Fail;
     };
@@ -616,7 +637,11 @@ impl HorizontalFacing {
     }
 }
 
-fn state_selector(tier: u8, facing: HorizontalFacing, waterlogged: bool) -> Option<String> {
+pub(super) fn state_selector(
+    tier: u8,
+    facing: HorizontalFacing,
+    waterlogged: bool,
+) -> Option<String> {
     let name = TIERS.get(usize::from(tier))?.0;
     Some(format!(
         "{NS}{name}_block[facing={},waterlogged={waterlogged}]",
@@ -624,7 +649,7 @@ fn state_selector(tier: u8, facing: HorizontalFacing, waterlogged: bool) -> Opti
     ))
 }
 
-fn entity_fields(placed: &PlacedCarrier) -> HashMap<String, Value> {
+pub(super) fn entity_fields(placed: &PlacedCarrier) -> HashMap<String, Value> {
     let [x, y, z] = placed.position;
     HashMap::from([
         ("id".into(), Value::String(ENTITY_ID.into())),
@@ -763,6 +788,23 @@ fn available(store: &Store, id: u64, views: &HashMap<u64, ActiveView>) -> bool {
     !views.keys().any(|other| store.canonical(*other) == root)
 }
 
+pub(super) fn inventory_edits<'a>(
+    snapshot: &'a InventorySnapshot,
+    after: &'a [Vec<u8>],
+) -> Vec<SlotEdit<'a>> {
+    snapshot
+        .slots
+        .iter()
+        .zip(after)
+        .enumerate()
+        .map(|(slot, (expected, replacement))| SlotEdit {
+            slot: slot as u32,
+            expected,
+            replacement,
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit(
     world: World<'_>,
@@ -779,17 +821,7 @@ fn commit(
         return None;
     }
     let replacement = serde_json::to_vec(store).ok()?;
-    let slots: Vec<_> = snapshot
-        .slots
-        .iter()
-        .zip(after)
-        .enumerate()
-        .map(|(slot, (expected, replacement))| SlotEdit {
-            slot: slot as u32,
-            expected,
-            replacement,
-        })
-        .collect();
+    let slots = inventory_edits(snapshot, after);
     let edit = ArchiveEdit {
         key,
         expected: before,
@@ -962,35 +994,61 @@ pub(super) fn take(
     if carries_id(world, player, id) || !no_foreign_carrier(world, Some(player), id) {
         return None;
     }
-    let before = if store.sleeping.contains_key(&id) {
-        // Packing leaves the original carrier in the world. If pickup is interrupted,
-        // retry against that carrier and the already packed archive.
-        sleeping::pack(world, &mut store, &before, id, Some(player))?;
-        store.encode()?
-    } else {
-        before
-    };
+    let parts = sleeping::remove_with_carrier(world, &mut store, position)?;
     let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     let item = item_id(&placed.stack)?;
     drop(views);
-    let committed = commit(
-        world,
-        player,
-        key,
-        Some(&before),
-        &store,
-        &snapshot,
-        &after,
-        CellEdit {
+    let replacement_state = empty_state(content, placed.waterlogged)?;
+    let committed = if parts.is_empty() {
+        commit(
+            world,
+            player,
+            key,
+            Some(&before),
+            &store,
+            &snapshot,
+            &after,
+            CellEdit {
+                position,
+                state: observed.state,
+                incarnation: observed.incarnation,
+                expected: Some(&observed.nbt),
+                replacement_state,
+                replacement: None,
+            },
+            false,
+        )?
+    } else {
+        // The bed, carrier and exact item return share a single decision. A
+        // contention failure must leave the whole deployment available.
+        if !snapshot.cursor.is_empty() || player.player_selected_slot()? != u32::from(clicked_slot)
+        {
+            return None;
+        }
+        let slots = inventory_edits(&snapshot, &after);
+        let mut cells = sleeping::removals(&parts)?;
+        cells.push(moddedmc_api::block_output::CellEdit {
             position,
             state: observed.state,
             incarnation: observed.incarnation,
             expected: Some(&observed.nbt),
-            replacement_state: empty_state(content, placed.waterlogged)?,
+            replacement_state,
             replacement: None,
-        },
-        false,
-    )?;
+        });
+        moddedmc_api::multi_entity_cas::require_archived_pickup()
+            .ok()?
+            .remove(
+                world,
+                player,
+                &slots,
+                &cells,
+                moddedmc_api::block_output::ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &store.encode()?,
+                },
+            )
+    };
     if committed {
         if let Ok(mut views) = ACTIVE.try_lock() {
             views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
