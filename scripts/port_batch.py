@@ -218,6 +218,8 @@ def parse_args(argv):
                       help="compare item IDs and supported components with trusted .mmc packages")
     mode.add_argument("--verify-mobs", type=Path, metavar="MODS",
                       help="measure native mob dimensions and base attributes with trusted .mmc packages")
+    mode.add_argument("--verify-targets", type=Path, metavar="MODS",
+                      help="exercise direct attack-target priorities as a player changes game mode")
     mode.add_argument("--verify-blocks", dest="verify_materials", type=Path, metavar="MODS",
                       help="measure hardness, blast resistance, light and mining tags of placed blocks")
     mode.add_argument("--verify-states", type=Path, metavar="MODS",
@@ -247,7 +249,7 @@ def parse_args(argv):
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
-                 or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
+                 or args.verify_targets or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.no_cache or automatic) and not args.verify_actions:
         parser.error("generated checks and --no-cache require --verify-actions")
@@ -415,6 +417,9 @@ def main(argv=None):
                 return verify(entries, args)
             if args.verify_mobs:
                 from port_mob_probe import verify
+                return verify(entries, args)
+            if args.verify_targets:
+                from port_targets import verify
                 return verify(entries, args)
             if args.verify_materials:
                 from port_materials import verify

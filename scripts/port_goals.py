@@ -171,6 +171,37 @@ def arguments(name, args, alert, signature, items):
     return None
 
 
+def target_plans(row):
+    """Find a strict player priority and the next eligible class in a quiet, open arena."""
+    plans = {}
+    for kind, entity in row.get("entities", {}).get("supported", {}).items():
+        owner = entity["class"]
+        goals = row["classes"].get(owner, [])
+        targets = [g for g in goals if g.get("selector") == "targets"]
+        if not any(g.get("constructor") == AI + NEAREST for g in targets):
+            continue
+        ranked = sorted((dict(priority=g["priority"], **g["sdk"]) for g in targets
+                         if g.get("sdk", {}).get("nearest")), key=lambda g: g["priority"])
+        plan = plans[kind] = dict(owner=owner, targets=ranked)
+        if (any("selector" not in g for g in goals)
+                or any("nearest" not in g.get("sdk", {}) and g.get("sdk", {}).get("native") != "Revenge"
+                       for g in targets)):
+            plan["review"] = "indirect setup, custom target or unresolved predicate"
+        elif len({g["nearest"] for g in ranked}) != len(ranked):
+            plan["review"] = "repeated target class"
+        elif len({g["priority"] for g in ranked}) != len(ranked):
+            plan["review"] = "tied target priorities"
+        elif not ranked or ranked[0]["nearest"] != "minecraft:player":
+            plan["review"] = "no primary player target"
+        elif any(g["check_interval"] > 10 or g["check_can_navigate"] for g in ranked):
+            plan["review"] = "long interval or reachability predicate"
+        else:
+            plan["fallback"] = ranked[1]["nearest"] if len(ranked) > 1 else None
+            # Ranking drives the scenario. Registration still follows the exact source order.
+            plan["draft"] = {"class": owner, "goals": [g["constructor"].removeprefix(AI) for g in targets]}
+    return plans
+
+
 def registration(owner, code, items):
     field = code[1]
     selector = SELECTORS[field[2]]

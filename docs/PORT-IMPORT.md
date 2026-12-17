@@ -1204,6 +1204,17 @@ This includes creatures without spawn eggs. Check any explicit eye height,
 extra carrier attributes, goals and sound handling before reusing the rules.
 Custom geometry needs its own policy. No installed package or port is edited.
 
+### Check attack target priorities
+
+```sh
+python scripts/port_batch.py "cache/port-jars/legendary_monsters-2.2.4 MC 1.21.1.jar" --port-dir mods/legendary-monsters --verify-targets target/mods --select "legendary_monsters:haunted_*"
+python scripts/port_batch.py cache/port-jars/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-targets target/mods --select alexscaves:caniac
+```
+
+Inspect `--plan --json` under `goals.targets` for direct nearest-target priorities, flags and refusals. The probe spawns up to 32 species in a disposable world. It checks whether a Survival player takes priority over a nearer alternative and whether the mob returns to that alternative in Creative. For player-only rules it checks acquisition, release and reacquisition. Ties, custom predicates and indirect setup require review.
+
+Inspect `cache/port-trials/targets-*/target-rules.json` for target registrations in Java order, even if the test failed. Review and merge the selected entries into the [goal policy](#generate-native-mob-goals) before generating. The test observes the actual mob target. A carrier can supply that behavior too. Check retaliation, timing, obstacles, other targets and attacks separately.
+
 ### Check thousands of recipe inputs in one server boot
 
 ```sh
