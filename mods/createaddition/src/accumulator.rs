@@ -622,7 +622,8 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
     }
     // Record each step separately. A member with accepted NBT but refused
     // state publication still has an NBT write to undo.
-    let mut written = Vec::new();
+    let mut written = Vec::with_capacity(changes.len());
+    let mut successful = 0;
     for c in &changes {
         if !world.compare_entity(c.p, &c.old, &c.new) {
             break;
@@ -647,11 +648,15 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
             if let Some((_, published)) = written.last_mut() {
                 *published = c.state;
             }
+            // The transition itself checks state, not entity generation. Pin
+            // the same edited incarnation before considering the cell complete.
+            if !matches_written_member(world, c.p, &c.old, c.state, &c.new) {
+                break;
+            }
         }
+        successful += 1;
     }
-    if written.len() == changes.len()
-        && written.last().is_none_or(|(c, published)| *published == c.state)
-    {
+    if successful == changes.len() {
         return true;
     }
 
@@ -1179,6 +1184,25 @@ pub(crate) fn transfer(
 #[cfg(test)]
 mod comparator_tests {
     use super::*;
+
+    #[test]
+    fn topology_projection_rejects_a_replacement_or_divergent_edit() {
+        let old = EntitySnapshot {
+            state: 3,
+            incarnation: 41,
+            nbt: vec![1],
+        };
+        let mut current = EntitySnapshot {
+            state: 4,
+            incarnation: 41,
+            nbt: vec![2],
+        };
+        assert!(match_written_member(&current, &old, 4, &[2]));
+        assert!(!match_written_member(&current, &old, 3, &[2]));
+        assert!(!match_written_member(&current, &old, 4, &[1]));
+        current.incarnation = 42;
+        assert!(!match_written_member(&current, &old, 4, &[2]));
+    }
 
     #[test]
     fn matches_create_fraction_conversion_at_charge_boundaries() {
