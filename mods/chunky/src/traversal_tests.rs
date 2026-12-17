@@ -119,3 +119,177 @@ fn owner_metadata_survives_resume_without_invalidating_legacy_work() {
         assert_eq!(restored.done, 44);
     }
 }
+
+#[test]
+fn cross_region_checkpoint_retries_boundary_and_reopens_exact_suffix() {
+    use crate::{
+        completed_prefix,
+        patterns::{RegionCache, RegionStep},
+        write_checkpoint_file,
+    };
+    use moddedmc_api::abi::{
+        REGION_STATUS_EMPTY, REGION_STATUS_FULL, REGION_STATUS_PARTIAL, REGION_STATUS_UNKNOWN,
+    };
+    use std::{
+        collections::BTreeMap,
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    // Four clipped regions, centered on the origin. The Chunky region order
+    // enters the north region before the northwest and west regions. Pin the
+    // coordinates rather than deriving the expectations from the iterator.
+    let selection = Selection {
+        radius: 16.0,
+        pattern: Pattern::Region,
+        ..Selection::default()
+    };
+    let order = [
+        ChunkPos(0, 0),
+        ChunkPos(0, 1),
+        ChunkPos(1, 0),
+        ChunkPos(1, 1),
+        ChunkPos(0, -1),
+        ChunkPos(1, -1),
+        ChunkPos(-1, -1),
+        ChunkPos(-1, 0),
+        ChunkPos(-1, 1),
+    ];
+    let total = selection.total();
+    assert_eq!(total, 9);
+    let mut cursor = selection.chunks_from(0, total).peekable();
+    let mut scanned = Vec::new();
+    let mut processed = Vec::new();
+    let mut generated = Vec::new();
+    let mut cache = RegionCache::default();
+    let poll = |cache: &mut RegionCache, pos, active, scanned: &mut Vec<ChunkPos>| {
+        cache.poll(
+            pos,
+            false,
+            || active,
+            |region| {
+                scanned.push(region);
+                true
+            },
+        )
+    };
+
+    assert_eq!(poll(&mut cache, order[0], true, &mut scanned), None);
+    let mut center = Box::new([REGION_STATUS_FULL; 1024]);
+    center[33] = REGION_STATUS_PARTIAL; // (1, 1)
+    cache.complete(Some(center));
+    for (index, expected) in [
+        RegionStep::SkipFull,
+        RegionStep::SkipFull,
+        RegionStep::SkipFull,
+        RegionStep::Generate,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let pos = cursor.next().unwrap();
+        assert_eq!(pos, order[index]);
+        assert_eq!(poll(&mut cache, pos, true, &mut scanned), Some(expected));
+        processed.push(pos);
+    }
+    generated.push(order[3]); // Submitted; the worker has not received completion.
+    let mut inflight = BTreeMap::from([(3, 0)]);
+    let stopped = *cursor.peek().unwrap();
+    assert_eq!(stopped, ChunkPos(0, -1));
+    assert_eq!(poll(&mut cache, stopped, true, &mut scanned), None);
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("chunky-seam-{}-{nonce}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("task.txt");
+    let sent = processed.len() as u64;
+    let save_and_read = |pending: &BTreeMap<u64, u64>| {
+        write_checkpoint_file(
+            path.clone(),
+            SavedTask {
+                selection,
+                done: completed_prefix(pending, sent, u64::MAX),
+                owner: Some([9; 16]),
+            },
+        )
+        .unwrap();
+        parse_task(&fs::read_to_string(&path).unwrap()).unwrap()
+    };
+    assert_eq!(save_and_read(&inflight).done, 3); // Earlier generation still pending.
+
+    let mut north = Box::new([REGION_STATUS_FULL; 1024]);
+    north[992] = REGION_STATUS_UNKNOWN; // (0, -1), local z=31
+    north[993] = REGION_STATUS_EMPTY; // (1, -1)
+    assert_eq!(poll(&mut cache, stopped, true, &mut scanned), None); // Still awaiting reply.
+    cache.complete(Some(north.clone()));
+    // Paused; no retry yet, even though the first read has finished.
+    assert_eq!(poll(&mut cache, stopped, false, &mut scanned), None);
+    cache.set_full(order[3]);
+    inflight.remove(&3);
+    assert_eq!(save_and_read(&inflight).done, 4);
+
+    assert_eq!(poll(&mut cache, stopped, true, &mut scanned), None);
+    cache.complete(Some(north.clone()));
+    assert!(matches!(
+        poll(&mut cache, stopped, true, &mut scanned),
+        Some(RegionStep::Stop(_))
+    ));
+    assert_eq!(cursor.peek(), Some(&stopped));
+    assert_eq!(scanned, [ChunkPos(0, 0), ChunkPos(0, -1), ChunkPos(0, -1)]);
+    let restored = save_and_read(&inflight);
+    assert_eq!(restored.done, 4);
+    assert_eq!(restored.owner, Some([9; 16]));
+
+    // Fresh cache after a restart. Corrected status for the blocked slot is
+    // partial, not Full, so it still needs one generation before advancing.
+    north[992] = REGION_STATUS_PARTIAL;
+    let mut scans_after = Vec::new();
+    let mut resumed_cache = RegionCache::default();
+    for pos in restored
+        .selection
+        .chunks_from(restored.done, restored.selection.total())
+    {
+        let step = poll(&mut resumed_cache, pos, true, &mut scans_after).unwrap_or_else(|| {
+            let states = match scans_after.last().unwrap() {
+                ChunkPos(0, -1) => north.clone(),
+                ChunkPos(-1, -1) => Box::new([REGION_STATUS_FULL; 1024]),
+                ChunkPos(-1, 0) => {
+                    let mut west = Box::new([REGION_STATUS_FULL; 1024]);
+                    west[63] = REGION_STATUS_PARTIAL; // (-1, 1)
+                    west
+                }
+                region => panic!("unexpected region after resume: {region:?}"),
+            };
+            resumed_cache.complete(Some(states));
+            poll(&mut resumed_cache, pos, true, &mut scans_after).unwrap()
+        });
+        match step {
+            RegionStep::Generate => {
+                generated.push(pos);
+                resumed_cache.set_full(pos);
+            }
+            RegionStep::SkipFull => (),
+            RegionStep::Stop(reason) => panic!("unexpected resumed stop: {reason}"),
+        }
+        processed.push(pos);
+    }
+    assert_eq!(
+        scans_after,
+        [ChunkPos(0, -1), ChunkPos(-1, -1), ChunkPos(-1, 0)]
+    );
+    assert_eq!(processed, order);
+    assert_eq!(
+        generated,
+        [
+            ChunkPos(1, 1),
+            ChunkPos(0, -1),
+            ChunkPos(1, -1),
+            ChunkPos(-1, 1)
+        ]
+    );
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
