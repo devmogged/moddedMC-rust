@@ -36,13 +36,6 @@ client read_screen {"button_label":"minecraft:abandoned_camp_bamboo_jungle"}
 client assert_result {"pointer":"/button/label","equals":"minecraft:abandoned_camp_bamboo_jungle"}
 client close_screen
 client open_screen {"screen":"chat"}
-client type_text {"text":"/compasses filter @near_ring"}
-client-step 12 screen_key {"key":"enter"}
-client read_screen {"button_label":"aaa_compass_test:near_ring"}
-client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
-client assert_result {"pointer":"/button","equals":null}
-client close_screen
-client open_screen {"screen":"chat"}
 client type_text {"text":"/compasses filter @AaA_CoMpAsS"}
 client-step 12 screen_key {"key":"enter"}
 client read_screen {"button_label":"minecraft:abandoned_camp_bamboo_jungle"}
@@ -60,6 +53,22 @@ client assert_result {"pointer":"/button/clickable","equals":true}
 client read_screen {"button_label":"aaa_compass_test:near_ring"}
 client assert_result {"pointer":"/button/clickable","equals":true}
 client assert_result {"pointer":"/button/text_fits","equals":true}
+# First prove the target is visible. Otherwise its absence can mean unfiltered page 1.
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter @near_ring"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter @AaA_CoMpAsS"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Sort: Group"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/button/clickable","equals":true}
 # Reading order: far, near; never eligible, unplaced; member A, member B.
 client screenshot {"name":"explorer-group-order"}
 client-step 10 screen_click {"label":"aaa_compass_test:near_ring"}
