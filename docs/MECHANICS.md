@@ -253,7 +253,14 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Crabs and Endermosh
   - An [expert fisherman](../tests/scenarios/quark-fisherman-legs.txt) rejects plain cod, accepts four crab legs for one emerald and remembers the sale after a restart. [Disabling the trade](../tests/scenarios/quark-fisherman-legs-disabled.txt) leaves only the control offer.
 - [x] [Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)
+  - The 4.1-490 stool override halves the distance passed to its superclass. A filled trough multiplies fall damage by 0.2; an empty trough delegates with the original distance.
 - [x] [Piston push and sticky pull](../tests/scenarios/quark-stool-piston.txt) keep the original stool and rider together across a chunk boundary. The [26.3 client check](../tests/client/quark-stools.txt) covers both directions, dismount and comparator reset (#2092).
+- [ ] Stool rebound suppression and parity
+  - The existing landing scenario samples rebound for a pig and an item. The separate Java rebound override still needs checks for sneaking and exact velocity.
+- [ ] Thatch 4.1-490 landing and overlap parity
+  - The [release override](../tests/fixtures/port-import/quark-landings.json) reads the Thatch module's damage multiplier. Earlier native fixtures cover [default](../tests/scenarios/quark-thatch-landing.txt), [zero](../tests/scenarios/quark-thatch-landing-0.txt), [one](../tests/scenarios/quark-thatch-landing-1.txt), [disabled](../tests/scenarios/quark-thatch-disabled.txt) and [overlap](../tests/scenarios/quark-thatch-overlap.txt). They do not cover new 4.1-490 gameplay.
+- [ ] Scaffolding replacement and returned item
+  - The [release field](../tests/fixtures/port-import/quark-scaffold-settings/settings-rules.json) defaults to one bounce. The right-click handler reaches it through two private endpoint helpers. Native replacement still needs permission checks, an atomic held-item debit and displaced-scaffold return, plus sneak, tag and bounded-search controls.
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.

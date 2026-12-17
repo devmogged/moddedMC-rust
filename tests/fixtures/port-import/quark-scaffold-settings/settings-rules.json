@@ -1,0 +1,10 @@
+{
+  "owner": "org/violetmoon/quark/content/tweaks/module/ReplaceScaffoldingModule",
+  "literals": {
+    "maxBounces": [
+      "u8",
+      0,
+      255
+    ]
+  }
+}

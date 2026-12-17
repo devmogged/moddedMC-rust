@@ -148,7 +148,7 @@ class ReadPortHooks {
     }
 
     static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts,
-                                      boolean module, Map<String, Object> access) {
+                                      boolean module, Set<String> privateHelpers, Map<String, Object> access) {
         var signature = method.methodName().stringValue() + method.methodType().stringValue();
         var overrides = new ArrayList<String>();
         if (method.code().isPresent() && !method.flags().has(AccessFlag.PRIVATE)
@@ -171,7 +171,6 @@ class ReadPortHooks {
             String event = "", handle = "", parameter = "", fieldArg = "";
             for (var op : method.code().get()) {
                 // A bounded slice for configuration triage, independent of --methods.
-                // Calls on a virtual receiver cannot identify the implementation.
                 if ((module || hooked) && reads.size() <= 64 && op instanceof FieldInstruction field
                         && field.opcode().name().startsWith("GET")) {
                     reads.add(field.owner().asInternalName() + "." + field.name().stringValue()
@@ -205,7 +204,12 @@ class ReadPortHooks {
                     var owner = call.owner().asInternalName();
                     var name = call.name().stringValue();
                     String ref = owner + "." + name + call.type().stringValue();
-                    if ((module || hooked) && reads.size() <= 64 && call.opcode().name().equals("INVOKESTATIC"))
+                    String opcode = call.opcode().name();
+                    // Only same-class private declarations have an exact non-static target here.
+                    // Ordinary virtual/interface calls and private nestmate calls stay uninspected.
+                    if ((module || hooked) && reads.size() <= 64 && (opcode.equals("INVOKESTATIC")
+                            || (opcode.equals("INVOKEVIRTUAL") || opcode.equals("INVOKESPECIAL"))
+                                && privateHelpers.contains(ref)))
                         reads.add(ref);
                     if (hooked && calls.size() < 129) calls.add(ref);
                     if (hooked && (name.equals("getPlayerPOVHitResult") || name.equals("is"))
@@ -271,16 +275,26 @@ class ReadPortHooks {
         }
         boolean module = !config.isEmpty() || annotations.stream()
                 .anyMatch(a -> a.className().equalsString(ZETA + "module/ZetaLoadModule;"));
+        String owner = model.thisClass().asInternalName();
+        var privateHelpers = new LinkedHashSet<String>();
+        for (var method : model.methods()) {
+            String name = method.methodName().stringValue();
+            if (method.code().isPresent() && method.flags().has(AccessFlag.PRIVATE)
+                    && !method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.BRIDGE)
+                    && !name.startsWith("<")) {
+                privateHelpers.add(owner + "." + name + method.methodType().stringValue());
+            }
+        }
         var access = new LinkedHashMap<String, Object>();
         var methods = new ArrayList<Map<String, Object>>();
         var links = new LinkedHashMap<String, Object>();
         for (var method : model.methods()) {
             if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
-            var row = method(method, parents, contracts, module, access);
+            var row = method(method, parents, contracts, module, privateHelpers, access);
             if (row != null) methods.add(row);
         }
         var result = new LinkedHashMap<String, Object>();
-        result.put("owner", model.thisClass().asInternalName());
+        result.put("owner", owner);
         result.put("annotations", annotations);
         if (!config.isEmpty()) result.put("config", config);
         if (!links.isEmpty()) result.put("links", links);

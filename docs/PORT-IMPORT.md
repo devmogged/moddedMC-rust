@@ -309,6 +309,30 @@ python scripts/port_batch.py $jar --port-dir $fixture --hooks --select "mechanic
 
 The [receipt](../tests/fixtures/port-import/veggies-settings/wandering-sales.json) pins both the archive and the handler. The plan's `hooks.merchant_trades` reports the positive config guard at each exact merchant subscriber. For the wandering trader it also records the proven source pool and eight listings. A villager guard does not prove the profession-specific offers. It shows the config path and default only if the generated settings match the release. The [review note](../tests/fixtures/port-import/veggies-settings/hook-checks.json) names the unchecked mechanic, not a passing scenario. A fixed listing proves neither that the Java method runs nor that the native trader samples or saves it correctly.
 
+## Review settings behind private helpers
+
+Setting reads can follow bounded static and same-class private helpers, not ordinary virtual dispatch, nestmates or callbacks. The reported shortest path shows a possible read, not that the handler executes. The [scaffold fixture](../tests/fixtures/port-import/quark-scaffold-settings/settings-rules.json) records the released endpoint limit and exact declaring field.
+
+```powershell
+$jar = "cache/port-jars/Quark-4.1-490.jar"
+python scripts/port_settings.py $jar --port tests/fixtures/port-import/quark-scaffold-settings --check
+python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "mechanic:Quark/Scaffolding replacement and returned item"
+```
+
+The generated fixture is not a mod package. The reviewed hook has no linked native scenario.
+
+## Review block landing overrides
+
+Match the full JVM override, not the method name alone. A distance scale changes the safe-fall calculation; a damage scale is applied afterward. The reader retains a literal state property's actual key, an unchanged superclass branch, or an exact config field read where it can prove one. Rebound and arbitrary callbacks remain separate.
+
+```powershell
+$jar = "cache/port-jars/Quark-4.1-490.jar"
+python scripts/port_landings.py $jar --check tests/fixtures/port-import/quark-landings.json
+python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "*Block.fallOn*"
+```
+
+The `hooks.block_landings` plan reports source evidence, candidate SDK calls and local checks at exact sites. A superclass call does not prove the implementation of a dependency. A setting's declaring module does not prove block registration, and a linked scenario does not prove that it ran on this release.
+
 ## Generate transfer recovery checks
 
 Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.

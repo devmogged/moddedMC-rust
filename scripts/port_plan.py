@@ -18,6 +18,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_landings
 import port_layouts
 import port_menu_slots
 import port_mob_sounds
@@ -412,6 +413,9 @@ def build(data, native, entries):
         if any(port_trades.GUARDED_EVENTS.keys() & set(hook["targets"]) for hook in events["triage"].values()):
             survey, _ = port_trades.scan(entry["jar"], expected=entry["sha256"])
             event_counts["merchant_trades"] = dict(merchant_trade_plan(events, survey, bindings, settings))
+        if any(port_landings.TARGETS.intersection(hook["targets"]) for hook in events["triage"].values()):
+            landings = port_landings.scan(entry["jar"], expected=entry["sha256"])
+            event_counts["block_landings"] = dict(port_landings.plan(events, landings))
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
             event_counts["changes"] = events["changes"]

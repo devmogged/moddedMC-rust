@@ -53,7 +53,6 @@
       "quark-stool-shape",
       "quark-stools",
       "quark-stool-piston",
-      "quark-stool-landing",
       "quark-stools-disabled",
       "quark-furniture-and-discs"
     ],
@@ -138,10 +137,10 @@
     ]
   },
   "org/violetmoon/quark/content/tweaks/module/ReplaceScaffoldingModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
-    "review": "Review the endpoint search, replacement state selection and return of the displaced scaffold.",
+    "review": "The endpoint helpers read maxBounces. Verify the exact target, refused tag and sneaking controls, then journal the held item, replaced block and displaced scaffold together. No native scenario is linked.",
     "mechanic": [
       "Quark",
-      "Remaining default modules (#2092)"
+      "Scaffolding replacement and returned item"
     ]
   },
   "org/violetmoon/quark/content/tweaks/module/ShulkerPackingModule.callFedEnd(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
@@ -197,6 +196,52 @@
     "mechanic": [
       "Quark",
       "Building blocks: compressed, wood, stone palettes and variants"
+    ]
+  },
+  "org/violetmoon/quark/content/automation/block/FeedingTroughBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/trough.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "Verify full and empty states separately. The empty branch delegates unchanged to the superclass.",
+    "mechanic": [
+      "Quark",
+      "[Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/StoolBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/furniture/stools.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "The superclass sees half the original distance. Check the safe-fall threshold separately from rebound.",
+    "mechanic": [
+      "Quark",
+      "[Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/StoolBlock.updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V": {
+    "rust": "src/furniture/stools.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "The existing check samples positive rebound, not sneak suppression or exact velocity. Do not reuse the fallOn scale.",
+    "mechanic": [
+      "Quark",
+      "Stool rebound suppression and parity"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/ThatchBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/thatch_landing.rs",
+    "scenarios": [
+      "quark-thatch-landing",
+      "quark-thatch-landing-0",
+      "quark-thatch-landing-1"
+    ],
+    "review": "This Java override reads a module setting. Earlier checks distinguish the full block from variants and remain candidates for 4.1-490 replay.",
+    "mechanic": [
+      "Quark",
+      "Thatch 4.1-490 landing and overlap parity"
     ]
   }
 }
