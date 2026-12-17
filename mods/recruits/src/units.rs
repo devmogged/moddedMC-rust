@@ -1289,11 +1289,11 @@ pub(crate) fn eligible_villager(
         .map(|(id, data, _)| (id, data))
 }
 
-// The journal compares each drop with the host codec's full saved image.
+// Both restoration drops and managed menus use the host's full saved image.
 // Both new and pre-existing recruit kits can have just id and count, with
 // the empty component patch implicit. Add only that missing compound, keeping
 // every player-supplied patch byte-for-byte and never discarding extra data.
-fn restoration_drop(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
+pub(crate) fn canonical_stack_image(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
     let mut input = std::io::Cursor::new(bytes);
     let mut stack: Nbt = fastnbt::from_reader(&mut input).ok()?;
     if input.position() != bytes.len() as u64 {
@@ -1379,7 +1379,7 @@ pub(crate) fn disband_with_faction(
         .chain(arrows.iter())
         .chain(&state.food_reserve)
         .chain(&state.spare_equipment)
-        .map(|item| restoration_drop(item))
+        .map(|item| canonical_stack_image(item))
         .collect::<Option<Vec<_>>>()
     else {
         return false;
@@ -3049,13 +3049,13 @@ mod restoration_tests {
         recruit.arrows = 52;
         let arrows = recruit.arrow_stack().unwrap();
         for item in recruit.equipment.iter().flatten().chain([&arrows]) {
-            let canonical = restoration_drop(item).unwrap();
+            let canonical = canonical_stack_image(item).unwrap();
             let mut before: Nbt = fastnbt::from_bytes(item).unwrap();
             before.insert("components".into(), Value::Compound(Nbt::new()));
             let after: Nbt = fastnbt::from_bytes(&canonical).unwrap();
             assert_eq!(before, after);
             assert!(matches!(
-                restoration_drop(&canonical),
+                canonical_stack_image(&canonical),
                 Some(Cow::Borrowed(_))
             ));
         }
@@ -3075,12 +3075,12 @@ mod restoration_tests {
             ),
         ]);
         let bytes = fastnbt::to_bytes(&stack).unwrap();
-        assert_eq!(restoration_drop(&bytes).unwrap().as_ref(), bytes);
+        assert_eq!(canonical_stack_image(&bytes).unwrap().as_ref(), bytes);
         stack.remove("components");
         let mut trailing = fastnbt::to_bytes(&stack).unwrap();
         trailing.push(0);
-        assert!(restoration_drop(&trailing).is_none());
+        assert!(canonical_stack_image(&trailing).is_none());
         stack.insert("extra".into(), Value::Long(42));
-        assert!(restoration_drop(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+        assert!(canonical_stack_image(&fastnbt::to_bytes(&stack).unwrap()).is_none());
     }
 }

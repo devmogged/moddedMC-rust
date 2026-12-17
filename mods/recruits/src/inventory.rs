@@ -282,10 +282,13 @@ fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool {
     match (expected, actual) {
         (Some(expected), Some(actual)) => {
             expected == actual
-                || fastnbt::from_bytes::<fastnbt::Value>(expected)
-                    .ok()
-                    .is_some_and(|expected| {
-                        fastnbt::from_bytes::<fastnbt::Value>(actual).ok() == Some(expected)
+                // The host re-encodes menu snapshots, adding an empty
+                // component patch to old two-field kits. Compare that
+                // representation without dropping any real component.
+                || crate::units::canonical_stack_image(actual)
+                    .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
+                    .is_some_and(|current| {
+                        fastnbt::from_bytes::<fastnbt::Value>(expected).ok() == Some(current)
                     })
         }
         _ => expected.is_none() && actual.is_none(),
@@ -397,4 +400,33 @@ fn changed(mut event: ManagedChange<'_>) {
             },
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    #[test]
+    fn menu_snapshot_allows_only_implicit_empty_kit_components() {
+        let saved = crate::model::stack("minecraft:iron_chestplate").unwrap();
+        let projected = crate::units::canonical_stack_image(&saved).unwrap();
+        assert!(same_stack(Some(&projected), Some(&saved)));
+        let mut changed: HashMap<String, Value> = fastnbt::from_bytes(&projected).unwrap();
+        changed.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(1))])),
+        );
+        let damaged = fastnbt::to_bytes(&changed).unwrap();
+        assert!(!same_stack(Some(&projected), Some(&damaged)));
+        assert!(!same_stack(Some(&damaged), Some(&saved)));
+        changed.remove("components");
+        changed.insert("count".into(), Value::Int(2));
+        assert!(!same_stack(
+            Some(&projected),
+            Some(&fastnbt::to_bytes(&changed).unwrap())
+        ));
+        assert!(!same_stack(Some(&projected), None));
+    }
 }
