@@ -20,6 +20,7 @@ use std::{
 
 pub const KIND: &str = "alexsmobs:triops";
 const BUCKET: &str = "alexsmobs:triops_bucket";
+const BUCKET_STATE: &str = "alexsmobs:triops";
 pub const BREED: u64 = 0x5452_1001;
 pub const FOOD: u64 = 0x5452_1004;
 pub const LAY: u64 = 0x5452_1005;
@@ -175,6 +176,44 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
+// EntityTriops.addAdditionalSaveData (1.22.9). Only these fields travel
+// through the item; the carrier already handles FromBucket and health.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct TriopsTag {
+    fed_carrot: bool,
+    pregnant: bool,
+    breed_cooldown: u32,
+    triops_scale: f32,
+    baby_age: i32,
+}
+
+impl TriopsTag {
+    fn released(self) -> State {
+        State {
+            fed: self.fed_carrot,
+            pregnant: self.pregnant,
+            cooldown: self.breed_cooldown,
+            scale: self.triops_scale,
+            baby_age: self.baby_age,
+            ..State::default()
+        }
+    }
+}
+
+fn bucket_released(e: Entity<'_>) {
+    // Don't revive a partner UUID, food target, navigation or an air timer
+    // from the previous world. EntityTriops.loadFromBucketTag resets air.
+    if let (Ok(m), Some(tag)) = (
+        mobs::require(),
+        e.data(BUCKET_STATE)
+            .and_then(|bytes| fastnbt::from_bytes::<TriopsTag>(&bytes).ok()),
+    ) {
+        tag.released().save(m, e);
+    }
+    e.set_air_supply(2000);
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct State {
@@ -190,6 +229,9 @@ struct State {
     destination: Option<[f64; 3]>,
     item_target: Option<[u8; 16]>,
     item_walk_cooldown: u8,
+    // Snapshot for this callback only. Older saves have no bucket compound.
+    #[serde(skip)]
+    published: Option<TriopsTag>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -206,16 +248,37 @@ impl Default for State {
             destination: None,
             item_target: None,
             item_walk_cooldown: 0,
+            published: None,
         }
     }
 }
 impl State {
     fn load(m: mobs::Mobs, e: Entity<'_>) -> Self {
-        m.state(e)
+        let mut state: Self = m
+            .state(e)
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        state.published = e
+            .data(BUCKET_STATE)
+            .and_then(|bytes| fastnbt::from_bytes(&bytes).ok());
+        state
+    }
+    fn bucket_tag(&self) -> TriopsTag {
+        TriopsTag {
+            fed_carrot: self.fed,
+            pregnant: self.pregnant,
+            breed_cooldown: self.cooldown,
+            triops_scale: self.scale,
+            baby_age: self.baby_age,
+        }
     }
     fn save(&self, m: mobs::Mobs, e: Entity<'_>) {
+        let tag = self.bucket_tag();
+        if self.published != Some(tag)
+            && let Ok(bytes) = fastnbt::to_bytes(&tag)
+        {
+            e.set_data(BUCKET_STATE, &bytes);
+        }
         if let Ok(b) = serde_json::to_vec(self) {
             m.set_state(e, &b);
         }
@@ -612,7 +675,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Data)?;
     stacks::require()?.require_pickup()?;
     stacks::require_inspection()?;
     equipment::require()?.require_living_hands()?;
@@ -702,9 +766,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
@@ -729,4 +793,56 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bucket_carries_biology_but_not_ai_state() {
+        let original = State {
+            fed: true,
+            pregnant: true,
+            cooldown: 1240,
+            scale: 0.9375,
+            baby_age: -9300,
+            air: 16,
+            partner: Some([3; 16]),
+            driver: true,
+            item_target: Some([8; 16]),
+            destination: Some([4., 100., -5.]),
+            item_walk_cooldown: 6,
+            ..State::default()
+        };
+        let bytes = fastnbt::to_bytes(&original.bucket_tag()).unwrap();
+        let data: super::super::MobNbt = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(data.len(), 5);
+        assert_eq!(data["FedCarrot"], fastnbt::Value::Byte(1));
+        assert_eq!(data["Pregnant"], fastnbt::Value::Byte(1));
+        assert_eq!(data["BreedCooldown"], fastnbt::Value::Int(1240));
+        assert_eq!(data["TriopsScale"], fastnbt::Value::Float(0.9375));
+        assert_eq!(data["BabyAge"], fastnbt::Value::Int(-9300));
+        let released = fastnbt::from_bytes::<TriopsTag>(&bytes).unwrap().released();
+        assert_eq!(released.bucket_tag(), original.bucket_tag());
+        assert_eq!(released.air, 2000);
+        assert_eq!(released.partner, None);
+        assert!(!released.driver);
+        assert_eq!(released.item_target, None);
+        assert_eq!(released.destination, None);
+        assert_eq!(released.item_walk_cooldown, 0);
+    }
+
+    #[test]
+    fn pre_bucket_save_retains_scale_and_age_on_first_capture() {
+        let prior: State =
+            serde_json::from_str(r#"{"scale":1.0625,"baby_age":-4020,"fed":true,"cooldown":72}"#)
+                .unwrap();
+        assert_eq!(prior.published, None);
+        let released = prior.bucket_tag().released();
+        assert!(released.fed);
+        assert_eq!(released.scale, 1.0625);
+        assert_eq!(released.baby_age, -4020);
+        assert_eq!(released.cooldown, 72);
+    }
 }

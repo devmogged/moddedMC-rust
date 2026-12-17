@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:frilled_shark";
 const BUCKET: &str = "alexsmobs:frilled_shark_bucket";
+const BUCKET_STATE: &str = "alexsmobs:frilled_shark";
 const BIOMES: &str = "minecraft:deep_ocean|minecraft:deep_cold_ocean|minecraft:deep_lukewarm_ocean|minecraft:deep_frozen_ocean";
 
 fn pos(p: [f64; 3]) -> Pos {
@@ -62,7 +63,8 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Data)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_custom_effects()?;
     mobs::require_presentation()?;
@@ -123,9 +125,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.add_goal(
         reg,
@@ -155,6 +157,27 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+// EntityFrilledShark.addAdditionalSaveData: FromBucket is handled by the
+// carrier. A suspended attack or attacker timestamp must never enter the item.
+#[derive(Serialize, Deserialize)]
+struct FrilledSharkData {
+    #[serde(rename = "Depressurized")]
+    depressurized: bool,
+}
+
+fn bucket_released(mob: Entity<'_>) {
+    if let Some(data) = mob
+        .data(BUCKET_STATE)
+        .and_then(|b| fastnbt::from_bytes::<FrilledSharkData>(&b).ok())
+    {
+        State {
+            depressurized: data.depressurized,
+            ..State::default()
+        }
+        .save(mob);
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -349,7 +372,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     choose_target(world, mob, &mut s);
     let p = pos(v.position);
     let wet = water(world, p);
-    s.depressurized = !clearance(|dy| water(world, Pos { y: p.y + dy, ..p }));
+    let depressurized = !clearance(|dy| water(world, Pos { y: p.y + dy, ..p }));
+    // Publish on a transition or the first tick of a new or pre-binding mob.
+    if (depressurized != s.depressurized || mob.data(BUCKET_STATE).is_none())
+        && let Ok(bytes) = fastnbt::to_bytes(&FrilledSharkData { depressurized })
+    {
+        mob.set_data(BUCKET_STATE, &bytes);
+    }
+    s.depressurized = depressurized;
     if wet {
         let mut motion = v.motion;
         motion[1] *= 0.8;
