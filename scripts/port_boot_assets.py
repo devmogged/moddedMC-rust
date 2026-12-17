@@ -93,10 +93,7 @@ ITEM_MODEL = re.compile(r"assets/([a-z0-9_.-]+)/models/item/([a-z0-9_./-]+)\.jso
 MISSING_REF = re.compile(r"^missing (assets/[a-z0-9_.-]+/(?:models|textures)/[a-z0-9_./-]{1,230}\.(?:json|png)) in ")
 
 
-def source_review(jar, sha256, models):
-    """Explain an item-model example, not which provider the server actually chose."""
-    import port_art
-
+def model_items(models):
     if not 1 <= len(models) <= MAX_EXAMPLES or len(set(models)) != len(models):
         raise ValueError(f"provide 1–{MAX_EXAMPLES} distinct item model paths")
     items = []
@@ -105,6 +102,14 @@ def source_review(jar, sha256, models):
         if not match or not all(port_jar.identifier(p) for p in [match[1], *match[2].split("/")]):
             raise ValueError("expected a safe assets/<namespace>/models/item/<name>.json path")
         items.append(f"{match[1]}:{match[2]}")
+    return items
+
+
+def source_review(jar, sha256, models):
+    """Explain an item-model example, not which provider the server actually chose."""
+    import port_art
+
+    items = model_items(models)
     if not re.fullmatch("[0-9a-f]{64}", sha256):
         raise ValueError("expected a lowercase SHA-256 for the local release")
     jar = port_jar.safe_path(jar)
@@ -135,14 +140,93 @@ def source_review(jar, sha256, models):
     return {"release_sha256": sha256, "review_only": True, "models": rows}
 
 
+MAX_MANIFEST_BYTES = 32 << 10
+MAX_RELEASES = 64
+
+
+def manifest_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key in source manifest")
+        result[key] = value
+    return result
+
+
+def manifest_review(manifest, models):
+    """Join served example names to explicit local pins, not runtime providers."""
+    items = model_items(models)
+    try:
+        manifest = port_jar.safe_path(manifest)
+        if not manifest.is_file():
+            raise ValueError("not a regular source manifest")
+        with manifest.open("rb") as stream:
+            raw = stream.read(MAX_MANIFEST_BYTES + 1)
+    except (OSError, ValueError):
+        raise ValueError("cannot read local source manifest") from None
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise ValueError("source manifest exceeds size limit")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=manifest_pairs)
+    except (UnicodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("invalid source manifest JSON") from None
+    if (not isinstance(data, dict) or set(data) != {"schema", "releases"}
+            or type(data["schema"]) is not int or data["schema"] != 1
+            or not isinstance(data["releases"], list) or not 1 <= len(data["releases"]) <= MAX_RELEASES):
+        raise ValueError("expected source manifest schema 1 and a bounded releases list")
+
+    releases = {}
+    for row in data["releases"]:
+        if not isinstance(row, dict) or set(row) != {"namespace", "jar", "sha256"}:
+            raise ValueError("expected each release to name a namespace, local JAR and SHA-256")
+        name, jar, sha = row["namespace"], row["jar"], row["sha256"]
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_.-]{1,128}", name)
+                or not port_jar.identifier(name)
+                or not isinstance(jar, str) or not 1 <= len(jar) <= 1024 or "\x00" in jar
+                or not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{64}", sha)):
+            raise ValueError("invalid namespace, local JAR path or SHA-256 in source manifest")
+        if name in releases:
+            raise ValueError(f"duplicate release namespace: {name}")
+        releases[name] = (manifest.parent / jar, sha)
+
+    grouped = {}
+    for item, model in zip(items, models, strict=True):
+        namespace = item.split(":", 1)[0]
+        if namespace not in releases:
+            raise ValueError(f"no pinned release for model namespace: {namespace}")
+        grouped.setdefault(namespace, []).append(model)
+
+    reviewed = {}
+    for namespace, paths in grouped.items():
+        jar, sha = releases[namespace]
+        try:
+            source = source_review(jar, sha, paths)
+        except (OSError, ValueError) as error:
+            if str(error) == "release JAR SHA-256 does not match":
+                raise ValueError(f"release JAR SHA-256 does not match for {namespace}") from None
+            raise ValueError(f"unavailable pinned local JAR for {namespace}") from None
+        for row in source["models"]:
+            reviewed[row["path"]] = {**row, "release_sha256": sha}
+    return {"review_only": True, "models": [reviewed[path] for path in models]}
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("jar", type=Path)
-    parser.add_argument("--sha256", required=True, help="exact local release SHA-256")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=('Manifest format: {"schema":1,"releases":[{"namespace":"modid",'
+                '"jar":"local-release.jar","sha256":"<64 lowercase hex>"}]}. '
+                "Relative JAR paths are resolved next to the manifest. "
+                "Keep the manifest and archives local; this does not verify what the server loaded."))
+    parser.add_argument("source", type=Path, help="local release JAR or source manifest")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--sha256", help="exact local release SHA-256")
+    mode.add_argument("--source-manifest", action="store_true", help="match model namespaces to local release pins")
     parser.add_argument("models", nargs="+", help="item model paths from placeholder_refs.examples")
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(source_review(args.jar, args.sha256, args.models), indent=2))
+        report = (manifest_review(args.source, args.models) if args.source_manifest
+                  else source_review(args.source, args.sha256, args.models))
+        print(json.dumps(report, indent=2))
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

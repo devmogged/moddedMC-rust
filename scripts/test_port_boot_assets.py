@@ -160,3 +160,50 @@ class BootAssets(unittest.TestCase):
         except OSError:
             self.skipTest("creating links is not supported on this platform")
         self.assertEqual(assets.scan(linked, digest), assets.unavailable("unreadable served archive"))
+
+    def test_source_manifest_matches_explicit_namespaces_in_served_order(self):
+        demo = "assets/demo/models/item/unlinked.json"
+        other = "assets/other/models/item/linked.json"
+        first, second = self.world / "signal-one.jar", self.world / "signal-two.jar"
+        with zipfile.ZipFile(first, "w") as jar:
+            jar.writestr(demo, '{"textures":{"layer0":"demo:item/absent"}}')
+            jar.writestr(other, '{"textures":{"layer0":"other:item/wrong_provider"}}')
+        with zipfile.ZipFile(second, "w") as jar:
+            jar.writestr(other, '{"textures":{"layer0":"other:item/present"}}')
+            jar.writestr("assets/other/textures/item/present.png", b"not read or copied")
+        a, b = (hashlib.sha256(jar.read_bytes()).hexdigest() for jar in (first, second))
+        path = self.world / "pins.json"
+        pins = [{"namespace": "demo", "jar": first.name, "sha256": a},
+                {"namespace": "other", "jar": second.name, "sha256": b}]
+        path.write_text(json.dumps({"schema": 1, "releases": pins}))
+        result = assets.manifest_review(path, [other, demo])
+        self.assertEqual(result, dict(review_only=True, models=[
+            dict(path=other, status="source-references-present", release_sha256=b),
+            dict(path=demo, status="missing-source-reference", release_sha256=a,
+                 reference="assets/demo/textures/item/absent.png")]))
+        self.assertNotIn("signal-", json.dumps(result))
+
+        pins[0]["sha256"] = b
+        path.write_text(json.dumps({"schema": 1, "releases": pins}))
+        with patch("port_art.resolve") as resolve:
+            with self.assertRaisesRegex(ValueError, "SHA-256 does not match for demo"):
+                assets.manifest_review(path, [demo])
+            resolve.assert_not_called()
+
+    def test_source_manifest_fails_closed_on_nonunique_or_missing_pins(self):
+        path = self.world / "pins.json"
+        model = "assets/demo/models/item/unlinked.json"
+        pin = {"namespace": "other", "jar": "local.jar", "sha256": "a" * 64}
+        with patch.object(assets, "source_review") as review:
+            for releases, message in (([pin, pin], "duplicate release namespace"),
+                                      ([pin], "no pinned release for model namespace")):
+                path.write_text(json.dumps({"schema": 1, "releases": releases}))
+                with self.assertRaisesRegex(ValueError, message):
+                    assets.manifest_review(path, [model])
+            path.write_text('{"schema":1,"schema":1,"releases":[]}')
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                assets.manifest_review(path, [model])
+            with patch.object(assets, "MAX_MANIFEST_BYTES", 12):
+                with self.assertRaisesRegex(ValueError, "exceeds size limit"):
+                    assets.manifest_review(path, [model])
+            review.assert_not_called()
