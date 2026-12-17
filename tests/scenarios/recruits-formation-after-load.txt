@@ -96,7 +96,7 @@ await-cmd 15 ^Test passed$ && execute positioned 1022.5 101 1030.5 unless entity
 cmd save-all flush
 await 60 Saved the game
 cmd tp alice 1536.5 160 1536.5
-await-cmd 45 ^Test passed$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1]
 cmd forceload remove 1020 1020 1054 1035
 await 20 Unmarked 6 chunks
 bot quit
@@ -107,12 +107,12 @@ botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
 await 10 \[bot\] did: physics manual
-await-cmd 45 ^Test passed$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
 await-cmd 45 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1048 101 1030
 cmd forceload add 1020 1020 1054 1035
 await-cmd 45 ^Test passed$ && execute if loaded 1022 101 1030 if loaded 1048 101 1030
 cmd tp alice 1022.5 101 1030.5
-await-cmd 45 ^Test passed$ && execute positioned 1022.5 101 1030.5 if entity @a[name=alice,distance=..1]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1022.5 101 1030.5 if entity @a[name=alice,distance=..1]
 cmd tick sprint 240t
 await 75 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1048.5 101 1030.5 if entity @e[tag=leader,distance=..1]
@@ -120,7 +120,7 @@ await-cmd 15 ^Test passed$ && execute positioned 1022.5 101 1030.5 unless entity
 cmd save-all flush
 await 60 Saved the game
 cmd tp alice 1536.5 160 1536.5
-await-cmd 45 ^Test passed$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1]
 cmd forceload remove 1020 1020 1054 1035
 await 20 Unmarked 6 chunks
 bot quit
@@ -131,7 +131,7 @@ botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
 await 10 \[bot\] did: physics manual
-await-cmd 45 ^Test passed$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
 await-cmd 45 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1048 101 1030
 bot cmd recruits group blue formation-follow line
 await 15 Formation line: updated 0, queued 1 for unloaded recruits \(1 selected\)
@@ -144,12 +144,12 @@ botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
 await 10 \[bot\] did: physics manual
-await-cmd 45 ^Test passed$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..2]
 await-cmd 45 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1048 101 1030
 cmd forceload add 1020 1020 1054 1035
 await-cmd 45 ^Test passed$ && execute if loaded 1022 101 1030 if loaded 1048 101 1030
 cmd tp alice 1022.5 101 1030.5
-await-cmd 45 ^Test passed$ && execute positioned 1022.5 101 1030.5 if entity @a[name=alice,distance=..1]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1022.5 101 1030.5 if entity @a[name=alice,distance=..1]
 cmd tick sprint 240t
 await 75 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1022.5 101 1030.5 if entity @e[tag=leader,distance=..5]
