@@ -2,8 +2,12 @@
   "format": 1,
   "releases": {
     "cha-s": {
+      "block_entity_factory_links": 0,
+      "block_entity_factory_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "block_item_links": 0,
       "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "component_codec_fields": 0,
+      "component_codec_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sites": 0,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
@@ -18,8 +22,12 @@
       "variants": 0
     },
     "moanimals": {
+      "block_entity_factory_links": 0,
+      "block_entity_factory_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "block_item_links": 1,
       "block_item_sha256": "f85c1f0f730e731bb5b4a43b5abdec7c1e22c6ab6e2550a51b3204da5f079485",
+      "component_codec_fields": 0,
+      "component_codec_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sha256": "c962f0b0cb269c63f75b68a7690db91171b44a89f884eddaaa84889a77f2c8e8",
       "guarded_compost_sites": 1,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
@@ -34,8 +42,12 @@
       "variants": 0
     },
     "storagedrawers": {
+      "block_entity_factory_links": 2,
+      "block_entity_factory_sha256": "ff8eaaf84b232a2078a34e9d53d8039f2f0f5e656d468c9cdfa17d847d344fc1",
       "block_item_links": 0,
       "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "component_codec_fields": 5,
+      "component_codec_sha256": "3ea216389f9b5d7636b295f88f88289fc8e23f89a0cdc985d3bac3130df5402d",
       "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sites": 0,
       "item_guard_sha256": "44a30c9dd2487e84df8cd4e03d6af720b8739c82cc33ac14cbdbb89e1ff81a11",
@@ -53,8 +65,12 @@
       "variants": 138
     },
     "veggies-delight": {
+      "block_entity_factory_links": 0,
+      "block_entity_factory_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "block_item_links": 0,
       "block_item_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "component_codec_fields": 0,
+      "component_codec_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "guarded_compost_sites": 0,
       "item_guard_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
