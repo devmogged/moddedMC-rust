@@ -133,5 +133,93 @@
       "Quark",
       "Building blocks: compressed, wood, stone palettes and variants"
     ]
+  },
+  "org/violetmoon/quark/content/tools/item/ParrotEggItem.use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;": {
+    "review": "Check all five egg variants, projectile collision, hatch and survival versus creative debit.",
+    "mechanic": [
+      "Quark",
+      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/ParrotEggsModule.entityInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteract;)V": {
+    "review": "Check the feed tag, tame flag, hand precedence and pending egg timer separately from throwing.",
+    "mechanic": [
+      "Quark",
+      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/ParrotEggsModule.entityUpdate(Lorg/violetmoon/zeta/event/play/entity/living/ZLivingTick;)V": {
+    "review": "Check per-parrot cooldown persistence and parent versus random variant choice.",
+    "mechanic": [
+      "Quark",
+      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/SeedPouchModule.onItemPickup(Lorg/violetmoon/zeta/event/play/entity/ZItemEntityPickup;)V": {
+    "rust": "src/seed_pouch.rs",
+    "scenarios": [
+      "quark-seed-pouch",
+      "quark-seed-pouch-transfer"
+    ],
+    "client": [
+      "quark-seed-pouch"
+    ],
+    "review": "Check matching and rejected pickup, exact remainder and carried pouch transfer. This does not cover planting radius.",
+    "mechanic": [
+      "Quark",
+      "Seed pouch pickup and transfer"
+    ]
+  },
+  "org/violetmoon/quark/content/tweaks/module/GrabChickensModule.playerInteract(Lorg/violetmoon/zeta/event/play/entity/ZEntityInteract;)V": {
+    "rust": "src/animal_interactions.rs",
+    "scenarios": [
+      "quark-animal-interactions",
+      "quark-animal-options"
+    ],
+    "client": [
+      "quark-animal-interactions"
+    ],
+    "review": "Check empty hand, adult chicken and helmet gates, passenger attach and release.",
+    "mechanic": [
+      "Quark",
+      "Carrying chickens and petting animals"
+    ]
+  },
+  "org/violetmoon/quark/content/tweaks/module/GrabChickensModule.playerTick(Lorg/violetmoon/zeta/event/play/entity/player/ZPlayerTick$Start;)V": {
+    "rust": "src/animal_interactions.rs",
+    "scenarios": [
+      "quark-animal-interactions",
+      "quark-animal-options"
+    ],
+    "client": [
+      "quark-animal-interactions"
+    ],
+    "review": "Check carried passenger effects and release on helmet or water contact.",
+    "mechanic": [
+      "Quark",
+      "Carrying chickens and petting animals"
+    ]
+  },
+  "org/violetmoon/quark/content/tweaks/module/PatTheDogsModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteract;)V": {
+    "rust": "src/animal_interactions.rs",
+    "scenarios": [
+      "quark-animal-interactions",
+      "quark-animal-options"
+    ],
+    "client": [
+      "quark-animal-interactions"
+    ],
+    "review": "Check sneaking, tame status, allowlist and denylist before petting.",
+    "mechanic": [
+      "Quark",
+      "Carrying chickens and petting animals"
+    ]
+  },
+  "org/violetmoon/quark/mixin/mixins/client/ParrotRendererMixin.overrideTexture(Lnet/minecraft/world/entity/animal/Parrot;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V": {
+    "review": "Client-only named bird texture; no server behavior follows from this Mixin.",
+    "mechanic": [
+      "Quark",
+      "Parrot egg feeding, laying, throwing and rendering (#2092)"
+    ]
   }
 }

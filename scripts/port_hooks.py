@@ -423,9 +423,24 @@ def triage(row, mapping):
             evidence = "linked" if action.get("scenarios") else "review_only"
             if any(reason.startswith(key + ":") for reason in row.get("stale", ())):
                 evidence = "stale"
+        owner = hooks[0]["owner"]
         entry = dict(activity=next(iter(modes)) if len(modes) == 1 else "ambiguous",
-                     evidence=evidence, operations=operations)
-        if any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys():
+                     evidence=evidence, operations=operations,
+                     kinds=sorted({hook["kind"] for hook in hooks if "kind" in hook}),
+                     targets=sorted({target for hook in hooks for target in hook["targets"]}))
+        if module := row.get("modules", {}).get(owner):
+            entry["module"] = {flag: module[flag] for flag in
+                               ("enabledByDefault", "antiOverlap", "clientReplacement") if flag in module}
+            entry["module"]["fields"] = sorted(row.get("config", {}).get(owner, {}))
+        if action and evidence != "stale":
+            if isinstance(gap := action.get("mechanic"), dict):
+                entry["mechanic"] = gap
+            if checks := action.get("client"):
+                entry["candidate_client"] = checks
+            if action.get("scenarios") and entry["activity"] not in {"client_only", "ambiguous", "load"}:
+                entry["candidate_scenarios"] = action["scenarios"]
+        if (any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys()
+                or len(entry["targets"]) != len(targets)):
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
         if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
             entry["category"] = category
@@ -563,6 +578,10 @@ def summary(result, limit):
             print(f"{row['port']}  {site}  [{operation}, {status}]")
             if evidence["operations"]:
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
+            if fields := evidence.get("module", {}).get("fields"):
+                print("  Module config: " + ", ".join(fields))
+            if checks := evidence.get("candidate_scenarios"):
+                print("  Candidate scenarios: " + ", ".join(checks))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
                 if isinstance(mechanic := binding.get("mechanic"), dict):
