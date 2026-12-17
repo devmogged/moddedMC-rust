@@ -260,6 +260,15 @@ the click as `[slot, item, count]`. Set `product` to the total stored output and
 checks the saved list, grid and single nearby item, then repeats the checks
 after two restarts. Use an isolated site and an output list with just one stack.
 
+For machines that return their block and one or more stored stacks when destroyed,
+use the [Smithing Press fixture](../tests/fixtures/cmr-smithing-break.toml).
+Give each one-slot list in `[break_inventory].contents` its NBT path and a
+distinct integer `Marker` in `minecraft:custom_data`. Leave the area clear of
+players and loose items. The generator destroys the block, tests all six
+transfer and publication crash points, and checks each stack and the total
+number of item entities after two cold starts. Use this only when the normal
+block loot is exactly one known item.
+
 For a transfer that pays one stack to a player or drops it, use the
 [Feeding fixture](../tests/fixtures/sophisticated-storage-feeding-return.toml).
 Leave `tester` logged in with an empty inventory after setup. Keep the source
@@ -278,6 +287,12 @@ destinations as in the [Blaze fuel fixture](../tests/fixtures/cei-blaze-fuel.tom
 `hand` uses one input and checks that the product replaces it in slot zero.
 `merge` checks an existing matching stack in slot eight even when earlier
 slots are free. For a non-stackable input, select just `["hand"]`.
+
+Set `delivery.offhand = true` with a held input to target the offhand instead.
+The [Snowman Cooler fixture](../tests/fixtures/cmr-cooler-capture.toml) checks
+the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
+inventory and ground counts with the captured mob's UUID. A surviving nearby
+mob confirms that an unloaded area cannot satisfy the disappearance check.
 
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write

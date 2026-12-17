@@ -172,6 +172,63 @@ def menu_cases(row):
     return cases
 
 
+def break_inventory_cases(row):
+    """Destroy a machine and recover its block loot and each marked slot exactly once."""
+    cfg = row["break_inventory"]
+    if (set(row) != {"name", "mods", "prepare", "break_inventory"}
+            or not isinstance(row["prepare"], str) or not row["prepare"].strip()
+            or not isinstance(cfg, dict) or cfg.keys() != {"pos", "block", "drop", "contents"}
+            or not isinstance(cfg["contents"], list) or not 1 <= len(cfg["contents"]) <= 8):
+        raise ValueError("expected machine placement, block drop and one to eight inventories")
+    cell = cell_checks([dict(pos=cfg["pos"], before=cfg["block"], after="minecraft:air")])
+    x, y, z = cfg["pos"]
+    if any(not -(2**31) + 4 <= n <= 2**31 - 5 for n in (x, y, z)):
+        raise ValueError("invalid machine position")
+    pos = f"{x} {y} {z}"
+    load = (f"cmd forceload add {x-3} {z-3} {x+3} {z+3}\n"
+            f"await-cmd 30 ^Test passed$ && execute if loaded {pos}")
+    near = f"type=minecraft:item,x={x+0.5},y={y+0.5},z={z+0.5},distance=..3"
+
+    def item_id(value):
+        if (not isinstance(value, str) or len(value) > 256 or value == "minecraft:air"
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", value)):
+            raise ValueError("invalid break drop")
+        return value
+
+    drops = [f'{{id:"{item_id(cfg["drop"])}",count:1}}']
+    paths, markers = set(), set()
+    ready = [cell["before"]]
+    for stack in cfg["contents"]:
+        if not isinstance(stack, dict) or stack.keys() != {"path", "item", "count", "marker"}:
+            raise ValueError("expected a marked stack")
+        path, count, marker = stack["path"], stack["count"], stack["marker"]
+        if (not isinstance(path, str) or len(path) > 128 or not re.fullmatch(r"\w+(?:\.\w+)*", path, re.ASCII)
+                or path in paths or type(count) is not int or not 1 <= count <= 99
+                or type(marker) is not int or not -(2**31) <= marker < 2**31 or marker in markers):
+            raise ValueError("expected distinct inventory paths, markers and valid counts")
+        paths.add(path)
+        markers.add(marker)
+        item = item_id(stack["item"])
+        if item == cfg["drop"] and count == 1:
+            raise ValueError("marked item also matches unmarked block loot")
+        nbt = (f'{{id:"{item}",count:{count},components:'
+               f'{{"minecraft:custom_data":{{Marker:{marker}}}}}}}')
+        ready.append(f"await-cmd 15 ^Test passed$ && execute if data block {pos} {path}[{nbt}]"
+                     f" unless data block {pos} {path}[1]")
+        drops.append(nbt)
+    ready.append(f"await-cmd 15 ^Test passed$ && execute unless entity @e[{near}]")
+    before = "\n".join(ready)
+    # Check identities as well as the total: a duplicate cannot mask a missing
+    # input, even if the two source items share an ID.
+    one = r"await-cmd 20 ^Test passed\. Count: 1$ && execute if entity "
+    after = "\n".join([cell["after"], *(f"{one}@e[{near},nbt={{Item:{drop}}}]" for drop in drops),
+                       rf"await-cmd 20 ^Test passed\. Count: {len(drops)}$ && execute if entity @e[{near}]"])
+    return render(dict(name=row["name"], mods=row["mods"], drop=True,
+                       prepare=f"{load}\n{row['prepare'].strip()}\n{before}",
+                       trigger=f"{load}\n{before}\ncmd setblock {pos} minecraft:air destroy",
+                       success=after, before=f"{load}\n{before}", after=f"{load}\n{after}"))
+
+
 def result_cases(row):
     """Shift a result to an empty saved list while a full inventory forces a world output."""
     fields = {"name", "mods", "prepare", "open", "result"}
@@ -256,7 +313,7 @@ def delivery_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip()
                    for k in ("prepare", "trigger", "before", "after"))
             or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held", "modes"} != {"pos", "item", "count"}):
+            or row["delivery"].keys() - {"held", "modes", "offhand"} != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
     pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
@@ -279,14 +336,19 @@ def delivery_cases(row):
             or len(modes) != len(set(modes)) or "hand" in modes and "held" not in row["delivery"]
             or "merge" in modes and count == 99):
         raise ValueError("invalid delivery modes")
+    offhand = row["delivery"].get("offhand", False)
+    if type(offhand) is not bool or "offhand" in row["delivery"] and "held" not in row["delivery"]:
+        raise ValueError("delivery offhand requires a held input and a boolean flag")
+    hand, index = ("weapon.offhand", -106) if offhand else ("hotbar.0", 0)
     held = None
     if "held" in row["delivery"]:
         held = row["delivery"]["held"]
         if (not isinstance(held, str) or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", held)
                 or held in (item, "minecraft:cobblestone", "minecraft:air")):
             raise ValueError("invalid delivery hand input")
-        capacity_count -= 64
-        join += "\nbot hotbar 0"
+        if not offhand:
+            capacity_count -= 64
+            join += "\nbot hotbar 0"
 
     def slot(index, key, n):
         return (f'await-cmd 10 ^Test passed$ && execute if data entity tester '
@@ -309,13 +371,13 @@ def delivery_cases(row):
         prior, credit = empty, received
         if held:
             n = 1 if mode == "hand" else 2
-            setup += f"\ncmd item replace entity tester hotbar.0 with {held} {n}"
-            initial += "\n" + slot(0, held, n)
+            setup += f"\ncmd item replace entity tester {hand} with {held} {n}"
+            initial += "\n" + slot(index, held, n)
             if mode == "hand":
                 final += f"\nawait-cmd 10 No items were found on player tester && clear tester {held} 0"
-                credit = slot(0, item, count)
+                credit = slot(index, item, count)
             else:
-                final += "\n" + slot(0, held, 1)
+                final += "\n" + slot(index, held, 1)
         if mode == "merge":
             # Leave earlier slots empty so a second stack cannot pass the check.
             setup += f"\ncmd item replace entity tester hotbar.8 with {item} 1"
@@ -666,6 +728,8 @@ def render(row, *, settled=None, automatic=False):
         return menu_cases(row)
     if "result" in row:
         return result_cases(row)
+    if "break_inventory" in row:
+        return break_inventory_cases(row)
     if "delivery" in row:
         return delivery_cases(row)
     if "portable" in row:

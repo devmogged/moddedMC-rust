@@ -41,6 +41,44 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_inventory_break_recovers_every_marked_stack_and_no_duplicates(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 7)
+        for path, raw in cases.items():
+            action, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(action.count("minecraft:air destroy"), 1)
+            self.assertEqual(len(boots), 2)
+            for boot in boots:
+                self.assertNotIn("minecraft:air destroy", boot)
+                if path.endswith("-before-transfer-commit.txt"):
+                    self.assertIn("unless entity @e[type=minecraft:item", boot)
+                    self.assertIn("Template.Items[", boot)
+                    self.assertIn("Addition.Items[", boot)
+                else:
+                    self.assertIn("if block 132 150 132 minecraft:air", boot)
+                    self.assertIn('Item:{id:"cmr:smithing_press",count:1}', boot)
+                    self.assertEqual(boot.count("Count: 1$"), 3)
+                    self.assertIn("Count: 3$", boot)
+                for marker in (2688, 2689):
+                    self.assertEqual(boot.count(f"Marker:{marker}"), 1)
+
+    def test_inventory_break_rejects_overlapping_or_invalid_stacks(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cfg = row["break_inventory"]
+        left, right = cfg["contents"]
+        for change in (dict(path=left["path"]), dict(marker=left["marker"]), dict(count=True),
+                       dict(path="A\nstop"), dict(item="minecraft:air"), dict(count=100),
+                       dict(item=cfg["drop"], count=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=dict(cfg, contents=[left, right | change])))
+        for change in (dict(contents=[]), dict(pos=[0, 1]), dict(drop="x:bad\ncrash"), dict(block="air")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=cfg | change))
+
     def test_result_recovery_accounts_for_grid_destination_and_world(self):
         spec = TESTS / "fixtures/sophisticated-storage-crafting-overflow.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))
@@ -117,6 +155,42 @@ class RecoveryTest(unittest.TestCase):
                      "minecraft:bucket\nstop", 1):
             with self.subTest(held=held), self.assertRaises(ValueError):
                 port_recovery.render(row | {"delivery": row["delivery"] | dict(held=held)})
+
+    def test_delivery_checks_offhand_without_reducing_inventory_capacity(self):
+        spec = TESTS / "fixtures/cmr-cooler-capture.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 15)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            self.assertEqual(setup.count(row["trigger"].strip()), 1)
+            self.assertNotIn("bot hotbar 0", setup)
+            overflow = "-overflow-" in path
+            in_hand = "-hand-" in path
+            count = 1 if in_hand else 2
+            self.assertIn(f"weapon.offhand with cmr:empty_snowman_cooler {count}", setup)
+            self.assertEqual("cmd give tester minecraft:cobblestone 2304" in setup, overflow)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                self.assertEqual("^Found 2304 matching item" in boot, overflow)
+                held = "snowman_cooler" if committed and in_hand else "empty_snowman_cooler"
+                remaining = 1 if committed else count
+                self.assertIn(f'Slot:-106b,id:"cmr:{held}",count:{remaining}', boot)
+                self.assertIn(f"^Found {remaining} matching item && clear tester cmr:{held} 0", boot)
+                self.assertEqual('Item:{id:"cmr:snowman_cooler",count:1}' in boot, committed and overflow)
+                self.assertEqual("^Found 1 matching item && clear tester cmr:snowman_cooler 0" in boot,
+                                 committed and not overflow)
+
+        for value in ("true", 1, None):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(offhand=value)})
+        row["delivery"]["modes"] = ["overflow"]
+        del row["delivery"]["held"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
 
     def test_delivery_checks_hand_replacement_and_existing_stack_across_replay(self):
         row = tomllib.loads((TESTS / "fixtures/cei-blaze-fuel.toml").read_text(encoding="utf-8"))
