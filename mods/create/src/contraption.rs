@@ -390,6 +390,12 @@ pub struct Blocks {
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
 }
 
+fn is_mounted_mail(item: &Value) -> bool {
+    belt_inventory::count(item) == 1
+        && crate::processing_recipes::item_id(item)
+            .is_some_and(crate::logistics_package::is_package)
+}
+
 fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
@@ -684,10 +690,7 @@ impl Blocks {
         let Value::Compound(offered) = item else {
             return false;
         };
-        if belt_inventory::count(item) != 1
-            || !crate::processing_recipes::item_id(item)
-                .is_some_and(crate::logistics_package::is_package)
-        {
+        if !is_mounted_mail(item) {
             return false;
         }
         for block in &mut self.block_list {
@@ -724,12 +727,7 @@ impl Blocks {
 
     /// Inspect real mounted mail slots without removing any items.
     pub(crate) fn any_mail(&self, accept: impl Fn(&Value) -> bool) -> bool {
-        let matches = |item: &Value| {
-            belt_inventory::count(item) == 1
-                && crate::processing_recipes::item_id(item)
-                    .is_some_and(crate::logistics_package::is_package)
-                && accept(item)
-        };
+        let matches = |item: &Value| is_mounted_mail(item) && accept(item);
         self.block_list.iter().any(|block| {
             let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
             if entry.name == crate::item_vault::ID {
@@ -763,7 +761,8 @@ impl Blocks {
                         return true;
                     };
                     stack.remove("Slot");
-                    !accept(&Value::Compound(stack))
+                    let stack = Value::Compound(stack);
+                    !is_mounted_mail(&stack) || !accept(&stack)
                 });
             }
         }
@@ -3360,6 +3359,88 @@ impl StructureTransform {
             transform_interpolation: 1,
             position_interpolation: 0,
             brightness: -1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod mounted_mail_tests {
+    use super::*;
+
+    fn item(id: &str, count: i32) -> Value {
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]))
+    }
+
+    fn container(name: &str, nbt: HashMap<String, Value>) -> Blocks {
+        let mut blocks = Blocks::default();
+        blocks
+            .push(
+                Pos { x: 0, y: 0, z: 0 },
+                PaletteEntry::parse(name),
+                &mut HashMap::new(),
+            )
+            .nbt = Some(nbt);
+        blocks
+    }
+
+    #[test]
+    fn loaded_barrel_and_colored_shulker_keep_unrelated_physical_cargo() {
+        let package = item("create:cardboard_package_12x12", 1);
+        for name in ["minecraft:barrel", "minecraft:blue_shulker_box"] {
+            let Value::Compound(mut keeper) = item("minecraft:gold_ingot", 4) else {
+                unreachable!()
+            };
+            keeper.insert("Slot".into(), Value::Byte(26));
+            let before =
+                HashMap::from([("Items".into(), Value::List(vec![Value::Compound(keeper)]))]);
+            let mut body = container(name, before.clone());
+            assert!(body.insert_mail(&package));
+            assert!(
+                body.any_mail(|mail| crate::processing_recipes::item_id(mail)
+                    == Some("create:cardboard_package_12x12"))
+            );
+            body.unload_mail(|_| false);
+            assert!(body.any_mail(|_| true));
+            let mut calls = 0;
+            body.unload_mail(|mail| {
+                calls += 1;
+                assert_eq!(mail, &package);
+                true
+            });
+            assert_eq!(calls, 1);
+            assert_eq!(body.block_list[0].nbt.as_ref(), Some(&before));
+        }
+    }
+
+    #[test]
+    fn unresolved_loot_full_and_duplicate_slots_never_change_mail_custody() {
+        let package = item("create:cardboard_package_12x12", 1);
+        let stacked = item("create:cardboard_package_12x12", 2);
+        let Value::Compound(contents) = package.clone() else {
+            unreachable!()
+        };
+        let slotted = |slot| {
+            let mut fields = contents.clone();
+            fields.insert("Slot".into(), Value::Byte(slot));
+            Value::Compound(fields)
+        };
+        let opaque = HashMap::from([(
+            "LootTable".into(),
+            Value::String("minecraft:chests/simple_dungeon".into()),
+        )]);
+        let full = HashMap::from([("Items".into(), Value::List((0..27).map(slotted).collect()))]);
+        let malformed =
+            HashMap::from([("Items".into(), Value::List(vec![slotted(2), slotted(2)]))]);
+        for (preimage, visible) in [(opaque, false), (full, true), (malformed, false)] {
+            let mut body = container("minecraft:barrel", preimage.clone());
+            assert!(!body.insert_mail(&package));
+            assert!(!body.insert_mail(&stacked));
+            assert_eq!(body.any_mail(|_| true), visible);
+            body.unload_mail(|_| false);
+            assert_eq!(body.block_list[0].nbt.as_ref(), Some(&preimage));
         }
     }
 }

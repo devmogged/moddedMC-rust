@@ -3,12 +3,12 @@ mods target\mods\create.mmc
 start
 expect registered content block create:track_observer
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd tp tester 2451.5 102 2447.5 90 35
-wait 6
+await 15 \[bot\] teleported to .*2451\.5.*2447\.5
+await-cmd 30 ^Test passed$ && execute if loaded 2434 99 2445 if loaded 2459 108 2455
 cmd fill 2434 100 2445 2459 108 2455 minecraft:air
 cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
 cmd item replace entity tester weapon.mainhand with create:track 32
@@ -144,6 +144,9 @@ stop
 start
 botstart tester
 await 30 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2452.5 180 35
+await 15 \[bot\] teleported to .*2440\.5.*2452\.5
+await-cmd 30 ^Test passed$ && execute if loaded 2440 100 2448 if loaded 2441 100 2451
 await-cmd 15 block data:.*Destination.*count: 17.*minecraft:diamond && data get block 2441 100 2451 Inventory.Items
 await-cmd 12 block data:.*relative_pos: \[I; -1, 0, -1\].*create:train_station && data get block 2441 100 2451 Target
 await-cmd 20 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=true]
