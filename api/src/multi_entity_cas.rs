@@ -557,6 +557,40 @@ pub(crate) fn encode_participants(
     Some(participants.iter().map(Participant::raw).collect())
 }
 
+#[derive(Clone, Copy)]
+pub struct ArchivedStates(&'static abi::ArchivedCellTransitionV2);
+
+pub fn require_archived_states() -> Result<ArchivedStates, InterfaceUnavailable> {
+    // SAFETY: the v2 lookup checks the full table size.
+    unsafe { require_interface(abi::ARCHIVED_CELL_TRANSITION, 2) }.map(ArchivedStates)
+}
+
+impl ArchivedStates {
+    /// Change block properties on exact loaded cells owned by the archive's mod.
+    /// Provide the entire preimage. The host preserves the block and its entity NBT.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+            || cells.iter().any(|c| {
+                c.state == c.replacement_state
+                    || c.replacement.is_some()
+                    || (c.incarnation == 0) != c.expected.is_none()
+                    || c.expected.is_some_and(<[u8]>::is_empty)
+            })
+        {
+            return false;
+        }
+        let cells = encode_cells(cells);
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: descriptors and the underlying buffers are borrowed through this call.
+        unsafe { (self.0.compare_states)(world.raw(), cells.as_ptr(), cells.len(), &archive) }
+    }
+}
+
 /// Journal a native plain-cell transition and the owning archive, while pinning
 /// the unchanged loaded content carrier. Equal old and new states guard the cell.
 pub fn compare_archived_cell(
