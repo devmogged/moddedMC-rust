@@ -390,7 +390,7 @@ pub struct Blocks {
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
 }
 
-fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
+fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
         let Value::Compound(fields) = item else {
@@ -684,7 +684,10 @@ impl Blocks {
         let Value::Compound(offered) = item else {
             return false;
         };
-        if belt_inventory::count(item) != 1 {
+        if belt_inventory::count(item) != 1
+            || !crate::processing_recipes::item_id(item)
+                .is_some_and(crate::logistics_package::is_package)
+        {
             return false;
         }
         for block in &mut self.block_list {
@@ -698,14 +701,14 @@ impl Blocks {
                 if crate::item_vault::mounted::insert(tag, item, 1, 1, false) == 0 {
                     return true;
                 }
-            } else if entry.is_mounted_chest() {
+            } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
                 let Value::List(items) = tag
                     .entry("Items".into())
                     .or_insert_with(|| Value::List(Vec::new()))
                 else {
                     continue;
                 };
-                let Some(occupied) = mail_chest_slots(items) else {
+                let Some(occupied) = mail_container_slots(items) else {
                     continue;
                 };
                 if let Some(slot) = (0..27).find(|&slot| !occupied.contains(&slot)) {
@@ -731,8 +734,8 @@ impl Blocks {
             let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::any_item(tag, matches)
-            } else if entry.is_mounted_chest() {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_chest_slots(items).is_some() && items.iter().any(matches))
+            } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
+                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
             } else {
                 false
             }
@@ -750,9 +753,10 @@ impl Blocks {
             };
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::unload_mail(tag, &mut accept);
-            } else if entry.is_mounted_chest()
+            } else if entry.is_simple_mounted_storage()
+                && !tag.contains_key("LootTable")
                 && let Some(Value::List(items)) = tag.get_mut("Items")
-                && mail_chest_slots(items).is_some()
+                && mail_container_slots(items).is_some()
             {
                 items.retain(|stored| {
                     let Value::Compound(mut stack) = stored.clone() else {
