@@ -10,8 +10,10 @@ mod cooler_effects;
 mod cooler_payment;
 mod cooler_visuals;
 mod custom_fan;
+mod processing_output;
 mod smithing_press;
 mod smithing_runtime;
+mod spout_tank;
 mod spout_visuals;
 
 use std::{
@@ -20,7 +22,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use block_spout::{BlockSpout, Fluid as SpoutFluid, Random as SpoutRandom, Recipe, RecipeBook};
+use block_spout::{BlockSpout, Random as SpoutRandom, Recipe, RecipeBook};
 use cooler::{Cooler, Fuel, Heat};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -47,7 +49,6 @@ use moddedmc_api::{
     tags::{self, Tags},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value as JsonValue;
 
 const COOLER: &str = "cmr:snowman_cooler";
 const EMPTY_COOLER: &str = "cmr:empty_snowman_cooler";
@@ -568,7 +569,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     ) else {
         return;
     };
-    let Some(recipes) = current_recipes(resources, content) else {
+    let Some(recipes) = current_recipes(resources, content, stacks) else {
         return;
     };
     for (&pos, entry) in entries.spouts.iter_mut() {
@@ -587,14 +588,18 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
 }
 
-fn current_recipes(resources: Resources, content: Content) -> Option<Arc<RecipeBook>> {
+fn current_recipes(
+    resources: Resources,
+    content: Content,
+    stacks: ItemStacks,
+) -> Option<Arc<RecipeBook>> {
     let generation = resources.generation();
     let mut book = RECIPE_BOOK.lock().unwrap_or_else(PoisonError::into_inner);
     if book
         .as_ref()
         .is_none_or(|current| current.generation != generation)
     {
-        *book = RecipeBook::load(resources, content).map(Arc::new);
+        *book = RecipeBook::load(resources, content, stacks).map(Arc::new);
     }
     book.clone()
 }
@@ -633,7 +638,12 @@ impl BlockSpoutEntry {
         let Ok(mut entity) = fastnbt::from_bytes::<Value>(&snapshot.nbt) else {
             return;
         };
-        let mut fluid = read_spout_fluid(&entity);
+        let Some(mut fluid) = spout_tank::read(&entity) else {
+            // An unreadable save is neither empty nor fuel. Re-match after a
+            // repair instead of running a stale recipe against a new tank.
+            self.spout.active_recipe = None;
+            return;
+        };
         let previous_fluid = fluid.clone();
         let target = Pos {
             x: pos.x,
@@ -656,10 +666,11 @@ impl BlockSpoutEntry {
             |registry, tag, id| tags.contains(registry, tag, id),
             &mut random,
         );
-        let changed = previous_spout.processing_ticks != self.spout.processing_ticks
-            || previous_fluid != fluid;
-        if changed {
-            if !write_spout_nbt(&mut entity, self.spout.processing_ticks, &fluid) {
+        let remaining = (previous_fluid != fluid).then_some(fluid.amount_mb);
+        if previous_spout.processing_ticks != self.spout.processing_ticks || remaining.is_some() {
+            if spout_tank::write_progress(&mut entity, self.spout.processing_ticks, remaining)
+                .is_none()
+            {
                 self.spout = previous_spout;
                 return;
             }
@@ -702,10 +713,7 @@ impl BlockSpoutEntry {
                     flags: UPDATE_ALL,
                 }]);
             }
-            for output in completed.drops {
-                let Some(stack) = output_stack_bytes(&output) else {
-                    continue;
-                };
+            for stack in completed.drops {
                 let motion = [
                     random.next_float() as f64 * 0.1 - 0.05,
                     0.1,
@@ -743,126 +751,11 @@ impl BlockSpoutEntry {
     }
 }
 
-fn read_spout_fluid(entity: &Value) -> SpoutFluid {
-    let Value::Compound(root) = entity else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::List(tanks)) = root.get("Tanks") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(segment)) = tanks.first() else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(content)) = segment.get("TankContent") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::Compound(fluid)) = content.get("Fluid") else {
-        return SpoutFluid::empty();
-    };
-    let Some(Value::String(id)) = fluid.get("id") else {
-        return SpoutFluid::empty();
-    };
-    let amount = match fluid.get("amount") {
-        Some(Value::Int(amount)) => (*amount).max(0) as u32,
-        Some(Value::Long(amount)) => (*amount).clamp(0, u32::MAX as i64) as u32,
-        Some(Value::Short(amount)) => (*amount).max(0) as u32,
-        Some(Value::Byte(amount)) => (*amount).max(0) as u32,
-        _ => 0,
-    };
-    if amount == 0 {
-        SpoutFluid::empty()
-    } else {
-        SpoutFluid {
-            id: id.clone(),
-            amount_mb: amount,
-        }
-    }
-}
-
-fn write_spout_nbt(entity: &mut Value, ticks: i32, fluid: &SpoutFluid) -> bool {
-    let Value::Compound(root) = entity else {
-        return false;
-    };
-    root.insert("ProcessingTicks".into(), Value::Int(ticks));
-    let Some(Value::List(tanks)) = root.get_mut("Tanks") else {
-        return fluid.amount_mb == 0;
-    };
-    let Some(Value::Compound(segment)) = tanks.first_mut() else {
-        return fluid.amount_mb == 0;
-    };
-    let Some(Value::Compound(content)) = segment.get_mut("TankContent") else {
-        return fluid.amount_mb == 0;
-    };
-    if fluid.amount_mb == 0 {
-        content.remove("Fluid");
-        return true;
-    }
-    let tank_fluid = content
-        .entry("Fluid".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()));
-    let Value::Compound(tank_fluid) = tank_fluid else {
-        return false;
-    };
-    tank_fluid.insert("id".into(), Value::String(fluid.id.clone()));
-    tank_fluid.insert("amount".into(), Value::Int(fluid.amount_mb as i32));
-    true
-}
-
 fn spout_seed(world: usize, tick: u64, pos: Pos) -> u64 {
     tick ^ (world as u64).rotate_left(17)
         ^ (pos.x as u32 as u64).rotate_left(7)
         ^ (pos.y as u32 as u64).rotate_left(29)
         ^ (pos.z as u32 as u64).rotate_left(43)
-}
-
-fn output_stack_bytes(output: &block_spout::OutputStack) -> Option<Vec<u8>> {
-    let mut stack = HashMap::new();
-    stack.insert("id".into(), Value::String(output.id.clone()));
-    stack.insert(
-        "count".into(),
-        Value::Int(i32::try_from(output.count).ok()?),
-    );
-    if let Some(components) = &output.components {
-        stack.insert("components".into(), json_to_nbt(components)?);
-    }
-    fastnbt::to_bytes(&Value::Compound(stack)).ok()
-}
-
-fn json_to_nbt(value: &JsonValue) -> Option<Value> {
-    match value {
-        JsonValue::Null => None,
-        JsonValue::Bool(value) => Some(Value::Byte(i8::from(*value))),
-        JsonValue::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                Some(if let Ok(value) = i32::try_from(value) {
-                    Value::Int(value)
-                } else {
-                    Value::Long(value)
-                })
-            } else if let Some(value) = value.as_u64() {
-                Some(if let Ok(value) = i32::try_from(value) {
-                    Value::Int(value)
-                } else {
-                    Value::Long(i64::try_from(value).ok()?)
-                })
-            } else {
-                value.as_f64().map(Value::Double)
-            }
-        }
-        JsonValue::String(value) => Some(Value::String(value.clone())),
-        JsonValue::Array(values) => Some(Value::List(
-            values.iter().map(json_to_nbt).collect::<Option<Vec<_>>>()?,
-        )),
-        JsonValue::Object(values) => {
-            let mut compound = HashMap::new();
-            for (key, value) in values {
-                if let Some(value) = json_to_nbt(value) {
-                    compound.insert(key.clone(), value);
-                }
-            }
-            Some(Value::Compound(compound))
-        }
-    }
 }
 
 fn held_id(context: &UseBlock<'_>) -> Option<String> {

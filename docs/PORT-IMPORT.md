@@ -402,6 +402,50 @@ checks the partial inventory, flushes, kills the process, checks the same
 inventory before ticking, then verifies completion and one ordinary restart.
 This proves saved work resumes. It does not test failure during commit.
 
+For a recipe that consumes one fluid and transforms a separate world block,
+use [the fluid recipe fixture](../tests/fixtures/cmr-block-spout-fluid.toml).
+`machine.fluid_recipe` names the owner block, the NBT path to an
+`{id,amount}` fluid, the root integer clock, capacity, fluid, cost and
+input/output blocks. Give each station a distinct `pos` and `target` and
+its initial `amount`. Optional `fluid` and `block` overrides exercise wrong
+inputs. The generator derives the exact remaining amount or checks the
+fluid entry is absent when fully consumed. At least one station must run.
+
+Use `machine.checkpoint.ticks` for the partial and completion budgets;
+`intermediate` and `idle` are the expected clock values. Both sides of
+the forced restart check the same partial state, including unchanged
+controls. The final restart verifies the debit and target did not repeat.
+The fixture owns local setup commands; do not put release input in them.
+
+To exercise a local recipe pack, set `machine.checkpoint.datapack` to a
+single directory name under `tests/fixtures`. The generator stages the
+pack and enables it before setup. For one guaranteed item stack per
+successful work cell, add `drop = {item = "...", count = 2, marker = 2688}`
+to `machine.fluid_recipe` as in [this fixture](../tests/fixtures/cmr-block-spout-results.toml).
+Set a distinct integer `Marker` in the byproduct's `minecraft:custom_data`.
+Separate targets by more than six blocks and contain the dropped stacks
+inside their three-block observation radii. The generator checks one
+matching stack per successful target, the total number of marked stacks
+and no other loose stacks in the work area, both before and after reload.
+Naturally dropped items in distant chunks or deep caves are not outputs.
+
+For a non-consumed catalyst and a carrier holding one result stack, use
+`machine.catalyst` as in the [fan fixture](../tests/fixtures/cmr-fan-predicates.toml).
+Specify the `carrier` block, its `held` stack and `buffer` list paths, and
+a local `datapack` name. Supply one to nine stations with distinct carrier
+`pos` and catalyst `site`, expected `block` state, `input` and `count`.
+Choose either `retain = true` or a distinct `output` and `per_input` count.
+Finish with a working control so refusal is observed after processing.
+The fixture prepares the powered stations and leaves the player empty.
+
+Use `marker` and optional `detail` for integer `Marker` and `Detail` in
+custom data, and `repair` for a separate repair cost. Label same-item
+payouts with distinct input markers (retained) or `result_marker` values
+(converted). The Survival bot checks one debit at a time, confirms the
+catalyst and carrier after a saved crash, then collects every payout.
+A final restart checks the player totals, empty buffers and local drops.
+These are saved-state checks, not an injected mid-transaction failure.
+
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
 Describe each source once and give its destination in `to` with `pos`, `path`,

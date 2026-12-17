@@ -29,3 +29,48 @@ Vertical transfers use the template bank and horizontal transfers use the
 addition bank. The manual recipe-role checks do not restrict automation.
 The server journals a native hopper, dropper or hopper minecart together
 with the press. This does not change the contracts for other mod callers.
+
+The [Block Spout](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/blockspout/BlockSpoutBlockEntity.java#L51-L111)
+has one 1,000 mB tank. The released [grass recipe](resources/data/cmr/recipe/block_spouting/grass_block.json)
+uses 500 mB of water on dirt two blocks below. The
+[checkpoint](../../tests/fixtures/cmr-block-spout-fluid.toml) kills the server
+after a flushed partial cycle and checks the timer and tank before ticking
+again. Like the release, the saved timer is not a serialized recipe: an
+eligible machine can reselect its recipe after load. This is not atomic
+commit coverage for the world block and the tank.
+
+An unreadable tank is not an empty tank. The [refusal and repair case](../../tests/scenarios/cmr-block-spout-refusal.txt)
+keeps malformed, oversized and ambiguous saves intact. A partial debit
+changes only the fluid amount and maintains its numeric width, including
+on legacy saves. Exhausting a valid tank removes its fluid entry.
+
+The [recipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/BlockSpoutingRecipe.java#L30-L78)
+uses one block ingredient and one sized fluid. The first block result
+transforms the work cell; remaining rolls produce items. The spout accepts
+`fluid_stack` / `fluid_tag` and `neoforge:single` / `neoforge:tag`, not
+arbitrary NeoForge predicates. It shares flat and wrapped result decoding
+with CMR fan processing. Before matching a spout recipe, the host must
+accept every result stack and return its requested components. A malformed
+component or count cannot be discarded to make a cheaper valid recipe.
+
+The [synthetic result fixture](../../tests/fixtures/cmr-block-spout-results.toml)
+uses a local datapack, not an additional shipped recipe. It tests two
+component-bearing byproducts across a saved checkpoint and final restart,
+an underfilled tank and five unsupported or malformed recipe controls.
+These checks do not claim atomic world edits, tank debits and item drops.
+
+[CustomFanRecipe](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/recipes/CustomFanRecipe.java#L25-L53)
+tests the input stack separately from its block or fluid catalyst.
+For [NeoForge component ingredients](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/crafting/DataComponentIngredient.java#L37-L67),
+strict matching compares the full effective component set, not the count.
+Partial matching permits other components, but each specified value must
+match in full. The port accepts item IDs or a tag and component values it
+can round-trip through the stack API. Unsupported predicates are excluded
+before claiming a catalyst, rather than silently reduced to an item ID.
+
+The [synthetic fan recipe controls](../../tests/fixtures/cmr-fan-predicates.toml)
+drive six Survival depots. An unknown predicate must yield to ordinary
+haunting. Wrong markers, extra strict components and an extra field within
+a partial component must keep the original inputs. Positive controls count
+the output per input. The server is killed after saving and before pickup;
+this checks saved ownership and a later restart, not an atomic transfer.

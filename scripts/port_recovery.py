@@ -625,6 +625,15 @@ def fixture_steps(field, source):
     return source.strip()
 
 
+def datapack_steps(pack):
+    if not isinstance(pack, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", pack):
+        raise ValueError("expected a single local datapack fixture name")
+    return f"datapack tests/fixtures/{pack} {pack}", [
+        f'cmd datapack enable "file/{pack}" last',
+        f"await 30 Loaded datapack '{pack}'|already enabled",
+    ]
+
+
 def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
     """For in-place recipes, kill after a saved partial result, not at an invented transfer hook."""
     checkpoint = row["machine"]["checkpoint"]
@@ -632,6 +641,10 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
     if not isinstance(ticks, list) or len(ticks) != 2 or not all(type(n) is int and 1 <= n <= 1000 for n in ticks):
         raise ValueError("expected two positive checkpoint tick budgets")
     steps = [package_line(row)]
+    enable = []
+    if "datapack" in checkpoint:
+        stage, enable = datapack_steps(checkpoint["datapack"])
+        steps.append(stage)
     if "config" in checkpoint:
         pair = checkpoint["config"]
         if (not isinstance(pair, list) or len(pair) != 2 or not all(
@@ -639,7 +652,7 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
             raise ValueError("expected a fixture and config JSON path")
         steps.append(f"config-file ../fixtures/{pair[0]} {pair[1]}")
     steps += [
-        "start frozen", fixture_steps("prepare", row["prepare"]), load, ready,
+        "start frozen", *enable, fixture_steps("prepare", row["prepare"]), load, ready,
         f"cmd tick step {ticks[0]}", frozen, "cmd tick freeze", "cmd save-all flush", "await 30 Saved the game",
         "crash", "", "start frozen", load, resumed, f"cmd tick step {ticks[1]}", settled, "cmd tick unfreeze",
         "stop", "", "start", load, reloaded, "stop",
@@ -651,6 +664,12 @@ def checkpoint_case(row, load, ready, frozen, resumed, settled, reloaded):
 def machine_cases(row):
     """Observe an armed automatic recipe before a retry and after one complete operation."""
     machine = row["machine"]
+    if isinstance(machine, dict) and "catalyst" in machine:
+        from port_catalyst_checks import catalyst_case
+        return catalyst_case(row, package_line, fixture_steps, datapack_steps, encode_steps)
+    if isinstance(machine, dict) and "fluid_recipe" in machine:
+        from port_fluid_machine_checks import block_recipe_checkpoint
+        return block_recipe_checkpoint(row, checkpoint_case)
     if (row.keys() != {"name", "mods", "prepare", "machine"}
             or not isinstance(row["prepare"], str) or not row["prepare"].strip()
             or not isinstance(machine, dict)
@@ -765,7 +784,7 @@ def machine_cases(row):
     if "checkpoint" in machine:
         spec = machine["checkpoint"]
         if ("drop" in machine or not machine.get("exact_slots") or not isinstance(spec, dict)
-                or spec.keys() - {"ticks", "intermediate", "config", "settled_guard"}
+                or spec.keys() - {"ticks", "intermediate", "config", "settled_guard", "datapack"}
                 or not isinstance(spec.get("intermediate"), list) or not spec["intermediate"]):
             raise ValueError("expected a saved checkpoint of exact machine slots without drops")
         settled_guard = block_guard(spec.get("settled_guard", ""))

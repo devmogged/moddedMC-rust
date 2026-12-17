@@ -1,0 +1,11 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {"item":"minecraft:andesite"},
+    {"type":"fluid_stack","amount":250,"fluid":"minecraft:water"}
+  ],
+  "results": [
+    {"item":{"id":"minecraft:smooth_stone"}},
+    {"item":"cmr_test:not_registered"}
+  ]
+}

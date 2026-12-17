@@ -1,0 +1,23 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {
+      "type": "cmr_test:requires_mark",
+      "item": "minecraft:sand",
+      "components": {
+        "minecraft:custom_data": {
+          "Permit": 1
+        }
+      }
+    },
+    {
+      "item": "minecraft:soul_campfire"
+    }
+  ],
+  "results": [
+    {
+      "item": "minecraft:diamond",
+      "count": 2
+    }
+  ]
+}
