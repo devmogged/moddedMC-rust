@@ -10,7 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use axum::{Router, extract::Path, http::StatusCode, routing::get};
+use axum::{
+    Router,
+    body::Body,
+    extract::Path,
+    http::{StatusCode, header},
+    response::IntoResponse,
+    routing::get,
+};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
@@ -22,6 +29,8 @@ use pumpkin_protocol::{
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
+use tokio_util::io::ReaderStream;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::content_walls::{self, WallSelector};
@@ -168,7 +177,34 @@ pub struct Catalog {
     pub logical_block_models: bool,
 }
 
-type CatalogFiles = (Bytes, Arc<BlobIndex>);
+const MANIFEST_PREFIX: &str = "resource-pack-manifest-";
+const BLOB_INDEX_PREFIX: &str = "resource-pack-blobs-";
+const BLOB_INDEX_MAGIC: &[u8; 8] = b"MMBLB01\0";
+const MAX_BLOB_INDEX: u64 = 64 * 1024 * 1024;
+
+#[derive(Clone)]
+struct CatalogFiles {
+    manifest_hash: [u8; 32],
+    manifest_size: u64,
+    manifest_path: PathBuf,
+    blob_index_path: PathBuf,
+    blob_index_size: u64,
+}
+
+fn manifest_file_name(manifest_hash: &[u8; 32]) -> String {
+    format!("{MANIFEST_PREFIX}{}.json", hex(manifest_hash))
+}
+
+fn blob_index_file_name(manifest_hash: &[u8; 32]) -> String {
+    format!("{BLOB_INDEX_PREFIX}{}.bin", hex(manifest_hash))
+}
+
+fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Result<()> {
+    let mut temp = NamedTempFile::new_in(dir)?;
+    temp.write_all(bytes)?;
+    temp.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
@@ -1036,18 +1072,9 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let offered_manifest = if let Some((manifest, blob_index)) = catalog {
-        let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
-        app = app
-            .route(
-                &format!("/manifest-{}.json", hex(&manifest_hash)),
-                get(move || async move { ([("content-type", "application/json")], manifest) }),
-            )
-            .route("/assets/{hash}", asset_route(&asset_zip, blob_index)?);
-        Some(manifest_hash)
-    } else {
-        None
-    };
+    let offered_manifest = catalog
+        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat))
+        .transpose()?;
     let logical_block_models = blocks
         .iter()
         .any(|block| block.states.iter().any(|state| state.logical_model));
@@ -1104,16 +1131,75 @@ impl BlobIndex {
         }
     }
 
-    fn len(&self) -> usize {
-        self.entries.len()
+    fn encode(&self) -> io::Result<Vec<u8>> {
+        let count = u32::try_from(self.entries.len()).map_err(io::Error::other)?;
+        let paths_len = u32::try_from(self.paths.len()).map_err(io::Error::other)?;
+        let mut out = Vec::with_capacity(
+            BLOB_INDEX_MAGIC.len() + 8 + self.paths.len() + self.entries.len() * 40,
+        );
+        out.extend_from_slice(BLOB_INDEX_MAGIC);
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&paths_len.to_le_bytes());
+        out.extend_from_slice(self.paths.as_bytes());
+        for &(digest, start, len) in &self.entries {
+            out.extend_from_slice(&digest);
+            out.extend_from_slice(&start.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+        }
+        Ok(out)
     }
 
-    fn iter(&self) -> impl Iterator<Item = ([u8; 32], &str)> + '_ {
-        self.entries.iter().map(|&(digest, start, len)| {
-            let start = start as usize;
-            let end = start + len as usize;
-            (digest, &self.paths[start..end])
+    fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid blob index");
+        let rest = bytes.strip_prefix(BLOB_INDEX_MAGIC).ok_or_else(invalid)?;
+        let (header, rest) = rest.split_at_checked(8).ok_or_else(invalid)?;
+        let count = u32::from_le_bytes(header[0..4].try_into().map_err(|_| invalid())?) as usize;
+        let paths_len =
+            u32::from_le_bytes(header[4..8].try_into().map_err(|_| invalid())?) as usize;
+        let (path_bytes, rest) = rest.split_at_checked(paths_len).ok_or_else(invalid)?;
+        let expected_entries = count.checked_mul(40).ok_or_else(invalid)?;
+        if rest.len() != expected_entries {
+            return Err(invalid());
+        }
+        let paths = std::str::from_utf8(path_bytes)
+            .map_err(|_| invalid())?
+            .to_owned();
+        let mut entries = Vec::with_capacity(count);
+        let mut prev_digest: Option<[u8; 32]> = None;
+        for chunk in rest.as_chunks::<40>().0 {
+            let digest: [u8; 32] = chunk[0..32].try_into().map_err(|_| invalid())?;
+            if prev_digest.is_some_and(|prev| digest <= prev) {
+                return Err(invalid());
+            }
+            prev_digest = Some(digest);
+            let start = u32::from_le_bytes(chunk[32..36].try_into().map_err(|_| invalid())?);
+            let len = u32::from_le_bytes(chunk[36..40].try_into().map_err(|_| invalid())?);
+            let end = (start as usize)
+                .checked_add(len as usize)
+                .ok_or_else(invalid)?;
+            if paths.get(start as usize..end).is_none() {
+                return Err(invalid());
+            }
+            entries.push((digest, start, len));
+        }
+        Ok(Self {
+            entries: entries.into_boxed_slice(),
+            paths: paths.into_boxed_str(),
         })
+    }
+
+    fn load(path: &FilePath) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_BLOB_INDEX.saturating_add(1))
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BLOB_INDEX {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "blob index exceeds size limit",
+            ));
+        }
+        Self::decode(&bytes)
     }
 
     fn get(&self, hash: &str) -> Option<&str> {
@@ -1153,24 +1239,91 @@ const fn hex_nibble(byte: u8) -> Option<u8> {
     }
 }
 
+fn attach_catalog_routes(
+    app: &mut Router,
+    asset_zip: &FilePath,
+    catalog: &CatalogFiles,
+) -> io::Result<[u8; 32]> {
+    let router = std::mem::take(app)
+        .route(
+            &format!("/manifest-{}.json", hex(&catalog.manifest_hash)),
+            manifest_route(&catalog.manifest_path, catalog.manifest_size)?,
+        )
+        .route(
+            "/assets/{hash}",
+            asset_route(asset_zip, &catalog.blob_index_path)?,
+        );
+    *app = router;
+    Ok(catalog.manifest_hash)
+}
+
+fn manifest_route(
+    manifest_path: &FilePath,
+    manifest_size: u64,
+) -> io::Result<axum::routing::MethodRouter> {
+    File::open(manifest_path)?;
+    let manifest_path = Arc::<FilePath>::from(manifest_path);
+    Ok(get(move || {
+        let manifest_path = Arc::clone(&manifest_path);
+        async move {
+            let file = tokio::fs::File::open(manifest_path.as_ref())
+                .await
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot serve resource pack manifest: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            let stream = ReaderStream::with_capacity(file, 64 * 1024);
+            Ok::<_, StatusCode>(
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/json".to_owned()),
+                        (header::CONTENT_LENGTH, manifest_size.to_string()),
+                    ],
+                    Body::from_stream(stream),
+                )
+                    .into_response(),
+            )
+        }
+    }))
+}
+
 fn asset_route(
     zip_path: &FilePath,
-    blob_index: Arc<BlobIndex>,
+    blob_index_path: &FilePath,
 ) -> io::Result<axum::routing::MethodRouter> {
-    // The generated archive is immutable for the lifetime of the listener.
-    // Verify it is readable now, but defer parsing its central directory until
-    // a companion client actually requests `/assets/{hash}` so idle servers do
-    // not retain tens of thousands of zip metadata entries in RAM.
+    // The generated archive and blob index are immutable for the lifetime of the
+    // listener. Verify both are readable now, but defer loading the blob index
+    // and parsing the zip central directory until a companion client actually
+    // requests `/assets/{hash}` so idle servers keep zero catalog tables in RAM.
     File::open(zip_path)?;
+    File::open(blob_index_path)?;
     let zip_path = Arc::<FilePath>::from(zip_path);
+    let blob_index_path = Arc::<FilePath>::from(blob_index_path);
+    let blob_index: Arc<tokio::sync::OnceCell<Arc<BlobIndex>>> =
+        Arc::new(tokio::sync::OnceCell::new());
     let archive: Arc<tokio::sync::Mutex<Option<AssetArchive>>> =
         Arc::new(tokio::sync::Mutex::new(None));
     Ok(get(move |Path(hash): Path<String>| {
         let blob_index = Arc::clone(&blob_index);
+        let blob_index_path = Arc::clone(&blob_index_path);
         let archive = Arc::clone(&archive);
         let zip_path = Arc::clone(&zip_path);
         async move {
-            let entry_path = blob_index
+            let index = blob_index
+                .get_or_try_init(|| {
+                    let path = Arc::clone(&blob_index_path);
+                    async move {
+                        tokio::task::spawn_blocking(move || BlobIndex::load(&path).map(Arc::new))
+                            .await
+                            .map_err(io::Error::other)?
+                    }
+                })
+                .await
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot read resource pack blob index: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            let entry_path = index
                 .get(hash.as_str())
                 .map(str::to_owned)
                 .ok_or(StatusCode::NOT_FOUND)?;
@@ -1304,7 +1457,7 @@ fn build_and_snapshot(
     let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
     let archive = started_archive.elapsed();
     let (catalog, catalog_warnings) =
-        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
+        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256), cache));
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
     #[cfg(test)]
@@ -1370,6 +1523,41 @@ pub fn hex(bytes: &[u8]) -> String {
         let _ = write!(result, "{byte:02x}");
     }
     result
+}
+
+fn hex_sha256(digest: &[u8; 32]) -> [u8; 64] {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = [0u8; 64];
+    for (i, &byte) in digest.iter().enumerate() {
+        out[i * 2] = DIGITS[usize::from(byte >> 4)];
+        out[i * 2 + 1] = DIGITS[usize::from(byte & 0x0f)];
+    }
+    out
+}
+
+#[cfg(test)]
+#[test]
+fn blob_index_binary_codec_round_trips_and_validates() -> io::Result<()> {
+    let d1: [u8; 32] = Sha256::digest(b"first").into();
+    let d2: [u8; 32] = Sha256::digest(b"second").into();
+    let mut paths = String::new();
+    let mut entries = Vec::new();
+    for (d, p) in [(d1, "assets/a/one.json"), (d2, "assets/b/two.png")] {
+        let start = u32::try_from(paths.len()).map_err(io::Error::other)?;
+        let len = u32::try_from(p.len()).map_err(io::Error::other)?;
+        paths.push_str(p);
+        entries.push((d, start, len));
+    }
+    let index = BlobIndex::from_parts(entries, paths);
+    let bytes = index.encode()?;
+    let decoded = BlobIndex::decode(&bytes)?;
+    assert_eq!(decoded.get(&hex(&d1)), Some("assets/a/one.json"));
+    assert_eq!(decoded.get(&hex(&d2)), Some("assets/b/two.png"));
+    assert_eq!(decoded.get(&hex(&[0u8; 32])), None);
+    let mut corrupt = bytes;
+    corrupt[0] ^= 0xff;
+    assert!(BlobIndex::decode(&corrupt).is_err());
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)]
@@ -5314,7 +5502,7 @@ impl Pack {
         Ok(zip.finish()?)
     }
 
-    fn catalog(self, version: &str) -> io::Result<Option<CatalogFiles>> {
+    fn catalog(self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
         #[derive(serde::Serialize)]
         struct AssetEntry<'a> {
             path: &'a str,
@@ -5337,28 +5525,34 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let mut entries = Vec::with_capacity(self.files.len());
-        let mut seen_digests = HashSet::with_capacity(self.files.len());
+        let file_count = self.files.len();
+        let files: Vec<(String, Vec<u8>)> = self.files.into_iter().collect();
+        let hashed: Vec<(String, [u8; 32], [u8; 64], usize)> = files
+            .into_par_iter()
+            .map(|(path, bytes)| {
+                let digest: [u8; 32] = Sha256::digest(&bytes).into();
+                let sha256 = hex_sha256(&digest);
+                let size = bytes.len();
+                (path, digest, sha256, size)
+            })
+            .collect();
+        let mut seen_digests = HashSet::with_capacity(file_count);
         let mut blob_paths = String::new();
-        let mut blob_entries = Vec::with_capacity(self.files.len());
-        for (path, bytes) in self.files {
-            let digest: [u8; 32] = Sha256::digest(&bytes).into();
-            let sha256 = hex(&digest);
-            let size = bytes.len();
-            if seen_digests.insert(digest)
+        let mut blob_entries = Vec::with_capacity(file_count);
+        for (path, digest, _, _) in &hashed {
+            if seen_digests.insert(*digest)
                 && let (Ok(start), Ok(len)) =
                     (u32::try_from(blob_paths.len()), u32::try_from(path.len()))
             {
-                blob_paths.push_str(&path);
-                blob_entries.push((digest, start, len));
+                blob_paths.push_str(path);
+                blob_entries.push((*digest, start, len));
             }
-            entries.push((path, sha256, size));
         }
-        let assets: Vec<AssetEntry<'_>> = entries
+        let assets: Vec<AssetEntry<'_>> = hashed
             .iter()
-            .map(|(path, sha256, size)| AssetEntry {
+            .map(|(path, _, sha256, size)| AssetEntry {
                 path,
-                sha256,
+                sha256: std::str::from_utf8(sha256).unwrap_or(""),
                 size: *size,
             })
             .collect();
@@ -5370,8 +5564,22 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let blob_index = Arc::new(BlobIndex::from_parts(blob_entries, blob_paths));
-        Ok(Some((Bytes::from(manifest), blob_index)))
+        let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
+        let manifest_size = manifest.len() as u64;
+        let blob_index = BlobIndex::from_parts(blob_entries, blob_paths);
+        let blob_bytes = blob_index.encode()?;
+        let blob_index_size = blob_bytes.len() as u64;
+        let manifest_path = cache.join(manifest_file_name(&manifest_hash));
+        let blob_index_path = cache.join(blob_index_file_name(&manifest_hash));
+        write_atomic_file(cache, &manifest_path, &manifest)?;
+        write_atomic_file(cache, &blob_index_path, &blob_bytes)?;
+        Ok(Some(CatalogFiles {
+            manifest_hash,
+            manifest_size,
+            manifest_path,
+            blob_index_path,
+            blob_index_size,
+        }))
     }
 }
 
