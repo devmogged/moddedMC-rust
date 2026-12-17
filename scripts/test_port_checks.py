@@ -420,6 +420,10 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(clean[0]["process_exit"], {"line": 6, "code": 0})
         self.assertNotIn("process_exit", clean[1])
         port_checks.audit_boot(clean, expected)
+        with self.assertRaisesRegex(ValueError, "boot 2: missing normal-stop"):
+            port_checks.audit_boot(clean, expected, require_process_exit=True)
+        clean[1]["process_exit"] = {"line": 10, "code": 0}
+        port_checks.audit_boot(clean, expected, require_process_exit=True)
         with self.assertRaisesRegex(ValueError, "server exited with 7"):
             port_checks.audit_boot(receipts(saved, stopped, zero[:-1] + "7"), expected)
         with self.assertRaisesRegex(ValueError, "Timed out waiting for threads"):

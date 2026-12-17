@@ -268,7 +268,7 @@ def retain_partial_boot(row, log):
     row.update(boots=boots, boot_evidence=dict(status="partial", recorded=len(boots)))
 
 
-def audit_boot(boots, expected):
+def audit_boot(boots, expected, *, require_process_exit=False):
     """Validate after recording both launches, even when the first warning fails the run."""
     if len(boots) != 2:
         raise ValueError(f"expected two boots, recorded {len(boots)}")
@@ -278,7 +278,10 @@ def audit_boot(boots, expected):
         if boot["diagnostics"]:
             first = boot["diagnostics"][0]
             raise ValueError(f"boot {index}, line {first['line']}: {first['message']}")
-        if (exited := boot.get("process_exit")) and exited["code"] != 0:
+        exited = boot.get("process_exit")
+        if require_process_exit and exited is None:
+            raise ValueError(f"boot {index}: missing normal-stop process-exit receipt")
+        if exited is not None and exited["code"] != 0:
             raise ValueError(f"boot {index}, line {exited['line']}: server exited with {exited['code']}")
 
 
@@ -651,7 +654,7 @@ def run(root, row, args, report):
             row["boots"] = boot_receipts(server_log)
             if len(row["boots"]) == 2:
                 port_boot_assets.annotate(world, row["boots"])
-            audit_boot(row["boots"], row["hashes"])
+            audit_boot(row["boots"], row["hashes"], require_process_exit=True)
 
         capture = capture_boot if report.get("pack_boot") else None
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
