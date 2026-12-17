@@ -29,7 +29,9 @@ mod haunted_guard;
 mod haunted_knight;
 mod hovering_hurricane;
 mod lava_eater;
+mod mini_boss;
 mod mossy_golem;
+mod overgrown_colossus;
 mod release_eggs;
 mod release_entities;
 mod release_spawns;
@@ -275,6 +277,7 @@ impl Mod for LegendaryMonsters {
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
+        mini_boss::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
         lava_eater::require()?;

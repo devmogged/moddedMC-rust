@@ -20,7 +20,7 @@ use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
     frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
-    shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
+    overgrown_colossus, shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -617,6 +617,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if ancient_guardian::owns_goal(key) => ancient_guardian::goal(phase, key, world, mob),
         _ if endersent::owns_goal(key) => endersent::goal(phase, key, world, mob),
         _ if lava_eater::owns_goal(key) => lava_eater::goal(phase, key, world, mob),
+        _ if overgrown_colossus::owns_goal(key) => overgrown_colossus::goal(phase, key, world, mob),
         _ if frostbitten_golem::owns_goal(key) => frostbitten_golem::goal(phase, key, world, mob),
         _ if shulker_mimic::owns_goal(key) => shulker_mimic::goal(phase, key, world, mob),
         _ if skeletosaurus::owns_goal(key) => skeletosaurus::goal(phase, key, world, mob),
@@ -638,6 +639,7 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(ancient_guardian::ID) => ancient_guardian::spawned_from_structure(mob, nbt),
         Some(endersent::ID) => endersent::spawned_from_structure(mob, nbt),
         Some(lava_eater::ID) => lava_eater::spawned_from_structure(mob, nbt),
+        Some(overgrown_colossus::ID) => overgrown_colossus::spawned_from_structure(mob, nbt),
         Some(frostbitten_golem::ID) => frostbitten_golem::spawned_from_structure(mob, nbt),
         Some(shulker_mimic::ID) => shulker_mimic::spawned_from_structure(mob, nbt),
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
@@ -654,6 +656,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     }
                     Some(fastnbt::Value::String(id)) if id == lava_eater::ID => {
                         lava_eater::spawned_from_structure(mob, nbt)
+                    }
+                    Some(fastnbt::Value::String(id)) if id == overgrown_colossus::ID => {
+                        overgrown_colossus::spawned_from_structure(mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == frostbitten_golem::ID => {
                         frostbitten_golem::spawned_from_structure(mob, nbt)
@@ -682,6 +687,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
         Some(ancient_guardian::ID) => !ancient_guardian::sleeping(mob),
         Some(endersent::ID) => !endersent::sleeping(mob),
         Some(lava_eater::ID) => !lava_eater::sleeping(mob),
+        Some(overgrown_colossus::ID) => !overgrown_colossus::sleeping(mob),
         Some(frostbitten_golem::ID) => !frostbitten_golem::sleeping(mob),
         Some(shulker_mimic::ID) => !shulker_mimic::sleeping(mob),
         Some(skeletosaurus::ID) => !skeletosaurus::sleeping(mob),
@@ -718,6 +724,9 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
         Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
+        Some(overgrown_colossus::ID) => {
+            overgrown_colossus::damage_allowed(world, mob, damage, amount)
+        }
         Some(frostbitten_golem::ID) => frostbitten_golem::damage_allowed(world, mob, damage),
         Some(shulker_mimic::ID) => shulker_mimic::damage_allowed(mob, damage),
         Some(skeletosaurus::ID) => skeletosaurus::damage_allowed(world, mob, damage),
@@ -791,6 +800,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, endersent::ID, hurt)?;
     lava_eater::register(registry)?;
     ai.on_hurt(registry, lava_eater::ID, hurt)?;
+    overgrown_colossus::register(registry)?;
+    ai.on_hurt(registry, overgrown_colossus::ID, hurt)?;
     frostbitten_golem::register(registry)?;
     ai.on_hurt(registry, frostbitten_golem::ID, hurt)?;
     shulker_mimic::register(registry)?;

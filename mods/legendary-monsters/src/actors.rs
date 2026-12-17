@@ -10,8 +10,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    annihilation_bottle, dune_bomb, flame_drifter, hovering_hurricane, shulker_mimic,
-    terrain_attacks,
+    annihilation_bottle, dune_bomb, flame_drifter, hovering_hurricane, overgrown_colossus,
+    shulker_mimic, terrain_attacks,
 };
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
@@ -49,6 +49,9 @@ fn dispatch(event: Event<'_>) -> bool {
     if let Some(data) = event.actor.data() {
         if data.starts_with(annihilation_bottle::PAYLOAD) {
             return annihilation_bottle::event(event, data);
+        }
+        if data.starts_with(overgrown_colossus::waves::PAYLOAD) {
+            return overgrown_colossus::waves::tick(event, &data);
         }
         if data.starts_with(flame_drifter::orbs::PAYLOAD) {
             return flame_drifter::orbs::tick(event, &data);
