@@ -224,6 +224,16 @@ impl States {
         state == self.air || self.other_air.contains(&Some(state))
     }
 
+    // WildCropBlock uses LevelReader.isEmptyBlock. The sandy shrub's
+    // patch_sandy_shrub feature instead matches minecraft:air explicitly.
+    fn can_spread_into(&self, state: u32, sandy: bool) -> bool {
+        if sandy {
+            state == self.air
+        } else {
+            self.is_air(state)
+        }
+    }
+
     fn rice_half(&self, state: u32) -> Option<RiceHalf> {
         if self.rice[0].contains(&Some(state)) {
             Some(RiceHalf::Lower)
@@ -329,9 +339,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
-fn valid_site(world: World<'_>, pos: Pos, air: u32, sandy: bool) -> bool {
-    at(world, pos) == Some(air)
-        && at(world, lower(pos)).is_some_and(|state| floor_supported(state, sandy))
+fn spread_site(world: World<'_>, pos: Pos, ids: &States, sandy: bool) -> Option<u32> {
+    let previous = at(world, pos).filter(|&state| ids.can_spread_into(state, sandy))?;
+    floor_supported(at(world, lower(pos))?, sandy).then_some(previous)
 }
 
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -359,8 +369,8 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
             let dy = rng.random_range(0..4) - rng.random_range(0..4);
             let dz = rng.random_range(0..3) - rng.random_range(0..3);
             let candidate = offset(upper(pos), dx, dy, dz);
-            if valid_site(world, candidate, ids.air, true) {
-                world.compare_transition(update(candidate, state), ids.air, None);
+            if let Some(previous) = spread_site(world, candidate, ids, true) {
+                world.compare_transition(update(candidate, state), previous, None);
             }
         }
         return Some(true);
@@ -392,13 +402,13 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let mut origin = pos;
     let mut next = adjacent(origin, &mut rng);
     for _ in 0..4 {
-        if valid_site(world, next, ids.air, false) {
+        if spread_site(world, next, ids, false).is_some() {
             origin = next;
         }
         next = adjacent(origin, &mut rng);
     }
-    if valid_site(world, next, ids.air, false) {
-        world.compare_transition(update(next, state), ids.air, None);
+    if let Some(previous) = spread_site(world, next, ids, false) {
+        world.compare_transition(update(next, state), previous, None);
     }
     Some(true)
 }
@@ -408,7 +418,7 @@ mod tests {
     use super::RiceHalf::{Lower, Upper};
 
     #[test]
-    fn rice_accepts_only_resolved_air_variants() {
+    fn rice_and_wild_crops_accept_all_resolved_air_variants_but_shrubs_do_not() {
         let ids = super::States {
             air: 0,
             other_air: [Some(17), Some(27)],
@@ -417,9 +427,14 @@ mod tests {
         };
         for air in [0, 17, 27] {
             assert!(ids.is_air(air));
+            assert!(ids.can_spread_into(air, false));
+            assert_eq!(ids.can_spread_into(air, true), air == 0);
         }
-        assert!(!ids.is_air(8));
-        assert!(!ids.is_air(super::UNLOADED_STATE));
+        for blocked in [8, super::UNLOADED_STATE] {
+            assert!(!ids.is_air(blocked));
+            assert!(!ids.can_spread_into(blocked, false));
+            assert!(!ids.can_spread_into(blocked, true));
+        }
         let partial = super::States {
             other_air: [None, Some(27)],
             ..ids
