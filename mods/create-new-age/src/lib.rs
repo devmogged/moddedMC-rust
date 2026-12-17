@@ -14,6 +14,7 @@ mod machines;
 mod magnet_preview;
 mod motors;
 mod radiation;
+mod release_machine_recipes;
 mod release_models;
 mod stationary;
 mod stirling_visual;

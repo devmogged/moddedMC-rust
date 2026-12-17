@@ -1,0 +1,9 @@
+{
+  "rust_module": "processing_recipes",
+  "book": "RecipeBook",
+  "loader": "native",
+  "return_generation": false,
+  "types": [
+    "create:mixing"
+  ]
+}

@@ -75,8 +75,44 @@ pub(super) fn plan(
     // The upstream menu requires each needed channel's physical slot to be
     // occupied independently of the credit ledger. Credit can waive the
     // debit, not this admission gate.
+    settle(colors, parts, credit, stock, true)
+}
+
+/// A programmed brush replaces both channels directly. An unset new color
+/// clears an old color without a debit. Unlike the table, portable saved
+/// parts can cover a charge without a physical dye stack present.
+pub(super) fn paint_plan(
+    before: [i32; 2],
+    colors: [i32; 2],
+    credit: [u8; 3],
+    stock: [u32; 3],
+) -> Result<DyePlan, Refusal> {
+    if colors == before || colors == [NO_TINT; 2] {
+        return Err(Refusal::Unchanged);
+    }
+    let mut parts = [0; 3];
+    for (i, budget) in [MAIN_PARTS, ACCENT_PARTS].into_iter().enumerate() {
+        if colors[i] != NO_TINT && colors[i] != before[i] {
+            for (total, add) in parts.iter_mut().zip(rgb_parts(colors[i], budget)) {
+                *total += add;
+            }
+        }
+    }
+    settle(colors, parts, credit, stock, false)
+}
+
+fn settle(
+    colors: [i32; 2],
+    parts: [u8; 3],
+    credit: [u8; 3],
+    stock: [u32; 3],
+    require_slot: bool,
+) -> Result<DyePlan, Refusal> {
+    if credit.into_iter().any(|parts| parts >= ITEM_PARTS) {
+        return Err(Refusal::InvalidCredit);
+    }
     let absent = std::array::from_fn(|i| parts[i] > 0 && stock[i] == 0);
-    if absent.into_iter().any(|empty| empty) {
+    if require_slot && absent.into_iter().any(|empty| empty) {
         return Err(Refusal::MissingSlots(absent));
     }
     let mut dye_items = [0; 3];
@@ -108,6 +144,18 @@ pub(super) fn plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_payment_has_no_table_slot_gate_and_clears_the_absent_tint() {
+        let quoted = paint_plan([0, 0x00ff00], [0xff0000, NO_TINT], [18, 0, 0], [0; 3]).unwrap();
+        assert_eq!(quoted.colors, [0xff0000, NO_TINT]);
+        assert_eq!(quoted.dye_items, [0; 3]);
+        assert_eq!(quoted.remaining_credit, [0; 3]);
+        assert_eq!(
+            paint_plan([0, 0x00ff00], [0xff0000, NO_TINT], [17, 0, 0], [0; 3]),
+            Err(Refusal::MissingDyes([1, 0, 0]))
+        );
+    }
 
     #[test]
     fn normalized_channels_and_stable_equal_weights() {

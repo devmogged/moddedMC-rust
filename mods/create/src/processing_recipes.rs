@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
 
 use fastnbt::Value;
@@ -330,28 +330,11 @@ impl Deployment<'_> {
     }
 }
 
-static BOOK: Mutex<Option<(u64, Arc<RecipeBook>)>> = Mutex::new(None);
-
 pub fn current() -> Option<Arc<RecipeBook>> {
-    let resources = *RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cached = BOOK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((previous, recipes)) = cached.as_ref()
-        && *previous == generation
-    {
-        return Some(Arc::clone(recipes));
-    }
-    let recipes = Arc::new(load(resources)?);
-    *cached = Some((generation, Arc::clone(&recipes)));
-    Some(recipes)
+    crate::release_machine_recipes::current(*RESOURCES.get()?)
 }
 
-fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
+pub(crate) fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();

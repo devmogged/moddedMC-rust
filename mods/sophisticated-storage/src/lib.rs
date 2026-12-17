@@ -27,6 +27,7 @@ mod magnets;
 mod names;
 mod packing;
 mod pages;
+mod paintbrush;
 mod release_catalog;
 mod release_settings;
 mod shulkers;
@@ -373,18 +374,25 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             .or_else(|| tanks::use_block(event))
             .unwrap_or_else(|| controller::use_block(event));
     };
-    if !event.main_hand && !storage.is_limited() {
-        return BlockUseResult::Pass;
-    }
     let Some(snapshot) = event.world.entity_snapshot(event.position) else {
-        return BlockUseResult::Fail;
-    };
-    if packing::is_packed_bytes(&snapshot.nbt) {
-        return if event.with_item {
+        return if event.main_hand || storage.is_limited() {
             BlockUseResult::Fail
         } else {
             BlockUseResult::Pass
         };
+    };
+    if packing::is_packed_bytes(&snapshot.nbt) {
+        return if event.with_item && (event.main_hand || storage.is_limited()) {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    if let Some(result) = paintbrush::apply(event, &snapshot) {
+        return result;
+    }
+    if !event.main_hand && !storage.is_limited() {
+        return BlockUseResult::Pass;
     }
     if let Some(result) = group_packing::seal(event, &snapshot) {
         return result;

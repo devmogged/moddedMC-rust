@@ -10,6 +10,13 @@
         "factory-rules.json": "b1cd733714b11593a0f967ad5c8e83a7979cb1f7adb229dd81051200ed2397b1"
       },
       "sha256": "ec62df9922ffcbbf450b5bb79f7442bd9609d6ef196b9391df560ed58b02df97"
+    },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "d4994951c485a08d5498888bda8dd8027ac35935ed5adc0d3b5638bcbc0e12b3"
+      },
+      "sha256": "7b070e57e27572aa5d89ed4340b81b1ce7b0b500a0e1ac0dff6f34edce5b4e1a"
     }
   },
   "package": "create",

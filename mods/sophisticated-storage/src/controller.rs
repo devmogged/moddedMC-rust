@@ -168,6 +168,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
         }
         let player = event.player?;
         let snapshot = event.world.entity_snapshot(event.position)?;
+        if let Some(result) = crate::paintbrush::apply_network(event, &snapshot) {
+            return Some(result);
+        }
         let time = event.world.game_time()?;
         let double = {
             let mut last = LAST_DEPOSIT.lock().ok()?;

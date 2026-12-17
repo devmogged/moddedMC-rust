@@ -1,11 +1,8 @@
 //! Reload-aware standalone energising recipes; transport integration is separate.
 use fastnbt::Value as Nbt;
-use moddedmc_api::{resources, stacks, tags};
+use moddedmc_api::resources;
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::{collections::HashMap, sync::Arc};
 
 #[derive(Debug, Clone)]
 pub struct Recipe {
@@ -175,43 +172,6 @@ impl Book {
     }
 }
 
-static CACHE: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
-
 pub fn current() -> Option<Arc<Book>> {
-    let resources = resources::require().ok()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((previous, book)) = cache.as_ref()
-        && *previous == generation
-    {
-        return Some(Arc::clone(book));
-    }
-    let tags = tags::require().ok()?;
-    let stacks = stacks::require().ok()?;
-    let mut book = Book::default();
-    let mut resolved = HashMap::new();
-    for id in resources.list("recipe")? {
-        if let Some(bytes) = resources.read(&id) {
-            book.add(
-                id,
-                &bytes,
-                |tag| {
-                    resolved
-                        .entry(tag.to_owned())
-                        .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                        .clone()
-                },
-                |stack| stacks.info(stack).is_some_and(|info| info.max_count > 0),
-            );
-        }
-    }
-    if resources.generation() != generation {
-        return None;
-    }
-    let book = Arc::new(book);
-    *cache = Some((generation, Arc::clone(&book)));
-    Some(book)
+    crate::release_machine_recipes::current(resources::require().ok()?)
 }

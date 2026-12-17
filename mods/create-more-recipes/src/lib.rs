@@ -14,6 +14,7 @@ mod processing_ingredient;
 mod processing_output;
 mod smithing_press;
 mod smithing_runtime;
+mod spout_completion;
 mod spout_state;
 mod spout_tank;
 mod spout_visuals;
@@ -42,6 +43,7 @@ use moddedmc_api::{
     },
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileImpact},
+    multi_entity_cas::{self, CellOutput},
     resources::{self, Resources},
     services::{
         create_fluid_tanks,
@@ -75,6 +77,7 @@ static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 static STATES: OnceLock<CoolerStates> = OnceLock::new();
 static BLOCK_SPOUT_STATES: OnceLock<BlockSpoutStates> = OnceLock::new();
+static BLOCK_SPOUT_OUTPUT: OnceLock<CellOutput> = OnceLock::new();
 static RECIPE_BOOK: Mutex<Option<Arc<RecipeBook>>> = Mutex::new(None);
 static WORLDS: Mutex<Option<HashMap<usize, WorldEntries>>> = Mutex::new(None);
 static HAS_ENTRIES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -99,6 +102,7 @@ impl Mod for CreateMoreRecipes {
         let _ = CONTENT.set(content);
         cooler_visuals::require(content)?;
         spout_visuals::require()?;
+        let _ = BLOCK_SPOUT_OUTPUT.set(multi_entity_cas::require_output()?);
         let _ = ITEMS.set(items::require()?);
         let _ = RESOURCES.set(resources::require()?);
         let _ = STACKS.set(stacks::require()?);
@@ -562,13 +566,22 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         return;
     }
     HAS_ENTRIES.store(true, std::sync::atomic::Ordering::Relaxed);
-    let (Some(&resources), Some(&content), Some(&tags), Some(&stacks), Some(&effects)) = (
+    let (
+        Some(&resources),
+        Some(&content),
+        Some(&tags),
+        Some(&stacks),
+        Some(&effects),
+        Some(&output),
+    ) = (
         RESOURCES.get(),
         CONTENT.get(),
         TAGS.get(),
         STACKS.get(),
         EFFECTS.get(),
-    ) else {
+        BLOCK_SPOUT_OUTPUT.get(),
+    )
+    else {
         return;
     };
     let Some(recipes) = current_recipes(resources, content, tags, stacks) else {
@@ -584,6 +597,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             tags,
             stacks,
             effects,
+            output,
             &recipes.recipes,
         );
     }
@@ -610,6 +624,9 @@ fn current_recipes(
 struct BlockSpoutEntry {
     spout: BlockSpout,
     signal: u8,
+    // Volatile like the matched recipe: after a reload the spout re-matches
+    // the current work cell rather than restoring a stale reservation.
+    work_input: Option<u32>,
 }
 
 impl BlockSpoutEntry {
@@ -619,7 +636,11 @@ impl BlockSpoutEntry {
             .and_then(|snapshot| fastnbt::from_bytes::<block_spout::SpoutSave>(&snapshot.nbt).ok())
             .map(BlockSpout::load)
             .unwrap_or_default();
-        Self { spout, signal }
+        Self {
+            spout,
+            signal,
+            work_input: None,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -633,6 +654,7 @@ impl BlockSpoutEntry {
         tags: Tags,
         stacks: ItemStacks,
         effects: Effects,
+        output: CellOutput,
         recipes: &[Recipe],
     ) {
         let Some(snapshot) = world.entity_snapshot(pos) else {
@@ -645,6 +667,7 @@ impl BlockSpoutEntry {
             // An unreadable save is neither empty nor fuel. Re-match after a
             // repair instead of running a stale recipe against a new tank.
             self.spout.active_recipe = None;
+            self.work_input = None;
             return;
         };
         let previous_fluid = fluid.clone();
@@ -654,7 +677,22 @@ impl BlockSpoutEntry {
             z: pos.z,
         };
         let mut target_state = [UNLOADED_STATE];
-        if !world.read(&[target], &mut target_state) {
+        if !world.read(&[target], &mut target_state) || target_state[0] == UNLOADED_STATE {
+            return;
+        }
+        if self
+            .work_input
+            .is_some_and(|expected| expected != target_state[0])
+        {
+            // Someone changed the matched work cell. Cancel just the clock;
+            // the native saved tank and all byproducts remain untouched.
+            if spout_tank::write_progress(&mut entity, -1, None).is_some()
+                && let Ok(replacement) = fastnbt::to_bytes(&entity)
+                && world.compare_entity(pos, &snapshot, &replacement)
+            {
+                self.spout = BlockSpout::default();
+                self.work_input = None;
+            }
             return;
         }
         let mut block_below = content
@@ -669,8 +707,38 @@ impl BlockSpoutEntry {
             |registry, tag, id| tags.contains(registry, tag, id),
             &mut random,
         );
+        let completion = if let Some(rolled) = effect.completed {
+            let Some(completion) = spout_completion::Completion::prepare(
+                target,
+                target_state[0],
+                rolled,
+                |block| match block {
+                    Some(block) => spout_state::output_state(content, target_state[0], block),
+                    None => content.state("minecraft:air"),
+                },
+                &mut random,
+            ) else {
+                self.spout = previous_spout;
+                return;
+            };
+            Some(completion)
+        } else {
+            None
+        };
+        if let Some(completion) = &completion {
+            let mut current = [UNLOADED_STATE];
+            if !world.read(&[completion.work.position], &mut current)
+                || current[0] != completion.work.expected
+            {
+                self.spout = previous_spout;
+                return;
+            }
+        }
         let remaining = (previous_fluid != fluid).then_some(fluid.amount_mb);
-        if previous_spout.processing_ticks != self.spout.processing_ticks || remaining.is_some() {
+        if completion.is_some()
+            || previous_spout.processing_ticks != self.spout.processing_ticks
+            || remaining.is_some()
+        {
             if spout_tank::write_progress(&mut entity, self.spout.processing_ticks, remaining)
                 .is_none()
             {
@@ -681,10 +749,30 @@ impl BlockSpoutEntry {
                 self.spout = previous_spout;
                 return;
             };
-            if !world.compare_entity(pos, &snapshot, &replacement) {
+            let committed = if let Some(completion) = &completion
+                && completion.work.is_retained()
+            {
+                // There is no world-cell write in this branch. Publish the
+                // complete ground stacks with the exact owned tank and clock.
+                completion.settle_retained(output, world, pos, &snapshot, &replacement)
+            } else {
+                world.compare_entity(pos, &snapshot, &replacement)
+            };
+            if !committed {
                 self.spout = previous_spout;
                 return;
             }
+        }
+        if effect.started {
+            // A back-to-back recipe can begin in its completion tick. Its
+            // preimage is the result cell, not the old input cell.
+            self.work_input = Some(
+                completion
+                    .as_ref()
+                    .map_or(target_state[0], |done| done.work.replacement),
+            );
+        } else if completion.is_some() {
+            self.work_input = None;
         }
 
         if effect.splash
@@ -703,35 +791,15 @@ impl BlockSpoutEntry {
             );
         }
 
-        if let Some(completed) = effect.completed {
-            let output_state = completed
-                .block
-                .as_deref()
-                .and_then(|id| spout_state::output_state(content, target_state[0], id))
-                .or_else(|| content.state("minecraft:air"));
-            if let Some(state) = output_state {
-                let _ = world.write(&[BlockUpdate {
-                    position: target,
-                    state,
-                    flags: UPDATE_ALL,
-                }]);
-            }
-            for stack in completed.drops {
-                let motion = [
-                    random.next_float() as f64 * 0.1 - 0.05,
-                    0.1,
-                    random.next_float() as f64 * 0.1 - 0.05,
-                ];
-                let _ = stacks.spawn(
-                    world,
-                    [
-                        target.x as f64 + 0.5,
-                        target.y as f64 + 0.5,
-                        target.z as f64 + 0.5,
-                    ],
-                    motion,
-                    &stack,
-                );
+        if let Some(completion) = completion
+            && let Some(update) = completion.work.update()
+        {
+            // The legacy world transition takes a separate path: published
+            // v6 admits content block entities, not a plain work-cell edit.
+            // This branch is not a recoverable cross-cell transaction.
+            let _ = world.write(&[update]);
+            for drop in completion.drops {
+                let _ = stacks.spawn(world, drop.position, drop.motion, &drop.stack);
             }
         }
 
