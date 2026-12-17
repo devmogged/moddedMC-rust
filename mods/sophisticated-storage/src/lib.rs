@@ -2,6 +2,7 @@ mod alchemy;
 mod auto_cooking;
 mod automation;
 mod barrel_material;
+mod barrel_material_brush;
 mod blocks;
 mod compacting;
 mod compression;

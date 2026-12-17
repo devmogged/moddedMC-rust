@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub(crate) const SERIALIZER: &str = "sophisticated-storage:barrel_material";
-const MATERIALS: &str = "sophisticatedstorage:barrel_materials";
+pub(crate) const MATERIALS: &str = "sophisticatedstorage:barrel_materials";
 const CUBES: &[&str] = &[
     "minecraft:stone",
     "minecraft:cobblestone",
@@ -51,9 +51,9 @@ const DEFAULTS: [&[usize]; 7] = [
     &[1, 3],
     &[5, 1, 3],
 ];
-type Leaves<'a> = [Option<&'a str>; 7];
+pub(crate) type Leaves<'a> = [Option<&'a str>; 7];
 
-fn inflate(materials: &Compound) -> Option<Leaves<'_>> {
+pub(crate) fn inflate(materials: &Compound) -> Option<Leaves<'_>> {
     if materials.is_empty() {
         return None;
     }
@@ -81,7 +81,7 @@ fn inflate(materials: &Compound) -> Option<Leaves<'_>> {
     Some(leaves)
 }
 
-fn compact(mut leaves: Leaves<'_>) -> Compound {
+pub(crate) fn compact(mut leaves: Leaves<'_>) -> Compound {
     let mut output = Compound::new();
     for (name, slots) in GROUPS {
         if let Some(id) = leaves[slots[0]]
