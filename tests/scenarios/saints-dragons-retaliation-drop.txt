@@ -12,6 +12,7 @@ await 10 Set minecraft:overworld to 18000
 cmd tp tester 1034.5 100 1029.5
 cmd forceload add 1013 1013 1037 1037
 await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+# Check effective hunger after each merge: a spawn can already be at 70.
 # Hunger 70 allows eating, but is above the 60 threshold for starting a hunt.
 # After each counterattack wait out the 60-tick fresh-drop search window.
 # Reuse the arena only after both the previous dragon and its drops are gone.
@@ -30,7 +31,7 @@ cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 # Keep the hit deterministic, not a test of the 35% reactive dodge.
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70},"saintsdragons:raevyx_combat":{ai_dodge_cooldown:200}}}
-await 10 Modified entity data
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 cmd summon minecraft:pig 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Pig
 cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
@@ -59,7 +60,7 @@ await 10 Added tag
 cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
-await 10 Modified entity data
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 cmd summon minecraft:cow 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Cow
 cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
@@ -88,7 +89,7 @@ await 10 Added tag
 cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
-await 10 Modified entity data
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 cmd summon minecraft:chicken 1025.5 100 1028 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Chicken
 cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
@@ -117,7 +118,7 @@ await 10 Added tag
 cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
-await 10 Modified entity data
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 cmd summon minecraft:pig 1025.5 100 1031.0 {Health:1f,NoAI:1b,Tags:["challenger"]}
 await 10 Summoned new Pig
 cmd damage @e[tag=hunger_test,limit=1] 1 minecraft:mob_attack by @e[tag=challenger,limit=1]
@@ -146,7 +147,7 @@ await 10 Added tag
 cmd tp @e[tag=hunger_test,limit=1] 1025.5 100 1025.5 0 0
 await 10 Teleported Ravager
 cmd data merge entity @e[tag=hunger_test,limit=1] {data:{"saintsdragons:hunger":{Hunger:70}}}
-await 10 Modified entity data
+await-cmd 10 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 # A shallow basin holds still water. On a flat platform, currents can
 # move a surviving drop beyond the search radius within the 80 ticks.
 cmd fill 1023 98 1023 1028 98 1031 minecraft:bedrock
@@ -171,6 +172,6 @@ await 90 commands\.tick\.sprint\.report
 await-cmd 5 has the following entity data: 70$ && data get entity @e[tag=hunger_test,limit=1] data."saintsdragons:hunger".Hunger
 await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1028,distance=..10,nbt={Item:{id:"minecraft:cod"}}]
 cmd tick unfreeze
-reject-log (?i)saintsdragons:(raevyx|varasuchus|cindervane|ignivorus|volitans)_eat|panicked|failed to register|\[bot\] error
+reject-log (?i)entity\.generic\.eat|saintsdragons:(raevyx|varasuchus|cindervane|ignivorus|volitans)_eat|panicked|failed to register|\[bot\] error
 bot quit
 stop
