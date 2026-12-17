@@ -472,6 +472,10 @@ class ReadRegistrations {
             variantSites(model, owner);
             return;
         }
+        if (mode.equals("--factory-services")) {
+            serviceFactorySites(model, owner);
+            return;
+        }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
         boolean entities = mode.equals("--entities") || mode.equals("--behavior");
@@ -874,6 +878,52 @@ class ReadRegistrations {
                 if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized variant sites");
             }
             if (row.indexOf("\tJOIN ") >= 0 || row.indexOf("\tGET ") >= 0) emitGoal(row);
+        }
+    }
+
+
+    // Source-only witnesses for local ServiceLoader BlockEntityType suppliers.
+    // Keep class literals and verified lambda shapes out of existing table formats.
+    static void serviceFactorySites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        final String bootstrapType = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                + "Ljava/lang/invoke/CallSite;";
+        final String access = model.flags().has(java.lang.reflect.AccessFlag.INTERFACE) ? "INTERFACE"
+                : model.flags().has(java.lang.reflect.AccessFlag.ABSTRACT) ? "ABSTRACT" : "CLASS";
+        emitGoal(new StringBuilder(owner).append("\t<factory-service>\t-\t").append(access)
+                .append(model.flags().has(java.lang.reflect.AccessFlag.PUBLIC) ? "\tPUBLIC" : ""));
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (name.equals("?") || type.equals("?")) continue;
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+            boolean isPublic = method.flags().has(java.lang.reflect.AccessFlag.PUBLIC);
+            if (isPublic) row.append("\tPUBLIC");
+            int start = row.length();
+            if (method.code().isPresent() && method.code().get().exceptionHandlers().isEmpty()) {
+                int pc = -1;
+                for (var element : method.code().get()) {
+                    if (!(element instanceof Instruction)) continue;
+                    ++pc;
+                    if (element instanceof ConstantInstruction c && c.constantValue() instanceof ClassDesc cls) {
+                        row.append("\tLITERAL ").append(pc).append(' ').append(symbol(cls.descriptorString()));
+                    } else if (element instanceof InvokeDynamicInstruction d) {
+                        var bootstrap = d.bootstrapMethod();
+                        if (bootstrap.kind() == DirectMethodHandleDesc.Kind.STATIC
+                                && bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
+                                && bootstrap.methodName().equals("metafactory") && bootstrap.lookupDescriptor().equals(bootstrapType)
+                                && d.bootstrapArgs().size() == 3
+                                && d.bootstrapArgs().getFirst() instanceof java.lang.constant.MethodTypeDesc erased
+                                && d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc
+                                && d.bootstrapArgs().get(2) instanceof java.lang.constant.MethodTypeDesc target) {
+                            row.append("\tSAM ").append(pc).append(' ').append(symbol(erased.descriptorString()))
+                                    .append(' ').append(symbol(target.descriptorString()));
+                        }
+                    }
+                    if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized service factory sites");
+                }
+            }
+            if (isPublic || row.length() > start) emitGoal(row);
         }
     }
 

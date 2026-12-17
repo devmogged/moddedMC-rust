@@ -73,7 +73,9 @@ Storage Drawers 13.11.4 adds **138 IDs at 17 review sites**. It traces 91 captur
 
 Return analysis proves that 84 of these suppliers return the allocation after a same-receiver setter; 54 return it directly. A declared superclass result must follow the exact class chain in the release. Missing methods, replacements, conditional paths and unknown casts stay review-only. Five other blockstates were already named by direct factory evidence. The lone asset with no matched registration in these scans is `keybutton_personel.json`; do not guess a binding from its spelling. These are Java source results, not loader behavior or native gameplay parity.
 
-The four locked archives retain all 221 earlier rows; no extra sites appeared for the other three. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
+The separate `block_entity_factory_links` section follows two of those builder sites to precise source inputs. In Storage Drawers 13.11.4, `trim` passes the actual `framed_trim` block holder and references `PlatformBlockEntityTrim`; `framing_table` passes the framing-table holder and references `BlockEntityFramingTable`. Each has a literal block array, an exact supplier method reference and a single hash-pinned local service declaration. This records the archive's declared provider, not which provider an external classpath selects. Dynamic drawer-block lists, persistence and native block-entity behavior remain unproven.
+
+The locked archives retain all 221 original factory rows. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
 
 ```sh
 python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.lock.json \

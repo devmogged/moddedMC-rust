@@ -45,14 +45,15 @@ def writes_this(code, declaring, descriptor):
     return writes
 
 
-class ReceiverIndex:
-    """A bounded, hash-checked read of exact allocation classes and local superclasses."""
+class ClassIndex:
+    """Hash-checked exact class members; never load a release class in the JVM."""
 
-    def __init__(self, archive, hashes):
+    def __init__(self, archive, hashes, readers):
         self.archive = archive
         self.hashes = hashes
         self.loaded = set()
-        self.methods = {}
+        self.readers = readers
+        self.tables = {mode: {} for mode in readers}
 
     def add(self, names):
         todo = sorted(set(names) - self.loaded)
@@ -77,10 +78,19 @@ class ReceiverIndex:
             reader("class", entry, body)
             selected[owner] = reader
         self.loaded.update(todo)
-        for owner, methods in zip(selected, method_groups(list(selected.values()), "--factory-receivers"), strict=True):
-            if (owner, "<receiver>", "-") not in methods or any(k[0] != owner for k in methods):
-                raise ValueError("receiver class name differs from its release entry")
-            self.methods.update(methods)
+        for mode, marker in self.readers.items():
+            for owner, methods in zip(selected, method_groups(list(selected.values()), mode), strict=True):
+                if not any(k[:2] == (owner, marker) for k in methods) or any(k[0] != owner for k in methods):
+                    raise ValueError("class name differs from its release entry")
+                self.tables[mode].update(methods)
+
+
+class ReceiverIndex(ClassIndex):
+    """The existing bounded receiver-dispatch view."""
+
+    def __init__(self, archive, hashes):
+        super().__init__(archive, hashes, {"--factory-receivers": "<receiver>"})
+        self.methods = self.tables["--factory-receivers"]
 
 
 def returned(families, jar, hashes):

@@ -31,6 +31,8 @@ def summarize(report):
                 item_guard_sha256=fingerprint(report.get("item_guards", [])),
                 block_item_links=len(report.get("block_item_links", [])),
                 block_item_sha256=fingerprint(report.get("block_item_links", [])),
+                block_entity_factory_links=len(report.get("block_entity_factory_links", [])),
+                block_entity_factory_sha256=fingerprint(report.get("block_entity_factory_links", [])),
                 guarded_compost_sites=len(report.get("guarded_compost", [])),
                 guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
 
