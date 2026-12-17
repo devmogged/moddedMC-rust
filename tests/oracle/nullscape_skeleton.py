@@ -18,6 +18,7 @@ from pathlib import Path
 import struct
 
 import nullscape_saved as saved
+import nullscape_seed as seed
 import nullscape_terrain as terrain
 
 SITES = {
@@ -93,7 +94,10 @@ def predict(pack, site, bounds):
 def reference(java, pack):
     saved.check_jar(java)
     terrain.read_run(java, pack, java=True)
-    for site, (coords, *_) in SITES.items():
+    for site, (coords, origin, rotation, processor) in SITES.items():
+        drawn = seed.skeleton_start(pack, coords)
+        if drawn != (origin, rotation, "nullscape:skeleton/2", f"nullscape:{processor}"):
+            raise ValueError(f"{site}: unexpected release candidate or jigsaw draw: {drawn}")
         record = saved.chunk(java / saved.REGION, *coords, status="minecraft:structure_starts")
         bounds = start(record, site)
         yield site, bounds, predict(pack, site, bounds)
