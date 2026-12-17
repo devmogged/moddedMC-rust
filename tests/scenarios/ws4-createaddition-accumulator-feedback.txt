@@ -38,12 +38,37 @@ await-cmd 12 ^1026, 100, 1027 has the following block data: 8$ && data get block
 cmd data merge block 1025 100 1025 {EnergyContent:{energy:0}}
 await-cmd 10 ^1025, 100, 1024 has the following block data: 0$ && data get block 1025 100 1024 OutputSignal
 await-cmd 10 ^1026, 100, 1027 has the following block data: 0$ && data get block 1026 100 1027 OutputSignal
-# Remove the actual queried member while it is powered. A stale cached
-# controller cannot keep that member's comparator or wire lit.
-cmd data merge block 1025 100 1025 {EnergyContent:{energy:4000000}}
-await-cmd 10 ^1026, 100, 1027 has the following block data: 8$ && data get block 1026 100 1027 OutputSignal
+# Start at 6.5m/8m. With one member gone, the three remaining 2m
+# cells are filled in released split order; only 0.5m excess is lost.
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:6500000}}
+await-cmd 10 ^1025, 100, 1024 has the following block data: 12$ && data get block 1025 100 1024 OutputSignal
+await-cmd 10 ^1026, 100, 1027 has the following block data: 12$ && data get block 1026 100 1027 OutputSignal
 cmd setblock 1026 100 1026 minecraft:air
 await-cmd 10 ^1026, 100, 1027 has the following block data: 0$ && data get block 1026 100 1027 OutputSignal
 await-cmd 10 ^Test passed$ && execute if block 1026 100 1026 minecraft:air if block 1026 100 1028 minecraft:redstone_wire[power=0]
+await-cmd 10 ^1025, 100, 1025 has the following block data: 2000000$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 10 ^1025, 100, 1026 has the following block data: 2000000$ && data get block 1025 100 1026 EnergyContent.energy
+await-cmd 10 ^1026, 100, 1025 has the following block data: 2000000$ && data get block 1026 100 1025 EnergyContent.energy
+await-cmd 10 ^1025, 100, 1024 has the following block data: 15$ && data get block 1025 100 1024 OutputSignal
+# Restore the missing member. Four cells re-form with exactly 6m/8m;
+# both no-longer-cached comparators see the new common controller.
+cmd setblock 1026 100 1026 createaddition:modular_accumulator
+await-cmd 12 ^1025, 100, 1025 has the following block data: 8000000$ && data get block 1025 100 1025 EnergyCapacity
+await-cmd 12 ^1025, 100, 1025 has the following block data: 6000000$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 12 ^1026, 100, 1026 has the following block data: .*1025.*100.*1025 && data get block 1026 100 1026 Controller
+await-cmd 12 ^1025, 100, 1024 has the following block data: 11$ && data get block 1025 100 1024 OutputSignal
+await-cmd 12 ^1026, 100, 1027 has the following block data: 11$ && data get block 1026 100 1027 OutputSignal
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1023 minecraft:redstone_wire[power=11] if block 1026 100 1028 minecraft:redstone_wire[power=11]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026
+await-cmd 12 ^1025, 100, 1025 has the following block data: 6000000$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 12 ^1026, 100, 1026 has the following block data: .*1025.*100.*1025 && data get block 1026 100 1026 Controller
+await-cmd 12 ^1025, 100, 1024 has the following block data: 11$ && data get block 1025 100 1024 OutputSignal
+await-cmd 12 ^1026, 100, 1027 has the following block data: 11$ && data get block 1026 100 1027 OutputSignal
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1023 minecraft:redstone_wire[power=11] if block 1026 100 1028 minecraft:redstone_wire[power=11]
 reject-log (?i)panicked|trapped|failed to register|accumulator rollback failed
 stop

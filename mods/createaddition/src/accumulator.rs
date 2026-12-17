@@ -352,6 +352,7 @@ pub(crate) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_dynamic_comparator_output()?;
     api.require_extension(content::WorldExtension::ComparatorOutputUpdate)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::MovementProperties)?;
@@ -557,6 +558,27 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     });
 }
 
+fn match_written_member(
+    current: &EntitySnapshot,
+    old: &EntitySnapshot,
+    state: u32,
+    nbt: &[u8],
+) -> bool {
+    current.incarnation == old.incarnation && current.state == state && current.nbt == nbt
+}
+
+fn matches_written_member(
+    world: World<'_>,
+    pos: Pos,
+    old: &EntitySnapshot,
+    state: u32,
+    nbt: &[u8],
+) -> bool {
+    world
+        .entity_snapshot(pos)
+        .is_some_and(|current| match_written_member(&current, old, state, nbt))
+}
+
 /// Each affected entity is preflighted and compare-written. Preserve unrelated
 /// NBT; rollback only our exact writes if a later member changes underneath us.
 fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
@@ -598,39 +620,60 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
             changes.push(Change { p, old, new, state });
         }
     }
-    let written = changes
-        .iter()
-        .take_while(|c| world.compare_entity(c.p, &c.old, &c.new))
-        .count();
-    if written == changes.len() {
-        let updates: Vec<_> = changes
-            .iter()
-            .filter(|c| c.old.state != c.state)
-            .map(|c| BlockUpdate {
-                position: c.p,
-                state: c.state,
-                flags: content::UPDATE_CLIENTS,
-            })
-            .collect();
-        if updates.is_empty() || world.write(&updates) == updates.len() {
-            return true;
+    // Record each step separately. A member with accepted NBT but refused
+    // state publication still has an NBT write to undo.
+    let mut written = Vec::new();
+    for c in &changes {
+        if !world.compare_entity(c.p, &c.old, &c.new) {
+            break;
+        }
+        written.push((c, c.old.state));
+        if c.old.state != c.state {
+            // The member may have moved or been replaced since its NBT edit.
+            // Never publish the old accumulator projection into another block.
+            if !matches_written_member(world, c.p, &c.old, c.old.state, &c.new)
+                || !world.compare_transition(
+                    BlockUpdate {
+                        position: c.p,
+                        state: c.state,
+                        flags: content::UPDATE_CLIENTS,
+                    },
+                    c.old.state,
+                    None,
+                )
+            {
+                break;
+            }
+            if let Some((_, published)) = written.last_mut() {
+                *published = c.state;
+            }
         }
     }
-    for c in changes[..written].iter().rev() {
-        if let Some(current) = world.entity_snapshot(c.p)
-            && current.incarnation == c.old.incarnation
-            && current.nbt == c.new
-            && world.compare_entity(c.p, &current, &c.old.nbt)
+    if written.len() == changes.len()
+        && written.last().is_none_or(|(c, published)| *published == c.state)
+    {
+        return true;
+    }
+
+    for (c, published) in written.into_iter().rev() {
+        let restored_state = matches_written_member(world, c.p, &c.old, published, &c.new)
+            && (published == c.old.state
+                || world.compare_transition(
+                    BlockUpdate {
+                        position: c.p,
+                        state: c.old.state,
+                        flags: content::UPDATE_CLIENTS,
+                    },
+                    published,
+                    None,
+                ));
+        if !restored_state
+            || !world.entity_snapshot(c.p).is_some_and(|current| {
+                match_written_member(&current, &c.old, c.old.state, &c.new)
+                    && world.compare_entity(c.p, &current, &c.old.nbt)
+            })
         {
-            if current.state != c.old.state {
-                world.write(&[BlockUpdate {
-                    position: c.p,
-                    state: c.old.state,
-                    flags: content::UPDATE_CLIENTS,
-                }]);
-            }
-        } else {
-            moddedmc_api::error("createaddition accumulator rollback failed")
+            moddedmc_api::error("createaddition accumulator rollback failed");
         }
     }
     false
