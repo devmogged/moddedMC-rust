@@ -1,5 +1,5 @@
 # -Seed 1799152104185914547
-# A consumed stew frees slot 6 for the bowl. Its tagged neighbor in slot 7
+# A stew grants night vision and frees slot 6 for the bowl. Its tagged neighbor in slot 7
 # and the water in slot 8 must stay put, including after a server restart.
 mods target\mods\recruits.mmc
 start
@@ -40,15 +40,15 @@ bot cmd recruits shields-down
 await 15 Updated 1|updated 1/1
 cmd tick freeze
 await 15 The game is frozen
-cmd item replace entity alice hotbar.0 with minecraft:mushroom_stew 1
+cmd item replace entity alice hotbar.0 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]] 1
 cmd item replace entity alice hotbar.1 with minecraft:golden_apple[minecraft:custom_data={ration:337}] 2
 cmd item replace entity alice hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}] 1
 bot cmd recruits inventory @e[tag=medic,limit=1]
-bot expect inventory-within 10 slot 45 minecraft:mushroom_stew 1
-await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:mushroom_stew 1
+bot expect inventory-within 10 slot 45 minecraft:suspicious_stew 1
+await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:suspicious_stew 1
 bot inventory-click 45 shift-left
-bot expect inventory-within 10 slot 6 minecraft:mushroom_stew 1
-await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:mushroom_stew 1
+bot expect inventory-within 10 slot 6 minecraft:suspicious_stew 1
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:suspicious_stew 1
 bot expect inventory-within 10 slot 46 minecraft:golden_apple 2
 await 15 \[bot\] did: expect inventory-within 10 slot 46 minecraft:golden_apple 2
 bot inventory-click 46 shift-left
@@ -60,14 +60,14 @@ bot inventory-click 47 shift-left
 bot expect inventory-within 10 slot 8 minecraft:potion 1
 await 15 \[bot\] did: expect inventory-within 10 slot 8 minecraft:potion 1
 bot inventory-close
-await-cmd 15 No items were found on player alice && clear alice minecraft:mushroom_stew 0
+await-cmd 15 No items were found on player alice && clear alice minecraft:suspicious_stew 0
 # Read a distant item's age rather than guessing how many ticks fit in a wall-clock wait.
 cmd summon minecraft:item 1033.5 101.2 1033.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
 await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
 cmd tick step 20
 await-cmd 15 has the following entity data: 20s$ && data get entity @e[tag=clock,limit=1] Age
 cmd data get entity @e[tag=medic,limit=1] equipment.offhand.id
-await 10 has the following entity data: "minecraft:mushroom_stew"$
+await 10 has the following entity data: "minecraft:suspicious_stew"$
 bot cmd recruits inventory @e[tag=medic,limit=1]
 bot expect inventory-within 10 slot 6 minecraft:bowl 1
 await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:bowl 1
@@ -78,6 +78,8 @@ await 15 \[bot\] did: expect inventory-within 10 slot 8 minecraft:potion 1
 bot inventory-close
 cmd tick step 40
 await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] active_effects[{id:"minecraft:night_vision"}].id
+await 10 Villager has the following entity data: "minecraft:night_vision"$
 await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
 cmd tick unfreeze
 cmd save-all flush
@@ -94,6 +96,8 @@ bot physics manual
 await 10 \[bot\] did: physics manual
 cmd tp alice 1025.5 101 1024.5
 await-cmd 45 ^Test passed && execute if entity @e[tag=medic,limit=1]
+cmd data get entity @e[tag=medic,limit=1] active_effects[{id:"minecraft:night_vision"}].id
+await 10 Villager has the following entity data: "minecraft:night_vision"$
 await-cmd 15 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
 bot cmd recruits inventory @e[tag=medic,limit=1]
 bot expect inventory-within 10 slot 1 minecraft:shield 1

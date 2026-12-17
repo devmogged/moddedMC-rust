@@ -30,7 +30,7 @@ pub(super) fn using_offhand(mob: Entity<'_>) -> bool {
 }
 
 /// Preserve the old reserve policy for special offhands and for food whose
-/// custom components might change native duration, effects or remainders.
+/// custom components override the native use or its planned remainder.
 pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
     if state.equipment[1]
         .as_deref()
@@ -41,18 +41,24 @@ pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
     let Ok(Value::Compound(data)) = fastnbt::from_bytes::<Value>(stack) else {
         return false;
     };
-    matches!(data.get("id"), Some(Value::String(id)) if id.starts_with("minecraft:"))
+    let Some(Value::String(item)) = data.get("id") else {
+        return false;
+    };
+    item.starts_with("minecraft:")
         && match data.get("components") {
             None => true,
-            Some(Value::Compound(patch)) => patch.keys().all(|id| {
-                matches!(
-                    id.as_str(),
+            Some(Value::Compound(patch)) => {
+                patch.keys().all(|component| match component.as_str() {
                     "minecraft:custom_data"
-                        | "minecraft:custom_name"
-                        | "minecraft:item_name"
-                        | "minecraft:lore"
-                )
-            }),
+                    | "minecraft:custom_name"
+                    | "minecraft:item_name"
+                    | "minecraft:lore" => true,
+                    // This is the vanilla recipe's effect payload, not an
+                    // override of its use duration or single bowl remainder.
+                    "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
+                    _ => false,
+                })
+            }
             _ => false,
         }
 }
@@ -121,5 +127,34 @@ pub(super) fn finish(mob: Entity<'_>, state: &Recruit, kind: Use) {
     }
     if let Some(shield) = shields().get_mut(&mob.id()) {
         shield.consuming = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn only_stew_admits_its_native_effect_payload_without_overriding_use() {
+        let state = Recruit::new(model::Class::Shieldman, [0.; 3]);
+        let candidate = |item: &str, component: &str| {
+            let mut data = HashMap::from([
+                ("id", Value::String(item.to_owned())),
+                ("count", Value::Int(1)),
+            ]);
+            data.insert(
+                "components",
+                Value::Compound(HashMap::from([(component.to_owned(), Value::List(vec![]))])),
+            );
+            fastnbt::to_bytes(&data).unwrap()
+        };
+        let stew = "minecraft:suspicious_stew";
+        let effects = "minecraft:suspicious_stew_effects";
+        assert!(native_meal(&state, &candidate(stew, effects)));
+        assert!(!native_meal(&state, &candidate("minecraft:apple", effects)));
+        for key in ["minecraft:consumable", "minecraft:use_remainder"] {
+            assert!(!native_meal(&state, &candidate(stew, key)));
+        }
     }
 }
