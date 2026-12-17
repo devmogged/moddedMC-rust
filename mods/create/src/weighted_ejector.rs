@@ -14,7 +14,7 @@ use crate::belt_inventory::{TransportedItemStack, count};
 use fastnbt::Value;
 use serde::{Deserialize, Serialize};
 
-use trajectory::{FlightSample, Trajectory};
+use trajectory::Trajectory;
 
 pub(crate) const ID: &str = "create:weighted_ejector";
 
@@ -75,8 +75,14 @@ impl Flight {
             .is_some_and(|line| f64::from(self.elapsed) >= line.duration())
     }
 
-    fn sample(&self) -> Option<FlightSample> {
-        Some(self.target.trajectory()?.sample(f64::from(self.elapsed)))
+    fn position(&self, source: moddedmc_api::Pos, tick: f64) -> Option<[f64; 3]> {
+        let sample = self.target.trajectory()?.sample(tick);
+        let [x, _, z] = *crate::kinetics::FACES.get(usize::from(self.target.facing))?;
+        Some([
+            f64::from(source.x) + 0.5 + f64::from(x) * sample.horizontal,
+            f64::from(source.y) + 0.5 + sample.vertical,
+            f64::from(source.z) + 0.5 + f64::from(z) * sample.horizontal,
+        ])
     }
 }
 
@@ -617,7 +623,18 @@ mod tests {
         assert!(state.held_item.is_none());
         assert_eq!(state.launched_items[0].item, marker);
         assert!(state.prepare_settlement(0).is_none());
-        assert!(state.launched_items[0].sample().is_some());
+        let source = moddedmc_api::Pos {
+            x: 200,
+            y: 64,
+            z: -5,
+        };
+        assert_eq!(
+            state.launched_items[0].position(source, 0.0),
+            Some([200.5, 64.5, -4.5])
+        );
+        let after = state.launched_items[0].position(source, 1.0).unwrap();
+        assert!(after[0] > 200.5 && after[1] > 64.5);
+        assert_eq!(after[2], -4.5);
         let saved = fastnbt::to_bytes(&state).unwrap();
         let mut reopened: Saved = fastnbt::from_bytes(&saved).unwrap();
         for _ in 0..32 {

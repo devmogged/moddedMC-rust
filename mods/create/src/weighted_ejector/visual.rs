@@ -118,15 +118,9 @@ impl View {
         self.flying
             .resize_with(saved.launched_items.len(), Part::default);
         for (part, flight) in self.flying.iter_mut().zip(&saved.launched_items) {
-            let Some(sample) = flight.sample() else {
+            let Some(pos) = flight.position(pos, f64::from(flight.elapsed)) else {
                 continue;
             };
-            let [x, _, z] = FACES[usize::from(flight.target.facing)];
-            let pos = [
-                center[0] + f64::from(x) * sample.horizontal,
-                center[1] + sample.vertical,
-                center[2] + f64::from(z) * sample.horizontal,
-            ];
             if let Ok(bytes) = fastnbt::to_bytes(&flight.item) {
                 part.update(world, displays, &bytes, item_display(pos, 0, false));
             }
