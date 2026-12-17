@@ -23,13 +23,28 @@ await 10 Modified entity data
 # DragonEntity.isAlly excludes village defenders. Use a hostile with the same 100 HP.
 cmd summon minecraft:husk 1025.5 120 1030.5 {NoAI:1b,attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:armor",base:0d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f,Tags:["volitans_melee_probe"]}
 await 10 Summoned new Husk
-cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+# Shallow water suppresses the 35% land-only reactive dodge. Keep the
+# water confined below the surface so it cannot sweep the target away.
+cmd fill 1024 118 1024 1026 118 1026 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1024 119 1024 1026 119 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 119.2 1025.5 0 0
 await 10 Teleported Ravager
 wait 1
 cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b,data:{"saintsdragons:volitans_combat":{ready:[0L,0L,0L,9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
 await 10 Modified entity data
+cmd tick freeze
+await 10 The game is frozen
 cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=volitans_melee_probe,limit=1]
 await 10 Applied 1 damage to Ravager
+# Restore the dry test lane before any AI decision.
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Ravager
+cmd fill 1024 119 1024 1026 119 1026 minecraft:stone
+await 10 Successfully filled
+cmd tick unfreeze
+await 10 The game is running normally
 await-cmd 12 has the following entity data: "?(bite|claw|horn_gore)"? && data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
 await-cmd 12 Husk has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f && data get entity @e[tag=volitans_melee_probe,limit=1] Health
 cmd kill @e[tag=volitans_melee_probe,limit=1]
@@ -55,19 +70,32 @@ cmd execute unless entity @e[tag=volitans_probe,nbt={active_effects:[{id:"minecr
 wait 0.25
 expect Test passed
 cmd kill @e[tag=poison_control,limit=1]
-cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b}
 cmd tp tester 1029.5 121 1033.5
-cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+# Re-use the same still-water contact for the second sourced hit.
+cmd fill 1024 119 1024 1026 119 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 119.2 1025.5 0 0
+await 10 Teleported Ravager
+wait 1
 # A live, poison-susceptible attacker rather than an allied villager.
 cmd summon minecraft:cow 1025.5 120 1047.5 {NoAI:1b,Tags:["orb_probe"]}
 cmd attribute @e[tag=orb_probe,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=orb_probe,limit=1] {Health:100f}
-cmd data merge entity @e[tag=volitans_probe,limit=1] {data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b,data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
 # Slow the simulation to observe the brief, persistent nonliving projectile.
 cmd tick rate 5
 await 10 Set the target tick rate
+cmd tick freeze
+await 10 The game is frozen
 cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=orb_probe,limit=1]
 await 10 Applied 1 damage to Ravager
+# Restore the dry test lane before any AI decision.
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Ravager
+cmd fill 1024 119 1024 1026 119 1026 minecraft:stone
+await 10 Successfully filled
+cmd tick unfreeze
+await 10 The game is running normally
 await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 cmd tick rate 20
 await 10 Set the target tick rate
