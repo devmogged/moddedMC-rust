@@ -137,6 +137,8 @@ route is `moddedmc:mobs.on_death` to
 `moddedmc:mob_health.set_death_animation_ticks`, using the existing
 optional interface when present.
 
+For an asset-free source review, run `python3 -B mods/legendary-monsters/tools/knight_hook_receipt.py`. It checks the release pin, mechanics gap, SDK/native source seam and ordered 59→60 / 99→100 scenario and loot witnesses. The JSON is `reviewed_static` with `importer_visibility: unobserved` and `runnable_actions: false`; it is not `--hooks` discovery, an inherited-class inference, a `port_plan` binding, or live evidence. It leaves disabled, client-only, and ambiguous stock triage untouched.
+
 Select the tests explicitly through the importer, using a known package and
 a separately verified compatible test host:
 
