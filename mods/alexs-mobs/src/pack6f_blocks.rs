@@ -9,12 +9,13 @@ use moddedmc_api::{
     entities::{self, ENTITY_LIVING},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     item_input::{self, Offer},
+    multi_entity_cas::{self, Participant},
     player_transactions::BlockEntityEdit,
     stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{LazyLock, Mutex},
 };
 
@@ -36,6 +37,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::ContentEntityTransaction)?;
     interaction::require()?.require_extension(InteractionExtension::HandBlockTransaction)?;
     block_output::require_positioned()?;
+    multi_entity_cas::require()?;
     moddedmc_api::effects::require()?.require_particle_options()?;
     let physics = block_physics::require()?;
     physics.require_step()?;
@@ -596,6 +598,28 @@ impl Capsid {
         Some((converted, remainder))
     }
 
+    fn lift_into_empty(&self, upper: &Self, item_limit: u32) -> Option<(Self, Self)> {
+        if upper.stack.is_some() {
+            return None;
+        }
+        let stack = self.stack.as_ref()?;
+        self.item_id()?;
+        let Value::Int(count) = stack.get("count")? else {
+            return None;
+        };
+        if !(1..=item_limit.min(64)).contains(&u32::try_from(*count).ok()?) {
+            return None;
+        }
+
+        Some((
+            Self::default(),
+            Self {
+                stack: Some(stack.clone()),
+                ..Self::default()
+            },
+        ))
+    }
+
     fn item_id(&self) -> Option<&str> {
         match self.stack.as_ref()?.get("id")? {
             Value::String(id) => Some(id),
@@ -775,7 +799,8 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
+type CapsidColumns = HashMap<Pos, CapsidRise>;
+static LOADED: LazyLock<Mutex<HashMap<usize, CapsidColumns>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -823,6 +848,100 @@ fn commit_capsid_conversion<T>(
     write_positioned(remainder, [x * 0.2 - 0.1, 0.2, z * 0.2 - 0.1])
 }
 
+// Java checks floatUpProgress >= 1 before adding 0.05f; the twentieth
+// addition crosses 1 and the twenty-first eligible tick tries the transfer.
+const CAPSID_LIFT_TICKS: u8 = 21;
+
+#[derive(Default)]
+struct CapsidRise {
+    pair: Option<(u64, u64)>,
+    ticks: u8,
+}
+
+impl CapsidRise {
+    fn attempt(&mut self, lower: u64, upper: u64) -> bool {
+        if lower == 0 || upper == 0 {
+            *self = Self::default();
+            return false;
+        }
+        let pair = Some((lower, upper));
+        if self.pair != pair {
+            *self = Self { pair, ticks: 0 };
+        }
+        self.ticks += 1;
+        if self.ticks == CAPSID_LIFT_TICKS {
+            self.ticks = 0;
+            return true;
+        }
+        false
+    }
+}
+
+fn tick_capsid_lift(
+    world: World<'_>,
+    rise: &mut CapsidRise,
+    (lower_pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
+    (upper_pos, upper_state): (Pos, u32),
+) {
+    let Some(upper) = world
+        .entity_snapshot(upper_pos)
+        .filter(|upper| upper.state == upper_state)
+    else {
+        *rise = CapsidRise::default();
+        return;
+    };
+    if !rise.attempt(lower.incarnation, upper.incarnation) {
+        return;
+    }
+    let Ok(destination) = fastnbt::from_bytes::<Capsid>(&upper.nbt) else {
+        return;
+    };
+    if destination.stack.is_some() {
+        return;
+    }
+    let (Some(bytes), Ok(stacks), Ok(cas)) = (
+        source
+            .stack
+            .as_ref()
+            .and_then(|stack| fastnbt::to_bytes(stack).ok()),
+        stacks::require(),
+        multi_entity_cas::require(),
+    ) else {
+        return;
+    };
+    let Some(info) = stacks.info(&bytes) else {
+        return;
+    };
+    let Some((cleared, mut received)) = source.lift_into_empty(&destination, info.max_count) else {
+        return;
+    };
+    if !received.bind_current_stack() {
+        return;
+    }
+    let (Some(debit), Some(credit)) = (cleared.replacement(lower), received.replacement(&upper))
+    else {
+        return;
+    };
+
+    // One durable decision owns the entire tagged stack; never clear the
+    // lower cell or insert into the upper separately if this rejects.
+    cas.compare(
+        world,
+        &[
+            Participant {
+                position: lower_pos,
+                expected: lower,
+                replacement: &debit,
+            },
+            Participant {
+                position: upper_pos,
+                expected: &upper,
+                replacement: &credit,
+            },
+        ],
+    );
+}
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
@@ -842,22 +961,26 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
-            positions.insert(event.position);
+            positions.entry(event.position).or_default();
         } else {
             positions.remove(&event.position);
         }
     }
-    for &pos in &positions {
+    for (&pos, rise) in &mut positions {
         let Some(snapshot) = world.entity_snapshot(pos) else {
+            *rise = CapsidRise::default();
             continue;
         };
         if !is_block(c, snapshot.state, CAPSID) {
+            *rise = CapsidRise::default();
             continue;
         }
         let Ok(mut data) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
+            *rise = CapsidRise::default();
             continue;
         };
         if data.item_id().is_none() {
+            *rise = CapsidRise::default();
             continue;
         }
         let above = Pos {
@@ -865,9 +988,15 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             ..pos
         };
         let mut state = [0];
-        if !world.read(&[above], &mut state) || is_block(c, state[0], CAPSID) {
+        if !world.read(&[above], &mut state) {
+            *rise = CapsidRise::default();
             continue;
         }
+        if is_block(c, state[0], CAPSID) {
+            tick_capsid_lift(world, rise, (pos, &snapshot, &data), (above, state[0]));
+            continue;
+        }
+        *rise = CapsidRise::default();
         let migrating = data.capsid_recipe.is_none();
         if migrating {
             let legacy = data.stack.as_ref().and_then(legacy_capsid_recipe);
@@ -999,6 +1128,59 @@ mod capsid_conservation_tests {
             transform: 121,
             capsid_recipe: None,
         }
+    }
+
+    #[test]
+    fn lift_attempts_after_twenty_full_rise_ticks_and_resets_after_a_refusal() {
+        let mut rise = CapsidRise::default();
+        let mut java_progress = 0.0_f32;
+        for _ in 0..(CAPSID_LIFT_TICKS - 1) {
+            assert!(java_progress < 1.0);
+            assert!(!rise.attempt(11, 22));
+            java_progress += 0.05;
+        }
+        assert!(java_progress >= 1.0);
+        assert!(rise.attempt(11, 22));
+        for _ in 0..(CAPSID_LIFT_TICKS - 1) {
+            assert!(!rise.attempt(11, 22));
+        }
+        assert!(rise.attempt(11, 22));
+    }
+
+    #[test]
+    fn a_new_cell_incarnation_or_invalid_pair_cannot_inherit_a_ready_lift() {
+        for replacement in [(12, 22), (11, 23), (0, 22), (11, 0)] {
+            let mut rise = CapsidRise::default();
+            for _ in 0..(CAPSID_LIFT_TICKS - 1) {
+                assert!(!rise.attempt(11, 22));
+            }
+            assert!(!rise.attempt(replacement.0, replacement.1));
+            if replacement.0 == 0 || replacement.1 == 0 {
+                assert!(!rise.attempt(11, 22));
+            }
+        }
+    }
+
+    #[test]
+    fn lift_moves_the_entire_tagged_stack_and_rejects_nonempty_or_invalid_inputs() {
+        let source = input(64);
+        let (lower, upper) = source.lift_into_empty(&Capsid::default(), 64).unwrap();
+        assert!(lower.stack.is_none());
+        assert_eq!(lower.transform, 0);
+        assert_eq!(upper.stack, source.stack);
+        assert_eq!(upper.transform, 0);
+        assert!(upper.capsid_recipe.is_none());
+        assert!(source.lift_into_empty(&input(1), 64).is_none());
+        assert!(source.lift_into_empty(&Capsid::default(), 63).is_none());
+        assert!(input(65).lift_into_empty(&Capsid::default(), 127).is_none());
+        assert!(input(-1).lift_into_empty(&Capsid::default(), 64).is_none());
+        let mut malformed = input(2);
+        malformed
+            .stack
+            .as_mut()
+            .unwrap()
+            .insert("count".into(), Value::Byte(2));
+        assert!(malformed.lift_into_empty(&Capsid::default(), 64).is_none());
     }
 
     #[test]
