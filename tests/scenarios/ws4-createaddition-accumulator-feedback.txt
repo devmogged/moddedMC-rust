@@ -31,7 +31,8 @@ await 30 Saved the game
 stop
 
 start
-await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026
+cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026 if loaded 1030 101 1025
 await-cmd 12 ^1025, 100, 1025 has the following block data: 4000000$ && data get block 1025 100 1025 EnergyContent.energy
 await-cmd 12 ^1025, 100, 1024 has the following block data: 8$ && data get block 1025 100 1024 OutputSignal
 await-cmd 12 ^1026, 100, 1027 has the following block data: 8$ && data get block 1026 100 1027 OutputSignal
@@ -82,7 +83,8 @@ await 30 Saved the game
 stop
 
 start
-await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026
+cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1026 if loaded 1030 101 1025
 await-cmd 12 ^1025, 100, 1025 has the following block data: 6000000$ && data get block 1025 100 1025 EnergyContent.energy
 await-cmd 12 ^1026, 100, 1026 has the following block data: .*1025.*100.*1025 && data get block 1026 100 1026 Controller
 await-cmd 12 ^1025, 100, 1024 has the following block data: 11$ && data get block 1025 100 1024 OutputSignal
