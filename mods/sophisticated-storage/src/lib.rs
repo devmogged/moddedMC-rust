@@ -2,7 +2,7 @@ mod auto_cooking;
 mod automation;
 mod blocks;
 mod compacting;
-#[cfg(test)]
+mod compression;
 mod compression_ledger;
 mod connectors;
 mod controller;
@@ -385,6 +385,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     };
+    if compression::blocks_fallback(&snapshot.nbt) {
+        return BlockUseResult::Fail;
+    }
     if packing::is_packed_bytes(&snapshot.nbt) {
         return if event.with_item && (event.main_hand || storage.is_limited()) {
             BlockUseResult::Fail
@@ -529,9 +532,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
     }
     view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
-            container
-                .page(view.page)
-                .is_some_and(|page| container.view(page) == view)
+            !compression::blocks_fallback(&container.snapshot.nbt)
+                && container
+                    .page(view.page)
+                    .is_some_and(|page| container.view(page) == view)
         })
 }
 
@@ -562,7 +566,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(page) = container.page(view.page) else {
         return;
     };
-    if container.view(page) != view {
+    if compression::blocks_fallback(&container.snapshot.nbt) || container.view(page) != view {
         return;
     }
     let Some(mut inventory) = container.inventory() else {

@@ -9,7 +9,7 @@ use moddedmc_api::{
 use crate::{
     API, MENU, View,
     blocks::{STORAGE, storage},
-    controller,
+    compression, controller,
     double_chests::Container,
     filters::{self, Transfer},
     inventory::{Compound, Inventory, stack_limit},
@@ -89,7 +89,10 @@ fn plan_inventory(
     entity: &[u8],
 ) -> Option<(&'static crate::blocks::Storage, Inventory)> {
     let storage = storage(state)?;
-    if crate::double_chests::is_double(state) || crate::packing::is_packed_bytes(entity) {
+    if crate::double_chests::is_double(state)
+        || crate::packing::is_packed_bytes(entity)
+        || compression::blocks_fallback(entity)
+    {
         return None;
     }
     let inventory = Inventory::read_storage(entity, storage)?;
@@ -170,6 +173,17 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         }
         let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
+        if compression::blocks_fallback(&container.snapshot.nbt) {
+            if !compression::active(storage, inventory.entity_data()) {
+                return None;
+            }
+            compression::quote_offer(offer.world, &mut inventory, offer.stack)?;
+            return Some(
+                offer.simulate
+                    || hopper.is_some()
+                        && compare_transfer(offer.world, &container, inventory, hopper, false),
+            );
+        }
         if !filters::allows(&inventory, offer.stack, Transfer::Input) {
             return None;
         }
@@ -200,6 +214,17 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
     };
     let mut inventory = container.inventory()?;
     let (_, resource) = inventory.preview(slot)?;
+    if compression::blocks_fallback(&container.snapshot.nbt) {
+        if !compression::active(container.storage, inventory.entity_data()) {
+            return None;
+        }
+        let expected = take.expected.unwrap_or(&resource);
+        let item = compression::quote_take(take.world, &mut inventory, slot, expected)?;
+        return (take.expected.is_none()
+            || hopper.is_some()
+                && compare_transfer(take.world, &container, inventory, hopper, false))
+        .then_some(item);
+    }
     if !filters::allows(&inventory, &resource, Transfer::Output) {
         return None;
     }
@@ -307,6 +332,7 @@ fn controller_containers(
     positions
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
+        .filter(|container| !compression::blocks_fallback(&container.snapshot.nbt))
 }
 
 fn controller_slot(
@@ -456,28 +482,38 @@ fn persist(
     voided: bool,
 ) -> Option<bool> {
     persist_inventory(world, container, inventory, slot, |inventory| {
-        let Some(request) = hopper else {
-            return container.commit(world, inventory);
-        };
-        let api = if voided {
-            containers::require_guarded_item_debit()
-        } else {
-            containers::require_ticking_mixed_item_transfer()
-        };
-        container.commit_with(inventory, |cells| {
-            api.is_ok_and(|transfer| {
-                transfer.compare_at(
-                    world,
-                    request.hopper,
-                    containers::NO_FACE,
-                    request.hopper_slot,
-                    request.hopper_state,
-                    request.expected,
-                    request.item,
-                    request.output_slot.is_some(),
-                    cells,
-                )
-            })
+        compare_transfer(world, container, inventory, hopper, voided)
+    })
+}
+
+fn compare_transfer(
+    world: World<'_>,
+    container: &Container,
+    inventory: Inventory,
+    hopper: Option<&HopperTransfer<'_>>,
+    voided: bool,
+) -> bool {
+    let Some(request) = hopper else {
+        return container.commit(world, inventory);
+    };
+    let api = if voided {
+        containers::require_guarded_item_debit()
+    } else {
+        containers::require_ticking_mixed_item_transfer()
+    };
+    container.commit_with(inventory, |cells| {
+        api.is_ok_and(|transfer| {
+            transfer.compare_at(
+                world,
+                request.hopper,
+                containers::NO_FACE,
+                request.hopper_slot,
+                request.hopper_state,
+                request.expected,
+                request.item,
+                request.output_slot.is_some(),
+                cells,
+            )
         })
     })
 }

@@ -1,0 +1,300 @@
+//! Bounded reversible chain lookup. Kept out of registration until all of the
+//! reserved slots' native access paths (notably the calculated menu) can fail closed.
+use fastnbt::Value;
+use moddedmc_api::{
+    content::World,
+    crafting::{self, Crafting},
+};
+
+use crate::{
+    compression_ledger::{self, Direction},
+    inventory::{Compound, Inventory, decode_stack},
+};
+
+const STORAGE_UPGRADE: &str = "sophisticatedstorage:compression_upgrade";
+const PHYSICAL_MODE: &str = "sophisticatedstorage:compression_physical_v1";
+
+/// A separate persisted mode prevents old/catalog-only upgrade items from
+/// silently acquiring a new storage interpretation. Native installation is
+/// intentionally still withheld until its refusal/removal surface is complete.
+pub(crate) fn blocks_fallback(bytes: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(bytes)
+        .ok()
+        .is_some_and(|data| data.contains_key(PHYSICAL_MODE))
+}
+
+pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
+    !storage.is_limited()
+        && storage.family == crate::blocks::Family::Barrel
+        && data.get(PHYSICAL_MODE) == Some(&Value::Byte(1))
+        && matches!(
+            crate::stack_upgrades::installed(data),
+            [Value::Compound(upgrade)] if crate::filters::item_id(upgrade) == Some(STORAGE_UPGRADE)
+                && upgrade.get("count") == Some(&Value::Int(1))
+        )
+}
+
+const DEFAULT_MAX: usize = 5;
+const DEFAULT_REVERSES: [(&str, u32, &str); 10] = [
+    ("glowstone", 4, "glowstone_dust"),
+    ("quartz_block", 4, "quartz"),
+    ("clay", 4, "clay_ball"),
+    ("snow_block", 4, "snowball"),
+    ("bricks", 4, "brick"),
+    ("nether_bricks", 4, "nether_brick"),
+    ("nether_wart_block", 9, "nether_wart"),
+    ("melon", 9, "melon_slice"),
+    ("packed_ice", 9, "ice"),
+    ("blue_ice", 9, "packed_ice"),
+];
+
+struct Chain {
+    templates: Vec<Vec<u8>>,
+    ratios: Vec<u32>,
+    items: Vec<Compound>,
+}
+
+fn plain(raw: &[u8]) -> Option<(Compound, u32)> {
+    let mut item = decode_stack(raw)?;
+    let Value::Int(count) = item.insert("count".into(), Value::Int(1))? else {
+        return None;
+    };
+    let Value::String(id) = item.get("id")? else {
+        return None;
+    };
+    let path = id.strip_prefix("minecraft:")?;
+    if item.len() != 2
+        || path.is_empty()
+        || path
+            .bytes()
+            .any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != b'_')
+    {
+        return None;
+    }
+    Some((item, u32::try_from(count).ok().filter(|&n| n > 0)?))
+}
+
+fn template(path: &str, count: u32) -> Compound {
+    Compound::from([
+        ("id".into(), Value::String(format!("minecraft:{path}"))),
+        ("count".into(), Value::Int(count as i32)),
+    ])
+}
+
+fn craft_exact(
+    craft: Crafting,
+    world: World<'_>,
+    size: u8,
+    item: &Compound,
+) -> Option<(Compound, u32)> {
+    let raw = fastnbt::to_bytes(item).ok()?;
+    let cells = usize::from(size).pow(2);
+    let recipe = craft.match_placement(world, size, size, &vec![raw; cells])?;
+    if recipe.cells.len() != cells || recipe.cells.iter().any(|cell| cell.remainder.is_some()) {
+        return None;
+    }
+    plain(&recipe.recipe.result)
+}
+
+fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
+    let (fine, ratio) = if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
+        .filter(|(fine, ratio)| fine != coarse && matches!(ratio, 4 | 9))
+    {
+        (fine, ratio)
+    } else {
+        let Value::String(id) = coarse.get("id")? else {
+            return None;
+        };
+        let path = id.strip_prefix("minecraft:")?;
+        let (_, ratio, result) = DEFAULT_REVERSES
+            .iter()
+            .find(|(input, _, _)| *input == path)?;
+        (template(result, 1), *ratio)
+    };
+    let size = if ratio == 9 { 3 } else { 2 };
+    // Even a configured upstream reverse requires the exact current forward
+    // recipe: missing/overridden recipes may not silently convert physical stock.
+    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio))
+}
+
+fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound> {
+    [3, 2].into_iter().find_map(|size| {
+        let (coarse, count) = craft_exact(craft, world, size, fine)?;
+        let ratio = u32::from(size).pow(2);
+        if count != 1
+            || &coarse == fine
+            || downward(craft, world, &coarse)? != (fine.clone(), ratio)
+        {
+            return None;
+        }
+        Some(coarse)
+    })
+}
+
+fn resolve(craft: Crafting, world: World<'_>, anchor: Compound) -> Option<Chain> {
+    resolve_with(
+        anchor,
+        |item| upward(craft, world, item),
+        |item| downward(craft, world, item),
+    )
+}
+
+fn resolve_with(
+    anchor: Compound,
+    mut up: impl FnMut(&Compound) -> Option<Compound>,
+    mut down: impl FnMut(&Compound) -> Option<(Compound, u32)>,
+) -> Option<Chain> {
+    let mut visited = vec![anchor.clone()];
+    let mut coarse = anchor.clone();
+    while let Some(next) = up(&coarse) {
+        if visited.len() == DEFAULT_MAX || visited.contains(&next) {
+            return None;
+        }
+        visited.push(next.clone());
+        coarse = next;
+    }
+    let mut items = vec![coarse];
+    let mut ratios = vec![1];
+    while let Some((next, ratio)) = down(items.last()?) {
+        if items.len() == DEFAULT_MAX || items.contains(&next) || !matches!(ratio, 4 | 9) {
+            return None;
+        }
+        items.push(next);
+        ratios.push(ratio);
+    }
+    if items.len() < 2
+        || !items.contains(&anchor)
+        || visited
+            .iter()
+            .rev()
+            .zip(&items)
+            .any(|(expected, found)| expected != found)
+    {
+        return None;
+    }
+    let templates = items
+        .iter()
+        .map(|t| fastnbt::to_bytes(t).ok())
+        .collect::<Option<_>>()?;
+    Some(Chain {
+        templates,
+        ratios,
+        items,
+    })
+}
+
+/// Run against a private Inventory candidate only. The caller must commit the
+/// block snapshot with the existing native hopper/external transfer journal.
+pub(crate) fn quote_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    incoming: &[u8],
+) -> Option<(usize, Vec<u8>)> {
+    quote_bank(world, inventory, None, incoming, Direction::Insert)
+}
+
+pub(crate) fn quote_take(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    slot: usize,
+    expected: &[u8],
+) -> Option<Vec<u8>> {
+    quote_bank(world, inventory, Some(slot), expected, Direction::Extract).map(|(_, paid)| paid)
+}
+
+fn quote_bank(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    selected: Option<usize>,
+    raw: &[u8],
+    direction: Direction,
+) -> Option<(usize, Vec<u8>)> {
+    let (input, qty) = plain(raw)?;
+    if qty != 1 || inventory.capacity() < DEFAULT_MAX {
+        return None;
+    }
+    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let anchor = if let Some(saved) = bank.iter().find_map(Option::as_deref) {
+        plain(saved)?.0
+    } else {
+        input.clone()
+    };
+    let chain = resolve(crafting::require().ok()?, world, anchor)?;
+    let slot = chain.items.iter().position(|item| *item == input)?;
+    if selected.is_some_and(|wanted| wanted != slot)
+        || bank[chain.items.len()..].iter().any(Option::is_some)
+    {
+        return None;
+    }
+    let api = crate::API.get()?;
+    let native_limits = chain
+        .templates
+        .iter()
+        .zip(&chain.ratios)
+        .map(|(encoded, ratio)| {
+            let capacity = api.stacks.info(encoded)?.max_count;
+            Some((capacity, *ratio))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let paid = compression_ledger::apply_physical_quote(
+        inventory,
+        0..chain.items.len(),
+        &chain.templates,
+        &bank[..chain.items.len()],
+        &native_limits,
+        slot,
+        raw,
+        direction,
+    )?;
+    Some((slot, paid))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interior_ice_anchor_resolves_the_exact_two_edges() {
+        let ice = template("ice", 1);
+        let packed = template("packed_ice", 1);
+        let blue = template("blue_ice", 1);
+        let up = |at: &Compound| {
+            if at == &ice {
+                Some(packed.clone())
+            } else if at == &packed {
+                Some(blue.clone())
+            } else {
+                None
+            }
+        };
+        let down = |at: &Compound| {
+            if at == &blue {
+                Some((packed.clone(), 9))
+            } else if at == &packed {
+                Some((ice.clone(), 9))
+            } else {
+                None
+            }
+        };
+        let chain = resolve_with(packed.clone(), up, down).unwrap();
+        assert_eq!(chain.items, [blue.clone(), packed, ice]);
+        assert_eq!(chain.ratios, [1, 9, 9]);
+        assert!(resolve_with(blue.clone(), |_| Some(blue.clone()), |_| None).is_none());
+    }
+
+    #[test]
+    fn unsupported_or_opaque_materials_never_enter_a_chain() {
+        let mut item = template("iron_ingot", 2);
+        assert_eq!(plain(&fastnbt::to_bytes(&item).unwrap()).unwrap().1, 2);
+        item.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("Marker".into(), Value::Int(1))])),
+            )])),
+        );
+        assert!(plain(&fastnbt::to_bytes(&item).unwrap()).is_none());
+        let one = template("stone", 1);
+        assert!(resolve_with(one, |_| None, |_| None).is_none());
+    }
+}

@@ -104,6 +104,7 @@ fn valid(chain: &[Rung]) -> Option<()> {
 /// Validate the installed fixed slot order using each slot's effective identity
 /// (physical stack, or its saved memory filter when empty). A hole still
 /// consumes a rung. Items beyond the final decompression are incompatible.
+#[cfg(test)]
 pub(crate) fn incompatible_slots<T: Clone + PartialEq>(
     slots: &[Option<T>],
     mut decompress: impl FnMut(&T) -> Option<T>,
@@ -132,6 +133,7 @@ pub(crate) enum Direction {
 /// Build and apply a physical bank postimage to a private Inventory draft. The
 /// caller must prove recipe-chain identity first and commit using the owning
 /// block/entity snapshot; this function never publishes to the world.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_physical_quote(
     inventory: &mut crate::inventory::Inventory,
     bank: std::ops::Range<usize>,
