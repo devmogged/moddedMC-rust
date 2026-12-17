@@ -3,19 +3,24 @@ mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 # A tame adult sheds scales, allows one forced pluck, and reacts with its hurt clip.
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 100 1028.5
-cmd forceload add 1025 1025
-wait 3
+await 15 Teleported tester
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
 cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 20 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 20 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd saintsdragons spawn varasuchus 1025 100 1025
-wait 0.5
+await 15 saintsdragons:varasuchus: spawned
+await-cmd 15 ^Test passed && execute positioned 1025 100 1025 if entity @e[type=minecraft:ravager,distance=..6]
 cmd data merge entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..6,limit=1] {Tags:["grooming"],data:{"saintsdragons:roost":{home:[1025,100,1025],anchor:[1025,100,1025]}}}
+await 10 Modified entity data
 cmd tp @e[tag=grooming,limit=1] 1025.5 100 1025.5
 # Varasuchus transitions through sit_down and fall_asleep before its sleep loop.
 await-cmd 45 has the following entity data: "animation.varasuchus.sleep" && execute at @e[tag=grooming,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
@@ -64,7 +69,7 @@ expect A scale has already been forcibly plucked from Varasuchus during this she
 wait 35
 # Keep an awake player in the world: Pumpkin clamps this rule at 100%.
 botstart witness
-wait 3
+await 30 \[bot\] joined as witness
 cmd gamemode creative witness
 botselect tester
 cmd gamerule minecraft:players_sleeping_percentage 100
