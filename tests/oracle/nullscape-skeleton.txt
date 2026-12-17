@@ -1,6 +1,7 @@
-# Nullscape 2.0.1+26.3, native only, fresh -Seed 12345 world in Anvil format.
-# The earlier nullscape-terrain.txt Java reference stores these starts, not final blocks.
-# Check the retained saves with nullscape_skeleton.py; a zero probe is not a pass.
+# Nullscape 2.0.1+26.3, fresh -Seed 12345 world in Anvil format.
+# The prior nullscape-terrain.txt Java capture records starts only.
+# Use --java-final only with an independently authorized, stopped Java capture of this fixture.
+# Check both retained saves with nullscape_skeleton.py; a zero probe is not a pass.
 datapack cache/nullscape/pack-26-3 nullscape
 start
 cmd datapack enable "file/nullscape" last

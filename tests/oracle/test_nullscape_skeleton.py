@@ -1,8 +1,23 @@
 """Offline checks for the two retained Nullscape starts. No server or pack needed."""
+from contextlib import redirect_stdout
+import gzip
+from io import StringIO
+from pathlib import Path
+import struct
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import nullscape_skeleton as skeleton
+
+
+def field(tag, name, value):
+    key = name.encode()
+    return struct.pack(">BH", tag, len(key)) + key + value
+
+
+def comp(name, value):
+    return field(10, name, value + b"\x00")
 
 
 class NullscapeSkeletonTests(unittest.TestCase):
@@ -63,6 +78,108 @@ class NullscapeSkeletonTests(unittest.TestCase):
             skeleton.problems(expected, {})
         with self.assertRaises(ValueError):
             skeleton.problems({}, {})
+
+    def test_saved_identity_agrees_with_both_current_26_3_paths_and_legacy_seed(self):
+        def seed_bytes(value):
+            return field(4, "seed", struct.pack(">q", value))
+
+        def version_bytes():
+            return field(3, "DataVersion", struct.pack(">i", skeleton.saved.DATA_VERSION))
+
+        def write(path, payload):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(gzip.compress(b"\x0a\x00\x00" + payload + b"\x00"))
+
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            world = run / "world"
+            level = world / "level.dat"
+            legacy = comp("WorldGenSettings", seed_bytes(12345))
+            write(level, comp("Data", version_bytes()))
+            with self.assertRaisesRegex(ValueError, "saved seed"):
+                skeleton.saved_identity(run)
+            write(level, comp("Data", version_bytes() + legacy))
+            skeleton.saved_identity(run)
+
+            write(level, comp("Data", version_bytes()))
+            primary = world / "data/minecraft/world_gen_settings.dat"
+            alternate = world / "dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat"
+            write(primary, comp("data", version_bytes() + seed_bytes(12345)))
+            skeleton.saved_identity(run)
+            write(alternate, comp("Data", version_bytes() + seed_bytes(54)))
+            with self.assertRaisesRegex(ValueError, "saved seed"):
+                skeleton.saved_identity(run)
+            write(alternate, comp("Data", version_bytes() + seed_bytes(12345)))
+            skeleton.saved_identity(run)
+            write(alternate, seed_bytes(12345) + comp("Data", seed_bytes(54)))
+            with self.assertRaisesRegex(ValueError, "ambiguous settings"):
+                skeleton.saved_identity(run)
+            write(alternate, comp("Data", version_bytes() + seed_bytes(12345)))
+
+            write(level, comp("Data", field(3, "DataVersion", struct.pack(">i", 5001))))
+            with self.assertRaisesRegex(ValueError, "level.dat"):
+                skeleton.saved_identity(run)
+
+    def test_final_mode_reads_both_captures_and_refuses_a_partial_seam(self):
+        air = "minecraft:air"
+        bone = {"id": skeleton.BONE, "properties": {"axis": "z"}}
+        wrong = {"Name": skeleton.BONE, "Properties": {"axis": "x"}}
+        boxes = (-1, 16, -1, 2, 16, -1)
+        expected = {(-1, 16, -1): "z", (0, 16, -1): "z", (2, 16, -1): "air"}
+        native, java = Path("test-native"), Path("test-java")
+        discrepancy = False
+        partial = False
+
+        def fake_record(folder, x, z):
+            on_java = folder == java / skeleton.saved.REGION
+            self.assertIn(folder, [native / skeleton.saved.REGION, java / skeleton.saved.REGION])
+            self.assertIn((x, z), [(-1, -1), (0, -1)])
+            # X=-1 in one region, X=0 in the adjacent region, Z=-1 throughout.
+            bits = (1 << 60) if x < 0 else 1
+            if on_java and x == 0 and discrepancy:
+                bits = 18  # wrong X-axis at 0; one extra bone at 1
+            status = "minecraft:spawn" if on_java and x == 0 and partial else "minecraft:full"
+            sections = [{"Y": y, "block_states": {"palette": [air]}} for y in range(24)]
+            sections[1]["block_states"] = {"palette": [air, bone, wrong], "data": (0,) * 15 + (bits,) + (0,) * 240}
+            return {"xPos": x, "zPos": z, "Status": status,
+                    "DataVersion": skeleton.saved.DATA_VERSION, "sections": sections}
+
+        output = StringIO()
+        with patch.object(skeleton.terrain, "pinned_pack", return_value={}), \
+                patch.object(skeleton.saved, "check_jar") as checked_jar, \
+                patch.object(skeleton, "saved_identity") as identity, \
+                patch.object(skeleton, "read_probes", return_value=0) as probes, \
+                patch.object(skeleton, "reference", return_value=[("fixture", boxes, expected)]) as anchors, \
+                patch.object(skeleton.saved, "anvil_record", side_effect=fake_record), redirect_stdout(output):
+            skeleton.check(native, java, java_final=True)
+            checked_jar.assert_called_once_with(java)
+            self.assertEqual(identity.call_args_list, [call(native), call(java)])
+            self.assertEqual(probes.call_args_list, [call(native, {}, java=False), call(java, {}, java=True)])
+            anchors.assert_called_once_with(java, {}, final=True)
+            self.assertIn("Matched 3 template positions", output.getvalue())
+
+            discrepancy = True
+            with self.assertRaisesRegex(ValueError, r"direct=2, native/model=0, Java/model=2"):
+                skeleton.check(native, java, java_final=True)
+
+            partial = True
+            with self.assertRaisesRegex(ValueError, r"expected minecraft:full"):
+                skeleton.check(native, java, java_final=True)
+
+            with self.assertRaisesRegex(ValueError, "must be separate"):
+                skeleton.check(java, java, java_final=True)
+
+    def test_direct_agreement_does_not_excuse_both_worlds_missing_the_skeleton(self):
+        pos = (0, 16, 0)
+        expected = {pos: "z"}
+        missing = {pos: (skeleton.AIR, ())}
+        direct, native, java = skeleton.final_differences(expected, missing, missing)
+        self.assertEqual(direct, {})
+        self.assertIn(pos, native)
+        self.assertIn(pos, java)
+        for incomplete in ((missing, {}), ({}, missing)):
+            with self.assertRaisesRegex(ValueError, "incomplete skeleton observation"):
+                skeleton.final_differences(expected, *incomplete)
 
 
 if __name__ == "__main__":

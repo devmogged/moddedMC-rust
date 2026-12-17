@@ -1,14 +1,15 @@
-"""Check two native Nullscape skeletons against retained 26.3 Java START records.
+"""Check two saved Nullscape skeletons using matching 26.3, seed-12345 runs.
 
-Use nullscape_terrain.py stage, then nullscape-skeleton.txt in a fresh, native-only
-Anvil/ZLib run with -Seed 12345 -Keep. Reuse the stopped nullscape-terrain.txt
-Java reference; do not relaunch it. Run:
+Model check from a stopped Java nullscape-terrain.txt capture at StructureStarts:
+    python -B tests/oracle/nullscape_skeleton.py <native-skeleton-run> <java-terrain-run>
 
-    python tests/oracle/nullscape_skeleton.py <native-skeleton-run> <java-terrain-run>
+Direct check when an independently authorized Java nullscape-skeleton.txt
+capture already exists:
+    python -B tests/oracle/nullscape_skeleton.py <native-skeleton-run> <java-skeleton-run> --java-final
 
-The reference recorded structure_starts, not final blocks, at these positions.
-The release template, transforms and processor determine an expectation, not a
-claim about subsequent Java world changes. Never use this as final Java parity.
+Both inputs are read-only. Use stopped, pinned runs with saved Anvil chunks.
+The direct check covers the template positions and other bones in the two
+structure bounds, not unrelated terrain, crashed-ship loot, or entire-world parity.
 """
 import argparse
 from collections import Counter
@@ -26,6 +27,7 @@ SITES = {
     "east": ((113, -18), (1808, 116, -288), "COUNTERCLOCKWISE_90", "disintegrate_80"),
 }
 BONE = "minecraft:bone_block"
+AIR = "minecraft:air"
 
 
 def sample(position):
@@ -91,19 +93,18 @@ def predict(pack, site, bounds):
     return positions
 
 
-def reference(java, pack):
-    saved.check_jar(java)
-    terrain.read_run(java, pack, java=True)
+def reference(java, pack, *, final=False):
+    status = "minecraft:full" if final else "minecraft:structure_starts"
     for site, (coords, origin, rotation, processor) in SITES.items():
         drawn = seed.skeleton_start(pack, coords)
         if drawn != (origin, rotation, "nullscape:skeleton/2", f"nullscape:{processor}"):
             raise ValueError(f"{site}: unexpected release candidate or jigsaw draw: {drawn}")
-        record = saved.chunk(java / saved.REGION, *coords, status="minecraft:structure_starts")
+        record = saved.chunk(java / saved.REGION, *coords, status=status)
         bounds = start(record, site)
         yield site, bounds, predict(pack, site, bounds)
 
 
-def observe(folder, bounds, expected):
+def observe(folder, bounds, expected, *, exact=False):
     """Inspect full chunks only. Include unexpected bones anywhere inside the box."""
     x0, y0, z0, x1, y1, z1 = bounds
     observed = {}
@@ -115,10 +116,12 @@ def observe(folder, bounds, expected):
                 for i, (block, props) in enumerate(blocks):
                     x, y, z = pos = (16 * cx + i % 16, 16 * cy + i // 256, 16 * cz + i // 16 % 16)
                     if pos in expected or (block == BONE and x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1):
-                        if block == BONE:
+                        if exact:
+                            observed[pos] = (block, props)
+                        elif block == BONE:
                             observed[pos] = dict(props).get("axis", "missing axis")
                         else:
-                            observed[pos] = "air" if block == "minecraft:air" else block
+                            observed[pos] = "air" if block == AIR else block
     return observed
 
 
@@ -128,30 +131,110 @@ def problems(expected, observed):
     return {p: (expected.get(p, "not a bone"), v) for p, v in observed.items() if expected.get(p) != v}
 
 
-def check(native, java):
-    pack = terrain.pinned_pack()
-    probes = terrain.read_run(native, pack, java=False,
+def final_differences(expected, native, java):
+    """Compare observations directly and keep the two independent model controls."""
+    wanted = {pos: (AIR, ()) if value == "air" else (BONE, (("axis", value),))
+              for pos, value in expected.items()}
+    native_model = problems(wanted, native)  # Also requires every template coordinate.
+    java_model = problems(wanted, java)
+    # A non-template bone is still evidence: do not intersect the two snapshots.
+    direct = {p: (native.get(p), java.get(p)) for p in native.keys() | java.keys()
+              if native.get(p) != java.get(p)}
+    return direct, native_model, java_model
+
+
+def saved_identity(run):
+    """Require the saved seed too, not just the run's current config."""
+    def read(path):
+        with gzip.open(path, "rb") as file:
+            raw = file.read(saved.MAX_NBT + 1)
+        if len(raw) > saved.MAX_NBT:
+            raise ValueError(f"{path}: oversized metadata")
+        return saved.compound(raw)
+
+    world = run / "world"
+    data = read(world / "level.dat").get("Data")
+    if not isinstance(data, dict) or data.get("DataVersion") != saved.DATA_VERSION:
+        raise ValueError(f"{run}: expected 26.3 level.dat")
+
+    seeds = []
+    legacy = data.get("WorldGenSettings")
+    if legacy is not None:
+        if not isinstance(legacy, dict):
+            raise ValueError(f"{run}: invalid legacy settings")
+        seeds.append(legacy.get("seed"))
+    for folder in ("data/minecraft", "dimensions/minecraft/overworld/data/minecraft"):
+        path = world / folder / "world_gen_settings.dat"
+        if not path.exists():
+            continue
+        settings = read(path)
+        wrapped = [settings[key] for key in ("data", "Data") if key in settings]
+        if wrapped:
+            if len(wrapped) != 1 or "seed" in settings or not isinstance(wrapped[0], dict):
+                raise ValueError(f"{path}: invalid or ambiguous settings")
+            settings = wrapped[0]
+        if settings.get("DataVersion", saved.DATA_VERSION) != saved.DATA_VERSION:
+            raise ValueError(f"{run}: unexpected world generation settings version")
+        seeds.append(settings.get("seed"))
+    if not seeds or any(type(value) is not int or value != seed.SEED for value in seeds):
+        raise ValueError(f"{run}: missing, conflicting or incorrect saved seed")
+
+
+def read_probes(run, pack, *, java):
+    probes = terrain.read_run(run, pack, java=java,
                               parse_probes=lambda lines: terrain.probe_values(lines, "nullscape-skeleton.txt"))
     failed = [key for key, passed in probes.items() if not passed]
-    print(f"{len(probes) - len(failed)}/{len(probes)} live/restart probes; failed: {failed}")
-    count = 0
-    for site, bounds, expected in reference(java, pack):
-        observed = observe(native / saved.REGION, bounds, expected)
-        diff = problems(expected, observed)
-        print(f"{site}: derived {dict(Counter(expected.values()))}, native {dict(Counter(observed.values()))}")
-        print(f"{len(diff)} differing or extra positions; first: {next(iter(sorted(diff.items())), None)}")
-        count += len(diff)
-    if count or failed:
-        raise ValueError(f"{count} saved differences; {len(failed)} live probe failures")
-    print("Matched derived skeleton expectations only. Final Java blocks were not saved.")
+    side = "Java" if java else "native"
+    print(f"{side}: {len(probes) - len(failed)}/{len(probes)} live/restart probes; failed: {failed}")
+    return len(failed)
+
+
+def check(native, java, *, java_final=False):
+    if (native / saved.REGION).resolve() == (java / saved.REGION).resolve():
+        raise ValueError("native and Java saves must be separate")
+    pack = terrain.pinned_pack()
+    saved.check_jar(java)
+    failed = read_probes(native, pack, java=False)
+    if java_final:
+        saved_identity(native)
+        saved_identity(java)
+        failed += read_probes(java, pack, java=True)
+    else:
+        terrain.read_run(java, pack, java=True)
+
+    totals = Counter()
+    for site, bounds, expected in reference(java, pack, final=java_final):
+        observed = observe(native / saved.REGION, bounds, expected, exact=java_final)
+        totals["positions"] += len(expected)
+        if java_final:
+            comparison = observe(java / saved.REGION, bounds, expected, exact=True)
+            diffs = final_differences(expected, observed, comparison)
+            for kind, delta in zip(("direct", "native model", "Java model"), diffs, strict=True):
+                totals[kind] += len(delta)
+                print(f"{site}: {len(delta)} {kind} differences; first: {min(delta.items(), default=None)}")
+        else:
+            diff = problems(expected, observed)
+            print(f"{site}: derived {dict(Counter(expected.values()))}, native {dict(Counter(observed.values()))}")
+            print(f"{len(diff)} differing or extra positions; first: {min(diff.items(), default=None)}")
+            totals["native model"] += len(diff)
+
+    if any(totals[k] for k in ("direct", "native model", "Java model")) or failed:
+        raise ValueError(f"direct={totals['direct']}, native/model={totals['native model']}, "
+                         f"Java/model={totals['Java model']}; {failed} live probe failures")
+    if java_final:
+        print(f"Matched {totals['positions']} template positions and no extra bones in "
+              f"{len(SITES)} saved Full skeleton bounds. This is not other terrain or loot parity.")
+    else:
+        print("Matched derived skeleton expectations only. Final Java blocks were not compared.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("native", type=Path)
     parser.add_argument("java", type=Path)
+    parser.add_argument("--java-final", action="store_true", help="require final Full chunks and both probe logs")
     args = parser.parse_args()
     try:
-        check(args.native, args.java)
+        check(args.native, args.java, java_final=args.java_final)
     except (KeyError, OSError, ValueError) as error:
         parser.error(str(error))
