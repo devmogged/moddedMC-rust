@@ -7,6 +7,7 @@ mod block_spout;
 mod contraption;
 mod cooler;
 mod cooler_effects;
+mod cooler_payment;
 mod cooler_visuals;
 mod custom_fan;
 mod smithing_press;
@@ -112,6 +113,7 @@ impl Mod for CreateMoreRecipes {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::LivingItemUse)?;
+        cooler_payment::require(interaction)?;
         let _ = MOB_CONTAINERS.set(interaction::require_mob_containers()?);
         let _ = INTERACTION.set(interaction);
         let _ = TAGS.set(tags::require()?);
@@ -443,36 +445,32 @@ impl CoolerEntry {
         }
     }
 
-    fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+    fn encoded(&self, nbt: &[u8]) -> Option<Vec<u8>> {
         let mut saved = CoolerSaved::from_cooler(self.cooler);
         saved.goggles = self.goggles;
         saved.train_hat = self.train_hat;
+        let mut fields: HashMap<String, Value> = fastnbt::from_bytes(nbt).ok()?;
+        let encoded = fastnbt::to_bytes(&saved).ok()?;
+        let owned: HashMap<String, Value> = fastnbt::from_bytes(&encoded).ok()?;
+        for key in [
+            "fuelLevel",
+            "burnTimeRemaining",
+            "isCreative",
+            "Goggles",
+            "TrainHat",
+        ] {
+            fields.remove(key);
+        }
+        fields.extend(owned);
+        fastnbt::to_bytes(&fields).ok()
+    }
+
+    fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
         self.unsaved = !world.entity_snapshot(pos).is_some_and(|snapshot| {
-            if !states().by_id.contains_key(&snapshot.state) {
-                return false;
-            }
-            let Ok(mut fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt)
-            else {
-                return false;
-            };
-            let Ok(encoded) = fastnbt::to_bytes(&saved) else {
-                return false;
-            };
-            let Ok(owned) = fastnbt::from_bytes::<HashMap<String, Value>>(&encoded) else {
-                return false;
-            };
-            for key in [
-                "fuelLevel",
-                "burnTimeRemaining",
-                "isCreative",
-                "Goggles",
-                "TrainHat",
-            ] {
-                fields.remove(key);
-            }
-            fields.extend(owned);
-            fastnbt::to_bytes(&fields)
-                .is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
+            states().by_id.contains_key(&snapshot.state)
+                && self
+                    .encoded(&snapshot.nbt)
+                    .is_some_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
         });
         !self.unsaved
     }
@@ -920,42 +918,24 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 next.cooler.apply_creative_fuel();
                 true
             }
-            Some(fuel) => next.cooler.refuel(fuel, true, false),
+            Some(fuel) => next.cooler.refuel(
+                fuel,
+                context.player.is_some_and(|p| !p.is_simulated_player()),
+                false,
+            ),
         };
         if !accepted {
-            return BlockUseResult::TryEmptyHand;
+            // Consume the interaction, not the item. TryEmptyHand removes
+            // goggles, and Fail still lets the held bucket place powder snow.
+            return BlockUseResult::Consume;
         }
 
-        if !next.save(context.world, context.position) {
-            return BlockUseResult::Pass;
-        }
         if fuel.is_some() && !context.creative {
-            let remainder = context
-                .stack
-                .read()
-                .and_then(|bytes| CRAFTING.get()?.remainder(&bytes))
-                .filter(|bytes| !bytes.is_empty())
-                .or_else(|| {
-                    (id == "minecraft:powder_snow_bucket")
-                        .then(|| item_nbt("minecraft:bucket"))
-                        .flatten()
-                });
-            let consumed = match remainder {
-                Some(bytes) if context.stack.count() == 1 => context.stack.write(&bytes),
-                Some(bytes) if context.give(&bytes) => {
-                    context.stack.shrink(1);
-                    true
-                }
-                Some(_) => false,
-                None => {
-                    context.stack.shrink(1);
-                    true
-                }
-            };
-            if !consumed {
-                entry.save(context.world, context.position);
-                return BlockUseResult::Pass;
+            if cooler_payment::settle(context, *entry, &mut next, &id).is_none() {
+                return BlockUseResult::Consume;
             }
+        } else if !next.save(context.world, context.position) {
+            return BlockUseResult::Consume;
         }
         let previous_heat = entry.state_heat;
         *entry = next;
