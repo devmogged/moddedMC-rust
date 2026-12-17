@@ -206,13 +206,58 @@ final class CustomParticles {
         }
     }
 
+    // Optional: a random walk with a fixed fade window measured from each particle's sampled lifetime.
+    record TickDrift(double horizontalJitter, double riseJitter, int fadeBeforeEnd, int fadeTicks,
+                     float collisionSize) {
+        static TickDrift read(com.google.gson.JsonObject motion) {
+            return new TickDrift(motion.get("horizontal_jitter").getAsDouble(),
+                    motion.get("rise_jitter").getAsDouble(),
+                    motion.get("fade_before_end_ticks").getAsBigDecimal().intValueExact(),
+                    motion.get("fade_duration_ticks").getAsBigDecimal().intValueExact(),
+                    motion.get("collision_size").getAsFloat());
+        }
+
+        boolean valid(int shortestLifetime) {
+            return horizontalJitter >= 0 && horizontalJitter <= 1 && riseJitter >= 0 && riseJitter <= 1
+                    && fadeTicks > 0 && fadeTicks <= fadeBeforeEnd && fadeBeforeEnd < shortestLifetime
+                    && collisionSize > 0 && collisionSize <= 1;
+        }
+
+        double sideways(float sample, boolean positive) {
+            return (positive ? sample : -sample) * horizontalJitter;
+        }
+
+        double rise(float sample) {
+            return (2 * sample - 1) * riseJitter;
+        }
+
+        float opacity(int age, int lifetime) {
+            // Age increments before the comparison. The first subtraction is at lifetime - fadeBeforeEnd.
+            int elapsed = Math.clamp(age - (lifetime - fadeBeforeEnd) + 1, 0, fadeTicks);
+            return (fadeTicks - elapsed) / (float) fadeTicks;
+        }
+    }
+
     record RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
                        float rollSpeed, float friction, double acceleration, double riseLimit,
-                       double verticalFriction, double verticalBoost, float fadeInProgress, boolean randomSprite) {
+                       double verticalFriction, double verticalBoost, float fadeInProgress, boolean randomSprite,
+                       TickDrift drift) {
         RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
                     float rollSpeed, float friction, double acceleration, double riseLimit) {
             this(lifetimeVariation, fadeStart, fadeEnd, alpha, growth, rollSpeed, friction,
-                    acceleration, riseLimit, 1, 0, 0, false);
+                    acceleration, riseLimit, 1, 0, 0, false, null);
+        }
+        static RisingSmoke read(com.google.gson.JsonObject motion) {
+            return new RisingSmoke(motion.get("lifetime_variation").getAsInt(),
+                    motion.get("fade_start_progress").getAsFloat(), motion.get("fade_end_progress").getAsFloat(),
+                    motion.get("alpha").getAsFloat(), motion.get("growth").getAsFloat(),
+                    motion.get("roll_speed").getAsFloat(), motion.get("horizontal_friction").getAsFloat(),
+                    motion.get("rise_acceleration").getAsDouble(), motion.get("rise_limit").getAsDouble(),
+                    motion.has("vertical_friction") ? motion.get("vertical_friction").getAsDouble() : 1,
+                    motion.has("vertical_boost") ? motion.get("vertical_boost").getAsDouble() : 0,
+                    motion.has("fade_in_progress") ? motion.get("fade_in_progress").getAsFloat() : 0,
+                    motion.has("random_sprite") && motion.get("random_sprite").getAsBoolean(),
+                    motion.has("tick_drift") ? TickDrift.read(motion.getAsJsonObject("tick_drift")) : null);
         }
         boolean valid(int baseLifetime) {
             return baseLifetime > 0 && baseLifetime <= 1200
@@ -228,12 +273,18 @@ final class CustomParticles {
                     && Double.isFinite(riseLimit) && riseLimit >= 0 && riseLimit <= 1
                     && Double.isFinite(verticalFriction) && verticalFriction >= 0 && verticalFriction <= 1
                     && Double.isFinite(verticalBoost) && Math.abs(verticalBoost) <= 1
-                    && Float.isFinite(fadeInProgress) && fadeInProgress >= 0 && fadeInProgress <= fadeStart;
+                    && Float.isFinite(fadeInProgress) && fadeInProgress >= 0 && fadeInProgress <= fadeStart
+                    && (drift == null || drift.valid(baseLifetime) && fadeInProgress == 0
+                        && baseLifetime + lifetimeVariation - 1 <= 1200);
         }
         int totalLifetime(int baseLifetime) {
-            return (int) Math.ceil(baseLifetime * fadeEnd);
+            return drift == null ? (int) Math.ceil(baseLifetime * fadeEnd) : baseLifetime;
+        }
+        double nextRise(double current) {
+            return Math.min(riseLimit, current * verticalFriction + acceleration);
         }
         float alphaAt(int age, int baseLifetime) {
+            if (drift != null) return alpha * drift.opacity(age, baseLifetime);
             float progress = age / (float) baseLifetime;
             if (progress < fadeInProgress) return alpha * progress / fadeInProgress;
             return progress <= fadeStart ? alpha
@@ -262,16 +313,7 @@ final class CustomParticles {
         int radialQuads = entry.has("radial_quads") ? entry.get("radial_quads").getAsInt() : 0;
         RisingSmoke smoke = null;
         if (entry.has("rising_smoke")) {
-            var motion = entry.getAsJsonObject("rising_smoke");
-            smoke = new RisingSmoke(motion.get("lifetime_variation").getAsInt(),
-                    motion.get("fade_start_progress").getAsFloat(), motion.get("fade_end_progress").getAsFloat(),
-                    motion.get("alpha").getAsFloat(), motion.get("growth").getAsFloat(),
-                    motion.get("roll_speed").getAsFloat(), motion.get("horizontal_friction").getAsFloat(),
-                    motion.get("rise_acceleration").getAsDouble(), motion.get("rise_limit").getAsDouble(),
-                    motion.has("vertical_friction") ? motion.get("vertical_friction").getAsDouble() : 1,
-                    motion.has("vertical_boost") ? motion.get("vertical_boost").getAsDouble() : 0,
-                    motion.has("fade_in_progress") ? motion.get("fade_in_progress").getAsFloat() : 0,
-                    motion.has("random_sprite") && motion.get("random_sprite").getAsBoolean());
+            smoke = RisingSmoke.read(entry.getAsJsonObject("rising_smoke"));
             if (!smoke.valid(lifetime) || flat || radialQuads != 0 || endSize < startSize) return null;
         }
         Spin spin = null;
@@ -458,8 +500,9 @@ final class CustomParticles {
             if (profile.smoke != null) {
                 quadSize = size * (profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize));
                 alpha = profile.smoke.alphaAt(0, baseLifetime);
-                roll = oRoll = angle;
+                roll = oRoll = profile.smoke.drift == null ? angle : 0;
                 yd += profile.smoke.verticalBoost;
+                if (profile.smoke.drift != null) yd += profile.smoke.drift.rise(random.nextFloat());
                 if (profile.smoke.randomSprite) setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
             randomizedSize = profile.puff != null ? size * profile.puff.size(profile.startSize, profile.endSize, random)
@@ -479,6 +522,12 @@ final class CustomParticles {
                 var color = profile.burst.color;
                 setColor((float) color.x, (float) color.y, (float) color.z);
                 setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
+            }
+            if (profile.smoke != null && profile.smoke.drift != null) {
+                hasPhysics = true;
+                float width = profile.smoke.drift.collisionSize * size;
+                setSize(width, width);
+                return;
             }
             if (profile.uprightBounds > 0) {
                 setSize(profile.uprightBounds * size, profile.uprightBounds * size);
@@ -539,10 +588,17 @@ final class CustomParticles {
                 quadSize *= profile.smoke.growth;
                 roll += profile.smoke.rollSpeed;
                 setAlpha(profile.smoke.alphaAt(age, baseLifetime));
+                var drift = profile.smoke.drift;
+                if (drift != null) {
+                    // Drift accumulates before collision, rather than perturbing only the rendered position.
+                    xd += drift.sideways(random.nextFloat(), random.nextBoolean());
+                    zd += drift.sideways(random.nextFloat(), random.nextBoolean());
+                    yd = profile.smoke.nextRise(yd);
+                }
                 move(xd, yd, zd);
                 xd *= profile.smoke.friction;
                 zd *= profile.smoke.friction;
-                yd = Math.min(profile.smoke.riseLimit, yd * profile.smoke.verticalFriction + profile.smoke.acceleration);
+                if (drift == null) yd = profile.smoke.nextRise(yd);
                 return;
             }
             x += xd; y += yd; z += zd;
