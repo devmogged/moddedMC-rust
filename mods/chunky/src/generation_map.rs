@@ -106,7 +106,11 @@ fn rasterize(
 ) -> io::Result<Raster> {
     let (cx, cz) = selection.center_chunk();
     let rx = selection.radius_chunks();
-    let rz = selection.depth_chunks();
+    let rz = if selection.shape.uses_both_radii() {
+        selection.depth_chunks()
+    } else {
+        rx
+    };
     let left = cx - rx;
     let top = cz - rz;
     let span_x = (2 * rx + 1) as u32;
@@ -242,6 +246,37 @@ mod tests {
         );
         assert_eq!(map.counts, [1, 1, 2, 1]);
         assert!(!map.scaled);
+    }
+
+    #[test]
+    fn inactive_second_radius_does_not_crop_circle_map() {
+        let selection = Selection {
+            radius: 32.,
+            radius_z: Some(0.),
+            shape: Shape::Circle,
+            ..Selection::default()
+        };
+        let map = |selection| {
+            rasterize(selection, vec![(0, -1), (0, 0)], |region| {
+                let mut status = [REGION_STATUS_EMPTY; 1024];
+                // Global Z=-2 and Z=2; both are full and in the circle.
+                status[if region.1 == -1 { 960 } else { 64 }] = REGION_STATUS_FULL;
+                Some(status)
+            })
+            .unwrap()
+        };
+
+        let circle = map(selection);
+        assert_eq!((circle.width, circle.height), (5, 5));
+        assert_eq!(circle.counts, [2, 0, 19, 0]);
+        assert_eq!((circle.pixels[2], circle.pixels[22]), (FULL, FULL));
+
+        let ellipse = map(Selection {
+            shape: Shape::Ellipse,
+            ..selection
+        });
+        assert_eq!((ellipse.width, ellipse.height), (5, 1));
+        assert_eq!(ellipse.counts, [0, 0, 5, 0]);
     }
 
     #[test]
