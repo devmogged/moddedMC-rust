@@ -38,9 +38,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(registry, ID)?;
-    entities::require()
-        .map_err(missing)?
-        .on_damage_accepted(registry, ID, accepted_hit)?;
+    entities::require().map_err(missing)?.on_damage_accepted(
+        registry,
+        ID,
+        crate::mob_catalog::accepted_hurt,
+    )?;
     ai.configure_navigator(registry, ID, abi::MobNavigator::Swimming)?;
     mob_ai::require_stateful_goals()
         .map_err(missing)?
@@ -110,7 +112,7 @@ struct Alarm {
 type Threats = HashMap<(&'static str, i32), Alarm>;
 static FLEE: LazyLock<Mutex<Threats>> = LazyLock::new(Mutex::default);
 
-fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     let (Some(dim), Some(now), Some(view)) = (world.dimension_id(), world.game_time(), mob.view())
     else {
         return;

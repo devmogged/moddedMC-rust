@@ -285,7 +285,11 @@ impl ScheduledBlock for Altar {
                 output.item(world, block(), &bytes, [x, y + 0.5, z], [0.0, 0.2, 0.0])
             }),
         };
-        if !done {
+        if !done
+            || nbt.contains_key(OFFER)
+            || nbt.contains_key(crate::deep_one_barter::CLAIM)
+            || nbt.contains_key(crate::deep_one_barter::REWARD)
+        {
             schedule(world, pos, 1);
         }
     }
@@ -309,7 +313,7 @@ pub(crate) fn drops(drop: &NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
     altar_states(drop.state)?;
     let nbt: Nbt = fastnbt::from_bytes(drop.block_entity?).ok()?;
     let mut stacks = vec![drop.stack.to_vec()];
-    for key in [OFFER, PENDING] {
+    for key in [OFFER, PENDING, crate::deep_one_barter::REWARD] {
         if let Some(Value::Compound(item)) = nbt.get(key) {
             stacks.push(fastnbt::to_bytes(item).ok()?);
         }

@@ -101,3 +101,26 @@ pub(crate) fn interact(
         crate::pet_commands::feed(ctx)
     }
 }
+
+//
+// Entities::on_damage_accepted stores one callback per module, even though
+// registration selects a logical species. Both progression groups use this
+// one dispatcher so neither shadows the other.
+pub(crate) fn accepted_hurt(
+    world: World<'_>,
+    mob: Entity<'_>,
+    source: &str,
+    raw: f32,
+    health: f32,
+    absorbed: f32,
+) {
+    match logical_entity_id(mob) {
+        "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
+            crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
+        }
+        "alexscaves:tripodfish" => {
+            crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
+        }
+        _ => {}
+    }
+}
