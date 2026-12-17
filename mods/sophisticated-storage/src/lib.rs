@@ -1,3 +1,4 @@
+mod alchemy;
 mod auto_cooking;
 mod automation;
 mod blocks;
@@ -5,6 +6,7 @@ mod compacting;
 mod compression;
 mod compression_ledger;
 mod connectors;
+mod consumable;
 mod controller;
 mod cooking;
 mod decoration;
@@ -241,6 +243,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     feeding::tick(world, time, events);
+    alchemy::tick(world, time, events);
     cooking::tick(world, time, events);
     jukebox::tick(world);
     upgrade_menu::tick(world, time);
@@ -705,6 +708,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
         feeding::changed(world, container.position);
+        alchemy::changed(world, container.position);
         cooking::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
