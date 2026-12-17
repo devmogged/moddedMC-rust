@@ -78,6 +78,17 @@ impl Inventory {
         })
     }
 
+    pub(crate) fn replace_exact_page<'a>(
+        &mut self,
+        range: Range<usize>,
+        expected: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+        replacement: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> Option<()> {
+        if !self.matches_page(range.clone(), expected) {
+            return None;
+        }
+        self.replace_page(range, replacement)
+    }
     pub(crate) fn replace_page<'a>(
         &mut self,
         range: Range<usize>,

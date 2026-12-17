@@ -580,10 +580,13 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         let Some(mut before) = event.change.before_slots() else {
             return;
         };
-        if !inventory.matches_page(page.range(), before.by_ref().take(page.item_count()))
-            || event.change.slots().len() != page.menu_slots()
+        if event.change.slots().len() != page.menu_slots()
             || inventory
-                .replace_page(page.range(), event.change.slots().take(page.item_count()))
+                .replace_exact_page(
+                    page.range(),
+                    before.by_ref().take(page.item_count()),
+                    event.change.slots().take(page.item_count()),
+                )
                 .is_none()
         {
             return;
