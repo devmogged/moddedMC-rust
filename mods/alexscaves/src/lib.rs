@@ -50,6 +50,7 @@ mod galena;
 mod heart;
 mod hullbreaker;
 mod lanternfish_school;
+mod licoroot_growth;
 mod magic_conch;
 mod magnet;
 mod magnetic_light;
@@ -142,6 +143,8 @@ impl Mod for AlexsCaves {
         content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        content.require_extension(WorldExtension::CompareState)?;
+        content.require_extension(WorldExtension::CompareTransition)?;
         moddedmc_api::loaded_volume::require_cell_replace()?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
