@@ -1,6 +1,7 @@
 mod alchemy;
 mod auto_cooking;
 mod automation;
+mod barrel_material;
 mod blocks;
 mod compacting;
 mod compression;
@@ -191,6 +192,7 @@ impl Mod for SophisticatedStorage {
             storage_tool::placed(event);
             tanks::placed(event);
             decoration::placed(event);
+            barrel_material::placed(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;

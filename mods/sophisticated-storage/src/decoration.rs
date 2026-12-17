@@ -270,13 +270,15 @@ pub(crate) fn placed(event: &mut BlockItemPlaced<'_>) {
 }
 
 pub(crate) fn decorate_drop(stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
-    let data = fastnbt::from_bytes(saved).ok()?;
+    let data: Compound = fastnbt::from_bytes(saved).ok()?;
     let tints = colors(&data, TINTS)?;
-    if tints == [NO_TINT; 2] {
+    let mut item = decode_stack(stack)?;
+    let materials = crate::barrel_material::decorate_drop(&mut item, &data).is_some();
+    if tints != [NO_TINT; 2] {
+        tint_item(&mut item, tints)?;
+    } else if !materials {
         return None;
     }
-    let mut item = decode_stack(stack)?;
-    tint_item(&mut item, tints)?;
     cooking::bytes(&item)
 }
 
