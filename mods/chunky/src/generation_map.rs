@@ -1,16 +1,21 @@
 use std::{
     fs::{self, File},
     io::{self, BufWriter},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
 };
 
 use moddedmc_api::{
     abi::{REGION_STATUS_EMPTY, REGION_STATUS_FULL, REGION_STATUS_PARTIAL},
     chunks::Chunks,
+    content,
+    entities::Entities,
 };
 
-use crate::{ChunkPos, Selection, patterns};
+use crate::{ChunkPos, Selection, lock, patterns};
 
 const MAX_SIDE: u32 = 4096;
 const FULL: u8 = 0;
@@ -23,6 +28,27 @@ const PALETTE: [u8; 15] = [
 ];
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
+// The worker never holds a borrowed Player. Send the result to the requesting
+// operator on a server tick, even if they changed dimension while scanning.
+struct Notice {
+    recipient: [u8; 16],
+    message: String,
+}
+static NOTICES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
+
+pub(super) fn deliver(world: content::World<'_>, entities: Entities) {
+    let notices = std::mem::take(&mut *lock(&NOTICES));
+    for notice in notices {
+        entities.with_entity_uuid(world, notice.recipient, |_, entity| {
+            if let Some(player) = entity.as_player()
+                && player.permission_level().is_some_and(|level| level >= 4)
+            {
+                player.send_message(&notice.message);
+            }
+        });
+    }
+}
+
 struct Running;
 
 impl Drop for Running {
@@ -31,7 +57,12 @@ impl Drop for Running {
     }
 }
 
-pub(super) fn start(chunks: Chunks, world: String, selection: Selection) -> io::Result<()> {
+pub(super) fn start(
+    chunks: Chunks,
+    world: String,
+    selection: Selection,
+    recipient: Option<[u8; 16]>,
+) -> io::Result<()> {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return Err(io::Error::other("A generation map is already running."));
     }
@@ -39,21 +70,56 @@ pub(super) fn start(chunks: Chunks, world: String, selection: Selection) -> io::
     thread::Builder::new()
         .name("chunky-map".into())
         .spawn(move || {
-            let _running = running;
-            match write_map(chunks, &world, selection) {
-                Ok(path) => moddedmc_api::info(&format!(
-                    "[Chunky] Generation map for {world}: {}",
-                    path.display()
-                )),
-                Err(error) => moddedmc_api::warn(&format!(
-                    "[Chunky] Generation map for {world} failed: {error}"
-                )),
+            let result = write_map(chunks, &world, selection);
+            drop(running);
+            let message = match result {
+                Ok((path, summary)) => {
+                    let message = format!(
+                        "[Chunky] Generation map for {world}: {}. {summary}",
+                        path.display()
+                    );
+                    moddedmc_api::info(&message);
+                    message
+                }
+                Err(error) => {
+                    moddedmc_api::warn(&format!(
+                        "[Chunky] Generation map for {world} failed: {error}"
+                    ));
+                    format!("[Chunky] Generation map for {world} failed. See the server log.")
+                }
+            };
+            if let Some(recipient) = recipient {
+                lock(&NOTICES).push(Notice { recipient, message });
             }
         })?;
     Ok(())
 }
 
-fn write_map(chunks: Chunks, world: &str, selection: Selection) -> io::Result<std::path::PathBuf> {
+struct Raster {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    counts: [u64; 4],
+    scaled: bool,
+}
+
+impl Raster {
+    fn summary(&self) -> String {
+        // The host reports terrain status only. Unlit full chunks are not
+        // distinguishable and an unknown status is not proof of invalid NBT.
+        let [full, incomplete, missing, unknown] = self.counts;
+        let estimate = if self.scaled { "~" } else { "" };
+        format!(
+            "Full: {full}, Incomplete: {incomplete}, Unknown: {unknown}, Not generated: {estimate}{missing}"
+        )
+    }
+}
+
+fn rasterize(
+    selection: Selection,
+    regions: Vec<(i32, i32)>,
+    mut read: impl FnMut(ChunkPos) -> Option<[u8; 1024]>,
+) -> io::Result<Raster> {
     let (cx, cz) = selection.center_chunk();
     let rx = selection.radius_chunks();
     let rz = selection.depth_chunks();
@@ -63,19 +129,20 @@ fn write_map(chunks: Chunks, world: &str, selection: Selection) -> io::Result<st
     let span_z = (2 * rz + 1) as u32;
     let scale = span_x.max(span_z).div_ceil(MAX_SIDE);
     let (width, height) = (span_x.div_ceil(scale), span_z.div_ceil(scale));
-    let mut pixels = vec![FULL; (width * height) as usize];
-    let mut present = vec![0_u32; pixels.len()];
-    let regions = chunks
-        .saved_regions(world)
-        .ok_or_else(|| io::Error::other("region list unavailable"))?;
+    let scaled = scale > 1;
+    let mut pixels = vec![if scaled { FULL } else { MISSING }; (width * height) as usize];
+    // At 1:1 the palette already records presence. Only a reduced image
+    // needs to distinguish fully covered pixels from partially covered ones.
+    let mut present = scaled.then(|| vec![0_u32; pixels.len()]);
+    let mut counts = [0_u64; 4];
     for (x, z) in regions {
         if !((left >> 5)..=((cx + rx) >> 5)).contains(&x)
             || !((top >> 5)..=((cz + rz) >> 5)).contains(&z)
         {
             continue;
         }
-        let status = patterns::region_status(chunks, world, ChunkPos(x, z))
-            .ok_or_else(|| io::Error::other("region status unavailable"))?;
+        let status =
+            read(ChunkPos(x, z)).ok_or_else(|| io::Error::other("region status unavailable"))?;
         for (index, status) in status.into_iter().enumerate() {
             let dx = (x * 32 + (index % 32) as i32 - left) as u32;
             let dz = (z * 32 + (index / 32) as i32 - top) as u32;
@@ -83,13 +150,21 @@ fn write_map(chunks: Chunks, world: &str, selection: Selection) -> io::Result<st
                 continue;
             }
             let pixel = ((dz / scale) * width + dx / scale) as usize;
-            present[pixel] += 1;
             let color = match status {
                 REGION_STATUS_FULL => FULL,
                 REGION_STATUS_PARTIAL => PARTIAL,
                 _ => UNKNOWN,
             };
-            pixels[pixel] = pixels[pixel].max(color);
+            if let Some(present) = &mut present {
+                present[pixel] += 1;
+                pixels[pixel] = pixels[pixel].max(color);
+                // Saved chunks are always counted at their own coordinates.
+                if selection.contains(ChunkPos(left + dx as i32, top + dz as i32)) {
+                    counts[usize::from(color)] += 1;
+                }
+            } else {
+                pixels[pixel] = color;
+            }
         }
     }
     for z in 0..height {
@@ -103,21 +178,116 @@ fn write_map(chunks: Chunks, world: &str, selection: Selection) -> io::Result<st
             );
             if !selection.contains(center) {
                 pixels[pixel] = OUTSIDE;
-            } else if present[pixel] < covered_x * covered_z {
-                pixels[pixel] = pixels[pixel].max(MISSING);
+            } else if let Some(present) = &present {
+                // Chunky estimates the missing count by pixel center at
+                // reduced resolution, clipping the final row and column.
+                let missing = covered_x * covered_z - present[pixel];
+                if missing > 0 {
+                    counts[usize::from(MISSING)] += u64::from(missing);
+                    pixels[pixel] = pixels[pixel].max(MISSING);
+                }
+            } else {
+                counts[usize::from(pixels[pixel])] += 1;
             }
         }
     }
+    Ok(Raster {
+        width,
+        height,
+        pixels,
+        counts,
+        scaled,
+    })
+}
+
+fn write_map(
+    chunks: Chunks,
+    world: &str,
+    selection: Selection,
+) -> io::Result<(std::path::PathBuf, String)> {
+    let regions = chunks
+        .saved_regions(world)
+        .ok_or_else(|| io::Error::other("region list unavailable"))?;
+    let map = rasterize(selection, regions, |region| {
+        patterns::region_status(chunks, world, region)
+    })?;
     let dir = moddedmc_api::data_dir().join("debug");
     fs::create_dir_all(&dir)?;
     let path = dir.join(patterns::world_file_name(world, "png"));
     let temp = path.with_extension("png.tmp");
-    let mut encoder = png::Encoder::new(BufWriter::new(File::create(&temp)?), width, height);
+    let mut encoder =
+        png::Encoder::new(BufWriter::new(File::create(&temp)?), map.width, map.height);
     encoder.set_palette(PALETTE.as_slice());
     encoder.set_color(png::ColorType::Indexed);
     let mut writer = encoder.write_header()?;
-    writer.write_image_data(&pixels)?;
+    writer.write_image_data(&map.pixels)?;
     writer.finish()?;
     fs::rename(temp, &path)?;
-    Ok(path)
+    Ok((path, map.summary()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Shape;
+    use moddedmc_api::abi::REGION_STATUS_UNKNOWN;
+
+    #[test]
+    fn only_in_shape_chunks_count_across_negative_region_edges() {
+        let selection = Selection {
+            radius: 16.,
+            shape: Shape::Diamond,
+            ..Selection::default()
+        };
+        let map = rasterize(selection, vec![(-1, 0), (0, 0)], |region| {
+            let mut status = [REGION_STATUS_EMPTY; 1024];
+            if region.0 == -1 {
+                status[31] = REGION_STATUS_FULL;
+            } else {
+                status[0] = REGION_STATUS_PARTIAL;
+                status[1] = REGION_STATUS_UNKNOWN;
+                status[33] = REGION_STATUS_FULL; // diagonal, outside the diamond
+            }
+            Some(status)
+        })
+        .unwrap();
+        assert_eq!(
+            map.pixels,
+            [
+                OUTSIDE, MISSING, OUTSIDE, FULL, PARTIAL, UNKNOWN, OUTSIDE, MISSING, OUTSIDE
+            ]
+        );
+        assert_eq!(map.counts, [1, 1, 2, 1]);
+        assert!(!map.scaled);
+    }
+
+    #[test]
+    fn downsampled_pixels_show_worst_status_but_count_each_chunk() {
+        let selection = Selection {
+            radius: 32768.,
+            radius_z: Some(0.),
+            shape: Shape::Rectangle,
+            ..Selection::default()
+        };
+        let map = rasterize(selection, vec![(-64, 0), (0, 0), (64, 0)], |region| {
+            let mut status = [REGION_STATUS_EMPTY; 1024];
+            match region.0 {
+                -64 => {
+                    status[0] = REGION_STATUS_FULL;
+                    status[1] = REGION_STATUS_PARTIAL;
+                }
+                0 => status[0] = REGION_STATUS_UNKNOWN,
+                64 => status[0] = REGION_STATUS_FULL,
+                _ => unreachable!(),
+            }
+            Some(status)
+        })
+        .unwrap();
+        assert_eq!((map.width, map.height), (2049, 1));
+        assert_eq!(map.pixels[0], PARTIAL);
+        assert_eq!(map.pixels[1024], UNKNOWN);
+        assert_eq!(map.pixels[2048], FULL);
+        assert_eq!(map.counts, [2, 1, 4093, 1]);
+        assert!(map.summary().ends_with("Not generated: ~4093"));
+    }
 }

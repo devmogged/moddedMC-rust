@@ -1394,12 +1394,16 @@ struct Interfaces {
 static BOSS_BARS: OnceLock<(content::Content, Effects, Entities)> = OnceLock::new();
 
 fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
-    if !tick.is_multiple_of(20) || config::get().silent {
+    if !tick.is_multiple_of(20) {
         return;
     }
     let Some(&(_, effects, entities)) = BOSS_BARS.get() else {
         return;
     };
+    generation_map::deliver(world, entities);
+    if config::get().silent {
+        return;
+    }
     let tasks: Vec<_> = lock(&TASKS)
         .running
         .values()
@@ -1658,7 +1662,10 @@ impl Mod for Chunky {
             }
             DEBUG_MAP => {
                 let selection = lock(&COMMAND_SELECTION).selection;
-                match generation_map::start(api.chunks, name.to_owned(), selection) {
+                let recipient = command.player.as_ref()
+                    .filter(|_| BOSS_BARS.get().is_some())
+                    .and_then(|player| api.commands.cached_player_uuid(&command, player.name()));
+                match generation_map::start(api.chunks, name.to_owned(), selection, recipient) {
                     Ok(()) => (format!("[Chunky] Scanning chunks for a generation map of {name}."), 1),
                     Err(error) => (format!("[Chunky] Couldn't start a generation map: {error}"), 0),
                 }
