@@ -1780,6 +1780,17 @@ goals may be wrong for a new species. Check suitable and unsuitable habitats
 and restart, as in [Magnetic Caves](../tests/scenarios/alexscaves-magnetic-spawns.txt)
 and [Chorusling](../tests/scenarios/legendary-monsters-natural-chorusling.txt).
 
+## Check generated terrain across restart
+
+Use `--plan --json` to find placed IDs in `worldgen`. The scan follows local configured references, both registry folder names and inline definitions. It reports placement steps, candidate block states and unsupported providers. It recognizes ores, single-block replacements, simple blocks and supported [plant patches](#import-plant-patches-into-native-biomes).
+
+```powershell
+python scripts/port_batch.py cache/port-jars/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-worldgen target/mods --sample alexscaves:radrock_uranium_ore 2512 -32 2224 --sample alexscaves:flytrap 6080 16 -4592
+python scripts/port_batch.py "cache/port-jars/legendary_monsters-2.2.4 MC 1.21.1.jar" --port-dir mods/legendary-monsters --verify-worldgen target/mods --dimension minecraft:the_end --sample legendary_monsters:enderitium_ore_placed -32 32 -32
+```
+
+Each `--sample PLACED_ID X Y Z` scans a 32-block cube from its minimum corner on seed 12345 by default. Use up to 16 samples per dimension and `--seed` to replay another world. The probe reads fresh chunks, saves and restarts, then compares the positions and full states of every matching block. An empty sample fails. See `results.json` for counts, hashes and the first match. This checks presence and persistence. Another generator can place the same block. Verify attribution, frequency, biome rules and exclusions separately.
+
 ## Import underground ores
 
 `port_batch.py --plan` follows NeoForge underground ore additions through the placed feature and the configured feature. The JSON plan lists the original and native paths, output block IDs, absolute height range and local file status for supported entries. It reports unsupported selectors, placement steps and configurations for review.
