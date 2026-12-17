@@ -43,6 +43,14 @@ CLIENT_EVENTS = {"net/neoforged/fml/event/lifecycle/FMLClientSetupEvent",
 EVENT = re.compile(r"\(L([^;]+);\)V$")
 LOCATOR = re.compile(r"(?:L([^;]+);)?([^\s(]+)(?:\(.*)?")
 MANIFEST = Path(__file__).with_name("port_hook_candidates.json")
+# A body call is a possible effect of a hook, not another registration site
+# or proof that any path actually runs it.
+BODY_EFFECTS = {
+    "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V":
+        "moddedmc:interaction.add_exhaustion",
+    "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V":
+        "moddedmc:interaction.add_exhaustion",
+}
 
 
 def corpus_entries(path, directory):
@@ -496,6 +504,12 @@ def triage(row, mapping):
                      targets=sorted({t for hook in hooks for t in hook["targets"]}))
         if any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys():
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
+        if (entry["activity"] not in {"client_only", "disabled", "ambiguous", "load"}
+                and not any(hook.get("truncated_calls") for hook in hooks)):
+            effects = sorted({BODY_EFFECTS[call] for hook in hooks
+                              for call in hook.get("calls", ()) if call in BODY_EFFECTS})
+            if effects:
+                entry["effect_candidates"] = effects
         if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
             entry["category"] = category
         result[key] = entry
@@ -685,6 +699,8 @@ def summary(result, limit):
             print(f"{row['port']}  {site}  [{operation}, {status}]")
             if evidence["operations"]:
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
+            if evidence.get("effect_candidates"):
+                print("  SDK body effects (check guards): " + ", ".join(evidence["effect_candidates"]))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
                 if isinstance(mechanic := binding.get("mechanic"), dict):
