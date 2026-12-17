@@ -70,6 +70,15 @@ class OperandTests(unittest.TestCase):
         self.assertEqual(evidence["fields"], dict(actor="THIS", state="INT 3", range="DOUBLE 2.5",
                                                   duration="INT 42", active="INT 1"))
 
+    def test_store_order_is_independent_but_uses_exact_slots_and_a_bijection(self):
+        # JVM slots 3/4 hold the double; neither store order nor operand index
+        # alone can distinguish the subsequent int from the earlier one.
+        shuffled = self.body[:3] + self.body[15:18] + self.body[12:15] + self.body[3:12] + self.body[18:]
+        self.assertEqual(self.read(body=shuffled)["assignment"], self.read()["assignment"])
+        self.assertIn("unresolved", self.read(body=shuffled[:3] + shuffled[6:]))
+        shuffled[7] = ("LOAD", "2")
+        self.assertIn("unresolved", self.read(body=shuffled))
+
     def test_outer_store_can_be_elided_but_must_not_redirect_to_the_outer_slot(self):
         no_store = self.child[:1] + self.child[4:]
         self.assertEqual(self.read(child=no_store)["assignment"], self.read()["assignment"])
@@ -125,9 +134,11 @@ class ReleaseTests(JavaFixture):
                 class Phase extends Goal {
                     Actor actor; int state, duration; double range; boolean active;
                     Phase(Actor who, int first, double radius, int frames, boolean enabled) {
+                        active = enabled;
+                        duration = frames;
                         actor = who;
                         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
-                        state = first; range = radius; duration = frames; active = enabled;
+                        state = first; range = radius;
                     }
                 }
                 class Derived extends Goal {

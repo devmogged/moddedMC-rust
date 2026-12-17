@@ -22,17 +22,19 @@ def slots(types, start):
 
 
 def assignment(owner, signature, types, ops):
-    """Match each parameter in descriptor order, once. Allow one standard setFlags call."""
+    """Match each typed parameter once, independent of field assignment order."""
     prefix = [("INSTANCE",), LOAD_SELF, SUPER]
     if ops[:3] != prefix or ops[-1] != ("RETURN",):
         return None
     index = 3
     control_ops = []
-    fields = []
-    for load, kind in zip(slots(types, 1), types):
-        if index + 1 >= len(ops) or ops[index] != LOAD_SELF:
+    expected = dict(zip(slots(types, 1), types, strict=True))
+    fields = {}
+    while index < len(ops) - 1:
+        if index + 2 >= len(ops) or ops[index] != LOAD_SELF:
             return None
-        if ops[index+1][0] == "GETSTATIC":
+        load = ops[index+1]
+        if load[0] == "GETSTATIC":
             if control_ops:
                 return None
             end = index + 1
@@ -43,19 +45,20 @@ def assignment(owner, signature, types, ops):
             # Reuse the goal reader's exact EnumSet.of signature/flag checks.
             control_ops = [("ALOAD_0",), *ops[index+1:end+2]]
             index = end + 2
-        if ops[index:index+2] != [LOAD_SELF, load] or index + 2 >= len(ops):
+            continue
+        if load not in expected or load in fields:
             return None
         field = ops[index+2]
-        if (len(field) != 4 or field[:2] != ("PUTFIELD", owner) or field[3] != kind
-                or field[2] in fields or not re.fullmatch(r"[a-zA-Z_$][a-zA-Z0-9_$]*", field[2])):
+        if (len(field) != 4 or field[:2] != ("PUTFIELD", owner) or field[3] != expected[load]
+                or field[2] in fields.values() or not re.fullmatch(r"[a-zA-Z_$][a-zA-Z0-9_$]*", field[2])):
             return None
-        fields.append(field[2])
+        fields[load] = field[2]
         index += 3
-    if index != len(ops) - 1:
+    if index != len(ops) - 1 or fields.keys() != expected.keys():
         return None
     controls = bindings.constructor_flags(owner, [("ALOAD_0",), SUPER, *control_ops, ("RETURN",)])
     if controls is not None:
-        return dict(owner=owner, descriptor=signature, controls=controls, fields=fields)
+        return dict(owner=owner, descriptor=signature, controls=controls, fields=[fields[slot] for slot in expected])
     return None
 
 
