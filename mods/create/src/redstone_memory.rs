@@ -1,5 +1,6 @@
 //! Create 6.0.10 latch inputs and Rose Quartz Lamp selection clusters.
-use std::collections::{HashMap, HashSet, VecDeque};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use std::collections::VecDeque;
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -353,7 +354,7 @@ fn for_each_lamp_in_cluster(
     origin: Pos,
     mut visit: impl FnMut(Pos, Control),
 ) {
-    let mut seen = HashSet::from([origin]);
+    let mut seen = HashSet::from_iter([origin]);
     let mut queue = VecDeque::from([origin]);
     while let Some(pos) = queue.pop_front() {
         for face in 0..6 {

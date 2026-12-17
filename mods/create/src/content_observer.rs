@@ -1,6 +1,6 @@
 //! Create 6.0.10's Content Observer and its stock-client filter controls.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{

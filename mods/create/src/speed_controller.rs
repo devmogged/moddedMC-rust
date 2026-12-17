@@ -1,6 +1,7 @@
 //! Rotation Speed Controller placement, adjustment and the large-cog connection.
 
-use std::{collections::HashMap, f32::consts::FRAC_1_SQRT_2};
+use rustc_hash::FxHashMap as HashMap;
+use std::f32::consts::FRAC_1_SQRT_2;
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,

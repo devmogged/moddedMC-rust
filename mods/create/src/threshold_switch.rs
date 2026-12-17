@@ -1,6 +1,6 @@
 //! Create's Threshold Switch (stockpile_switch), with stock-client controls.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{

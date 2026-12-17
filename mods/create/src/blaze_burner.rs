@@ -1,9 +1,8 @@
 //! Create 6.0.10 blaze burner placement, capture, and fuel.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, PoisonError},
-};
+use rustc_hash::FxHashMap;
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -429,7 +428,7 @@ fn set_heat(world: World<'_>, position: Pos, facing: u8, heat: Heat) {
     }
 }
 
-pub fn event(world: World<'_>, burners: &mut HashMap<Pos, Burner>, event: &ContentEvent) {
+pub fn event(world: World<'_>, burners: &mut FxHashMap<Pos, Burner>, event: &ContentEvent) {
     let Some(states) = states() else { return };
     if event.reason != content::UNLOADED
         && states
@@ -444,7 +443,7 @@ pub fn event(world: World<'_>, burners: &mut HashMap<Pos, Burner>, event: &Conte
     }
 }
 
-pub fn tick(world: World<'_>, burners: &mut HashMap<Pos, Burner>) {
+pub fn tick(world: World<'_>, burners: &mut FxHashMap<Pos, Burner>) {
     let Some(states) = states() else { return };
     for (&pos, burner) in burners {
         if burner.creative || burner.fuel == 0 {
@@ -487,7 +486,7 @@ fn mapped_fuel(id: &str) -> Option<(u8, u32)> {
         .as_ref()
         .is_none_or(|(previous, _)| *previous != generation)
     {
-        let mut fuels = HashMap::new();
+        let mut fuels = HashMap::default();
         for (file, fuel) in [("regular", NORMAL), ("superheated", SPECIAL)] {
             if let Some(data) = resources.read(&format!(
                 "create:data_maps/item/{file}_blaze_burner_fuels.json"
@@ -525,7 +524,7 @@ fn fuel(id: &str, bytes: &[u8]) -> Option<(u8, u32, Vec<u8>)> {
 /// item stays in the claw if it was carrying a single fuel.
 pub(crate) fn insert_from_arm(
     world: World<'_>,
-    burners: &mut HashMap<Pos, Burner>,
+    burners: &mut FxHashMap<Pos, Burner>,
     pos: Pos,
     item: &Value,
     simulate: bool,
@@ -571,7 +570,7 @@ pub(crate) fn insert_from_arm(
 }
 
 pub fn use_item(
-    burners: &mut HashMap<Pos, Burner>,
+    burners: &mut FxHashMap<Pos, Burner>,
     context: &mut UseBlock<'_>,
 ) -> Option<BlockUseResult> {
     let &(heat, facing) = states()?.get(&context.state)?;

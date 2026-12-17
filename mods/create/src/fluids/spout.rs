@@ -1,5 +1,6 @@
 //! Create 6.0.10 SpoutBlockEntity's timed container filling.
 
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -158,7 +159,7 @@ impl Spout {
     }
 }
 
-pub fn event(world: World<'_>, spouts: &mut HashMap<Pos, Spout>, event: &ContentEvent) {
+pub fn event(world: World<'_>, spouts: &mut FxHashMap<Pos, Spout>, event: &ContentEvent) {
     let pos = event.position;
     if event.reason == content::UNLOADED || !super::runtime::is_spout(event.state) {
         spouts.remove(&pos);
@@ -167,7 +168,7 @@ pub fn event(world: World<'_>, spouts: &mut HashMap<Pos, Spout>, event: &Content
     }
 }
 
-pub fn tick(world: World<'_>, spouts: &mut HashMap<Pos, Spout>) {
+pub fn tick(world: World<'_>, spouts: &mut FxHashMap<Pos, Spout>) {
     for (&pos, spout) in spouts {
         spout.filled_this_tick = false;
         if spout.ticks < 0 {
