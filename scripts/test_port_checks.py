@@ -258,7 +258,9 @@ class GameplayChecks(unittest.TestCase):
 
         def check(first, second):
             log.write_text("\n".join(first + second) + "\n", encoding="utf-8-sig")
-            return port_checks.audit_boot(log, expected)
+            boots = port_checks.boot_receipts(log)
+            port_checks.audit_boot(boots, expected)
+            return boots
 
         boots = check([*lines, world], lines)
         self.assertEqual([b["loaded"] for b in boots], [["demo", "other"]] * 2)
@@ -276,6 +278,23 @@ class GameplayChecks(unittest.TestCase):
                            [staged[0].replace("A" * 64, "B" * 64), *lines[1:]]):
             with self.subTest(incomplete=incomplete), self.assertRaisesRegex(ValueError, "boot 2"):
                 check(lines, incomplete)
+
+    def test_failed_diagnostics_keep_matching_receipts_for_both_boots(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        start = ["[mods] SHA256 " + expected["demo"] + " demo.mmc",
+                 "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        lines = [*start, "11:22:33  WARN using a placeholder", *start,
+                 *["11:22:34 ERROR unexpected state"] * 15]
+        log.write_text("\n".join(lines))
+        boots = port_checks.boot_receipts(log)
+        with self.assertRaisesRegex(ValueError, "boot 1, line 3: WARN using a placeholder"):
+            port_checks.audit_boot(boots, expected)
+        self.assertEqual([b["packages"] for b in boots], [expected, expected])
+        self.assertEqual([b["loaded"] for b in boots], [["demo"], ["demo"]])
+        self.assertEqual([b["unexpected"] for b in boots], [1, 15])
+        self.assertEqual(len(boots[1]["diagnostics"]), 8)
+        self.assertEqual(boots[1]["diagnostics"][0]["line"], 6)
 
     def test_failed_boot_keeps_raw_evidence_after_the_temporary_world_is_removed(self):
         trial = port_checks.port_trial

@@ -1056,7 +1056,10 @@ both times. Three marked emeralds must survive the stop and restart, with their 
 server and the correct count in the client's hotbar. This check always runs fresh and
 retains the raw server log as `server.log` beside the scenario transcript. Each boot must
 stage the selected package hashes and report the same loaded IDs. New WARN, ERROR or FATAL
-messages fail with the boot number and log line. The reviewed exceptions cover Pumpkin's
+messages fail with the boot number and log line. The report retains both launches' hashes,
+loaded IDs and warning/error counts even if the first boot produced a new warning. Review
+the first eight unexpected messages per boot in the report and the full hashed log for the rest.
+The reviewed exceptions cover Pumpkin's
 development banner, noninteractive logging, creating the first world and one specific offline
 key-fetch error for disabled Bedrock. They do not apply to other scenarios.
 A pass checks startup and player persistence.

@@ -161,7 +161,7 @@ BOOT_NOTICES = {
 }
 
 
-def audit_boot(log, expected):
+def boot_receipts(log):
     """Check the raw server log, not the runner's selected excerpts or an old cached pass."""
     notices = BOOT_NOTICES | {f"WARN No level.dat in world, creating a new world with seed {port_trial.DEFAULT_SEED}"}
     boots = []
@@ -171,7 +171,7 @@ def audit_boot(log, expected):
             # scenario.ps1 queues one contiguous block of actual file hashes before each launch.
             if line.startswith("[mods] SHA256 "):
                 if not staging:
-                    boots.append(dict(packages={}, loaded=[], allowed=0))
+                    boots.append(dict(packages={}, loaded=[], allowed=0, unexpected=0, diagnostics=[]))
                     staging = True
                 hit = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) ([a-z][a-z0-9_-]{0,62})\.mmc", line.rstrip())
                 if not hit or hit[2] in boots[-1]["packages"]:
@@ -185,16 +185,29 @@ def audit_boot(log, expected):
                 boots[-1]["loaded"].append(hit[1])
             message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
             if re.match(r"^(?:WARN|ERROR|FATAL)\b", message):
-                if message not in (notices if len(boots) == 1 else BOOT_NOTICES):
-                    raise ValueError(f"boot {len(boots)}, line {number}: {message[:300]}")
-                boots[-1]["allowed"] += 1
+                boot = boots[-1]
+                if message in (notices if len(boots) == 1 else BOOT_NOTICES):
+                    boot["allowed"] += 1
+                else:
+                    boot["unexpected"] += 1
+                    # Bound the report. The raw log retains every full message.
+                    if len(boot["diagnostics"]) < 8:
+                        boot["diagnostics"].append(dict(line=number, message=message[:300]))
+    for boot in boots:
+        boot["loaded"].sort()
+    return boots
+
+
+def audit_boot(boots, expected):
+    """Validate after recording both launches, even when the first warning fails the run."""
     if len(boots) != 2:
         raise ValueError(f"expected two boots, recorded {len(boots)}")
     for index, boot in enumerate(boots, 1):
-        boot["loaded"].sort()
         if boot["packages"] != expected or boot["loaded"] != sorted(expected):
             raise ValueError(f"boot {index}: staged or loaded packages differ from the selection")
-    return boots
+        if boot["diagnostics"]:
+            first = boot["diagnostics"][0]
+            raise ValueError(f"boot {index}, line {first['line']}: {first['message']}")
 
 
 def discover(patterns, subjects):
@@ -560,7 +573,9 @@ def run(root, row, args, report):
         def capture_boot(world):
             server_log = directory / "server.log"
             shutil.copyfile(port_jar.safe_path(world / "scenario.log"), server_log)
-            row["boots"] = audit_boot(server_log, row["hashes"])
+            row["server_log_sha256"] = port_server.digest(server_log)
+            row["boots"] = boot_receipts(server_log)
+            audit_boot(row["boots"], row["hashes"])
 
         capture = capture_boot if report.get("pack_boot") else None
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
