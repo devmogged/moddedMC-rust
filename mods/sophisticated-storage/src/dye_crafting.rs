@@ -19,7 +19,14 @@ const SERIALIZER: &str = "sophisticated-storage:storage_dye";
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register_native_serializers_exact(registry, &[(SERIALIZER, None)], craft)
+        .register_native_serializers_exact(
+            registry,
+            &[
+                (SERIALIZER, None),
+                (crate::barrel_material::SERIALIZER, None),
+            ],
+            craft,
+        )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -91,6 +98,9 @@ fn dye_color(item: &str) -> Option<i32> {
 }
 
 fn craft(recipe: &NativeRecipe<'_>) -> Option<Finished> {
+    if recipe.serializer == crate::barrel_material::SERIALIZER {
+        return crate::barrel_material::craft(recipe);
+    }
     if recipe.serializer != SERIALIZER {
         return None;
     }
@@ -106,7 +116,7 @@ fn craft(recipe: &NativeRecipe<'_>) -> Option<Finished> {
         let stack = decode_stack(raw)?;
         let id = filters::item_id(&stack)?;
         if blocks::STORAGE.iter().any(|b| b.id == id) {
-            // Material-bearing barrels will have their own explicit matcher.
+            // This matcher handles only dye ingredients.
             // Do not reinterpret a color-looking foreign stack as a dye.
             inputs.push(Input::Storage);
         } else {
