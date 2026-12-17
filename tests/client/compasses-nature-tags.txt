@@ -26,16 +26,34 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Nature's Compass"}
 client-step 8 screen_click {"label":"Sort: Name"}
 client-step 8 screen_click {"label":"Sort: Source"}
+client read_screen {"button_label":"Sort: Tags"}
+client assert_result {"pointer":"/button/clickable","equals":true}
 client read_screen {"button_label":"minecraft:birch_forest"}
 client assert_result {"pointer":"/button/clickable","equals":true}
 client assert_result {"pointer":"/button/tooltip","equals":"Generates in: minecraft:overworld. Temperature: 0.6. Rainfall: 0.6. Tags: Amber Grove, Birch Forest, Forest, Temperate, Tree. Search from your current position"}
 client close_screen
 client open_screen {"screen":"chat"}
-client type_text {"text":"/compasses filter $Amber Grove"}
+client type_text {"text":"/compasses filter $AmBeR Grove"}
 client-step 12 screen_key {"key":"enter"}
 client read_screen {"button_label":"minecraft:badlands"}
 client assert_result {"pointer":"/title","equals":"Nature's Compass"}
 client assert_result {"pointer":"/button","equals":null}
+client read_screen {"button_label":"minecraft:birch_forest"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+# A real fixture namespace is not a category. Require the previously visible row to go away.
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter $fixture"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"minecraft:birch_forest"}
+client assert_result {"pointer":"/title","equals":"Nature's Compass"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter $Amber Grove"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Sort: Tags"}
+client assert_result {"pointer":"/button/clickable","equals":true}
 client read_screen {"button_label":"minecraft:birch_forest"}
 client assert_result {"pointer":"/button/clickable","equals":true}
 client screenshot {"name":"filtered-biome-category"}
