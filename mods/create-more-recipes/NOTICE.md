@@ -12,3 +12,10 @@ The [cooler capture checks](../../tests/fixtures/cmr-cooler-capture.toml) cover 
 root removal, clicked-hand debit and filled-cooler delivery as one transaction.
 Creative keeps the empty cooler as in the release; its no-debit path and capture
 from a spawner are outside that transaction.
+
+The [Smithing Press automation scenarios](../../tests/fixtures/cmr-smithing-automation.toml)
+exercise the [release's two sided one-slot handlers](https://github.com/iglee42/create-more-recipes/blob/79cc098ec7cf7e457c9c1433c8543d76c9355010/src/main/java/fr/iglee42/cmr/autosmithing/SmithingPressBlockEntity.java#L42-L55).
+Vertical transfers use the template bank and horizontal transfers use the
+addition bank. The manual recipe-role checks do not restrict automation.
+The server journals a native hopper, dropper or hopper minecart together
+with the press. This does not change the contracts for other mod callers.

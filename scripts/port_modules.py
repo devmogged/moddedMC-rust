@@ -15,6 +15,7 @@ import port_probe
 import port_settings
 import port_state_models
 import port_sync
+import port_trades
 import port_triggers
 from port_egg_bindings import COLORS
 from port_jar import decode, safe_path, write_files
@@ -24,7 +25,7 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
-            factory=port_factories.OUTPUT,
+            factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
@@ -33,6 +34,8 @@ OUTPUTS = dict(RUST, colors=COLORS)
 def policies(port, name):
     if name in RUST:
         yield port / f"{name}-rules.json"
+    if name == "settings":
+        yield port / port_settings.provider.RECEIPT
     if name == "goal":
         yield port / port_goal_bindings.ADAPTERS
     if name == "trigger":

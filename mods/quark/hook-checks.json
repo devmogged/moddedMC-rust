@@ -1,4 +1,37 @@
 {
+  "org/violetmoon/quark/content/mobs/module/CrabsModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "rust": "src/crab_items.rs",
+    "scenarios": [
+      "quark-fisherman-legs",
+      "quark-fisherman-legs-disabled"
+    ],
+    "review": "Reject plain cod before paying four crab legs for one emerald. Check the expert offer, use count across restart and addCrabLegToFishermanTrades off.",
+    "mechanic": [
+      "Quark",
+      "Crabs and Endermosh"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/AncientTomesModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "review": "Review librariansExchangeAncientTomes and the master librarian exchange. A fixed payment does not verify the enchantment on a tome.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/PathfinderMapsModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "review": "Review addToCartographer and the destination search for a cartographer map. A fixed offer cannot check the destination.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/PathfinderMapsModule.onWandererTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZWandererTrades;)V": {
+    "review": "Review addToWanderingTraderForced separately from generic and rare pools. Check the destination of the offered map.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
   "org/violetmoon/quark/content/building/module/ShearVinesModule.onRightClick(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "rust": "src/cut_vine.rs",
     "scenarios": [

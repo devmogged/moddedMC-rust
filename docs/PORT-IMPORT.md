@@ -188,6 +188,33 @@ Hopper tier. For external classes the scan only proves call-site arguments;
 review the names and bounds in the library whenever it changes. Updates
 stop for changed factory routes, renamed fields or smaller values.
 
+If the mod passes **no numeric defaults**, the scan leaves an external
+`(Builder, String, String)` call under `review`. To inspect a provider without
+loading either mod, pin its archive SHA-256 in `provider.sha256`. Under
+`provider.groups`, select each constructor class, its caller `fields` and
+ordered `parameters` (key, native type, minimum, maximum). See
+[Storage's cooking profiles](../mods/sophisticated-storage/settings-rules.json).
+
+```sh
+python scripts/port_settings.py cache/storage.jar --port mods/sophisticated-storage --provider cache/core.jar --check
+```
+
+The reader follows direct constructors and simple static factories, including
+a builder pop before returning the same instance. It checks the original
+builder and path, unchanged parent arguments, final fields and literal
+`defineInRange` values. Labels may supply comment text, never keys or limits.
+Use `f64` with floating-point bounds for doubles. Check both the serialized
+key and backing field: their names can differ. Computed values, substitutions,
+duplicate keys and unbalanced paths stop generation.
+
+For a new port, `--provider ... --write` creates the Rust file and
+`settings-provider.json`. For an existing port, generate into a fresh
+directory with the proposed rules, review both files and adopt the matching
+settings module on its recorded release. The lock covers the rules and that
+receipt. Without `--provider`, checks replay the receipt against the caller;
+they do not inspect an updated dependency. Verify provider compatibility and
+rerun the explicit scan when either archive changes.
+
 The same `forwarded` rules can select sections constructed with a parent, a
 literal label, an integer and an empty string array. The section must pass
 the boxed integer to `define(key, value)` through its parent and store the
@@ -215,6 +242,24 @@ The scenario checks the typed defaults on placement, sets larger saved counts wi
 Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
 
 The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired. Repeat the checks after a Minecraft update even if the mod JAR is unchanged.
+
+## Verify a fixed merchant payment
+
+Start with a local JAR and the [fisherman fixture](../tests/fixtures/quark-fisherman-legs.toml).
+
+```powershell
+$jar = "cache/port-jars/Quark-4.1-490.jar"
+python scripts/port_trades.py $jar --port mods/quark --check tests/fixtures/quark-fisherman-legs.toml
+python scripts/port_batch.py $jar --port-dir mods/quark --modules
+python scripts/port_recovery.py tests/fixtures/quark-fisherman-legs.toml --out tests/scenarios
+python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/mods --select "*CrabsModule.onTradesLoaded*"
+```
+
+Without `--port`, the survey lists methods taking a merchant event and the operands of direct list additions. It reads constructors, static factory calls and uncaptured offer lambdas, never executes the JAR and never treats a field name as an item ID. Match the full JVM handler to `--hooks` before linking a test. A helper can have the same event parameter without being a subscriber. A recipe with computed operands, a destination map or an enchanted book still needs review.
+
+The [trade policy](../mods/quark/trade-rules.json) pins a reviewed handler fingerprint and binds one Java field to a custom item. A single direct `EmeraldForItems` call supplies the profession and level references, payment count, max uses and XP for [the native offer](../mods/quark/src/release_trades.rs). Use `--port` with `--write` to create the initial module, then `--modules --adopt trade --write` to record it. A changed handler requires review. The optional `--check` compares the generated payment to the independent fixture and checks that both scenarios are linked to the same handler. Review the field-to-item mapping, flag, carrier and price multiplier separately. Only the local `[trade]` table supplies scenario values. Use `--write` on the recovery command to regenerate the pair. Omit `config` for an offer without an off switch.
+
+A [control pool](../tests/fixtures/quark-fisherman-legs/pool) samples two offers but supplies only one bread sale. The native package must add the other offer. A Survival player tries the plain carrier, then pays the real item for one emerald. The scenario checks exact slots, totals, drops and uses before and after a normal restart. A separate [disabled config](../tests/fixtures/quark-fisherman-legs/disabled.json) leaves just the control. This does not test random selection rates, forced crashes or client art.
 
 ## Generate transfer recovery checks
 
@@ -294,6 +339,14 @@ the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
 inventory and ground counts with the captured mob's UUID. A surviving nearby
 mob confirms that an unloaded area cannot satisfy the disappearance check.
 
+For a normally unstackable container, use `delivery.held_limit = 2` as in the
+[Powder Snow fixture](../tests/fixtures/cmr-cooler-powder.toml). The single
+hand replacement still uses the vanilla item. The other modes set
+`minecraft:max_stack_size` on a pair of inputs and check that the remaining
+one keeps that component. Use `marker` with `slot` in `[[player_items]]` to
+verify a signed `minecraft:custom_data.Marker` on every nonempty image, as in
+the [Frozen Cake fixture](../tests/fixtures/cmr-cooler-cake.toml).
+
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
 ```
@@ -311,6 +364,18 @@ A product may replace a consumed input or one whose remainder moved. Use `compon
 predicate, `guard` for common block assertions and `drop` for a single expected
 ground stack in a clear area. Recovery checks the saved decision before
 allowing a retry, then checks the completed recipe again after restart.
+
+For in-place recipes with no transfer journal, use the
+[checkpoint fixture](../tests/fixtures/sophisticated-storage-cooking-provider.toml).
+Set `machine.exact_slots = true`, use byte slots throughout, and name nested
+component paths with quoted resource IDs. Under `[machine.checkpoint]`, give
+two `ticks` budgets and an `intermediate` inventory distinct from the initial
+and final stacks. Omit unchanged catalysts from that list. Optional `config`
+maps one JSON path under `tests/fixtures` to its server config path;
+`settled_guard` checks final state such as zero remaining burn. The generator
+checks the partial inventory, flushes, kills the process, checks the same
+inventory before ticking, then verifies completion and one ordinary restart.
+This proves saved work resumes. It does not test failure during commit.
 
 For transfers that preserve stack identity, use `[[machine.transfers]]` as in the
 [filtered Hopper fixture](../tests/fixtures/sophisticated-storage-hopper-tag-merge.toml).
@@ -343,6 +408,23 @@ pos = [1025, 101, 1026]
 block = "sophisticatedstorage:copper_barrel"
 item = "minecraft:emerald"
 marker = 2091
+```
+
+For a machine with two distinct one-slot banks, add `[hopper.sides]` as in
+[the Smithing Press fixture](../tests/fixtures/cmr-smithing-automation.toml).
+Set `vertical` and `horizontal` to the dotted NBT item-list paths and
+`slot_type` to `"int"` or `"byte"`. The hopper pair now checks both banks
+directly. A west-side dropper and a hopper minecart on a rail below exercise
+the other two routes. The same item with two different component markers
+makes swapped banks visible. Leave two blocks clear to the west, and use
+an item both banks accept. Each route checks the saved decision while
+frozen, exactly one delivered item after resuming, and another restart.
+
+```toml
+[hopper.sides]
+vertical = "Template.Items"
+horizontal = "Addition.Items"
+slot_type = "int"
 ```
 
 For an integer resource stored in block entities, list the two to eight
@@ -390,6 +472,8 @@ An optional choice counts as absent only when the independent tag probe confirms
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
 If a food uses effects from a native dependency, pass the matching Java release with `--dependency-jar` to either suite. This also supplies its local assets. For example, use `--dependency target/mods/farmersdelight.mmc --dependency-jar cache/FarmersDelight.jar`. Only a declared Java ID matching the trusted package can supply an effect. `--asset-jar` and `--asset-library` remain asset sources only.
+
+The same trusted pair can supply a drink profile. The reader matches a direct forward to a reviewed consumable parent, the complete food-use guard, and literal drink animation/duration overrides. It keeps food values and effects, and distinguishes the crafting bottle from the bottle returned after drinking. Additional overrides, shadowed classes, and changed provider parents stay in review. Supplying an asset JAR alone does not approve a profile.
 
 The reader recognizes a final NeoForge mob effect registry with literal IDs, direct constructor references and final holder fields. It resolves the exact owner, name and descriptor. A copy of the owner in the consumer prevents linking. Inspect `effect_providers` in the evidence and project lock for the factory and provider release hash. Updating the project stops if a saved field changes its binding. The native dependency implements the effect. The generated eating checks verify its presence for guaranteed effects lasting at least 100 ticks. Review the actual effect logic, short effects and random outcomes separately.
 

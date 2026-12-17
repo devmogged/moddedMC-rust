@@ -27,6 +27,7 @@ import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_trades
 import port_triggers
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -81,6 +82,12 @@ def generated(entry, goals, *, products=None, peers=None):
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "trade":
+                policy, _ = decode(rules.read_bytes(), rules)
+                report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])
+                chosen = port_trades.select(report, methods, policy)
+                expected = port_trades.module(chosen)
+                row.update(registrations=len(chosen), handlers=sorted(v["handler"] for v in policy.values()))
             elif name == "trigger":
                 files = port_triggers.generate(entry["jar"], port, digest=entry["sha256"], peers=peers)
                 expected = files.pop(output)
@@ -113,10 +120,17 @@ def generated(entry, goals, *, products=None, peers=None):
             elif name == "settings":
                 policy, _ = decode(rules.read_bytes(), rules)
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
-                chosen = port_settings.select(evidence, policy)
+                proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
+                chosen = port_settings.select(evidence, policy, proof=proof)
                 expected = port_settings.module(chosen)
+                source = evidence["owners"][policy["owner"]]
+                if proof:
+                    pending = source["review"]
+                    source = dict(source, provider_sha256=proof["sha256"],
+                                  provider={k: chosen[k] for k in pending if k in chosen},
+                                  review={k: v for k, v in pending.items() if k not in chosen})
                 row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
-                           owner=policy["owner"], source=evidence["owners"][policy["owner"]])
+                           owner=policy["owner"], source=source)
                 if products is not None:
                     products["settings_fields"] = chosen
             elif name == "maps":

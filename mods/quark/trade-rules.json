@@ -1,0 +1,8 @@
+{
+  "CRAB_LEG": {
+    "handler": "org/violetmoon/quark/content/mobs/module/CrabsModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V",
+    "field": "org/violetmoon/quark/content/mobs/module/CrabsModule.crab_leg",
+    "method_sha256": "4992d5263e76100bf1ef51b53c3c3c939bd60795ea52c642ca00c5ed4b778bca",
+    "item": "quark:crab_leg"
+  }
+}

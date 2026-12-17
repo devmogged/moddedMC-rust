@@ -241,7 +241,8 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
             holders = None
             if "items" in kinds:
                 holders = port_effects.bindings(providers, release) if providers else None
-                result["items"] = analyze(reg, methods, holders)
+                drinks = port_effects.drink_bindings(providers, release)
+                result["items"] = analyze(reg, methods, holders, drinks=drinks)
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(reg, methods, release)
             if "crops" in kinds:

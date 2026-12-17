@@ -710,6 +710,14 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
+                // Keep display-label concatenation distinct from a computed key or default.
+                case InvokeDynamicInstruction d when settings
+                        && d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                        && d.bootstrapMethod().methodName().equals("makeConcatWithConstants")
+                        && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                        && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                        && pattern.length() <= 256 && pattern.indexOf(1) >= 0
+                        && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
