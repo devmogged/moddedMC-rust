@@ -5,6 +5,8 @@ mod compacting;
 mod connectors;
 mod controller;
 mod cooking;
+mod decoration;
+mod decoration_parts;
 mod double_chests;
 mod feeding;
 mod filter_menu;
@@ -137,6 +139,7 @@ impl Mod for SophisticatedStorage {
         cooking::require()?;
         jukebox::require()?;
         workstation::require()?;
+        decoration::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
@@ -180,6 +183,7 @@ impl Mod for SophisticatedStorage {
             double_chests::placed(event);
             storage_tool::placed(event);
             tanks::placed(event);
+            decoration::placed(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -208,12 +212,14 @@ impl Mod for SophisticatedStorage {
             pages::action,
             valid_menu,
             |context, slot, stack| {
-                workstation::accepts(context, slot, stack)
+                decoration::accepts(context, slot, stack)
+                    .or_else(|| workstation::accepts(context, slot, stack))
                     .or_else(|| upgrade_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
-                workstation::route(context)
+                decoration::routes(context, stack)
+                    .or_else(|| workstation::route(context))
                     .or_else(|| upgrade_menu::route(context, stack))
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
@@ -235,6 +241,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_menu::tick(world, time);
     workstation::tick(world, time);
     pages::tick(world, time, events);
+    decoration::tick(world, time);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
@@ -362,7 +369,9 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return tanks::use_block(event).unwrap_or_else(|| controller::use_block(event));
+        return decoration::use_block(event)
+            .or_else(|| tanks::use_block(event))
+            .unwrap_or_else(|| controller::use_block(event));
     };
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
@@ -485,6 +494,9 @@ fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if decoration::is_menu(event.inventory) {
+        return decoration::valid(&event);
+    }
     if workstation::is_editor(event.inventory) {
         return workstation::valid(&event);
     }
@@ -512,6 +524,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if decoration::is_menu(event.change.inventory) {
+        decoration::change(event);
+        return;
+    }
     if workstation::is_editor(event.change.inventory) {
         workstation::change(event);
         return;

@@ -1,0 +1,763 @@
+//! Decoration Table: finite physical slots, fractional dye credit, recoverable output.
+//! The stock menu exposes the 16 named color presets; bespoke overlays and material
+//! inheritance are deliberately separate work.
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Player, Pos,
+    content::{EntitySnapshot, World},
+    entities::Entity,
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
+    inventory_menu::{self, Access, Control, ManagedChange, ManagedSlots, Validity},
+    multi_entity_cas::{self, Participant},
+    player_transactions::{self, SlotEdit, StackEdit},
+};
+
+use crate::{
+    API, BLOCK_REACH_SQUARED, MENU, STORAGE_ACCESS, blocks, cooking,
+    decoration_parts::{self, DyePlan, NO_TINT},
+    filters,
+    inventory::{Compound, Inventory, decode_stack},
+    pages::control_stack,
+};
+
+const MENU_MARKER: u64 = (1 << 62) | (1 << 61);
+const MENU_MASK: u64 = 7 << 61;
+const SLOTS: usize = 45;
+const PHYSICAL: usize = 4;
+const RESULT: usize = 8;
+const MAIN: usize = 9;
+const ACCENT: usize = 27;
+const CREDIT: &str = "sophisticatedstorage:decoration_credit";
+const SELECTION: &str = "sophisticatedstorage:decoration_selection";
+const TINTS: &str = "sophisticatedstorage:decoration_tints";
+const CUSTOM: &str = "minecraft:custom_data";
+const DYE_TAGS: [&str; 3] = ["c:dyes/red", "c:dyes/green", "c:dyes/blue"];
+const DYES: [(&str, &str, i32); 16] = [
+    ("white", "White", 0xf9fffe),
+    ("orange", "Orange", 0xf9801d),
+    ("magenta", "Magenta", 0xc74ebd),
+    ("light_blue", "Light Blue", 0x3ab3da),
+    ("yellow", "Yellow", 0xfed83d),
+    ("lime", "Lime", 0x80c71f),
+    ("pink", "Pink", 0xf38baa),
+    ("gray", "Gray", 0x474f52),
+    ("light_gray", "Light Gray", 0x9d9d97),
+    ("cyan", "Cyan", 0x169c9c),
+    ("purple", "Purple", 0x8932b8),
+    ("blue", "Blue", 0x3c44aa),
+    ("brown", "Brown", 0x835432),
+    ("green", "Green", 0x5e7c16),
+    ("red", "Red", 0xb02e26),
+    ("black", "Black", 0x1d1d21),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Target {
+    pos: Pos,
+    incarnation: u64,
+}
+
+impl Target {
+    fn id(self) -> Option<u64> {
+        (self.incarnation != 0 && self.incarnation < (1 << 61))
+            .then_some(MENU_MARKER | self.incarnation)
+    }
+
+    fn encode(self) -> [u8; 24] {
+        let mut out = [0; 24];
+        out[..4].copy_from_slice(b"DECO");
+        out[4..8].copy_from_slice(&self.pos.x.to_le_bytes());
+        out[8..12].copy_from_slice(&self.pos.y.to_le_bytes());
+        out[12..16].copy_from_slice(&self.pos.z.to_le_bytes());
+        out[16..24].copy_from_slice(&self.incarnation.to_le_bytes());
+        out
+    }
+
+    fn decode(input: &[u8]) -> Option<Self> {
+        if input.len() != 24 || input.get(..4)? != b"DECO" {
+            return None;
+        }
+        Some(Self {
+            pos: Pos {
+                x: i32::from_le_bytes(input.get(4..8)?.try_into().ok()?),
+                y: i32::from_le_bytes(input.get(8..12)?.try_into().ok()?),
+                z: i32::from_le_bytes(input.get(12..16)?.try_into().ok()?),
+            },
+            incarnation: u64::from_le_bytes(input.get(16..24)?.try_into().ok()?),
+        })
+    }
+
+    fn reachable(self, player: &Player<'_>) -> bool {
+        let at = player.position();
+        let dx = at.x - f64::from(self.pos.x) - 0.5;
+        let dy = at.y - f64::from(self.pos.y) - 0.5;
+        let dz = at.z - f64::from(self.pos.z) - 0.5;
+        dx * dx + dy * dy + dz * dz <= BLOCK_REACH_SQUARED
+    }
+
+    fn read(self, world: World<'_>) -> Option<(EntitySnapshot, Inventory)> {
+        let saved = world.entity_snapshot(self.pos)?;
+        if self.incarnation != saved.incarnation || !is_state(saved.state) {
+            return None;
+        }
+        let inv = Inventory::read(&saved.nbt, PHYSICAL)?;
+        (filters::item_id(inv.entity_data()) == Some(crate::release_catalog::DECORATION_TABLE))
+            .then_some((saved, inv))
+    }
+}
+
+#[derive(Clone)]
+struct OpenView {
+    target: Target,
+    displayed_state: u32,
+    displayed: Vec<u8>,
+}
+
+type Views = HashMap<(usize, u64), OpenView>;
+type Refreshes = HashSet<(usize, u64)>;
+static VIEWS: LazyLock<Mutex<Views>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static REFRESH: LazyLock<Mutex<Refreshes>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static HAS_REFRESH: AtomicBool = AtomicBool::new(false);
+static STATES: OnceLock<[u32; 4]> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::tags::require()?;
+    player_transactions::require_archive_transfers()?;
+    inventory_menu::require_cursor()?;
+    inventory_menu::require_result_actions()?;
+    multi_entity_cas::require_menu()?;
+    Ok(())
+}
+
+pub(crate) fn is_menu(inventory: u64) -> bool {
+    inventory & MENU_MASK == MENU_MARKER
+}
+
+pub(crate) fn is_state(state: u32) -> bool {
+    if let Some(states) = STATES.get() {
+        return states.contains(&state);
+    }
+    let Some(api) = API.get() else { return false };
+    let ids = ["north", "east", "south", "west"].map(|facing| {
+        api.content.state(&format!(
+            "{}[facing={facing}]",
+            crate::release_catalog::DECORATION_TABLE
+        ))
+    });
+    if let [Some(north), Some(east), Some(south), Some(west)] = ids {
+        return STATES
+            .get_or_init(|| [north, east, south, west])
+            .contains(&state);
+    }
+    api.content
+        .describe_state(state)
+        .is_some_and(|id| id.split('[').next() == Some(crate::release_catalog::DECORATION_TABLE))
+}
+
+fn accepted(slot: usize, stack: &[u8]) -> Option<bool> {
+    let stack = decode_stack(stack)?;
+    let id = filters::item_id(&stack)?;
+    Some(match slot {
+        // Scope: Storage's own registered base and tiered containers.
+        0 => blocks::STORAGE.iter().any(|block| block.id == id),
+        1..PHYSICAL => moddedmc_api::tags::require()
+            .ok()?
+            .contains("item", DYE_TAGS[slot - 1], id),
+        _ => false,
+    })
+}
+
+pub(crate) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> Option<bool> {
+    Target::decode(context)?;
+    Some(accepted(usize::from(slot), stack).unwrap_or(false))
+}
+
+pub(crate) fn routes(context: &[u8], stack: &[u8]) -> Option<u64> {
+    Target::decode(context)?;
+    Some((0..PHYSICAL).fold(0, |mask, i| {
+        mask | (u64::from(accepted(i, stack) == Some(true)) << i)
+    }))
+}
+
+fn array<const N: usize>(data: &Compound, key: &str, empty: [i32; N]) -> Option<[i32; N]> {
+    match data.get(key) {
+        None => Some(empty),
+        Some(Value::IntArray(values)) => values.iter().copied().collect::<Vec<_>>().try_into().ok(),
+        _ => None,
+    }
+}
+
+fn colors(data: &Compound, key: &str) -> Option<[i32; 2]> {
+    let values = array(data, key, [NO_TINT; 2])?;
+    values
+        .iter()
+        .all(|n| (NO_TINT..=0x00ff_ffff).contains(n))
+        .then_some(values)
+}
+
+fn set_array<const N: usize>(data: &mut Compound, key: &str, values: [i32; N]) {
+    data.insert(
+        key.into(),
+        Value::IntArray(fastnbt::IntArray::new(values.to_vec())),
+    );
+}
+
+fn compound_at_mut<'a>(root: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
+    match root
+        .entry(key.to_owned())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    {
+        Value::Compound(data) => Some(data),
+        _ => None,
+    }
+}
+
+fn item_colors(item: &Compound) -> Option<[i32; 2]> {
+    let Some(components) = item.get("components") else {
+        return Some([NO_TINT; 2]);
+    };
+    let Value::Compound(components) = components else {
+        return None;
+    };
+    let Some(custom) = components.get(CUSTOM) else {
+        return Some([NO_TINT; 2]);
+    };
+    let Value::Compound(data) = custom else {
+        return None;
+    };
+    colors(data, TINTS)
+}
+
+fn tint_item(item: &mut Compound, tints: [i32; 2]) -> Option<()> {
+    let comps = compound_at_mut(item, "components")?;
+    let data = compound_at_mut(comps, CUSTOM)?;
+    set_array(data, TINTS, tints);
+    Some(())
+}
+
+pub(crate) fn placed(event: &mut BlockItemPlaced<'_>) {
+    let apply = || {
+        blocks::storage(event.state)?;
+        let item = decode_stack(event.original)?;
+        let tints = item_colors(&item)?;
+        if tints == [NO_TINT; 2] {
+            return None;
+        }
+        let saved = event.world.entity_snapshot(event.position)?;
+        blocks::storage(saved.state)?;
+        let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
+        set_array(&mut data, TINTS, tints);
+        let bytes = fastnbt::to_bytes(&data).ok()?;
+        event
+            .world
+            .compare_entity(event.position, &saved, &bytes)
+            .then_some(())
+    };
+    let _ = apply();
+}
+
+pub(crate) fn decorate_drop(stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    let data = fastnbt::from_bytes(saved).ok()?;
+    let tints = colors(&data, TINTS)?;
+    if tints == [NO_TINT; 2] {
+        return None;
+    }
+    let mut item = decode_stack(stack)?;
+    tint_item(&mut item, tints)?;
+    cooking::bytes(&item)
+}
+
+pub(crate) fn break_contents(saved: &EntitySnapshot) -> Option<Vec<Vec<u8>>> {
+    let inv = Inventory::read(&saved.nbt, PHYSICAL)?;
+    Some(
+        inv.page_stacks(0..PHYSICAL)?
+            .into_iter()
+            .flatten()
+            .collect(),
+    )
+}
+
+pub(crate) fn table_drop() -> Option<Vec<u8>> {
+    cooking::bytes(&Compound::from([
+        (
+            "id".into(),
+            Value::String(crate::release_catalog::DECORATION_TABLE.into()),
+        ),
+        ("count".into(), Value::Int(1)),
+    ]))
+}
+
+fn preview(inv: &Inventory) -> Option<(Compound, DyePlan)> {
+    let (_, source) = inv.preview(0)?;
+    if accepted(0, &source) != Some(true) {
+        return None;
+    }
+    let mut item = decode_stack(&source)?;
+    let credit = array(inv.entity_data(), CREDIT, [0; 3])?;
+    let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
+    let stock = std::array::from_fn(|i| {
+        inv.preview(i + 1)
+            .filter(|(_, dye)| accepted(i + 1, dye) == Some(true))
+            .map_or(0, |(count, _)| count)
+    });
+    let plan = decoration_parts::plan(
+        item_colors(&item)?,
+        colors(inv.entity_data(), SELECTION)?,
+        [true; 2],
+        credit,
+        stock,
+    )
+    .ok()?;
+    tint_item(&mut item, plan.colors)?;
+    Some((item, plan))
+}
+
+fn access() -> [Access; SLOTS] {
+    let mut out = [Access {
+        take: false,
+        insert: false,
+    }; SLOTS];
+    out[..PHYSICAL].fill(STORAGE_ACCESS);
+    out
+}
+
+fn projection(inv: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    let mut out = inv.page_stacks(0..PHYSICAL)?;
+    out.resize(SLOTS, None);
+    for (i, (dye, name, _)) in DYES.into_iter().enumerate() {
+        let item = format!("minecraft:{dye}_dye");
+        out[MAIN + i] = Some(control_stack(&item, &format!("Main: {name}"))?);
+        out[ACCENT + i] = Some(control_stack(&item, &format!("Accent: {name}"))?);
+    }
+    out[RESULT] = preview(inv).and_then(|(result, _)| cooking::bytes(&result));
+    Some(out)
+}
+
+fn controls() -> Vec<Control> {
+    std::iter::once(RESULT)
+        .chain(MAIN..MAIN + DYES.len())
+        .chain(ACCENT..ACCENT + DYES.len())
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: slot as u64,
+        })
+        .collect()
+}
+
+fn open(world: World<'_>, player: &Player<'_>, target: Target) -> Option<()> {
+    let api = API.get()?;
+    let menu = *MENU.get()?;
+    let id = target.id()?;
+    if !target.reachable(player) {
+        return None;
+    }
+    let (saved, inv) = target.read(world)?;
+    let stacks = projection(&inv)?;
+    if api.menus.is_open(world, menu, id)
+        && observed(world, id).is_some_and(|old| !same_as_displayed(&old, &saved))
+    {
+        refresh(world, id)?;
+    }
+    if !api.menus.open(
+        player,
+        menu,
+        id,
+        "Decoration Table",
+        ManagedSlots {
+            world,
+            access: &access(),
+            controls: &controls(),
+            context: &target.encode(),
+        },
+        || Some(stacks),
+    ) {
+        return None;
+    }
+    VIEWS.lock().ok()?.insert(
+        (world.id(), id),
+        OpenView {
+            target,
+            displayed_state: saved.state,
+            displayed: saved.nbt,
+        },
+    );
+    inventory_menu::require_result_actions()
+        .ok()?
+        .allow(player, menu, id, 1 << RESULT)
+        .then_some(())
+}
+
+pub(crate) fn use_block(event: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    if !is_state(event.state) {
+        return None;
+    }
+    if !event.main_hand || event.sneaking && event.with_item {
+        return Some(BlockUseResult::Pass);
+    }
+    if event.with_item {
+        return Some(BlockUseResult::TryEmptyHand);
+    }
+    let result = (|| {
+        let player = event.player?.as_player()?;
+        let saved = event.world.entity_snapshot(event.position)?;
+        if saved.state != event.state {
+            return None;
+        }
+        open(
+            event.world,
+            &player,
+            Target {
+                pos: event.position,
+                incarnation: saved.incarnation,
+            },
+        )
+    })();
+    Some(if result.is_some() {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(crate) fn valid(event: &Validity<'_>) -> bool {
+    Target::decode(event.context).is_some_and(|target| {
+        target.id() == Some(event.inventory)
+            && target.reachable(&event.player)
+            && target.read(event.world).is_some()
+    })
+}
+
+fn refresh_later(world: World<'_>, id: u64) {
+    if let Ok(mut pending) = REFRESH.lock() {
+        pending.insert((world.id(), id));
+        HAS_REFRESH.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn change(mut event: ManagedChange<'_>) {
+    let mut edit = || -> Option<()> {
+        let target = Target::decode(event.context)?;
+        let id = target.id()?;
+        let world = event.change.world;
+        if event.change.inventory != id
+            || event.change.slots().len() != SLOTS
+            || event.change.overflow().len() != 0
+        {
+            return None;
+        }
+        let (saved, mut inv) = target.read(world)?;
+        if !inv.matches_page(0..PHYSICAL, event.change.before_slots()?.take(PHYSICAL)) {
+            return None;
+        }
+        if event
+            .change
+            .slots()
+            .take(PHYSICAL)
+            .enumerate()
+            .any(|(slot, stack)| stack.is_some_and(|bytes| accepted(slot, bytes) != Some(true)))
+        {
+            return None;
+        }
+        let before_controls = event.change.before_slots()?.skip(PHYSICAL);
+        if before_controls.ne(event.change.slots().skip(PHYSICAL)) {
+            return None;
+        }
+        inv.replace_page(0..PHYSICAL, event.change.slots().take(PHYSICAL))?;
+        let bytes = inv.encode()?;
+        event
+            .commit_block_entity(target.pos, &saved, &bytes)
+            .then_some(())?;
+        refresh_later(world, id);
+        Some(())
+    };
+    let _ = edit();
+}
+
+fn observed(world: World<'_>, key: u64) -> Option<OpenView> {
+    VIEWS.lock().ok()?.get(&(world.id(), key)).cloned()
+}
+
+fn same_as_displayed(view: &OpenView, saved: &EntitySnapshot) -> bool {
+    view.displayed_state == saved.state && view.displayed == saved.nbt
+}
+
+fn refresh(world: World<'_>, id: u64) -> Option<()> {
+    let view = observed(world, id)?;
+    let api = API.get()?;
+    let menu = *MENU.get()?;
+    if !api.menus.is_open(world, menu, id) {
+        VIEWS.lock().ok()?.remove(&(world.id(), id));
+        return None;
+    }
+    let (saved, inv) = view.target.read(world)?;
+    let stacks = projection(&inv)?;
+    if !api.menus.mutate(world, menu, id, &access(), &stacks, || {
+        world
+            .entity_snapshot(view.target.pos)
+            .is_some_and(|current| {
+                current.state == saved.state
+                    && current.incarnation == saved.incarnation
+                    && current.nbt == saved.nbt
+            })
+    }) {
+        refresh_later(world, id);
+        return None;
+    }
+    VIEWS.lock().ok()?.insert(
+        (world.id(), id),
+        OpenView {
+            target: view.target,
+            displayed_state: saved.state,
+            displayed: saved.nbt,
+        },
+    );
+    Some(())
+}
+
+pub(crate) fn tick(world: World<'_>, time: u64) {
+    if HAS_REFRESH.load(Ordering::Relaxed) {
+        let ready = REFRESH
+            .lock()
+            .ok()
+            .map(|mut queue| {
+                let current = queue
+                    .iter()
+                    .filter(|(id, _)| *id == world.id())
+                    .copied()
+                    .collect::<Vec<_>>();
+                for key in &current {
+                    queue.remove(key);
+                }
+                HAS_REFRESH.store(!queue.is_empty(), Ordering::Relaxed);
+                current
+            })
+            .unwrap_or_default();
+        for (_, id) in ready {
+            let _ = refresh(world, id);
+        }
+    }
+    if time.is_multiple_of(200) {
+        let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
+            return;
+        };
+        let ids = VIEWS
+            .lock()
+            .ok()
+            .map(|views| {
+                views
+                    .keys()
+                    .filter_map(|&(world_id, id)| (world_id == world.id()).then_some(id))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        for id in ids {
+            if !api.menus.is_open(world, menu, id)
+                && let Ok(mut views) = VIEWS.lock()
+            {
+                views.remove(&(world.id(), id));
+            }
+        }
+    }
+}
+
+pub(crate) fn action(
+    world: World<'_>,
+    player: &Player<'_>,
+    entity: Entity<'_>,
+    tag: u64,
+    id: u64,
+    quick: bool,
+) -> Option<()> {
+    let open = observed(world, id)?;
+    if !open.target.reachable(player) {
+        return None;
+    }
+    let menu = *MENU.get()?;
+    let cursor = inventory_menu::require_cursor()
+        .ok()?
+        .get(player, menu, id)?;
+    let (saved, mut inv) = open.target.read(world)?;
+    if !same_as_displayed(&open, &saved) {
+        refresh_later(world, id);
+        return None;
+    }
+    let slot = usize::try_from(tag).ok()?;
+    if slot == RESULT {
+        result(
+            world,
+            menu,
+            entity,
+            id,
+            open.target,
+            &saved,
+            &mut inv,
+            &cursor,
+            quick,
+        )?;
+    } else {
+        if quick || !cursor.is_empty() {
+            return None;
+        }
+        let (component, swatch) =
+            if let Some(i) = slot.checked_sub(MAIN).filter(|i| *i < DYES.len()) {
+                (0, i)
+            } else {
+                (1, slot.checked_sub(ACCENT).filter(|i| *i < DYES.len())?)
+            };
+        let mut colors = colors(inv.entity_data(), SELECTION)?;
+        let value = DYES[swatch].2;
+        colors[component] = if colors[component] == value {
+            NO_TINT
+        } else {
+            value
+        };
+        set_array(inv.entity_data_mut(), SELECTION, colors);
+        let replacement = inv.encode()?;
+        world
+            .compare_entity(open.target.pos, &saved, &replacement)
+            .then_some(())?;
+    }
+    refresh_later(world, id);
+    Some(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn result(
+    world: World<'_>,
+    menu: inventory_menu::MenuKind,
+    entity: Entity<'_>,
+    id: u64,
+    target: Target,
+    saved: &EntitySnapshot,
+    inv: &mut Inventory,
+    cursor: &[u8],
+    quick: bool,
+) -> Option<()> {
+    let (item, plan) = preview(inv)?;
+    debug_assert!((1..=decoration_parts::ITEM_PARTS).contains(&plan.parts.iter().sum::<u8>()));
+    let raw = cooking::bytes(&item)?;
+    let native = API.get()?.stacks.info(&raw)?.max_count;
+    let inventory = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(entity)?;
+    if cursor != inventory.cursor || native == 0 {
+        return None;
+    }
+    let mut player_after = inventory.slots.clone();
+    let cursor_after = if quick {
+        if crate::workstation::player_insert(&mut player_after, &item, native, None)? != 0 {
+            return None;
+        }
+        cursor.to_vec()
+    } else {
+        let count = if cursor.is_empty() {
+            1
+        } else {
+            let existing = decode_stack(cursor)?;
+            if !crate::workstation::same_item(&existing, &item) {
+                return None;
+            }
+            cooking::count(&existing)?.checked_add(1)?
+        };
+        if count > native {
+            return None;
+        }
+        cooking::bytes(&crate::workstation::amount(&item, count)?)?
+    };
+    let (_, source) = inv.preview(0)?;
+    inv.take(0, 1, Some(&source))?;
+    for (i, units) in plan.dye_items.into_iter().enumerate() {
+        if units > 0 {
+            let (_, dye) = inv.preview(i + 1)?;
+            inv.take(i + 1, u32::from(units), Some(&dye))?;
+        }
+    }
+    set_array(
+        inv.entity_data_mut(),
+        CREDIT,
+        plan.remaining_credit.map(i32::from),
+    );
+    let replacement = inv.encode()?;
+    let slots = inventory
+        .slots
+        .iter()
+        .zip(&player_after)
+        .enumerate()
+        .filter(|(i, (before, after))| *i == usize::from(inventory.selected) || before != after)
+        .map(|(i, (before, after))| SlotEdit {
+            slot: i as u32,
+            expected: before,
+            replacement: after,
+        })
+        .collect::<Vec<_>>();
+    multi_entity_cas::require_menu()
+        .ok()?
+        .compare(
+            world,
+            entity,
+            multi_entity_cas::MenuEdit {
+                menu: (menu, id),
+                selected: inventory.selected,
+                cursor: StackEdit {
+                    expected: cursor,
+                    replacement: &cursor_after,
+                },
+                slots: &slots,
+                cells: &[Participant {
+                    position: target.pos,
+                    expected: saved,
+                    replacement: &replacement,
+                }],
+                archive: None,
+                drops: &[],
+            },
+        )
+        .then_some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tint_round_trip_keeps_unrelated_item_components_and_exact_source_count() {
+        let mut stack = Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:barrel".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([
+                    ("minecraft:item_name".into(), Value::String("kept".into())),
+                    (
+                        CUSTOM.into(),
+                        Value::Compound(Compound::from([("Marker".into(), Value::Int(42101))])),
+                    ),
+                ])),
+            ),
+        ]);
+        let before = stack.clone();
+        let tints = [DYES[14].2, DYES[11].2];
+        assert_eq!(item_colors(&stack), Some([NO_TINT; 2]));
+        tint_item(&mut stack, tints).unwrap();
+        assert_eq!(item_colors(&stack), Some(tints));
+        let mut saved = Compound::new();
+        set_array(&mut saved, TINTS, tints);
+        let raw = decorate_drop(
+            &cooking::bytes(&before).unwrap(),
+            &cooking::bytes(&saved).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(decode_stack(&raw), Some(stack));
+    }
+}
