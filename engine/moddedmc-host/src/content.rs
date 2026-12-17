@@ -9110,6 +9110,17 @@ fn placement_context(
     })
 }
 
+/// Inspect registration metadata without opening the provider's live output view.
+pub fn declares_item_handler(block: &Block) -> bool {
+    runtime_block(block.id)
+        .and_then(RuntimeBlock::callbacks)
+        .is_some_and(|callbacks| {
+            callbacks.item_input.is_some()
+                || callbacks.item_output.is_some_and(|(slots, _)| slots != 0)
+                || callbacks.item_output_view.is_some()
+        })
+}
+
 fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
     RUNTIME
         .get()?

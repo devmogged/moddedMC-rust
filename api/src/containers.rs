@@ -1502,6 +1502,29 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    pub fn require_handler_probe(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainersV1, has_handler))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINERS,
+                version: 1,
+            })
+    }
+
+    /// Discover a loaded native inventory or declared item handler without
+    /// invoking a provider. Use this to route a deferred interaction. This
+    /// grants no access. Recheck permission and obtain the actual container
+    /// on the serial world tick. Older hosts return false.
+    pub fn has_handler(self, world: World<'_>, position: Pos, face: u8) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainersV1, has_handler))
+            .is_some_and(|api| {
+                // SAFETY: the checked extension is present and the world borrow is live.
+                unsafe { ((&raw const (*api).has_handler).read())(world.raw(), position, face) }
+            })
+    }
+
     /// Check reach, world border, and block protection before a player-driven transfer.
     pub fn player_may_access(
         self,

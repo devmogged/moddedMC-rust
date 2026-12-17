@@ -1,4 +1,4 @@
-# Build tests/fixtures/host-container-transfer/Cargo.toml in dev; copy DLL to target/fixtures/.
+# Build tests/fixtures/host-container-transfer/Cargo.toml with the pack profile; copy DLL to target/fixtures/.
 # Exercise live exact preimages, partial insertion, stale rejection and sided access, then restart.
 mods target\fixtures\host_container_transfer_fixture.dll
 start
@@ -14,9 +14,15 @@ cmd tp tester 3002.5 100 3005.5
 cmd setblock 3002 100 3006 minecraft:barrel
 cmd setblock 3003 100 3006 minecraft:barrel
 cmd setblock 3004 100 3006 minecraft:furnace
+# Discover registered handlers from a command without entering a live output callback.
+cmd setblock 3004 100 3005 abi_transfer:input
+cmd setblock 3005 100 3005 abi_transfer:output
+cmd setblock 3006 100 3005 abi_transfer:inert
+await-cmd 10 ^Test passed$ && execute if block 3004 100 3005 abi_transfer:input if block 3005 100 3005 abi_transfer:output if block 3006 100 3005 abi_transfer:inert
 cmd item replace block 3002 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 12
 cmd item replace block 3003 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 60
 cmd item replace block 3003 100 3006 container.2 with minecraft:iron_ingot[minecraft:custom_data={w7:2}] 12
+await-cmd 8 ^Test passed$ && execute if data block 3003 100 3006 {Items:[{Slot:2b,id:"minecraft:iron_ingot",count:12}]}
 bot cmd abi_transfer_run
 await abi transfer tag=0 passed=true
 stop

@@ -5202,7 +5202,14 @@ pub struct ContainersV1 {
     pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
     /// Validate loaded position, player reach and native interaction permissions.
     pub player_may_access: unsafe extern "C" fn(WorldRef, EntityRef, Pos) -> bool,
+    /// Loaded native inventory or registered content item handler. Does not run provider callbacks.
+    pub has_handler: unsafe extern "C" fn(WorldRef, Pos, u8) -> bool,
 }
+
+const _: () = {
+    assert!(std::mem::offset_of!(ContainersV1, has_handler) == 11 * size_of::<usize>());
+    assert!(size_of::<ContainersV1>() == 12 * size_of::<usize>());
+};
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
 

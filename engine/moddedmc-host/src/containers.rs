@@ -1224,7 +1224,22 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     page,
     open_chest_for,
     player_may_access,
+    has_handler,
 };
+
+unsafe extern "C" fn has_handler(raw: WorldRef, position: Pos, face: u8) -> bool {
+    if face != NO_FACE && usize::from(face) >= BlockDirection::all().len() {
+        return false;
+    }
+    // SAFETY: the caller lends this world for the duration of the probe.
+    let Some(state) = unsafe { world(raw) }
+        .and_then(|world| world.get_block_state_id_if_loaded(&block_pos(position)))
+    else {
+        return false;
+    };
+    crate::content::declares_item_handler(Block::from_state_id(state))
+        || handler(raw, position, face).is_some()
+}
 
 unsafe extern "C" fn player_may_access(raw: WorldRef, actor: abi::EntityRef, pos: Pos) -> bool {
     // SAFETY: the world and entity are borrowed during this synchronous query.

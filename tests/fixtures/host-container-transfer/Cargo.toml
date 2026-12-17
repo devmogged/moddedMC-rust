@@ -11,3 +11,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api = { path = "../../../api" }
+
+[profile.pack]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
