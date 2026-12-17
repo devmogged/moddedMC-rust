@@ -1073,6 +1073,19 @@ removed. Archive and aggregate JSON scans are each limited to 128 MiB, in additi
 importer's entry and per-member limits. No archive bytes are saved. Missing, ambiguous,
 invalid and over-limit evidence is reported as unavailable. Zero matches only means no
 literal reference was found; the warning still fails the boot.
+For a flagged `assets/<namespace>/models/item/<name>.json` path, optionally review its
+source on the exact local release without replaying the server:
+
+```sh
+python scripts/port_boot_assets.py cache/release.jar --sha256 <release-sha256> <flagged-item-model-path>
+```
+
+Use the release digest from the verification inputs. This reuses the art resolver to report
+missing named source dependencies (or unresolved metadata) for up to eight selected item models.
+It reads model JSON, never copies texture bytes, and does not edit the boot result. The report
+describes only the specified source JAR, not the asset provider the server chose or what ships
+in the native package.
+
 The reviewed exceptions cover Pumpkin's
 development banner, noninteractive logging, creating the first world and one specific offline
 key-fetch error for disabled Bedrock. They do not apply to other scenarios.

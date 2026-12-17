@@ -89,6 +89,52 @@ class BootAssets(unittest.TestCase):
         self.assertEqual(first, dict(status="scanned", files=1, matches=0, examples=[]))
         self.assertEqual(second, assets.unavailable("unreadable served archive"))
 
+    def test_optional_source_review_joins_example_paths_to_exact_missing_refs(self):
+        jar = self.world / "pinned.jar"
+        bad = "assets/demo/models/item/unlinked.json"
+        good = "assets/demo/models/item/linked.json"
+        malformed = "assets/demo/models/item/malformed.json"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr(bad, '{"textures":{"layer0":"demo:item/absent"}}')
+            archive.writestr(good, '{"textures":{"layer0":"demo:item/present"}}')
+            archive.writestr(malformed, '{"textures":"never include model payloads"}')
+            archive.writestr("assets/demo/textures/item/present.png", b"never read art bytes")
+        sha = hashlib.sha256(jar.read_bytes()).hexdigest()
+        digest = self.pack({bad: self.marker, good: self.marker, malformed: self.marker})
+        boot, = self.receipts([digest], [digest])[:1]
+        real_read = zipfile.ZipFile.read
+
+        def text_only(archive, name, *args, **kwargs):
+            path = name.filename if isinstance(name, zipfile.ZipInfo) else name
+            self.assertTrue(path.endswith(".json"), path)
+            return real_read(archive, name, *args, **kwargs)
+
+        with patch.object(zipfile.ZipFile, "read", text_only):
+            result = assets.source_review(jar, sha, boot["examples"])
+        self.assertEqual(result, dict(release_sha256=sha, review_only=True, models=[
+            dict(path=bad, status="missing-source-reference", reference="assets/demo/textures/item/absent.png"),
+            dict(path=good, status="source-references-present"),
+            dict(path=malformed, status="unresolved"),
+        ]))
+        self.assertNotIn("pinned.jar", json.dumps(result))
+        self.assertEqual(boot["matches"], 3)
+
+    def test_source_review_refuses_unpinned_or_unbounded_input_before_resolving(self):
+        jar = self.world / "not-pinned.jar"
+        jar.write_bytes(b"archive bytes deliberately not parsed")
+        model = "assets/demo/models/item/held.json"
+        with patch("port_art.resolve") as resolve:
+            for invalid in ("assets/demo/models/item/../held.json", "assets/demo/models/block/held.json",
+                            "assets/demo/models/item/" + "x" * 256 + ".json", "/"+model):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "safe assets/"):
+                    assets.source_review(jar, "a"*64, [invalid])
+            for models in ([], [model]*2, [model.replace("held", str(i)) for i in range(9)]):
+                with self.assertRaisesRegex(ValueError, "distinct item model"):
+                    assets.source_review(jar, "a"*64, models)
+            with self.assertRaisesRegex(ValueError, "SHA-256 does not match"):
+                assets.source_review(jar, "a"*64, [model])
+            resolve.assert_not_called()
+
     def test_each_boot_uses_its_own_digest_even_after_the_diagnostic_excerpt_fills(self):
         first = self.pack({"assets/demo/models/a.json": self.marker})
         second = self.pack({"assets/demo/items/b.json": self.marker})
