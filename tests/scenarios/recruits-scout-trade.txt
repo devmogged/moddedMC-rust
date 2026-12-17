@@ -120,6 +120,8 @@ await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if
 bot cmd recruits group blue hold-here
 await 15 Order hold-here: updated 1/1
 await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @e[tag=hired_scout,distance=..1.5]
+# The Scout and merchant can be loaded before both eastern chunks on restart.
+await-cmd 60 ^Test passed$ && execute if loaded 1040 96 1020 if loaded 1043 100 1035
 cmd fill 1040 96 1020 1043 100 1035 minecraft:air
 await 15 ^Successfully filled
 botstart bob

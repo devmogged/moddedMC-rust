@@ -9,14 +9,23 @@ cmd gamemode survival alice
 cmd gamemode survival bob
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
-cmd give alice minecraft:emerald 32
-cmd give bob minecraft:emerald 32
+# The command and player packet paths are independent. Confirm both players
+# actually hold the funds before billing; verify the 10-emerald charge once.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
 botselect alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
 bot cmd recruits-faction create red
 await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
 botselect bob
 bot cmd recruits-faction create blue
 await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
 botselect alice
 bot cmd recruits-faction treaty-offer blue 1
 await 10 Treaty offered
