@@ -565,8 +565,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             false
         }
         goal_phase::CAN_START | goal_phase::CONTINUE => {
-            (phase == goal_phase::CONTINUE
-                || tick_count().wrapping_add(id as u64).is_multiple_of(20))
+            (phase == goal_phase::CONTINUE || ai::idle_start_due(tick_count(), id))
                 && state.owner.is_none()
                 && ai.target(mob).is_none()
                 && world.day_time().is_some_and(|time| {

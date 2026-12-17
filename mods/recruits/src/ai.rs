@@ -1406,6 +1406,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// Mob::server_ai_step only asks CAN_START on alternate *entity* ticks.
+// The server clock can be on either parity when a mob spawns. Leave both
+// phases an opening in the staggered second; running goals keep their own
+// tick cadence, including the once-per-second bed search.
+pub(crate) fn idle_start_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64) % 20 < 2
+}
+
 // RecruitFollowOwnerGoal.java:27–30 checks eligibility at most every 10 ticks.
 // shortcut: stagger by entity ID instead of retaining a per-goal timestamp.
 // Pumpkin checks goal starts on alternate entity ticks, so each slot spans
@@ -2666,7 +2674,7 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             }
         }
         return match phase {
-            goal_phase::CAN_START => tick_count().is_multiple_of(20),
+            goal_phase::CAN_START => idle_start_due(tick_count(), mob.id()),
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
                 let now = tick_count();
@@ -2962,5 +2970,23 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::idle_start_due;
+
+    #[test]
+    fn idle_goals_have_one_start_opportunity_per_second_for_either_selector_phase() {
+        for id in 0..20 {
+            for spawned in 0..20_u64 {
+                let chances = (20..40)
+                    .filter(|age| (age + id as u64).is_multiple_of(2))
+                    .filter(|age| idle_start_due(spawned + age, id))
+                    .count();
+                assert_eq!(chances, 1, "entity {id}, spawn tick {spawned}");
+            }
+        }
     }
 }
