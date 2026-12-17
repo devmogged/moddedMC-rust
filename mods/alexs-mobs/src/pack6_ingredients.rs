@@ -144,18 +144,11 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
         super::random(FLOAT_ROLLS),
     )
     .unwrap_or(false);
-    let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
-        return UseResult::Fail;
-    };
     if convert {
-        let Some(id) = m.spawn(click.world, super::bunfungus::KIND, view.position) else {
-            return UseResult::Fail;
-        };
-        if !rabbit.discard() {
-            es.with_entity(click.world, id, |e| e.discard());
+        if !super::bunfungus::convert_rabbit(click.world, rabbit) {
             return UseResult::Fail;
         }
-    } else if let Ok(fx) = effects::require() {
+    } else if let (Ok(fx), Some(view)) = (effects::require(), rabbit.view()) {
         let mut at = view.position;
         let body = rabbit.body();
         at[1] += body.as_ref().map_or(0.3, |b| (b.max[1] - b.min[1]) * 0.6);

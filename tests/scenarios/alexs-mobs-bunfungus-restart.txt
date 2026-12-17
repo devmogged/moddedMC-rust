@@ -1,0 +1,35 @@
+# Saving mid-conversion must not replay the transient rabbit form on a new instance.
+# -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+steps alexs-mobs-convert-rabbit
+cmd tick sprint 7t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute positioned 1028.5 185 1028.5 if entity @e[type=alexsmobs:bunfungus,distance=..0.3]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:bunfungus,name=Mica]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:rabbit,tag=mica]
+await-cmd 8 ^Found 4 matching item && clear keeper alexsmobs:mungal_spores 0
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+cmd item replace entity keeper hotbar.1 with minecraft:carrot 1
+await-cmd 10 following entity data: "minecraft:carrot" && data get entity keeper Inventory[{Slot:1b}].id
+bot expect inventory-within 20 slot 37 minecraft:carrot 1
+await 25 ^\[bot\] expect inventory ok slot 37
+# The transient rabbit form was not a saved property in the release.
+cmd tick sprint 34t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute at keeper if entity @e[type=alexsmobs:bunfungus,name=Mica,distance=..4.5]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -19,9 +19,12 @@
       "alexs-mobs-vine-lasso-restart",
       "alexs-mobs-vine-lasso-miss",
       "alexs-mobs-rainbow-sponge",
-      "alexs-mobs-rainbow-sponge-full"
+      "alexs-mobs-rainbow-sponge-full",
+      "alexs-mobs-bunfungus-conversion",
+      "alexs-mobs-bunfungus-disabled",
+      "alexs-mobs-bunfungus-restart"
     ],
-    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. Also routes to comb_jelly::remove_rainbow. Wash after restart, in Creative and with the last or a stacked dry sponge in a full inventory. No rabbit conversion or Ender Flu cure claim.",
+    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. Also routes to comb_jelly::remove_rainbow. Wash after restart, in Creative and with the last or a stacked dry sponge in a full inventory. feed_rabbit uses the release's 15% spore roll only when enabled. convert_rabbit preserves the plain name and yaw/pitch, holds travel and complex goals during the 50-tick form, then permits a carrot chase. Check one conversion and a normal restart with no extra debits; disabled settings leave the source and stack intact. Not a probability measurement, crash-atomic conversion, styled-name, client animation or Ender Flu cure claim. Saving mid-transformation restores travel on restart without replaying the timer.",
     "mechanic": [
       "Alex's Mobs",
       "Equipment and special items"
