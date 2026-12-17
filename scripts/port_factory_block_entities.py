@@ -169,7 +169,7 @@ def resolve(release, methods, rows, families):
                 continue
             provider, path, digest = listed
             index.add([provider])
-            if (sites.get((provider, "<factory-service>", "-")) != [("CLASS",), ("PUBLIC",)]
+            if (sites.get((provider, "<factory-service>", "-"), ())[:2] != [("CLASS",), ("PUBLIC",)]
                     or ("PUBLIC",) not in sites.get((provider, "<init>", "()V"), ())
                     or not any(("IMPLEMENTS", owner) in detail for key, detail in tables.items()
                                if key[:2] == (provider, "<type>"))

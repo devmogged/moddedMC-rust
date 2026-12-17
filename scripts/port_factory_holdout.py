@@ -35,6 +35,8 @@ def summarize(report):
                 block_entity_factory_sha256=fingerprint(report.get("block_entity_factory_links", [])),
                 component_codec_fields=len(report.get("component_codec_fields", [])),
                 component_codec_sha256=fingerprint(report.get("component_codec_fields", [])),
+                serializer_holder_fields=len(report.get("serializer_holder_fields", [])),
+                serializer_holder_sha256=fingerprint(report.get("serializer_holder_fields", [])),
                 guarded_compost_sites=len(report.get("guarded_compost", [])),
                 guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
 

@@ -17,6 +17,8 @@
       "prior_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "release_sha512": "c7ba9586224758bd40d654f05a520977add9fc8adbd4f0f76eec8660dbc28e81b2782ac8ef327d056549bc8dbcf1efbd77b6beb828e6f1016b4b12006cafd2ce",
       "return_results": {},
+      "serializer_holder_fields": 0,
+      "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0
@@ -37,6 +39,8 @@
       "prior_sha256": "90bb3fc846ffbfc6a49e66968016c3f7cf76bb8ece3abe72cf78ef0addf0c3e8",
       "release_sha512": "5d329cb235b31396846f099da032688c8f0a90f91fd9b03d42a920327ce7d13a2ad8bc4b1e72b02251b424f6cb17c89d78ae3f18e12badfb552b2cba14e46538",
       "return_results": {},
+      "serializer_holder_fields": 4,
+      "serializer_holder_sha256": "1e2c5e6f7be9d44844cc5b97b47d36c1c4c0dee317870b7564ed026b5a6a01db",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0
@@ -60,6 +64,8 @@
         "new": 54,
         "same_receiver": 84
       },
+      "serializer_holder_fields": 0,
+      "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "0f43e5922711fc2e89343b9a7b5f70fd5856c64795d645c833dfec170719c523",
       "variant_sites": 17,
       "variants": 138
@@ -80,6 +86,8 @@
       "prior_sha256": "eb9b88e8f962319b091174f6a8c0a9b138cb2bb5b744cd981e95bdc5a2d629f6",
       "release_sha512": "bd108223b38236c7cae2a02601e52c98d4f655a45f4f3a8c2f5d298aaa0ed0debbb2639bb08e11c5f33a0ae27242a3d4ff0aab9820915e3dadb1ce06a2763960",
       "return_results": {},
+      "serializer_holder_fields": 0,
+      "serializer_holder_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "variant_sites": 0,
       "variants": 0
