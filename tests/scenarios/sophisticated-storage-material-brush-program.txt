@@ -12,7 +12,7 @@ botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 100 1023.5
-await 15 \[bot\] teleported to .*1025.5.*1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd item replace entity tester hotbar.0 with sophisticatedstorage:paintbrush[minecraft:custom_data={Marker:42271}] 1
 cmd item replace entity tester hotbar.1 with minecraft:stone[minecraft:custom_data={Marker:42272}] 1
 cmd item replace entity tester hotbar.2 with minecraft:smooth_stone_slab[minecraft:custom_data={Marker:42273}] 1
@@ -35,7 +35,7 @@ bot inventory-click 71 swap-0
 bot inventory-close
 await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:paintbrush",count:1,components:{"minecraft:custom_data":{Marker:42271,"sophisticatedstorage:barrel_materials":{all:"minecraft:stone"}}}}] if data block 1025 100 1025 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{Marker:42272}}}] unless data block 1025 100 1025 Items[{Slot:0b}]
 cmd tp tester 1024.5 100 1023.5 0 0
-await 15 \[bot\] teleported to .*1024.5.*1023.5
+await 15 \[bot\] teleported to .*1024\.5.*1023\.5
 cmd item replace entity tester hotbar.1 with minecraft:stone[minecraft:custom_data={Marker:42274}] 1
 bot hotbar 0
 bot use 1024 100 1025 north main
@@ -44,4 +44,4 @@ await 15 executed command /say MATERIAL_PROGRAM_APPLIED
 await-cmd 15 ^Test passed$ && execute if data block 1024 100 1025 {"sophisticatedstorage:barrel_materials":{all:"minecraft:stone"}} if data block 1025 100 1025 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{Marker:42272}}}] unless data entity tester Inventory[{Slot:1b}]
 bot quit
 stop
-reject-log (?i)panicked|failed.*recovery|[bot] error:
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
