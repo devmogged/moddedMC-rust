@@ -102,7 +102,10 @@ fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
         });
     if let Some(product) = product.and_then(|id| content.state(id)) {
         cells.replace_state(world, pos, state, product);
-    } else if acid {
+    }
+    // Java's AcidBlock calls the LiquidBlock callback first, then corrodes
+    // horizontal neighbors even if that callback converted the acid cell.
+    if acid {
         let neighbors = HORIZONTAL.map(|offset| shift(pos, offset));
         let mut states = [abi::UNLOADED_STATE; HORIZONTAL.len()];
         world.read(&neighbors, &mut states);

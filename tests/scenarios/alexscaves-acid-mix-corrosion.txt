@@ -1,0 +1,17 @@
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1026 103 1026 1036 107 1036 minecraft:smooth_stone
+cmd setblock 1030 105 1030 minecraft:air
+cmd setblock 1031 105 1030 minecraft:water
+cmd setblock 1029 105 1030 alexscaves:metal_barrel[facing=east]
+cmd setblock 1030 104 1030 alexscaves:metal_barrel[facing=north]
+cmd setblock 1030 105 1029 minecraft:iron_block
+cmd setblock 1030 105 1030 alexscaves:acid
+await-cmd 8 Test passed && execute if block 1030 105 1030 minecraft:mud
+await-cmd 8 Test passed && execute if block 1030 104 1030 alexscaves:metal_barrel[facing=north]
+await-cmd 8 Test passed && execute if block 1030 105 1029 minecraft:iron_block
+await-cmd 5 Test passed && execute if block 1029 105 1030 alexscaves:rusty_barrel[facing=east]
+stop
