@@ -1462,6 +1462,7 @@ dependencies = [
  "pumpkin-util",
  "pumpkin-world",
  "rayon",
+ "rustc-hash",
  "serde",
  "serde_json",
  "sha1 0.11.0",

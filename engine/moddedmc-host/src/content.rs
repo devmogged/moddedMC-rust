@@ -90,6 +90,7 @@ use pumpkin_util::{
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
 use pumpkin_world::{tick::TickPriority, world::BlockFlags};
+use rustc_hash::{FxHashMap, FxHashSet};
 use uuid::Uuid;
 
 use crate::{
@@ -2901,22 +2902,32 @@ struct WorldState {
     // External edits carry the incarnation that was committed; ordinary events
     // retain their existing ordering and have no incarnation guard.
     events: Vec<(usize, ContentEvent, Option<u64>)>,
-    blocks: HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
-    active_tick_blocks: HashMap<Vector2<i32>, HashSet<BlockPos>>,
-    overlay_blocks: Arc<HashMap<BlockPos, BlockStateId>>,
+    blocks: FxHashMap<Vector2<i32>, FxHashMap<ChunkBlockPos, BlockStateId>>,
+    active_tick_blocks: FxHashMap<Vector2<i32>, FxHashSet<BlockPos>>,
+    overlay_blocks: Arc<FxHashMap<BlockPos, BlockStateId>>,
     displays: HashMap<BlockPos, Overlay>,
-    static_offsets: Arc<HashMap<BlockPos, f32>>,
-    rotation: Arc<HashMap<BlockPos, (u8, f32)>>,
-    animations: Arc<HashMap<BlockPos, String>>,
+    static_offsets: Arc<FxHashMap<BlockPos, f32>>,
+    rotation: Arc<FxHashMap<BlockPos, (u8, f32)>>,
+    animations: Arc<FxHashMap<BlockPos, String>>,
     overlays_dirty: bool,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ChunkBlockPos {
     x: u8,
     z: u8,
     y: i32,
+}
+
+impl std::hash::Hash for ChunkBlockPos {
+    #[inline]
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let packed = (u64::from(self.y.cast_unsigned()) << 16)
+            | (u64::from(self.z) << 8)
+            | u64::from(self.x);
+        state.write_u64(packed);
+    }
 }
 
 impl ChunkBlockPos {
@@ -2940,7 +2951,7 @@ impl ChunkBlockPos {
 
 impl WorldState {
     fn block(
-        blocks: &HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
+        blocks: &FxHashMap<Vector2<i32>, FxHashMap<ChunkBlockPos, BlockStateId>>,
         pos: BlockPos,
     ) -> Option<BlockStateId> {
         blocks
@@ -2950,7 +2961,7 @@ impl WorldState {
     }
 
     fn clear_static_offset(&mut self, pos: BlockPos) {
-        if self.static_offsets.contains_key(&pos) {
+        if !self.static_offsets.is_empty() && self.static_offsets.contains_key(&pos) {
             Arc::make_mut(&mut self.static_offsets).remove(&pos);
             self.overlays_dirty = true;
         }
@@ -2970,7 +2981,7 @@ impl WorldState {
     }
 
     fn clear_animation(&mut self, pos: BlockPos) {
-        if self.animations.contains_key(&pos) {
+        if !self.animations.is_empty() && self.animations.contains_key(&pos) {
             Arc::make_mut(&mut self.animations).remove(&pos);
             self.overlays_dirty = true;
         }
@@ -2984,7 +2995,7 @@ impl WorldState {
     }
 
     fn clear_rotation(&mut self, pos: BlockPos) {
-        if self.rotation.contains_key(&pos) {
+        if !self.rotation.is_empty() && self.rotation.contains_key(&pos) {
             Arc::make_mut(&mut self.rotation).remove(&pos);
         }
     }
@@ -3014,7 +3025,9 @@ impl WorldState {
                 .entry(chunk)
                 .or_default()
                 .insert(pos);
-        } else if let Entry::Occupied(mut entry) = self.active_tick_blocks.entry(chunk) {
+        } else if !self.active_tick_blocks.is_empty()
+            && let Entry::Occupied(mut entry) = self.active_tick_blocks.entry(chunk)
+        {
             entry.get_mut().remove(&pos);
             if entry.get().is_empty() {
                 entry.remove();
@@ -3025,7 +3038,7 @@ impl WorldState {
                 Arc::make_mut(&mut self.overlay_blocks).insert(pos, state);
                 self.overlays_dirty = true;
             }
-        } else if self.overlay_blocks.contains_key(&pos) {
+        } else if !self.overlay_blocks.is_empty() && self.overlay_blocks.contains_key(&pos) {
             Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
             self.overlays_dirty = true;
         }
@@ -3033,7 +3046,9 @@ impl WorldState {
 
     fn remove_block(&mut self, pos: BlockPos) -> Option<BlockStateId> {
         let chunk_pos = pos.chunk_position();
-        if let Entry::Occupied(mut entry) = self.active_tick_blocks.entry(chunk_pos) {
+        if !self.active_tick_blocks.is_empty()
+            && let Entry::Occupied(mut entry) = self.active_tick_blocks.entry(chunk_pos)
+        {
             entry.get_mut().remove(&pos);
             if entry.get().is_empty() {
                 entry.remove();
@@ -3054,20 +3069,25 @@ impl WorldState {
     }
 
     fn unload_block(&mut self, pos: BlockPos, previous: BlockStateId) {
-        if self.overlay_blocks.contains_key(&pos) {
+        if !self.overlay_blocks.is_empty() && self.overlay_blocks.contains_key(&pos) {
             Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
             self.overlays_dirty = true;
         }
         self.clear_static_offset(pos);
         self.clear_rotation(pos);
         self.clear_animation(pos);
-        self.door_motions.remove(&pos);
-        if wants_tick_events(previous)
-            && let Some(owner) = owner(previous)
+        if !self.door_motions.is_empty() {
+            self.door_motions.remove(&pos);
+        }
+        if !previous.is_vanilla()
+            && let Some(block) = RUNTIME
+                .get()
+                .and_then(|runtime| runtime.blocks.get(previous.to_block().id.as_u16()))
+            && !block.skip_tick_events()
         {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             self.events.push((
-                owner,
+                block.owner(),
                 event(pos, previous, BlockStateId::AIR, abi::UNLOADED),
                 None,
             ));
@@ -10734,33 +10754,51 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
     for (pos, state) in blocks {
-        if WorldState::block(&w.blocks, pos) == Some(state) {
+        let local = ChunkBlockPos::from_world(pos);
+        if w.blocks.get(&chunk_pos).and_then(|chunk| chunk.get(&local)) == Some(&state) {
             continue;
         }
-        let Some(after) = owner(state) else {
+        let Some(entry) = content::state(state.as_u32()) else {
             continue;
         };
-        if runtime
-            .blocks
-            .get(state.to_block().id.as_u16())
-            .is_some_and(RuntimeBlock::registered_door)
-        {
+        let Some(block_info) = runtime.blocks.get(entry.block.id.as_u16()) else {
+            continue;
+        };
+        let after = block_info.owner();
+        if block_info.registered_door() {
             content_doors::track_motion(
                 &mut w.door_motions,
                 pos,
                 BlockStateId::AIR,
                 state,
-                state.to_block(),
+                entry.block,
             );
             if !w.door_motions.is_empty() {
                 HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             }
         }
         let has_overlay = runtime.overlays.contains_key(state.as_u32());
-        w.track_block(pos, state, has_overlay, false);
+        w.blocks.entry(chunk_pos).or_default().insert(local, state);
+        if !w.active_tick_blocks.is_empty()
+            && let Entry::Occupied(mut active_entry) = w.active_tick_blocks.entry(chunk_pos)
+        {
+            active_entry.get_mut().remove(&pos);
+            if active_entry.get().is_empty() {
+                active_entry.remove();
+            }
+        }
+        if has_overlay {
+            if w.overlay_blocks.get(&pos) != Some(&state) {
+                Arc::make_mut(&mut w.overlay_blocks).insert(pos, state);
+                w.overlays_dirty = true;
+            }
+        } else if !w.overlay_blocks.is_empty() && w.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut w.overlay_blocks).remove(&pos);
+            w.overlays_dirty = true;
+        }
         w.clear_animation(pos);
         w.clear_static_offset(pos);
-        if wants_tick_events(state) {
+        if !block_info.skip_tick_events() {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             w.events.push((
                 after,
@@ -10769,18 +10807,6 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             ));
         }
     }
-}
-
-fn wants_tick_events(id: BlockStateId) -> bool {
-    if id.is_vanilla() {
-        return false;
-    }
-    RUNTIME.get().is_some_and(|runtime| {
-        runtime
-            .blocks
-            .get(id.to_block().id.as_u16())
-            .is_some_and(|block| !block.skip_tick_events())
-    })
 }
 
 fn owner(id: BlockStateId) -> Option<usize> {

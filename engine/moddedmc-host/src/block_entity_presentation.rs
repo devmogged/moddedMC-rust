@@ -345,23 +345,46 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
+    let world_views: Vec<_> = worlds
+        .iter()
+        .map(|world| {
+            let players = world.players.load();
+            let snapshots: Vec<_> = players
+                .iter()
+                .map(|player| {
+                    (
+                        Arc::clone(player),
+                        player.gameprofile.id,
+                        player.position(),
+                        player.as_java().is_some(),
+                        player.watched_section.load(),
+                    )
+                })
+                .collect();
+            (world.uuid, world, snapshots)
+        })
+        .collect();
     let mut current = Vec::new();
     active.retain(|(world_id, pos), entry| {
-        let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
+        let Some((_, world, players)) = world_views.iter().find(|(id, _, _)| id == world_id) else {
             return false;
         };
         let live = entry.data.is_some()
+            && entry.entity.strong_count() > 0
             && live_entity(world, *pos)
                 .is_some_and(|entity| Weak::ptr_eq(&entry.entity, &Arc::downgrade(&entity)));
+        if players.is_empty() {
+            entry.viewers.clear();
+            entry.dirty = false;
+            return live;
+        }
         let chunk = pos.chunk_position();
-        let players = world.players.load();
         current.clear();
         let mut update = None;
         let mut alternate = None;
         let mut clear = None;
-        for player in players.iter() {
-            let id = player.gameprofile.id;
-            let at = player.position();
+        for (player, id, at, is_java, watched) in players {
+            let id = *id;
             let dx = at.x - (f64::from(pos.0.x) + 0.5);
             let dy = at.y - (f64::from(pos.0.y) + 0.5);
             let dz = at.z - (f64::from(pos.0.z) + 0.5);
@@ -370,11 +393,8 @@ pub fn tick(server: &Server) {
             if !in_range && !entry.viewers.iter().any(|(v, _)| *v == id) {
                 continue;
             }
-            let tracked = player.as_java().is_some()
-                && player
-                    .watched_section
-                    .load()
-                    .is_within_distance(chunk.x, chunk.y)
+            let tracked = *is_java
+                && watched.is_within_distance(chunk.x, chunk.y)
                 && crate::lock(&player.chunk_sender).is_chunk_ready(&chunk);
             let visible = in_range && tracked;
             let selected = visible

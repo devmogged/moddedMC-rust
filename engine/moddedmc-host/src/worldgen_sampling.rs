@@ -1,5 +1,5 @@
 //! Immutable samples available before a live world exists.
-use std::ffi::c_void;
+use std::{ffi::c_void, sync::OnceLock};
 
 use moddedmc_api::abi::{TerrainState, WorldgenSamplingV1};
 use pumpkin_data::{BlockStateId, fluid::Fluid};
@@ -38,15 +38,9 @@ unsafe extern "C" fn release_simplex(raw: *mut c_void) {
     }
 }
 
-unsafe extern "C" fn terrain_state(state: u32, out: *mut TerrainState) -> bool {
-    let Some(id) = BlockStateId::from_runtime_id(state) else {
-        return false;
-    };
-    if out.is_null() {
-        return false;
-    }
+fn compute_terrain_state(id: BlockStateId) -> TerrainState {
     let block = id.to_state();
-    let value = TerrainState {
+    TerrainState {
         default_state: id.to_block().default_state.id.as_u32(),
         air: block.is_air(),
         replaceable: block.is_air() || block.replaceable(),
@@ -55,6 +49,35 @@ unsafe extern "C" fn terrain_state(state: u32, out: *mut TerrainState) -> bool {
         unbreakable: block.hardness == -1.0,
         water_source: Fluid::of_block_state(id).id == Fluid::WATER.id
             && Fluid::fluid_state_of(id).1.is_source,
+    }
+}
+
+fn vanilla_terrain_lut() -> &'static [TerrainState] {
+    static LUT: OnceLock<Box<[TerrainState]>> = OnceLock::new();
+    LUT.get_or_init(|| {
+        (0..BlockStateId::COUNT)
+            .map(|raw| {
+                BlockStateId::from_runtime_id(u32::from(raw)).map_or_else(
+                    || compute_terrain_state(BlockStateId::AIR),
+                    compute_terrain_state,
+                )
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    })
+}
+
+unsafe extern "C" fn terrain_state(state: u32, out: *mut TerrainState) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let value = if let Some(&cached) = vanilla_terrain_lut().get(state as usize) {
+        cached
+    } else {
+        let Some(id) = BlockStateId::from_runtime_id(state) else {
+            return false;
+        };
+        compute_terrain_state(id)
     };
     // SAFETY: the caller supplies writable storage for this value.
     unsafe { out.write(value) };
@@ -104,6 +127,28 @@ mod tests {
             assert!((TABLE.terrain_state)(bedrock, result.as_mut_ptr()));
             let floor = result.assume_init();
             assert!(floor.unbreakable && floor.solid_render && !floor.replaceable);
+        }
+    }
+
+    #[test]
+    fn terrain_lut_matches_compute_for_every_vanilla_state() {
+        let lut = vanilla_terrain_lut();
+        assert_eq!(lut.len(), usize::from(BlockStateId::COUNT));
+        for raw in 0..BlockStateId::COUNT {
+            let id = BlockStateId::from_runtime_id(u32::from(raw));
+            assert!(id.is_some(), "missing vanilla state {raw}");
+            let Some(id) = id else {
+                continue;
+            };
+            let expected = compute_terrain_state(id);
+            let actual = lut[usize::from(raw)];
+            assert_eq!(actual.default_state, expected.default_state, "raw={raw}");
+            assert_eq!(actual.air, expected.air, "raw={raw}");
+            assert_eq!(actual.replaceable, expected.replaceable, "raw={raw}");
+            assert_eq!(actual.solid_render, expected.solid_render, "raw={raw}");
+            assert_eq!(actual.can_occlude, expected.can_occlude, "raw={raw}");
+            assert_eq!(actual.unbreakable, expected.unbreakable, "raw={raw}");
+            assert_eq!(actual.water_source, expected.water_source, "raw={raw}");
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Transient, public visual state for tracked registered mobs.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -89,7 +89,7 @@ struct Presentation {
     parts: Parts,
     scatter: Option<ScatterSample>,
     since: Option<u64>,
-    viewers: HashSet<Uuid>,
+    viewers: Vec<Uuid>,
 }
 
 type Presentations = HashMap<(Uuid, Uuid), Presentation>;
@@ -477,9 +477,14 @@ pub fn tick(server: &Server, time: u64) {
         return;
     }
     let worlds = server.worlds.load();
-    let mut current = HashSet::new();
+    let world_players: Vec<_> = worlds
+        .iter()
+        .map(|world| (world.uuid, world, world.players.load()))
+        .collect();
+    let mut current = Vec::new();
     active.retain(|(world_id, uuid), entry| {
-        let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
+        let Some((_, world, players)) = world_players.iter().find(|(id, _, _)| id == world_id)
+        else {
             return false;
         };
         let Some(entity) = world.get_entity_by_id(entry.entity) else {
@@ -496,19 +501,22 @@ pub fn tick(server: &Server, time: u64) {
             return false;
         }
         let since = *entry.since.get_or_insert(time);
-        let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
-        let players = world.players.load();
+        if players.is_empty() {
+            entry.viewers.clear();
+            return true;
+        }
+        let Some(tracked) = world.entity_tracker.get_tracked_entity(entry.entity) else {
+            entry.viewers.clear();
+            return true;
+        };
         current.clear();
         let mut payload = None;
         for player in players.iter() {
             let id = player.gameprofile.id;
-            if !tracked
-                .as_ref()
-                .is_some_and(|tracked| tracked.is_seen_by(&id))
-            {
+            if !tracked.is_seen_by(&id) {
                 continue;
             }
-            current.insert(id);
+            current.push(id);
             if !crate::companion::player_should_refresh_entity_lease(
                 player,
                 time,
