@@ -18,6 +18,7 @@ cmd gamemode survival alice
 cmd tp alice 1025.5 100 1023.5
 await Teleported alice
 cmd item replace entity alice hotbar.1 with minecraft:emerald 3
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{Slot:1b,id:"minecraft:emerald",count:3}]
 bot hotbar 0
 bot use 1025 100 1025 north
 wait 1

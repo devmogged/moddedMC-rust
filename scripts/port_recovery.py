@@ -458,7 +458,8 @@ def machine_cases(row):
     if (row.keys() != {"name", "mods", "prepare", "machine"}
             or not isinstance(row["prepare"], str) or not row["prepare"].strip()
             or not isinstance(machine, dict)
-            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard", "transfers"}
+            or machine.keys() - {"inputs", "catalysts", "outputs", "drop", "guard", "transfers", "exact_slots"}
+            or type(machine.get("exact_slots", False)) is not bool
             or not isinstance(machine.get("transfers", []), list)
             or not (machine.get("transfers") or
                     (machine.get("inputs") and (machine.get("outputs") or "drop" in machine)))):
@@ -568,11 +569,22 @@ def machine_cases(row):
     drops = f"{one}@e[{near},nbt={{Item:{payout}}}]\n{one}@e[{near}]" if ground else none
     load = "await-cmd 30 ^Test passed$ && execute " + " ".join(f"if loaded {p}" for p in loaded.values())
 
+    locations = dict.fromkeys([*before, *after])
+    inventories = {}
+    if machine.get("exact_slots"):
+        inventories = dict.fromkeys((path for path, slot in locations if slot is not None), 0)
+        if not inventories or any(path == base or path.startswith(base + "[")
+                                  for path, slot in locations if slot is None for base in inventories):
+            raise ValueError("exact_slots needs sparse inventories without positional aliases")
+
     def observe(image):
         checks = []
-        for key in dict.fromkeys([*before, *after]):
+        counts = inventories.copy()
+        for key in locations:
             path, slot = key
             match = image.get(key, "")
+            if match and path in counts:
+                counts[path] += 1
             if slot is not None:
                 # Sparse saved inventories are keyed by Slot, not list index.
                 fields = "," + match[1:-1] if match else ""
@@ -580,6 +592,9 @@ def machine_cases(row):
             else:
                 path += match
             checks.append(("if" if match else "unless") + " data " + path)
+        # Matching each distinct Slot proves a lower bound. Reject the first
+        # surplus entry too, including duplicates hidden under unrelated slots.
+        checks.extend(f"unless data {path}[{n}]" for path, n in counts.items())
         if guard:
             checks.append(guard)
         return "await-cmd 20 ^Test passed$ && execute " + " ".join(checks)

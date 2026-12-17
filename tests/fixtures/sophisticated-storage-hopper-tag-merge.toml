@@ -16,8 +16,9 @@ cmd item replace block 1025 101 1025 container.1 with minecraft:oak_planks[minec
 '''
 
 [machine]
+exact_slots = true
 catalysts = [{pos = [1025, 101, 1025], path = "Items", slot = 0, id = "minecraft:stone", count = 2}]
-guard = 'if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{primary_match:"tags",is_allow_list:1b,tag_keys:["minecraft:planks"]}}}}}] unless data block 1025 101 1025 Items[2] unless data block 1025 100 1025 Items[1]'
+guard = 'if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{primary_match:"tags",is_allow_list:1b,tag_keys:["minecraft:planks"]}}}}}]'
 
 [[machine.transfers]]
 pos = [1025, 101, 1025]

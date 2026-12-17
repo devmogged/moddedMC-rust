@@ -295,8 +295,11 @@ and optional `existing` balance. The generator subtracts `consume` (the full
 source by default), adds the same quantity to the destination and checks the
 same ID and components on both sides. For sparse item lists use `path = "Items"`
 and a byte `slot` on each affected endpoint or catalyst, not a list index.
-Keep rejected stacks in `catalysts` and use `guard` to reject extra stacks.
-Run the normal case and all three injected exits.
+If the fixture owns the entire inventory, declare unchanged stacks in
+`catalysts` and set `exact_slots = true` in `[machine]`. Each snapshot also
+rejects surplus list entries, even a duplicate in an unlisted slot. This
+counts occupied slots, not the highest slot number. Use `guard` for unrelated
+block invariants. Run the normal case and all three injected exits.
 
 For a placed inventory that accepts items from above and exports below, use a
 `[hopper]` table. The generator checks a marked item entering the carrier and
