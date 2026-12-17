@@ -95,6 +95,7 @@ const BINDERS: &[Binder] = &[
     },
 ];
 
+const AIR_RELEASE: &str = "saintsdragons:binder_air_release";
 static CONTAINERS: OnceLock<MobContainers> = OnceLock::new();
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 // A pair of clicks from different players can otherwise target the same captured UUID.
@@ -496,7 +497,7 @@ fn release(
         saved,
         name,
         dragon,
-    } = match release_stacks(&original, stack.count(), binder, owner) {
+    } = match release_stacks(&original, stack.count(), binder, owner, airborne) {
         Ok(Some(release)) => release,
         Ok(None) => return UseResult::Pass,
         Err(message) => {
@@ -539,11 +540,25 @@ fn release(
     entities.with_entity_uuid(world, dragon, |world, dragon| {
         crate::codex::remember(world, dragon, None);
         if airborne {
-            flight::released(dragon);
+            finish_air_release(dragon);
         }
     });
     say(player, &format!("Released {name} from the binder!"));
     UseResult::Consume
+}
+
+/// Journaled publication can occur after the click, including after a restart.
+/// Keep the launch on the dragon, not in a transient queue or the now-empty item.
+pub(crate) fn finish_air_release(dragon: Entity<'_>) {
+    if dragon.data(AIR_RELEASE).is_some()
+        && MOBS
+            .get()
+            .and_then(|mobs| mobs.kind(dragon))
+            .is_some_and(|kind| BINDERS.iter().any(|b| b.flying && b.dragon == kind))
+        && dragon.set_data(AIR_RELEASE, &[])
+    {
+        flight::released(dragon);
+    }
 }
 
 struct Release {
@@ -577,6 +592,7 @@ fn release_stacks(
     count: u32,
     binder: &Binder,
     owner: [u8; 16],
+    airborne: bool,
 ) -> Result<Option<Release>, &'static str> {
     const CORRUPT: &str = "The binder data is corrupted";
     let mut item: Compound = fastnbt::from_bytes(original).map_err(|_| CORRUPT)?;
@@ -603,6 +619,15 @@ fn release_stacks(
         _ => binder.name.to_owned(),
     };
     saved.remove("NoGravity");
+    let data = nested(&mut saved, "data").ok_or(CORRUPT)?;
+    if airborne {
+        if !binder.flying {
+            return Err(CORRUPT);
+        }
+        data.insert(AIR_RELEASE.into(), Value::Compound(Compound::new()));
+    } else {
+        data.remove(AIR_RELEASE);
+    }
     clear_bound_names(custom, &mut saved);
     for key in ["BoundDragonUUID", "BoundOwnerUUID", "IsBound"] {
         custom.remove(key);
@@ -683,10 +708,12 @@ mod tests {
                 saved.clone(),
             )
             .unwrap();
-            assert!(release_stacks(&filled, 2, binder, owner).is_err());
-            assert!(release_stacks(&filled, 1, binder, [5; 16]).is_err());
-            assert!(release_stacks(&filled, 1, other, owner).is_err());
-            let release = release_stacks(&filled, 1, binder, owner).unwrap().unwrap();
+            assert!(release_stacks(&filled, 2, binder, owner, false).is_err());
+            assert!(release_stacks(&filled, 1, binder, [5; 16], false).is_err());
+            assert!(release_stacks(&filled, 1, other, owner, false).is_err());
+            let release = release_stacks(&filled, 1, binder, owner, false)
+                .unwrap()
+                .unwrap();
             assert_eq!(release.dragon, [64; 16]);
             assert_eq!(
                 fastnbt::from_bytes::<Compound>(&release.cleared).unwrap(),
@@ -697,12 +724,25 @@ mod tests {
                 saved
             );
 
+            let air = release_stacks(&filled, 1, binder, owner, true);
+            if binder.flying {
+                let mut launch =
+                    fastnbt::from_bytes::<Compound>(&air.unwrap().unwrap().saved).unwrap();
+                assert!(
+                    nested(&mut launch, "data")
+                        .unwrap()
+                        .contains_key(AIR_RELEASE)
+                );
+            } else {
+                assert!(air.is_err());
+            }
+
             let mut mismatched = fastnbt::from_bytes::<Compound>(&filled).unwrap();
             let components = nested(&mut mismatched, "components").unwrap();
             let data = nested(components, "minecraft:custom_data").unwrap();
             data.insert("BoundDragonUUID".into(), uuid([98; 16]));
             let mismatch = fastnbt::to_bytes(&mismatched).unwrap();
-            assert!(release_stacks(&mismatch, 1, binder, owner).is_err());
+            assert!(release_stacks(&mismatch, 1, binder, owner, false).is_err());
         }
     }
 }
