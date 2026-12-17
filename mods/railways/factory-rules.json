@@ -1,0 +1,9 @@
+{
+  "owner": "com.railwayteam.railways.registry.CRSchedule",
+  "method": "registerCondition",
+  "namespace": "railways",
+  "labels": "railways.schedule.condition",
+  "bindings": {
+    "loaded": "com.railwayteam.railways.content.schedule.StationLoadedCondition"
+  }
+}

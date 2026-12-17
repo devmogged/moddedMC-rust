@@ -5,6 +5,7 @@ import zipfile
 from unittest.mock import patch
 
 import port_factories
+import port_modules
 import port_plan
 from port_test_fixture import JavaFixture
 
@@ -60,6 +61,59 @@ class Factories(JavaFixture):
             report["factories"].append(rows["clock"])
             with self.assertRaisesRegex(ValueError, "ambiguous"):
                 port_factories.select(jar, port)
+
+    def test_bind_extends_only_an_unchanged_reviewed_module(self):
+        self.compile_fixture({"demo/Registry": """
+            import java.util.function.Supplier;
+            public class Registry {
+                static class Clock {}
+                static class Bell {}
+                static void define(String id, Supplier<Object> f) { throw new AssertionError(); }
+                static {
+                    define("clock", Clock::new);
+                    define("bell", Bell::new);
+                    define("wrapped", () -> new Clock());
+                }
+            }
+        """})
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            for path in self.root.rglob("*.class"):
+                z.write(path, path.relative_to(self.root))
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            z.writestr("assets/demo/lang/en_us.json", '{"demo.wait.clock":"Clock","demo.wait.bell":"Ring"}')
+        port = self.root / "demo"
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        policy = port / port_factories.RULES
+        policy.write_text(json.dumps(dict(owner="demo.Registry", method="define", namespace="demo",
+                                          labels="demo.wait", bindings={"clock": "demo.Registry$Clock"})))
+        output = port / port_factories.OUTPUT
+        output.parent.mkdir()
+        output.write_bytes(port_factories.module({"clock": ("demo:clock", "Clock")}))
+        entries = [dict(jar=str(jar), port=str(port))]
+        port_modules.refresh(entries, ["factory"], explicit=True, write=True)
+
+        def bind(*names, write=True):
+            row, = port_modules.refresh(entries, explicit=True, bind_factory=names, write=write)
+            return row["changes"]
+
+        before = output.read_bytes()
+        self.assertEqual(len(bind("bell", write=False)), 3)
+        with self.assertRaisesRegex(ValueError, "indirect factory"):
+            bind("bell", "wrapped")
+        self.assertEqual(output.read_bytes(), before)
+        output.write_bytes(before + b"// local edit")
+        with self.assertRaisesRegex(ValueError, "locally edited"):
+            bind("bell")
+        output.write_bytes(before)
+        bind("bell")
+        self.assertIn("demo:bell", output.read_text())
+        self.assertEqual(json.loads(policy.read_text())["bindings"]["bell"], "demo.Registry$Bell")
+        self.assertEqual(bind("bell"), [])
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("new.txt", "unreviewed release")
+        with self.assertRaisesRegex(ValueError, "recorded release"):
+            bind("clock")
 
     def test_conditional_registration_cannot_be_bound_as_an_unconditional_reference(self):
         ops = [("STATIC",), ("GETSTATIC", "lib/Config", "enabled", "Z"), ("IFEQ", "6"), ("STRING", "gate"),

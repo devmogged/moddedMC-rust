@@ -7,9 +7,9 @@
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {
-        "factory-rules.json": "41c5bc64c55d1009053ac452e29e8aa1c108b46013719d8c660784d336929166"
+        "factory-rules.json": "d7a068a97b4de38bfd787d8e0855e839d93e59a99628ce88ef82554fc992e94b"
       },
-      "sha256": "7b095bc62facb2ee7b5a171dea5c4b370f36e933dbdcab53ce1341a6c000e948"
+      "sha256": "e4b0ef46d0a7c964be5d3aff97086277ec57371f2f0255925f527688069438e8"
     }
   },
   "package": "create",

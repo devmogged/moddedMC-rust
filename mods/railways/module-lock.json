@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "railways"
+  ],
+  "modules": {
+    "factory": {
+      "path": "src/release_factories.rs",
+      "rules": {
+        "factory-rules.json": "34919224d6dde3a8faefcbaf1b903ef4156a32644a59f46467c8b721a10ecd34"
+      },
+      "sha256": "8a562bee69bb1cba2e9502c5ba65d522f8c0f6040c32fce37476fcac7eb6339c"
+    }
+  },
+  "package": "railways",
+  "sha256": "da5cb496b4753decfeaa7963c8b5492ab89da312261d09c9a520a46f07d47960"
+}

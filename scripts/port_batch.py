@@ -178,6 +178,8 @@ def parse_args(argv):
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
+    parser.add_argument("--bind-factory", nargs="+", metavar="PATH",
+                        help="add reviewed direct constructors to an existing locked factory module")
     parser.add_argument("--regenerate", nargs="+", metavar="FAMILY",
                         help="refresh selected locked outputs after reviewing a generator change")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
@@ -295,8 +297,8 @@ def parse_args(argv):
         parser.error("this mode requires a release manifest")
     if jar and not args.port_dir:
         parser.error("provide the existing or prospective --port-dir for this JAR")
-    if (args.write or args.adopt or args.regenerate) and not args.modules:
-        parser.error("--write, --adopt and --regenerate require --modules")
+    if (args.write or args.adopt or args.regenerate or args.bind_factory) and not args.modules:
+        parser.error("--write, --adopt, --regenerate and --bind-factory require --modules")
     if args.against and not args.port_dir:
         parser.error("--against requires a single JAR with --port-dir")
     if args.adopt and (not args.port_dir or args.against):
@@ -342,7 +344,8 @@ def main(argv=None):
             if args.modules:
                 import port_modules
                 rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
-                                            write=args.write, explicit=bool(args.port_dir))
+                                            bind_factory=args.bind_factory or (), write=args.write,
+                                            explicit=bool(args.port_dir))
                 if args.json:
                     print(json.dumps(rows, sort_keys=True, indent=2))
                 else:

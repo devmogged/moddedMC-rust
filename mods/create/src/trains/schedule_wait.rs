@@ -3,7 +3,7 @@ use super::{
     schedule_conditions::{Progress, Settings},
     station,
 };
-use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY};
+use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY, UNLOADED};
 use moddedmc_api::{
     Pos,
     content::{Content, World},
@@ -13,6 +13,7 @@ pub(super) enum Wait {
     Delay(u32),
     Time { target: i64, rotation: i64 },
     Powered,
+    Unloaded,
 }
 
 fn number(text: &str, max: u32) -> Option<u32> {
@@ -33,6 +34,9 @@ impl Wait {
         }
         if settings.id == POWERED.0 && text.is_empty() {
             return Some(Self::Powered);
+        }
+        if settings.id == UNLOADED.0 && text.is_empty() {
+            return Some(Self::Unloaded);
         }
         if settings.id != TIME_OF_DAY.0 {
             return None;
@@ -68,6 +72,10 @@ impl Wait {
         progress: &mut Progress,
     ) -> bool {
         let (ready, status) = match self {
+            Self::Unloaded => (
+                station.and_then(|pos| world.entity_ticking(pos)) == Some(false),
+                "Waiting for chunk unload".into(),
+            ),
             Self::Powered => {
                 let powered = station.is_some_and(|pos| {
                     world

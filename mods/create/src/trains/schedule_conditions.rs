@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
-use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY};
+use crate::release_factories::{DELAY, POWERED, TIME_OF_DAY, UNLOADED};
 
 #[derive(Clone, Copy)]
 enum Handler {
@@ -43,6 +43,7 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
             (DELAY, "minecraft:repeater", "5s"),
             (TIME_OF_DAY, "minecraft:clock", "08:00 2h"),
             (POWERED, "minecraft:redstone_torch", ""),
+            (UNLOADED, "minecraft:map", ""),
         ]
         .into_iter()
         .map(|((id, label), icon, defaults)| {
@@ -59,9 +60,12 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
         .collect(),
     )
 });
-static TABLE: Table = Table {
-    size: std::mem::size_of::<Table>(),
-    register,
+static TABLE: StationTable = StationTable {
+    base: Table {
+        size: std::mem::size_of::<StationTable>(),
+        register,
+    },
+    context_size: std::mem::size_of::<StationContext>(),
 };
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -249,7 +253,8 @@ impl Progress {
         let Some(energy) = energy else {
             return self.set_error("Mounted energy unavailable");
         };
-        self.evaluate(evaluate, &energy)
+        let ticking = station.and_then(|pos| world.entity_ticking(pos));
+        self.evaluate(evaluate, &energy, ticking)
     }
 
     fn set_error(&mut self, text: &str) -> bool {
@@ -260,17 +265,20 @@ impl Progress {
         true
     }
 
-    fn evaluate(&mut self, evaluate: Evaluate, energy: &[i64]) -> bool {
-        let context = Context {
-            size: std::mem::size_of::<Context>(),
-            settings: self.settings.value.as_str().into(),
-            saved: self.saved.as_str().into(),
-            energy: energy.as_ptr(),
-            carriage_count: energy.len(),
+    fn evaluate(&mut self, evaluate: Evaluate, energy: &[i64], ticking: Option<bool>) -> bool {
+        let context = StationContext {
+            base: Context {
+                size: std::mem::size_of::<StationContext>(),
+                settings: self.settings.value.as_str().into(),
+                saved: self.saved.as_str().into(),
+                energy: energy.as_ptr(),
+                carriage_count: energy.len(),
+            },
+            ticking: ticking.map_or(-1, i8::from),
         };
         let mut result = Output::default();
         // SAFETY: context, energy slice and output receiver remain live until callback returns.
-        let state = unsafe { evaluate(&context, result.sink()) };
+        let state = unsafe { evaluate((&raw const context).cast(), result.sink()) };
         if result.invalid || !matches!(state, WAITING | READY) {
             return self.set_error("Invalid schedule condition result");
         }

@@ -6,3 +6,5 @@ pub(crate) const DELAY: (&str, &str) = ("create:delay", "Scheduled Delay");
 pub(crate) const POWERED: (&str, &str) = ("create:powered", "Station Powered");
 #[rustfmt::skip]
 pub(crate) const TIME_OF_DAY: (&str, &str) = ("create:time_of_day", "Time of Day");
+#[rustfmt::skip]
+pub(crate) const UNLOADED: (&str, &str) = ("create:unloaded", "Chunk Unloaded");
