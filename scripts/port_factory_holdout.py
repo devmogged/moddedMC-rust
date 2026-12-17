@@ -28,7 +28,9 @@ def summarize(report):
                 variant_sites=len(families), variants=sum(results.values()),
                 return_results=dict(results), variant_sha256=fingerprint(families),
                 item_guards=len(report.get("item_guards", [])),
-                item_guard_sha256=fingerprint(report.get("item_guards", [])))
+                item_guard_sha256=fingerprint(report.get("item_guards", [])),
+                block_item_links=len(report.get("block_item_links", [])),
+                block_item_sha256=fingerprint(report.get("block_item_links", [])))
 
 
 def replay(lock, archives):

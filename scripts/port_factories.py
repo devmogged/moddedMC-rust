@@ -139,6 +139,7 @@ def discover(methods):
 
 
 def scan(jar, *, digest=None, owner=None):
+    from port_arch_factories import REGISTER_MARKER, links
     from port_factory_item_guards import guarded_items
     from port_factory_receivers import returned
     from port_factory_variants import variant_families
@@ -146,6 +147,7 @@ def scan(jar, *, digest=None, owner=None):
     reader = Registrations()
     reader.markers = (owner.encode(),) if owner else (b"(Ljava/lang/String;Ljava/util/function/",
                                                       b"(Ljava/lang/String;Lcom/tterrag/registrate/")
+    reader.markers = (*reader.markers, REGISTER_MARKER)
     release = Release(jar, reader, normalize=False)
     if digest and digest != release.sha256:
         raise ValueError("release changed during factory analysis")
@@ -162,6 +164,8 @@ def scan(jar, *, digest=None, owner=None):
         report["variant_families"] = evidence
         if guards := guarded_items(evidence, methods, release.hashes):
             report["item_guards"] = guards
+    if paired := links(rows, methods, release.hashes):
+        report["block_item_links"] = paired
     return report, reader.labels
 
 
@@ -417,6 +421,8 @@ def main(argv=None):
                     print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
                 if guards := report.get("item_guards"):
                     print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
+                if pairs := report.get("block_item_links"):
+                    print(entry.get("port", entry["jar"]), f"{len(pairs)} exact block-item holder links (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:

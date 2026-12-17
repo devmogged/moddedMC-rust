@@ -82,6 +82,8 @@ python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
+The same offline factory audit can pair Architectury block and item wrappers by the actual final holder read by the item constructor. The locked MoAnimals release adds one exact source link: `moanimals:duckweed` is a `WaterlilyBlock` with a vanilla lily-pad property copy and `noCollission`, and the `PlaceOnWaterBlockItem` reads that exact holder. The three matching state/model assets are hash-pinned. This does not establish native water placement, loot, composting or world generation. A property factory outside the understood shape remains review-only without invalidating the exact holder link.
+
 #### Isolated creature regression
 
 The [living entity reader](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs) also accepts Architectury registries and straight-line attribute tables wired to a loader event through a `BiConsumer`. For a platform-forwarded egg, the verified item registry supplies the namespace. The helper must preserve the name, holder, colors and item properties through to the constructor. Conditional calls, swapped arguments and ambiguous attribute bindings do not qualify.
