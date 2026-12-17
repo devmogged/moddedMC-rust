@@ -90,6 +90,7 @@ def annotate(world, boots):
 
 
 SOURCE_MODEL = re.compile(r"assets/([a-z0-9_.-]+)/models/(item|block)/([a-z0-9_./-]+)\.json")
+MISSING_OTHER_PROVIDER = re.compile(r"^missing (assets/[a-z0-9_.-]+/(?:models|textures)/[a-z0-9_./-]{1,230}\.(?:json|png)), check --asset-jar and --asset-library$")
 MISSING_REF = re.compile(r"^missing (assets/[a-z0-9_.-]+/(?:models|textures)/[a-z0-9_./-]{1,230}\.(?:json|png)) in ")
 
 
@@ -137,6 +138,8 @@ def source_review(jar, sha256, models, *, allow_blocks=False):
         except (OSError, ValueError, RuntimeError, EOFError, KeyError, zipfile.BadZipFile, zlib.error) as error:
             # Do not include exception payloads, archive paths, or untrusted model content.
             match = MISSING_REF.match(str(error))
+            if not match and allow_blocks:
+                match = MISSING_OTHER_PROVIDER.fullmatch(str(error))
             if match and all(port_jar.identifier(p) for p in match[1].split("/")):
                 row.update(status="missing-source-reference", reference=match[1])
             else:
@@ -157,6 +160,28 @@ def manifest_pairs(pairs):
             raise ValueError("duplicate key in source manifest")
         result[key] = value
     return result
+
+
+def pinned_reference_names(jar, sha256, references):
+    """Inspect only names in a separately pinned dependency, not its asset bytes."""
+    import port_art
+
+    jar = port_jar.safe_path(jar)
+    if jar.suffix.lower() != ".jar" or not jar.is_file() or jar.stat().st_size > port_jar.MAX_TOTAL:
+        raise ValueError("expected a bounded local release JAR")
+
+    def verify_hash():
+        with jar.open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != sha256:
+                raise ValueError("release JAR SHA-256 does not match")
+
+    verify_hash()
+    with zipfile.ZipFile(jar) as archive:
+        port_art.namespaces(archive)  # Bounded count and no ambiguous duplicate names.
+        present = {entry.filename for entry in archive.infolist()
+                   if entry.filename in references and not entry.is_dir()}
+    verify_hash()
+    return present
 
 
 def manifest_review(manifest, models):
@@ -212,6 +237,30 @@ def manifest_review(manifest, models):
             raise ValueError(f"unavailable pinned local JAR for {namespace}") from None
         for row in source["models"]:
             reviewed[row["path"]] = {**row, "release_sha256": sha}
+    dependencies = {}
+    for path, row in reviewed.items():
+        if reference := row.get("reference"):
+            ns = reference.split("/")[1]
+            if ns != path.split("/")[1]:
+                dependencies.setdefault(ns, []).append(row)
+    for ns, rows in dependencies.items():
+        if ns not in releases:
+            for row in rows:
+                row["dependency_source"] = {"status": "no-pin"}
+            continue
+        jar, sha = releases[ns]
+        try:
+            present = pinned_reference_names(jar, sha, {row["reference"] for row in rows})
+        except (OSError, ValueError, RuntimeError, EOFError, IndexError, zipfile.BadZipFile, zlib.error):
+            # A wrong/missing dependency input is not evidence the asset is absent.
+            for row in rows:
+                row["dependency_source"] = {"status": "unverified-pin"}
+            continue
+        for row in rows:
+            row["dependency_source"] = {
+                "status": "member-listed" if row["reference"] in present else "member-not-listed",
+                "release_sha256": sha,
+            }
     return {"review_only": True, "models": [reviewed[path] for path in models]}
 
 

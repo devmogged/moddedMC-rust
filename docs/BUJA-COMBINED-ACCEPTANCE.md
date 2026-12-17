@@ -123,7 +123,10 @@ control.
 3. On a placeholder warning, review the served ZIP matched by the emitted
    SHA-1 via `placeholder_refs` while the importer has it. Its bounded examples
    and the explicit local JSON manifest for `port_boot_assets.py --source-manifest`
-   locate candidate model-reference holes, not runtime providers. The first
+   locate candidate model-reference holes, not runtime providers. For the first
+   cross-namespace missing reference, `dependency_source` separately reports
+   whether the exact member name is listed in that namespace's explicit verified
+   pin. It does not read that dependency member or change the missing status. The first
    concrete lead is the Alex models
    `leafcutter_anthill`, `leafcutter_ant_chamber`, and
    `leafcutter_ant_chamber_fungus`, absent from the earlier selected inputs.

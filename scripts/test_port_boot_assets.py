@@ -190,6 +190,43 @@ class BootAssets(unittest.TestCase):
                 assets.manifest_review(path, [demo])
             resolve.assert_not_called()
 
+    def test_source_manifest_reports_cross_namespace_member_without_passing_missing_root(self):
+        model = "assets/demo/models/block/root.json"
+        ref = "assets/other/textures/block/shared.png"
+        first, second = self.world / "private-root.jar", self.world / "private-dep.jar"
+        with zipfile.ZipFile(first, "w") as jar:
+            jar.writestr(model, '{"textures":{"all":"other:block/shared"}}')
+        with zipfile.ZipFile(second, "w") as jar:
+            jar.writestr(ref, b"do not read texture member")
+        a, b = (hashlib.sha256(jar.read_bytes()).hexdigest() for jar in (first, second))
+        path = self.world / "pins.json"
+        pins = [{"namespace": "demo", "jar": first.name, "sha256": a},
+                {"namespace": "other", "jar": second.name, "sha256": b}]
+        original_read = zipfile.ZipFile.read
+
+        def read_model_only(archive, member, *args, **kwargs):
+            self.assertEqual(getattr(member, "filename", member), model)
+            return original_read(archive, member, *args, **kwargs)
+
+        def review():
+            path.write_text(json.dumps({"schema": 1, "releases": pins}))
+            with patch.object(zipfile.ZipFile, "read", read_model_only):
+                return assets.manifest_review(path, [model])["models"][0]
+
+        row = review()
+        self.assertEqual(row["status"], "missing-source-reference")
+        self.assertEqual(row["reference"], ref)
+        self.assertEqual(row["dependency_source"], dict(status="member-listed", release_sha256=b))
+        self.assertNotIn("private-", json.dumps(row))
+
+        with zipfile.ZipFile(second, "w") as jar:
+            jar.writestr("assets/other/textures/block/unrelated.png", b"do not read")
+        self.assertEqual(review()["dependency_source"], dict(status="unverified-pin"))
+        pins[1]["sha256"] = hashlib.sha256(second.read_bytes()).hexdigest()
+        self.assertEqual(review()["dependency_source"]["status"], "member-not-listed")
+        pins.pop()
+        self.assertEqual(review()["dependency_source"], dict(status="no-pin"))
+
     def test_source_manifest_fails_closed_on_nonunique_or_missing_pins(self):
         path = self.world / "pins.json"
         model = "assets/demo/models/item/unlinked.json"
