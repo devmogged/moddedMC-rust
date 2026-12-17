@@ -78,6 +78,31 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    def test_triage_separates_release_defaults_from_review_and_live_proof(self):
+        hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
+                 for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]
+        hooks[4]["client_only"] = True
+        hooks.extend([dict(hooks[1], phase="load", method="setup()V"),
+                      dict(hooks[-1], targets=["event", "other"], phase="load")])
+        row = dict(port="mods/test", hooks=hooks, registrations=[],
+                   modules={"demo/On": dict(category="tools"), "demo/Off": dict(enabledByDefault=False),
+                            "demo/Overlap": dict(antiOverlap=["another"]), "demo/Mixed": dict()},
+                   actions={"demo/On.apply()V": dict(scenarios=["apply"]), "demo/Off.apply()V": dict(review="flag"),
+                            "demo/Stale.apply()V": dict(scenarios=["missing"])},
+                   stale=["demo/Stale.apply()V: missing test"])
+        sites = row["triage"] = port_hooks.triage(row, {"event": dict(candidate="sdk.use")})
+        self.assertEqual(port_hooks.triage_counts(row), {
+            "default_on/linked": 1, "disabled/review_only": 1, "conditional/unobserved": 1,
+            "unknown/unobserved": 1, "client_only/unobserved": 1, "load/unobserved": 1,
+            "unknown/stale": 1, "ambiguous/unobserved": 1})
+        self.assertEqual(sites["demo/Mixed.apply()V"]["sdk_review"], "ambiguous")
+        self.assertEqual(sites["demo/On.apply()V"]["operations"], ["sdk.use"])
+        old = dict(port=row["port"], hooks=[hooks[0]], registrations=[],
+                   triage={"demo/On.apply()V": dict(activity="disabled", evidence="unobserved")})
+        port_hooks.select([row, old], ["triage:default_on/linked"])
+        self.assertEqual(row["hooks"], old["hooks"])
+        self.assertEqual(set(row["triage"]), {"demo/On.apply()V"})
+
     def test_reviewed_selectors_cover_previous_release_without_crossing_ports(self):
         hook = dict(owner="demo/Handler", method="apply()V", targets=[])
         other = dict(hook, method="apply(I)V")
@@ -212,6 +237,15 @@ class HookTest(JavaFixture):
         self.assertEqual(row["modules"]["demo/Client"]["clientReplacement"], True)
         self.assertEqual(row["config"]["demo/Client"]["enabled:Z"]["name"], "new")
         self.assertEqual(row["changes"]["config"], ["demo/Client"])
+        self.assertEqual(row["triage"][handler]["activity"], "default_on")
+        self.assertEqual(row["triage"][handler]["evidence"], "linked")
+        self.assertEqual(row["triage"][f"demo/Client.render(L{event};)V"]["activity"], "client_only")
+        with patch.object(port_actions, "TESTS", self.root), patch("builtins.print") as output:
+            self.assertEqual(port_batch.main([new, "--port-dir", str(self.root), "--hooks", "--json",
+                                              "--select", "triage:default_on/linked"]), 0)
+        selected, = json.loads(output.call_args.args[0])["releases"]
+        self.assertEqual(list(selected["triage"]), [handler])
+        self.assertEqual(list(selected["actions"]), [handler])
         self.assertFalse(row["changes"]["added"] or row["changes"]["removed"])
         self.assertEqual(report["totals"]["play"], 6)
         self.assertEqual(report["totals"]["client_only"], 1)

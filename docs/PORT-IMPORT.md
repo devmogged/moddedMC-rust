@@ -978,7 +978,18 @@ Use `--select` to limit the hooks and registrations by a case-sensitive glob mat
 
 With `against`, the report shows added and removed declarations per release. Use `--methods` separately for body changes. Client-only declarations and unresolved selectors stay out of the server rankings. Review warnings and nested archive counts cover the full input even with a selection. Review conditional plugins, side restrictions, inferred listeners, event order and cancellation against the source. Reflection, remapped names, indirect registration and nested JARs can hide hooks. The scan cannot prove a callback runs or that the Rust behavior matches.
 
-For Zeta, `--hooks` records `@PlayEvent` and `@LoadEvent` separately. Load callbacks have their own `load_targets` ranking. Module annotations and config fields retain explicitly supplied values, including client replacements. Check the actual defaults and dispatcher in the matching Zeta release. A module may be disabled or replaced.
+### Triage server hooks by default and evidence
+
+```powershell
+$jar = "cache/port-jars/Quark-4.1-490.jar"
+python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "triage:default_on/unobserved" --limit 10
+python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "triage:*/review_only" --json
+python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/mods --select "triage:default_on/linked"
+```
+
+`--plan` counts distinct owner, name and descriptor combinations. `--hooks --json` joins each `triage` key to the raw hook, SDK candidates and any local `actions` entry with the Rust path, mechanic and scenarios. A partial or conflicting SDK match requires review. `linked` means a server test exists, `review_only` has notes without server checks, `unobserved` has no binding, and `stale` needs a repaired link. Only a server run verifies behavior.
+
+Zeta play handlers use the declaring module's annotation. `default_on` assumes the release default, `disabled` is explicitly off and `conditional` has an overlap rule. Category requirements, installed mods, settings and runtime subscriptions can still change activation. Load events, client-only hooks, ambiguous declarations and handlers without a known gate have separate groups (`load`, `client_only`, `ambiguous`, `unknown`). On updates the selector keeps the same site on both sides so a change of default does not manufacture a removed handler.
 
 ### Find checks affected by an update
 

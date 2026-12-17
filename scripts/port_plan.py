@@ -306,6 +306,7 @@ def build(data, native, entries):
         drift.extend(dict(row, port=port) for row in outputs if row["status"] != "matches")
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
+        event_counts["triage"] = port_hooks.triage_counts(events)
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
