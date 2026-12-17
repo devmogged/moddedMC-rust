@@ -25,9 +25,11 @@ mod processing;
 mod pump;
 mod recipe_output;
 mod recovery;
+mod release_factories;
 mod release_settings;
 mod restock;
 mod settings;
+mod sleeping;
 mod stack_effects;
 mod storage_config;
 mod tank;
@@ -336,6 +338,7 @@ const UPGRADE_ITEMS: &[&str] = &[
     "advanced_refill_upgrade",
     "inception_upgrade",
     "everlasting_upgrade",
+    "sleeping_upgrade",
     "mob_catcher_upgrade",
     "advanced_mob_catcher_upgrade",
     "smelting_upgrade",
@@ -530,6 +533,8 @@ struct Store {
     // block/hand transition, never in a separate saved-data write.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     placed: BTreeMap<u64, PlacedCarrier>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    sleeping: BTreeMap<u64, sleeping::Deployment>,
     #[serde(default)]
     groups: BTreeMap<u64, linked::Group>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -558,9 +563,7 @@ enum HorizontalFacing {
 
 impl Store {
     fn encode(&self) -> Option<Vec<u8>> {
-        self.bags
-            .values()
-            .all(mob_catcher::valid)
+        (self.bags.values().all(mob_catcher::valid) && sleeping::valid(self))
             .then(|| serde_json::to_vec(self).ok())
             .flatten()
     }
@@ -568,6 +571,7 @@ impl Store {
         let mut store: Self = serde_json::from_slice(bytes).ok()?;
         if !store.placements_valid()
             || !store.valid_groups()
+            || !sleeping::valid(&store)
             || !store.bags.values().all(mob_catcher::valid)
         {
             return None;
@@ -1109,6 +1113,8 @@ impl Store {
             }
             return valid_upgrades(previous, slots)
                 && mob_catcher::can_change_upgrades(bag, slots)
+                && (!self.sleeping.contains_key(&self.canonical(ctx.bag))
+                    || sleeping::unchanged(previous, slots))
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
@@ -1581,6 +1587,9 @@ enum OpenRequest {
         slot: usize,
         tag: u64,
     },
+    ToggleBed {
+        context: Context,
+    },
     ReleaseMob {
         context: Context,
         uuid: [u8; 16],
@@ -1684,8 +1693,8 @@ fn valid_infinity_change(mode: u8, admin: bool, before: &[Stack], after: &[Stack
             }
         })
 }
-fn upgrade_counts(slots: &[Stack]) -> [usize; 9] {
-    let mut groups = [0; 9];
+fn upgrade_counts(slots: &[Stack]) -> [usize; 10] {
+    let mut groups = [0; 10];
     for stack in slots.iter().flatten() {
         // Unknown legacy items have no upgrade family. The insertion predicate
         // rejects new invalid items; counting them here would trap them.
@@ -1710,6 +1719,7 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 9] {
             "mob_catcher_upgrade" | "advanced_mob_catcher_upgrade" => 6,
             "tank_upgrade" => 7,
             "battery_upgrade" => 8,
+            "sleeping_upgrade" => 9,
             _ => continue,
         };
         groups[group] += 1;
@@ -1869,6 +1879,9 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     })
 }
 fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if sleeping::RECIPES.contains(&finish.recipe) {
+        return sleeping::finish(finish);
+    }
     if let Some(name) = finish.recipe.strip_prefix(dye::RECIPE_PREFIX) {
         return dye::finish(name, finish);
     }
@@ -1935,6 +1948,7 @@ fn marker(id: &str) -> Stack {
 struct StoreFlags {
     has_bags: bool,
     has_placed: bool,
+    has_sleeping: bool,
     has_everlasting: bool,
     has_magnet: bool,
     has_feeding: bool,
@@ -1956,6 +1970,7 @@ fn compute_store_flags(store: &Store) -> StoreFlags {
     let mut flags = StoreFlags {
         has_bags: !store.bags.is_empty(),
         has_placed: !store.placed.is_empty(),
+        has_sleeping: !store.sleeping.is_empty(),
         ..StoreFlags::default()
     };
     for bag in store.bags.values() {
@@ -2896,6 +2911,7 @@ fn open(
         | OpenRequest::Pickup { .. }
         | OpenRequest::TankCursor { .. }
         | OpenRequest::XpExchange { .. }
+        | OpenRequest::ToggleBed { .. }
         | OpenRequest::ReleaseMob { .. } => {
             return false;
         }
@@ -2949,6 +2965,7 @@ fn open(
         | OpenRequest::Pickup { .. }
         | OpenRequest::TankCursor { .. }
         | OpenRequest::XpExchange { .. }
+        | OpenRequest::ToggleBed { .. }
         | OpenRequest::ReleaseMob { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
@@ -4090,6 +4107,16 @@ fn open(
                             "minecraft:chest"
                         },
                     );
+                } else if canonical == bag_id
+                    && parent.is_none()
+                    && placed.is_some()
+                    && sleeping::upgrade(raw)
+                {
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        sleeping::TOGGLE,
+                        "minecraft:red_bed",
+                    );
                 } else if canonical == bag_id && mob_catcher::installed(std::slice::from_ref(raw)) {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -5030,6 +5057,14 @@ fn action(event: Action<'_>) {
             return;
         };
         queue(event.world, ctx.owner, request);
+        return;
+    }
+    if ctx.page == UPGRADES && event.tag == sleeping::TOGGLE {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::ToggleBed { context: ctx },
+        );
         return;
     }
     if ctx.page == UPGRADES && event.tag == u64::from(mob_catcher::MENU) {
@@ -6723,6 +6758,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     let flags = store_flags(world);
     placed_transfer::reconcile_orientation(world, now, events, flags.has_placed);
     placed_transfer::retire_sessions(world, events);
+    if flags.has_sleeping && now.is_multiple_of(20) {
+        sleeping::reconcile(world);
+    }
     if now.is_multiple_of(5) {
         retire_carried_sessions(world);
     }
@@ -6778,6 +6816,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     }
                     OpenRequest::XpExchange { context, slot, tag } => {
                         return xp::exchange(world, e, context, slot, tag);
+                    }
+                    OpenRequest::ToggleBed { context } => {
+                        return sleeping::toggle(world, e, context) == Some(true);
                     }
                     OpenRequest::ReleaseMob { context, uuid } => {
                         if !mob_catcher::release_from_menu(world, e, context, uuid) {
@@ -7441,6 +7482,7 @@ impl Mod for Backpacks {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         placed_transfer::register(reg)?;
+        sleeping::register(reg)?;
         battery_external::register(reg)?;
         automation::register(reg)?;
         carried_storage::register(reg)?;
@@ -7512,6 +7554,7 @@ impl Mod for Backpacks {
             .chain(std::iter::once(NETHERITE_RECIPE))
             .chain(upgrade_recipes.iter().map(String::as_str))
             .chain(dye_recipes.iter().map(String::as_str))
+            .chain(sleeping::RECIPES)
             .collect();
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -7534,12 +7577,18 @@ impl Mod for Backpacks {
         }
         mob_backpacks::register(reg)?;
         for id in UPGRADE_ITEMS {
+            let key = format!("{NS}{id}");
             let name = id.replace('_', " ");
+            let (id, display_name) = if key == release_factories::SLEEPING_UPGRADE.0 {
+                release_factories::SLEEPING_UPGRADE
+            } else {
+                (key.as_str(), name.as_str())
+            };
             item_defaults.add_item(
                 reg,
                 &Item {
-                    id: &format!("{NS}{id}"),
-                    display_name: &name,
+                    id,
+                    display_name,
                     carrier: "minecraft:paper",
                     model: "minecraft:item/paper",
                 },

@@ -244,6 +244,29 @@ class RecoveryTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 port_recovery.render(row | {"machine": machine | change})
 
+    def test_deployed_pair_and_unchanged_carrier_recover_together(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-deploy.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            precommit = "before-transfer-commit" in name
+            for boot in raw.decode().rsplit("\nstart\n", 2)[1:]:
+                self.assertIn("if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block", boot)
+                if precommit:
+                    self.assertIn("if block 3005 300 3004 minecraft:air", boot)
+                    self.assertIn("if block 3005 300 3003 minecraft:air", boot)
+                    self.assertNotIn("part=head", boot)
+                else:
+                    self.assertIn("part=head,occupied=false", boot)
+                    self.assertIn("part=foot,occupied=false", boot)
+                    self.assertNotIn("minecraft:air", boot)
+        carrier, head, _ = row["cells"]
+        for cells in ([carrier], [head, head], [dict(head, pos=[0, True, 0])],
+                      [dict(head, after="demo:bag\ncmd stop")], [dict(head, before="air")]):
+            with self.subTest(cells=cells), self.assertRaises(ValueError):
+                port_recovery.render(row | {"cells": cells})
+
     def test_balances_and_automatic_retry(self):
         for kind in ("stationary", "mounted"):
             spec = TESTS / f"fixtures/create-new-age-{kind}-transfer.toml"

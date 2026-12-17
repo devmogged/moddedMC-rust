@@ -33,8 +33,12 @@ pub(super) fn finish(name: &str, finish: &super::Finish<'_>) -> Option<super::Fi
     })
 }
 
-fn dye_rgb(id: &str) -> Option<u32> {
-    Some(match id.strip_prefix("minecraft:")?.strip_suffix("_dye")? {
+pub(super) fn dye_rgb(id: &str) -> Option<u32> {
+    color_rgb(id.strip_prefix("minecraft:")?.strip_suffix("_dye")?)
+}
+
+pub(super) fn color_rgb(color: &str) -> Option<u32> {
+    Some(match color {
         "white" => 0xf9fffe,
         "orange" => 0xf9801d,
         "magenta" => 0xc74ebd,
@@ -55,7 +59,7 @@ fn dye_rgb(id: &str) -> Option<u32> {
     })
 }
 
-fn blend(base: u32, default: u32, dyes: &[u32]) -> u32 {
+pub(super) fn blend(base: u32, default: u32, dyes: &[u32]) -> u32 {
     if dyes.is_empty() {
         return base;
     }

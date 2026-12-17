@@ -13,6 +13,76 @@ from port_test_fixture import JavaFixture
 
 
 class Factories(JavaFixture):
+    def test_property_factory_keeps_field_reads_without_approving_a_constructor(self):
+        self.compile_fixture({"demo/Upgrades": """
+            import java.util.function.Function;
+            public class Upgrades {
+                static class Settings { int slots; }
+                static final Settings config = new Settings();
+                static class Properties {}
+                static class Filter { Filter(int n, Properties p) {} }
+                static void add(String id, Function<Properties, Filter> make) { throw new AssertionError(); }
+                static {
+                    add("normal", p -> new Filter(config.slots, p));
+                    add("guard", p -> new Filter(config.slots > 0 ? 3 : 0, p));
+                    add("ignored", p -> new Filter(2, new Properties()));
+                }
+            }
+        """})
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            for path in self.root.rglob("*.class"):
+                z.write(path, path.relative_to(self.root))
+        report, _ = port_factories.scan(jar)
+        rows = {row["path"]: row for row in report["factories"]}
+        row = rows["normal"]
+        self.assertEqual(row["shape"], "function")
+        self.assertEqual(row["parameter"], "demo/Upgrades$Properties")
+        self.assertEqual(row["constructor"], "demo/Upgrades$Filter")
+        self.assertEqual(row["descriptor"], "(ILdemo/Upgrades$Properties;)V")
+        self.assertIn(("demo/Upgrades$Settings", "slots", "I"), row["reads"])
+        self.assertIn("review", row)
+        self.assertTrue(row["factory_source"] and row["source"] != row["factory_source"])
+        self.assertNotIn("constructor", rows["guard"])
+        self.assertNotIn("constructor", rows["ignored"])
+
+    def test_deferred_bindings_check_loader_registry_and_reviewed_body(self):
+        def entry(method, owner, path, target):
+            return dict(caller=(owner, "<clinit>", "()V"), path=path, opcode="INVOKEVIRTUAL",
+                        register=port_factories.deferred(method), namespace="demo", source="class hash",
+                        factory=(target, "<init>", f"(L{port_factories.PROPERTY_TYPES[method]};)V"),
+                        constructor=target, shape="reference")
+
+        item = entry("registerItem", "demo/Items", "kit", "demo/Kit")
+        block = entry("registerBlock", "demo/Blocks", "mat", "demo/Mat")
+        block.update(shape="function", parameter=port_factories.PROPERTY_TYPES["registerBlock"],
+                     code_sha256="a" * 64, review="review properties and constructor arguments",
+                     factory=("demo/Blocks", "lambda$0", "(LProps;)Ldemo/Mat;"))
+        labels = {"demo": {"item.demo.kit": "Kit", "block.demo.mat": "Mat"}}
+        block_rule = dict(owner="demo.Blocks", method="registerBlock", labels="block.demo",
+                          bindings={"mat": dict(constructor="demo.Mat", code_sha256="a" * 64)})
+        rule = dict(owner="demo.Items", method="registerItem", namespace="demo", labels="item.demo",
+                    bindings={"kit": "demo.Kit"}, groups={"block": block_rule})
+
+        def bind(*rows):
+            with patch.object(port_factories, "scan", return_value=({"factories": rows}, labels)):
+                return port_factories.resolve(None, rule, digest=None)[0]
+
+        self.assertEqual(bind(item, block), {"kit": ("demo:kit", "Kit"), "block_mat": ("demo:mat", "Mat")})
+        for change in (dict(namespace="foreign"), dict(factory=("demo/Kit", "<init>", "()V")),
+                       dict(caller=("other/Items", "<clinit>", "()V")), dict(opcode="INVOKESTATIC")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "constructor for kit"):
+                bind(dict(item, **change), block)
+        for change in (dict(parameter="other/Properties"), dict(code_sha256="b" * 64),
+                       dict(review="outside an unconditional class initializer")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "constructor for mat"):
+                bind(item, dict(block, **change))
+        with self.assertRaisesRegex(ValueError, "ambiguous factory"):
+            bind(item, block, block)
+        with self.assertRaisesRegex(ValueError, "indirect factory"):
+            port_factories.resolve_group({"factories": [block]}, labels, "demo/Blocks", "demo",
+                                         dict(block_rule, bindings={}), ["mat"])
+
     def test_constructor_supplier_and_nested_builder_remain_distinct(self):
         self.compile_fixture({"demo/Bindings": """
             import java.util.function.Supplier;
