@@ -16,6 +16,16 @@ pub(crate) const PICKUP_UPGRADE: (usize, usize) = (9, 3);
 // filterSlots, slotsInRow
 pub(crate) const COMPACTING_UPGRADE: (usize, usize) = (9, 3);
 
+// smeltingSpeedMultiplier, fuelEfficiencyMultiplier, inputFilterSlots, inputFilterSlotsInRow, fuelFilterSlots, fuelFilterSlotsInRow
+pub(crate) const AUTO_BLASTING_UPGRADE: (f64, f64, usize, u8, usize, u8) = (1.0, 1.0, 8, 4, 4, 4);
+pub(crate) const AUTO_SMELTING_UPGRADE: (f64, f64, usize, u8, usize, u8) = (1.0, 1.0, 8, 4, 4, 4);
+pub(crate) const AUTO_SMOKING_UPGRADE: (f64, f64, usize, u8, usize, u8) = (1.0, 1.0, 8, 4, 4, 4);
+
+// smeltingSpeedMultiplier, fuelEfficiencyMultiplier
+pub(crate) const BLASTING_UPGRADE: (f64, f64) = (1.0, 1.0);
+pub(crate) const SMELTING_UPGRADE: (f64, f64) = (1.0, 1.0);
+pub(crate) const SMOKING_UPGRADE: (f64, f64) = (1.0, 1.0);
+
 // filterSlots, slotsInRow, magnetRange
 pub(crate) const ADVANCED_MAGNET_UPGRADE: (usize, usize, u8) = (16, 4, 5);
 pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);

@@ -1,0 +1,12 @@
+{
+  "smeltingUpgrade": {
+    "smeltingSpeedMultiplier": 4.0,
+    "fuelEfficiencyMultiplier": 4.0
+  },
+  "autoSmeltingUpgrade": {
+    "smeltingSpeedMultiplier": 2.0,
+    "fuelEfficiencyMultiplier": 2.0,
+    "inputFilterSlots": 1,
+    "fuelFilterSlots": 1
+  }
+}

@@ -33,6 +33,8 @@ OUTPUTS = dict(RUST, colors=COLORS)
 def policies(port, name):
     if name in RUST:
         yield port / f"{name}-rules.json"
+    if name == "settings":
+        yield port / port_settings.provider.RECEIPT
     if name == "goal":
         yield port / port_goal_bindings.ADAPTERS
     if name == "trigger":

@@ -1,0 +1,85 @@
+{
+  "groups": {
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;)V",
+      "factory": null,
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig",
+          "smeltingSpeedMultiplier",
+          "cookingSpeedMultiplier",
+          1.0,
+          0.25,
+          4.0
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig",
+          "fuelEfficiencyMultiplier",
+          "fuelEfficiencyMultiplier",
+          1.0,
+          0.25,
+          4.0
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig",
+          "inputFilterSlots",
+          "inputFilterSlots",
+          8,
+          1,
+          20
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig",
+          "inputFilterSlotsInRow",
+          "inputFilterSlotsInRow",
+          4,
+          1,
+          6
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig",
+          "fuelFilterSlots",
+          "fuelFilterSlots",
+          4,
+          1,
+          20
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/AutoCookingUpgradeConfig",
+          "fuelFilterSlotsInRow",
+          "fuelFilterSlotsInRow",
+          4,
+          1,
+          6
+        ]
+      ]
+    },
+    "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig": {
+      "descriptor": "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;)V",
+      "factory": [
+        "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig",
+        "getInstance",
+        "(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;Ljava/lang/String;Ljava/lang/String;)Lnet/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig;"
+      ],
+      "values": [
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig",
+          "smeltingSpeedMultiplier",
+          "cookingSpeedMultiplier",
+          1.0,
+          0.25,
+          4.0
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedcore/upgrades/cooking/CookingUpgradeConfig",
+          "fuelEfficiencyMultiplier",
+          "fuelEfficiencyMultiplier",
+          1.0,
+          0.25,
+          4.0
+        ]
+      ]
+    }
+  },
+  "sha256": "121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec"
+}
