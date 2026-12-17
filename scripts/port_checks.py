@@ -15,6 +15,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_boot_assets
 import port_check_fixtures
 import port_check_steps
 import port_crafting
@@ -184,6 +185,12 @@ def boot_receipts(log):
             if hit := re.search(r"\bINFO +moddedmc: loaded (\S+) \S+ from ", line):
                 boots[-1]["loaded"].append(hit[1])
             message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
+            if served := port_boot_assets.SERVED.fullmatch(message):
+                boot = boots[-1]
+                if boot.setdefault("served_sha1", served[1]) != served[1]:
+                    boot["served_sha1"] = None  # ambiguous, never guess from other cached archives
+            if message == port_boot_assets.WARNING:
+                boots[-1]["placeholder_warning"] = True
             if re.match(r"^(?:WARN|ERROR|FATAL)\b", message):
                 boot = boots[-1]
                 if message in (notices if len(boots) == 1 else BOOT_NOTICES):
@@ -575,6 +582,8 @@ def run(root, row, args, report):
             shutil.copyfile(port_jar.safe_path(world / "scenario.log"), server_log)
             row["server_log_sha256"] = port_server.digest(server_log)
             row["boots"] = boot_receipts(server_log)
+            if len(row["boots"]) == 2:
+                port_boot_assets.annotate(world, row["boots"])
             audit_boot(row["boots"], row["hashes"])
 
         capture = capture_boot if report.get("pack_boot") else None

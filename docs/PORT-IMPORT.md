@@ -1059,6 +1059,13 @@ stage the selected package hashes and report the same loaded IDs. New WARN, ERRO
 messages fail with the boot number and log line. The report retains both launches' hashes,
 loaded IDs and warning/error counts even if the first boot produced a new warning. Review
 the first eight unexpected messages per boot in the report and the full hashed log for the rest.
+For the host's missing-assets warning, `placeholder_refs` reports up to eight generated JSON
+paths containing a literal placeholder reference, excluding the built-in placeholder model.
+The reader checks the served SHA-1 against the exact local ZIP before the temporary world is
+removed. Archive and aggregate JSON scans are each limited to 128 MiB, in addition to the
+importer's entry and per-member limits. No archive bytes are saved. Missing, ambiguous,
+invalid and over-limit evidence is reported as unavailable. Zero matches only means no
+literal reference was found; the warning still fails the boot.
 The reviewed exceptions cover Pumpkin's
 development banner, noninteractive logging, creating the first world and one specific offline
 key-fetch error for disabled Bedrock. They do not apply to other scenarios.
