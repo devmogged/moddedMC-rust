@@ -1,0 +1,16 @@
+{
+  "net/mehdinoui/veggiesdelight/common/event/ModVillagerEvents.onVillagerTrades(Lnet/neoforged/neoforge/event/village/VillagerTradesEvent;)V": {
+    "mechanic": [
+      "Veggies Delight",
+      "Farmer trades and payment"
+    ],
+    "review": "The false configuration branch returns before trade registration. Match the profession, offer level and lambda results before wiring or testing a sale."
+  },
+  "net/mehdinoui/veggiesdelight/common/event/ModVillagerEvents.onWandererTrades(Lnet/neoforged/neoforge/event/village/WandererTradesEvent;)V": {
+    "mechanic": [
+      "Veggies Delight",
+      "Wandering trader pool and payment"
+    ],
+    "review": "Bind the declared result fields to native items. Test the common pool only: turn the flag off, then on in a fresh world; inspect one listing and preserve uses after a Survival payment and restart. No native package is wired."
+  }
+}

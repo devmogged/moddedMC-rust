@@ -241,7 +241,8 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
             holders = None
             if "items" in kinds:
                 holders = port_effects.bindings(providers, release) if providers else None
-                result["items"] = analyze(reg, methods, holders)
+                drinks = port_effects.drink_bindings(providers, release)
+                result["items"] = analyze(reg, methods, holders, drinks=drinks)
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(reg, methods, release)
             if "crops" in kinds:
@@ -299,14 +300,86 @@ def evidence(release, items, skipped, blocks=False):
             "nested_jars": sorted(path for kind, path in release.hashes if kind == "nested")}
 
 
+def food_effect_check(components, *, consumed):
+    """Check durable, guaranteed effects together after the use decision."""
+    actions = components.get("minecraft:consumable", {}).get("on_consume_effects", [])
+    effects = {
+        effect["id"]
+        for action in actions
+        if action.get("type") == "apply_effects" and type(action.get("probability")) in (int, float)
+        and action["probability"] == 1
+        for effect in action.get("effects", [])
+        if type(effect.get("duration")) is int and effect["duration"] >= 100
+        and isinstance(effect.get("id"), str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", effect["id"])
+    }
+    if effects:
+        check = "if" if consumed else "unless"
+        return "await-cmd 3 ^Test passed$ && execute " + " ".join(
+            f'{check} data entity tester active_effects[{{id:"{effect}"}}]' for effect in sorted(effects)
+        )
+    return None
+
+
+def full_hunger_steps(items):
+    """Check one representative per explicit full-hunger policy."""
+    samples = {}
+    for key, spec in sorted(items.items(),
+                            key=lambda row: (not row[1]["components"].get("minecraft:use_remainder"), row[0])):
+        components = spec["components"]
+        always = components.get("minecraft:food", {}).get("can_always_eat")
+        if type(always) is bool:
+            samples.setdefault(always, (key, components))
+    if not samples:
+        return
+    full = "await-cmd 5 tester has the following entity data: 20$ && data get entity tester foodLevel"
+    empty = "await-cmd 3 ^No items were found on player tester && clear tester * 0"
+    yield from ["cmd tick rate 20", "bot hotbar 0"]
+    for always, (key, components) in sorted(samples.items()):
+        container = components.get("minecraft:use_remainder")
+        if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", key):
+            raise ValueError("invalid food probe item ID")
+        held = f'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}",count:1}}]'
+        yield from [
+            "", f"# Full-hunger {'acceptance' if always else 'refusal'}: {key}", "cmd clear tester",
+            "cmd effect clear tester", "cmd effect give tester minecraft:saturation 1 20 true",
+            full, "cmd effect clear tester minecraft:saturation",
+            f"cmd item replace entity tester hotbar.0 with {key} 1", held,
+            "bot use-item main", r"await 8 ^\[bot\] did: use-item main$",
+        ]
+        if not always:
+            # Observe for longer than this item's entire use at the normal tick
+            # rate. An immediate unchanged-slot check would miss a delayed debit.
+            duration = components.get("minecraft:consumable", {}).get("consume_seconds", 1.6)
+            if type(duration) not in (float, int) or not 0 < duration <= 30:
+                raise ValueError("invalid food probe duration")
+            yield from [f"wait {max(2.0, duration + 1.0):.2f}", held, full,
+                        "await-cmd 3 Found 1 matching item && clear tester * 0"]
+        elif container:
+            remainder, count = container["id"], container["count"]
+            if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", remainder) or type(count) is not int or not 1 <= count <= 99:
+                raise ValueError("invalid food probe remainder")
+            yield (
+                'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory'
+                f'[{{Slot:0b,id:"{remainder}",count:{count}}}]'
+            )
+            yield f"await-cmd 3 Found {count} matching item && clear tester * 0"
+        else:
+            yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
+            yield empty
+        if effects := food_effect_check(components, consumed=always):
+            yield effects
+    yield from ["cmd clear tester", "cmd effect clear tester"]
+
+
 def eating_steps(items):
     """Drain hunger, eat in Survival and verify the exact server-side result."""
     foods = [(key, item["components"]["minecraft:food"]) for key, item in sorted(items.items())
              if "minecraft:food" in item["components"]]
     if not foods:
         return
-    yield from ["cmd difficulty easy", "cmd gamerule natural_regeneration false", "cmd tick rate 100",
-                "bot hotbar 0"]
+    yield from ["cmd difficulty easy", "cmd gamerule natural_regeneration false"]
+    yield from full_hunger_steps(items)
+    yield from ["cmd tick rate 100", "bot hotbar 0"]
     for key, food in foods:
         level = min(20, food["nutrition"])
         saturation = min(float(level), food["saturation"])
@@ -341,13 +414,9 @@ def eating_steps(items):
             yield "cmd clear tester"
         else:
             yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
-        effects = components["minecraft:consumable"].get("on_consume_effects", [])
-        for action in effects:
-            effect = action["effects"][0]
-            if action["probability"] == 1 and effect["duration"] >= 100:
-                yield ('await-cmd 3 ^Test passed$ && execute if data entity tester active_effects'
-                       f'[{{id:"{effect["id"]}"}}]')
-        if effects:
+        if effects := food_effect_check(components, consumed=True):
+            yield effects
+        if components["minecraft:consumable"].get("on_consume_effects"):
             yield "cmd effect clear tester"
         yield from [
             f"await-cmd 3 tester has the following entity data: {level}$ && data get entity tester foodLevel",
@@ -483,6 +552,8 @@ def main(argv=None):
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
     parser.add_argument("--json", action="store_true", help="include supplier identities and skipped declarations")
     parser.add_argument("--scenario", type=Path, help="write a server scenario to a new text file")
+    parser.add_argument("--entity-restart", action="store_true",
+                        help="recheck species identity and release attributes after an ordinary server restart")
     parser.add_argument("--client-scenario", type=Path, help="generate real client checks with --mob-sounds, --goals or --diets")
     parser.add_argument("--eat", action="store_true", help="also consume the generated foods and check hunger")
     parser.add_argument("--init", action="store_true", help="create a new port with this module wired in")
@@ -491,6 +562,8 @@ def main(argv=None):
     mode.add_argument("--write", action="store_true", help="write the generated module and any block resources")
     mode.add_argument("--check", action="store_true", help="compare with the existing generated module")
     args = parser.parse_args(argv)
+    if args.entity_restart and (not args.scenario or not args.entities or args.entities is True):
+        parser.error("--entity-restart requires --entities POLICY and --scenario")
     if args.client_scenario and (not (args.mob_sounds or args.diets or args.goals) or args.scenario or args.check):
         parser.error("--client-scenario requires --mob-sounds, --goals or --diets without --scenario or --check")
     if (args.write or args.scenario or args.client_scenario or args.check) and not args.port:

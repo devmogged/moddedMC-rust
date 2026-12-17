@@ -1,4 +1,37 @@
 {
+  "org/violetmoon/quark/content/mobs/module/CrabsModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "rust": "src/crab_items.rs",
+    "scenarios": [
+      "quark-fisherman-legs",
+      "quark-fisherman-legs-disabled"
+    ],
+    "review": "Reject plain cod before paying four crab legs for one emerald. Check the expert offer, use count across restart and addCrabLegToFishermanTrades off.",
+    "mechanic": [
+      "Quark",
+      "Crabs and Endermosh"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/AncientTomesModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "review": "Review librariansExchangeAncientTomes and the master librarian exchange. A fixed payment does not verify the enchantment on a tome.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/PathfinderMapsModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "review": "Review addToCartographer and the destination search for a cartographer map. A fixed offer cannot check the destination.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
+  "org/violetmoon/quark/content/tools/module/PathfinderMapsModule.onWandererTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZWandererTrades;)V": {
+    "review": "Review addToWanderingTraderForced separately from generic and rare pools. Check the destination of the offered map.",
+    "mechanic": [
+      "Quark",
+      "Remaining default modules (#2092)"
+    ]
+  },
   "org/violetmoon/quark/content/building/module/ShearVinesModule.onRightClick(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "rust": "src/cut_vine.rs",
     "scenarios": [
@@ -20,7 +53,6 @@
       "quark-stool-shape",
       "quark-stools",
       "quark-stool-piston",
-      "quark-stool-landing",
       "quark-stools-disabled",
       "quark-furniture-and-discs"
     ],
@@ -57,6 +89,38 @@
       "Vine shearing, ladder extension, water petals, stool use and harvesting"
     ]
   },
+  "org/violetmoon/quark/content/tweaks/module/ImprovedSpongesModule.onUse(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickItem;)V": {
+    "rust": "src/water_sponge.rs",
+    "scenarios": [
+      "quark-water-sponge-after-transfer-commit",
+      "quark-water-sponge-before-transfer-commit",
+      "quark-water-sponge-before-transfer-retirement",
+      "quark-water-sponge-guards",
+      "quark-water-sponge-module-off",
+      "quark-water-sponge-normal",
+      "quark-water-sponge-option-off"
+    ],
+    "review": "Require a water source on the eye ray. Check collision and both hands, one debit, native absorption after recovery and both placement switches.",
+    "mechanic": [
+      "Quark",
+      "Improved Sponges: place a sponge in source water"
+    ]
+  },
+  "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnAir(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickItem;)V": {
+    "rust": "src/petals.rs",
+    "scenarios": [
+      "quark-water-petals",
+      "quark-water-petals-disabled"
+    ],
+    "client": [
+      "quark-water-petals"
+    ],
+    "review": "Check the use-in-air source ray separately from a block click. Confirm stacking and cancellation from the event hand.",
+    "mechanic": [
+      "Quark",
+      "Vine shearing, ladder extension, water petals, stool use and harvesting"
+    ]
+  },
   "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnBlock(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "rust": "src/petals.rs",
     "scenarios": [
@@ -73,10 +137,10 @@
     ]
   },
   "org/violetmoon/quark/content/tweaks/module/ReplaceScaffoldingModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
-    "review": "Review the endpoint search, replacement state selection and return of the displaced scaffold.",
+    "review": "The endpoint helpers read maxBounces. Verify the exact target, refused tag and sneaking controls, then journal the held item, replaced block and displaced scaffold together. No native scenario is linked.",
     "mechanic": [
       "Quark",
-      "Remaining default modules (#2092)"
+      "Scaffolding replacement and returned item"
     ]
   },
   "org/violetmoon/quark/content/tweaks/module/ShulkerPackingModule.callFedEnd(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
@@ -132,6 +196,52 @@
     "mechanic": [
       "Quark",
       "Building blocks: compressed, wood, stone palettes and variants"
+    ]
+  },
+  "org/violetmoon/quark/content/automation/block/FeedingTroughBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/trough.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "Verify full and empty states separately. The empty branch delegates unchanged to the superclass.",
+    "mechanic": [
+      "Quark",
+      "[Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/StoolBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/furniture/stools.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "The superclass sees half the original distance. Check the safe-fall threshold separately from rebound.",
+    "mechanic": [
+      "Quark",
+      "[Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/StoolBlock.updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V": {
+    "rust": "src/furniture/stools.rs",
+    "scenarios": [
+      "quark-stool-landing"
+    ],
+    "review": "The existing check samples positive rebound, not sneak suppression or exact velocity. Do not reuse the fallOn scale.",
+    "mechanic": [
+      "Quark",
+      "Stool rebound suppression and parity"
+    ]
+  },
+  "org/violetmoon/quark/content/building/block/ThatchBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+    "rust": "src/thatch_landing.rs",
+    "scenarios": [
+      "quark-thatch-landing",
+      "quark-thatch-landing-0",
+      "quark-thatch-landing-1"
+    ],
+    "review": "This Java override reads a module setting. Earlier checks distinguish the full block from variants and remain candidates for 4.1-490 replay.",
+    "mechanic": [
+      "Quark",
+      "Thatch 4.1-490 landing and overlap parity"
     ]
   }
 }

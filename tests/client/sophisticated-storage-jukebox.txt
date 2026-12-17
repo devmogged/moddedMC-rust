@@ -1,0 +1,116 @@
+# Stock controls, real records audio from placed storage, and a cold restart.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 3 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:jukebox_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:music_disc_11[minecraft:custom_data={Marker:114}]
+cmd item replace entity TestClient hotbar.2 with minecraft:music_disc_cat[minecraft:custom_data={Marker:71}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Jukebox Upgrade"}
+client-step 16 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0}
+client assert_sound {"id":"minecraft:music_disc.11","since_tick":0}
+client assert_particle {"id":"minecraft:note","since_tick":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_11"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:music_disc_cat"}
+client screenshot {"name":"jukebox-basic-playing"}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client-step 8 assert_sound {"id":"minecraft:music_disc.11","stopped":true,"timeout_ms":12000}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:music_disc_11",count:1,components:{"minecraft:custom_data":{Marker:114}}}]
+expect Test passed
+cmd clear TestClient minecraft:music_disc_11 0
+expect Found 1 matching item
+
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless data entity TestClient Inventory[{Slot:7b}]
+expect Test passed
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={Marker:703}]
+cmd item replace entity TestClient hotbar.3 with minecraft:music_disc_13[minecraft:custom_data={Marker:72}]
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond 3
+client hotbar_select {"slot":7}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Jukebox Upgrade"}
+client-step 16 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":67,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0}
+client assert_sound {"id":"minecraft:music_disc.cat"}
+client-step 16 slot_click {"slot":4,"button":0}
+client assert_sound {"id":"minecraft:music_disc.13"}
+client-step 16 slot_click {"slot":3,"button":0}
+client assert_sound {"id":"minecraft:music_disc.cat"}
+client-step 16 slot_click {"slot":5,"button":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/30/count","equals":0}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/67/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/67/count","equals":3}
+client screenshot {"name":"jukebox-advanced-playing"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+client hotbar_select {"slot":7}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Jukebox Upgrade"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:music_disc_13"}
+client screenshot {"name":"jukebox-advanced-restart"}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{Marker:71}}}] if data entity TestClient Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{Marker:72}}}] if data block 3 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",components:{"minecraft:custom_data":{Marker:703}}}] unless data block 3 149 0 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[0]
+expect Test passed
+cmd clear TestClient minecraft:music_disc_cat 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:music_disc_13 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:music_disc_11 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

@@ -230,6 +230,9 @@ pub(super) fn tick_players(world: World<'_>) {
             if age % 10 != 0 {
                 return;
             }
+            if entity.player_has_item_prefix(ID) == Some(false) {
+                return;
+            }
             let message_tick = age % 30 == 0;
             for slot in 0..=40 {
                 if entity.player_inventory_item(slot).as_deref() != Some(ID) { continue; }

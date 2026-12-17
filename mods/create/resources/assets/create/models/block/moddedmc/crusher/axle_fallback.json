@@ -1,0 +1,28 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/polished_deepslate",
+    "axle": "minecraft:block/polished_deepslate",
+    "hub": "minecraft:block/stripped_spruce_log"
+  },
+  "elements": [
+    {
+      "from": [6.75, 0.25, 6.75],
+      "to": [9.25, 15.75, 9.25],
+      "faces": {
+        "down": {"texture": "#axle"}, "up": {"texture": "#axle"},
+        "north": {"texture": "#axle"}, "south": {"texture": "#axle"},
+        "west": {"texture": "#axle"}, "east": {"texture": "#axle"}
+      }
+    },
+    {
+      "from": [5.5, 4, 5.5],
+      "to": [10.5, 12, 10.5],
+      "faces": {
+        "down": {"texture": "#hub"}, "up": {"texture": "#hub"},
+        "north": {"texture": "#hub"}, "south": {"texture": "#hub"},
+        "west": {"texture": "#hub"}, "east": {"texture": "#hub"}
+      }
+    }
+  ]
+}

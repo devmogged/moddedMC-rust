@@ -10,19 +10,25 @@ class ProtocolTest {
         assertEquals(Protocol.VERSION, hello.getShort());
         int advertised = hello.getInt();
         assertNotEquals(0, advertised & Protocol.EXTENDED_ENTITY_LEASES);
+        assertNotEquals(0, advertised & Protocol.COMPACT_CHUNKS);
+        assertNotEquals(0, advertised & Protocol.STREAM_COMPRESSION);
+        assertNotEquals(0, advertised & Protocol.COMPACT_ENTITY_ANIMATION);
         assertNotEquals(0, advertised & Protocol.LOGICAL_BLOCK_MODELS);
         assertNotEquals(0, advertised & Protocol.MOB_IDENTITY);
         assertNotEquals(0, advertised & Protocol.DISTANT_TERRAIN_LOD);
-        assertEquals(0, advertised & 0x0400, "The companion has no compact chunk decoder");
 
         var supported = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
                 .putShort(Protocol.VERSION)
                 .putInt(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES
+                        | Protocol.COMPACT_CHUNKS | Protocol.STREAM_COMPRESSION
+                        | Protocol.COMPACT_ENTITY_ANIMATION
                         | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD)
                 .array());
         assertNotNull(supported);
         assertEquals(
                 Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES
+                        | Protocol.COMPACT_CHUNKS | Protocol.STREAM_COMPRESSION
+                        | Protocol.COMPACT_ENTITY_ANIMATION
                         | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD,
                 supported.flags());
 

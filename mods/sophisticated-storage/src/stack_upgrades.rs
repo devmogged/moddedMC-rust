@@ -354,6 +354,7 @@ fn supported(stack: &Compound) -> bool {
             filters::slot_count(id).is_some()
                 || crate::hopper_upgrades::kind(id).is_some()
                 || crate::cooking::kind(id).is_some()
+                || crate::jukebox::Tier::of(id).is_some()
                 || crate::workstation::Kind::of(id).is_some()
         })
 }

@@ -41,6 +41,44 @@ class RecoveryTest(unittest.TestCase):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
 
+    def test_inventory_break_recovers_every_marked_stack_and_no_duplicates(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 7)
+        for path, raw in cases.items():
+            action, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(action.count("minecraft:air destroy"), 1)
+            self.assertEqual(len(boots), 2)
+            for boot in boots:
+                self.assertNotIn("minecraft:air destroy", boot)
+                if path.endswith("-before-transfer-commit.txt"):
+                    self.assertIn("unless entity @e[type=minecraft:item", boot)
+                    self.assertIn("Template.Items[", boot)
+                    self.assertIn("Addition.Items[", boot)
+                else:
+                    self.assertIn("if block 132 150 132 minecraft:air", boot)
+                    self.assertIn('Item:{id:"cmr:smithing_press",count:1}', boot)
+                    self.assertEqual(boot.count("Count: 1$"), 3)
+                    self.assertIn("Count: 3$", boot)
+                for marker in (2688, 2689):
+                    self.assertEqual(boot.count(f"Marker:{marker}"), 1)
+
+    def test_inventory_break_rejects_overlapping_or_invalid_stacks(self):
+        spec = TESTS / "fixtures/cmr-smithing-break.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cfg = row["break_inventory"]
+        left, right = cfg["contents"]
+        for change in (dict(path=left["path"]), dict(marker=left["marker"]), dict(count=True),
+                       dict(path="A\nstop"), dict(item="minecraft:air"), dict(count=100),
+                       dict(item=cfg["drop"], count=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=dict(cfg, contents=[left, right | change])))
+        for change in (dict(contents=[]), dict(pos=[0, 1]), dict(drop="x:bad\ncrash"), dict(block="air")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, break_inventory=cfg | change))
+
     def test_result_recovery_accounts_for_grid_destination_and_world(self):
         spec = TESTS / "fixtures/sophisticated-storage-crafting-overflow.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))
@@ -97,6 +135,55 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row | {"before": row["after"]})
 
+    def test_guarded_delivery_injects_only_cross_owner_crashes(self):
+        spec = TESTS / "fixtures/cmr-cooler-spawner.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 10)
+        for path, raw in cases.items():
+            action, first, second = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(action.count("bot use "), 1)
+            overflow = "-overflow-" in path
+            before = path.endswith("-before-transfer-commit.txt")
+            self.assertEqual("start-crash " in action, not path.endswith("-normal.txt"))
+            if not overflow:
+                self.assertNotIn("start-crash", action)
+            for boot in (first, second):
+                self.assertNotIn("bot use ", boot)
+                self.assertIn("if block 1031 201 1026 minecraft:spawner", boot)
+                if "-hand-" in path:
+                    self.assertIn('Slot:-106b,id:"cmr:snowman_cooler",count:1', boot)
+                else:
+                    count = 2 if before else 1
+                    self.assertIn(f'Slot:-106b,id:"cmr:empty_snowman_cooler",count:{count}', boot)
+                if "-merge-" in path:
+                    self.assertIn('Slot:8b,id:"cmr:snowman_cooler",count:2', boot)
+                if overflow:
+                    self.assertIn("^Found 2304 matching item", boot)
+                    self.assertIn("No items were found on player tester && clear tester cmr:snowman_cooler", boot)
+                    self.assertEqual('Item:{id:"cmr:snowman_cooler",count:1}' in boot, not before)
+                    self.assertEqual("unless entity @e[type=minecraft:item" in boot, before)
+
+    def test_guarded_delivery_requires_one_real_held_debit_and_safe_target(self):
+        spec = TESTS / "fixtures/cmr-cooler-spawner.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        for block in (False, None, "minecraft:air", "minecraft:cave_air", "minecraft:void_air",
+                      "spawner", "x:y\nstop", "x:y run say hi"):
+            with self.subTest(block=block), self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | {"unchanged_block": block}})
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"before": "await-cmd 1 ok && list", "after": "await-cmd 2 ok && list"})
+        delivery = row["delivery"] | {"offhand": False, "unchanged_block": "example:pedestal"}
+        other = port_recovery.render(row | {"delivery": delivery})
+        body = other["cmr-cooler-spawner-overflow-before-transfer-commit.txt"].decode()
+        self.assertIn("if block 1031 201 1026 example:pedestal", body)
+        self.assertIn("^Found 2240 matching item", body)
+        for key in ("held", "offhand"):
+            del delivery[key]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"delivery": delivery})
+
     def test_delivery_replays_hand_debit_with_the_payout(self):
         spec = TESTS / "fixtures/create-fluid-hatch.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))
@@ -117,6 +204,100 @@ class RecoveryTest(unittest.TestCase):
                      "minecraft:bucket\nstop", 1):
             with self.subTest(held=held), self.assertRaises(ValueError):
                 port_recovery.render(row | {"delivery": row["delivery"] | dict(held=held)})
+
+    def test_delivery_checks_offhand_without_reducing_inventory_capacity(self):
+        spec = TESTS / "fixtures/cmr-cooler-capture.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 15)
+        for path, body in cases.items():
+            setup, *boots = body.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            self.assertEqual(setup.count(row["trigger"].strip()), 1)
+            self.assertNotIn("bot hotbar 0", setup)
+            overflow = "-overflow-" in path
+            in_hand = "-hand-" in path
+            count = 1 if in_hand else 2
+            self.assertIn(f"weapon.offhand with cmr:empty_snowman_cooler {count}", setup)
+            self.assertEqual("cmd give tester minecraft:cobblestone 2304" in setup, overflow)
+            committed = not path.endswith("-before-transfer-commit.txt")
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                self.assertEqual("^Found 2304 matching item" in boot, overflow)
+                held = "snowman_cooler" if committed and in_hand else "empty_snowman_cooler"
+                remaining = 1 if committed else count
+                self.assertIn(f'Slot:-106b,id:"cmr:{held}",count:{remaining}', boot)
+                self.assertIn(f"^Found {remaining} matching item && clear tester cmr:{held} 0", boot)
+                self.assertEqual('Item:{id:"cmr:snowman_cooler",count:1}' in boot, committed and overflow)
+                self.assertEqual("^Found 1 matching item && clear tester cmr:snowman_cooler 0" in boot,
+                                 committed and not overflow)
+
+        for value in ("true", 1, None):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(offhand=value)})
+        row["delivery"]["modes"] = ["overflow"]
+        del row["delivery"]["held"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
+
+    def test_delivery_limit_preserves_residual_components_and_native_single(self):
+        spec = TESTS / "fixtures/cmr-cooler-powder.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 19)
+        for name, raw in cases.items():
+            setup, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            single = "-hand-" in name
+            committed = not name.endswith("-before-transfer-commit.txt")
+            self.assertEqual("powder_snow_bucket[minecraft:max_stack_size=2] 2" in setup, not single)
+            self.assertEqual(setup.count(row["trigger"]), 1)
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                if single:
+                    self.assertNotIn("max_stack_size", boot)
+                    item = "bucket" if committed else "powder_snow_bucket"
+                    self.assertIn(f'Slot:-106b,id:"minecraft:{item}",count:1', boot)
+                else:
+                    count = 1 if committed else 2
+                    self.assertIn(f'Slot:-106b,id:"minecraft:powder_snow_bucket",count:{count},'
+                                  'components:{"minecraft:max_stack_size":2}', boot)
+        for value in (None, True, 1, 100, "2", 3.0):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(held_limit=value)})
+        row["delivery"]["modes"] = ["hand"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
+
+    def test_marked_player_debits_check_only_nonempty_slot_images(self):
+        spec = TESTS / "fixtures/cmr-cooler-cake.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            setup, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(setup.count("bot use "), 1)
+            committed = not name.endswith("-before-transfer-commit.txt")
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                count = 1 if committed else 2
+                self.assertIn(f'Slot:0b,id:"cmr:frozen_cake",count:{count},'
+                              'components:{"minecraft:custom_data":{Marker:77}}', boot)
+        item = row["player_items"][0]
+        empty = port_recovery.player_item_checks([item | dict(after=0)])["after"]
+        self.assertIn("unless data entity tester Inventory[{Slot:0b}]", empty)
+        self.assertNotIn("Marker", empty)
+        for value in (None, True, "77", 2**31, -(2**31)-1):
+            with self.assertRaises(ValueError):
+                port_recovery.player_item_checks([item | dict(marker=value)])
+        with self.assertRaises(ValueError):
+            port_recovery.player_item_checks([item | dict(before=0, after=0)])
+        del item["slot"]
+        with self.assertRaises(ValueError):
+            port_recovery.player_item_checks([item])
 
     def test_delivery_checks_hand_replacement_and_existing_stack_across_replay(self):
         row = tomllib.loads((TESTS / "fixtures/cei-blaze-fuel.toml").read_text(encoding="utf-8"))
@@ -196,6 +377,42 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 port_recovery.render(row | {"menu": row["menu"] | change})
 
+    def test_fluid_cell_recovers_before_carrier_and_pays_once(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-cauldron-pump.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for path, body in cases.items():
+            _, first = body.decode().split("\nstart frozen\n")
+            probe, settled = first.split("\nstart\n")
+            retry = path.endswith("-before-transfer-commit.txt")
+            state = "minecraft:water_cauldron[level=3]" if retry else "minecraft:cauldron"
+            self.assertLess(probe.index(f"if block 1025 100 1026 {state}"), probe.index("cmd tick unfreeze"))
+            self.assertLess(probe.index("cmd tick unfreeze"), probe.index("botstart tester"))
+            self.assertEqual(probe.count(row["trigger"]), int(retry))
+            self.assertEqual(probe.count("bot inventory-click 13 left"), 2)
+            self.assertIn("slot 82 minecraft:water_bucket 1", probe)
+            self.assertNotIn("inventory-click", settled)
+            for boot in (probe, settled):
+                self.assertIn("if block 1025 100 1026 minecraft:cauldron", boot)
+                for item in ("minecraft:bucket", "minecraft:water_bucket"):
+                    self.assertIn(f"Found 1 matching item && clear tester {item} 0", boot)
+
+    def test_fluid_cell_rejects_ambiguous_probes_and_injected_steps(self):
+        spec = TESTS / "fixtures/sophisticated-backpacks-cauldron-pump.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cfg = row["fluid_cell"]
+        for change in (dict(empty=cfg["filled"]), dict(filled="minecraft:air"),
+                       dict(first_slot=cfg["second_slot"]), dict(payout_slot=True),
+                       dict(gauge_slot=-1), dict(gauge_slot=128), dict(invalid=True),
+                       dict(cell=dict(cfg["cell"], before=cfg["cell"]["after"]))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, fluid_cell=dict(cfg, **change)))
+        for change in (dict(open="bot use-item main\nstop"), dict(trigger=""), dict(prepare=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(dict(row, **change))
+
     def test_hopper_replay_observes_the_decision_before_draining(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-hopper.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
@@ -273,6 +490,86 @@ class RecoveryTest(unittest.TestCase):
                        {"outputs": [product | {"path": "Other\nstop"}]}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 port_recovery.render(row | {"machine": machine | change})
+
+    def test_transfer_keeps_rejected_stack_and_merges_marked_items_once(self):
+        spec = TESTS / "fixtures/sophisticated-storage-hopper-tag-merge.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        for name, raw in cases.items():
+            frozen, done = raw.decode().split("start frozen\n")[1].split("cmd tick unfreeze\n")
+            precommit = "before-transfer-commit" in name
+            for phase, pending, checks in ((frozen, precommit, 1), (done, False, 2)):
+                self.assertIn('Items[{Slot:0b,id:"minecraft:stone",count:2}]', phase)
+                self.assertIn('tag_keys:["minecraft:planks"]', phase)
+                self.assertIn("unless data block 1025 100 1025 Items[1]", phase)
+                boundary = f"unless data block 1025 101 1025 Items[{2 if pending else 1}]"
+                self.assertEqual(phase.count(boundary), checks)
+                self.assertIn('Items[{Slot:0b,id:"minecraft:oak_planks",count:'
+                              + ('2' if pending else '5') + ',components:{"minecraft:custom_data":{Marker:2091}}}]',
+                              phase)
+                if pending:
+                    self.assertIn('Items[{Slot:1b,id:"minecraft:oak_planks",count:3,', phase)
+                else:
+                    self.assertIn("unless data block 1025 101 1025 Items[{Slot:1b}]", phase)
+            self.assertEqual(done.count('id:"minecraft:oak_planks",count:5'), 2)
+
+    def test_transfer_supports_partial_debits_and_distinct_empty_destinations(self):
+        source = {"pos": [1, 50, 1], "id": "minecraft:iron_ingot",
+                  "path": "Items", "slot": 8, "count": 7, "consume": 2,
+                  "to": {"pos": [1, 50, 1], "path": "Items", "slot": 1}}
+        fluid = {"pos": [1, 50, 2], "id": "minecraft:water", "amount": 500, "consume": 250,
+                 "path": "Tank.Fluid", "to": {"pos": [1, 50, 3], "path": "Fluid", "existing": 100}}
+        row = {"name": "pump", "mods": ["example"], "prepare": "cmd tick freeze",
+               "machine": {"transfers": [source, fluid]}}
+        body = port_recovery.render(row)["pump-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[{Slot:1b}]", body)
+        self.assertIn('Items[{Slot:8b,id:"minecraft:iron_ingot",count:5}]', body)
+        self.assertIn('Items[{Slot:1b,id:"minecraft:iron_ingot",count:2}]', body)
+        self.assertIn('Tank.Fluid{id:"minecraft:water",amount:250}', body)
+        self.assertIn('block 1 50 3 Fluid{id:"minecraft:water",amount:350}', body)
+
+    def test_exact_slots_check_occupied_entries_not_highest_slot(self):
+        dst = {"pos": [1, 49, 1], "path": "Items", "slot": 0}
+        src = {"pos": [1, 50, 1], "id": "minecraft:stone", "count": 3, "path": "Items", "slot": 26, "to": dst}
+        row = {"name": "push", "mods": ["example"], "prepare": "cmd tick freeze"}
+
+        def build(**options):
+            return port_recovery.render(row | {"machine": {"transfers": [src], "exact_slots": True} | options})
+
+        body = build()["push-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[1] unless data block 1 49 1 Items[0]", body)
+        self.assertIn("unless data block 1 50 1 Items[0] unless data block 1 49 1 Items[1]", body)
+        self.assertNotIn("unless data block 1 50 1 Items[0]", build(exact_slots=False)["push-normal.txt"].decode())
+        local = src | {"to": dst | {"pos": src["pos"]}, "consume": 1}
+        body = build(transfers=[local])["push-normal.txt"].decode()
+        self.assertIn("unless data block 1 50 1 Items[2]", body)
+        for path in ("Items", "Items[0]"):
+            alias = {"pos": src["pos"], "path": path, "id": "minecraft:dirt", "count": 1}
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                build(catalysts=[alias])
+        with self.assertRaises(ValueError):
+            build(exact_slots=1)
+        with self.assertRaises(ValueError):
+            build(transfers=[{"pos": src["pos"], "path": "Tank", "id": "minecraft:water", "amount": 250,
+                              "to": {"pos": dst["pos"], "path": "Tank"}}])
+
+    def test_transfer_rejects_ambiguous_slots_and_invalid_balances(self):
+        dst = {"pos": [1, 49, 1], "path": "Items", "slot": 0}
+        src = {"pos": [1, 50, 1], "path": "Items", "slot": 4}
+        transfer = src | {"id": "minecraft:stone", "count": 3, "to": dst}
+        row = {"name": "push", "mods": ["example"], "prepare": "cmd tick freeze"}
+        for change in (dict(slot=True), dict(slot=-1), dict(slot=128), dict(path="Items[4]"),
+                       dict(consume=4), dict(to=src), dict(to={}), dict(to=dst | {"existing": -1}),
+                       dict(to=dst | {"existing": True}), dict(to=dst | {"existing": 97}),
+                       dict(to=dst | {"count": 1}), dict(to=dst | {"id": "minecraft:diamond"}),
+                       dict(to=dst | {"path": "Items\nstop"}), dict(remainder_path="Other")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": [transfer | change]}})
+        for transfers in (None, {}, [], [None], [transfer, transfer]):
+            with self.subTest(transfers=transfers), self.assertRaises(ValueError):
+                port_recovery.render(row | {"machine": {"transfers": transfers}})
 
     def test_deployed_pair_and_unchanged_carrier_recover_together(self):
         spec = TESTS / "fixtures/sophisticated-backpacks-deploy.toml"

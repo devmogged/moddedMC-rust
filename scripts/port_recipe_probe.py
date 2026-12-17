@@ -71,14 +71,23 @@ def query(path, value):
     return (serializer, key, output, str(count), str(ticks), str(xp), *cells)
 
 
-def ingredient_choices(cells, loader, path, review, *, recolor=None, live_optional=None):
+def ingredient_choices(cells, loader, path, review, *, recolor=None, live_optional=None, union_options=()):
     """Collect literal alternatives and tag members for each distinct input."""
     for spec in dict.fromkeys(cells):
         if not spec or ("," not in spec and not spec.startswith("#")):
             continue
         items = set()
         optional = set() if live_optional is not None else None
-        for choice in spec.split(","):
+        branches = spec.split(",")
+        union = optional is not None and frozenset(branches) in union_options
+        optional_branches = set()
+        for choice in branches:
+            if union and choice.startswith("#"):
+                # Test the branch against the live tag even when a sibling,
+                # dependency or the engine supplies it. The union tag probe
+                # independently decides whether this branch is actually absent.
+                items.add(choice)
+                optional_branches.add(choice)
             if not choice.startswith("#"):
                 items.add(choice)
             elif tag_path(choice[1:]) in loader.data:
@@ -92,11 +101,11 @@ def ingredient_choices(cells, loader, path, review, *, recolor=None, live_option
             items.discard(recolor)
         if live_optional is not None:
             # A literal alternative is still required if a tag also mentions it.
-            live_optional[spec] = optional.difference(spec.split(","))
+            live_optional[spec] = optional.difference(branches) | optional_branches
         yield spec, sorted(items)
 
 
-def witnesses(fields, loader, path, review, *, live_tags=False):
+def witnesses(fields, loader, path, review, *, live_tags=False, union_options=()):
     """Vary one ingredient at a time, including every occurrence of a repeated key."""
     yield fields, None
     if loader is None:
@@ -104,7 +113,8 @@ def witnesses(fields, loader, path, review, *, live_tags=False):
     cells = fields[6:]
     recolor = fields[2] if fields[0] == shapes.RECOLOR else None
     optional = {} if live_tags else None
-    for spec, choices in ingredient_choices(cells, loader, path, review, recolor=recolor, live_optional=optional):
+    for spec, choices in ingredient_choices(cells, loader, path, review, recolor=recolor,
+                                            live_optional=optional, union_options=union_options):
         for choice in choices:
             inputs = tuple(choice if cell == spec else cell for cell in cells)
             variation = dict(ingredient=spec, choice=choice)

@@ -155,6 +155,9 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
+            if player.player_has_item_prefix("legendary_monsters:") == Some(false) {
+                return;
+            }
             // Three 2.2.4 pre-tick subscribers, not part of the boot trail.
             // A five-tick gate here allowed four extra poison/wither frames.
             let head = player.player_inventory_item(39);

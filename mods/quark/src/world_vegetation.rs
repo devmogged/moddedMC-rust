@@ -116,6 +116,7 @@ pub(crate) fn register(
             None,
         )?;
         content.set_block_entityless(reg, &id)?;
+        content.skip_tick_events(reg, &id)?;
         let is_chorus = path.starts_with("chorus_");
         content.set_state_shapes(
             reg,
@@ -183,6 +184,7 @@ pub(crate) fn register(
         Some(crate::place_block),
     )?;
     content.set_block_entityless(reg, RING)?;
+    content.skip_tick_events(reg, RING)?;
     content.set_block_material(
         reg,
         RING,
@@ -250,6 +252,7 @@ pub(crate) fn register(
             None,
         )?;
         content.set_block_entityless(reg, &id)?;
+        content.skip_tick_events(reg, &id)?;
         content.set_multipart_model(reg, &id)?;
         physics.set(reg, &id, 0.2, 0.2, false, "minecraft:red_mushroom_block")?;
         fire.set(reg, &id, 0, 0, false, false)?;

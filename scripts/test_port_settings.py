@@ -179,6 +179,180 @@ class Width { Width(Builder b, String label, String key, int n) {} }
             with self.assertRaises(ValueError):
                 port_settings.check_update(selected, dict(selected, advanced=selected["advanced"] | changed))
 
+    def test_wide_settings_bind_local_range_definitions_and_factory_arguments(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final Limits low, high, altered;
+    Server(Builder b) {
+        low = new Limits(b, "Small", "low", 1, 2, 3, 4, 5, 6);
+        high = make(b, "Large", "high", 2, 4, 6, 8, 10, 12);
+        altered = swap(b, "Other", "altered", 1, 2, 3, 4, 5, 6);
+    }
+    static Limits make(Builder b, String name, String key, int a, int c, int d, int e, int f, int g) {
+        return new Limits(b, name, key, a, c, d, e, f, g);
+    }
+    static Limits swap(Builder b, String name, String key, int a, int c, int d, int e, int f, int g) {
+        return new Limits(b, name, key, a, c, d, e, g, f);
+    }
+}
+class Limits {
+    final IntValue one, two, three, four, five, six;
+    Limits(Builder b, String label, String key, int a, int c, int d, int e, int f, int g) {
+        one = b.defineInRange("one", a, 1, 16);
+        two = b.defineInRange("two", c, 1, 16);
+        three = b.defineInRange("three", d, 1, 16);
+        four = b.defineInRange("four", e, 1, 16);
+        five = b.defineInRange("five", f, 1, 16);
+        six = b.comment("tail").defineInRange("six", g, 1, 16);
+    }
+}
+"""
+        params = [[k, "u8", 1, 16] for k in ("one", "two", "three", "four", "five", "six")]
+        schema = dict(fields=["low", "high"], parameters=params)
+
+        def read(report, **changes):
+            rules = dict(owner="demo/Server", forwarded={"demo/Limits": schema | changes})
+            return port_settings.select(report, rules)
+
+        report = port_settings.scan(self.jar("wide", source))
+        selected = read(report)
+        self.assertEqual(selected["low"]["defaults"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(selected["high"]["parameters"][-1]["operand"], 9)
+        self.assertEqual(selected["high"]["factory"][1], "make")
+        self.assertIn(b"= (2, 4, 6, 8, 10, 12);", port_settings.module(selected))
+        for change in (dict(fields=["altered"]), dict(parameters=params[:-1]),
+                       dict(parameters=params[:-1] + [["six", "u8", 1, 15]]),
+                       dict(parameters=params[:-1] + [["renamed", "u8", 1, 16]])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                read(report, **change)
+        for arg in ("g+1", "f"):
+            changed = source.replace('"six", g,', f'"six", {arg},')
+            with self.subTest(arg=arg), self.assertRaises(ValueError):
+                read(port_settings.scan(self.jar("computed", changed)))
+
+    def test_parent_owned_sections_bind_literal_defaults_without_running_release_code(self):
+        source = """
+interface Provider { Entry define(String key, Object n); }
+class Entry {}
+class Base { Base finish() { throw new AssertionError(); } }
+class Panel extends Base {
+    Entry scale;
+    Panel(Server parent, String name, int n, String... notes) {
+        scale = parent.api.define("scaleFactor", n);
+    }
+    Panel finish() { super.finish(); return this; }
+    Panel replace() { return null; }
+}
+class Adjusted {
+    Entry hidden;
+    Adjusted(Server parent, String name, int n, String... notes) {
+        hidden = parent.api.define("newValue", n + 1);
+    }
+}
+class Server {
+    final Provider api;
+    Panel small, large, altered, computed, replaced, annotated;
+    Adjusted adjusted;
+    Server(Provider p) {
+        api = p;
+        small = new Panel(this, "Small", 2);
+        large = new Panel(this, "Large", 12).finish();
+        altered = new Panel(this, "Altered", 10);
+        computed = new Panel(this, "Computed", Math.max(3, 8));
+        replaced = new Panel(this, "Replaced", 6).replace();
+        annotated = new Panel(this, "Annotated", 5, "extra");
+        adjusted = new Adjusted(this, "Adjusted", 2);
+    }
+}
+class Writer { static void edit(Server target) { target.altered = null; } }
+class Theme {
+    final Provider api;
+    Palette palette;
+    Theme(Provider p) { api = p; palette = new Palette(this, "Tones", 4).activate(); }
+}
+class Palette {
+    final Entry shades;
+    Palette(Theme parent, String name, int n, String... notes) {
+        shades = parent.api.define("shades", n);
+    }
+    Palette activate() { return this; }
+}
+"""
+        report = port_settings.scan(self.jar("sections", source))
+        panel = dict(fields=["small", "large"], parameters=[["scaleFactor", "u8", 1, 32]])
+        palette = dict(fields=["palette"], parameters=[["shades", "u8", 1, 32]])
+        rules = dict(owner="demo/Server", forwarded={"demo/Panel": panel},
+                     additional_forwarded={"demo/Theme": {"demo/Palette": palette}})
+        selected = port_settings.select(report, rules)
+        self.assertEqual(set(selected), {"small", "large", "palette"})
+        self.assertEqual(selected["large"]["defaults"], [12])
+        self.assertEqual(selected["large"]["factory"][1], "finish")
+        param = selected["large"]["parameters"][0]
+        self.assertEqual((param["key"], param["field"], param["bounds"]), ("scaleFactor", "scale", None))
+        self.assertEqual(param["provider"][0], "demo/Provider")
+        self.assertIn(b"const PALETTE: u8 = 4;", port_settings.module(selected))
+        review = report["owners"]["demo/Server"]["review"]
+        self.assertIn("writer", review["altered"]["reason"])
+        for name in ("altered", "computed", "replaced", "annotated", "adjusted"):
+            with self.subTest(field=name), self.assertRaises(ValueError):
+                group = "demo/Adjusted" if name == "adjusted" else "demo/Panel"
+                self.assertIn(name, review)
+                port_settings.select(report, dict(rules, forwarded={group: dict(panel, fields=[name])}))
+        for change in (dict(additional_forwarded={"demo/Server": {}}),
+                       dict(additional_forwarded={"demo/Unknown": {"demo/Palette": palette}}),
+                       dict(forwarded={"demo/Panel": dict(panel, parameters=[["scale", "u8", 1, 32]])}),
+                       dict(forwarded={"demo/Panel": dict(panel, parameters=[["scaleFactor", "u8", 1, 8]])})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                port_settings.select(report, rules | change)
+        for change in (dict(parameters=[param | {"field": "renamed"}]), dict(defaults=[11]),
+                       dict(label="Other"), dict(factory=None)):
+            with self.assertRaises(ValueError):
+                port_settings.check_update(selected, selected | {"large": selected["large"] | change})
+
+    def test_parent_section_and_direct_defaults_can_share_a_builder(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue width;
+    final Group items;
+    Server(Builder builder) {
+        width = builder.defineInRange("width", 9, 1, 12);
+        items = new Group(this, "Items", 36);
+    }
+    Entry define(String key, Object value) { throw new AssertionError(); }
+}
+class Entry {}
+class Group {
+    final Entry slots;
+    Group(Server parent, String label, int n, String... notes) { slots = parent.define("slots", n); }
+}
+"""
+        report = port_settings.scan(self.jar("combined", source))
+        rules = dict(owner="demo/Server", values={"width": ["u8", 1, 12]},
+                     forwarded={"demo/Group": dict(fields=["items"], parameters=[["slots", "u8", 1, 128]])})
+        chosen = port_settings.select(report, rules)
+        self.assertEqual({k: v["defaults"] for k, v in chosen.items()}, {"width": [9], "items": [36]})
+        with self.assertRaises(ValueError):
+            port_settings.select(report, rules | {"values": {"items": ["u8", 1, 12]}})
+
+    def test_section_entry_cannot_be_reassigned_from_an_unrelated_helper(self):
+        source = """
+class Server {
+    Config config;
+    Server() { config = new Config(this, "Configuration", 8); }
+    Entry define(String key, Object n) { throw new AssertionError(); }
+}
+class Entry {}
+class Config {
+    Entry depth;
+    Config(Server parent, String label, int n, String... notes) { depth = parent.define("depth", n); }
+}
+class Helper { static void change(Config c) { c.depth = null; } }
+"""
+        report = port_settings.scan(self.jar("writer", source))
+        self.assertIn("writer", report["owners"]["demo/Server"]["review"]["config"]["reason"])
+
     def test_settings_from_other_builders_keep_owners_and_bounds_separate(self):
         other = """
 class Extra {

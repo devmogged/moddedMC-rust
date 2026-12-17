@@ -2002,6 +2002,46 @@ pub unsafe fn emit_namespaced_key(key: &str, out: &abi::Sink) {
     }
 }
 
+#[inline]
+fn namespaced_key_starts_with(key: &str, prefix: &str) -> bool {
+    if key.contains(':') {
+        return key.starts_with(prefix);
+    }
+    prefix.strip_prefix("minecraft:").map_or_else(
+        || "minecraft:".starts_with(prefix),
+        |rest| key.starts_with(rest),
+    )
+}
+
+pub unsafe extern "C" fn player_has_item_prefix(raw: abi::EntityRef, prefix: Str) -> bool {
+    // SAFETY: the entity and prefix string are borrowed for this synchronous call.
+    let (Some(player), prefix) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { prefix.str() },
+    ) else {
+        return false;
+    };
+    let inv = player.inventory();
+    {
+        let guard = inv
+            .main_inventory
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.iter().any(|stack| {
+            !stack.is_empty() && namespaced_key_starts_with(stack.item.registry_key, prefix)
+        }) {
+            return true;
+        }
+    }
+    let equipment = inv
+        .entity_equipment
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    equipment.equipment.values().any(|stack| {
+        !stack.is_empty() && namespaced_key_starts_with(stack.item.registry_key, prefix)
+    })
+}
+
 pub unsafe extern "C" fn player_inventory_item(
     raw: abi::EntityRef,
     slot: u32,
@@ -4044,4 +4084,31 @@ pub unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::namespaced_key_starts_with;
+
+    #[test]
+    fn namespaced_key_prefix_matching_handles_vanilla_and_modded_keys() {
+        assert!(namespaced_key_starts_with(
+            "magistuarmory:steel_sword",
+            "magistuarmory:"
+        ));
+        assert!(!namespaced_key_starts_with(
+            "magistuarmory:steel_sword",
+            "quark:"
+        ));
+        assert!(namespaced_key_starts_with(
+            "quark:tiny_potato",
+            "quark:tiny_potato"
+        ));
+        assert!(!namespaced_key_starts_with("stone", "magistuarmory:"));
+        assert!(namespaced_key_starts_with("stone", "minecraft:"));
+        assert!(namespaced_key_starts_with("stone", "minecraft:st"));
+        assert!(!namespaced_key_starts_with("stone", "minecraft:dirt"));
+        assert!(namespaced_key_starts_with("stone", "mine"));
+        assert!(namespaced_key_starts_with("stone", ""));
+    }
 }

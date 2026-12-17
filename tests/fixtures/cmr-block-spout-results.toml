@@ -1,0 +1,58 @@
+# Synthetic datapack: exact charged results, plus invalid recipe controls.
+# Refuse the whole recipe, not just the unrepresentable drop.
+name = "cmr-block-spout-results"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+# -Seed 1798114744109725866: natural cave drops below the fixture are not byproducts.
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if loaded 1047 200 1033
+cmd fill 1024 199 1024 1055 199 1039 minecraft:stone
+cmd fill 1024 200 1024 1055 205 1039 minecraft:air
+# Contain each stack after the solid result ejects it from the work cell.
+cmd fill 1024 199 1024 1028 204 1028 minecraft:glass hollow
+cmd fill 1031 199 1024 1035 204 1028 minecraft:glass hollow
+cmd setblock 1026 200 1026 minecraft:cobblestone
+cmd setblock 1026 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+cmd setblock 1033 200 1026 minecraft:cobblestone
+cmd setblock 1033 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]}
+cmd setblock 1040 200 1026 minecraft:cobblestone
+cmd setblock 1040 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:249}}}]}
+cmd setblock 1047 200 1026 minecraft:stone
+cmd setblock 1047 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1026 200 1033 minecraft:andesite
+cmd setblock 1026 202 1033 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1033 200 1033 minecraft:granite
+cmd setblock 1033 202 1033 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1040 200 1033 minecraft:diorite
+cmd setblock 1040 202 1033 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd setblock 1047 200 1033 minecraft:tuff
+cmd setblock 1047 202 1033 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+'''
+
+[machine.fluid_recipe]
+owner = "cmr:block_spout"
+tank = "Tanks[0].TankContent.Fluid"
+clock = "ProcessingTicks"
+fluid = "minecraft:water"
+capacity = 1000
+cost = 250
+input = "minecraft:cobblestone"
+output = "minecraft:smooth_stone"
+drop = {item = "minecraft:gold_ingot", count = 2, marker = 2688}
+stations = [
+  {pos = [1026, 202, 1026], target = [1026, 200, 1026], amount = 1000},
+  {pos = [1033, 202, 1026], target = [1033, 200, 1026], amount = 250},
+  {pos = [1040, 202, 1026], target = [1040, 200, 1026], amount = 249},
+  {pos = [1047, 202, 1026], target = [1047, 200, 1026], amount = 500, block = "minecraft:stone"},
+  {pos = [1026, 202, 1033], target = [1026, 200, 1033], amount = 500, block = "minecraft:andesite"},
+  {pos = [1033, 202, 1033], target = [1033, 200, 1033], amount = 500, block = "minecraft:granite"},
+  {pos = [1040, 202, 1033], target = [1040, 200, 1033], amount = 500, block = "minecraft:diorite"},
+  {pos = [1047, 202, 1033], target = [1047, 200, 1033], amount = 500, block = "minecraft:tuff"},
+]
+
+[machine.checkpoint]
+datapack = "cmr-block-spout-results"
+ticks = [25, 130]
+intermediate = 76
+idle = -1
