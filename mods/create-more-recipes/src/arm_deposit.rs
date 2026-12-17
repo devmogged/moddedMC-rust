@@ -71,23 +71,8 @@ fn deposit(world: World<'_>, pos: Pos, stack: &[u8], simulate: bool) -> Option<D
     next.cooler = plan_fuel(before.cooler, id, |tag, item| {
         tags.contains("item", tag, item)
     })?;
-    // Use the native crafting remainder (including all components), with
-    // the explicit upstream powder snow bucket fallback.
-    let remainder = CRAFTING
-        .get()?
-        .remainder(stack)
-        .filter(|bytes| !bytes.is_empty())
-        .or_else(|| {
-            (id == "minecraft:powder_snow_bucket")
-                .then(|| item_nbt("minecraft:bucket"))
-                .flatten()
-        });
-    if let Some(bytes) = &remainder
-        && (bytes.len() > stacks::MAX_STACK_BYTES
-            || STACKS.get()?.info(bytes).is_none_or(|info| info.count == 0))
-    {
-        return None;
-    }
+    let bytes = cooler_payment::remainder(id, stack)?;
+    let remainder = (!bytes.is_empty()).then_some(bytes);
     if simulate {
         return Some(Deposit {
             consumed: 1,

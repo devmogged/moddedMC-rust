@@ -45,13 +45,17 @@ def player_item_checks(rows):
     result = {"before": [], "after": []}
     items, slots = set(), set()
     for row in rows:
-        if not isinstance(row, dict) or row.keys() - {"slot"} != {"item", "before", "after"}:
+        if not isinstance(row, dict) or row.keys() - {"slot", "marker"} != {"item", "before", "after"}:
             raise ValueError("expected a player item and two totals")
         item = row["item"]
         if (not isinstance(item, str) or len(item) > 256 or item == "minecraft:air"
                 or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", item) or item in items):
             raise ValueError("invalid or duplicate player item")
         items.add(item)
+        marker = row.get("marker")
+        if "marker" in row and ("slot" not in row or type(marker) is not int
+                                or not -(2**31) <= marker < 2**31 or row["before"] == row["after"] == 0):
+            raise ValueError("expected a signed marker and a nonempty source or destination slot")
         if "slot" in row:
             slot = row["slot"]
             if (type(slot) is not int or not (0 <= slot < 36 or 100 <= slot <= 103 or slot == -106)
@@ -66,6 +70,8 @@ def player_item_checks(rows):
             steps.append(f"await-cmd 15 {match} && clear tester {item} 0")
             if "slot" in row:
                 fields = f'Slot:{slot}b' + (f',id:"{item}",count:{count}' if count else "")
+                if count and marker is not None:
+                    fields += f',components:{{"minecraft:custom_data":{{Marker:{marker}}}}}'
                 condition = "if" if count else "unless"
                 steps.append(f"await-cmd 15 ^Test passed$ && execute {condition} data entity tester Inventory[{{{fields}}}]")
     return {phase: "\n".join(steps) for phase, steps in result.items()}
@@ -313,7 +319,7 @@ def delivery_cases(row):
             or any(not isinstance(row[k], str) or not row[k].strip()
                    for k in ("prepare", "trigger", "before", "after"))
             or not isinstance(row["delivery"], dict)
-            or row["delivery"].keys() - {"held", "modes", "offhand"} != {"pos", "item", "count"}):
+            or row["delivery"].keys() - {"held", "modes", "offhand", "held_limit"} != {"pos", "item", "count"}):
         raise ValueError("expected delivery setup, trigger, source observations and payout")
     pos, item, count = (row["delivery"][k] for k in ("pos", "item", "count"))
     if (not isinstance(pos, list) or len(pos) != 3
@@ -339,6 +345,10 @@ def delivery_cases(row):
     offhand = row["delivery"].get("offhand", False)
     if type(offhand) is not bool or "offhand" in row["delivery"] and "held" not in row["delivery"]:
         raise ValueError("delivery offhand requires a held input and a boolean flag")
+    limit = row["delivery"].get("held_limit")
+    if "held_limit" in row["delivery"] and (
+            type(limit) is not int or not 2 <= limit <= 99 or "held" not in row["delivery"] or modes == ["hand"]):
+        raise ValueError("expected a stackable held input, a limit of 2..99 and a multi-item case")
     hand, index = ("weapon.offhand", -106) if offhand else ("hotbar.0", 0)
     held = None
     if "held" in row["delivery"]:
@@ -350,9 +360,10 @@ def delivery_cases(row):
             capacity_count -= 64
             join += "\nbot hotbar 0"
 
-    def slot(index, key, n):
+    def slot(index, key, n, stack_limit=None):
+        patch = f',components:{{"minecraft:max_stack_size":{stack_limit}}}' if stack_limit else ""
         return (f'await-cmd 10 ^Test passed$ && execute if data entity tester '
-                f'Inventory[{{Slot:{index}b,id:"{key}",count:{n}}}]'
+                f'Inventory[{{Slot:{index}b,id:"{key}",count:{n}{patch}}}]'
                 f'\nawait-cmd 10 ^Found {n} matching item && clear tester {key} 0')
 
     full = f"await-cmd 10 ^Found {capacity_count} matching item && clear tester minecraft:cobblestone 0"
@@ -371,13 +382,17 @@ def delivery_cases(row):
         prior, credit = empty, received
         if held:
             n = 1 if mode == "hand" else 2
-            setup += f"\ncmd item replace entity tester {hand} with {held} {n}"
-            initial += "\n" + slot(index, held, n)
+            # Leave the ordinary one-item replacement unmodified. A multi-input
+            # case must retain the custom limit on the unconsumed item too.
+            stack_limit = limit if n > 1 else None
+            patch = f"[minecraft:max_stack_size={stack_limit}]" if stack_limit else ""
+            setup += f"\ncmd item replace entity tester {hand} with {held}{patch} {n}"
+            initial += "\n" + slot(index, held, n, stack_limit)
             if mode == "hand":
                 final += f"\nawait-cmd 10 No items were found on player tester && clear tester {held} 0"
                 credit = slot(index, item, count)
             else:
-                final += "\n" + slot(index, held, 1)
+                final += "\n" + slot(index, held, 1, stack_limit)
         if mode == "merge":
             # Leave earlier slots empty so a second stack cannot pass the check.
             setup += f"\ncmd item replace entity tester hotbar.8 with {item} 1"

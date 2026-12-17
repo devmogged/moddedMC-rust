@@ -321,6 +321,14 @@ the clicked slot (-106), fills all 36 main slots for overflow, and pairs the
 inventory and ground counts with the captured mob's UUID. A surviving nearby
 mob confirms that an unloaded area cannot satisfy the disappearance check.
 
+For a normally unstackable container, use `delivery.held_limit = 2` as in the
+[Powder Snow fixture](../tests/fixtures/cmr-cooler-powder.toml). The single
+hand replacement still uses the vanilla item. The other modes set
+`minecraft:max_stack_size` on a pair of inputs and check that the remaining
+one keeps that component. Use `marker` with `slot` in `[[player_items]]` to
+verify a signed `minecraft:custom_data.Marker` on every nonempty image, as in
+the [Frozen Cake fixture](../tests/fixtures/cmr-cooler-cake.toml).
+
 ```sh
 python scripts/port_recovery.py tests/fixtures/create-fluid-hatch.toml --out cache/hatch-checks --write
 ```

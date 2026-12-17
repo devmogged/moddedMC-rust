@@ -192,6 +192,64 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row)
 
+    def test_delivery_limit_preserves_residual_components_and_native_single(self):
+        spec = TESTS / "fixtures/cmr-cooler-powder.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 19)
+        for name, raw in cases.items():
+            setup, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(len(boots), 2)
+            single = "-hand-" in name
+            committed = not name.endswith("-before-transfer-commit.txt")
+            self.assertEqual("powder_snow_bucket[minecraft:max_stack_size=2] 2" in setup, not single)
+            self.assertEqual(setup.count(row["trigger"]), 1)
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                if single:
+                    self.assertNotIn("max_stack_size", boot)
+                    item = "bucket" if committed else "powder_snow_bucket"
+                    self.assertIn(f'Slot:-106b,id:"minecraft:{item}",count:1', boot)
+                else:
+                    count = 1 if committed else 2
+                    self.assertIn(f'Slot:-106b,id:"minecraft:powder_snow_bucket",count:{count},'
+                                  'components:{"minecraft:max_stack_size":2}', boot)
+        for value in (None, True, 1, 100, "2", 3.0):
+            with self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | dict(held_limit=value)})
+        row["delivery"]["modes"] = ["hand"]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row)
+
+    def test_marked_player_debits_check_only_nonempty_slot_images(self):
+        spec = TESTS / "fixtures/cmr-cooler-cake.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            setup, *boots = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(setup.count("bot use "), 1)
+            committed = not name.endswith("-before-transfer-commit.txt")
+            for boot in boots:
+                self.assertIn(row["after" if committed else "before"].strip(), boot)
+                count = 1 if committed else 2
+                self.assertIn(f'Slot:0b,id:"cmr:frozen_cake",count:{count},'
+                              'components:{"minecraft:custom_data":{Marker:77}}', boot)
+        item = row["player_items"][0]
+        empty = port_recovery.player_item_checks([item | dict(after=0)])["after"]
+        self.assertIn("unless data entity tester Inventory[{Slot:0b}]", empty)
+        self.assertNotIn("Marker", empty)
+        for value in (None, True, "77", 2**31, -(2**31)-1):
+            with self.assertRaises(ValueError):
+                port_recovery.player_item_checks([item | dict(marker=value)])
+        with self.assertRaises(ValueError):
+            port_recovery.player_item_checks([item | dict(before=0, after=0)])
+        del item["slot"]
+        with self.assertRaises(ValueError):
+            port_recovery.player_item_checks([item])
+
     def test_delivery_checks_hand_replacement_and_existing_stack_across_replay(self):
         row = tomllib.loads((TESTS / "fixtures/cei-blaze-fuel.toml").read_text(encoding="utf-8"))
         cases = port_recovery.render(row)
