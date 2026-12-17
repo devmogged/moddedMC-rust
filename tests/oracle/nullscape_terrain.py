@@ -7,6 +7,9 @@
 
 Use new directories and 26.3 on both sides. This reader never launches a server.
 Pass a Java reference only after an independently authorized, successful run.
+For the wider test, use Anvil/ZLib on native and run nullscape_saved.py
+on both stopped worlds. A green probe report does not mean the surrounding
+chunks or cross-border decorations match.
 """
 import argparse
 import hashlib
