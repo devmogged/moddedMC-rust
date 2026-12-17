@@ -195,23 +195,68 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
         })
 }
 
-/// Capture the identity of an actual non-player passenger and its physical seat carrier.
-pub(crate) fn mounted_mob(world: World<'_>, pos: Pos) -> Option<([u8; 16], [u8; 16])> {
+/// Preserve the physical carrier of either a player or a mob during assembly.
+pub(crate) fn mounted_carrier(world: World<'_>, pos: Pos) -> Option<[u8; 16]> {
     let entities = ENTITIES.get()?;
     let mobs = moddedmc_api::mobs::require().ok()?;
     let position = position(pos);
     let carrier = carrier_at(world, position, 0.1)?;
-    let (rider, is_player) = passenger(world, position, carrier)?;
-    if is_player {
-        return None;
-    }
-    let rider = entities.with_entity(world, rider, |entity| mobs.uuid(entity))??;
-    let carrier = entities.with_entity(world, carrier, |entity| {
+    passenger(world, position, carrier)?;
+    entities.with_entity(world, carrier, |entity| {
         (!is_train_carrier(entity))
             .then(|| mobs.uuid(entity))
             .flatten()
-    })??;
-    Some((rider, carrier))
+    })?
+}
+
+/// AbstractContraptionEntity.handlePlayerInteraction after the display ray hit
+/// the captured seat. Never replace another player or borrow a nearby carrier.
+pub(crate) fn board_train(
+    world: World<'_>,
+    position: [f64; 3],
+    player: i32,
+    saved: Option<i32>,
+) -> Option<[u8; 16]> {
+    let entities = ENTITIES.get()?;
+    let mobs = moddedmc_api::mobs::require().ok()?;
+    entities.with_entity(world, player, |player| {
+        if !matches!(mobs.game_mode(player), Some(0..=2))
+            || player.vehicle().is_some()
+            || player
+                .player_selected_slot()
+                .and_then(|slot| player.player_inventory_item(slot))
+                .as_deref()
+                == Some(crate::WRENCH)
+        {
+            return None;
+        }
+        if let Some(id) = saved {
+            let uuid = entities.with_entity(world, id, |entity| {
+                is_train_carrier(entity)
+                    .then(|| mobs.uuid(entity))
+                    .flatten()
+            })??;
+            if let Some((rider, is_player)) = passenger(world, position, id) {
+                if is_player {
+                    return None;
+                }
+                entities.with_entity(world, rider, |rider| rider.stop_riding());
+            }
+            return player.start_riding(id, true).then_some(uuid);
+        }
+        let id = sit_down(world, position, player)?;
+        let uuid = entities
+            .with_entity(world, id, |entity| {
+                let uuid = mobs.uuid(entity)?;
+                mark_train_carrier(entity, true).then_some(uuid)
+            })
+            .flatten();
+        if uuid.is_none() {
+            player.stop_riding();
+            entities.with_entity(world, id, |entity| entity.discard());
+        }
+        uuid
+    })?
 }
 
 pub(crate) fn occupied(world: World<'_>, pos: Pos) -> bool {

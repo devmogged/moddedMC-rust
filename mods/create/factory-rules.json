@@ -8,6 +8,7 @@
     "fluid_threshold": "com.simibubi.create.content.trains.schedule.condition.FluidThresholdCondition",
     "idle": "com.simibubi.create.content.trains.schedule.condition.IdleCargoCondition",
     "item_threshold": "com.simibubi.create.content.trains.schedule.condition.ItemThresholdCondition",
+    "player_count": "com.simibubi.create.content.trains.schedule.condition.PlayerPassengerCondition",
     "powered": "com.simibubi.create.content.trains.schedule.condition.StationPoweredCondition",
     "time_of_day": "com.simibubi.create.content.trains.schedule.condition.TimeOfDayCondition",
     "unloaded": "com.simibubi.create.content.trains.schedule.condition.StationUnloadedCondition"

@@ -388,12 +388,29 @@ def declarations(release):
 
 
 def select(rows, patterns):
-    """Narrow both releases by port, ABI candidate, Java target or handler."""
+    """Choose the same reviewed JVM sites on both sides of an update."""
     mapping = aliases()
+    reviewed = defaultdict(list)
+    linked = {p for p in patterns if p.startswith(("mechanic:", "rust:", "scenario:"))}
+    matched = set()
+    for row in rows:
+        for site, action in row.get("actions", {}).items():
+            names = reviewed[row["port"], site]
+            if isinstance(gap := action.get("mechanic"), dict):
+                names.append(f"mechanic:{gap['heading']}/{gap['label']}")
+            if source := action.get("rust"):
+                names.append(f"rust:{Path(row['port']).name}/{source}")
+            names.extend(f"scenario:{name}" for name in action.get("scenarios", []))
 
     def matches(row, hook):
         targets = hook["targets"]
-        names = [row["port"], hook["owner"], hook["owner"] + "." + hook["method"], *targets]
+        site = port_actions.key(hook)
+        local = reviewed.get((row["port"], site), ())
+        hits = {p for p in linked if any(fnmatchcase(name, p) for name in local)}
+        if hits:
+            matched.update(hits)
+            return True
+        names = [row["port"], hook["owner"], site, *targets]
         names.extend(mapping[t]["candidate"] for t in targets if t in mapping)
         return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
 
@@ -405,6 +422,8 @@ def select(rows, patterns):
         row["registrations"] = [call for call in row["registrations"]
                                 if any(fnmatchcase(name, p) for p in patterns
                                        for name in (row["port"], call["owner"], call["call"]))]
+    if missing := linked - matched:
+        raise ValueError(f"no reviewed handler matches {sorted(missing)}")
 
 
 def report(entries, patterns=(), comparisons=None):

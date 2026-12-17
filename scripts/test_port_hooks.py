@@ -77,6 +77,28 @@ SOURCES = {
 }
 
 
+class BindingSelectionTest(unittest.TestCase):
+    def test_reviewed_selectors_cover_previous_release_without_crossing_ports(self):
+        hook = dict(owner="demo/Handler", method="apply()V", targets=[])
+        other = dict(hook, method="apply(I)V")
+        site = port_actions.key(hook)
+        action = dict(mechanic=dict(heading="Mod", label="Seat passengers"),
+                      rust="src/seats.rs", scenarios=["sit"])
+
+        def rows():
+            def release(port):
+                return dict(port=port, hooks=[hook, other], registrations=[])
+            return [dict(release("mods/demo"), actions={site: action}),
+                    release("mods/demo"), release("mods/other")]
+
+        for pattern in ["mechanic:Mod/Seat*", "rust:demo/src/seats.rs", "scenario:sit"]:
+            selected = rows()
+            port_hooks.select(selected, [pattern])
+            self.assertEqual([r["hooks"] for r in selected], [[hook], [hook], []])
+        with self.assertRaisesRegex(ValueError, "scenario:typo"):
+            port_hooks.select(rows(), ["scenario:sit", "scenario:typo"])
+
+
 class HookTest(JavaFixture):
     def test_override_contract_binds_only_the_exact_parent_and_signature(self):
         self.compile_fixture({
