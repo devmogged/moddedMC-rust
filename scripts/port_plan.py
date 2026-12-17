@@ -282,7 +282,7 @@ def factory_checks(outputs, events, sites_by_key=None):
             status = (site["activity"] if site["activity"] in {"client_only", "disabled", "ambiguous", "load"}
                       else "stale" if site["evidence"] == "stale"
                       else "ambiguous" if "sdk_review" in site
-                      else "linked" if "candidate_scenarios" in site else "unlinked")
+                      else "linked" if port_hooks.server_scenarios(site) else "unlinked")
             checks[key] = dict(status=status, handler=handler, sdk=site["operations"], **action)
         output["checks"] = checks
 
@@ -311,7 +311,7 @@ def build(data, native, entries):
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
         event_counts["triage"] = port_hooks.triage_counts(events)
-        event_counts["handlers"] = events["triage"]
+        event_counts["sites"] = events["triage"]
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
@@ -443,16 +443,11 @@ def summary(report, limit):
             print(f"    {len(affected)} changed diet records. See --json for tag and method evidence.")
         if affected := row["breeding"].get("changed"):
             print(f"    {len(affected)} changed breeding records. Check births with --verify-actions and --breeding.")
-        gaps = [(site, detail) for site, detail in row["hooks"]["handlers"].items()
-                if detail.get("mechanic", {}).get("checked") is False]
-        for site, detail in gaps[:limit]:
-            gap = detail["mechanic"]
-            print(f"    MECHANICS.md:{gap['line']} {gap['heading']} / {gap['label']} "
-                  f"({detail['activity']}/{detail['evidence']}): {site}")
-            if detail["operations"]:
-                print(f"      SDK candidates: {', '.join(detail['operations'])}")
-            if checks := detail.get("candidate_scenarios"):
-                print(f"      Candidate scenarios: {', '.join(checks)}")
+        gates = {(site.partition(".")[0], detail["mechanic"]["line"]): detail["config_fields"]
+                 for site, detail in row["hooks"]["sites"].items()
+                 if detail.get("config_fields") and detail.get("mechanic", {}).get("checked") is False}
+        for (owner, line), fields in sorted(gates.items())[:limit]:
+            print(f"    MECHANICS.md:{line}  {owner}  module config: {', '.join(fields)}")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

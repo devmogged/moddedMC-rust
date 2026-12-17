@@ -428,17 +428,16 @@ def triage(row, mapping):
                      evidence=evidence, operations=operations,
                      kinds=sorted({hook["kind"] for hook in hooks if "kind" in hook}),
                      targets=sorted({target for hook in hooks for target in hook["targets"]}))
-        if module := row.get("modules", {}).get(owner):
-            entry["module"] = {flag: module[flag] for flag in
-                               ("enabledByDefault", "antiOverlap", "clientReplacement") if flag in module}
-            entry["module"]["fields"] = sorted(row.get("config", {}).get(owner, {}))
+        module = row.get("modules", {}).get(owner, {})
+        flags = {key: module[key] for key in ("enabledByDefault", "antiOverlap", "clientReplacement") if key in module}
+        if flags:
+            entry["module"] = flags
+        if fields := row.get("config", {}).get(owner):
+            entry["config_fields"] = sorted(fields)
         if action and evidence != "stale":
             if isinstance(gap := action.get("mechanic"), dict):
                 entry["mechanic"] = gap
-            if checks := action.get("client"):
-                entry["candidate_client"] = checks
-            if action.get("scenarios") and entry["activity"] not in {"client_only", "ambiguous", "load"}:
-                entry["candidate_scenarios"] = action["scenarios"]
+            entry.update({field: action[field] for field in ("rust", "scenarios", "client") if action.get(field)})
         if (any(not hook["targets"] for hook in hooks) or len(operations) != 1 or targets - mapping.keys()
                 or len(entry["targets"]) != len(targets)):
             entry["sdk_review"] = "ambiguous" if operations else "unmapped"
@@ -446,6 +445,13 @@ def triage(row, mapping):
             entry["category"] = category
         result[key] = entry
     return result
+
+
+def server_scenarios(site):
+    """Direct local bindings are review data, not proof of a live server callback."""
+    if site["activity"] in {"client_only", "ambiguous", "load"} or site["evidence"] != "linked":
+        return []
+    return site.get("scenarios", [])
 
 
 def triage_counts(row):
@@ -578,14 +584,14 @@ def summary(result, limit):
             print(f"{row['port']}  {site}  [{operation}, {status}]")
             if evidence["operations"]:
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
-            if fields := evidence.get("module", {}).get("fields"):
-                print("  Module config: " + ", ".join(fields))
-            if checks := evidence.get("candidate_scenarios"):
-                print("  Candidate scenarios: " + ", ".join(checks))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):
                 print("  " + port_actions.summary(binding))
                 if isinstance(mechanic := binding.get("mechanic"), dict):
                     print(f"  {mechanic['heading']} / {mechanic['label']} (MECHANICS.md line {mechanic['line']})")
+            if fields := evidence.get("config_fields"):
+                print("  Module config: " + ", ".join(fields))
+            if checks := server_scenarios(evidence):
+                print("  Candidate scenarios: " + ", ".join(checks))
         if len(sites) > limit:
             print(f"{len(sites) - limit} more sites. Increase --limit or use --json.")
     print("Static evidence only. Check runtime registration, side, ordering, cancellation and overrides.")
