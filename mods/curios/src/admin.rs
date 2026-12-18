@@ -2,9 +2,10 @@
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, RegistrationError, Registry,
-    block_output::ArchiveEdit,
+    block_output::{self, ArchiveEdit},
     commands::{self, Argument, Branch, Node},
     content::World,
+    entities::Entity,
 };
 
 use super::{ARCHIVE_LOCK, Archive, RUNTIME, Runtime, UUID_BYTES, attributes, hex, player_slots};
@@ -14,6 +15,7 @@ const ADD: u64 = 2;
 const REMOVE: u64 = 3;
 const CLEAR: u64 = 4;
 const RESET: u64 = 5;
+const DROP: u64 = 6;
 // Keep all exposed cells storable by the existing archive/menu contract.
 const MAX_CELLS: u32 =
     (moddedmc_api::abi::MAX_SAVED_DATA_BYTES / std::mem::size_of::<i32>()) as u32;
@@ -21,6 +23,7 @@ const MAX_CELLS: u32 =
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let commands = commands::require()?;
     commands.require_tree()?;
+    block_output::require_archive_drops()?;
     commands.require_selectors()
 }
 
@@ -59,7 +62,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
         ]);
     }
-    for (name, tag) in [("clear", CLEAR), ("reset", RESET)] {
+    for (name, tag) in [("clear", CLEAR), ("reset", RESET), ("drop", DROP)] {
         let first = nodes.len() as u32;
         nodes.extend([
             Node {
@@ -75,7 +78,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 tag: Some(tag),
             },
         ]);
-        if tag == CLEAR {
+        if tag != RESET {
             nodes.push(Node {
                 parent: Some(first + 1),
                 name: "slot",
@@ -242,6 +245,91 @@ fn clear_inventory(
         .then_some(())
 }
 
+fn drop_plan(
+    archive: &mut Archive,
+    player: [u8; UUID_BYTES],
+    base: &[super::slots::SlotType],
+    slot: Option<&str>,
+) -> Option<Vec<Vec<u8>>> {
+    let before = attributes::worn(archive, &player, base).slots;
+    if slot.is_some_and(|id| !before.iter().any(|definition| definition.id == id)) {
+        return None;
+    }
+    let mut stacks = Vec::new();
+    for definition in &before {
+        if slot.is_some_and(|id| definition.id != id) {
+            continue;
+        }
+        let count = super::LAYERS
+            .into_iter()
+            .filter_map(|layer| archive.stacks(&player, &definition.id, layer))
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .min(definition.size as usize);
+        for index in 0..count {
+            for layer in super::LAYERS {
+                if let Some(cell) = archive
+                    .stacks(&player, &definition.id, layer)
+                    .and_then(|cells| cells.get(index))
+                    .filter(|cell| !cell.is_empty())
+                {
+                    if stacks.len() == moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS {
+                        return None;
+                    }
+                    stacks.push(super::bytes_u8(cell));
+                }
+            }
+        }
+    }
+    if !stacks.is_empty() {
+        clear(archive, player, base, slot, false)?;
+    }
+    Some(stacks)
+}
+
+fn drop_inventory(
+    runtime: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    player: [u8; UUID_BYTES],
+    slot: Option<&str>,
+) -> Option<usize> {
+    let position = entity.as_player()?.position();
+    let origin = [
+        position.x,
+        position.y + entity.eye_height()? - 0.3,
+        position.z,
+    ];
+    let drops = block_output::require_archive_drops().ok()?;
+    let base = player_slots(runtime);
+    let _guard = ARCHIVE_LOCK.lock().ok()?;
+    let before = runtime.saved.read(&world, runtime.key);
+    let mut archive = match before.as_deref() {
+        Some(bytes) => fastnbt::from_bytes::<Archive>(bytes).ok()?,
+        None => Archive::default(),
+    };
+    let outputs = drop_plan(&mut archive, player, &base, slot)?;
+    if outputs.is_empty() {
+        return Some(0);
+    }
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    let stacks: Vec<_> = outputs.iter().map(Vec::as_slice).collect();
+    drops
+        .spawn(
+            world,
+            origin,
+            &stacks,
+            ArchiveEdit {
+                key: runtime.key,
+                expected: before.as_deref(),
+                replacement: &replacement,
+            },
+            None,
+        )
+        .then_some(stacks.len())
+}
+
 pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
     let (Ok(commands), Some(&runtime)) = (commands::require(), RUNTIME.get()) else {
         return 0;
@@ -258,6 +346,8 @@ pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
                 return;
             };
             let feedback = match tag {
+                DROP => drop_inventory(runtime, world, entity, uuid, slot.as_deref())
+                    .map(|count| format!("Curios dropped for {name}: {count}")),
                 CLEAR | RESET => {
                     clear_inventory(runtime, world, uuid, slot.as_deref(), tag == RESET).map(|()| {
                         let verb = if tag == RESET { "reset" } else { "cleared" };
@@ -365,5 +455,64 @@ mod tests {
                 &[8]
             );
         }
+    }
+
+    #[test]
+    fn drop_queues_exact_layers_and_refuses_an_oversized_plan_without_mutation() {
+        let player = [7; UUID_BYTES];
+        let owner = hex(&player);
+        let max = moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS;
+        let definition = super::super::slots::SlotType {
+            id: "charm".into(),
+            order: 0,
+            size: (max + 1) as u32,
+            use_native_gui: true,
+            add_cosmetic: true,
+            render_toggle: true,
+            drop_rule: super::super::slots::DropRule::AlwaysKeep,
+            validators: Default::default(),
+        };
+        let mut archive = Archive::default();
+        for i in 0..max {
+            archive.set(
+                &player,
+                "charm",
+                i,
+                super::super::Layer::Equipped,
+                Some(&[7]),
+            );
+        }
+        archive.set(
+            &player,
+            "charm",
+            0,
+            super::super::Layer::Cosmetic,
+            Some(&[8]),
+        );
+        let saved = fastnbt::to_bytes(&archive).unwrap();
+        assert!(
+            drop_plan(
+                &mut archive,
+                player,
+                std::slice::from_ref(&definition),
+                None
+            )
+            .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&archive).unwrap(), saved);
+
+        archive.set(
+            &player,
+            "charm",
+            max - 1,
+            super::super::Layer::Equipped,
+            None,
+        );
+        let outputs = drop_plan(&mut archive, player, &[definition], Some("charm")).unwrap();
+        assert_eq!(outputs.len(), max);
+        assert_eq!(&outputs[..2], &[vec![7], vec![8]]);
+        assert!(!archive.players.contains_key(&owner));
+        assert!(!archive.cosmetics.contains_key(&owner));
+        assert!(archive.returns.is_empty());
     }
 }
