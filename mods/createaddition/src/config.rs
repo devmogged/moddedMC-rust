@@ -74,7 +74,7 @@ pub(crate) const DEFAULT: Settings = Settings {
     generator_capacity: 5000,
     rolling_duration: 120,
     rolling_stress: 8,
-    generator_efficiency: 0.75,
+    generator_efficiency: crate::release_settings::ALTERNATOR_EFFICIENCY,
     tesla_input: 10000,
     tesla_charge: 5000,
     tesla_recipe_rate: 2000,
@@ -247,7 +247,11 @@ pub(crate) fn parse(root: &Value) -> Settings {
             .get("alternator")
             .and_then(|v| v.get("generator_efficiency"))
             .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-            .filter(|n| (0.01..=1.0).contains(n))
+            .filter(|n| {
+                (crate::release_settings::ALTERNATOR_EFFICIENCY_MIN
+                    ..=crate::release_settings::ALTERNATOR_EFFICIENCY_MAX)
+                    .contains(n)
+            })
             .unwrap_or(DEFAULT.generator_efficiency),
         tesla_input: integer(
             root,

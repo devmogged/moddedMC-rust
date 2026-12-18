@@ -34,7 +34,7 @@ pub struct Settings {
     pub nausea: bool,
 }
 pub const DEFAULT: Settings = Settings {
-    su_to_energy: 0.029296875,
+    su_to_energy: crate::release_settings::SU_TO_ENERGY,
     max_coils: 8,
     conductivity: 1.,
     depth: 24,
@@ -69,9 +69,13 @@ pub fn get() -> &'static Settings {
 }
 
 fn float(root: Option<&Value>, key: &str, default: f64, min: f64) -> f64 {
+    ranged_float(root, key, default, min, f64::MAX)
+}
+
+fn ranged_float(root: Option<&Value>, key: &str, default: f64, min: f64, max: f64) -> f64 {
     root.and_then(|r| r.get(key))
         .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-        .filter(|v| v.is_finite() && *v >= min)
+        .filter(|v| (min..=max).contains(v))
         .unwrap_or(default)
 }
 fn int(root: Option<&Value>, key: &str, default: i32, min: i32) -> i32 {
@@ -95,7 +99,13 @@ fn parse(root: &Value) -> Settings {
     let tiers = ["basic", "advanced", "reinforced"];
     let extensions = ["basic", "advanced"];
     Settings {
-        su_to_energy: float(top, "suToEnergy", d.su_to_energy, 0.),
+        su_to_energy: ranged_float(
+            top,
+            "suToEnergy",
+            d.su_to_energy,
+            crate::release_settings::SU_TO_ENERGY_MIN,
+            crate::release_settings::SU_TO_ENERGY_MAX,
+        ),
         max_coils: int(top, "maxCoils", d.max_coils as i32, 0) as usize,
         conductivity: float(top, "conductivityMultiplier", d.conductivity, 0.),
         depth: int(top, "maxPathfindingDepth", d.depth as i32, 1) as u32,

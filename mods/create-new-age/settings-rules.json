@@ -1,0 +1,9 @@
+{
+  "owner": "org/antarcticgardens/cna/config/ServerConfig",
+  "values": {
+    "suToEnergy": {
+      "key": "suToEnergy",
+      "rule": ["f64", 0.0, 1.7976931348623157e308]
+    }
+  }
+}
