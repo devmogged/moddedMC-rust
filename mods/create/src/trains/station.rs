@@ -630,6 +630,16 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 super::driving::message(player, "The train has no route to that station");
                 return UseResult::Fail;
             };
+            if schedule
+                .set_cycle_choice(world, content, train, settings.cycle_choice)
+                .is_none()
+            {
+                super::driving::message(
+                    player,
+                    "There is no route from the last destination back to the first",
+                );
+                return UseResult::Fail;
+            }
             schedule.instructions = settings.instructions;
             if let Some(condition) = settings.condition {
                 if !condition.valid() {

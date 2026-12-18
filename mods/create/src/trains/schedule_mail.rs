@@ -81,6 +81,8 @@ pub(super) struct ItemData {
     pub(super) station_filter: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) following: Vec<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) cycle_choice: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) instructions: Vec<Instruction>,
     #[serde(default)]
@@ -101,6 +103,7 @@ impl ItemData {
                     data.following.len() + usize::from(data.station.is_some()),
                 )
                 && (data.following.is_empty() || data.station.is_some())
+                && (data.cycle_choice.is_none() || data.station.is_some())
                 && data.station_filter.as_deref().is_none_or(|filter| {
                     valid_station_filter(filter)
                         && data.station.is_none()
@@ -199,6 +202,9 @@ impl ItemData {
         } else {
             self.station = Some(destination);
             self.following.clear();
+            if self.cycle_choice == Some(true) {
+                self.cycle_choice = None;
+            }
             self.instructions.clear();
             self.stop_waits.clear();
         }
@@ -215,12 +221,14 @@ impl ItemData {
         instructions: &[Instruction],
         condition: Option<Waits<Settings>>,
         stop_waits: &[StopWait],
+        cycle_choice: Option<bool>,
     ) -> Option<Vec<u8>> {
         if program.is_none()
             && station_filter.is_none()
             && instructions.is_empty()
             && condition.is_none()
             && stop_waits.is_empty()
+            && cycle_choice.is_none()
             && let [station] = destinations
         {
             return fastnbt::to_bytes(station).ok();
@@ -231,6 +239,7 @@ impl ItemData {
             station: destinations.first().cloned(),
             station_filter,
             following: destinations.get(1..).unwrap_or_default().to_vec(),
+            cycle_choice,
             append: false,
             instructions: instructions.to_vec(),
             condition,
@@ -474,6 +483,29 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             });
         }
     }
+    if data.station.is_some() && !data.append {
+        let mode = match data.cycle_choice {
+            Some(true) => "Repeat authored stops",
+            Some(false) => "Run once",
+            None => "Automatic (existing schedules)",
+        };
+        for (op, label) in [
+            ("repeat", "Repeat authored stops"),
+            ("one_shot", "Run itinerary once"),
+        ] {
+            let key = action(op);
+            actions.insert(key.clone(), false);
+            rows.push(serde_json::json!({
+                "label": format!("{label} (current: {mode})"), "icon":"create:schedule",
+                "action": key, "close": true
+            }));
+            buttons.push(MenuButton {
+                label: label.into(),
+                tooltip: format!("Current: {mode}"),
+                action: key,
+            });
+        }
+    }
     if data.current_stop().is_some() && !data.stop_waits.is_empty() {
         let key = action("stop_sample");
         let label = "Set destination cargo filter";
@@ -589,7 +621,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             | "station_filter",
             Some(_),
         )
-        | ("clear_condition" | "clear_stop_wait" | "append", None)
+        | ("clear_condition" | "clear_stop_wait" | "append" | "repeat" | "one_shot", None)
         | ("rename" | "throttle", _) => None,
         _ => return,
     };
@@ -610,6 +642,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.station_filter = None;
         data.station = None;
         data.following.clear();
+        data.cycle_choice = None;
         data.instructions.clear();
         data.stop_waits.clear();
         data.append = false;
@@ -625,6 +658,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.program = None;
         data.station = None;
         data.following.clear();
+        data.cycle_choice = None;
         data.instructions.clear();
         data.append = false;
         "Destination name saved"
@@ -642,6 +676,21 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         "Schedule instruction saved"
+    } else if matches!(op, "repeat" | "one_shot") {
+        if data.station.is_none() || data.append {
+            player.action_bar("Finish selecting the destination first");
+            return;
+        }
+        if op == "repeat" && data.following.is_empty() {
+            player.action_bar("Add at least two destinations before repeating the itinerary");
+            return;
+        }
+        data.cycle_choice = Some(op == "repeat");
+        if op == "repeat" {
+            "Schedule will repeat authored stops"
+        } else {
+            "Schedule will run once"
+        }
     } else if op == "append" {
         if data.following.len() + 1 >= MAX_DESTINATIONS {
             player.action_bar("Train Schedule is full");
@@ -796,7 +845,8 @@ mod name_destination_tests {
 
     #[test]
     fn name_filter_is_preserved_on_reclaim_and_exclusive_with_other_programs() {
-        let bytes = ItemData::reclaimed(None, &[], Some("Ore *".into()), &[], None, &[]).unwrap();
+        let bytes =
+            ItemData::reclaimed(None, &[], Some("Ore *".into()), &[], None, &[], None).unwrap();
         let mut data = ItemData::decode(&bytes).unwrap();
         assert_eq!(data.station_filter.as_deref(), Some("Ore *"));
         data.append = true;
