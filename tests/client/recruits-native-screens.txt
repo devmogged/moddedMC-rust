@@ -35,7 +35,12 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Recruits editor"}
 client screen_click {"dx":-105,"dy":-71}
 client type_text {"text":"Harbor Patrol"}
+client-step 5 screen_click {"dx":-105,"dy":-49,"button":1}
+client assert_result {"pointer":"/handled","equals":false}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits editor"}
 client-step 20 screen_click {"dx":-105,"dy":-49}
+client assert_result {"pointer":"/handled","equals":true}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Patrol route"}
 client screenshot {"name":"recruits-route-terrain"}
