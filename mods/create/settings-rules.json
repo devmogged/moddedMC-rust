@@ -1,0 +1,8 @@
+{
+  "owner": "com/simibubi/create/infrastructure/config/CRecipes",
+  "catnip_bools": {
+    "allowStonecuttingOnSaw": "allowStonecuttingOnSaw",
+    "bulkCutting": "bulkCutting",
+    "bulkPressing": "bulkPressing"
+  }
+}

@@ -52,6 +52,37 @@ RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["
 
 
 class SettingsTest(JavaFixture):
+    def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
+        base = """
+public class ConfigBase {
+    public static class ConfigBool {}
+    public ConfigBool b(boolean enabled, String key, String... notes) { return new ConfigBool(); }
+}"""
+        source = """
+import net.createmod.catnip.config.ConfigBase;
+class Recipe extends ConfigBase {
+    final ConfigBool fieldAlias = b(true, "gameVisibleKey", "comment");
+    final ConfigBool muted = b(false, "muted");
+    final ConfigBool computed = b(Boolean.getBoolean("mode"), "computed", "comment");
+    ConfigBool reassigned = b(true, "reassigned");
+    void replace() { reassigned = null; }
+}"""
+        owner = "demo/Recipe"
+        self.compile_fixture({port_settings.CATNIP: base, owner: source})
+        archive = self.root / "recipe.jar"
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr("fabric.mod.json", '{"id":"demo"}')
+            jar.write(self.root / (owner + ".class"), owner + ".class")
+        report = port_settings.scan(archive)
+        pick = lambda fields: port_settings.select(report, {"owner": owner, "catnip_bools": fields})
+        selected = pick({"fieldAlias": "gameVisibleKey", "muted": "muted"})
+        self.assertIn(b"const GAME_VISIBLE_KEY: bool = true;", port_settings.module(selected))
+        self.assertIn(b"const MUTED: bool = false;", port_settings.module(selected))
+        for fields in ({"fieldAlias": "fieldAlias"}, {"computed": "computed"},
+                       {"reassigned": "reassigned"}):
+            with self.assertRaisesRegex(ValueError, "missing or ambiguous exact Catnip"):
+                pick(fields)
+
     def jar(self, name, source=SERVER):
         self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/Server": source})
         archive = self.root / (name + ".jar")
