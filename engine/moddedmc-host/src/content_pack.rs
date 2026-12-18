@@ -2457,6 +2457,23 @@ fn stock_calibrated_sculk_model(variant: &str) -> Value {
 }
 
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if block == &Block::DISPENSER || block == &Block::DROPPER {
+        // The 26.3 vanilla definitions use a separate model for vertical
+        // faces. Triggered does not change an unclaimed vanilla variant.
+        let base = format!("minecraft:block/{}", block.name);
+        match variant
+            .split(',')
+            .find_map(|prop| prop.strip_prefix("facing="))
+        {
+            Some("down") => return json!({"model": format!("{base}_vertical"), "x": 180}),
+            Some("up") => return json!({"model": format!("{base}_vertical")}),
+            Some("north") => return json!({"model": base}),
+            Some("east") => return json!({"model": base, "y": 90}),
+            Some("south") => return json!({"model": base, "y": 180}),
+            Some("west") => return json!({"model": base, "y": 270}),
+            _ => {}
+        }
+    }
     if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
         return json!({"model": model, "y": y});
     }
@@ -2585,6 +2602,63 @@ struct Pack {
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
+
+#[test]
+fn directional_container_carriers_keep_stock_rotations_and_claimed_models() -> io::Result<()> {
+    for block in [&Block::DROPPER, &Block::DISPENSER] {
+        let mut pack = Pack::default();
+        let path = format!("assets/minecraft/blockstates/{}.json", block.name);
+        let base = format!("minecraft:block/{}", block.name);
+        let expected = [
+            (
+                "down",
+                json!({"model": format!("{base}_vertical"), "x": 180}),
+            ),
+            ("up", json!({"model": format!("{base}_vertical")})),
+            ("north", json!({"model": base})),
+            ("east", json!({"model": base, "y": 90})),
+            ("south", json!({"model": base, "y": 180})),
+            ("west", json!({"model": base, "y": 270})),
+        ];
+        let find_key = |facing: &str, triggered: bool| {
+            let facing = format!("facing={facing}");
+            let triggered = format!("triggered={triggered}");
+            block
+                .states
+                .iter()
+                .filter_map(|state| block_variant(block, state.id))
+                .find(|key| {
+                    key.split(',').any(|part| part == facing)
+                        && key.split(',').any(|part| part == triggered)
+                })
+                .expect("generated vanilla variant")
+        };
+        pack.carrier_variants(block, CarrierModels::new())?;
+        let stock: Value = serde_json::from_slice(&pack.files[&path])?;
+        let variants = stock["variants"].as_object().expect("variant object");
+        assert_eq!(variants.len(), 12);
+        for (facing, model) in &expected {
+            for triggered in [false, true] {
+                assert_eq!(variants[&find_key(facing, triggered)], *model);
+            }
+        }
+
+        let claimed = find_key("up", true);
+        let custom = "example:block/claimed";
+        pack.carrier_variants(
+            block,
+            CarrierModels::from([(Arc::from(claimed.as_str()), (custom, 270, 90, true))]),
+        )?;
+        let document: Value = serde_json::from_slice(&pack.files[&path])?;
+        let mut expected_variants = variants.clone();
+        expected_variants.insert(
+            claimed,
+            json!({"model": custom, "x": 270, "y": 90, "uvlock": true}),
+        );
+        assert_eq!(document["variants"], Value::Object(expected_variants));
+    }
+    Ok(())
+}
 
 fn cached_variant(
     keys: &mut HashMap<BlockStateId, Option<Arc<str>>>,
