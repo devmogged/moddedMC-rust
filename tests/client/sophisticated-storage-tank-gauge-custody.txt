@@ -1,0 +1,94 @@
+# A real client exercises the stock gauge without relying on a held-item use.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd setblock 0 150 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 149 0 {GaugeRoot:73,tankJoints:2b,tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 0 150 0 {GaugeUpper:74,tankJoints:1b}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket[minecraft:custom_data={Sentinel:73}]
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket 2
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.063]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{Sentinel:73}}}]
+expect Test passed
+client-step 16 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 16 slot_click {"slot":46,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client screenshot {"name":"tank-gauge-refuses-stack"}
+client-step 16 slot_click {"slot":47,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data block 0 149 0 {GaugeRoot:73,tankFluid:{id:"minecraft:water",amount:8000}} if data block 0 150 0 {GaugeUpper:74} unless data block 0 150 0 tankFluid
+expect Test passed
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"9000 / 16000 mB minecraft:water"}
+client screenshot {"name":"tank-gauge-filled-column"}
+client-step 16 slot_click {"slot":48,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 0 149 0 {GaugeRoot:73,tankFluid:{id:"minecraft:water",amount:8000}} if data block 0 150 0 {GaugeUpper:74,tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.063]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"9000 / 16000 mB minecraft:water"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 16000 mB minecraft:water"}
+client screenshot {"name":"tank-gauge-collected-after-restart"}
+client-step 16 slot_click {"slot":48,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data block 0 149 0 {GaugeRoot:73,tankFluid:{id:"minecraft:water",amount:8000}} if data block 0 150 0 {GaugeUpper:74} unless data block 0 150 0 tankFluid
+expect Test passed
