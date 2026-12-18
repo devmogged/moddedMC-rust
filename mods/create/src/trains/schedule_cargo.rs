@@ -192,7 +192,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[test]
     fn cargo_sample_round_trips_with_saved_wait_and_refuses_invalid_input() {
         let snapshot = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "create:filter", "count": 1i32,
