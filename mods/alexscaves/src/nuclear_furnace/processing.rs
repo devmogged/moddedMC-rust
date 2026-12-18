@@ -15,7 +15,10 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use super::{COMPONENT, CORE, core_at, states};
-use crate::{release_saved_fields::SavedFields, workstations::MENU};
+use crate::{
+    release_saved_fields::{NuclearInventory, SavedFields},
+    workstations::MENU,
+};
 
 const INPUT: usize = 0;
 const ROD: usize = 1;
@@ -54,7 +57,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = NuclearInventory<Stack>;
 
 #[derive(Deserialize, Serialize)]
 struct View {

@@ -22,3 +22,6 @@ impl SavedFields {
         nbt.insert("heat".into(), Value::Float(self.heat));
     }
 }
+
+pub(crate) const FUEL_INVENTORY_LEN: usize = 3;
+pub(crate) type FuelInventory<T> = [Option<T>; FUEL_INVENTORY_LEN];

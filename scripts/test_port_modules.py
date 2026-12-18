@@ -463,6 +463,57 @@ class PersistedModules(JavaFixture):
         with self.assertRaisesRegex(ValueError, "release changed"):
             port_blocks.select_saved_fields(jar, unguarded, expected="0" * 64)
 
+    def test_inventory_geometry_rejects_wrong_constructor_inputs_and_control(self):
+        owner = "testmod/Machine"
+        subclass = owner + "$Container"
+        handler = "net/neoforged/neoforge/items/ItemStackHandler"
+        container = "net/minecraft/world/SimpleContainer"
+        fixed_list = "net/minecraft/core/NonNullList"
+        stack = "net/minecraft/world/item/ItemStack"
+        inner_desc = f"(L{owner};I)V"
+        outer = (owner, "<init>", "()V")
+        inner = (subclass, "<init>", inner_desc)
+        input_ops = [
+            ("LOAD", "0"), ("NEW", handler), ("DUP",), ("INT", "9"),
+            ("INVOKESPECIAL", handler, "<init>", "(I)V"), ("PUTFIELD", owner, "input", f"L{handler};"),
+        ]
+        forwarded = [
+            ("LOAD", "0"), ("NEW", subclass), ("DUP",), ("LOAD", "0"), ("INT", "3"),
+            ("INVOKESPECIAL", subclass, "<init>", inner_desc), ("PUTFIELD", owner, "fuel", f"L{container};"),
+        ]
+        fill = [
+            ("LOAD", "0"), ("INT", "5"), ("GETSTATIC", stack, "f_41583_", f"L{stack};"),
+            ("INVOKESTATIC", fixed_list, "m_122780_", f"(ILjava/lang/Object;)L{fixed_list};"),
+            ("PUTFIELD", owner, "items", f"L{fixed_list};"),
+        ]
+        delegate = [
+            ("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"),
+            ("INVOKESPECIAL", container, "<init>", "(I)V"), ("RETURN",),
+        ]
+        rules = {
+            "Input": dict(owner=owner, field="input", kind="item_handler"),
+            "Fuel": dict(owner=owner, field="fuel", kind="forwarded_container", delegate=subclass),
+            "Items": dict(owner=owner, field="items", kind="fixed_empty_list"),
+        }
+
+        def extract(a=input_ops, b=forwarded, c=fill, d=delegate):
+            prefix = [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V")]
+            return port_blocks.inventory_geometry(
+                {owner: {outer: prefix + a + b + c + [("RETURN",)]}, subclass: {inner: d}}, rules)
+
+        self.assertEqual(extract(), {"Input": 9, "Fuel": 3, "Items": 5})
+        mutations = [
+            dict(a=input_ops * 2),
+            dict(a=input_ops[:3] + [("INT", "128")] + input_ops[4:]),
+            dict(b=forwarded[:3] + [("LOAD", "1")] + forwarded[4:]),
+            dict(c=fill[:2] + [("GETSTATIC", stack, "OTHER", f"L{stack};")] + fill[3:]),
+            dict(d=delegate[:2] + [("INT", "3")] + delegate[3:]),
+            dict(a=[("GOTO", "4")] + input_ops),
+        ]
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                extract(**mutation)
+
     def test_loaded_private_reader_requires_same_tag_and_unconditional_tail_call(self):
         jar = self.fixture_jar("delegation")
         seed = self.contract(field="seed")

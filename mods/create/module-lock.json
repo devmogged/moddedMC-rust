@@ -21,9 +21,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
+        "persisted-rules.json": "b905130ad97a08191b35d9aa8c7fdb21b9498711b9a8b23dfd3e746d08859426"
       },
-      "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
+      "sha256": "2dd7c117fa5e364498801b1d04394bba6e4316e290a6df1116c89abb7a6438a6"
     }
   },
   "package": "create",
