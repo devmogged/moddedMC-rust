@@ -396,8 +396,10 @@ mod endpoint_identity_tests {
             face: 5,
             role: Role::Link,
         };
-        let mut segment = Segment::default();
-        segment.endpoints = vec![alias, winner];
+        let mut segment = Segment {
+            endpoints: vec![alias, winner],
+            ..Segment::default()
+        };
         segment.order_endpoints();
         assert_eq!(segment.endpoints, [winner]);
     }

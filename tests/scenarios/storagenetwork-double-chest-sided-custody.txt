@@ -1,0 +1,56 @@
+# Highest-priority active alias retains the original physical sided endpoint.
+mods target/mods/storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1028 100 1025 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1027 100 1026 minecraft:chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1028 100 1026 minecraft:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 1027 100 1025 {storagenetwork_filter:{priority:0,needsRedstone:0b,allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1}]}}
+cmd data merge block 1028 100 1025 {storagenetwork_filter:{priority:9,needsRedstone:1b,allowlist:0b,nbt:0b,patterns:[]}}
+cmd item replace block 1028 100 1026 container.0 with minecraft:diamond[minecraft:custom_data={SsnOwner:913}] 9
+await-cmd 8 \bssn_alias_setup$ && execute if data block 1027 100 1025 {storagenetwork_filter:{priority:0,needsRedstone:0b,allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1}]}} if data block 1028 100 1025 {storagenetwork_filter:{priority:9,needsRedstone:1b,allowlist:0b,nbt:0b}} if data block 1028 100 1026 {Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SsnOwner:913}}}]} run say ssn_alias_setup
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 8
+bot use 1025 100 1025
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-close
+cmd setblock 1029 100 1025 minecraft:redstone_block
+await Changed the block at 1029, 100, 1025
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={SsnOwner:913}] 3
+await Replaced a slot on tester
+bot use 1025 100 1025
+bot expect inventory-within 8 slot 0 minecraft:diamond 9
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot expect inventory-within 8 slot 81 minecraft:diamond 3
+bot inventory-click 81 shift-left
+bot expect inventory-within 8 slot 0 minecraft:diamond 12
+bot expect inventory-within 8 slot 81 minecraft:air 0
+await-cmd 8 \bssn_alias_paid$ && execute if data block 1028 100 1026 {Items:[{Slot:0b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{SsnOwner:913}}}]} unless data entity tester Inventory[{Slot:0b}] run say ssn_alias_paid
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 8 \bssn_alias_withdrawn$ && execute unless data block 1027 100 1026 Items[0] unless data block 1028 100 1026 Items[0] if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{SsnOwner:913}}}]} run say ssn_alias_withdrawn
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 \bssn_alias_cold$ && execute if block 1029 100 1025 minecraft:redstone_block if data block 1028 100 1025 {storagenetwork_filter:{priority:9,needsRedstone:1b}} unless data block 1027 100 1026 Items[0] unless data block 1028 100 1026 Items[0] if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{SsnOwner:913}}}]} run say ssn_alias_cold
+reject (?i)panicked|trapped|\[bot\] error:
+bot quit
+stop
