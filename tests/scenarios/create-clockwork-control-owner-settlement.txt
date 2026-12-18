@@ -1,0 +1,47 @@
+# Both hands carry real controls, but only the independently saved minute hand is disabled.
+mods target/mods/create.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2473.5 103 2473.5
+await-cmd 20 \bclockwork_owner_loaded$ && execute if loaded 2466 98 2466 if loaded 2475 106 2475 run say clockwork_owner_loaded
+cmd fill 2466 98 2466 2475 98 2475 minecraft:stone
+cmd fill 2466 99 2466 2475 106 2475 minecraft:air
+cmd gamerule minecraft:advance_time false
+cmd time set 21250
+await-cmd 8 ^Timeline minecraft:day is at 21250 tick\(s\)$ && time query daytime
+cmd setblock 2470 99 2470 create:creative_motor[facing=up]
+await-cmd 8 ^create:creative_motor.*Speed=16\b && kinetics 2470 99 2470
+cmd kinetics 2470 99 2470 0
+cmd setblock 2470 100 2470 create:clockwork_bearing[facing=up]
+cmd setblock 2470 101 2470 minecraft:slime_block
+cmd setblock 2471 101 2470 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 2470 102 2470 minecraft:honey_block
+cmd setblock 2469 102 2470 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd data merge block 2469 102 2470 {Disabled:1b,Powered:0b}
+await-cmd 10 \bclockwork_original_control_modes$ && execute if data block 2471 101 2470 {Disabled:0b,Powered:0b} if data block 2469 102 2470 {Disabled:1b,Powered:0b} run say clockwork_original_control_modes
+cmd kinetics 2470 99 2470 15
+await-cmd 12 following block data: -90f$ && data get block 2470 100 2470 Bearing.Angle
+await-cmd 12 following block data: -90f$ && data get block 2470 100 2470 Bearing.Clockwork.MinuteAngle
+await-cmd 12 \bclockwork_active_owners_distinct$ && execute unless data block 2470 100 2470 Bearing.Contraption.Blocks.DisabledActors if data block 2470 100 2470 Bearing.Clockwork.MinuteHand.Blocks.DisabledActors[0] if block 2471 101 2470 minecraft:air if block 2469 102 2470 minecraft:air run say clockwork_active_owners_distinct
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 18 \bclockwork_cold_owners_distinct$ && execute if loaded 2470 100 2470 unless data block 2470 100 2470 Bearing.Contraption.Blocks.DisabledActors if data block 2470 100 2470 Bearing.Clockwork.MinuteHand.Blocks.DisabledActors[0] if block 2471 101 2470 minecraft:air if block 2469 102 2470 minecraft:air run say clockwork_cold_owners_distinct
+cmd kinetics 2470 99 2470 0
+await-cmd 12 \bclockwork_settlement_positions$ && execute if block 2471 101 2470 create:contraption_controls if block 2469 102 2470 create:contraption_controls if data block 2470 100 2470 {Bearing:{Running:0b}} run say clockwork_settlement_positions
+await-cmd 12 \bclockwork_settlement_modes$ && execute if data block 2471 101 2470 {Disabled:0b,Powered:0b} if data block 2469 102 2470 {Disabled:1b,Powered:0b} run say clockwork_settlement_modes
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 18 \bclockwork_settlement_cold$ && execute if loaded 2470 100 2470 if data block 2471 101 2470 {Disabled:0b,Powered:0b} if data block 2469 102 2470 {Disabled:1b,Powered:0b} run say clockwork_settlement_cold
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop
