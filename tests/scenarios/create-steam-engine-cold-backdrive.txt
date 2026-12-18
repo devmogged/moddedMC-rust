@@ -7,7 +7,7 @@ await 12 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 1029.5 105 1028.5
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1027 104 1026 if loaded 1030 105 1029
-cmd fill 1026 103 1025 1032 110 1030 minecraft:air
+cmd fill 1025 103 1025 1032 113 1030 minecraft:air
 cmd setblock 1027 103 1026 minecraft:magma_block
 cmd fill 1027 104 1026 1027 107 1026 create:fluid_tank
 cmd setblock 1030 105 1026 create:shaft[axis=z,waterlogged=false]
@@ -20,7 +20,7 @@ await-cmd 12 1027, 104, 1026 .*block data: 0f$ && data get block 1027 104 1026 B
 await-cmd 12 1030, 105, 1026 .*block data: -1$ && data get block 1030 105 1026 Direction
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute unless data block 1028 105 1026 {ScrollValue:1}
 # Reverse the actual external motor; the engine should now remember the opposite setting.
-await-cmd 12 create:creative_motor.*Speed= && kinetics 1030 105 1028 -16
+await-cmd 12 create:creative_motor.*at 1030 105 1028 Speed=16\b && kinetics 1030 105 1028 -16
 await-cmd 12 create:shaft.*Speed=16(?:\.0)?\b && kinetics 1030 105 1027
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f}
 stop
@@ -34,5 +34,21 @@ await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 102
 cmd setblock 1030 105 1028 minecraft:air
 await-cmd 12 create:shaft.*Speed=0(?:\.0)?\b && kinetics 1030 105 1027
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f}
+# Drive the existing boiler with independent real pumped water. After cold restart,
+# its saved direction must survive the handoff from an external motor to steam.
+cmd fill 1027 111 1026 1027 112 1026 create:fluid_tank
+cmd setblock 1027 108 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 109 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1027 110 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1025 107 1025 create:creative_motor[facing=up]
+cmd setblock 1025 108 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 109 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 109 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 Tank\(empty 0/16000 mB\) && fluidpipe 1027 111 1026
+cmd data merge block 1027 111 1026 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+await-cmd 12 Tank\(minecraft:water [0-9]+/16000 mB\) && fluidpipe 1027 111 1026
+await-cmd 12 create:creative_motor.*at 1025 107 1025 Speed=32\b && kinetics 1025 107 1025 32
+await-cmd 12 create:shaft.*at 1030 105 1027 Speed=16 .*Capacity=2048\b && kinetics 1030 105 1027
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0.125f}
 reject (?i)panicked|trapped|\[bot\] error
 stop
