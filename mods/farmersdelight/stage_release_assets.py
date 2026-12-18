@@ -19,11 +19,47 @@ PREFIX = "assets/farmersdelight/"
 TEXTURES = {face: PREFIX + f"textures/block/pie_{face}.png" for face in ("side", "bottom")}
 
 
-def stage(jar):
-    expected = json.loads((PORT / "module-lock.json").read_text(encoding="utf-8"))["sha256"]
+def pinned_digest():
+    return json.loads((PORT / "module-lock.json").read_text(encoding="utf-8"))["sha256"]
+
+
+def require_members(archive, required):
+    """Check only declared ZIP members; never search alternatives or read payloads."""
+    required = set(required)
+    members = {}
+    duplicate = set()
+    for entry in archive.infolist():
+        name = entry.filename
+        if name not in required:
+            continue
+        if name in members:
+            duplicate.add(name)
+        members[name] = entry
+    missing = required - members.keys()
+    invalid = {name for name, entry in members.items()
+               if entry.is_dir() or not 0 < entry.file_size <= port_art.ASSET_LIMIT}
+    errors = [
+        f"{reason}: {', '.join(sorted(names))}"
+        for reason, names in (("missing", missing), ("duplicate", duplicate), ("empty or oversized", invalid))
+        if names
+    ]
+    if errors:
+        raise ValueError("; ".join(errors))
+    return members
+
+
+def preflight(jar, expected, required):
+    # Inspect the same open file whose digest was verified; no alternate sources.
     with jar.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != expected:
-            raise ValueError("expected the Farmer's Delight 1.21.1-1.3.4 JAR pinned in module-lock.json")
+            raise ValueError("release input does not match the declared SHA-256")
+        with ZipFile(source) as archive:
+            require_members(archive, required)
+
+
+def stage(jar):
+    expected = pinned_digest()
+    preflight(jar, expected, TEXTURES.values())
     report, files = port_art.stage(PORT, [jar])
     if report["sources"] != {str(jar): expected} or set(files) != set(TEXTURES.values()):
         raise ValueError("release or missing artwork changed; review the staged dependency set")
@@ -40,9 +76,12 @@ def verify(pack, files):
                     raise ValueError(f"duplicate pack member: {entry.filename}")
                 members[entry.filename] = entry
 
+        required = set(TEXTURES.values()) | {
+            PREFIX + f"models/block/{pie}{suffix}.json" for pie in PIES for suffix in SUFFIXES
+        }
+        require_members(archive, required)
+
         def read(name):
-            if name not in members or members[name].file_size > port_art.ASSET_LIMIT:
-                raise ValueError(f"missing or oversized pack member: {name}")
             return archive.read(members[name])
 
         for pie in PIES:
@@ -63,8 +102,13 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", type=Path, help="New -AssetPack ZIP under cache/")
     action.add_argument("--verify", type=Path, help="Check a packaged .mmc or the server's resource-pack-*.zip")
+    action.add_argument("--preflight", action="store_true", help="Verify the declared local input without staging output")
     args = parser.parse_args()
     try:
+        if args.preflight:
+            preflight(args.jar, pinned_digest(), TEXTURES.values())
+            print(f"Verified pinned archive digest and {len(TEXTURES)} required members; no output written")
+            return
         files = stage(args.jar)
         if args.out:
             if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to((ROOT / "cache").resolve()):

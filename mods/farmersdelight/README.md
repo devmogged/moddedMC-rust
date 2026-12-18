@@ -12,10 +12,15 @@ See the port's [MIT notice](LICENSE.md).
 
 ```powershell
 $jar = 'cache/FarmersDelight-1.21.1-1.3.4.jar'
+python -B mods/farmersdelight/stage_release_assets.py $jar --preflight
 python -B mods/farmersdelight/stage_release_assets.py $jar --out cache/fd-pies.zip
 pwsh -File scripts/pack-mod.ps1 -Crate farmersdelight -AssetPack cache/fd-pies.zip -OutDir cache/fd-pack
 python -B mods/farmersdelight/stage_release_assets.py $jar --verify cache/fd-pack/farmersdelight.mmc
 ```
+
+`--preflight` verifies the declared archive digest and checks both required ZIP
+members without staging or searching for substitutes. A missing member fails
+with its exact path. This remains opt-in; ordinary preview builds are unchanged.
 
 Choose a new ZIP name for a new run. Do not commit the local JAR, ZIP or package.
 After starting an isolated server with that package, run the same `--verify`
