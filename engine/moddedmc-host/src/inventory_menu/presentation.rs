@@ -2,9 +2,9 @@
 pub mod panel;
 pub mod transfer;
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::{
-        Arc, LazyLock, Mutex,
+        Arc, LazyLock, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -33,8 +33,32 @@ use managed::screen::ManagedScreen;
 
 const CHANNEL: &str = "moddedmc:native_screen";
 const VERSION: u8 = 1;
-static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static CLIENTS: LazyLock<Mutex<HashMap<i32, Weak<Player>>>> = LazyLock::new(Mutex::default);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
+
+fn session_matches<T>(sessions: &HashMap<i32, Weak<T>>, id: i32, owner: &T) -> bool {
+    sessions
+        .get(&id)
+        .is_some_and(|session| same_owner(session, owner))
+}
+
+fn same_owner<T>(owner: &Weak<T>, current: &T) -> bool {
+    std::ptr::eq(owner.as_ptr(), current)
+}
+
+fn remove_session<T>(sessions: &mut HashMap<i32, Weak<T>>, id: i32, owner: &T) {
+    if session_matches(sessions, id, owner) {
+        sessions.remove(&id);
+    }
+}
+
+fn is_client(player: &Player) -> bool {
+    session_matches(&lock(&CLIENTS), player.entity_id(), player)
+        && player
+            .world()
+            .get_player_by_id(player.entity_id())
+            .is_some_and(|live| std::ptr::eq(live.as_ref(), player))
+}
 
 pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
     size: size_of::<abi::NativeScreenV1>(),
@@ -66,7 +90,7 @@ pub static TEXTURED_TABLE: abi::NativeScreenV2 = abi::NativeScreenV2 {
 };
 
 unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
-    open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
+    open_player(player).is_some_and(is_client)
 }
 
 #[derive(Serialize, PartialEq, Eq)]
@@ -287,7 +311,7 @@ impl Presentation {
             #[serde(skip_serializing_if = "Option::is_none")]
             layout: Option<&'a Layout>,
         }
-        if !lock(&CLIENTS).contains(&player.entity_id()) {
+        if !is_client(player) {
             return;
         }
         let message = MenuMessage {
@@ -470,7 +494,7 @@ unsafe extern "C" fn attach_search(
     let Some(player) = open_player(player) else {
         return false;
     };
-    if !lock(&CLIENTS).contains(&player.entity_id()) {
+    if !is_client(player) {
         return false;
     }
     // SAFETY: the mod borrows the initial text for this call.
@@ -623,11 +647,8 @@ async fn dispatch_input(
     player: &Arc<Player>,
     (token, sequence, text): (u64, u32, &str),
 ) {
-    let eligible = || {
-        player.living_entity.is_alive()
-            && !player.is_spectator()
-            && lock(&CLIENTS).contains(&player.entity_id())
-    };
+    let eligible =
+        || player.living_entity.is_alive() && !player.is_spectator() && is_client(player);
     if !eligible() {
         return;
     }
@@ -729,7 +750,16 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             let player = &event.player;
             let bytes = event.data.as_ref();
             if bytes == [VERSION, 0] {
-                lock(&CLIENTS).insert(player.entity_id());
+                let mut sessions = lock(&CLIENTS);
+                let id = player.entity_id();
+                // Do not let a queued hello replace the current instance's session.
+                if player
+                    .world()
+                    .get_player_by_id(id)
+                    .is_some_and(|live| Arc::ptr_eq(&live, player))
+                {
+                    sessions.insert(id, Arc::downgrade(player));
+                }
                 return;
             }
             if bytes == [VERSION, panel::HELLO] {
@@ -751,7 +781,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             let Some((token, sequence, slot)) = input(bytes) else {
                 return;
             };
-            if !player.living_entity.is_alive() || !lock(&CLIENTS).contains(&player.entity_id()) {
+            if !player.living_entity.is_alive() || !is_client(player) {
                 return;
             }
             let handler = lock(&player.current_screen_handler).clone();
@@ -822,9 +852,13 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         event: &'a mut PlayerLeaveEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            lock(&CLIENTS).remove(&event.player.entity_id());
-            panel::leave(event.player.entity_id());
-            transfer::leave(event.player.entity_id());
+            remove_session(
+                &mut lock(&CLIENTS),
+                event.player.entity_id(),
+                event.player.as_ref(),
+            );
+            panel::leave(event.player.as_ref());
+            transfer::leave(event.player.as_ref());
         })
     }
 }
@@ -832,6 +866,22 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
 #[cfg(test)]
 mod tests {
     use super::text_input;
+
+    #[test]
+    fn native_screen_hello_and_leave_do_not_alias_a_replaced_player() {
+        let old = super::Arc::new(0u8);
+        let replacement = super::Arc::new(0u8);
+        let id = 7;
+        let mut sessions = super::HashMap::from([(id, super::Arc::downgrade(&old))]);
+        assert!(super::session_matches(&sessions, id, old.as_ref()));
+        assert!(!super::session_matches(&sessions, id, replacement.as_ref()));
+        sessions.insert(id, super::Arc::downgrade(&replacement));
+        super::remove_session(&mut sessions, id, old.as_ref());
+        assert!(!super::session_matches(&sessions, id, old.as_ref()));
+        assert!(super::session_matches(&sessions, id, replacement.as_ref()));
+        super::remove_session(&mut sessions, id, replacement.as_ref());
+        assert!(sessions.is_empty());
+    }
 
     #[test]
     fn native_text_frames_use_big_endian_ids_and_count_utf16_units() {

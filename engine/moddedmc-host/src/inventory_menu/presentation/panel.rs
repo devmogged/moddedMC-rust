@@ -2,7 +2,7 @@
 //! The existing managed ghost callback performs the actual inventory transaction.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::{Arc, LazyLock, Mutex, Weak, atomic::AtomicBool},
 };
 
@@ -15,8 +15,9 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use serde::Serialize;
 
 use super::{
-    CHANNEL, CLIENTS, InventoryInteractEvent, Layout, ManagedScreen, NEXT_TOKEN, Ordering, Player,
-    Server, Texture, VERSION, abi, lock, open_player, with_view,
+    CHANNEL, InventoryInteractEvent, Layout, ManagedScreen, NEXT_TOKEN, Ordering, Player, Server,
+    Texture, VERSION, abi, is_client, lock, open_player, remove_session, same_owner,
+    session_matches, with_view,
 };
 use crate::inventory_menu::{KINDS, recipe_book};
 
@@ -26,7 +27,7 @@ pub(super) const CLICK: u8 = 9;
 const RESTORE: u8 = 10;
 const MAX_PACKET: usize = 512 * 1024;
 const MAX_HEIGHT: u16 = 640;
-static CAPABLE: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static CAPABLE: LazyLock<Mutex<HashMap<i32, Weak<Player>>>> = LazyLock::new(Mutex::default);
 
 pub static TABLE: abi::CataloguePanelV1 = abi::CataloguePanelV1 {
     size: size_of::<abi::CataloguePanelV1>(),
@@ -34,19 +35,31 @@ pub static TABLE: abi::CataloguePanelV1 = abi::CataloguePanelV1 {
     show,
 };
 
-pub(super) fn join(player: &Player) {
-    if lock(&CLIENTS).contains(&player.entity_id()) {
-        lock(&CAPABLE).insert(player.entity_id());
+pub(super) fn join(player: &Arc<Player>) {
+    let mut capable = lock(&CAPABLE);
+    if is_client(player) {
+        capable.insert(player.entity_id(), Arc::downgrade(player));
     }
 }
 
-pub(super) fn leave(id: i32) {
-    lock(&CAPABLE).remove(&id);
-    lock(&PENDING).remove(&id);
+pub(super) fn leave(player: &Player) {
+    let id = player.entity_id();
+    remove_session(&mut lock(&CAPABLE), id, player);
+    let mut pending = lock(&PENDING);
+    if pending
+        .get(&id)
+        .is_some_and(|entry| same_owner(&entry.player, player))
+    {
+        pending.remove(&id);
+    }
+}
+
+fn capable(player: &Player) -> bool {
+    session_matches(&lock(&CAPABLE), player.entity_id(), player) && is_client(player)
 }
 
 unsafe extern "C" fn available(raw: abi::PlayerRef) -> bool {
-    open_player(raw).is_some_and(|p| lock(&CAPABLE).contains(&p.entity_id()))
+    open_player(raw).is_some_and(capable)
 }
 
 #[derive(Serialize, PartialEq, Eq)]
@@ -137,7 +150,7 @@ unsafe extern "C" fn show(
     let Some(player) = open_player(raw) else {
         return false;
     };
-    if !lock(&CAPABLE).contains(&player.entity_id()) {
+    if !capable(player) {
         return false;
     }
     // SAFETY: the provider lends the complete descriptor during this call.
@@ -255,9 +268,7 @@ static PENDING: LazyLock<Mutex<BTreeMap<i32, Pending>>> = LazyLock::new(Mutex::d
 static HAS_WORK: AtomicBool = AtomicBool::new(false);
 
 fn eligible(player: &Player) -> bool {
-    player.living_entity.is_alive()
-        && !player.is_spectator()
-        && lock(&CAPABLE).contains(&player.entity_id())
+    player.living_entity.is_alive() && !player.is_spectator() && capable(player)
 }
 
 pub(super) async fn dispatch(server: &Arc<Server>, player: &Arc<Player>, bytes: &[u8]) {
