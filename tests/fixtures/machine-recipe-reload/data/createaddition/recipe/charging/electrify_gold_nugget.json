@@ -1,0 +1,24 @@
+{
+  "type": "createaddition:charging",
+  "energy": 4000,
+  "ingredients": [
+    [
+      {
+        "item": "minecraft:copper_ingot"
+      },
+      [
+        {
+          "item": "minecraft:gold_nugget"
+        }
+      ]
+    ]
+  ],
+  "max_charge_rate": 360,
+  "results": [
+    {
+      "id": "minecraft:iron_nugget",
+      "count": 1,
+      "chance": 1.0
+    }
+  ]
+}

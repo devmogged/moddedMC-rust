@@ -325,12 +325,15 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
         return NativeBlockLootResult::Keep;
     };
     let Some(storage) = storage(drop.state) else {
-        return crate::tanks::portable(drop.state, drop.stack, saved)
+        return crate::barrel_material_brush::decorate_holder(drop.state, drop.stack, saved)
+            .or_else(|| crate::tanks::portable(drop.state, drop.stack, saved))
             .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
     let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
     let item = named.or(decorated);
+    let item =
+        crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
     let result = if has_portable_contents(storage, saved) {
         attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
@@ -375,7 +378,9 @@ pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Ve
     let decorated = wood::decorate_drop(state, storage, &item);
     let item = decorated.as_deref().unwrap_or(&item);
     let named = names::decorate_item(item, saved);
-    attach(storage, named.as_deref().unwrap_or(item), saved)
+    let item = named.as_deref().unwrap_or(item);
+    let tinted = crate::decoration::decorate_drop(item, saved);
+    attach(storage, tinted.as_deref().unwrap_or(item), saved)
 }
 
 fn attach(storage: &Storage, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
@@ -401,6 +406,8 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
         let decorated = wood::decorate_drop(state, storage, &base);
         let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
         let item = named.or(decorated);
+        let item =
+            crate::decoration::decorate_drop(item.as_deref().unwrap_or(&base), &saved).or(item);
         if storage.family == Family::Shulker
             && let Some(color) = saved_color(&saved)
         {

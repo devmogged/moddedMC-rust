@@ -32,23 +32,39 @@ DOC_NAMES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md",
              "DESIGN.md", "PRODUCT.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md"}
 
 
+# These exact tools do not feed Cargo, the runtime resource pack, or the boot
+# runner. Unknown scripts remain fail-closed. Importer changes can still affect
+# generated package/fixture inputs and are reported for package review.
+AUDITED_AUXILIARY_PATHS = {
+    "scripts/ReadPortHooks.java",
+    "scripts/ReadRegistrations.java",
+    "scripts/verify_runtime_receipt.py",
+    "scripts/test_verify_runtime_receipt.py",
+}
+
+
 def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root).decode("utf-8")
 
 
 def note_changes(paths, *, host):
-    docs, relevant, scoped, qa = [], [], [], []
+    docs, relevant, scoped, qa, outputs = [], [], [], [], []
     for path in paths:
+        if (path.startswith("tests/fixtures/port-import/")
+                or re.match(r"mods/[^/]+/resources/", path)):
+            outputs.append(path)
         if path in DOC_NAMES or (path.startswith("docs/") and path.endswith(".md")):
             docs.append(path)
         elif host and path.startswith("mods/"):
             scoped.append(path)
-        elif path.startswith(("tests/", "scripts/port_", "scripts/test_port_")):
+        elif (path in AUDITED_AUXILIARY_PATHS
+              or path.startswith(("tests/", "scripts/port_", "scripts/test_port_"))):
             qa.append(path)
         else:
             relevant.append(path)
     return {"docs": sorted(docs), "runtime_or_unclassified": sorted(relevant),
-            "separately_packaged_mods": sorted(scoped), "qa_and_importer": sorted(qa)}
+            "separately_packaged_mods": sorted(scoped), "qa_and_importer": sorted(qa),
+            "package_or_fixture_outputs": sorted(outputs)}
 
 
 def artifact_path(root, rel, *, host):
@@ -166,6 +182,12 @@ def checkout_engine(root):
     return {"root_head": head, "nested_head": actual}
 
 
+def package_inputs_match(changes):
+    # Generated assets or fixtures may depend on an importer change.
+    return not (changes["runtime_or_unclassified"] or changes["qa_and_importer"]
+                or changes["package_or_fixture_outputs"])
+
+
 def verify(root, receipt, base, approved=()):
     old = recorded_commit(root, receipt["root"])
     new = object_id(root, base + "^{commit}")
@@ -182,6 +204,7 @@ def verify(root, receipt, base, approved=()):
                        for key, name in (("host", "pack-dev.exe"),
                                          ("bot", "moddedmc-bot.exe"))}}
     host["input_match"] = not changes["runtime_or_unclassified"]
+    host["status"] = "host_compatible" if host["input_match"] else "host_inputs_need_review"
     packages = []
     for pkg in receipt.get("packages", []):
         mod = pkg["mod"]
@@ -192,8 +215,10 @@ def verify(root, receipt, base, approved=()):
         expect(root, f"{build}:api", pkg["api"])
         expect_engine(root, build, pkg["engine"])
         changes = scope(root, build, new, host=False)
+        matches = package_inputs_match(changes)
         packages.append({"mod": mod, "build": build, "changes": changes,
-                         "input_match": not changes["runtime_or_unclassified"],
+                         "input_match": matches,
+                         "status": "package_matches" if matches else "package_needs_review",
                          "tree": pkg["tree"], "engine": pkg["engine"], "api": pkg["api"],
                          "archive": archive_receipt(package_path(root, pkg["path"], approved), pkg)})
     return {"base": new, "checkout": checkout, "host": host, "packages": packages}

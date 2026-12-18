@@ -22,6 +22,16 @@ pub(crate) struct Edit {
     pub(crate) after: Vec<u8>,
 }
 
+/// Physical inventory slot supplying a held block-use stack.
+pub(crate) fn active_hand_slot(ctx: &UseBlock<'_>) -> Option<u32> {
+    let player = ctx.player?;
+    if ctx.main_hand {
+        player.player_selected_slot().filter(|slot| *slot < 9)
+    } else {
+        Some(40)
+    }
+}
+
 /// Debit the exact selected stack together with its destination entity.
 /// Block-use receives a detached stack copy; leave it unchanged so the
 /// vanilla use handler does not write that copy back over the host CAS.
@@ -78,6 +88,10 @@ impl<'a> HeldDebit<'a> {
     /// Some released devices consume the exact hand remainder even in
     /// creative mode, rather than using the Grid's infinite-material policy.
     pub(crate) fn new_consuming(ctx: &UseBlock<'a>, item: &Stack) -> Option<Self> {
+        if !ctx.main_hand {
+            let slot = active_hand_slot(ctx)?;
+            return Self::from_inventory_slot(ctx.player?, ctx.world, slot, item);
+        }
         let mut debit = Self::new(ctx, item)?;
         debit.creative = false;
         Some(debit)

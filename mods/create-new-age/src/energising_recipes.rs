@@ -1,11 +1,8 @@
 //! Reload-aware standalone energising recipes; transport integration is separate.
 use fastnbt::Value as Nbt;
-use moddedmc_api::{resources, stacks, tags};
+use moddedmc_api::resources;
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::{collections::HashMap, sync::Arc};
 
 #[derive(Debug, Clone)]
 pub struct Recipe {
@@ -23,7 +20,7 @@ struct Output {
 
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
-        let id = result.get("id")?.as_str()?;
+        let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
         let id = if id.contains(':') {
             id.to_owned()
         } else {
@@ -32,14 +29,6 @@ impl Output {
         if id == "minecraft:air" {
             return None;
         }
-        let count = match result.get("count") {
-            Some(value) => i32::try_from(value.as_i64()?).ok()?,
-            None => 1,
-        };
-        let chance = match result.get("chance") {
-            Some(value) => value.as_f64()? as f32,
-            None => 1.,
-        };
         // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
         if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
             return None;
@@ -91,6 +80,66 @@ pub fn required_energy(energy: i32, count: i32) -> i64 {
 }
 
 impl Recipe {
+    /// Snapshot the effective standalone recipe, not its reloadable resource id.
+    /// Create's Java behaviour retains the selected recipe while the item is held.
+    pub(crate) fn reservation(&self) -> Nbt {
+        let results = self
+            .results
+            .iter()
+            .map(|result| {
+                Nbt::Compound(HashMap::from([
+                    ("Stack".into(), Nbt::Compound(result.stack.clone())),
+                    ("Count".into(), Nbt::Int(result.count)),
+                    ("Chance".into(), Nbt::Float(result.chance)),
+                ]))
+            })
+            .collect();
+        Nbt::Compound(HashMap::from([
+            ("Version".into(), Nbt::Byte(1)),
+            ("Id".into(), Nbt::String(self.id.clone())),
+            ("Energy".into(), Nbt::Int(self.energy)),
+            ("Results".into(), Nbt::List(results)),
+        ]))
+    }
+
+    pub(crate) fn from_reservation(reservation: &Nbt) -> Option<Self> {
+        let Nbt::Compound(quote) = reservation else {
+            return None;
+        };
+        if quote.get("Version") != Some(&Nbt::Byte(1)) {
+            return None;
+        }
+        let Nbt::String(id) = quote.get("Id")? else {
+            return None;
+        };
+        let Nbt::Int(energy) = quote.get("Energy")? else {
+            return None;
+        };
+        let Nbt::List(results) = quote.get("Results")? else {
+            return None;
+        };
+        if id.is_empty() || *energy < 0 || !(1..=4).contains(&results.len()) {
+            return None;
+        }
+        let results = results.iter().map(|raw| {
+            let Nbt::Compound(raw) = raw else { return None };
+            let Nbt::Compound(stack) = raw.get("Stack")? else { return None };
+            let Nbt::Int(count) = raw.get("Count")? else { return None };
+            let Nbt::Float(chance) = raw.get("Chance")? else { return None };
+            if !matches!(stack.get("id"), Some(Nbt::String(id)) if id.contains(':') && id != "minecraft:air")
+                || stack.keys().any(|key| key != "id" && key != "components")
+                || stack.get("components").is_some_and(|v| !matches!(v, Nbt::Compound(_)))
+                || !(1..=99).contains(count) || !chance.is_finite() || *chance <= 0.
+            { return None }
+            Some(Output { stack: stack.clone(), count: *count, chance: *chance })
+        }).collect::<Option<_>>()?;
+        Some(Self {
+            id: id.clone(),
+            energy: *energy,
+            results,
+        })
+    }
+
     /// The released energiser rolls each result once, then multiplies its
     /// count by the entire transported input stack. Preserve components.
     pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
@@ -110,20 +159,6 @@ impl Recipe {
 #[derive(Default)]
 pub struct Book(HashMap<String, Vec<Arc<Recipe>>>);
 
-fn ingredient(value: &Value, tags: &mut impl FnMut(&str) -> Vec<String>) -> Option<Vec<String>> {
-    if let Some(list) = value.as_array() {
-        let mut items = Vec::new();
-        for value in list {
-            items.extend(ingredient(value, tags)?);
-        }
-        return Some(items);
-    }
-    if let Some(item) = value.get("item").and_then(Value::as_str) {
-        return Some(vec![item.to_owned()]);
-    }
-    value.get("tag").and_then(Value::as_str).map(tags)
-}
-
 impl Book {
     pub fn add(
         &mut self,
@@ -133,24 +168,13 @@ impl Book {
         validate_stack: impl Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != "create_new_age:energising" {
-            return None;
-        }
-        let energy = match raw.get("energy_needed") {
-            Some(v) => i32::try_from(v.as_i64()?).ok()?,
-            None => 0,
-        };
-        let inputs = raw.get("ingredients")?.as_array()?;
-        if inputs.len() != 1 {
-            return None;
-        }
-        let mut items = ingredient(&inputs[0], &mut tags)?;
+        let envelope = crate::release_machine_recipes::RecipeEnvelope::decode(&raw)?;
+        let energy = envelope.energy()?;
+        let mut items =
+            crate::release_machine_recipes::ingredient_items(envelope.input()?, &mut tags)?;
         items.sort_unstable();
         items.dedup();
-        let results = raw.get("results")?.as_array()?;
-        if results.is_empty() || results.len() > 4 {
-            return None;
-        }
+        let results = envelope.results()?;
         let results = results
             .iter()
             .map(|result| {
@@ -175,43 +199,143 @@ impl Book {
     }
 }
 
-static CACHE: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
-
 pub fn current() -> Option<Arc<Book>> {
-    let resources = resources::require().ok()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
+    crate::release_machine_recipes::current(resources::require().ok()?)
+}
+
+#[cfg(test)]
+mod result_tests {
+    use super::*;
+
+    #[test]
+    fn reload_override_resolves_nested_tag_and_scales_its_result() {
+        let mut book = Book::default();
+        book.add(
+            "create_new_age:energising/overcharged_diamond".into(),
+            include_bytes!(
+                "../../../tests/fixtures/machine-recipe-reload/data/create_new_age/recipe/energising/overcharged_diamond.json"
+            ),
+            |tag| {
+                assert_eq!(tag, "c:gems/diamond");
+                vec!["minecraft:diamond".into()]
+            },
+            |stack| !stack.is_empty(),
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:diamond").unwrap();
+        assert_eq!(required_energy(recipe.energy, 3), 30_000);
+        let output = recipe
+            .roll_stack(3, || panic!("certain output must not roll"))
+            .unwrap();
+        let [data] = output.as_slice() else {
+            panic!("expected exactly one result");
+        };
+        let native: HashMap<String, Nbt> = fastnbt::from_bytes(data).unwrap();
+        assert_eq!(
+            Nbt::Compound(native),
+            fastnbt::nbt!({"id": "minecraft:lapis_lazuli", "count": 3i32})
+        );
     }
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((previous, book)) = cache.as_ref()
-        && *previous == generation
-    {
-        return Some(Arc::clone(book));
+
+    #[test]
+    fn energising_envelope_defaults_energy_and_keeps_four_result_ceiling() {
+        use crate::release_machine_recipes::RecipeEnvelope;
+
+        let result = serde_json::json!({"id":"create_new_age:overcharged_diamond"});
+        let mut raw = serde_json::json!({
+            "type": "create_new_age:energising",
+            "ingredients": [{"item":"minecraft:diamond"}],
+            "results": vec![result.clone(); 4]
+        });
+        let parsed = RecipeEnvelope::decode(&raw).unwrap();
+        assert_eq!(parsed.energy(), Some(0));
+        assert_eq!(parsed.results().unwrap().len(), 4);
+        raw["results"].as_array_mut().unwrap().push(result);
+        assert!(RecipeEnvelope::decode(&raw).unwrap().results().is_none());
+        raw["energy_needed"] = serde_json::Value::Null;
+        assert!(RecipeEnvelope::decode(&raw).unwrap().energy().is_none());
     }
-    let tags = tags::require().ok()?;
-    let stacks = stacks::require().ok()?;
-    let mut book = Book::default();
-    let mut resolved = HashMap::new();
-    for id in resources.list("recipe")? {
-        if let Some(bytes) = resources.read(&id) {
+
+    #[test]
+    fn released_diamond_consumes_exact_energy_and_scales_one_default_output() {
+        let mut book = Book::default();
+        let source = br#"{
+            "type":"create_new_age:energising",
+            "energy_needed":10000,
+            "ingredients":[{"tag":"c:gems/diamond"}],
+            "results":[{"id":"create_new_age:overcharged_diamond"}]
+        }"#;
+        book.add(
+            "create_new_age:energising/overcharged_diamond".into(),
+            source,
+            |tag| {
+                assert_eq!(tag, "c:gems/diamond");
+                vec!["minecraft:diamond".into(), "minecraft:diamond".into()]
+            },
+            |encoded| !encoded.is_empty(),
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:diamond").unwrap();
+        assert_eq!(required_energy(recipe.energy, 3), 30_000);
+        let outputs = recipe
+            .roll_stack(3, || panic!("certain result must not roll"))
+            .unwrap();
+        let [bytes] = outputs.as_slice() else {
+            panic!("expected one output stack");
+        };
+        let output: HashMap<String, Nbt> = fastnbt::from_bytes(bytes).unwrap();
+        assert_eq!(
+            Nbt::Compound(output),
+            fastnbt::nbt!({"id": "create_new_age:overcharged_diamond", "count": 3i32})
+        );
+    }
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[test]
+    fn same_resource_id_can_have_two_distinct_paid_contracts() {
+        let load = |energy, id: &str, marker| {
+            let mut book = Book::default();
+            let json = serde_json::json!({
+                "type": "create_new_age:energising", "energy_needed": energy,
+                "ingredients": [{ "item": "minecraft:amethyst_shard" }],
+                "results": [{ "id": id, "count": 2, "chance": 1.,
+                    "components": { "minecraft:custom_data": { "Proof": marker } } }]
+            });
             book.add(
-                id,
-                &bytes,
-                |tag| {
-                    resolved
-                        .entry(tag.to_owned())
-                        .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                        .clone()
-                },
-                |stack| stacks.info(stack).is_some_and(|info| info.max_count > 0),
-            );
-        }
+                "test:same_id".into(),
+                json.to_string().as_bytes(),
+                |_| Vec::new(),
+                |_| true,
+            )
+            .unwrap();
+            book.matching("minecraft:amethyst_shard")
+                .unwrap()
+                .reservation()
+        };
+        let old = load(2000, "minecraft:quartz", 181);
+        let new = load(500, "minecraft:lapis_lazuli", 282);
+        assert_ne!(old, new);
+        let quote = Recipe::from_reservation(&old).unwrap();
+        assert_eq!(quote.energy, 2000);
+        let [stack]: [Vec<u8>; 1] = quote.roll_stack(2, || 0.).unwrap().try_into().unwrap();
+        let decoded: HashMap<String, Nbt> = fastnbt::from_bytes(&stack).unwrap();
+        assert_eq!(decoded["id"], Nbt::String("minecraft:quartz".into()));
+        assert_eq!(decoded["count"], Nbt::Int(4));
+        let Nbt::Compound(components) = &decoded["components"] else {
+            panic!("components lost")
+        };
+        let Nbt::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("custom data lost")
+        };
+        assert_eq!(custom["Proof"], Nbt::Int(181));
+        let Nbt::Compound(mut damaged) = new else {
+            unreachable!()
+        };
+        damaged.insert("Version".into(), Nbt::Byte(99));
+        assert!(Recipe::from_reservation(&Nbt::Compound(damaged)).is_none());
     }
-    if resources.generation() != generation {
-        return None;
-    }
-    let book = Arc::new(book);
-    *cache = Some((generation, Arc::clone(&book)));
-    Some(book)
 }

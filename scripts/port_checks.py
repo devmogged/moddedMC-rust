@@ -4,8 +4,10 @@ import graphlib
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 import time
+import tomllib
 import zipfile
 from collections import Counter, defaultdict, deque
 from copy import copy
@@ -13,6 +15,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_boot_assets
 import port_check_fixtures
 import port_check_steps
 import port_crafting
@@ -35,6 +38,19 @@ def support_pack(path):
     path = port_jar.safe_path(path)
     if path.stat().st_size > 64 * 1024:
         raise ValueError("package list exceeds 64 KiB")
+    if path.suffix == ".toml":
+        path = path.absolute()
+        if path.name != "pack.toml" or path.parent.parent != port_trial.ROOT / "packs":
+            raise ValueError("expected packs/<name>/pack.toml in this workspace")
+        with path.open("rb") as source:
+            mods = tomllib.load(source).get("mods")
+        if not isinstance(mods, dict) or not mods or not all(map(valid_package, mods)):
+            raise ValueError(f"{path}: expected a nonempty [mods] table of native packages")
+        # Validate declarations against the checkout, without opening or following supplied paths.
+        for name, port in port_trial.workspace_ports(mods).items():
+            if mods[name] != {"path": f"../../mods/{port.name}"}:
+                raise ValueError(f"{path}: expected local workspace path for {name}")
+        return set(mods)
     names, _ = port_jar.decode(path.read_bytes(), path)
     if (not isinstance(names, list) or not names or not all(map(valid_package, names))
             or len(names) != len(set(names))):
@@ -73,21 +89,17 @@ def packages(path):
 
 def workspace_dependencies(entries, names, helpers=()):
     """Only local scenarios can select reviewed test helpers alongside workspace mods."""
-    root = port_trial.ROOT / "mods"
-    for entry in entries:
-        port = Path(entry["port"])
-        name = port_probe.package_name(port)
-        if name in names and (name in helpers or port.absolute() != root / name):
-            raise ValueError(f"expected workspace port {root / name}, got {port}")
     for name in names:
         if not valid_package(name):
             raise ValueError(f"invalid workspace package {name!r}")
         if name in helpers:
             port_check_fixtures.source(name)
-            continue
-        path = port_jar.safe_path(root / name / "Cargo.toml")
-        if not path.is_file() or port_probe.package_name(path.parent) != name:
-            raise ValueError(f"missing workspace package {name} at {path}")
+    ports = port_trial.workspace_ports(set(names) - set(helpers))
+    for entry in entries:
+        port = Path(entry["port"])
+        name = port_probe.package_name(port)
+        if name in names and (name in helpers or port.absolute() != ports[name]):
+            raise ValueError(f"expected workspace port {ports.get(name, name)}, got {port}")
     path = port_trial.ROOT / "scripts/mod-dependencies.json"
     deps = port_jar.decode(path.read_bytes(), path)[0]
     if not isinstance(deps, dict):
@@ -138,6 +150,177 @@ def boot_scenario(names):
              "await 12 expect inventory ok slot 36 emerald 3", "bot quit", "stop",
              r"reject-log (?i)panicked|\[bot\] error|moddedmc: .*failed to register|registration failed, dependents skipped"]
     return ("\n".join(lines) + "\n").encode()
+
+
+# Exact messages observed in the isolated offline Java harness. Bedrock is disabled in
+# scenario.ps1. Don't mask other key failures, asset lookup errors or carrier exhaustion.
+BOOT_NOTICES = {
+    "WARN Pumpkin is currently under heavy development!",
+    "WARN The input is not a TTY; falling back to simple logger and ignoring `use_tty` setting",
+    "ERROR Failed to fetch Bedrock OIDC keys: Public key build failed: error sending request for url "
+    "(https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0)",
+}
+
+
+PACK_FETCH_PREFIX = "[bot] fetched content resource pack SHA-1"
+PACK_FETCH = re.compile(re.escape(PACK_FETCH_PREFIX) + r" ([0-9a-f]{40})")
+
+
+SHUTDOWN_START = "INFO Stopped accepting incoming connections"
+SHUTDOWN_QUEUE = re.compile(r"INFO schedule: waiting for ([0-9]{1,9}) generation tasks to finish")
+SHUTDOWN_JOIN_TIMEOUT = re.compile(r"WARN Timed out waiting for threads to join for [^\r\n]{1,4096}\.\Z")
+SHUTDOWN_WAIT = re.compile(r"WARN Still waiting for [0-9]{1,9} tasks to complete \(waited [0-9]{1,9}ms\)")
+
+
+def shutdown_receipt(boot, message, line):
+    """Summarize the marked shutdown, without changing diagnostic acceptance."""
+    if message == SHUTDOWN_START:
+        boot.setdefault("shutdown", dict(start_line=line, queued_generation_peak=None,
+                                         join_timeouts=0, task_wait_notices=0,
+                                         save_completed_line=None, stopped_line=None))
+    shutdown = boot.get("shutdown")
+    if shutdown is None or shutdown["stopped_line"] is not None:
+        return
+    if queued := SHUTDOWN_QUEUE.fullmatch(message):
+        shutdown["queued_generation_peak"] = max(shutdown["queued_generation_peak"] or 0, int(queued[1]))
+    elif SHUTDOWN_JOIN_TIMEOUT.fullmatch(message):
+        shutdown["join_timeouts"] += 1
+        shutdown.setdefault("first_join_timeout_line", line)
+    elif SHUTDOWN_WAIT.fullmatch(message):
+        # The wait notice does not itself identify the tasks; keep its count separate.
+        shutdown["task_wait_notices"] += 1
+    elif message == "INFO Completed save!":
+        shutdown["save_completed_line"] = shutdown["save_completed_line"] or line
+    elif message == "INFO The server has stopped.":
+        shutdown["stopped_line"] = line
+
+
+def boot_receipts(log, *, max_boots=None):
+    """Check the raw server log, not the runner's selected excerpts or an old cached pass."""
+    notices = BOOT_NOTICES | {f"WARN No level.dat in world, creating a new world with seed {port_trial.DEFAULT_SEED}"}
+    boots = []
+    staging = False
+    with log.open(encoding="utf-8-sig", errors="replace") as lines:
+        for number, line in enumerate(lines, 1):
+            # scenario.ps1 queues one contiguous block of actual file hashes before each launch.
+            if line.startswith("[mods] SHA256 "):
+                if not staging:
+                    if max_boots is not None and len(boots) >= max_boots:
+                        raise ValueError("too many staged boot receipts")
+                    boots.append(dict(packages={}, loaded=[], allowed=0, unexpected=0, diagnostics=[]))
+                    staging = True
+                hit = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) ([a-z][a-z0-9_-]{0,62})\.mmc", line.rstrip())
+                if not hit or hit[2] in boots[-1]["packages"]:
+                    raise ValueError(f"boot {len(boots)}, line {number}: invalid or duplicate package")
+                boots[-1]["packages"][hit[2]] = hit[1].lower()
+                continue
+            staging = False
+            if not boots:
+                raise ValueError("missing package hashes before the first server launch")
+            if line.startswith("[scenario] normal-stop"):
+                exited = re.fullmatch(r"\[scenario\] normal-stop exit-code=(-?[0-9]{1,10})", line.rstrip("\r\n"))
+                if not exited or not -(1 << 31) <= int(exited[1]) < (1 << 31):
+                    raise ValueError(f"boot {len(boots)}, line {number}: malformed process-exit receipt")
+                if "process_exit" in boots[-1]:
+                    raise ValueError(f"boot {len(boots)}, line {number}: duplicate process-exit receipt")
+                boots[-1]["process_exit"] = dict(line=number, code=int(exited[1]))
+                continue
+            if line.startswith(PACK_FETCH_PREFIX):
+                boot = boots[-1]
+                match = PACK_FETCH.fullmatch(line.rstrip("\r\n"))
+                if not match or "pack_fetch" in boot:
+                    boot["pack_fetch"] = None  # malformed or repeated; never guess
+                else:
+                    boot["pack_fetch"] = dict(line=number, sha1=match[1])
+                continue
+            if hit := re.search(r"\bINFO +moddedmc: loaded (\S+) \S+ from ", line):
+                boots[-1]["loaded"].append(hit[1])
+            message = re.sub(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+", "", line.strip())
+            if served := port_boot_assets.SERVED.fullmatch(message):
+                boot = boots[-1]
+                boot.setdefault("served_line", number)
+                if boot.setdefault("served_sha1", served[1]) != served[1]:
+                    boot["served_sha1"] = None  # ambiguous, never guess from other cached archives
+            if message == port_boot_assets.WARNING:
+                boots[-1]["placeholder_warning"] = True
+            shutdown_receipt(boots[-1], message, number)
+            if re.match(r"^(?:WARN|ERROR|FATAL)\b", message):
+                boot = boots[-1]
+                if message in (notices if len(boots) == 1 else BOOT_NOTICES):
+                    boot["allowed"] += 1
+                else:
+                    boot["unexpected"] += 1
+                    # Bound the report. The raw log retains every full message.
+                    if len(boot["diagnostics"]) < 8:
+                        boot["diagnostics"].append(dict(line=number, message=message[:300]))
+    for boot in boots:
+        boot["loaded"].sort()
+    return boots
+
+
+MAX_PARTIAL_BOOT_LOG = 32 << 20
+
+
+def retain_partial_boot(row, log):
+    """Read only the retained startup log after failure; never validate the run."""
+    try:
+        log = port_jar.safe_path(log)
+        if not log.is_file():
+            return
+        if log.stat().st_size > MAX_PARTIAL_BOOT_LOG:
+            row["boot_evidence"] = dict(status="unavailable", reason="retained log exceeds the partial review limit")
+            return
+        row["server_log_sha256"] = port_server.digest(log)
+        boots = boot_receipts(log, max_boots=2)
+        if not boots:
+            raise ValueError("no staged boots")
+    except (OSError, ValueError, RuntimeError):
+        row["boot_evidence"] = dict(status="unavailable", reason="missing or invalid staged boot receipts")
+        return
+    for boot in boots:
+        if boot.get("placeholder_warning"):
+            boot["placeholder_refs"] = port_boot_assets.unavailable("scenario ended before archive capture")
+    row.update(boots=boots, boot_evidence=dict(status="partial", recorded=len(boots)))
+
+
+def audit_boot(boots, expected, *, require_process_exit=False, require_resource_pack_fetch=False,
+               require_clean_served_pack=False):
+    """Validate after recording both launches, even when the first warning fails the run."""
+    if len(boots) != 2:
+        raise ValueError(f"expected two boots, recorded {len(boots)}")
+    for index, boot in enumerate(boots, 1):
+        if boot["packages"] != expected or boot["loaded"] != sorted(expected):
+            raise ValueError(f"boot {index}: staged or loaded packages differ from the selection")
+        if boot["diagnostics"]:
+            first = boot["diagnostics"][0]
+            raise ValueError(f"boot {index}, line {first['line']}: {first['message']}")
+        exited = boot.get("process_exit")
+        if require_process_exit and exited is None:
+            raise ValueError(f"boot {index}: missing normal-stop process-exit receipt")
+        if exited is not None and exited["code"] != 0:
+            raise ValueError(f"boot {index}, line {exited['line']}: server exited with {exited['code']}")
+        if require_resource_pack_fetch:
+            if not (served := boot.get("served_sha1")):
+                raise ValueError(f"boot {index}: missing or ambiguous server resource pack SHA-1")
+            if not (fetched := boot.get("pack_fetch")):
+                raise ValueError(f"boot {index}: missing or ambiguous bot resource pack fetch")
+            if fetched["sha1"] != served:
+                raise ValueError(f"boot {index}, line {fetched['line']}: bot resource pack SHA-1 differs from server")
+            offered = boot.get("served_line")
+            shutdown = boot.get("shutdown", {}).get("start_line")
+            if (offered is None or offered >= fetched["line"]
+                    or (shutdown is not None and fetched["line"] >= shutdown)
+                    or (exited is not None and fetched["line"] >= exited["line"])):
+                raise ValueError(f"boot {index}, line {fetched['line']}: pack fetch outside the boot's offer/shutdown window")
+
+        if require_clean_served_pack:
+            if boot.get("placeholder_warning"):
+                raise ValueError(f"boot {index}: server reported placeholder assets")
+            review = boot.get("placeholder_refs", {})
+            if review.get("status") != "scanned" or not review.get("files"):
+                raise ValueError(f"boot {index}: missing, invalid or empty served asset scan")
+            if review.get("matches") != 0:
+                raise ValueError(f"boot {index}: verified served pack contains placeholder references")
 
 
 def discover(patterns, subjects):
@@ -320,7 +503,16 @@ def select(entries, args):
         raw = boot_scenario(names)
         case = dict(scenario="pack-boot", sha256=hashlib.sha256(raw).hexdigest(),
                     packages=names, status="pending")
-        return dict(releases=releases, cases=[case], client=[], pack_boot=True)
+        if getattr(args, "pinned_asset_sources_only", False):
+            asset_mode = "pinned-sources-preflight"
+        else:
+            asset_mode = "packaged-only" if getattr(args, "packaged_assets_only", False) else "default-discovery"
+        report = dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
+        if getattr(args, "require_resource_pack_fetch", False):
+            report["require_resource_pack_fetch"] = True
+        if getattr(args, "require_clean_served_pack", False):
+            report["require_clean_served_pack"] = True
+        return report
     patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
     for name in explicit | discover(patterns, references):
@@ -461,6 +653,18 @@ def result(log, expected):
     return dict(status="passed")
 
 
+def verify_pinned_asset_receipt(releases, receipt):
+    """Recheck release bytes after staging and the ancestor scan, just before launch."""
+    for release in releases:
+        try:
+            digest = port_server.digest(Path(release["jar"]))
+        except OSError:
+            raise ValueError(f"{release['package']}: pinned asset JAR unavailable before launch") from None
+        if digest != release["sha256"]:
+            raise ValueError(f"{release['package']}: pinned asset JAR changed before launch")
+    return dict(receipt, verified_release_sha256={release["package"]: release["sha256"] for release in releases})
+
+
 def run(root, row, args, report):
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=root))
     (directory / "mods").mkdir()
@@ -498,13 +702,37 @@ def run(root, row, args, report):
             raise ValueError(f"{scenario.name} changed during selection")
         seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
         row["seed"] = int(seed[1]) if seed else port_trial.DEFAULT_SEED
-        jars = [r["jar"] for r in report["releases"]]
-        port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache, fail_fast=True)
+        packaged_only = report.get("asset_mode") == "packaged-only"
+        jars = [] if packaged_only else [r["jar"] for r in report["releases"]]
+
+        def capture_boot(world):
+            server_log = directory / "server.log"
+            shutil.copyfile(port_jar.safe_path(world / "scenario.log"), server_log)
+            row["server_log_sha256"] = port_server.digest(server_log)
+            row["boots"] = boot_receipts(server_log)
+            if len(row["boots"]) == 2:
+                port_boot_assets.annotate(world, row["boots"],
+                                          require_clean=report.get("require_clean_served_pack", False))
+            audit_boot(row["boots"], row["hashes"], require_process_exit=True,
+                       require_resource_pack_fetch=report.get("require_resource_pack_fetch", False),
+                       require_clean_served_pack=report.get("require_clean_served_pack", False))
+
+        capture = capture_boot if report.get("pack_boot") else None
+        preflight = {}
+        if report.get("asset_mode") == "pinned-sources-preflight":
+            def record_preflight(receipt):
+                row["asset_preflight"] = verify_pinned_asset_receipt(report["releases"], receipt)
+
+            preflight["pinned_asset_preflight"] = record_preflight
+        port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache,
+                                 fail_fast=True, capture=capture, packaged_assets_only=packaged_only, **preflight)
         if current_digest() != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
         row.update(status="failed", first=first_failure(log, error, steps=steps))
+        if report.get("pack_boot") and "boots" not in row:
+            retain_partial_boot(row, directory / "server.log")
     if steps and report.get("family"):
         row["observations"] = port_check_steps.observations(row, steps)
     row["seconds"] = round(time.monotonic() - start, 2)
@@ -578,6 +806,8 @@ def verify(entries, args):
         else:
             for row in report["cases"]:
                 print(row["scenario"], row.get("reason") or ", ".join(row["packages"]))
+            if report.get("pack_boot"):
+                print(f"Asset mode: {report['asset_mode']}")
             print(f"{report['counts'].get('pending', 0)} available, {report['counts'].get('blocked', 0)} blocked")
         return int(any(row["status"] == "blocked" for row in report["cases"]))
     parent = port_trial.ROOT / "cache/port-trials"
@@ -651,6 +881,14 @@ def replay(args, report):
         command.append("--" + family)
     if report.get("pack_boot"):
         command.append("--pack-boot")
+        if report.get("require_resource_pack_fetch"):
+            command.append("--require-resource-pack-fetch")
+        if report.get("require_clean_served_pack"):
+            command.append("--require-clean-served-pack")
+        if report.get("asset_mode") == "packaged-only":
+            command.append("--packaged-assets-only")
+        elif report.get("asset_mode") == "pinned-sources-preflight":
+            command.append("--pinned-asset-sources-only")
     for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package", "retry_from"):
         value = getattr(args, flag, None)
         for item in value if isinstance(value, list) else [value]:

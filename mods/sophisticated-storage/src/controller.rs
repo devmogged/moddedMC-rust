@@ -6,6 +6,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::ENTITY_SNEAKING,
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
@@ -39,6 +40,7 @@ static LAST_DEPOSIT: LazyLock<Mutex<Deposits>> = LazyLock::new(|| Mutex::new(Has
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
+    content.require_sneak_use()?;
     entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     multi_entity_cas::require_player().map(|_| ())
 }
@@ -65,6 +67,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         },
         None,
     )?;
+    content.allow_sneak_use(reg, ID)?;
     content.set_block_material(
         reg,
         ID,
@@ -168,6 +171,22 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
         }
         let player = event.player?;
         let snapshot = event.world.entity_snapshot(event.position)?;
+        // The native opt-in admits occupied crouch clicks to this callback.
+        // Only the material brush owns those clicks; other items keep vanilla
+        // fall-through, with no controller debounce or deposit side effects.
+        if player.flags() & ENTITY_SNEAKING != 0 {
+            let active = player.player_selected_slot()?;
+            let occupied = event.with_item
+                || player.player_inventory_stack(active).is_some()
+                || player.player_inventory_stack(OFF_HAND_SLOT).is_some();
+            if occupied {
+                return crate::barrel_material_brush::apply(event, &snapshot, true)
+                    .or(Some(BlockUseResult::Pass));
+            }
+        }
+        if let Some(result) = crate::paintbrush::apply_network(event, &snapshot) {
+            return Some(result);
+        }
         let time = event.world.game_time()?;
         let double = {
             let mut last = LAST_DEPOSIT.lock().ok()?;
@@ -273,7 +292,9 @@ fn plan(
     existing_only: bool,
 ) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>, bool)> {
     let container = Container::load(world, position)?;
-    if !shulkers::accepts(container.storage, stack) {
+    if crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || !shulkers::accepts(container.storage, stack)
+    {
         return None;
     }
     let mut inventory = container.inventory()?;

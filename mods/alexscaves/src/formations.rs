@@ -5,7 +5,9 @@ use moddedmc_api::{
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     block_ticks::{self, ScheduledBlock},
     content::{Content, World, placement},
-    fluid_world, items, loaded_volume, tags,
+    fluid_world,
+    interaction::{self, InteractionExtension, PreUseRay},
+    items, loaded_volume, tags,
 };
 
 use crate::{
@@ -137,7 +139,56 @@ pub(crate) fn register(
     }))
     .map_err(|_| RegistrationError::InvalidDefinition)?;
     defaults.set(registry, "alexscaves:volcanic_core", &volcanic_item)?;
+    let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    interaction
+        .require_extension(InteractionExtension::UseRayExchange)
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    interaction.on_pre_use_ray(registry, |ray| {
+        bottle_radon(ray) || crate::marine_snow::pre_use(ray)
+    })?;
     register_vents(content, physics, registry)
+}
+
+fn bottle_radon(ray: &PreUseRay<'_>) -> bool {
+    let (Some(&content), Some((pos, _))) = (CONTENT.get(), ray.block) else {
+        return false;
+    };
+    if !ray.may_build || ray.stack_nbt.is_empty() {
+        return false;
+    }
+    let mut state = [UNLOADED_STATE];
+    if !ray.world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+        return false;
+    }
+    let Some(selector) = content.describe_state(state[0]) else {
+        return false;
+    };
+    let Some((_, properties)) = vent_properties(&selector) else {
+        return false;
+    };
+    if property(properties, "smoke_type") != Some("3")
+        || property(properties, "spawning_particles") != Some("true")
+    {
+        return false;
+    }
+    let Ok(stack) =
+        fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(ray.stack_nbt)
+    else {
+        return false;
+    };
+    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == "minecraft:glass_bottle")
+    {
+        return false;
+    }
+    let Ok(result) = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "alexscaves:radon_bottle",
+        "count": 1i32,
+    })) else {
+        return false;
+    };
+    // The release attempts inventory insertion before shrinking the bottle.
+    // The host performs that order with the exact wire hand and clicked state.
+    ray.exchange(pos, state[0], &result)
 }
 
 fn register_vents(

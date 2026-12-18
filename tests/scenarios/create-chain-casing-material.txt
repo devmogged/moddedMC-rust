@@ -1,0 +1,56 @@
+# Create 6.0.10: both chain casings use andesite material but do not conduct.
+# CreateAddition's read-only material query inspects the actual registered states.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2507.5 106 2501.5 90 0
+await-cmd 30 ^Test passed && execute if loaded 2506 105 2500 if loaded 2510 107 2505
+cmd fill 2506 105 2500 2510 105 2505 minecraft:stone
+cmd fill 2506 106 2500 2510 109 2505 minecraft:air
+cmd setblock 2510 106 2501 create:creative_motor[facing=west]
+cmd tp tester 2507.5 106 2501.5 90 0
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with create:adjustable_chain_gearshift
+await 10 Replaced a slot on tester
+bot place 2509 105 2501 up
+await 5 \[bot\] sound: block\.stone\.place$
+await-cmd 8 ^Test passed && execute if block 2509 106 2501 create:adjustable_chain_gearshift[axis=x] if block 2509 106 2501 #minecraft:mineable/pickaxe if block 2509 106 2501 #minecraft:mineable/axe
+cmd item replace entity tester hotbar.0 with create:encased_chain_drive
+await 10 Replaced a slot on tester
+bot place 2509 105 2502 up
+await 5 \[bot\] sound: block\.stone\.place$
+await-cmd 8 ^Test passed && execute if block 2509 106 2502 create:encased_chain_drive[axis=x] if block 2509 106 2502 #minecraft:mineable/pickaxe if block 2509 106 2502 #minecraft:mineable/axe
+cmd setblock 2509 106 2504 minecraft:redstone_block
+cmd setblock 2509 106 2503 minecraft:repeater[facing=south,powered=true]
+await-cmd 8 ^Test passed && execute if block 2509 106 2503 minecraft:repeater[facing=south,powered=true] if block 2509 106 2502 create:encased_chain_drive[axis=x]
+
+# Prove the gearshift receives power directly before checking indirect isolation.
+cmd setblock 2509 106 2500 minecraft:redstone_block
+await-cmd 8 block data: 15$ && data get block 2509 106 2501 Signal
+cmd setblock 2509 106 2500 minecraft:air
+await-cmd 8 block data: 0$ && data get block 2509 106 2501 Signal
+await-cmd 8 ^Test passed && execute if block 2509 106 2501 create:adjustable_chain_gearshift[axis=x,powered=false] if block 2509 106 2503 minecraft:repeater[facing=south,powered=true]
+cmd createaddition_material 2509 106 2501
+cmd createaddition_material 2509 106 2502
+await-all 5 2509 106 2501 hardness=1\.5 resistance=6$ && 2509 106 2502 hardness=1\.5 resistance=6$
+
+# Mine each casing in Survival with the same unenchanted tool, then recover both drops.
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+await 10 Replaced a slot on tester
+bot dig start 2509 106 2502 west
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2509 106 2502 minecraft:air
+bot dig start 2509 106 2501 west
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2509 106 2501 minecraft:air
+cmd tp tester 2509.5 106 2501.9
+await-cmd 8 Found 1 matching item && clear tester create:encased_chain_drive 0
+await-cmd 8 Found 1 matching item && clear tester create:adjustable_chain_gearshift 0
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

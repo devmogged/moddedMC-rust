@@ -169,7 +169,7 @@ impl AssetRoots {
                         AssetRoot::Mmc(archive) => {
                             for file in archive.asset_paths() {
                                 if file.starts_with(&ns_prefix) {
-                                    files.entry(file.clone()).or_insert(index);
+                                    files.entry(file.to_string()).or_insert(index);
                                 }
                             }
                         }
@@ -274,9 +274,64 @@ fn blob_index_file_name(manifest_hash: &[u8; 32]) -> String {
 }
 
 fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Result<()> {
-    let mut temp = NamedTempFile::new_in(dir)?;
-    temp.write_all(bytes)?;
-    temp.persist(path).map_err(|error| error.error)?;
+    let context = |operation: &str, error: io::Error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "resource pack file {operation} '{}': {error}",
+                path.display()
+            ),
+        )
+    };
+    #[cfg(windows)]
+    let (directory, destination) = {
+        // tempfile's Windows persist calls MoveFileExW with the provided path.
+        // Use the existing directory's verbatim path for both ends of the rename.
+        let name = path
+            .file_name()
+            .filter(|_| path.parent() == Some(dir))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid pack cache path")
+            })?;
+        let directory =
+            fs::canonicalize(dir).map_err(|error| context("resolve cache for", error))?;
+        let destination = directory.join(name);
+        (directory, destination)
+    };
+    #[cfg(windows)]
+    let (dir, destination) = (directory.as_path(), destination.as_path());
+    #[cfg(not(windows))]
+    let destination = path;
+
+    let mut temp = NamedTempFile::new_in(dir).map_err(|error| context("create temp for", error))?;
+    temp.write_all(bytes)
+        .map_err(|error| context("write temp for", error))?;
+    temp.persist(destination)
+        .map_err(|error| context("persist", error.error))?;
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn catalog_atomic_write_handles_long_owned_windows_cache() -> io::Result<()> {
+    let target = FilePath::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    fs::create_dir_all(&target)?;
+    let scratch = tempfile::tempdir_in(target)?;
+    let cache = scratch.path().join("a".repeat(105)).join("b".repeat(65));
+    fs::create_dir_all(&cache)?;
+    let manifest = cache.join(manifest_file_name(&[7; 32]));
+    assert!(
+        manifest
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .count()
+            > 260
+    );
+    write_atomic_file(&cache, &manifest, b"first")?;
+    write_atomic_file(&cache, &manifest, b"second")?;
+    assert_eq!(fs::read(&manifest)?, b"second");
+    assert_eq!(fs::read_dir(&cache)?.count(), 1);
     Ok(())
 }
 

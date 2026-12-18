@@ -1,0 +1,1 @@
+{"type":"createaddition:charging","energy":300,"max_charge_rate":100,"ingredients":[{"item":"minecraft:amethyst_shard"}],"results":[{"id":"minecraft:lapis_lazuli","count":3}]}
