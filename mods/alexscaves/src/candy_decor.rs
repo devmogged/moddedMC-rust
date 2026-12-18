@@ -292,17 +292,19 @@ fn is_frosted(content: Content, state: u32) -> bool {
         .is_some_and(|name| name.split('[').next() == Some(FROSTED))
 }
 
-fn loses_frost(full_down_face: bool, frosting: bool, full_liquid: bool) -> bool {
-    full_down_face || frosting || full_liquid
+fn loses_frost(full_down_face: bool, can_occlude: bool, frosting: bool, full_fluid: bool) -> bool {
+    full_down_face && can_occlude && !frosting && !full_fluid
 }
 
 // LiquidBlock encodes source in row 0, amounts 7..1 in 1..=7, and
 // all eight falling rows in 8..=15 as amount 8, even for registered fluids.
-// Gate on the native liquid-block bit so waterlogged furniture never qualifies.
-fn full_liquid_cover(liquid_block: bool, source: bool, description: &str) -> bool {
-    liquid_block
-        && (source
-            || description
+// A waterlogged block also contains amount eight; only interpret the level
+// property as a falling-fluid encoding when the host identifies a liquid block.
+fn full_fluid(source: bool, waterlogged: bool, liquid_block: bool, description: &str) -> bool {
+    source
+        || waterlogged
+        || (liquid_block
+            && description
                 .split_once('[')
                 .and_then(|(_, properties)| properties.strip_suffix(']'))
                 .and_then(|properties| {
@@ -323,10 +325,19 @@ fn unfrosted_state(world: World<'_>, pos: Pos, state: u32) -> Option<u32> {
     let cover = crate::FLUIDS.get()?.inspect(world, above)?;
     let cover_state = content.describe_state(cover.state)?;
     let frosting = cover_state.split('[').next() == Some(FROSTING);
-    let full_liquid = full_liquid_cover(cover.liquid_block, cover.source, &cover_state);
-    loses_frost(world.face_sturdy(above, 0), frosting, full_liquid)
-        .then(|| content.state(CHOCOLATE_DEFAULT))
-        .flatten()
+    loses_frost(
+        world.face_sturdy(above, 0),
+        world.block_can_occlude(above)?,
+        frosting,
+        full_fluid(
+            cover.source,
+            cover.waterlogged,
+            cover.liquid_block,
+            &cover_state,
+        ),
+    )
+    .then(|| content.state(CHOCOLATE_DEFAULT))
+    .flatten()
 }
 
 struct FrostedChocolate;
@@ -350,35 +361,44 @@ pub(crate) fn unfrost_loaded(world: World<'_>, pos: Pos, state: u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{full_liquid_cover, loses_frost};
+    use super::{full_fluid, loses_frost};
 
     #[test]
-    fn amount_eight_includes_only_source_or_native_falling_rows() {
+    fn amount_eight_includes_source_waterlogging_and_native_falling_rows() {
         for level in 0..=16 {
             let water = format!("minecraft:water[level={level}]");
             assert_eq!(
-                full_liquid_cover(true, level == 0, &water),
+                full_fluid(level == 0, false, true, &water),
                 level == 0 || (8..=15).contains(&level)
             );
-            assert!(!full_liquid_cover(false, level == 0, &water));
+            assert!(!full_fluid(false, false, false, &water));
         }
-        assert!(full_liquid_cover(
-            true,
+        assert!(full_fluid(
             false,
+            false,
+            true,
             "alexscaves:purple_soda[level=13]"
         ));
-        assert!(!full_liquid_cover(
+        assert!(!full_fluid(
+            false,
+            false,
+            true,
+            "alexscaves:purple_soda[level=broken]"
+        ));
+        assert!(full_fluid(
+            false,
             true,
             false,
-            "alexscaves:purple_soda[level=broken]"
+            "minecraft:glass_pane[waterlogged=true]"
         ));
     }
 
     #[test]
-    fn each_exact_cover_branch_converts_without_requiring_the_other_two() {
-        assert!(!loses_frost(false, false, false));
-        assert!(loses_frost(true, false, false));
-        assert!(loses_frost(false, true, false));
-        assert!(loses_frost(false, false, true));
+    fn only_a_full_occluding_cover_without_either_exemption_removes_frost() {
+        assert!(loses_frost(true, true, false, false));
+        assert!(!loses_frost(false, true, false, false));
+        assert!(!loses_frost(true, false, false, false));
+        assert!(!loses_frost(true, true, true, false));
+        assert!(!loses_frost(true, true, false, true));
     }
 }

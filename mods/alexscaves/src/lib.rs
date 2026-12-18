@@ -124,6 +124,7 @@ impl Mod for AlexsCaves {
         content::placement::require()?;
         primordial_flora::require(content)?;
         moddedmc_api::loaded_volume::require_cell_replace()?;
+        content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;

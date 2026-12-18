@@ -29,20 +29,24 @@ await 12 \[bot\] teleported to .*1032\.5.*1026\.5
 cmd setblock 1032 106 1029 minecraft:glass_pane
 bot use 1032 104 1029 up
 await-cmd 8 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_frosted_chocolate if block 1032 106 1029 minecraft:glass_pane if data entity terrain Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:83}}}]
-# Frozen ticks keep each exact liquid state in place while neighbor updates run.
+# Freeze fluid ticks so each cover witness is evaluated in its exact state.
 cmd tick freeze
 await 8 The game is frozen
 cmd setblock 1032 106 1029 minecraft:glass_pane[waterlogged=true]
-await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:glass_pane[waterlogged=true] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:glass_pane[waterlogged=true]
+await-cmd 5 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1032 106 1029 minecraft:glass
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:glass if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1032 106 1029 alexscaves:block_of_frosting
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 alexscaves:block_of_frosting if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
 cmd setblock 1032 106 1029 minecraft:water[level=3]
 await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=3] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
 cmd setblock 1032 106 1029 minecraft:water[level=8]
-await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=8] if block 1032 105 1029 alexscaves:block_of_chocolate[axis=y]
-cmd setblock 1032 106 1029 minecraft:air
-cmd setblock 1032 105 1029 alexscaves:block_of_frosted_chocolate
-await-cmd 5 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=8] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
 cmd setblock 1032 106 1029 minecraft:water[level=0]
-await-cmd 5 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_chocolate[axis=y] if block 1032 106 1029 minecraft:water[level=0]
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=0] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1032 106 1029 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:stone if block 1032 105 1029 alexscaves:block_of_chocolate[axis=y] if data entity terrain Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:83}}}]
 cmd setblock 1032 106 1029 minecraft:air
 cmd tick unfreeze
 # Native placement with a full overhead cover converts without a second hand debit.

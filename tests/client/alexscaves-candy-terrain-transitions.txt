@@ -28,6 +28,14 @@ expect ^Test passed
 client look_at {"pos":[0.5,150.5,1.01]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
 client screenshot {"name":"candy-frosted-before-cover"}
+cmd setblock 0 151 1 minecraft:glass
+client wait_ticks {"ticks":10}
+cmd execute if block 0 151 1 minecraft:glass if block 0 150 1 alexscaves:block_of_frosted_chocolate
+expect ^Test passed
+cmd setblock 0 151 1 alexscaves:block_of_frosting
+client wait_ticks {"ticks":10}
+cmd execute if block 0 151 1 alexscaves:block_of_frosting if block 0 150 1 alexscaves:block_of_frosted_chocolate
+expect ^Test passed
 cmd setblock 0 151 1 minecraft:stone
 client wait_ticks {"ticks":10}
 cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}]
