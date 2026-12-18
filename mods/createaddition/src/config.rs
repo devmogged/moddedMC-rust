@@ -546,30 +546,6 @@ pub(crate) fn parse(root: &Value) -> Settings {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn generated_alternator_efficiency_keeps_both_endpoints_and_fallback() {
-        for (toml, expected) in [
-            ("", 0.75_f64),
-            ("[alternator]\ngenerator_efficiency = 0.01", 0.01),
-            ("[alternator]\ngenerator_efficiency = 1", 1.0),
-            ("[alternator]\ngenerator_efficiency = 0.5", 0.5),
-            ("[alternator]\ngenerator_efficiency = 0.009", 0.75),
-            ("[alternator]\ngenerator_efficiency = 1.001", 0.75),
-            ("[alternator]\ngenerator_efficiency = nan", 0.75),
-        ] {
-            let root: Value = toml::from_str(toml).unwrap();
-            assert_eq!(
-                parse(&root).generator_efficiency.to_bits(),
-                expected.to_bits()
-            );
-        }
-    }
-}
-
 pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("createaddition-common.toml");
@@ -599,4 +575,28 @@ pub fn load() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_alternator_efficiency_keeps_both_endpoints_and_fallback() {
+        for (toml, expected) in [
+            ("", 0.75_f64),
+            ("[alternator]\ngenerator_efficiency = 0.01", 0.01),
+            ("[alternator]\ngenerator_efficiency = 1", 1.0),
+            ("[alternator]\ngenerator_efficiency = 0.5", 0.5),
+            ("[alternator]\ngenerator_efficiency = 0.009", 0.75),
+            ("[alternator]\ngenerator_efficiency = 1.001", 0.75),
+            ("[alternator]\ngenerator_efficiency = nan", 0.75),
+        ] {
+            let root: Value = toml::from_str(toml).unwrap();
+            assert_eq!(
+                parse(&root).generator_efficiency.to_bits(),
+                expected.to_bits()
+            );
+        }
+    }
 }

@@ -195,25 +195,6 @@ fn parse(root: &Value) -> Settings {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn generated_stress_conversion_keeps_finite_range_and_fallback() {
-        for (toml, expected) in [
-            ("", 0.029296875_f64),
-            ("suToEnergy = 0", 0.0),
-            ("suToEnergy = 0.03125", 0.03125),
-            ("suToEnergy = 1.7976931348623157e308", f64::MAX),
-            ("suToEnergy = -0.000001", 0.029296875),
-            ("suToEnergy = inf", 0.029296875),
-        ] {
-            let root: Value = toml::from_str(toml).unwrap();
-            assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
-        }
-    }
-}
 pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("server.toml");
@@ -240,4 +221,24 @@ pub fn load() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_stress_conversion_keeps_finite_range_and_fallback() {
+        for (toml, expected) in [
+            ("", 0.029296875_f64),
+            ("suToEnergy = 0", 0.0),
+            ("suToEnergy = 0.03125", 0.03125),
+            ("suToEnergy = 1.7976931348623157e308", f64::MAX),
+            ("suToEnergy = -0.000001", 0.029296875),
+            ("suToEnergy = inf", 0.029296875),
+        ] {
+            let root: Value = toml::from_str(toml).unwrap();
+            assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
+        }
+    }
 }
