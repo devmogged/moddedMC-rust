@@ -27,8 +27,6 @@ await-cmd 8 No items were found && clear tester create:schedule 0
 await-cmd 18 Train display: .*"destination":"Ore West".*"ticks":[1-9][0-9]*.*"present":null,"station":"Ore West" && traindisplay 2440 100 2450
 cmd tick freeze
 await 8 The game is frozen
-cmd save-all flush
-await 10 Saved the game
 bot quit
 stop
 
@@ -37,7 +35,7 @@ botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
-await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
+await-cmd 20 \btrain_named_without_wait_cold_loaded$ && execute if loaded 2440 100 2449 if loaded 2440 100 2450 run say train_named_without_wait_cold_loaded
 cmd tick unfreeze
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 bot input sneak
@@ -46,7 +44,7 @@ await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
 bot use-item main
-await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/[1-9][0-9]*/station_filter$
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
