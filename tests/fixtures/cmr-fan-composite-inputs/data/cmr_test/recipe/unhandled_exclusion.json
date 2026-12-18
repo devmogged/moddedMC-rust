@@ -1,0 +1,31 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {
+      "type": "neoforge:difference",
+      "base": {
+        "item": "minecraft:gravel"
+      },
+      "subtracted": {
+        "type": "cmr_test:unknown_guard",
+        "item": "minecraft:gravel"
+      }
+    },
+    {
+      "item": "minecraft:oak_fence"
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:emerald",
+        "count": 4,
+        "components": {
+          "minecraft:custom_data": {
+            "Marker": 7899
+          }
+        }
+      }
+    }
+  ]
+}

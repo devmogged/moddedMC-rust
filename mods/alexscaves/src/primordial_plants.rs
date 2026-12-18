@@ -10,7 +10,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    galena::{Material, register_block, whole_block},
+    galena::{Material, register_passive_block, whole_block},
 };
 
 enum Ground {
@@ -117,7 +117,7 @@ pub(crate) fn register(
         } else {
             vec![whole_block(plant.path, plant.physical)]
         };
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -182,7 +182,7 @@ pub(crate) fn register_pot(
     const TEMPLATE: &str = "minecraft:potted_poppy";
     let potted = format!("potted_{path}");
     let pot = format!("alexscaves:{potted}");
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,

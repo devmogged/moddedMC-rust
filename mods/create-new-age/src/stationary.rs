@@ -193,13 +193,7 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
     }
     let accepted = sink.accept(reserved);
     let refund = reserved - accepted;
-    if refund > 0
-        && (!world
-            .entity_snapshot(pos)
-            .is_some_and(|s| s.incarnation == before.incarnation)
-            || crate::energising::transfer_energy(content, world, pos, refund, true, Write::Direct)
-                != refund)
-    {
+    if refund > 0 && !crate::energising::refund_delivery(content, world, pos, &before, refund) {
         moddedmc_api::error("New Age energiser extraction refund failed");
     }
     accepted

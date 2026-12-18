@@ -5,6 +5,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_blocks
 import port_books
 import port_breeding
 import port_diets
@@ -18,20 +19,24 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_native
+import port_landings
 import port_layouts
 import port_menu_slots
 import port_mob_sounds
 import port_modules
 import port_motion
+import port_recipes
 import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_trades
 import port_triggers
 from port_jar import Release, changed_files, decode, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None):
+def generated(entry, goals, *, products=None, peers=None, settings_bindings=None):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
@@ -81,6 +86,38 @@ def generated(entry, goals, *, products=None, peers=None):
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "persisted":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_blocks.saved_module(chosen, policy)
+                row.update(fields=len(chosen["primary"]) + sum(map(len, chosen["profiles"].values()))
+                           if "profiles" in policy else len(chosen), owner=policy["owner"])
+                if products is not None:
+                    products["persisted_source"] = chosen
+            elif name == "catalog":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_native.catalog_module(chosen)
+                row.update(registrations=len(chosen))
+            elif name == "machine":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during machine recipe analysis")
+                chosen = port_recipes.machine_recipe_policy(release, policy)
+                expected = port_recipes.machine_recipe_module(chosen)
+                row.update(families=chosen["types"])
+                if codec := chosen.get("codec"):
+                    _, _, ingredient, result = port_recipes.selected_machine_codec(chosen)
+                    row["profiles"] = dict(codec=codec, ingredient=ingredient, result=result)
+                elif profiles := {key: chosen[key] for key in ("ingredient", "result") if key in chosen}:
+                    row["profiles"] = profiles
+            elif name == "trade":
+                policy, _ = decode(rules.read_bytes(), rules)
+                report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])
+                chosen = port_trades.select(report, methods, policy)
+                expected = port_trades.module(chosen)
+                row.update(registrations=len(chosen), handlers=sorted(v["handler"] for v in policy.values()))
             elif name == "trigger":
                 files = port_triggers.generate(entry["jar"], port, digest=entry["sha256"], peers=peers)
                 expected = files.pop(output)
@@ -119,8 +156,9 @@ def generated(entry, goals, *, products=None, peers=None):
                 source = evidence["owners"][policy["owner"]]
                 if proof:
                     pending = source["review"]
+                    names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
                     source = dict(source, provider_sha256=proof["sha256"],
-                                  provider={k: chosen[k] for k in pending if k in chosen},
+                                  provider={k: chosen[k] for k in names},
                                   review={k: v for k, v in pending.items() if k not in chosen})
                 row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
                            owner=policy["owner"], source=source)
@@ -216,9 +254,80 @@ def generated(entry, goals, *, products=None, peers=None):
                     products[name] = expected
                     if resources:
                         products[f"{name}_resources"] = resources
+                if name == "settings" and settings_bindings is not None and not changes:
+                    settings_bindings.update(chosen)
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
+
+
+def item_ray_plan(events):
+    """A review queue, not a list of verified vanilla behaviour."""
+    for site, entry in events.get("triage", {}).items():
+        if "item_ray" not in entry:
+            continue
+        action = events.get("actions", {}).get(site, {})
+        if entry["evidence"] == "stale":
+            action = {}
+        owner = site.partition(".")[0]
+        yield site, dict(**entry, settings=sorted(events["config"].get(owner, {})),
+                         gap=action.get("mechanic"), checks=action.get("scenarios", []))
+
+
+def setting_read_plan(events, chosen):
+    """Relate inspected field reads to generated values. Never credit a sibling hook."""
+    selected = {f"{row['declaring']}.{row['keys'][0]}:{row['descriptor'].partition(':')[2]}": name
+                for name, row in chosen.items() if "declaring" in row}
+    for site, entry in events.get("triage", {}).items():
+        if "settings_reads" not in entry and "settings_review" not in entry:
+            continue
+        action = events.get("actions", {}).get(site, {}) if entry["evidence"] != "stale" else {}
+        reads = {field: dict(data, generated=field in selected)
+                 for field, data in entry.get("settings_reads", {}).items()}
+        native = {field: selected[field] for field in reads if field in selected}
+        paths = {field: chosen[name]["config_path"] for field, name in native.items() if "config_path" in chosen[name]}
+        checks = action.get("scenarios", []) if "settings_review" not in entry else []
+        yield site, dict(entry, settings_reads=reads, native_fields=native, gap=action.get("mechanic"),
+                         config_paths=paths, checks=checks, review=action.get("review"))
+
+
+def merchant_trade_plan(events, report, setting_reads, settings):
+    """Tie proven guards and fixed sales to exact subscribers, not runtime coverage."""
+    surveyed = {row["handler"]: row for row in report["offers"]}
+    subscribers = Counter(port_actions.key(hook) for hook in events["hooks"] if hook["kind"] == "subscriber")
+    for site, hook in events.get("triage", {}).items():
+        targets = port_trades.GUARDED_EVENTS.keys() & set(hook["targets"])
+        if not targets:
+            continue
+        plan = {key: hook[key] for key in ("activity", "evidence", "operations")}
+        if hook["activity"] in ("client_only", "disabled", "ambiguous"):
+            yield site, dict(plan, status="not_selected")
+            continue
+        if (len(targets) != 1 or subscribers[site] != 1 or hook["kinds"] != ["subscriber"]
+                or hook.get("sdk_review") or hook["operations"] != [port_trades.GUARDED_EVENTS[next(iter(targets))]]):
+            yield site, dict(plan, status="review", reason="expected one exact merchant subscriber")
+            continue
+        body = surveyed.get(site, {})
+        gate = body.get("config_guard")
+        if gate is None:
+            yield site, dict(plan, status="review", reason=body.get("guard_review", "no proven trade guard"))
+            continue
+        field = gate["field"]
+        linked = setting_reads.get(site, {})
+        path = linked.get("config_paths", {}).get(field)
+        setting = settings.get(linked.get("native_fields", {}).get(field), {})
+        value = setting.get("defaults", [])
+        config = dict(gate)
+        if path and len(value) == 1 and type(value[0]) is bool:
+            config.update(path=path, default=value[0])
+        action = events.get("actions", {}).get(site, {}) if hook["evidence"] != "stale" else {}
+        candidate = dict(plan, status="static_only", config=config, method_sha256=body["method_sha256"],
+                         gap=action.get("mechanic"), checks=action.get("scenarios", []))
+        if sales := body.get("fixed_sales"):
+            candidate.update(pool=sales["pool"], offers=sales["offers"], offer_status="fixed_sales")
+        else:
+            candidate.update(offer_status="review", offer_review=body.get("sales_review", "guard only"))
+        yield site, candidate
 
 
 def goal_report(row, port, gaps, outputs):
@@ -305,7 +414,8 @@ def build(data, native, entries):
             if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
-        outputs = list(generated(entry, ai, peers=peers))
+        settings = {}
+        outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)
@@ -324,6 +434,17 @@ def build(data, native, entries):
             drift.append(dict(problem, port=port))
             outputs.append(problem)
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
+        if rays := dict(item_ray_plan(events)):
+            event_counts["item_rays"] = rays
+        bindings = dict(setting_read_plan(events, settings))
+        if bindings:
+            event_counts["setting_reads"] = bindings
+        if any(port_trades.GUARDED_EVENTS.keys() & set(hook["targets"]) for hook in events["triage"].values()):
+            survey, _ = port_trades.scan(entry["jar"], expected=entry["sha256"])
+            event_counts["merchant_trades"] = dict(merchant_trade_plan(events, survey, bindings, settings))
+        if any(port_landings.TARGETS.intersection(hook["targets"]) for hook in events["triage"].values()):
+            landings = port_landings.scan(entry["jar"], expected=entry["sha256"])
+            event_counts["block_landings"] = dict(port_landings.plan(events, landings))
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
             event_counts["changes"] = events["changes"]

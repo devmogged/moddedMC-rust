@@ -1,5 +1,6 @@
 //! Live CMR smithing press. Create owns belt stacks and kinetic network;
 //! the press proposes complete machine NBT and exact smithing results.
+mod automation;
 mod inventory_break;
 
 use std::{
@@ -9,7 +10,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, containers,
     content::{
         self, Block, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State, World,
     },
@@ -37,6 +38,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static TRANSPORT: OnceLock<TransportV2> = OnceLock::new();
 static ITEM_IO: OnceLock<ItemInput> = OnceLock::new();
+static MIXED: OnceLock<containers::MixedItemTransfer> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
@@ -94,6 +96,8 @@ pub(super) fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = TRANSACTIONS.set(transactions);
     let io = item_input::require()?;
     io.require_output()?;
+    io.require_hopper_transfer()?;
+    let _ = MIXED.set(containers::require_ticking_mixed_item_transfer()?);
     let _ = ITEM_IO.set(io);
     let _ = CRAFTING.set(moddedmc_api::crafting::require()?);
     Ok(())
@@ -233,8 +237,7 @@ pub(super) fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), Registr
         }
     }
     let io = ITEM_IO.get().ok_or(RegistrationError::InvalidDefinition)?;
-    io.register(reg, &[ID], insert)?;
-    io.register_output(reg, ID, 1, extract)?;
+    automation::register(reg, *io)?;
     inventory_break::register(reg)
 }
 
@@ -266,6 +269,9 @@ fn slot(data: &Tag, which: Slot) -> Option<Option<Tag>> {
     let Value::Compound(inv) = value else {
         return None;
     };
+    if inv.get("Size").is_some_and(|size| size != &Value::Int(1)) {
+        return None;
+    }
     let Some(items) = inv.get("Items") else {
         return Some(None);
     };
@@ -285,7 +291,7 @@ fn slot(data: &Tag, which: Slot) -> Option<Option<Tag>> {
     Some(Some(item))
 }
 
-fn set_slot(data: &mut Tag, which: Slot, stack: Option<Tag>) {
+fn set_slot(data: &mut Tag, which: Slot, stack: Option<Tag>) -> Option<()> {
     let items = stack
         .into_iter()
         .map(|mut item| {
@@ -293,21 +299,31 @@ fn set_slot(data: &mut Tag, which: Slot, stack: Option<Tag>) {
             Value::Compound(item)
         })
         .collect();
-    data.insert(
-        which.key().into(),
-        Value::Compound(HashMap::from([
-            ("Size".into(), Value::Int(1)),
-            ("Items".into(), Value::List(items)),
-        ])),
-    );
+    // Preserve extension tags owned by data packs or other integrations.
+    let field = data
+        .entry(which.key().into())
+        .or_insert_with(|| Value::Compound(Tag::new()));
+    let Value::Compound(inv) = field else {
+        return None;
+    };
+    inv.insert("Size".into(), Value::Int(1));
+    inv.insert("Items".into(), Value::List(items));
+    Some(())
 }
 
 fn debit(data: &mut Tag, which: Slot) -> Option<()> {
     let mut item = slot(data, which)??;
     let n = count(&item);
     item.insert("count".into(), Value::Int(n - 1));
-    set_slot(data, which, (n > 1).then_some(item));
-    Some(())
+    set_slot(data, which, (n > 1).then_some(item))
+}
+
+// Older hand-written saves can omit the empty patch. Compare the remaining
+// fields exactly, including any nonempty component patch.
+fn canonical(mut item: Tag) -> Tag {
+    item.entry("components".into())
+        .or_insert_with(|| Value::Compound(Tag::new()));
+    item
 }
 
 fn press(data: &Tag) -> SmithingPress {
@@ -424,69 +440,6 @@ fn save(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag) -> bool {
     fastnbt::to_bytes(data).is_ok_and(|nbt| world.compare_entity(pos, old, &nbt))
 }
 
-fn insert(offer: item_input::Offer<'_>) -> u32 {
-    let Some(which) = Slot::side(offer.face) else {
-        return 0;
-    };
-    let Some((old, mut data)) = load(offer.world, offer.position) else {
-        return 0;
-    };
-    if old.state != offer.state {
-        return 0;
-    }
-    let Ok(incoming) = fastnbt::from_bytes::<Tag>(offer.stack) else {
-        return 0;
-    };
-    if count(&incoming) <= 0 {
-        return 0;
-    }
-    let Some(stacks) = STACKS.get() else {
-        return 0;
-    };
-    let Some(info) = stacks.info(offer.stack) else {
-        return 0;
-    };
-    let Some(existing) = slot(&data, which) else {
-        return 0;
-    };
-    let next = match existing {
-        None if info.max_count > 0 => one(incoming),
-        Some(mut item)
-            if one(item.clone()) == one(incoming) && count(&item) < info.max_count as i32 =>
-        {
-            let n = count(&item);
-            item.insert("count".into(), Value::Int(n + 1));
-            item
-        }
-        _ => return 0,
-    };
-    set_slot(&mut data, which, Some(next));
-    u32::from(offer.simulate || save(offer.world, offer.position, &old, &data))
-}
-
-fn extract(take: item_input::Take<'_>) -> Option<Vec<u8>> {
-    if take.slot != 0 {
-        return None;
-    }
-    let which = Slot::side(take.face)?;
-    let (old, mut data) = load(take.world, take.position)?;
-    if old.state != take.state {
-        return None;
-    }
-    let item = slot(&data, which)??;
-    let bytes = fastnbt::to_bytes(&one(item)).ok()?;
-    if let Some(expected) = take.expected {
-        if fastnbt::from_bytes::<Tag>(expected).ok()? != fastnbt::from_bytes::<Tag>(&bytes).ok()? {
-            return None;
-        }
-        debit(&mut data, which)?;
-        if !save(take.world, take.position, &old, &data) {
-            return None;
-        }
-    }
-    Some(bytes)
-}
-
 fn valid_role(world: World<'_>, which: Slot, stack: &[u8]) -> bool {
     // Released hand swaps query the active recipe manager. The sided
     // SmartInventory itself has no role predicate, so automation stays unrestricted.
@@ -550,7 +503,9 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         },
         None => Vec::new(),
     };
-    set_slot(&mut data, which, incoming);
+    if set_slot(&mut data, which, incoming).is_none() {
+        return BlockUseResult::Fail;
+    }
     let Ok(replacement) = fastnbt::to_bytes(&data) else {
         return BlockUseResult::Fail;
     };

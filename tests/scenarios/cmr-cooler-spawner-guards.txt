@@ -1,0 +1,67 @@
+# A rejected stacked click must not fall through to split delivery or block placement.
+# The valid retry consumes exactly one marked main-hand input. Creative keeps both.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1031 1026
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+cmd fill 1024 200 1024 1039 205 1039 minecraft:air
+cmd setblock 1031 201 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:snow_golem"}},Delay:1234s,RequiredPlayerRange:0s}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd clear tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with cmr:empty_snowman_cooler[minecraft:custom_data={Marker:88}] 2
+cmd item replace entity tester weapon.offhand with cmr:empty_snowman_cooler[minecraft:custom_data={Marker:89}] 2
+cmd item replace entity tester hotbar.8 with cmr:snowman_cooler[minecraft:custom_data={Marker:90}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"cmr:empty_snowman_cooler",count:2,components:{"minecraft:custom_data":{Marker:88}}}] if data entity tester Inventory[{Slot:-106b,id:"cmr:empty_snowman_cooler",count:2,components:{"minecraft:custom_data":{Marker:89}}}]
+await-cmd 10 ^Found 1 matching item && clear tester cmr:snowman_cooler 0
+# The far face is hidden. The ordinary item callback must also refuse.
+wait 1
+bot use 1031 201 1026 north main 0.5 0.62 0.0
+await 10 \[bot\] did: use 1031 201 1026 north
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1025 minecraft:air if block 1031 201 1027 minecraft:air unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+await-cmd 10 ^Found 4 matching item && clear tester cmr:empty_snowman_cooler 0
+await-cmd 10 ^Found 1 matching item && clear tester cmr:snowman_cooler 0
+# Adventure cannot spend a stacked input through this protected exchange.
+cmd gamemode adventure tester
+wait 0.5
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+await 10 \[bot\] did: use 1031 201 1026 south main
+wait 0.5
+await-cmd 10 ^Found 4 matching item && clear tester cmr:empty_snowman_cooler 0
+await-cmd 10 ^Found 1 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1027 minecraft:air unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+cmd gamemode survival tester
+wait 0.5
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+await-cmd 10 ^Found 2 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 10 ^Found 3 matching item && clear tester cmr:empty_snowman_cooler 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{Marker:88}}}] if data entity tester Inventory[{Slot:-106b,id:"cmr:empty_snowman_cooler",count:2,components:{"minecraft:custom_data":{Marker:89}}}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:8b,id:"cmr:snowman_cooler",count:1,components:{"minecraft:custom_data":{Marker:90}}}] if data entity tester Inventory[{Slot:1b,id:"cmr:snowman_cooler",count:1}]
+cmd gamemode creative tester
+wait 0.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 10 ^Found 3 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 10 ^Found 3 matching item && clear tester cmr:empty_snowman_cooler 0
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 minecraft:spawner if data block 1031 201 1026 SpawnData.entity{id:"minecraft:snow_golem"} unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Found 3 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 10 ^Found 3 matching item && clear tester cmr:empty_snowman_cooler 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{Marker:88}}}] if data entity tester Inventory[{Slot:-106b,id:"cmr:empty_snowman_cooler",count:2,components:{"minecraft:custom_data":{Marker:89}}}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:8b,id:"cmr:snowman_cooler",count:1,components:{"minecraft:custom_data":{Marker:90}}}] if data entity tester Inventory[{Slot:1b,id:"cmr:snowman_cooler",count:2}]
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 minecraft:spawner if data block 1031 201 1026 SpawnData.entity{id:"minecraft:snow_golem"} unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+await-cmd 10 1234s && data get block 1031 201 1026 Delay
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|failed to register|trapped|\[bot\] error

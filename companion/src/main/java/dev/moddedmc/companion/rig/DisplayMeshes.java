@@ -12,9 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.mixin.ItemRenderStateAccessor;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
@@ -24,7 +28,9 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.entity.Display.ItemDisplay;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.slf4j.LoggerFactory;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -36,6 +42,7 @@ public final class DisplayMeshes {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final int MAX_QUADS = 8192;
     private static volatile Map<Identifier, List<Layer>> definitions = Map.of();
+    private static volatile Map<Identifier, ItemGeometry> itemDefinitions = Map.of();
     private static final Map<Identifier, RenderType> additiveTypes = new ConcurrentHashMap<>();
 
     private DisplayMeshes() {}
@@ -120,7 +127,112 @@ public final class DisplayMeshes {
             }
         }
         definitions = Map.copyOf(next);
+        itemDefinitions = inventoryMeshes(manager, next);
         additiveTypes.clear();
+    }
+
+    private static Map<Identifier, ItemGeometry> inventoryMeshes(
+            ResourceManager manager, Map<Identifier, List<Layer>> meshes) {
+        var items = new HashMap<Identifier, ItemGeometry>();
+        String partPrefix = "moddedmc/parts/";
+        for (var entry : meshes.entrySet()) {
+            var id = entry.getKey();
+            if (!id.getPath().startsWith(partPrefix)
+                    || entry.getValue().stream().anyMatch(layer -> layer.rotation() != null || layer.scroll() != null))
+                continue;
+            String namespace = id.getNamespace();
+            String itemPath = id.getPath().substring(partPrefix.length());
+            String fallbackPath = "block/moddedmc/mesh_item/" + itemPath;
+            var fallback = Identifier.fromNamespaceAndPath(namespace, "models/" + fallbackPath + ".json");
+            if (manager.getResource(fallback).isEmpty()) continue;
+            var itemFile = Identifier.fromNamespaceAndPath(namespace, "items/" + itemPath + ".json");
+            var resource = manager.getResource(itemFile);
+            if (resource.isEmpty()) continue;
+            try (var stream = resource.orElseThrow().open()) {
+                var bytes = stream.readNBytes(4097);
+                if (bytes.length > 4096) continue;
+                var item = Identifier.fromNamespaceAndPath(namespace, itemPath);
+                var json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                if (meshItemModel(json, namespace + ":" + fallbackPath)) {
+                    items.put(item, new ItemGeometry(id, entry.getValue(), itemBounds(entry.getValue())));
+                }
+            } catch (Exception error) {
+                LoggerFactory.getLogger("moddedmc").warn("Invalid mesh item model {}", itemFile, error);
+            }
+        }
+        return Map.copyOf(items);
+    }
+
+    static boolean meshItemModel(JsonObject root, String fallback) {
+        if (root.size() != 1 || !(root.get("model") instanceof JsonObject model) || model.size() != 2)
+            return false;
+        return new com.google.gson.JsonPrimitive("minecraft:model").equals(model.get("type"))
+                && new com.google.gson.JsonPrimitive(fallback).equals(model.get("model"));
+    }
+
+    static Vector3fc[] itemBounds(List<Layer> layers) {
+        var min = new Vector3f(Float.POSITIVE_INFINITY);
+        var max = new Vector3f(Float.NEGATIVE_INFINITY);
+        for (var layer : layers) {
+            for (var quad : layer.quads()) {
+                for (var vertex : quad.vertices()) {
+                    var pos = new Vector3f(vertex.x() - .5f, vertex.y() - .5f, vertex.z() - .5f);
+                    min.min(pos);
+                    max.max(pos);
+                }
+            }
+        }
+        var bounds = new Vector3fc[8];
+        for (int i = 0; i < bounds.length; i++) {
+            bounds[i] = new Vector3f((i & 1) == 0 ? min.x : max.x,
+                    (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
+        }
+        return bounds;
+    }
+
+    record ItemGeometry(Identifier model, List<Layer> layers, Vector3fc[] bounds) {}
+
+    /** Replace only an explicitly opted-in fallback layer; retain its vanilla context transform. */
+    public static void decorateItem(ItemStackRenderState state, ItemStack stack) {
+        if (!Companion.negotiated() || stack.hasFoil()) return;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        var geometry = id == null ? null : itemDefinitions.get(id);
+        if (geometry == null) return;
+        var access = (ItemRenderStateAccessor) state;
+        if (access.moddedmc$layerCount() != 1) return;
+        var layer = access.moddedmc$layers()[0];
+        layer.setUsesBlockLight(true);
+        layer.setExtents(geometry::bounds);
+        layer.setupSpecialModel(MeshItemRenderer.INSTANCE, geometry);
+        state.appendModelIdentityElement(geometry);
+    }
+
+    private enum MeshItemRenderer implements SpecialModelRenderer<ItemGeometry> {
+        INSTANCE;
+
+        @Override
+        public ItemGeometry extractArgument(ItemStack stack) {
+            var id = stack.get(DataComponents.ITEM_MODEL);
+            return id == null ? null : itemDefinitions.get(id);
+        }
+
+        @Override
+        public void getExtents(java.util.function.Consumer<Vector3fc> output) {
+            // Actual item-layer extents are provided with the resolved geometry.
+        }
+
+        @Override
+        public void submit(ItemGeometry geometry, PoseStack pose, SubmitNodeCollector collector,
+                           int light, int overlay, boolean foil, int outline) {
+            if (geometry == null) return;
+            pose.pushPose();
+            // The OBJ starts at the block origin; item transforms are centered.
+            pose.translate(-.5f, -.5f, -.5f);
+            for (var layer : geometry.layers()) {
+                submitLayer(pose, collector, layer, layer.fullBright() ? 0xF000F0 : light, overlay, 1, 0, 0);
+            }
+            pose.popPose();
+        }
     }
 
     static List<Layer> parse(JsonObject json) {
@@ -265,20 +377,23 @@ public final class DisplayMeshes {
                     pose.rotate(rotation.axis().rotationDegrees(rotation.angle(age)));
                     pose.translate(-rotation.x(), -rotation.y(), -rotation.z());
                 }
-                collector.submitCustomGeometry(pose, layer.renderType(),
-                        (matrix, out) -> {
-                            for (var quad : layer.quads()) {
-                                for (var vertex : quad.vertices()) {
-                                    out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                                            .setColor(255, 255, 255, 255).setUv(vertex.u() * scale + u, vertex.v() * scale + v)
-                                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight)
-                                            .setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
-                                }
-                            }
-                        });
+                submitLayer(pose, collector, layer, packedLight, OverlayTexture.NO_OVERLAY, scale, u, v);
                 if (rotation != null) pose.popPose();
             }
             DisplayGlyphs.submit(glyphs, pose, collector, age);
         }
+    }
+
+    private static void submitLayer(PoseStack pose, SubmitNodeCollector collector, Layer layer,
+                                    int light, int overlay, float scale, float u, float v) {
+        collector.submitCustomGeometry(pose, layer.renderType(), (matrix, out) -> {
+            for (var quad : layer.quads()) {
+                for (var vertex : quad.vertices()) {
+                    out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
+                            .setColor(255, 255, 255, 255).setUv(vertex.u() * scale + u, vertex.v() * scale + v)
+                            .setOverlay(overlay).setLight(light).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
+                }
+            }
+        });
     }
 }

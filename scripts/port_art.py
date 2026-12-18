@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import port_model_report
+import port_obj_art
 import port_rig_art
 import port_screen_art
 import port_sign_art
@@ -99,9 +100,14 @@ def namespaces(archive):
     return {name.split("/", 2)[1] for name in names if name.startswith("assets/")}
 
 
-def resolve(report, sources, dependencies, library):
+def resolve(report, sources, dependencies, library, *, explicit_models=()):
     """Match the host's exact shipped-file lookup, then its first JAR per namespace."""
-    pending = sorted(set(roots(report)), reverse=True)
+    initial = set(roots(report))
+    for model in explicit_models:
+        if not (path := location(model)):
+            raise ValueError("expected an explicit non-vanilla model root")
+        initial.add(path)
+    pending = sorted(initial, reverse=True)
     if not pending:
         return []
     shipped = {}
@@ -268,6 +274,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     active = set()
     size = 0
     parts = 0
+    obj_parts = 0
+    obj_items = 0
     roots = {}
     screen_roots, recipes = {}, {}
     chest_catalog = {}
@@ -387,6 +395,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     try:
                         if display and isinstance(part, str):
                             part = {"model": {"type": "minecraft:model", "model": part}}
+                        if display and isinstance(part, dict) and "obj" in part:
+                            port_obj_art.check(part, path.parent.parent.name, key, read, visit, served, client)
+                            obj_parts += 1
+                            continue
                         if not isinstance(part, dict) or "obj" in part:
                             raise ValueError("unsupported display part")
                         if served:
@@ -399,6 +411,9 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                             roots[root] = f"{name} {key}"
                     except ValueError as error:
                         raise ValueError(f"{name} {key}: {error}") from error
+        if assets is not None and not only_registered:
+            for path in sorted(assets.glob("*/moddedmc/item_meshes.json")):
+                obj_items += port_obj_art.check_items(path.parent.parent.name, read, visit, served, client)
         for value in models:
             if root := location(value, client=client):
                 roots[root] = "--model"
@@ -482,6 +497,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                         for _, descriptor in descriptors:
                             port_rig_art.check(descriptor, read, visit, served, files, client)
                         rigs[key] = [model for model, _ in descriptors]
+                    if only_registered and key in row["items"]:
+                        obj_items += port_obj_art.check_items(ns, read, visit, served, client, selected=path)
                     roots.update(dict.fromkeys(names, key))
                     if (not chest and ids and all(value.startswith("minecraft:") for value in ids)
                             and key not in row["special"] and key not in rigs):
@@ -501,6 +518,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                   staged=len(files), bytes=sum(map(len, files.values())))
     if virtual_fluids:
         report["virtual_fluid_sprites"] = len(virtual_fluids)
+    if obj_parts:
+        report["obj_display_parts"] = obj_parts
+    if obj_items:
+        report["obj_items"] = obj_items
     if client:
         report["client"] = client.identity
     if screens:

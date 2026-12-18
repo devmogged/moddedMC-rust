@@ -1,0 +1,49 @@
+# The release allows a configured 512 RPM, but Create kinetics v1 admits 256.
+# A refused 300 RPM must preserve finite FE; the same motor can use -64 RPM.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/new-age-motor-admission/server.toml create-new-age/server.toml
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed && execute if loaded 5 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 5 150 2 create_new_age:basic_motor[facing=east]
+cmd setblock 6 150 2 create:shaft[axis=x]
+cmd tick step 3
+await-cmd 8 new_age_kinetics 5 150 2 rpm=0(?:\.0)? .*overstressed=false && new_age_state 5 150 2
+cmd data merge block 5 150 2 {energy:30L,ScrollValue:300}
+await-cmd 8 block data: 300$ && data get block 5 150 2 ScrollValue
+cmd tick step 6
+wait 1
+await-cmd 8 block data: 30L$ && data get block 5 150 2 energy
+await-cmd 8 block data: 0(?:\.0)?f$ && data get block 5 150 2 eUse
+await-cmd 8 new_age_kinetics 5 150 2 rpm=0(?:\.0)? .*overstressed=false && new_age_state 5 150 2
+# Reacquire any reloaded BE before the measured edge. Hold the real
+# redstone-required motor disabled until then, with the same 30 FE untouched.
+cmd data merge block 5 150 2 {ScrollValue:-64,needsPower:1b}
+cmd tick step 3
+wait 1
+await-cmd 8 block data: 30L$ && data get block 5 150 2 energy
+await-cmd 8 block data: 1b$ && data get block 5 150 2 needsPower
+cmd setblock 5 151 2 minecraft:redstone_block
+cmd tick step 1
+await-cmd 8 block data: 15L$ && data get block 5 150 2 energy
+await-cmd 8 block data: 15(?:\.0)?f$ && data get block 5 150 2 eUse
+await-cmd 8 block data: -64(?:\.0)?f$ && data get block 5 150 2 aSpeed
+cmd tick step 3
+await-cmd 8 block data: 0L$ && data get block 5 150 2 energy
+await-cmd 8 new_age_kinetics 5 150 2 rpm=0(?:\.0)? .*overstressed=false && new_age_state 5 150 2
+# Older saves may have recorded a desired speed that the provider refused.
+cmd data merge block 5 150 2 {energy:31L,ScrollValue:300,aSpeed:300.0f,actualStress:512.0f}
+await-cmd 8 block data: 300(?:\.0)?f$ && data get block 5 150 2 aSpeed
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed && execute if loaded 5 150 2 if loaded 6 150 2
+await-cmd 8 block data: 31L$ && data get block 5 150 2 energy
+await-cmd 8 block data: 300$ && data get block 5 150 2 ScrollValue
+await-cmd 8 block data: 0(?:\.0)?f$ && data get block 5 150 2 aSpeed
+await-cmd 8 new_age_kinetics 5 150 2 rpm=0(?:\.0)? .*overstressed=false && new_age_state 5 150 2
+reject (?i)panicked|trapped|failed to register|dependencies missing
+stop

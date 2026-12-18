@@ -1,0 +1,42 @@
+# Natural support loss pays the exact written Clipboard once, not a blank.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 100 3005.5
+await-cmd 20 \bclipboard_custody_area_loaded$ && execute if loaded 2998 99 3002 if loaded 3007 105 3007 run say clipboard_custody_area_loaded
+cmd fill 2998 100 3002 3007 105 3007 minecraft:air
+cmd fill 2998 99 3002 3007 99 3007 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"Retained record",checked:1b,icon:{},item_amount:0}]],read_only:0b,previously_opened_page:0}}]
+await-cmd 8 \bclipboard_marked_original_held$ && execute if data entity tester Inventory[{Slot:0b,id:"create:clipboard",count:1}] run say clipboard_marked_original_held
+bot hotbar 0
+bot input sneak
+bot use 3000 99 3005 up
+await-cmd 12 \bclipboard_written_original_placed$ && execute if block 3000 100 3005 create:clipboard[face=floor,written=true,waterlogged=false] unless data entity tester Inventory[{Slot:0b,id:"create:clipboard"}] run say clipboard_written_original_placed
+await-cmd 8 following block data: "Retained record"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text
+cmd item replace entity tester hotbar.0 with create:clipboard
+await-cmd 8 \bclipboard_control_held$ && execute if data entity tester Inventory[{Slot:0b,id:"create:clipboard",count:1}] run say clipboard_control_held
+bot use 3004 99 3005 up
+await-cmd 12 \bclipboard_control_placed$ && execute if block 3004 100 3005 create:clipboard[face=floor,written=false] unless data entity tester Inventory[{Slot:0b,id:"create:clipboard"}] run say clipboard_control_placed
+bot input none
+await-cmd 8 \bclipboard_no_early_payout$ && execute unless entity @e[type=minecraft:item,x=3000.5,y=100,z=3005.5,distance=..1.75,nbt={Item:{id:"create:clipboard"}}] run say clipboard_no_early_payout
+cmd setblock 3000 99 3005 minecraft:air
+await-cmd 12 \bclipboard_only_unsupported_removed$ && execute if block 3000 100 3005 minecraft:air if block 3004 100 3005 create:clipboard[face=floor,written=false] run say clipboard_only_unsupported_removed
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3000.5,y=100,z=3005.5,distance=..1.75,nbt={Item:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{pages:[[{text:"Retained record",checked:1b}]]}}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3000.5,y=100,z=3005.5,distance=..1.75,nbt={Item:{id:"create:clipboard"}}]
+bot quit
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 \bclipboard_cold_area_loaded$ && execute if loaded 2998 99 3002 if loaded 3007 105 3007 run say clipboard_cold_area_loaded
+await-cmd 12 \bclipboard_cold_only_control_placed$ && execute if block 3000 100 3005 minecraft:air if block 3004 100 3005 create:clipboard[face=floor,written=false] run say clipboard_cold_only_control_placed
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3000.5,y=100,z=3005.5,distance=..1.75,nbt={Item:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{pages:[[{text:"Retained record",checked:1b}]]}}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3000.5,y=100,z=3005.5,distance=..1.75,nbt={Item:{id:"create:clipboard"}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

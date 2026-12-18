@@ -1,0 +1,37 @@
+# A solid wall before an admissible Depot diverts one marked item to a
+# physical ground stack on the source side. No Depot or source copy remains.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2520.5 104 2523.5
+await-cmd 20 ^Test passed && execute if loaded 2518 100 2518 if loaded 2527 108 2523
+cmd fill 2518 100 2518 2527 100 2523 minecraft:stone
+cmd fill 2518 101 2518 2527 108 2523 minecraft:air
+cmd setblock 2520 101 2519 create:creative_motor[facing=south]
+cmd setblock 2520 101 2520 create:weighted_ejector[facing=east]
+cmd setblock 2526 101 2520 create:depot
+cmd fill 2523 101 2519 2523 108 2521 minecraft:stone
+cmd setblock 2519 101 2520 minecraft:redstone_block
+await-cmd 8 block data: "CHARGED"$ && data get block 2520 101 2520 WeightedEjector.State
+cmd data merge block 2520 101 2520 {WeightedEjector:{Target:{horizontal:6,vertical:0,facing:5b}}}
+await-cmd 8 block data: 6$ && data get block 2520 101 2520 WeightedEjector.Target.horizontal
+cmd gamemode survival tester
+cmd tp tester 2520.5 102 2522.5
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ejector_proof:31}] 1
+await 5 Replaced a slot on tester
+bot use 2520 101 2520 up
+await-cmd 8 block data: 31$ && data get block 2520 101 2520 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
+await-cmd 5 No items were found && clear tester minecraft:iron_ingot 0
+cmd setblock 2519 101 2520 minecraft:air
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,x=2520,y=100,z=2519,dx=2,dy=8,dz=2,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:31}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{ejector_proof:31}}}}]
+await-cmd 5 ^Test passed && execute unless data block 2520 101 2520 WeightedEjector.HeldItem unless data block 2526 101 2520 HeldItem
+await-cmd 5 block data: \[\]$ && data get block 2520 101 2520 WeightedEjector.LaunchedItems
+await-cmd 5 ^Test passed && execute if block 2523 103 2520 minecraft:stone
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

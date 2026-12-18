@@ -1,0 +1,40 @@
+{
+  "owner": "org/violetmoon/quark/content/automation/block/be/FeedingTroughBlockEntity",
+  "read": [
+    "loadAdditional",
+    "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V"
+  ],
+  "write": [
+    "saveAdditional",
+    "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V"
+  ],
+  "map": "HashMap",
+  "fields": {
+    "internalRng": {
+      "name": "seed",
+      "missing": "zero",
+      "access": "take"
+    }
+  },
+  "profiles": {
+    "cloud": {
+      "owner": "org/violetmoon/quark/content/tools/block/be/CloudBlockEntity",
+      "read": [
+        "readSharedNBT",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V"
+      ],
+      "write": [
+        "writeSharedNBT",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V"
+      ],
+      "map": "HashMap",
+      "fields": {
+        "liveTime": {
+          "name": "remaining",
+          "missing": "required",
+          "expose_key": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": [
+        "minecraft:potato"
+      ],
+      "components": {
+        "minecraft:custom_data": {
+          "Marker": 9001
+        }
+      },
+      "strict": true
+    },
+    {
+      "item": "minecraft:campfire"
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:gold_ingot",
+        "count": 2,
+        "components": {
+          "minecraft:custom_data": {
+            "Marker": 7201
+          }
+        }
+      }
+    }
+  ]
+}

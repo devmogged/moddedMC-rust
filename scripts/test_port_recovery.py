@@ -209,6 +209,55 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             port_recovery.render(row | {"before": row["after"]})
 
+    def test_guarded_delivery_injects_only_cross_owner_crashes(self):
+        spec = TESTS / "fixtures/cmr-cooler-spawner.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 10)
+        for path, raw in cases.items():
+            action, first, second = raw.decode().rsplit("\nstart\n", 2)
+            self.assertEqual(action.count("bot use "), 1)
+            overflow = "-overflow-" in path
+            before = path.endswith("-before-transfer-commit.txt")
+            self.assertEqual("start-crash " in action, not path.endswith("-normal.txt"))
+            if not overflow:
+                self.assertNotIn("start-crash", action)
+            for boot in (first, second):
+                self.assertNotIn("bot use ", boot)
+                self.assertIn("if block 1031 201 1026 minecraft:spawner", boot)
+                if "-hand-" in path:
+                    self.assertIn('Slot:-106b,id:"cmr:snowman_cooler",count:1', boot)
+                else:
+                    count = 2 if before else 1
+                    self.assertIn(f'Slot:-106b,id:"cmr:empty_snowman_cooler",count:{count}', boot)
+                if "-merge-" in path:
+                    self.assertIn('Slot:8b,id:"cmr:snowman_cooler",count:2', boot)
+                if overflow:
+                    self.assertIn("^Found 2304 matching item", boot)
+                    self.assertIn("No items were found on player tester && clear tester cmr:snowman_cooler", boot)
+                    self.assertEqual('Item:{id:"cmr:snowman_cooler",count:1}' in boot, not before)
+                    self.assertEqual("unless entity @e[type=minecraft:item" in boot, before)
+
+    def test_guarded_delivery_requires_one_real_held_debit_and_safe_target(self):
+        spec = TESTS / "fixtures/cmr-cooler-spawner.toml"
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        for block in (False, None, "minecraft:air", "minecraft:cave_air", "minecraft:void_air",
+                      "spawner", "x:y\nstop", "x:y run say hi"):
+            with self.subTest(block=block), self.assertRaises(ValueError):
+                port_recovery.render(row | {"delivery": row["delivery"] | {"unchanged_block": block}})
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"before": "await-cmd 1 ok && list", "after": "await-cmd 2 ok && list"})
+        delivery = row["delivery"] | {"offhand": False, "unchanged_block": "example:pedestal"}
+        other = port_recovery.render(row | {"delivery": delivery})
+        body = other["cmr-cooler-spawner-overflow-before-transfer-commit.txt"].decode()
+        self.assertIn("if block 1031 201 1026 example:pedestal", body)
+        self.assertIn("^Found 2240 matching item", body)
+        for key in ("held", "offhand"):
+            del delivery[key]
+        with self.assertRaises(ValueError):
+            port_recovery.render(row | {"delivery": delivery})
+
     def test_delivery_replays_hand_debit_with_the_payout(self):
         spec = TESTS / "fixtures/create-fluid-hatch.toml"
         row = tomllib.loads(spec.read_text(encoding="utf-8"))

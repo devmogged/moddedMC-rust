@@ -15,6 +15,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         _ => {}
     }
@@ -86,6 +87,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::release_entities::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
     crate::pet_commands::register(registry)?;
+    crate::deep_one_barter::register(registry)?;
     crate::release_spawns::register(registry, crate::release_spawns::allows)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
@@ -98,5 +100,28 @@ pub(crate) fn interact(
         crate::sea_pig::feed(ctx)
     } else {
         crate::pet_commands::feed(ctx)
+    }
+}
+
+//
+// Entities::on_damage_accepted stores one callback per module, even though
+// registration selects a logical species. Both progression groups use this
+// one dispatcher so neither shadows the other.
+pub(crate) fn accepted_hurt(
+    world: World<'_>,
+    mob: Entity<'_>,
+    source: &str,
+    raw: f32,
+    health: f32,
+    absorbed: f32,
+) {
+    match logical_entity_id(mob) {
+        "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
+            crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
+        }
+        "alexscaves:tripodfish" => {
+            crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
+        }
+        _ => {}
     }
 }

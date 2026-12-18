@@ -1,0 +1,47 @@
+# Create 6.0.10 inventory crushing wheel uses the same released mesh as the world wheel.
+# Supply the cached Create release JAR as MODDEDMC_ASSET_JARS, not in the repository.
+seed 1394
+area 0 147 0 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 14 156 14 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[7.5,150,7.5],"yaw":0,"pitch":22}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with create:crushing_wheel
+client hotbar_select {"slot":4}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_mesh {"item":"create:crushing_wheel","context":"gui","mesh":"create:moddedmc/parts/crushing_wheel","quads":268}
+client assert_result {"pointer":"/textures","equals":{"create:textures/block/axis.png":4,"create:textures/block/axis_top.png":2,"create:textures/block/crushing_wheel_insert.png":160,"create:textures/block/crushing_wheel_plates.png":96,"minecraft:textures/block/spruce_log_top.png":6}}
+client assert_result {"pointer":"/rotation","equals":[30.0,225.0,0.0]}
+client assert_result {"pointer":"/scale","equals":[0.45,0.45,0.45]}
+client assert_item_mesh {"item":"create:crushing_wheel","context":"fixed","mesh":"create:moddedmc/parts/crushing_wheel","quads":268}
+client assert_result {"pointer":"/rotation","equals":[90.0,0.0,0.0]}
+client assert_result {"pointer":"/scale","equals":[0.45,0.45,0.45]}
+client assert_item_mesh {"item":"create:crushing_wheel","context":"firstperson_righthand","mesh":"create:moddedmc/parts/crushing_wheel","quads":268}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"crushing-wheel-inventory"}
+client close_screen
+client screenshot {"name":"crushing-wheel-held"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:crushing_wheel",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client assert_item_mesh {"item":"create:crushing_wheel","context":"gui","mesh":"create:moddedmc/parts/crushing_wheel","quads":268}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"crushing-wheel-inventory-restored"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

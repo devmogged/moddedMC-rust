@@ -1,0 +1,110 @@
+# Prove all three warmed native recipe caches observe datapack enable and disable.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/machine-recipe-reload machine-recipe-reload
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd forceload add 3008 3008 3056 3024
+await-cmd 40 ^Test passed$ && execute if loaded 3009 302 3010 if loaded 3054 306 3014
+cmd tp tester 3033.5 309 3015.5
+cmd fill 3008 301 3008 3056 301 3024 minecraft:stone
+cmd fill 3008 302 3008 3056 307 3024 minecraft:air
+await-cmd 30 ^Test passed$ && execute if block 3008 301 3008 minecraft:stone if block 3056 307 3024 minecraft:air
+
+# disable: a new machine instance uses the same warmed native book.
+cmd datapack disable "file/machine-recipe-reload"
+await-cmd 30 Unknown recipe && recipe take tester moddedmc:machine_reload_sentinel
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=16(?:\.0)? Stress= && kinetics 3010 303 3012
+cmd kinetics 3010 303 3012 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012
+cmd summon minecraft:item 3011.5 303.6 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3011.5 303.6 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd setblock 3015 302 3012 create:depot
+cmd setblock 3015 304 3012 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 3015 304 3012 {energy:4001}
+cmd summon minecraft:item 3015.5 303.5 3012.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+cmd setblock 3019 302 3012 create:depot
+cmd setblock 3019 304 3012 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 3018 304 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3018 304 3012 Speed=16(?:\.0)? Stress= && kinetics 3018 304 3012
+cmd kinetics 3018 304 3012 128
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3018 304 3012 Speed=128(?:\.0)? Stress= && kinetics 3018 304 3012
+await-cmd 10 new_age_kinetics 3019 304 3012 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 3019 304 3012
+cmd data merge block 3019 304 3012 {Energy:10001L}
+cmd summon minecraft:item 3019.5 303.5 3012.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3011 302 3012 OutputItems.Items[1] unless data block 3011 302 3012 InputItems.Items[0]
+await-cmd 20 ^Test passed$ && execute if data block 3015 302 3012 HeldItem.Item{id:"createaddition:electrum_nugget",count:1} unless data block 3015 302 3012 OutputBuffer.Items[0] if data block 3015 304 3012 {energy:1}
+await-cmd 30 ^Test passed$ && execute if data block 3019 302 3012 HeldItem.Item{id:"create_new_age:overcharged_diamond",count:1} unless data block 3019 302 3012 OutputBuffer.Items[0] if data block 3019 304 3012 {Energy:1L}
+
+# enable: a new machine instance uses the same warmed native book.
+cmd datapack enable "file/machine-recipe-reload" last
+await-cmd 30 Unlocked 1 recipe|already knows && recipe give tester moddedmc:machine_reload_sentinel
+cmd setblock 3027 302 3012 create:basin
+cmd setblock 3027 304 3012 create:mechanical_mixer
+# This eligible three-input recipe would outrank the two-input quartz recipe
+# if its manual-only filename leaked into the native book. Stage all inputs
+# before the motor can start; the ordinary recipe must leave the third intact.
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:stick",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 3027 302 3012 InputItems.Items[{id:"minecraft:andesite",count:1}] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:iron_nugget",count:1}] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:stick",count:1}]
+cmd setblock 3026 303 3012 create:creative_motor[facing=up]
+cmd setblock 3026 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3026 303 3012 Speed=16(?:\.0)? Stress= && kinetics 3026 303 3012
+cmd kinetics 3026 303 3012 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3026 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3026 303 3012
+cmd setblock 3031 302 3012 create:depot
+cmd setblock 3031 304 3012 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 3031 304 3012 {energy:4001}
+cmd summon minecraft:item 3031.5 303.5 3012.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+cmd setblock 3035 302 3012 create:depot
+cmd setblock 3035 304 3012 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 3034 304 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3034 304 3012 Speed=16(?:\.0)? Stress= && kinetics 3034 304 3012
+cmd kinetics 3034 304 3012 128
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3034 304 3012 Speed=128(?:\.0)? Stress= && kinetics 3034 304 3012
+await-cmd 10 new_age_kinetics 3035 304 3012 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 3035 304 3012
+cmd data merge block 3035 304 3012 {Energy:10001L}
+cmd summon minecraft:item 3035.5 303.5 3012.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 3027 302 3012 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 3027 302 3012 OutputItems.Items[1] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:stick",count:1}] unless data block 3027 302 3012 InputItems.Items[1]
+await-cmd 20 ^Test passed$ && execute if data block 3031 302 3012 HeldItem.Item{id:"minecraft:iron_nugget",count:1} unless data block 3031 302 3012 OutputBuffer.Items[0] if data block 3031 304 3012 {energy:1}
+await-cmd 30 ^Test passed$ && execute if data block 3035 302 3012 HeldItem.Item{id:"minecraft:lapis_lazuli",count:1} unless data block 3035 302 3012 OutputBuffer.Items[0] if data block 3035 304 3012 {Energy:1L}
+
+# disable: a new machine instance uses the same warmed native book.
+cmd datapack disable "file/machine-recipe-reload"
+await-cmd 30 Unknown recipe && recipe take tester moddedmc:machine_reload_sentinel
+cmd setblock 3043 302 3012 create:basin
+cmd setblock 3043 304 3012 create:mechanical_mixer
+cmd setblock 3042 303 3012 create:creative_motor[facing=up]
+cmd setblock 3042 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3042 303 3012 Speed=16(?:\.0)? Stress= && kinetics 3042 303 3012
+cmd kinetics 3042 303 3012 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3042 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3042 303 3012
+cmd summon minecraft:item 3043.5 303.6 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3043.5 303.6 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd setblock 3047 302 3012 create:depot
+cmd setblock 3047 304 3012 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 3047 304 3012 {energy:4001}
+cmd summon minecraft:item 3047.5 303.5 3012.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+cmd setblock 3051 302 3012 create:depot
+cmd setblock 3051 304 3012 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 3050 304 3012 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3050 304 3012 Speed=16(?:\.0)? Stress= && kinetics 3050 304 3012
+cmd kinetics 3050 304 3012 128
+await-cmd 12 ^create:creative_motor\[facing=east\] at 3050 304 3012 Speed=128(?:\.0)? Stress= && kinetics 3050 304 3012
+await-cmd 10 new_age_kinetics 3051 304 3012 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 3051 304 3012
+cmd data merge block 3051 304 3012 {Energy:10001L}
+cmd summon minecraft:item 3051.5 303.5 3012.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 3043 302 3012 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 3043 302 3012 OutputItems.Items[1] unless data block 3043 302 3012 InputItems.Items[0]
+await-cmd 20 ^Test passed$ && execute if data block 3047 302 3012 HeldItem.Item{id:"createaddition:electrum_nugget",count:1} unless data block 3047 302 3012 OutputBuffer.Items[0] if data block 3047 304 3012 {energy:1}
+await-cmd 30 ^Test passed$ && execute if data block 3051 302 3012 HeldItem.Item{id:"create_new_age:overcharged_diamond",count:1} unless data block 3051 302 3012 OutputBuffer.Items[0] if data block 3051 304 3012 {Energy:1L}
+
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

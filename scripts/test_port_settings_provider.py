@@ -15,11 +15,17 @@ SPEC = """
 public class ModConfigSpec {
     public static class DoubleValue {}
     public static class IntValue {}
+    public static class BooleanValue {}
+    public static class ConfigValue<T> {}
     public static class Builder {
         public Builder comment(String s) { return this; }
         public Builder push(String s) { return this; }
         public Builder pop() { return this; }
         public DoubleValue defineInRange(String key, double value, double min, double max) { throw new AssertionError(); }
+        public <T> ConfigValue<T> defineList(String key, java.util.function.Supplier<java.util.List<? extends String>> defaults,
+                                              java.util.function.Supplier<String> sample,
+                                              java.util.function.Predicate<Object> validator) { throw new AssertionError(); }
+        public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
     }
 }"""
@@ -57,7 +63,201 @@ class Multi extends Base {
 """
 
 
+MIXED = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Client {
+    final Layout small;
+    final Layout large;
+    Client(Builder b) {
+        small = new Layout(b, "Small", "small", 6, 2);
+        large = new Layout(b, "Large", "large", 12, 3);
+    }
+}
+class Layout {
+    final IntValue count;
+    final IntValue width;
+    final IntValue delay;
+    Layout(Builder b, String label, String path, int slots, int cooldown) {
+        b.comment(label + " settings").push(path);
+        count = b.defineInRange("size", slots, 1, 16);
+        width = b.defineInRange("columns", 4, 1, 6);
+        delay = b.defineInRange("ticks", cooldown, 1, 8);
+        b.pop();
+    }
+}
+"""
+
+
+INHERITED = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Client {
+    final Controls quick;
+    final Controls careful;
+    Client(Builder b) {
+        quick = new Controls(b, "Quick", "quick", 8, 3);
+        careful = new Controls(b, "Careful", "careful", 4, 1);
+    }
+}
+class Count {
+    final IntValue count;
+    Count(Builder b, String label, String path, int n) {
+        b.push(path);
+        count = b.comment(label + " items").defineInRange("items", n, 1, 9);
+    }
+}
+class Controls extends Count {
+    final IntValue delay;
+    final BooleanValue repeat;
+    Controls(Builder b, String label, String path, int n, int ticks) {
+        super(b, label, path, n);
+        delay = b.defineInRange("delay", ticks, 1, 5);
+        repeat = b.comment("Autoplay").define("repeat", false);
+        b.pop();
+    }
+}
+"""
+
+
+LISTS = """
+import java.util.List;
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Client {
+    final Pattern pattern;
+    Client(Builder b) {
+        pattern = new Pattern(b, "Pattern", "pattern", 3);
+    }
+}
+class Pattern {
+    private List<String> cached = null;
+    final IntValue count;
+    final ConfigValue<List<? extends String>> rows;
+    final ConfigValue<List<String>> empty;
+    Pattern(Builder b, String label, String path, int n) {
+        b.push(path);
+        count = b.defineInRange("count", n, 1, 4);
+        rows = b.defineList("rows", () -> List.of("Ab", "11/01"), () -> "example", o -> o instanceof String);
+        empty = b.defineList("empty", List::of, () -> "other", o -> o instanceof String);
+        b.pop();
+    }
+}
+"""
+
+
 class LibrarySettingsTest(JavaFixture):
+    def lists(self, source=LISTS):
+        _, lib, policy, report = self.releases(source)
+        policy["provider"]["groups"] = {
+            "demo/Pattern": dict(fields=["pattern"],
+                                 parameters=[["count", "u8", 1, 4], ["rows", "strings"], ["empty", "strings"]])}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], policy["provider"])
+        return report, policy, proof
+
+    def test_typed_list_suppliers_preserve_case_and_do_not_import_examples(self):
+        report, policy, proof = self.lists()
+        selected = port_settings.select(report, policy, proof=proof)
+        self.assertEqual(selected["pattern"]["defaults"], [3, ["Ab", "11/01"], []])
+        self.assertEqual(selected["pattern"]["types"], ["u8", "&[&str]", "&[&str]"])
+        self.assertIn(b'(3, &["Ab", "11/01"], &[]);', port_settings.module(selected))
+        changed = deepcopy(selected)
+        changed["pattern"]["defaults"][1].append("new")
+        with self.assertRaises(ValueError):
+            port_settings.check_update(selected, changed)
+        for bad in ("single", ['"quoted"'], [True], ["abc"] * 11, ["line\nbreak"]):
+            corrupt = deepcopy(proof)
+            corrupt["groups"]["demo/Pattern"]["values"][1][3] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(report, policy, proof=corrupt)
+
+    def test_lists_refuse_erased_types_captures_and_nonliteral_suppliers(self):
+        for old, new in (("ConfigValue<List<String>> empty", "ConfigValue<List<Integer>> empty"),
+                         ("List::of", "java.util.Collections::emptyList"),
+                         ("() -> List.of(\"Ab\", \"11/01\")", "() -> List.of(path)"),
+                         ('"Ab", "11/01"', 'System.getProperty("example")'),
+                         ('"Ab", "11/01"', '"contains spaces"'),
+                         ("cached = null", "cached = List.of()"),
+                         ("() -> \"example\"", "() -> label"),
+                         ("o -> o instanceof String", "o -> o == label")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                report, policy, proof = self.lists(LISTS.replace(old, new))
+                port_settings.select(report, policy, proof=proof)
+
+    def inherited(self, source=INHERITED):
+        _, lib, rules, report = self.releases(source)
+        rules["provider"]["groups"] = {
+            "demo/Controls": dict(fields=["quick", "careful"],
+                                  parameters=[["items", "usize", 1, 9], ["delay", "u8", 1, 5], ["repeat", "bool"]])}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], rules["provider"])
+        return report, rules, proof
+
+    def test_parent_uses_an_integer_prefix_and_child_owns_a_literal_boolean(self):
+        report, rules, proof = self.inherited()
+        selected = port_settings.select(report, rules, proof=proof)
+        self.assertEqual(selected["quick"]["defaults"], [8, 3, False])
+        self.assertEqual(selected["careful"]["defaults"], [4, 1, False])
+        self.assertEqual([p["owner"] for p in selected["quick"]["parameters"]],
+                         ["demo/Count", "demo/Controls", "demo/Controls"])
+        self.assertIn(b"const QUICK: (usize, u8, bool) = (8, 3, false);", port_settings.module(selected))
+        for col, value in ((3, 1), (3, "false"), (3, None), (4, 0), (5, 1)):
+            bad = deepcopy(proof)
+            bad["groups"]["demo/Controls"]["values"][-1][col] = value
+            with self.subTest(col=col, value=value), self.assertRaises(ValueError):
+                port_settings.select(report, rules, proof=bad)
+
+    def test_inherited_arguments_and_boolean_defaults_cannot_be_computed_or_reordered(self):
+        for old, new in (("super(b, label, path, n)", "super(b, label, path, ticks)"),
+                         ("super(b, label, path, n)", "super(b, label, path, 4)"),
+                         ('label + " items"', 'path + " items"'),
+                         ('"delay", ticks,', '"delay", n,'),
+                         ('"repeat", false', '"repeat", Boolean.getBoolean(path)'),
+                         ('"repeat", false', '"items", true'),
+                         ("final BooleanValue repeat", "BooleanValue repeat")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                report, rules, proof = self.inherited(INHERITED.replace(old, new))
+                port_settings.select(report, rules, proof=proof)
+
+    def mixed(self, source=MIXED):
+        app, lib, policy, report = self.releases(source)
+        policy["provider"]["groups"] = {
+            "demo/Layout": dict(fields=["small", "large"],
+                                parameters=[["size", "usize", 1, 16], ["columns", "u8", 1, 6],
+                                            ["ticks", "u8", 1, 8]])}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], policy["provider"])
+        return app, policy, report, proof
+
+    def test_provider_mixes_forwarded_and_local_defaults_without_conflating_callers(self):
+        app, policy, report, proof = self.mixed()
+        selected = port_settings.select(report, policy, proof=proof)
+        self.assertEqual(selected["small"]["defaults"], [6, 4, 2])
+        self.assertEqual(selected["large"]["defaults"], [12, 4, 3])
+        self.assertEqual([v[3] for v in proof["groups"]["demo/Layout"]["values"]],
+                         [{"argument": 0}, 4, {"argument": 1}])
+        self.assertEqual(selected["small"]["parameters"][0]["field"], "count")
+        port = self.root / "native"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        (port / "settings-rules.json").write_text(json.dumps(policy))
+        (port / provider.RECEIPT).write_bytes(provider.encode(proof))
+        (port / port_settings.OUTPUT).write_bytes(port_settings.module(selected))
+        entry = dict(port=str(port), jar=str(app), sha256=hashlib.sha256(app.read_bytes()).hexdigest())
+        self.assertEqual(next(port_plan.generated(entry, {}))["source"]["provider"], selected)
+
+    def test_mixed_provider_rejects_repeated_or_substituted_arguments_and_bad_ranges(self):
+        _, policy, report, proof = self.mixed()
+        for changed in ({"argument": True}, {"argument": -1}, {"argument": 1}, {"argument": 2},
+                        {"argument": 0, "extra": 1}, 7):
+            bad = deepcopy(proof)
+            bad["groups"]["demo/Layout"]["values"][0][3] = changed
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                port_settings.select(report, policy, proof=bad)
+        for old, new in (('"large", 12, 3', '"large", 17, 3'),
+                         ('"ticks", cooldown,', '"ticks", slots,'),
+                         ('"ticks", cooldown,', '"ticks", 3,'),
+                         ('"size", slots,', '"size", slots + 1,'),
+                         ('"size", slots,', '"size", cooldown,')):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                _, p, r, receipt = self.mixed(MIXED.replace(old, new))
+                port_settings.select(r, p, proof=receipt)
+
     def releases(self, source=CLIENT):
         self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/Client": source})
         app, lib = self.root / "app.jar", self.root / "library.jar"

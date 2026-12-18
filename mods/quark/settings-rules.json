@@ -1,0 +1,8 @@
+{
+  "owner": "org/violetmoon/quark/content/tweaks/module/ImprovedSpongesModule",
+  "literals": {
+    "enablePlacingOnWater": ["bool"],
+    "maximumCrawlDistance": ["u8", 6, 255],
+    "maximumWaterDrain": ["u16", 64, 65535]
+  }
+}

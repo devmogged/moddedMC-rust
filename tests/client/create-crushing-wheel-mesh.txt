@@ -1,0 +1,70 @@
+# Exact companion mesh and rotation beside a working Create crushing pair.
+# Supply the Create 6.0.10 release JAR in MODDEDMC_ASSET_JARS.
+seed 1394
+area -9 146 -8 12 158 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 10 157 6 minecraft:air
+cmd fill -7 149 -7 10 149 6 minecraft:smooth_stone
+cmd setblock -2 152 2 create:crushing_wheel[axis=z]
+cmd setblock 0 152 2 create:crushing_wheel[axis=z]
+cmd setblock -1 151 2 create:depot
+cmd setblock 4 152 2 create:crushing_wheel[axis=x]
+cmd setblock 7 152 2 create:crushing_wheel[axis=y]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[2.5,150,-6.5],"yaw":0,"pitch":-8}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"crushing-wheels-idle","hide_hud":true}
+client assert_display_mesh {"pos":[-2,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[4,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[7,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+
+# The motor axes match the pair; actual opposing speeds keep the controller valid.
+cmd setblock -2 152 3 create:creative_motor[facing=north]
+cmd setblock 0 152 3 create:creative_motor[facing=north]
+tick 20
+cmd kinetics -2 152 3 128
+expect Speed=-128\b
+cmd kinetics 0 152 3 -128
+expect Speed=128\b
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block -1 152 2 create:crushing_wheel_controller[facing=down,valid=true]
+expect Test passed
+client camera {"pos":[-0.5,150,-4.5],"yaw":0,"pitch":-9}
+client-step 12 assert_item_display_interpolation {"pos":[-2,152,2],"models":["create:moddedmc/parts/crushing_wheel"],"ticks":12}
+client-step 12 assert_item_display_interpolation {"pos":[0,152,2],"models":["create:moddedmc/parts/crushing_wheel"],"ticks":12}
+client screenshot {"name":"crushing-wheels-running","hide_hud":true}
+cmd summon minecraft:item -0.5 154 2.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+client-step 160 wait_ticks {"ticks":160}
+cmd data get block -1 151 2 HeldItem.Item.id
+expect block data: "minecraft:cobblestone"$
+cmd data get block -1 151 2 HeldItem.Item.count
+expect block data: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[-0.5,150,-4.5],"yaw":0,"pitch":-9}
+client-step 20 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[-2,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+cmd data get block -1 151 2 HeldItem.Item.id
+expect block data: "minecraft:cobblestone"$
+cmd data get block -1 151 2 HeldItem.Item.count
+expect block data: 1$
+client screenshot {"name":"crushing-wheels-restored","hide_hud":true}
+cmd setblock 0 152 2 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_display_mesh {"pos":[0,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":0}
+client assert_display_mesh {"pos":[-2,152,2],"model":"create:moddedmc/parts/crushing_wheel","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_insert.png","quads":160,"full_bright":false},{"texture":"create:textures/block/crushing_wheel_plates.png","quads":96,"full_bright":false},{"texture":"minecraft:textures/block/spruce_log_top.png","quads":6,"full_bright":false}]}
+cmd execute if block -1 152 2 minecraft:air
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop
