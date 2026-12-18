@@ -1104,7 +1104,10 @@ mod custody_tests {
     -> Result<(), &'static str> {
         for kind in [Kind::Stonecutter, Kind::Crafting] {
             let stock = Compound::from([
-                ("id".into(), Value::String("minecraft:black_concrete".into())),
+                (
+                    "id".into(),
+                    Value::String("minecraft:black_concrete".into()),
+                ),
                 ("count".into(), Value::Int(3)),
             ]);
             let marker = Value::Compound(Compound::from([("revision".into(), Value::Int(71))]));
