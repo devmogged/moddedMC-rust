@@ -1,0 +1,54 @@
+# Real client observes motion-driven output and the same cargo settled at a quarter-turn.
+# Use the same signed receiver geometry and attached cargo as the confirmed native campaign.
+seed 606
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 149 0 0
+expect ^create:creative_motor.*at 0 149 0 Speed=0\s
+cmd setblock 0 150 0 create:mechanical_bearing[facing=up]
+cmd setblock 0 151 0 minecraft:slime_block
+cmd setblock 1 151 0 create:redstone_contact[facing=east,powered=false]
+cmd setblock -1 151 0 minecraft:dropper[facing=up,triggered=false]
+cmd setblock -2 151 0 minecraft:dispenser[facing=west,triggered=false]
+cmd fill -2 152 0 -1 152 0 minecraft:slime_block
+cmd item replace block -1 151 0 container.8 with minecraft:emerald[minecraft:custom_data={Marker:71}] 17
+cmd item replace block -2 151 0 container.0 with minecraft:gold_ingot[minecraft:custom_data={Marker:83}] 9
+cmd setblock 1 151 -2 create:redstone_contact[facing=south,powered=false]
+cmd setblock 0 151 -2 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2 151 -2 minecraft:redstone_lamp[lit=false]
+client join
+client wait_resource_pack
+client camera {"pos":[4.5,150,-6.5],"yaw":32,"pitch":-7}
+client wait_chunks
+cmd execute if block 1 151 0 create:redstone_contact[facing=east,powered=false] if block 1 151 -2 create:redstone_contact[facing=south,powered=false] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=false] run say contact_cargo_client_idle
+expect \bcontact_cargo_client_idle$
+client screenshot {"name":"contact-cargo-idle","hide_hud":true}
+cmd kinetics 0 149 0 1
+tick 230
+cmd execute if data block 0 150 0 {Bearing:{Running:1b,Contraption:{Blocks:{Palette:[{Name:"minecraft:dropper"},{Name:"minecraft:dispenser"},{Name:"create:redstone_contact"}]}}}} if block 1 151 0 minecraft:air if block -1 151 0 minecraft:air if block -2 151 0 minecraft:air if block 1 151 -2 create:redstone_contact[facing=south,powered=true] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=true] run say contact_cargo_client_active
+expect \bcontact_cargo_client_active$
+cmd data get block 0 150 0 Bearing.Angle
+expect following block data: [67][0-9](?:\.[0-9]+)?f$
+client screenshot {"name":"contact-cargo-active","hide_hud":true}
+tick 45
+cmd execute if block 1 151 -2 create:redstone_contact[facing=south,powered=false] if block 0 151 -2 create:redstone_contact[facing=west,powered=false] if block 2 151 -2 minecraft:redstone_lamp[lit=false] run say contact_cargo_client_released
+expect \bcontact_cargo_client_released$
+cmd data get block 0 150 0 Bearing.Angle
+expect following block data: [89][0-9](?:\.[0-9]+)?f$
+cmd kinetics 0 149 0 0
+tick 15
+cmd execute if block 0 151 -1 create:redstone_contact[facing=north,powered=false] if block 0 151 1 minecraft:dropper[facing=up,triggered=false] if block 0 151 2 minecraft:dispenser[facing=south,triggered=false] if data block 0 151 1 {Items:[{Slot:8b,id:"minecraft:emerald",count:17,components:{"minecraft:custom_data":{Marker:71}}}]} if data block 0 151 2 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{Marker:83}}}]} if block 2 151 -2 minecraft:redstone_lamp[lit=false] run say contact_cargo_client_settled
+expect \bcontact_cargo_client_settled$
+client screenshot {"name":"contact-cargo-settled","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
