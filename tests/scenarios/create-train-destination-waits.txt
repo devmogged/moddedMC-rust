@@ -53,14 +53,14 @@ await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 24
 cmd setblock 2440 99 2450 minecraft:stone
 cmd setblock 2445 99 2450 minecraft:redstone_block
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
-cmd save-all flush
-await 20 Saved the game
 bot quit
 stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
-await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \btrain_distinct_waits_cold_terminal_loaded$ && execute if loaded 2440 99 2450 if loaded 2440 100 2449 run say train_distinct_waits_cold_terminal_loaded
 await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
 cmd setblock 2440 99 2450 minecraft:redstone_block
 await-cmd 10 Docked Carriages=1 WheelPoints=2 .*seconds$ && station 2440 100 2450
