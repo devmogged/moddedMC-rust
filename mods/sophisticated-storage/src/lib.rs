@@ -260,6 +260,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_visual::tick(world, events);
     tier_visual::tick(world, events);
     tanks::tick(world, events);
+    tanks::pump::tick(world, time, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
     for event in events {

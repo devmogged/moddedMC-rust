@@ -137,6 +137,7 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
     {
         magnets::changed(world, view.position);
         crate::xp_pump::changed(world, view.position);
+        super::pump::changed(world, view.position);
         crate::upgrade_visual::refresh(world, view.position);
         pages::schedule_refresh(world, view.position);
     }

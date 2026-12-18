@@ -1,0 +1,48 @@
+# Paid basic intake and advanced output use native adjacent tank custody, with exact blocked and restart controls.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1031 100 1025
+cmd difficulty peaceful
+cmd fill 1024 99 1020 1039 99 1031 minecraft:stone
+cmd fill 1024 100 1020 1039 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1026 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1030 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1031 100 1025 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1025 100 1025 {IntakeMark:61}
+cmd data merge block 1026 100 1025 {tankFluid:{id:"minecraft:water",amount:1600},SupplyMark:62}
+cmd data merge block 1030 100 1025 {tankFluid:{id:"minecraft:water",amount:1250},OutputMark:63}
+cmd data merge block 1031 100 1025 {ReceiveMark:64}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:pump_upgrade[minecraft:custom_data={Paid:65}] 1
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:pump_upgrade",count:1,components:{"minecraft:custom_data":{Paid:65}}}] unless data entity tester Inventory[{Slot:0b}]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:1600},IntakeMark:61} if data block 1026 100 1025 {SupplyMark:62} unless data block 1026 100 1025 tankFluid
+cmd tp tester 1030.5 100 1023.5
+await 10 \[bot\] teleported to .*1030\.5.*1023\.5
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_pump_upgrade[minecraft:custom_data={Paid:66,"sophisticatedstorage:filter_settings":{is_input:0b,filter_fluids:{"0":"minecraft:lava"}}}] 1
+bot use 1030 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{Paid:66,"sophisticatedstorage:filter_settings":{is_input:0b,filter_fluids:{"0":"minecraft:lava"}}}}}] unless data entity tester Inventory[{Slot:0b}]
+wait 3
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1025 {tankFluid:{id:"minecraft:water",amount:1250},OutputMark:63} if data block 1031 100 1025 {ReceiveMark:64} unless data block 1031 100 1025 tankFluid
+cmd data modify block 1030 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_fluids."0" set value "minecraft:water"
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1025 {OutputMark:63} unless data block 1030 100 1025 tankFluid if data block 1031 100 1025 {tankFluid:{id:"minecraft:water",amount:1250},ReceiveMark:64}
+bot quit
+stop
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1031 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:1600},IntakeMark:61} if data block 1026 100 1025 {SupplyMark:62} unless data block 1026 100 1025 tankFluid if data block 1030 100 1025 {OutputMark:63} unless data block 1030 100 1025 tankFluid if data block 1031 100 1025 {tankFluid:{id:"minecraft:water",amount:1250},ReceiveMark:64}
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:pump_upgrade",count:1,components:{"minecraft:custom_data":{Paid:65}}}] if data block 1030 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{Paid:66,"sophisticatedstorage:filter_settings":{is_input:0b,filter_fluids:{"0":"minecraft:water"}}}}}]
+cmd data merge block 1026 100 1025 {tankFluid:{id:"minecraft:water",amount:900}}
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:2500},IntakeMark:61} if data block 1026 100 1025 {SupplyMark:62} unless data block 1026 100 1025 tankFluid
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:|That position is not loaded
+stop

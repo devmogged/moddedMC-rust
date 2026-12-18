@@ -24,6 +24,7 @@ use moddedmc_api::{
 mod columns;
 pub(crate) mod held;
 pub(crate) mod menu;
+pub(crate) mod pump;
 
 use crate::{
     API, View,
@@ -906,7 +907,10 @@ fn stack(id: &str) -> Option<Vec<u8>> {
 
 pub(crate) fn accepts_upgrade(item: &Compound) -> bool {
     filters::item_id(item).is_some_and(|id| {
-        voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID
+        voiding::label(id).is_some()
+            || magnets::label(id).is_some()
+            || id == crate::xp_pump::ID
+            || pump::is_id(id)
     })
 }
 
@@ -1038,6 +1042,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if applied {
             magnets::changed(event.world, position);
             crate::xp_pump::changed(event.world, position);
+            pump::changed(event.world, position);
             crate::upgrade_visual::refresh(event.world, position);
             crate::pages::schedule_refresh(event.world, position);
             return Some(BlockUseResult::Success);
