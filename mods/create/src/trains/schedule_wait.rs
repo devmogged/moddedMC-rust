@@ -60,6 +60,9 @@ fn frequency(text: &str) -> Option<Frequency> {
 
 impl Wait {
     pub(super) fn parse(settings: &Settings) -> Option<Self> {
+        if settings.sample.is_some() && !Threshold::accepts_sample(&settings.id) {
+            return None;
+        }
         let text = settings.value.trim();
         if settings.id == DELAY.0 || settings.id == IDLE.0 {
             let (amount, unit) = [("t", 1), ("s", 20), ("min", 1200)]
@@ -73,7 +76,8 @@ impl Wait {
             });
         }
         if settings.id == ITEM_THRESHOLD.0 || settings.id == FLUID_THRESHOLD.0 {
-            return Threshold::parse(text, settings.id == FLUID_THRESHOLD.0).map(Self::Cargo);
+            return Threshold::from_settings(settings, settings.id == FLUID_THRESHOLD.0)
+                .map(Self::Cargo);
         }
         if settings.id == PLAYER_COUNT.0 {
             let (value, at_least) = match text.strip_prefix(">=") {
@@ -245,6 +249,7 @@ mod tests {
         Settings {
             id: id.into(),
             value: value.into(),
+            sample: None,
         }
     }
 

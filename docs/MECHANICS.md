@@ -96,6 +96,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Players Seated](../tests/scenarios/create-train-players.txt) counts real player passengers at any seat in the train. Use `=2` for exactly two or `>=2` for at least two, up to 20. Right-click a carriage seat to board. Leashed mob boarding remains open.
   - [Redstone Link](../tests/scenarios/create-train-link-pair.txt) hears matching transmitters across loaded dimensions. Enter `powered minecraft:iron_ingot minecraft:gold_ingot` or [`unpowered`](../tests/scenarios/create-train-link-off.txt) for the empty pair. Omit a trailing slot or use `-` for an empty slot. Append `#RRGGBB` to match a dyed item.
   - [The release factories](../mods/create/factory-rules.json) bind all nine built-in wait types. In **Wait groups**, `powered & redstone_link powered | delay 2min` waits for station power, then a wireless signal, with a two-minute alternative. [Completed steps survive restart](../tests/scenarios/create-train-wait-groups.txt).
+- [ ] Multiple name-filter destinations in one train schedule. The release gives each destination instruction its own name filter and wait group; the current name editor sets one named destination.
+- [ ] Player-selectable cyclic train schedules. The release schedule editor explicitly toggles and saves whether the itinerary repeats; the port currently infers cycling from a return path.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
