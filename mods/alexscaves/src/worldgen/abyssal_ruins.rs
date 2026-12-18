@@ -2,7 +2,7 @@
 //! Template bytes come from a local datapack, never from the native library.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     io::Read,
     sync::Arc,
 };
@@ -70,7 +70,7 @@ struct Cell {
 
 struct Template {
     raw: RawTemplate,
-    loot: BTreeSet<[i32; 3]>,
+    loot: Vec<[i32; 3]>,
 }
 
 impl Template {
@@ -103,7 +103,7 @@ impl Template {
             return None;
         }
         let mut states = BTreeMap::new();
-        let mut loot = BTreeSet::new();
+        let mut loot = Vec::new();
         for cell in &raw.blocks {
             if cell
                 .pos
@@ -114,7 +114,10 @@ impl Template {
                 return None;
             }
             let name = raw.palette.get(cell.state)?.name.as_str();
-            if states.insert(cell.pos, name).is_some() {
+            if states
+                .insert(cell.pos, (name, cell.is_release_barrel()))
+                .is_some()
+            {
                 return None;
             }
             if name == MARKER {
@@ -128,7 +131,7 @@ impl Template {
                 match kind.as_str() {
                     "loot_chest" => {
                         let [x, y, z] = cell.pos;
-                        loot.insert([x, y - 1, z]);
+                        loot.push([x, y - 1, z]);
                     }
                     // The native Submarine is a separate missing actor. Remove its
                     // authoring marker, never substitute a vanilla boat.
@@ -140,11 +143,20 @@ impl Template {
         if loot.is_empty()
             || loot
                 .iter()
-                .any(|cell| states.get(cell).copied() != Some(BARREL))
+                .any(|cell| states.get(cell).copied() != Some((BARREL, true)))
         {
             return None;
         }
         Some(Self { raw, loot })
+    }
+}
+
+impl Cell {
+    fn is_release_barrel(&self) -> bool {
+        matches!(
+            self.nbt.as_ref().and_then(|data| data.get("id")),
+            Some(Value::String(kind)) if kind == "alexscaves:metal_barrel"
+        )
     }
 }
 
@@ -343,7 +355,7 @@ fn resolve_floor(
     sea: i32,
 ) -> Option<i32> {
     if let Some(floor) = piece.floor() {
-        return Some(floor);
+        return (floor <= sea - MIN_WATER_DEPTH).then_some(floor);
     }
     let anchor = piece.ocean_floor(origin.x, origin.z)?;
     let tags = tags::require().ok()?;
@@ -450,14 +462,33 @@ pub(super) fn place(piece: &mut Piece<'_>, context: PieceContext<'_>) {
         return;
     };
     origin.y = y;
-    for cell in &template.raw.blocks {
-        let [x, y, z] = cell.pos;
+    let world_pos = |[x, y, z]| {
         let (x, z) = rotate(x, z, rotation);
-        let pos = Pos {
+        Pos {
             x: origin.x + x,
             y: origin.y + y,
             z: origin.z + z,
-        };
+        }
+    };
+    // Template containers consume their initialization draw before the
+    // marker pass assigns the actual table. Keep both authored orders.
+    for cell in &template.raw.blocks {
+        if cell.is_release_barrel()
+            && piece.read(world_pos(cell.pos)).is_some()
+            && piece.next_i64().is_none()
+        {
+            return;
+        }
+    }
+    let mut loot_seeds = BTreeMap::new();
+    for &local in &template.loot {
+        if piece.read(world_pos(local)).is_some() {
+            let Some(seed) = piece.next_i64() else { return };
+            loot_seeds.insert(local, seed);
+        }
+    }
+    for cell in &template.raw.blocks {
+        let pos = world_pos(cell.pos);
         let Some(old) = piece.read(pos) else { continue };
         let state = palette[cell.state];
         match &cell.nbt {
@@ -466,10 +497,7 @@ pub(super) fn place(piece: &mut Piece<'_>, context: PieceContext<'_>) {
                 for key in ["id", "x", "y", "z"] {
                     data.remove(key);
                 }
-                if template.loot.contains(&cell.pos) {
-                    let Some(seed) = piece.next_i64() else {
-                        continue;
-                    };
+                if let Some(&seed) = loot_seeds.get(&cell.pos) {
                     data.remove("Items");
                     data.insert("LootTable".to_owned(), Value::String(LOOT.to_owned()));
                     data.insert("LootTableSeed".to_owned(), Value::Long(seed));
@@ -534,7 +562,10 @@ mod tests {
                 Cell {
                     pos: [0, 0, 0],
                     state: 0,
-                    nbt: None,
+                    nbt: Some(HashMap::from([(
+                        "id".to_owned(),
+                        Value::String("alexscaves:metal_barrel".to_owned()),
+                    )])),
                 },
                 Cell {
                     pos: [0, 1, 0],
@@ -553,9 +584,12 @@ mod tests {
             }
         }
         let ruin = Template::new(template(BARREL, "loot_chest")).unwrap();
-        assert_eq!(ruin.loot, BTreeSet::from([[0, 0, 0]]));
+        assert_eq!(ruin.loot, vec![[0, 0, 0]]);
         assert!(Template::new(template("minecraft:chest", "loot_chest")).is_none());
         assert!(Template::new(template(BARREL, "submarine_damaged")).is_none());
+        let mut unhydrated = template(BARREL, "loot_chest");
+        unhydrated.blocks[0].nbt = None;
+        assert!(Template::new(unhydrated).is_none());
         let mut duplicate = template(BARREL, "loot_chest");
         duplicate.blocks.push(Cell {
             pos: [0, 0, 0],
