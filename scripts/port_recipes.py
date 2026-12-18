@@ -269,11 +269,7 @@ impl RawRecipe {
     }
 
     pub(crate) fn single_input(&self) -> Option<&serde_json::Value> {
-        match self.ingredients.as_slice() {
-            [one] => Some(one),
-            [] => self.ingredient.as_ref(),
-            _ => None,
-        }
+        moddedmc_api::resources::single_recipe_input(&self.ingredients, self.ingredient.as_ref())
     }
 }
 '''
@@ -304,15 +300,12 @@ impl<'a> RecipeEnvelope<'a> {{
     }}
 {rate}
     pub(crate) fn input(&self) -> Option<&'a serde_json::Value> {{
-        match self.raw.get("ingredients")?.as_array()?.as_slice() {{
-            [one] => Some(one),
-            _ => None,
-        }}
+        moddedmc_api::resources::single_recipe_input(self.raw.get("ingredients")?.as_array()?, None)
     }}
 
     pub(crate) fn results(&self) -> Option<&'a [serde_json::Value]> {{
         let results = self.raw.get("results")?.as_array()?.as_slice();
-        (1..={cap}).contains(&results.len()).then_some(results)
+        moddedmc_api::resources::bounded_recipe_results(results, {cap})
     }}
 }}
 '''

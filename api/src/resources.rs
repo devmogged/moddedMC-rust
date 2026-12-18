@@ -358,3 +358,39 @@ mod recipe_cache_tests {
         assert_eq!(*first, "first");
     }
 }
+
+/// Use a legacy singular input only when the plural declaration is empty.
+pub fn single_recipe_input<'a, T>(plural: &'a [T], legacy: Option<&'a T>) -> Option<&'a T> {
+    match plural {
+        [one] => Some(one),
+        [] => legacy,
+        _ => None,
+    }
+}
+
+/// Accept exactly the caller's reviewed nonempty result range.
+pub fn bounded_recipe_results<T>(results: &[T], maximum: usize) -> Option<&[T]> {
+    (1..=maximum).contains(&results.len()).then_some(results)
+}
+
+#[cfg(test)]
+mod recipe_envelope_tests {
+    use super::{bounded_recipe_results, single_recipe_input};
+
+    #[test]
+    fn plural_precedence_and_legacy_fallback_are_explicit() {
+        assert_eq!(single_recipe_input(&[1], Some(&2)), Some(&1));
+        assert_eq!(single_recipe_input(&[], Some(&2)), Some(&2));
+        assert_eq!(single_recipe_input::<i32>(&[], None), None);
+        assert_eq!(single_recipe_input(&[1, 2], Some(&3)), None);
+    }
+
+    #[test]
+    fn charging_and_energising_have_distinct_nonempty_limits() {
+        assert_eq!(bounded_recipe_results::<u8>(&[], 16), None);
+        assert!(bounded_recipe_results(&[0; 4], 4).is_some());
+        assert!(bounded_recipe_results(&[0; 5], 4).is_none());
+        assert!(bounded_recipe_results(&[0; 16], 16).is_some());
+        assert!(bounded_recipe_results(&[0; 17], 16).is_none());
+    }
+}
