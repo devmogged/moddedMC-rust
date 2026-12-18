@@ -136,6 +136,15 @@ impl Column {
         self.0.len()
     }
 
+    /// A partial view at an unloaded neighbor is not an independent tank.
+    pub(super) fn fully_loaded(&self) -> bool {
+        let height = self.len();
+        self.0.iter().enumerate().all(|(index, (_, _, tank))| {
+            links(&tank.data)
+                == (if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 })
+        })
+    }
+
     pub(super) fn total(&self) -> Option<(&str, u32, u32)> {
         let mut fluid = "";
         let mut amount = 0u32;

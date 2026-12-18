@@ -2,7 +2,9 @@
 use moddedmc_api::{
     Player, Pos,
     content::World,
-    inventory_menu::{Access, Control, ManagedChange, ManagedSlots},
+    entities::Entity,
+    inventory_menu::{self, Access, Control, ManagedChange, ManagedSlots},
+    mobs,
 };
 
 use super::{columns::Column, *};
@@ -11,6 +13,7 @@ use crate::{MENU, STORAGE_ACCESS, pages};
 const SLOTS: usize = 18;
 const FLUID_SLOT: usize = 16;
 const SETTINGS_SLOT: usize = 17;
+pub(crate) const GAUGE_TAG: u64 = 1 << 63;
 
 fn access(view: View) -> [Access; SLOTS] {
     let mut slots = [Access {
@@ -63,17 +66,113 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()
             ManagedSlots {
                 world,
                 access: &access(view),
-                controls: &[Control {
-                    slot: SETTINGS_SLOT as u8,
-                    tag: pages::pack_position(*position),
-                }],
+                controls: &[
+                    Control {
+                        slot: SETTINGS_SLOT as u8,
+                        tag: pages::pack_position(*position),
+                    },
+                    Control {
+                        slot: FLUID_SLOT as u8,
+                        tag: pages::pack_position(*position) ^ GAUGE_TAG,
+                    },
+                ],
                 context: &view.encode(),
             },
             &[1; SLOTS],
             || stacks(&column, view),
         )
         .then_some(())?;
+    if let Ok(actions) = inventory_menu::require_result_actions() {
+        actions.allow(player, menu, view.menu_id(), 1 << FLUID_SLOT);
+    }
     (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id())).then_some(())
+}
+
+/// The stock gauge exchanges a single ordinary bucket. Refuse components we
+/// cannot preserve and stacks whose result would need a second destination.
+fn ordinary_bucket(item: &Compound) -> Option<&str> {
+    if item.get("count") != Some(&Value::Int(1))
+        || item.keys().any(|key| match key.as_str() {
+            "count" | "id" => false,
+            "components" => !matches!(&item[key], Value::Compound(parts) if parts.is_empty()),
+            _ => true,
+        })
+    {
+        return None;
+    }
+    filters::item_id(item)
+}
+
+pub(crate) fn exchange_cursor(
+    world: World<'_>,
+    player: &Player<'_>,
+    actor: Entity<'_>,
+    position: Pos,
+    inventory: u64,
+) -> Option<()> {
+    // This path deliberately makes no creative copies or Adventure edits.
+    if mobs::require().ok()?.game_mode(actor)? != 0 {
+        return None;
+    }
+    let column = Column::load(world, position).filter(Column::fully_loaded)?;
+    let (root, saved, tank) = column.root();
+    let view = view(*root, saved, tank);
+    if *root != position || view.menu_id() != inventory || !view.reachable(player) {
+        return None;
+    }
+    let menu = *MENU.get()?;
+    let cursor = inventory_menu::require_cursor()
+        .ok()?
+        .get(player, menu, inventory)?;
+    let physical = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(actor)?;
+    if physical.cursor != cursor {
+        return None;
+    }
+    let item = decode_stack(&cursor)?;
+    let bucket = ordinary_bucket(&item)?;
+    let registry = fluid_world::require_registration().ok()?;
+    let insert = bucket != EMPTY_BUCKET;
+    let (fluid, result) = if insert {
+        (bucket_fluid(registry, bucket)?, EMPTY_BUCKET.to_owned())
+    } else {
+        let fluid = column.total()?.0;
+        (fluid.to_owned(), filled_bucket(registry, fluid)?)
+    };
+    let result = stack(&result)?;
+    let (BUCKET, edits) = column.exchange(&fluid, BUCKET, insert)? else {
+        return None;
+    };
+    let selected = physical.slots.get(usize::from(physical.selected))?;
+    let participants = columns::changes(&edits);
+    if !multi_entity_cas::require_menu().ok()?.compare(
+        world,
+        actor,
+        multi_entity_cas::MenuEdit {
+            menu: (menu, inventory),
+            selected: physical.selected,
+            cursor: player_transactions::StackEdit {
+                expected: &cursor,
+                replacement: &result,
+            },
+            slots: &[SlotEdit {
+                slot: u32::from(physical.selected),
+                expected: selected,
+                replacement: selected,
+            }],
+            cells: &participants,
+            archive: None,
+            drops: &[],
+        },
+    ) {
+        return None;
+    }
+    for (pos, ..) in edits {
+        refresh_contents(world, pos);
+    }
+    fluid_effects(world, position, Some(actor.id()), &fluid, insert);
+    Some(())
 }
 
 pub(crate) fn refresh(world: World<'_>, position: Pos) {
@@ -139,5 +238,33 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
         crate::xp_pump::changed(world, view.position);
         crate::upgrade_visual::refresh(world, view.position);
         pages::schedule_refresh(world, view.position);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gauge_refuses_stacked_or_component_bearing_buckets() {
+        let mut item = decode_stack(&stack("minecraft:water_bucket").unwrap()).unwrap();
+        assert_eq!(ordinary_bucket(&item), Some("minecraft:water_bucket"));
+        item.insert("count".into(), Value::Int(2));
+        assert_eq!(ordinary_bucket(&item), None);
+        item.insert("count".into(), Value::Int(1));
+        item.insert("components".into(), Value::Compound(Compound::new()));
+        assert_eq!(ordinary_bucket(&item), Some("minecraft:water_bucket"));
+        item.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::new()),
+            )])),
+        );
+        assert_eq!(ordinary_bucket(&item), None);
+        let mut empty = decode_stack(&stack(EMPTY_BUCKET).unwrap()).unwrap();
+        assert_eq!(ordinary_bucket(&empty), Some(EMPTY_BUCKET));
+        empty.insert("count".into(), Value::Int(2));
+        assert_eq!(ordinary_bucket(&empty), None);
     }
 }
