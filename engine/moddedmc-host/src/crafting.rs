@@ -138,31 +138,27 @@ unsafe extern "C" fn match_recipe(
     ) else {
         return false;
     };
-    match_crafting_recipe_with(
-        &input,
-        Some(server.recipe_manager.as_ref()),
-        |recipe, result| {
-            let Some(saved) = result.to_item_stack().to_nbt() else {
-                return false;
-            };
-            let data = Nbt::from(saved).write_canonical();
-            if data.len() > abi::MAX_STACK_BYTES {
-                return false;
-            }
-            let (id, serializer) = recipe_definition(recipe);
-            let emit = |key, bytes: &[u8]| {
-                // SAFETY: the sink is synchronous and the bytes are borrowed for each call.
-                unsafe { (out.put)(out.ctx, key, Str::new(bytes)) };
-            };
-            emit(0, &data);
-            if let Some(id) = &id {
-                emit(1, id.as_bytes());
-            }
-            emit(2, serializer.as_bytes());
-            true
-        },
+    let provider = server.recipe_manager.as_ref();
+    let before = placement_versions(Some(provider), None);
+    let Some(fields) = match_crafting_recipe_with(&input, Some(provider), |recipe, result| {
+        let saved = saved_stack(&result.to_item_stack())?;
+        let (id, serializer) = recipe_definition(recipe);
+        let mut fields = vec![(0, saved)];
+        if let Some(id) = id {
+            fields.push((1, id.into_bytes()));
+        }
+        fields.push((2, serializer.as_bytes().to_vec()));
+        Some(fields)
+    })
+    .flatten() else {
+        return false;
+    };
+    emit_placement_if_current(
+        before,
+        versions_after_recipe_visit(Some(provider), None),
+        fields,
+        &out,
     )
-    .unwrap_or(false)
 }
 
 /// Recover the ingredient assigned by the already-selected engine definition.
@@ -349,20 +345,58 @@ fn alternatives(ingredient: IngredientRef<'_>, manager: Option<&DatapackManager>
     ids
 }
 
+type PlacementVersions = (Option<u64>, Option<u64>);
+
+fn placement_versions(
+    provider: Option<&dyn RecipeProvider>,
+    manager: Option<&DatapackManager>,
+) -> PlacementVersions {
+    (
+        provider.and_then(|provider| provider.recipe_revision()),
+        manager.map(DatapackManager::generation),
+    )
+}
+
+// The engine can stop visiting after a vanilla match or the choice limit,
+// before taking the dynamic catalog lock. RecipeManager publishes its new
+// revision under that same lock *after* updating the blocked vanilla set.
+fn versions_after_recipe_visit(
+    provider: Option<&dyn RecipeProvider>,
+    manager: Option<&DatapackManager>,
+) -> PlacementVersions {
+    if let Some(provider) = provider {
+        drop(provider.get_dynamic_recipes());
+    }
+    placement_versions(provider, manager)
+}
+
+fn emit_placement_if_current(
+    before: PlacementVersions,
+    after: PlacementVersions,
+    fields: Vec<(u64, Vec<u8>)>,
+    out: &Sink,
+) -> bool {
+    if before != after {
+        return false;
+    }
+    emit_placement_fields(fields, out);
+    true
+}
+
 fn emit_placement(
     input: &CraftingInventory,
     provider: Option<&dyn RecipeProvider>,
     manager: Option<&DatapackManager>,
     out: &Sink,
 ) -> bool {
-    match_crafting_recipe_with(input, provider, |recipe, result| {
-        let Some(fields) = placement_fields(input, recipe, &result, manager) else {
-            return false;
-        };
-        emit_placement_fields(fields, out);
-        true
+    let before = placement_versions(provider, manager);
+    let Some(fields) = match_crafting_recipe_with(input, provider, |recipe, result| {
+        placement_fields(input, recipe, &result, manager)
     })
-    .unwrap_or(false)
+    .flatten() else {
+        return false;
+    };
+    emit_placement_if_current(before, versions_after_recipe_visit(provider, manager), fields, out)
 }
 
 fn placement_fields(
@@ -435,6 +469,7 @@ fn emit_selected_placement(
     {
         return false;
     }
+    let before = placement_versions(provider, manager);
     let mut found = None;
     let mut count = 0;
     for_each_matching_crafting_recipe(input, provider, |recipe, result| {
@@ -458,8 +493,7 @@ fn emit_selected_placement(
     let Some(fields) = found else {
         return false;
     };
-    emit_placement_fields(fields, out);
-    true
+    emit_placement_if_current(before, versions_after_recipe_visit(provider, manager), fields, out)
 }
 
 unsafe extern "C" fn match_placement(
@@ -881,15 +915,18 @@ unsafe extern "C" fn discover_recipe(
         excluded_serializer_tag: tag,
         excluded_id_suffix: suffix,
     };
-    let Some(fields) = discovery_fields(
-        &query,
-        server.recipe_manager.as_ref(),
-        &server.datapack_manager,
-    ) else {
+    let provider = server.recipe_manager.as_ref();
+    let manager = &server.datapack_manager;
+    let before = placement_versions(Some(provider), Some(manager));
+    let Some(fields) = discovery_fields(&query, provider, manager) else {
         return false;
     };
-    emit_placement_fields(fields, &out);
-    true
+    emit_placement_if_current(
+        before,
+        placement_versions(Some(provider), Some(manager)),
+        fields,
+        &out,
+    )
 }
 
 unsafe extern "C" fn enumerate_recipes(
@@ -919,11 +956,13 @@ fn emit_choices(
     limit: u16,
     out: &Sink,
 ) -> u16 {
-    let mut emitted: u16 = 0;
+    let before = placement_versions(Some(provider), None);
+    let mut fields = Vec::new();
+    let mut count: u16 = 0;
     let mut truncated = false;
     let mut invalid = false;
     for_each_matching_crafting_recipe(input, Some(provider), |recipe, result| {
-        if emitted == limit {
+        if count == limit {
             truncated = true;
             return false;
         }
@@ -937,23 +976,26 @@ fn emit_choices(
             return false;
         }
         let (id, serializer) = recipe_definition(recipe);
-        let base = u64::from(emitted) * 3;
-        // SAFETY: `put` is synchronous and borrows all arguments for this call.
-        unsafe { (out.put)(out.ctx, base, Str::new(&data)) };
-        if let Some(id) = &id {
-            // SAFETY: as above.
-            unsafe { (out.put)(out.ctx, base + 1, Str::from(id.as_str())) };
+        let base = u64::from(count) * 3;
+        fields.push((base, data.to_vec()));
+        if let Some(id) = id {
+            fields.push((base + 1, id.into_bytes()));
         }
-        // SAFETY: as above.
-        unsafe { (out.put)(out.ctx, base + 2, Str::from(serializer)) };
-        emitted += 1;
+        fields.push((base + 2, serializer.as_bytes().to_vec()));
+        count += 1;
         true
     });
-    if invalid {
-        0
-    } else {
-        emitted | if truncated { 0x8000 } else { 0 }
+    if invalid
+        || !emit_placement_if_current(
+            before,
+            versions_after_recipe_visit(Some(provider), None),
+            fields,
+            out,
+        )
+    {
+        return 0;
     }
+    count | if truncated { 0x8000 } else { 0 }
 }
 
 fn open_crafting_grid(player: &pumpkin_core::entity::player::Player) -> Option<CraftingInventory> {
@@ -1274,7 +1316,19 @@ pub fn saved_stack(stack: &ItemStack) -> Option<Vec<u8>> {
     (data.len() <= abi::MAX_STACK_BYTES).then(|| data.to_vec())
 }
 
+fn with_stonecutting_snapshot<T>(
+    provider: &dyn RecipeProvider,
+    take: impl FnOnce() -> T,
+) -> Option<T> {
+    let before = provider.recipe_revision()?;
+    let choices = take();
+    (provider.recipe_revision() == Some(before)).then_some(choices)
+}
+
 unsafe extern "C" fn stonecutting_results(raw: WorldRef, input: Str, limit: u16, out: Sink) -> u16 {
+    if limit == 0 {
+        return 0;
+    }
     // SAFETY: the caller borrows the world and input stack for this call.
     let (Some(server), Some(input)) = (
         unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
@@ -1282,8 +1336,16 @@ unsafe extern "C" fn stonecutting_results(raw: WorldRef, input: Str, limit: u16,
     ) else {
         return 0;
     };
+    let provider = server.recipe_manager.as_ref();
+    // The native lookup reads blocked vanilla and dynamic recipes separately.
+    // Do not emit a list gathered from two completed recipe revisions.
+    let Some(choices) = with_stonecutting_snapshot(provider, || {
+        get_stonecutter_recipes(&input, Some(provider))
+    }) else {
+        return 0;
+    };
     let mut emitted = 0;
-    for choice in get_stonecutter_recipes(&input, Some(server.recipe_manager.as_ref())) {
+    for choice in choices {
         if emitted == limit {
             break;
         }
@@ -1295,6 +1357,27 @@ unsafe extern "C" fn stonecutting_results(raw: WorldRef, input: Str, limit: u16,
         emitted += 1;
     }
     emitted
+}
+
+#[cfg(test)]
+#[test]
+fn stonecutting_snapshot_rejects_a_replaced_native_catalog() {
+    use pumpkin_core::server::recipe::RecipeManager;
+    use std::collections::HashSet;
+
+    let provider = RecipeManager::new();
+    let input = ItemStack::new(1, &Item::STONE);
+    let collect = || get_stonecutter_recipes(&input, Some(&provider));
+    assert!(with_stonecutting_snapshot(&provider, collect).is_some_and(|items| !items.is_empty()));
+    assert!(
+        with_stonecutting_snapshot(&provider, || {
+            let choices = collect();
+            provider.set_datapack_recipes(Vec::new(), HashSet::new());
+            choices
+        })
+        .is_none()
+    );
+    assert!(with_stonecutting_snapshot(&provider, collect).is_some_and(|items| !items.is_empty()));
 }
 
 unsafe extern "C" fn smithing_result(
@@ -1313,19 +1396,24 @@ unsafe extern "C" fn smithing_result(
     ) else {
         return false;
     };
+    let provider = server.recipe_manager.as_ref();
+    let before = placement_versions(Some(provider), None);
     let Some(data) = pumpkin_inventory::smithing_table_screen_handler::smithing_result(
         &template,
         &base,
         &addition,
-        Some(server.recipe_manager.as_ref()),
+        Some(provider),
     )
     .filter(|result| !result.is_empty())
     .and_then(|result| saved_stack(&result)) else {
         return false;
     };
-    // SAFETY: the sink is synchronous and the bytes are borrowed for the call.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
-    true
+    emit_placement_if_current(
+        before,
+        versions_after_recipe_visit(Some(provider), None),
+        vec![(0, data)],
+        &out,
+    )
 }
 
 fn matches_smithing_role(role: u8, input: Str, provider: &dyn RecipeProvider) -> bool {
@@ -1367,6 +1455,15 @@ const fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKi
     })
 }
 
+fn cooking_at_one_revision<T>(
+    provider: &impl RecipeProvider,
+    select: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    let before = provider.recipe_revision()?;
+    let answer = select()?;
+    (provider.recipe_revision() == Some(before)).then_some(answer)
+}
+
 unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Sink) -> bool {
     // SAFETY: world and stack bytes are borrowed for this synchronous query.
     let (Some(world), Some(kind), Some(input)) =
@@ -1377,10 +1474,13 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     let Some(server) = world.server.upgrade() else {
         return false;
     };
-    let Some(recipe) = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind) else {
-        return false;
-    };
-    let Some(experience) = server.recipe_manager.cooking_experience(&recipe.id) else {
+    // XP is looked up separately by recipe id. Never combine the old
+    // result/duration with the replacement recipe's XP during a reload.
+    let Some((recipe, experience)) = cooking_at_one_revision(server.recipe_manager.as_ref(), || {
+        let recipe = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind)?;
+        let experience = server.recipe_manager.cooking_experience(&recipe.id)?;
+        Some((recipe, experience))
+    }) else {
         return false;
     };
     let Ok(ticks) = u32::try_from(recipe.ticks) else {
@@ -1732,7 +1832,7 @@ fn match_native(
     }
     let saved: Vec<_> = grid.iter().map(encode_grid_stack).collect::<Option<_>>()?;
     let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
-    let mut out = crate::native::Returned::new();
+    let mut out = CraftResultSink::new(grid.len());
     // SAFETY: input and output views last through the synchronous callback.
     unsafe {
         callback(
@@ -1741,11 +1841,11 @@ fn match_native(
             width as u8,
             height as u8,
             views.as_ptr(),
-            crate::native::sink(&mut out),
+            out.sink(),
         )
     }
     .then_some(())?;
-    let result = decode_finished(out, grid.len(), mode == NativeRecipeMode::ExactRemainders)?;
+    let result = out.finish(mode == NativeRecipeMode::ExactRemainders)?;
     if mode == NativeRecipeMode::Fallback {
         let server = crate::native::SERVER.get()?;
         if CHECKING_REGULAR_RECIPES.with(|checking| {
@@ -1772,32 +1872,104 @@ fn encode_grid_stack(stack: &ItemStack) -> Option<bytes::Bytes> {
     (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
 }
 
-fn decode_finished(
-    out: crate::native::Returned,
-    len: usize,
-    exact_remainders: bool,
-) -> Option<RecipeResult> {
-    let mut finished = None;
-    let mut remainders = vec![None; len];
-    for (key, raw) in out {
-        let target = if key == 0 {
-            &mut finished
-        } else {
-            remainders.get_mut(usize::try_from(key - 1).ok()?)?
-        };
-        let stack = read_stack(Str::new(&raw))?;
-        if target.is_some() || stack.is_empty() || stack.item_count > stack.get_max_stack_size() {
+struct CraftResultSink {
+    output: Option<ItemStack>,
+    remainders: Vec<Option<ItemStack>>,
+    invalid: bool,
+}
+
+impl CraftResultSink {
+    fn new(slots: usize) -> Self {
+        Self {
+            output: None,
+            remainders: vec![None; slots],
+            invalid: false,
+        }
+    }
+
+    fn sink(&mut self) -> Sink {
+        Sink {
+            ctx: std::ptr::from_mut(self).cast(),
+            put: collect_craft_result,
+        }
+    }
+
+    fn finish(mut self, exact_remainders: bool) -> Option<RecipeResult> {
+        if self.invalid {
             return None;
         }
-        *target = Some(stack);
-    }
-    if exact_remainders {
-        for remainder in &mut remainders {
-            // An explicit empty stack suppresses the ingredient's native remainder.
-            remainder.get_or_insert_with(|| ItemStack::EMPTY.clone());
+        if exact_remainders {
+            for remainder in &mut self.remainders {
+                // An explicit empty stack suppresses the ingredient's native remainder.
+                remainder.get_or_insert_with(|| ItemStack::EMPTY.clone());
+            }
         }
+        Some(RecipeResult::from_finished_stack(self.output?, self.remainders))
     }
-    Some(RecipeResult::from_finished_stack(finished?, remainders))
+}
+
+unsafe extern "C" fn collect_craft_result(ctx: *mut std::ffi::c_void, key: u64, raw: Str) {
+    // SAFETY: the host lends this collector for the entire synchronous callback.
+    let out = unsafe { &mut *ctx.cast::<CraftResultSink>() };
+    if out.invalid {
+        return;
+    }
+    let field = if key == 0 {
+        Some(&mut out.output)
+    } else {
+        usize::try_from(key - 1)
+            .ok()
+            .and_then(|index| out.remainders.get_mut(index))
+    };
+    let Some(field) = field.filter(|field| field.is_none()) else {
+        out.invalid = true;
+        return;
+    };
+    if raw.len == 0 || raw.len > abi::MAX_STACK_BYTES || raw.ptr.is_null() {
+        out.invalid = true;
+        return;
+    }
+    let Some(stack) = read_stack(raw)
+        .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+    else {
+        out.invalid = true;
+        return;
+    };
+    *field = Some(stack);
+}
+
+#[cfg(test)]
+#[test]
+fn crafting_result_transport_rejects_ambiguous_or_oversized_replacements() -> Result<(), &'static str> {
+    fn put(out: &mut CraftResultSink, key: u64, bytes: Str) {
+        let sink = out.sink();
+        // SAFETY: the collector is borrowed for this synchronous call.
+        unsafe { (sink.put)(sink.ctx, key, bytes) };
+    }
+
+    let result = encode_grid_stack(&ItemStack::new(1, &Item::STONE)).ok_or("encode result")?;
+    let oversized = encode_grid_stack(&ItemStack::new(65, &Item::STONE)).ok_or("encode overstack")?;
+    let mut duplicate = CraftResultSink::new(1);
+    put(&mut duplicate, 0, Str::new(&result));
+    put(&mut duplicate, 0, Str::new(&result));
+    assert!(duplicate.finish(false).is_none());
+
+    let mut overstack = CraftResultSink::new(1);
+    put(&mut overstack, 0, Str::new(&oversized));
+    assert!(overstack.finish(false).is_none());
+
+    let mut unknown = CraftResultSink::new(1);
+    put(&mut unknown, 0, Str::new(&result));
+    put(&mut unknown, 2, Str::new(&result));
+    assert!(unknown.finish(false).is_none());
+
+    for exact in [false, true] {
+        let mut valid = CraftResultSink::new(2);
+        put(&mut valid, 2, Str::new(&result));
+        put(&mut valid, 0, Str::new(&result));
+        assert_eq!(valid.finish(exact).ok_or("valid result")?.to_item_stack().item.id, Item::STONE.id);
+    }
+    Ok(())
 }
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
@@ -1930,7 +2102,7 @@ pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bo
         return false;
     };
     let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
-    let mut out = crate::native::Returned::new();
+    let mut out = CraftResultSink::new(grid.len());
     // SAFETY: every borrowed input outlives this synchronous call; the sink copies its output.
     if !unsafe {
         callback(
@@ -1938,31 +2110,106 @@ pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bo
             views.as_ptr(),
             views.len(),
             Str::new(&plain),
-            crate::native::sink(&mut out),
+            out.sink(),
         )
     } {
         return false;
     }
-    let mut finished = None;
-    let mut remainders = vec![None; grid.len()];
-    for (key, bytes) in out {
-        let stack = read_stack(Str::new(&bytes));
-        match key {
-            0 => finished = stack,
-            slot => match remainders.get_mut(usize::try_from(slot - 1).unwrap_or(usize::MAX)) {
-                Some(entry) if stack.is_some() => *entry = stack,
-                _ => return false,
-            },
-        }
-    }
-    let Some(finished) = finished.filter(|stack| !stack.is_empty()) else {
+    let Some(finished) = out.finish(false) else {
         return false;
     };
-    *result = RecipeResult::from_finished_stack(finished, remainders);
+    *result = finished;
     true
 }
 
 unsafe extern "C" fn enable_result_cycle() -> bool {
     pumpkin_inventory::crafting::crafting_screen_handler::enable_recipe_result_cycling();
     true
+}
+
+#[cfg(test)]
+#[test]
+fn cooking_answer_refuses_output_and_xp_across_native_recipe_revision() {
+    use pumpkin_core::server::recipe::RecipeManager;
+    use std::collections::HashSet;
+
+    let recipes = RecipeManager::new();
+    let original = ("old_output", 120, 5);
+    assert_eq!(cooking_at_one_revision(&recipes, || Some(original)), Some(original));
+    assert_eq!(
+        cooking_at_one_revision(&recipes, || {
+            recipes.set_datapack_recipes(Vec::new(), HashSet::new());
+            Some((original.0, original.1, 8))
+        }),
+        None,
+    );
+    let updated = ("new_output", 60, 8);
+    assert_eq!(cooking_at_one_revision(&recipes, || Some(updated)), Some(updated));
+}
+
+#[cfg(test)]
+#[test]
+fn placement_sink_remains_empty_after_native_recipe_revision_changes() {
+    use pumpkin_core::server::recipe::RecipeManager;
+    use std::collections::HashSet;
+
+    unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+        // SAFETY: the test owns the sink's typed Vec and each value is borrowed for this call.
+        let fields = unsafe { &mut *ctx.cast::<Vec<(u64, Vec<u8>)>>() };
+        // SAFETY: the synchronous host sink keeps this byte slice alive for the call.
+        let bytes = unsafe { value.bytes() };
+        fields.push((key, bytes.to_vec()));
+    }
+
+    let recipes = RecipeManager::new();
+    let manager = DatapackManager::new();
+    let before = placement_versions(Some(&recipes), Some(&manager));
+    let mut fields = Vec::<(u64, Vec<u8>)>::new();
+    let sink = Sink { ctx: std::ptr::from_mut(&mut fields).cast(), put: collect };
+    let staged = || vec![(0, vec![1]), (1, vec![2])];
+    recipes.set_datapack_recipes(Vec::new(), HashSet::new());
+    let after = placement_versions(Some(&recipes), Some(&manager));
+    assert!(!emit_placement_if_current(before, after, staged(), &sink));
+    assert!(fields.is_empty());
+    assert!(emit_placement_if_current(after, after, staged(), &sink));
+    assert_eq!(fields, staged());
+}
+
+#[cfg(test)]
+#[test]
+fn early_vanilla_recipe_visit_checks_completed_provider_publication() {
+    use pumpkin_core::server::recipe::RecipeManager;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    struct PublishOnRead {
+        native: RecipeManager,
+        next: AtomicBool,
+    }
+
+    impl RecipeProvider for PublishOnRead {
+        fn get_dynamic_recipes(&self) -> Arc<[DynamicRecipe]> {
+            if self.next.swap(false, Ordering::Relaxed) {
+                self.native.set_datapack_recipes(Vec::new(), HashSet::new());
+            }
+            self.native.get_dynamic_recipes()
+        }
+
+        fn recipe_revision(&self) -> Option<u64> {
+            self.native.recipe_revision()
+        }
+    }
+
+    let provider = PublishOnRead {
+        native: RecipeManager::new(),
+        next: AtomicBool::new(true),
+    };
+    let before = placement_versions(Some(&provider), None);
+    // An early vanilla match has not entered the dynamic catalog yet.
+    assert_eq!(placement_versions(Some(&provider), None), before);
+    let after = versions_after_recipe_visit(Some(&provider), None);
+    assert_ne!(before, after);
+    assert_eq!(after, versions_after_recipe_visit(Some(&provider), None));
 }

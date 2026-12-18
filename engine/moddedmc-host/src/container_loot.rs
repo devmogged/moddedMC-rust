@@ -1,6 +1,7 @@
 //! Container loot rolls without consuming a vanilla block entity's pending table.
 mod lock;
 
+use bytes::Bytes;
 use moddedmc_api::abi::{self, PlayerRef, Pos, Sink, Str, WorldRef};
 use pumpkin_core::{
     entity::EntityBase,
@@ -286,18 +287,31 @@ unsafe extern "C" fn integer_state(state: u32, key: Str, value: i32, max: *mut i
     state.as_u32()
 }
 
-fn emit_roll(stacks: &[ItemStack], sink: &Sink) -> bool {
+/// Canonical, complete nonempty result bytes shared with every native
+/// result-transform input. Never expose any partial encoding to a sink.
+fn encode_loot_result(stacks: &[ItemStack]) -> Option<Vec<Bytes>> {
     let mut encoded = Vec::new();
+    let mut total_bytes = 0;
     for stack in stacks.iter().filter(|stack| !stack.is_empty()) {
-        let Some(nbt) = stack.to_nbt() else {
-            return false;
-        };
-        let bytes = Nbt::from(nbt).write_canonical();
-        if bytes.len() > abi::MAX_STACK_BYTES {
-            return false;
+        if encoded.len() >= abi::MAX_LOOT_RESULT_STACKS {
+            return None;
         }
+        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES
+            || bytes.len() > abi::MAX_LOOT_RESULT_BYTES - total_bytes
+        {
+            return None;
+        }
+        total_bytes += bytes.len();
         encoded.push(bytes);
     }
+    Some(encoded)
+}
+
+fn emit_roll(stacks: &[ItemStack], sink: &Sink) -> bool {
+    let Some(encoded) = encode_loot_result(stacks) else {
+        return false;
+    };
     for (index, bytes) in encoded.iter().enumerate() {
         // SAFETY: the bytes remain live until the synchronous sink returns.
         unsafe { (sink.put)(sink.ctx, index as u64, Str::new(bytes)) };
@@ -782,4 +796,23 @@ unsafe extern "C" fn generate(
         unsafe { (sink.put)(sink.ctx, i, Str::new(&bytes)) };
     }
     true
+}
+
+#[cfg(test)]
+#[test]
+fn direct_roll_refuses_oversized_result_before_emitting_any_stack() {
+    unsafe extern "C" fn count(ctx: *mut std::ffi::c_void, _key: u64, _bytes: Str) {
+        // SAFETY: the synchronous test sink owns an exclusive borrow of this counter.
+        unsafe { *ctx.cast::<usize>() += 1 };
+    }
+
+    let mut emitted = 0_usize;
+    let sink = Sink { ctx: std::ptr::from_mut(&mut emitted).cast(), put: count };
+    let mut stacks = vec![ItemStack::new(1, &Item::STONE); abi::MAX_LOOT_RESULT_STACKS + 1];
+    assert!(!emit_roll(&stacks, &sink));
+    assert_eq!(emitted, 0);
+    // Empty engine entries aren't emitted and don't consume result stack slots.
+    stacks[abi::MAX_LOOT_RESULT_STACKS] = ItemStack::EMPTY.clone();
+    assert!(emit_roll(&stacks, &sink));
+    assert_eq!(emitted, abi::MAX_LOOT_RESULT_STACKS);
 }

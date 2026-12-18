@@ -1,8 +1,6 @@
 //! Ordered transforms on the completed result of an exact named loot table.
-use super::ItemStack;
-use bytes::Bytes;
+use super::{ItemStack, encode_loot_result};
 use moddedmc_api::abi::{self, Sink, Str};
-use pumpkin_nbt::Nbt;
 use pumpkin_util::random::{RandomImpl, xoroshiro128::Xoroshiro};
 use std::{
     collections::HashMap,
@@ -60,23 +58,6 @@ fn transform(table: &str, stacks: &mut Vec<ItemStack>, rng: &mut Xoroshiro) {
     }
 }
 
-fn encode(stacks: &[ItemStack]) -> Option<Vec<Bytes>> {
-    if stacks.len() > abi::MAX_LOOT_RESULT_STACKS {
-        return None;
-    }
-    let mut total_bytes = 0;
-    stacks
-        .iter()
-        .filter(|stack| !stack.is_empty())
-        .map(|stack| {
-            let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
-            total_bytes += bytes.len();
-            (bytes.len() <= abi::MAX_STACK_BYTES && total_bytes <= abi::MAX_LOOT_RESULT_BYTES)
-                .then_some(bytes)
-        })
-        .collect()
-}
-
 fn apply(
     table: &str,
     stacks: &mut Vec<ItemStack>,
@@ -84,7 +65,12 @@ fn apply(
     callbacks: &[abi::LootResultTransformFn],
 ) {
     for callback in callbacks {
-        let Some(bytes) = encode(stacks) else {
+        // Keep this ABI's existing pre-filter input limit. Direct roll
+        // envelopes count emitted stacks, while transforms also cap raw input.
+        if stacks.len() > abi::MAX_LOOT_RESULT_STACKS {
+            return;
+        }
+        let Some(bytes) = encode_loot_result(stacks) else {
             return;
         };
         let input: Vec<_> = bytes.iter().map(|bytes| Str::new(bytes)).collect();
@@ -149,4 +135,65 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: Str) {
     };
     output.total_bytes += bytes.len;
     output.stacks.push(stack);
+}
+
+#[cfg(test)]
+mod direct_roll_tests {
+    use super::*;
+    use pumpkin_data::item::Item;
+
+    unsafe extern "C" fn overflow(context: *const abi::LootResultContext, sink: Sink) -> bool {
+        // SAFETY: the native transform call borrows the context and its stack vector.
+        let context = unsafe { &*context };
+        if context.len != 1 {
+            return false;
+        }
+        // SAFETY: the context lends exactly one live canonical stack descriptor.
+        let stack = unsafe { *context.stacks };
+        for index in 0..=abi::MAX_LOOT_RESULT_STACKS {
+            // SAFETY: the sink and canonical input are live for this call.
+            unsafe { (sink.put)(sink.ctx, index as u64, stack) };
+        }
+        true
+    }
+
+    unsafe extern "C" fn mirror_single(context: *const abi::LootResultContext, sink: Sink) -> bool {
+        // SAFETY: the native transform call borrows this context.
+        let context = unsafe { &*context };
+        if context.len != 1 {
+            return false;
+        }
+        // SAFETY: a single canonical stack descriptor remains live through both calls.
+        unsafe {
+            let stack = *context.stacks;
+            (sink.put)(sink.ctx, 0, stack);
+            (sink.put)(sink.ctx, 1, stack);
+        }
+        true
+    }
+
+    unsafe extern "C" fn collect_final(ctx: *mut c_void, key: u64, bytes: Str) {
+        // SAFETY: the direct roll test borrows its typed Vec through this sink.
+        let out = unsafe { &mut *ctx.cast::<Vec<(u64, ItemStack)>>() };
+        if let Some(stack) = crate::stacks::read_exact_stack(bytes) {
+            out.push((key, stack));
+        }
+    }
+
+    #[test]
+    fn rejected_transform_cannot_leak_partial_output_into_a_direct_roll() {
+        let mut rng = Xoroshiro::from_seed(0x37);
+        let mut rolled = vec![ItemStack::new(1, &Item::STONE)];
+        // This is the existing native pipeline used by register_result_transform.
+        apply("test:fixture", &mut rolled, &mut rng, &[overflow, mirror_single]);
+        let mut result = Vec::<(u64, ItemStack)>::new();
+        let sink = Sink { ctx: std::ptr::from_mut(&mut result).cast(), put: collect_final };
+        assert!(super::super::emit_roll(&rolled, &sink));
+        assert_eq!(result.len(), 2);
+        for (expected, (key, stack)) in result.iter().enumerate() {
+            assert_eq!(*key, expected as u64);
+            assert_eq!(stack.item.id, Item::STONE.id);
+            assert_eq!(stack.item_count, 1);
+        }
+    }
 }

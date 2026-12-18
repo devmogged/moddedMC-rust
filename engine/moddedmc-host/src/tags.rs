@@ -45,8 +45,89 @@ struct TagCache {
 
 static TAG_CACHE: RwLock<Option<TagCache>> = RwLock::new(None);
 
-fn cache_key(manager: &DatapackManager) -> (usize, u64) {
-    (std::ptr::from_ref(manager) as usize, manager.generation())
+#[derive(Clone, Copy)]
+enum TagCacheKind {
+    Resolved,
+    Membership,
+}
+
+impl TagCacheKind {
+    const fn map(self, cache: &TagCache) -> &TagMap {
+        match self {
+            Self::Resolved => &cache.resolved,
+            Self::Membership => &cache.memberships,
+        }
+    }
+
+    const fn map_mut(self, cache: &mut TagCache) -> &mut TagMap {
+        match self {
+            Self::Resolved => &mut cache.resolved,
+            Self::Membership => &mut cache.memberships,
+        }
+    }
+}
+
+fn cached_tag_lookup(
+    cache: &RwLock<Option<TagCache>>,
+    manager_ptr: usize,
+    generation: impl Fn() -> u64,
+    kind: TagCacheKind,
+    registry: &str,
+    id: &str,
+    resolve: impl Fn() -> Option<BTreeSet<String>>,
+) -> Option<Arc<BTreeSet<String>>> {
+    // Resolve without holding the cache lock: a membership may resolve its
+    // individual tags through this same cache. Retry one completed reload.
+    for _ in 0..2 {
+        let started = generation();
+        if started != 0 {
+            let cached = cache
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == started)
+                .and_then(|cache| kind.map(cache).get(registry)?.get(id))
+                .cloned();
+            if let Some(cached) = cached {
+                if generation() == started {
+                    return cached;
+                }
+                continue;
+            }
+        }
+        let computed = resolve().map(Arc::new);
+        // Keep pre-load generated-tag reads available, but never retain a
+        // zero-generation result as a completed tag or membership lookup.
+        if started == 0 {
+            if generation() == 0 {
+                return computed;
+            }
+            continue;
+        }
+        let mut guard = cache.write().unwrap_or_else(PoisonError::into_inner);
+        if generation() != started {
+            continue;
+        }
+        let current = match guard.as_mut() {
+            Some(current) if current.manager_ptr == manager_ptr && current.generation == started => {
+                current
+            }
+            _ => guard.insert(TagCache {
+                manager_ptr,
+                generation: started,
+                resolved: HashMap::new(),
+                memberships: HashMap::new(),
+            }),
+        };
+        return kind
+            .map_mut(current)
+            .entry(registry.to_owned())
+            .or_default()
+            .entry(id.to_owned())
+            .or_insert(computed)
+            .clone();
+    }
+    None
 }
 
 fn resolved_block_tag(tag: &str) -> Option<BTreeSet<String>> {
@@ -176,35 +257,15 @@ fn resolve_cached_with_manager(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (key, registry) = tag_registry(registry)?;
     let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
-    let (manager_ptr, generation) = cache_key(manager);
-    if let Some(cached) = TAG_CACHE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == generation)
-        .and_then(|cache| cache.resolved.get(registry)?.get(tag.as_ref()))
-    {
-        return cached.clone();
-    }
-    let computed =
-        resolve_uncached_with_manager(manager, key, registry, tag.as_ref()).map(Arc::new);
-    let mut guard = TAG_CACHE.write().unwrap_or_else(PoisonError::into_inner);
-    let cache = match guard.as_mut() {
-        Some(cache) if cache.manager_ptr == manager_ptr && cache.generation == generation => cache,
-        _ => guard.insert(TagCache {
-            manager_ptr,
-            generation,
-            resolved: HashMap::new(),
-            memberships: HashMap::new(),
-        }),
-    };
-    cache
-        .resolved
-        .entry(registry.to_owned())
-        .or_default()
-        .entry(tag.into_owned())
-        .or_insert_with(|| computed.clone());
-    computed
+    cached_tag_lookup(
+        &TAG_CACHE,
+        std::ptr::from_ref(manager) as usize,
+        || manager.generation(),
+        TagCacheKind::Resolved,
+        registry,
+        tag.as_ref(),
+        || resolve_uncached_with_manager(manager, key, registry, tag.as_ref()),
+    )
 }
 
 unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {
@@ -260,34 +321,15 @@ fn tags_containing_cached(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (_, registry) = tag_registry(registry)?;
     let entry = full_id_cow(entry);
-    let (manager_ptr, generation) = cache_key(manager);
-    if let Some(cached) = TAG_CACHE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == generation)
-        .and_then(|cache| cache.memberships.get(registry)?.get(entry.as_ref()))
-    {
-        return cached.clone();
-    }
-    let computed = tags_containing(manager, registry, entry.as_ref()).map(Arc::new);
-    let mut guard = TAG_CACHE.write().unwrap_or_else(PoisonError::into_inner);
-    let cache = match guard.as_mut() {
-        Some(cache) if cache.manager_ptr == manager_ptr && cache.generation == generation => cache,
-        _ => guard.insert(TagCache {
-            manager_ptr,
-            generation,
-            resolved: HashMap::new(),
-            memberships: HashMap::new(),
-        }),
-    };
-    cache
-        .memberships
-        .entry(registry.to_owned())
-        .or_default()
-        .entry(entry.into_owned())
-        .or_insert_with(|| computed.clone());
-    computed
+    cached_tag_lookup(
+        &TAG_CACHE,
+        std::ptr::from_ref(manager) as usize,
+        || manager.generation(),
+        TagCacheKind::Membership,
+        registry,
+        entry.as_ref(),
+        || tags_containing(manager, registry, entry.as_ref()),
+    )
 }
 
 unsafe extern "C" fn memberships(registry: Str, entry: Str, out: Sink) -> bool {
@@ -314,3 +356,54 @@ pub static TAGS: abi::TagsV1Memberships = abi::TagsV1Memberships {
     },
     memberships,
 };
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn tag_cache_never_returns_or_publishes_a_value_read_across_completed_reload() {
+        let cache = RwLock::new(None);
+        let generation = Cell::new(4);
+        let loads = Cell::new(0);
+        let lookup = |kind| {
+            cached_tag_lookup(&cache, 1, || generation.get(), kind, "item", "c:test", || {
+                let attempt = loads.get();
+                loads.set(attempt + 1);
+                if attempt == 0 {
+                    generation.set(5);
+                    Some(BTreeSet::from(["old".to_owned()]))
+                } else {
+                    Some(BTreeSet::from(["new".to_owned()]))
+                }
+            })
+        };
+        assert!(lookup(TagCacheKind::Resolved).is_some_and(|tags| tags.contains("new")));
+        assert_eq!(loads.get(), 2);
+        assert!(lookup(TagCacheKind::Resolved).is_some_and(|tags| tags.contains("new")));
+        assert_eq!(loads.get(), 2);
+        assert!(lookup(TagCacheKind::Membership).is_some_and(|tags| tags.contains("new")));
+        assert_eq!(loads.get(), 3);
+    }
+
+    #[test]
+    fn tag_cache_leaves_provisional_and_continuously_stale_reads_uncached() {
+        let cache = RwLock::new(None);
+        let generation = Cell::new(0);
+        let query = |resolve: fn(&Cell<u64>) -> Option<BTreeSet<String>>| {
+            cached_tag_lookup(
+                &cache, 1, || generation.get(), TagCacheKind::Resolved, "item", "c:test",
+                || resolve(&generation),
+            )
+        };
+        assert!(query(|_| Some(BTreeSet::new())).is_some());
+        assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
+        generation.set(1);
+        assert!(query(|epoch| {
+            epoch.set(epoch.get() + 1);
+            Some(BTreeSet::new())
+        }).is_none());
+        assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
+    }
+}
