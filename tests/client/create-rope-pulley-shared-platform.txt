@@ -2,7 +2,7 @@
 # Native probes corroborate exact owners and block displays; screenshots must show both
 # cables and one platform before settlement. Real model probes cover both settled magnets.
 seed 345
-area 2386 95 2379 2395 108 2395
+area 2386 95 2375 2395 108 2395
 properties gamemode=creative
 gamerules deterministic
 start
@@ -12,8 +12,9 @@ cmd weather clear
 cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
 cmd fill 2386 97 2386 2395 108 2395 minecraft:air
 cmd fill 2388 97 2392 2394 108 2392 minecraft:polished_deepslate
-cmd setblock 2391 99 2379 minecraft:smooth_stone
-cmd execute if block 2391 99 2379 minecraft:smooth_stone run say pulley_client_camera_support
+cmd fill 2387 99 2375 2395 99 2383 minecraft:smooth_stone
+cmd fill 2387 100 2375 2395 103 2383 minecraft:air
+cmd execute if block 2387 99 2375 minecraft:smooth_stone if block 2395 99 2375 minecraft:smooth_stone if block 2387 99 2383 minecraft:smooth_stone if block 2395 99 2383 minecraft:smooth_stone if block 2391 99 2379 minecraft:smooth_stone if block 2391 100 2379 minecraft:air if block 2391 101 2379 minecraft:air run say pulley_client_camera_support
 expect \bpulley_client_camera_support$
 cmd setblock 2389 105 2390 create:creative_motor[facing=east]
 tick 10
@@ -51,7 +52,7 @@ client screenshot {"name":"rope-platform-both-moving","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 restart
-cmd execute if block 2391 99 2379 minecraft:smooth_stone run say pulley_client_camera_cold_support
+cmd execute if block 2387 99 2375 minecraft:smooth_stone if block 2395 99 2375 minecraft:smooth_stone if block 2387 99 2383 minecraft:smooth_stone if block 2395 99 2383 minecraft:smooth_stone if block 2391 99 2379 minecraft:smooth_stone if block 2391 100 2379 minecraft:air if block 2391 101 2379 minecraft:air run say pulley_client_camera_cold_support
 expect \bpulley_client_camera_cold_support$
 client reconnect
 client wait_resource_pack
