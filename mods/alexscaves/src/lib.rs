@@ -8,6 +8,7 @@ mod attached_plants;
 mod bone;
 mod candy_decor;
 mod candy_shapes;
+mod caramel_cube;
 mod catalog;
 mod cave_armor;
 mod cave_artifacts;
@@ -128,6 +129,7 @@ impl Mod for AlexsCaves {
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        caramel_cube::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
@@ -243,6 +245,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        caramel_cube::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
