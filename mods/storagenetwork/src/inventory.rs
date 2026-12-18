@@ -257,7 +257,7 @@ pub fn insert_links_except(
         if remainder.is_empty() {
             break;
         }
-        if (link.dimension.is_none() && Some(link.endpoint.target) == exclude)
+        if (link.dimension.is_none() && Some(link.endpoint.backing) == exclude)
             || link.filter.is_some_and(|filter| !filter.allows(&source))
         {
             continue;
@@ -614,7 +614,7 @@ fn move_slots(
     requested: u32,
 ) -> u32 {
     if requested == 0
-        || (source.target == target.target
+        || (source.backing == target.backing
             && store.world.dimension_id() == destination.world.dimension_id())
     {
         return 0;
@@ -724,7 +724,7 @@ fn void_surplus(
         return None;
     }
     let offered = item.with_count(surplus)?;
-    let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
+    let left = insert_links_except(store, net, &offered, true, Some(source.backing))?;
     let remaining = Stack::parse(&left)?;
     if remaining.count != surplus || !item.same_item(&remaining) {
         return None;
@@ -838,7 +838,7 @@ fn transfer_one(
     policy: &Filter,
 ) -> bool {
     let source = link.endpoint;
-    if link.dimension.is_none() && source.target == target.target {
+    if link.dimension.is_none() && source.backing == target.backing {
         return false;
     }
     let Some(count) = store.slots(source) else {

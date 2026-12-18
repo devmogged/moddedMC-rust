@@ -106,7 +106,7 @@ pub struct EscrowSource {
 impl EscrowSource {
     pub fn new(endpoint: crate::topology::Endpoint, dimension: Option<&str>) -> Self {
         Self {
-            position: endpoint.target,
+            position: endpoint.backing,
             face: endpoint.face,
             dimension: dimension.map(str::to_owned),
         }

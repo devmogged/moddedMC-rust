@@ -444,6 +444,7 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             net.endpoints.push(Endpoint {
                 cable,
                 target: cable,
+                backing: cable,
                 face: node.face,
                 role: Role::Link,
             });
@@ -485,12 +486,13 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             api.containers.at(world, target, face ^ 1).is_some()
         };
         if attached {
-            let target = *identities
+            let backing = *identities
                 .entry(target)
                 .or_insert_with(|| inventory_identity(api.content, world, target));
             net.endpoints.push(Endpoint {
                 cable,
                 target,
+                backing,
                 face: face ^ 1,
                 role: node.role,
             });
@@ -2574,7 +2576,8 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     let Ok(net) = graph(api, offer.world, offer.position) else {
         return 0;
     };
-    let exclude = topology::neighbor(offer.position, offer.face);
+    let exclude = topology::neighbor(offer.position, offer.face)
+        .map(|target| inventory_identity(api.content, offer.world, target));
     let Some(remainder) = inventory::insert_links_except(
         &live(api, offer.world),
         &net,
