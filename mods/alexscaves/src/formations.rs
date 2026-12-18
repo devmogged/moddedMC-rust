@@ -143,7 +143,9 @@ pub(crate) fn register(
     interaction
         .require_extension(InteractionExtension::UseRayExchange)
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-    interaction.on_pre_use_ray(registry, bottle_radon)?;
+    interaction.on_pre_use_ray(registry, |ray| {
+        bottle_radon(ray) || crate::marine_snow::pre_use(ray)
+    })?;
     register_vents(content, physics, registry)
 }
 
