@@ -447,7 +447,9 @@ fn save_slots(slots: &[Option<Value>]) -> Value {
 
 impl Mill {
     fn load(data: &Compound) -> Self {
-        let [input] = load_slots(data.get("InputInventory"));
+        let [input] = load_slots::<{ crate::release_layouts::ROLLING_INPUT_SLOTS }>(
+            data.get("InputInventory"),
+        );
         Self {
             timer: match data.get("Timer") {
                 Some(Value::Int(n)) => *n,

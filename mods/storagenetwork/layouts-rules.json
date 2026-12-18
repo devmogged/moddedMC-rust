@@ -112,5 +112,27 @@
     "com/lothrazar/storagenetwork/gui/ContainerNetwork",
     "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
     "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote"
-  ]
+  ],
+  "constructor_widths": {
+    "CABLE_DEFAULT_FILTER_SLOTS": {
+      "methods": [
+        [
+          "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+          "<init>",
+          "()V",
+          "86c23fa8feba48a87490dcc01b6699468ab433bcb1b670f0c69716ffdfd9a348"
+        ],
+        [
+          "com/lothrazar/storagenetwork/api/capabilities/CapabilityImportExportDefault",
+          "<init>",
+          "(Lcom/lothrazar/storagenetwork/api/EnumStorageDirection;)V",
+          "c15023858e8a80b9cf7997b1e5ebbce18c151c4af7acbd73b800548d56379eb0"
+        ]
+      ],
+      "constructor": [
+        "com/lothrazar/library/cap/ItemStackHandlerEx",
+        "(I)V"
+      ]
+    }
+  }
 }

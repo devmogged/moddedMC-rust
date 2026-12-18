@@ -14,7 +14,7 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_disks";
 const STORAGE_BLOCK_KEY: &str = "refinedstorage_storage_block";
-pub const DRIVE_SLOTS: usize = 8;
+pub const DRIVE_SLOTS: usize = crate::release_layouts::DISK_DRIVE_SLOTS;
 const MAX_TYPES: usize = 1024;
 // shortcut: bounded tracked history travels with each cartridge; a shared
 // UUID repository would permit the released unbounded history.
