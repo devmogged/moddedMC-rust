@@ -44,6 +44,25 @@ wait 0.2
 await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 minecraft:brain_coral_block
 await-cmd 10 ^Found 3 matching item && clear tester alexscaves:marine_snow 0
 cmd gamemode survival tester
+# Forge tests the water tag on each adjacent FluidState, not merely water block IDs.
+# Keep the same block/click geometry as the preceding source-water witness.
+cmd setblock 1031 201 1026 minecraft:dead_tube_coral_block
+cmd setblock 1031 200 1026 minecraft:smooth_stone
+cmd setblock 1031 202 1026 minecraft:smooth_stone
+cmd setblock 1030 201 1026 minecraft:smooth_stone
+cmd setblock 1032 201 1026 minecraft:smooth_stone
+cmd setblock 1031 201 1025 minecraft:oak_fence[waterlogged=true]
+cmd setblock 1031 201 1027 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if block 1031 201 1026 minecraft:dead_tube_coral_block if block 1031 201 1027 minecraft:air if block 1031 200 1026 minecraft:smooth_stone if block 1031 202 1026 minecraft:smooth_stone if block 1030 201 1026 minecraft:smooth_stone if block 1032 201 1026 minecraft:smooth_stone
+cmd item replace entity tester hotbar.1 with alexscaves:marine_snow[minecraft:custom_data={Marker:83}] 1
+bot hotbar 1
+cmd scoreboard players enable tester shell_ready
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+bot cmd trigger shell_ready set 6
+await-cmd 15 ^tester has 6 shell_ready$ && scoreboard players get tester shell_ready
+wait 0.2
+await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_block if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] unless data entity tester Inventory[{Slot:1b}]
+bot hotbar 0
 cmd setblock 1031 201 1025 minecraft:smooth_stone
 cmd setblock 1032 201 1026 minecraft:water
 cmd setblock 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false]
