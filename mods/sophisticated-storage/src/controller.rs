@@ -112,6 +112,7 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
     let mut queue = neighbors(origin).collect::<VecDeque<_>>();
     queue.extend(links::seeds(world, origin, saved));
     let mut stores = Vec::new();
+    let explicit: HashSet<_> = links::members(saved).collect();
     while let Some((pos, walk)) = queue.pop_front() {
         if !in_range(origin, pos) || !seen.insert(pos) {
             continue;
@@ -128,7 +129,7 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
         if crate::tanks::is_state(snapshot.state) {
             if !crate::packing::is_packed_bytes(&snapshot.nbt) {
                 let bound = links::controller_of(&snapshot.nbt);
-                if bound.is_none_or(|root| root == origin) {
+                if bound.is_none_or(|root| root == origin && explicit.contains(&pos)) {
                     stores.push(pos);
                     if walk && bound.is_none() {
                         queue.extend(neighbors(pos));
@@ -141,7 +142,9 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
             continue;
         };
         let current_link = links::controller_of(&container.snapshot.nbt);
-        if current_link.is_some_and(|root| root != origin) {
+        if current_link
+            .is_some_and(|root| root != origin || !explicit.contains(&container.position))
+        {
             continue;
         }
         let other = if pos != container.position {

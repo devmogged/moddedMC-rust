@@ -1,0 +1,56 @@
+# A linked input does not adopt a replacement controller at the same coordinate.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1030 100 1025
+cmd fill 1020 98 1020 1031 98 1031 minecraft:stone
+cmd fill 1020 99 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1030 100 1025 sophisticatedstorage:storage_input[opaque=true]
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{controllerPos:[I;1025,100,1025]}}}]
+cmd tp alice 1030.5 100 1023.5
+await 10 \[bot\] teleported to .*1030\.5.*1023\.5
+bot use 1030 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1030 100 1025 {controllerPos:[I;1025,100,1025]}
+cmd setblock 1030 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1030 101 1025 container.0 with minecraft:iron_ingot 1
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {Items:[{id:"minecraft:iron_ingot",count:1}]} unless data block 1030 101 1025 Items[0]
+cmd setblock 1025 100 1025 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:controller[opaque=true] if data block 1030 100 1025 {controllerPos:[I;1025,100,1025]}
+cmd item replace block 1030 101 1025 container.0 with minecraft:emerald[minecraft:custom_data={RelinkProof:5075}] 3
+wait 2
+await-cmd 8 ^Test passed$ && execute if data block 1030 101 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:3}]} unless data block 1026 100 1025 Items[2]
+cmd setblock 1030 101 1024 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 1030 101 1025 minecraft:hopper[enabled=false]
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot use 1025 100 1025 north
+bot cmd say RELINK_CONTROLLER_SELECTED
+await 10 executed command /say RELINK_CONTROLLER_SELECTED
+cmd tp alice 1030.5 100 1023.5
+await 10 \[bot\] teleported to .*1030\.5.*1023\.5
+bot use 1030 100 1025 north
+bot cmd say RELINK_PORT_ACTION_DONE
+await 10 executed command /say RELINK_PORT_ACTION_DONE
+bot quit
+stop
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1030 100 1025 if data block 1030 100 1025 {controllerPos:[I;1025,100,1025]} if block 1030 101 1025 minecraft:hopper[enabled=false]
+cmd setblock 1030 101 1024 minecraft:air
+await-cmd 15 ^Test passed$ && execute if data block 1026 100 1025 {Items:[{id:"minecraft:gold_ingot",count:4},{id:"minecraft:iron_ingot",count:1},{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{RelinkProof:5075}}}]} unless data block 1030 101 1025 Items[0]
+reject-log (?i)panicked|failed to register|\[bot\] error:
+stop

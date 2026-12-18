@@ -186,6 +186,14 @@ fn state(world: World<'_>, pos: Pos) -> Option<u32> {
     world.read(&[pos], &mut output).then_some(output[0])
 }
 
+pub(crate) fn members(saved: &[u8]) -> impl Iterator<Item = Pos> {
+    fastnbt::from_bytes::<Compound>(saved)
+        .ok()
+        .map(|data| linked_positions(&data).collect::<Vec<_>>())
+        .into_iter()
+        .flatten()
+}
+
 fn linked_positions(data: &Compound) -> impl Iterator<Item = Pos> + '_ {
     data.get(MEMBERS)
         .into_iter()

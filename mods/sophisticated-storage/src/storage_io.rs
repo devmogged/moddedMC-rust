@@ -82,6 +82,12 @@ fn controller_at(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapshot)> {
     controller::is_controller(snapshot.state).then_some((pos, snapshot))
 }
 
+fn linked_controller(world: World<'_>, root: Pos, member: Pos) -> Option<(Pos, EntitySnapshot)> {
+    let (pos, snapshot) = controller_at(world, root)?;
+    let reciprocal = links::members(&snapshot.nbt).any(|position| position == member);
+    reciprocal.then_some((pos, snapshot))
+}
+
 pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, EntitySnapshot)> {
     let snapshot = world.entity_snapshot(pos)?;
     if snapshot.state != state {
@@ -93,23 +99,27 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
     kind(state)?;
     if let Some(bound) = links::controller_of(&snapshot.nbt) {
         return controller::in_range(pos, bound)
-            .then(|| controller_at(world, bound))
+            .then(|| linked_controller(world, bound, pos))
             .flatten();
     }
 
-    // I/O blocks can discover a controller through storage but cannot bridge two networks.
+    // The release uses a persisted controller. Until adjacent ownership
+    // is persisted here, an implicit port can only serve one discovered root.
+    // An explicit link above is still authoritative.
+    let mut found = None;
     let mut seen = HashSet::from([pos]);
     let mut search = neighbors(pos).collect::<VecDeque<_>>();
     while let Some(candidate) = search.pop_front() {
         if !controller::in_range(pos, candidate) || !seen.insert(candidate) {
             continue;
         }
-        if let Some(controller) = controller_at(world, candidate) {
-            return Some(controller);
-        }
         let Some(snapshot) = world.entity_snapshot(candidate) else {
             continue;
         };
+        if controller::is_controller(snapshot.state) {
+            record_root(&mut found, (candidate, snapshot))?;
+            continue;
+        }
         if connectors::is_connector(snapshot.state) {
             search.extend(neighbors(candidate));
             continue;
@@ -118,9 +128,9 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
             if !crate::packing::is_packed_bytes(&snapshot.nbt) {
                 if let Some(bound) = links::controller_of(&snapshot.nbt) {
                     if controller::in_range(pos, bound)
-                        && let Some(controller) = controller_at(world, bound)
+                        && let Some(controller) = linked_controller(world, bound, candidate)
                     {
-                        return Some(controller);
+                        record_root(&mut found, controller)?;
                     }
                 } else {
                     search.extend(neighbors(candidate));
@@ -133,9 +143,9 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
         };
         if let Some(bound) = links::controller_of(&container.snapshot.nbt) {
             if controller::in_range(pos, bound)
-                && let Some(controller) = controller_at(world, bound)
+                && let Some(controller) = linked_controller(world, bound, container.position)
             {
-                return Some(controller);
+                record_root(&mut found, controller)?;
             }
             continue;
         }
@@ -144,5 +154,17 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
             search.extend(neighbors(partner));
         }
     }
-    None
+    found
+}
+
+fn record_root(
+    found: &mut Option<(Pos, EntitySnapshot)>,
+    candidate: (Pos, EntitySnapshot),
+) -> Option<()> {
+    if let Some((known, previous)) = found.as_ref() {
+        (*known == candidate.0 && previous.incarnation == candidate.1.incarnation).then_some(())
+    } else {
+        *found = Some(candidate);
+        Some(())
+    }
 }
