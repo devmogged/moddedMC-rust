@@ -32,6 +32,30 @@ struct Card {
     config: Compound,
 }
 
+/// The Fabric block entities for these families each use one BlockEntityType
+/// for all their registered colors. Translate only known variants in those
+/// families, not arbitrary suffixes or all native devices sharing a role.
+fn configuration_type(kind: &str) -> &str {
+    crate::colors::variants()
+        .find(|variant| {
+            variant.id == kind
+                && matches!(
+                    variant.base,
+                    "refinedstorage:importer"
+                        | "refinedstorage:exporter"
+                        | "refinedstorage:external_storage"
+                        | "refinedstorage:detector"
+                        | "refinedstorage:constructor"
+                        | "refinedstorage:destructor"
+                )
+        })
+        .map_or(kind, |variant| variant.base)
+}
+
+fn matches_target(card: &Card, kind: &str) -> bool {
+    configuration_type(&card.kind) == configuration_type(kind)
+}
+
 fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
     let mut config = Compound::new();
     match role {
@@ -99,7 +123,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         config.insert("CustomName".into(), name.clone());
     }
     Some(Card {
-        kind: kind.into(),
+        kind: configuration_type(kind).into(),
         config,
     })
 }
@@ -113,7 +137,7 @@ fn apply(
     root: &mut Compound,
     mut pay: impl FnMut(&Stack, &mut dyn FnMut(&Stack) -> bool),
 ) -> Option<()> {
-    if card.kind != kind {
+    if !matches_target(card, kind) {
         return None;
     }
     let config = &card.config;
@@ -326,7 +350,7 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
         }
         return UseResult::Consume;
     };
-    if card.kind != definition.id {
+    if !matches_target(&card, definition.id) {
         ctx.action_bar("Configuration card is configured for a different block type");
         return UseResult::Consume;
     }
@@ -458,4 +482,34 @@ fn applying_an_interface_card_never_copies_stock_or_creates_an_upgrade() {
     })
     .unwrap();
     assert!(Interface::decode(&root).unwrap().upgrade.is_some());
+}
+
+#[test]
+fn old_color_cards_match_only_registered_variants_of_the_same_type() {
+    for (base, role) in [
+        ("importer", Role::Importer),
+        ("exporter", Role::Exporter),
+        ("external_storage", Role::External),
+        ("detector", Role::Detector),
+        ("constructor", Role::Constructor),
+        ("destructor", Role::Destructor),
+    ] {
+        let blue = format!("refinedstorage:blue_{base}");
+        let red = format!("refinedstorage:red_{base}");
+        let canonical = format!("refinedstorage:{base}");
+        let card = capture(&blue, role, &Compound::new()).unwrap();
+        assert_eq!(card.kind, canonical);
+        let legacy = Card {
+            kind: blue,
+            config: card.config,
+        };
+        assert!(matches_target(&legacy, &red));
+        assert!(matches_target(&legacy, &canonical));
+        assert!(!matches_target(&legacy, "refinedstorage:blue_storage_block"));
+        assert!(!matches_target(&legacy, &format!("refinedstorage:fake_{base}")));
+    }
+    assert_ne!(
+        configuration_type("refinedstorage:red_exporter"),
+        configuration_type("refinedstorage:red_importer"),
+    );
 }
