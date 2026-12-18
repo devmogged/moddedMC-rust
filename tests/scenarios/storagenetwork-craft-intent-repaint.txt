@@ -49,11 +49,12 @@ bot expect inventory-within 6 slot 0 minecraft:oak_log 8
 await 8 expect inventory ok slot 0 oak_log 8
 bot expect slot 41 minecraft:oak_planks 4
 await 8 expect inventory ok slot 41 oak_planks 4
-await-cmd 8 SSN_CRAFT_INTENT_STILL_QUEUED && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:8}]} unless entity tester[nbt={Inventory:[{id:"minecraft:oak_planks"}]}] run say SSN_CRAFT_INTENT_STILL_QUEUED
+await-cmd 8 \[Server\] SSN_CRAFT_INTENT_STILL_QUEUED$ && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:8},{Slot:1b,id:"minecraft:dirt",count:2}]} run say SSN_CRAFT_INTENT_STILL_QUEUED
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:oak_planks 0
 
 cmd tick unfreeze
 await-cmd 8 Found 4 matching item && clear tester minecraft:oak_planks 0
-await-cmd 8 SSN_CRAFT_INTENT_PAID_ONCE && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:7},{Slot:1b,id:"minecraft:dirt",count:2}]} run say SSN_CRAFT_INTENT_PAID_ONCE
+await-cmd 8 \[Server\] SSN_CRAFT_INTENT_PAID_ONCE$ && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:7},{Slot:1b,id:"minecraft:dirt",count:2}]} run say SSN_CRAFT_INTENT_PAID_ONCE
 bot expect inventory-within 6 slot 0 minecraft:oak_log 7
 await 8 expect inventory ok slot 0 oak_log 7
 bot expect slot 28 minecraft:oak_log 1
@@ -61,7 +62,7 @@ await 8 expect inventory ok slot 28 oak_log 1
 bot inventory-click 27 left
 bot expect inventory-within 6 slot 28 minecraft:air 0
 await 8 expect inventory ok slot 28 air 0
-await-cmd 8 SSN_CRAFT_INTENT_REFILL_RETURNED && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:8},{Slot:1b,id:"minecraft:dirt",count:2}]} run say SSN_CRAFT_INTENT_REFILL_RETURNED
+await-cmd 8 \[Server\] SSN_CRAFT_INTENT_REFILL_RETURNED$ && execute if data block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:8},{Slot:1b,id:"minecraft:dirt",count:2}]} run say SSN_CRAFT_INTENT_REFILL_RETURNED
 bot inventory-close
 bot quit
 stop
