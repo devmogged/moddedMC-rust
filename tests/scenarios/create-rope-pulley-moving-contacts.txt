@@ -7,6 +7,7 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 2393.5 100 2393.5
 await 8 \[bot\] teleported to .*2393\.5.*2393\.5
+await-cmd 20 \bpulley_contact_loaded$ && execute if loaded 2386 96 2386 if loaded 2395 108 2395 run say pulley_contact_loaded
 cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
 cmd fill 2386 97 2386 2395 108 2395 minecraft:air
 cmd setblock 2393 99 2393 minecraft:stone
@@ -21,12 +22,12 @@ cmd setblock 2391 101 2390 create:redstone_contact[facing=east,powered=false]
 cmd setblock 2392 100 2390 create:redstone_contact[facing=east,powered=false]
 cmd setblock 2392 99 2390 create:redstone_contact[facing=west,powered=false]
 cmd setblock 2391 97 2390 minecraft:obsidian
-await-cmd 8 ^Test passed$ && execute if block 2392 100 2390 create:redstone_contact[facing=east,powered=false] if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+await-cmd 8 \bpulley_contact_ready$ && execute if block 2392 100 2390 create:redstone_contact[facing=east,powered=false] if block 2392 99 2390 create:redstone_contact[facing=west,powered=false] run say pulley_contact_ready
 cmd kinetics 2389 105 2390 16
-await-cmd 14 ^Test passed$ && execute if block 2391 101 2390 minecraft:air if block 2392 99 2390 create:redstone_contact[facing=west,powered=true] if block 2392 100 2390 create:redstone_contact[facing=east,powered=false]
-await-cmd 14 ^Test passed$ && execute if block 2391 98 2390 create:redstone_contact[facing=east,powered=false] if block 2391 97 2390 minecraft:obsidian if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+await-cmd 14 \bpulley_contact_only_opposed$ && execute if block 2391 101 2390 minecraft:air if block 2392 99 2390 create:redstone_contact[facing=west,powered=true] if block 2392 100 2390 create:redstone_contact[facing=east,powered=false] run say pulley_contact_only_opposed
+await-cmd 14 \bpulley_contact_settled$ && execute if block 2391 98 2390 create:redstone_contact[facing=east,powered=false] if block 2391 97 2390 minecraft:obsidian if block 2392 99 2390 create:redstone_contact[facing=west,powered=false] run say pulley_contact_settled
 cmd kinetics 2389 105 2390 0
-await-cmd 8 ^Test passed$ && execute if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+await-cmd 8 \bpulley_contact_stays_released$ && execute if block 2392 99 2390 create:redstone_contact[facing=west,powered=false] run say pulley_contact_stays_released
 reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
 bot quit
 stop
