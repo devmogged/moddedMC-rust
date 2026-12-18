@@ -1,0 +1,60 @@
+# 1.22.9 EntitySkelewag.java:124-130 and 159-161.
+# Set the exact native OnGround input and land progress 4 on a real dry floor,
+# a real submerged floor, and a negative airborne control. Do not infer natural landing.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode spectator tester
+cmd tp tester 1037.5 194 1037.5
+await-cmd 35 ^Test passed$ && execute if loaded 1028 185 1027 if loaded 1034 185 1027 if loaded 1028 188 1034
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 193 1039 minecraft:air
+cmd fill 1032 185 1025 1037 190 1029 minecraft:water
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 1028 184 1027 minecraft:stone if block 1028 185 1027 minecraft:air if block 1034 184 1027 minecraft:stone if block 1034 185 1027 minecraft:water if block 1028 188 1034 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1028.5 185 1027.5 {NoAI:1b,NoGravity:0b,OnGround:1b,Motion:[0d,-0.35d,0d],PersistenceRequired:1b,Tags:["ShoreDry"],CustomName:{text:"ShoreDry"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,52b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=alexsmobs:skelewag,tag=ShoreDry,nbt={OnGround:1b},limit=1] at @s if block ~ ~ ~ minecraft:air
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 52b, 44b && data get entity @e[tag=ShoreDry,limit=1] data.moddedmc.state
+cmd summon minecraft:pig 1030.3 185 1027.5 {NoAI:1b,NoGravity:1b,Health:10f,PersistenceRequired:1b,Tags:["ShoreDryRider"]}
+cmd ride @e[tag=ShoreDryRider,limit=1] mount @e[tag=ShoreDry,limit=1]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=ShoreDry,limit=1] on passengers if entity @s[tag=ShoreDryRider]
+cmd summon minecraft:drowned 1034.5 185 1027.5 {NoAI:1b,NoGravity:0b,OnGround:1b,Motion:[0d,-0.35d,0d],PersistenceRequired:1b,Tags:["ShoreWet"],CustomName:{text:"ShoreWet"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,52b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=alexsmobs:skelewag,tag=ShoreWet,nbt={OnGround:1b},limit=1] at @s if block ~ ~ ~ minecraft:water
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 52b, 44b && data get entity @e[tag=ShoreWet,limit=1] data.moddedmc.state
+cmd summon minecraft:pig 1036.3 185 1027.5 {NoAI:1b,NoGravity:1b,Health:10f,PersistenceRequired:1b,Tags:["ShoreWetRider"]}
+cmd ride @e[tag=ShoreWetRider,limit=1] mount @e[tag=ShoreWet,limit=1]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=ShoreWet,limit=1] on passengers if entity @s[tag=ShoreWetRider]
+cmd summon minecraft:drowned 1028.5 188.5 1034.5 {NoAI:1b,NoGravity:1b,OnGround:0b,Motion:[0d,0d,0d],PersistenceRequired:1b,Tags:["ShoreAir"],CustomName:{text:"ShoreAir"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,52b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=alexsmobs:skelewag,tag=ShoreAir,nbt={OnGround:0b},limit=1] at @s if block ~ ~ ~ minecraft:air
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 52b, 44b && data get entity @e[tag=ShoreAir,limit=1] data.moddedmc.state
+cmd summon minecraft:pig 1030.3 188.5 1034.5 {NoAI:1b,NoGravity:1b,Health:10f,PersistenceRequired:1b,Tags:["ShoreAirRider"]}
+cmd ride @e[tag=ShoreAirRider,limit=1] mount @e[tag=ShoreAir,limit=1]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=ShoreAir,limit=1] on passengers if entity @s[tag=ShoreAirRider]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 10 following entity data: [01]b$ && data get entity @e[tag=ShoreDry,limit=1] OnGround
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, (?:4[8-9]|5[0-3])b, 44b && data get entity @e[tag=ShoreDry,limit=1] data.moddedmc.state
+await-cmd 10 following entity data: [01]b$ && data get entity @e[tag=ShoreWet,limit=1] OnGround
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, (?:4[8-9]|5[0-3])b, 44b && data get entity @e[tag=ShoreWet,limit=1] data.moddedmc.state
+await-cmd 10 following entity data: [01]b$ && data get entity @e[tag=ShoreAir,limit=1] OnGround
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, (?:4[8-9]|5[0-3])b, 44b && data get entity @e[tag=ShoreAir,limit=1] data.moddedmc.state
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 53b, 44b && data get entity @e[tag=ShoreDry,limit=1] data.moddedmc.state
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 51b, 44b && data get entity @e[tag=ShoreWet,limit=1] data.moddedmc.state
+await-cmd 10 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 51b, 44b && data get entity @e[tag=ShoreAir,limit=1] data.moddedmc.state
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ShoreDryRider,nbt={Health:10f}]
+# One-shot native probe: if it dismounts a rider, this test fails. Never await-cmd/retry.
+cmd ride @e[tag=ShoreDryRider,limit=1] dismount
+await 10 (?i)not riding (?:any vehicle|anything)
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=ShoreWet,limit=1] on passengers if entity @s[tag=ShoreWetRider]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=ShoreAir,limit=1] on passengers if entity @s[tag=ShoreAirRider]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop
