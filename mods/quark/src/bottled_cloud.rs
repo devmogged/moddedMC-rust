@@ -180,15 +180,20 @@ enum Next {
 
 fn next(nbt: &[u8]) -> Option<Next> {
     let mut fields: HashMap<String, Value> = fastnbt::from_bytes(nbt).ok()?;
-    let remaining = match fields.get("liveTime") {
-        None => LIFETIME,
-        Some(Value::Int(value)) => *value,
-        _ => return None,
+    use crate::release_saved_fields::cloud::{REMAINING_KEY, SavedFields};
+
+    let remaining = if fields.contains_key(REMAINING_KEY) {
+        SavedFields::read(&fields)?.remaining
+    } else {
+        LIFETIME
     };
     if remaining <= 0 {
         return Some(Next::Expire);
     }
-    fields.insert("liveTime".into(), Value::Int(remaining - 1));
+    SavedFields {
+        remaining: remaining - 1,
+    }
+    .write_to(&mut fields);
     Some(Next::Update(
         fastnbt::to_bytes(&fields).ok()?,
         remaining - 1,
@@ -609,6 +614,15 @@ mod tests {
         assert_eq!(fields.get("liveTime"), Some(&Value::Int(2)));
         let negative = fastnbt::to_bytes(&fastnbt::nbt!({"liveTime": -1i32})).unwrap();
         assert!(matches!(next(&negative), Some(Next::Expire)));
+    }
+
+    #[test]
+    fn present_malformed_lifetime_does_not_reset_or_expire_cloud() {
+        for value in [Value::Long(2), Value::String("2".into())] {
+            let tag = HashMap::from([("liveTime".to_owned(), value)]);
+            let nbt = fastnbt::to_bytes(&tag).unwrap();
+            assert!(next(&nbt).is_none());
+        }
     }
 
     #[test]

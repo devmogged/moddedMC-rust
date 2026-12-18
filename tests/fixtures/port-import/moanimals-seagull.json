@@ -1,0 +1,7 @@
+{
+  "moanimals:seagull": {
+    "class": "net/spookly/moanimals/entity/Seagull",
+    "carrier": "minecraft:parrot",
+    "egg": "moanimals:seagull_spawn_egg"
+  }
+}

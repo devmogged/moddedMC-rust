@@ -1,0 +1,103 @@
+//! Read natural terrain only. Hash absolute positions and full selectors, never runtime IDs.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    abi::Pos,
+    content::{self, Content, UNLOADED_STATE, World, WorldExtension},
+};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+
+struct Probe;
+
+fn matches(actual: &str, expected: &str) -> bool {
+    let (block, props) = actual.split_once('[').unwrap_or((actual, ""));
+    let Some((name, fields)) = expected.split_once('[') else {
+        return block == expected;
+    };
+    name == block
+        && fields.trim_end_matches(']').split(',').all(|term| {
+            props
+                .trim_end_matches(']')
+                .split(',')
+                .any(|value| value == term)
+        })
+}
+
+fn sample(content: Content, world: World<'_>, line: &str) -> Option<String> {
+    let mut fields = line.split('\t');
+    let x: i32 = fields.next()?.parse().ok()?;
+    let y: i32 = fields.next()?.parse().ok()?;
+    let z: i32 = fields.next()?.parse().ok()?;
+    let mut cache = HashMap::new();
+    let mut hash = Sha256::new();
+    let mut count = 0;
+    let mut first = String::new();
+    let mut states = [UNLOADED_STATE; 1024];
+    for y in y..y + 32 {
+        let layer: Vec<_> = (x..x + 32)
+            .flat_map(|x| (z..z + 32).map(move |z| Pos { x, y, z }))
+            .collect();
+        if !world.read(&layer, &mut states) || states.contains(&UNLOADED_STATE) {
+            return None;
+        }
+        for (pos, id) in layer.iter().zip(&states) {
+            let Some((selector, selected)) = cache.entry(*id).or_insert_with(|| {
+                let selector = content.describe_state(*id)?;
+                let selected = fields.clone().any(|s| matches(&selector, s));
+                Some((selector, selected))
+            }) else {
+                return None;
+            };
+            if !*selected {
+                continue;
+            }
+            if count == 0 {
+                first = format!(" {} {} {}", pos.x, pos.y, pos.z);
+            }
+            count += 1;
+            for v in [pos.x, pos.y, pos.z] {
+                hash.update(v.to_le_bytes());
+            }
+            hash.update(selector.as_bytes());
+            hash.update([0]);
+        }
+    }
+    Some(format!("{count} {:x}{first}", hash.finalize()))
+}
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let api = content::require()?;
+        api.require_extension(WorldExtension::DescribeState)?;
+        api.require_extension(WorldExtension::Dimension)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command("port_check_worldgen", "Read natural feature samples", 0)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let Ok(content) = content::require() else {
+            return 0;
+        };
+        let Some(world) = content.command_world(&command) else {
+            return 0;
+        };
+        let mut lines = include_str!("worldgen.tsv").lines();
+        let dimension = lines.next();
+        for (index, line) in lines.enumerate() {
+            let reading = if world.dimension_id() != dimension {
+                "wrong dimension".to_string()
+            } else {
+                sample(content, world, line).unwrap_or_else(|| "unreadable or unloaded".to_string())
+            };
+            command.reply(&format!("port_worldgen {index} {reading}"));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

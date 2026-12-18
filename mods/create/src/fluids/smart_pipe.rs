@@ -291,7 +291,7 @@ impl SmartPipe {
     }
 
     pub(super) fn event(
-        pipes: &mut std::collections::HashMap<Pos, Self>,
+        pipes: &mut rustc_hash::FxHashMap<Pos, Self>,
         world: World<'_>,
         event: &ContentEvent,
         state: Option<PipeState>,
@@ -317,7 +317,7 @@ impl SmartPipe {
     }
 
     pub(super) fn configure(
-        pipes: &mut std::collections::HashMap<Pos, Self>,
+        pipes: &mut rustc_hash::FxHashMap<Pos, Self>,
         context: &mut UseBlock<'_>,
         state: PipeState,
     ) -> BlockUseResult {

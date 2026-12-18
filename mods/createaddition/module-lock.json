@@ -4,6 +4,20 @@
     "createaddition"
   ],
   "modules": {
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "b0b11d868bff97b1c25b1df687d1126dc56e4bbe883c3f39a6a94eede8108294"
+      },
+      "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
+    },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "e2dd358f41feacd47e8a183cda358b2d754b9eb0a40c99c3d7c544964a739d08"
+      },
+      "sha256": "91ccf37999ff0c432e636e5b31046f6d15cafd59160309f01da50ad54ea182ae"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {

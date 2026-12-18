@@ -11,6 +11,7 @@ import port_checks
 import port_goal_bindings
 import port_goal_checks
 import port_goals as goals
+import port_targets
 from port_test_fixture import JavaFixture
 
 ENTITY = goals.ENTITY
@@ -371,6 +372,19 @@ class GoalTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "invalid navigator"):
             select_nav()
 
+    def test_target_probe_demands_all_three_transitions_from_the_same_case(self):
+        cases = [dict(id="demo:rival", fallback="minecraft:iron_golem"), dict(id="demo:lone", fallback=None)]
+        commands = port_targets.commands(cases, ())
+        self.assertEqual(sum("cmd summon minecraft:iron_golem" in step for step in commands), 1)
+        log = ("  ok: port_targets 0 0 minecraft:iron_golem\n  ok: port_targets 0 1 minecraft:player\n"
+               "  ok: port_targets 0 2 minecraft:iron_golem\n  ok: port_targets 1 0 minecraft:player\n"
+               "  ok: port_targets 1 1 none\n  ok: port_targets 1 2 minecraft:player\n")
+        for bad in (log.replace("1 1 none", "1 1 minecraft:player"), log.replace("0 2 ", "1 2 "), log[:-42]):
+            with self.assertRaisesRegex(ValueError, "target transitions"):
+                port_targets.apply_results(bad, cases)
+        port_targets.apply_results(log, cases)
+        self.assertEqual(cases[1]["observed"][1], {"mode": "creative", "target": "none"})
+
     def test_timed_targets_preserve_flags_and_reject_predicates(self):
         self.compile_fixture({
             **SOURCES,
@@ -403,6 +417,13 @@ class GoalTest(JavaFixture):
                         targetSelector.addGoal(2, new HurtByTargetGoal(this));
                     }
                 }
+                class Rival extends PathfinderMob {
+                    protected void registerGoals() {
+                        targetSelector.addGoal(4, new NearestAttackableTargetGoal(this, IronGolem.class, true));
+                        targetSelector.addGoal(1, new HurtByTargetGoal(this));
+                        targetSelector.addGoal(2, new NearestAttackableTargetGoal(this, Player.class, true));
+                    }
+                }
                 class Uncertain extends PathfinderMob {
                     protected void registerGoals() {
                         goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8, 0));
@@ -415,7 +436,7 @@ class GoalTest(JavaFixture):
         })
         jar = self.root / "hunters.jar"
         with zipfile.ZipFile(jar, "w") as archive:
-            for name in ("Hunter", "Uncertain"):
+            for name in ("Hunter", "Uncertain", "Rival"):
                 archive.write(self.root / f"demo/{name}.class", f"demo/{name}.class")
         _, classes, _, _ = goals.extract(jar)
         rows = classes["demo/Hunter"]
@@ -426,6 +447,20 @@ class GoalTest(JavaFixture):
         self.assertEqual(rows[3]["sdk"]["check_interval"], 0)
         self.assertEqual(rows[4]["sdk"], rows[1]["sdk"])
         self.assertEqual(["sdk" in row for row in classes["demo/Uncertain"]], [False] * 4 + [True])
+        entities = {"supported": {"demo:" + cls.lower(): {"class": "demo/" + cls}
+                                  for cls in ("Hunter", "Uncertain", "Rival")}}
+        plans = goals.target_plans(dict(classes=classes, entities=entities))
+        self.assertIn("repeated", plans["demo:hunter"]["review"])
+        self.assertIn("predicate", plans["demo:uncertain"]["review"])
+        plan = plans["demo:rival"]
+        self.assertEqual([g["priority"] for g in plan["targets"]], [2, 4])
+        self.assertEqual(plan["fallback"], "minecraft:iron_golem")
+        chosen = goals.select(classes, {"demo:rival": plan["draft"]})["demo:rival"]
+        self.assertEqual([g["priority"] for g in chosen], [4, 1, 2])
+        classes["demo/Rival"][0]["priority"] = 2
+        tied = goals.target_plans(dict(classes=classes, entities=entities))["demo:rival"]
+        self.assertIn("tied", tied["review"])
+        self.assertNotIn("draft", tied)
         policy = goals.suggestions(classes, {"demo:hunter", "demo:uncertain"})
         self.assertEqual(list(policy), ["demo:hunter"])
         rust = goals.module(goals.select(classes, policy)).decode()

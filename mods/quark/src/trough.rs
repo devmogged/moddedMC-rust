@@ -12,7 +12,7 @@ use moddedmc_api::{
     stacks::{self, StacksExtension},
 };
 
-use crate::{CONTENT, change_count};
+use crate::{CONTENT, change_count, release_saved_fields::SavedFields};
 
 mod animals;
 pub(crate) use animals::goal;
@@ -105,9 +105,7 @@ impl Trough {
             return Some(result);
         }
         let mut fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
-        if let Some(Value::Long(seed)) = fields.remove("rng") {
-            result.seed = seed;
-        }
+        result.seed = SavedFields::read(&mut fields).seed;
         if let Some(items) = fields.remove("Items") {
             let Value::List(items) = items else {
                 return None;
@@ -141,7 +139,7 @@ impl Trough {
             }
         }
         fields.insert("Items".into(), Value::List(items));
-        fields.insert("rng".into(), Value::Long(self.seed));
+        SavedFields { seed: self.seed }.write_to(&mut fields);
         fastnbt::to_bytes(&fields).ok()
     }
 

@@ -216,6 +216,34 @@ fn canonical(world: World<'_>, p: Pos) -> Option<(Pos, EntitySnapshot, Tag, Accu
     contains(owner, a, p).then_some((owner, s, tag, a))
 }
 
+// The released block reads a single-precision fill ratio from its shared FE
+// capability, then Create floors the scaled double-precision signal.
+fn comparator_level(energy: i32, capacity: i32) -> u8 {
+    if energy <= 0 || capacity <= 0 {
+        return 0;
+    }
+    let fraction = f64::from(energy as f32 / capacity as f32);
+    (fraction * 14.0 + 1.0).clamp(0.0, 15.0).floor() as u8
+}
+
+fn comparator_output(world: World<'_>, p: Pos, state: u32) -> u8 {
+    if !states().contains(&state) {
+        return 0;
+    }
+    canonical(world, p).map_or(0, |(_, _, _, a)| comparator_level(a.energy, a.capacity()))
+}
+
+fn refresh_comparator(
+    levels: &mut HashMap<Pos, u8>,
+    position: Pos,
+    level: u8,
+    notify: impl FnOnce() -> bool,
+) {
+    if levels.get(&position) != Some(&level) && notify() {
+        levels.insert(position, level);
+    }
+}
+
 /// Released ModularAccumulatorBlockItem.tryMultiPlace: extend a complete
 /// top/bottom layer if the remaining cells are replaceable and affordable.
 /// Otherwise let vanilla place the originally clicked block only.
@@ -322,6 +350,9 @@ pub(crate) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_dynamic_comparator_output()?;
+    api.require_extension(content::WorldExtension::ComparatorOutputUpdate)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::MovementProperties)?;
@@ -374,6 +405,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    c.on_comparator_output(registry, &[ID], comparator_output)?;
     let settings = crate::config::get();
     if !MOUNTED
         .get()
@@ -407,6 +439,7 @@ struct Runtime {
     splits: HashMap<Pos, Option<Accumulator>>,
     loaded: HashSet<Pos>,
     charge_audio: HashMap<Pos, ChargeAudio>,
+    comparator_levels: HashMap<Pos, u8>,
     dirty: bool,
     healthy: bool,
 }
@@ -525,6 +558,54 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     });
 }
 
+fn same_tag(actual: &Tag, expected: &Tag) -> bool {
+    actual.len() == expected.len()
+        && actual.iter().all(|(key, value)| {
+            expected
+                .get(key)
+                .is_some_and(|other| same_value(value, other))
+        })
+}
+
+fn same_value(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Compound(actual), Value::Compound(expected)) => same_tag(actual, expected),
+        (Value::List(actual), Value::List(expected)) => {
+            actual.len() == expected.len()
+                && actual.iter().zip(expected).all(|(a, b)| same_value(a, b))
+        }
+        (Value::Float(actual), Value::Float(expected)) => actual.to_bits() == expected.to_bits(),
+        (Value::Double(actual), Value::Double(expected)) => actual.to_bits() == expected.to_bits(),
+        _ => actual == expected,
+    }
+}
+
+fn match_written_member(
+    current: &EntitySnapshot,
+    old: &EntitySnapshot,
+    state: u32,
+    expected: &Tag,
+) -> bool {
+    // Host snapshots canonicalize compound keys; the encoded mutation may
+    // have a different key order. Check the full typed compound, not its wire
+    // order, and leave state/incarnation as exact identity guards.
+    current.incarnation == old.incarnation
+        && current.state == state
+        && fastnbt::from_bytes::<Tag>(&current.nbt).is_ok_and(|tag| same_tag(&tag, expected))
+}
+
+fn matches_written_member(
+    world: World<'_>,
+    pos: Pos,
+    old: &EntitySnapshot,
+    state: u32,
+    expected: &Tag,
+) -> bool {
+    world
+        .entity_snapshot(pos)
+        .is_some_and(|current| match_written_member(&current, old, state, expected))
+}
+
 /// Each affected entity is preflighted and compare-written. Preserve unrelated
 /// NBT; rollback only our exact writes if a later member changes underneath us.
 fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
@@ -532,6 +613,7 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
         p: Pos,
         old: EntitySnapshot,
         new: Vec<u8>,
+        written_tag: Tag,
         state: u32,
     }
     let mut changes = Vec::new();
@@ -563,42 +645,74 @@ fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
             let Ok(new) = fastnbt::to_bytes(&tag) else {
                 return false;
             };
-            changes.push(Change { p, old, new, state });
+            changes.push(Change {
+                p,
+                old,
+                new,
+                written_tag: tag,
+                state,
+            });
         }
     }
-    let written = changes
-        .iter()
-        .take_while(|c| world.compare_entity(c.p, &c.old, &c.new))
-        .count();
-    if written == changes.len() {
-        let updates: Vec<_> = changes
-            .iter()
-            .filter(|c| c.old.state != c.state)
-            .map(|c| BlockUpdate {
-                position: c.p,
-                state: c.state,
-                flags: content::UPDATE_CLIENTS,
-            })
-            .collect();
-        if updates.is_empty() || world.write(&updates) == updates.len() {
-            return true;
+    // Record each step separately. A member with accepted NBT but refused
+    // state publication still has an NBT write to undo.
+    let mut written = Vec::with_capacity(changes.len());
+    let mut successful = 0;
+    for c in &changes {
+        if !world.compare_entity(c.p, &c.old, &c.new) {
+            break;
         }
-    }
-    for c in changes[..written].iter().rev() {
-        if let Some(current) = world.entity_snapshot(c.p)
-            && current.incarnation == c.old.incarnation
-            && current.nbt == c.new
-            && world.compare_entity(c.p, &current, &c.old.nbt)
-        {
-            if current.state != c.old.state {
-                world.write(&[BlockUpdate {
-                    position: c.p,
-                    state: c.old.state,
-                    flags: content::UPDATE_CLIENTS,
-                }]);
+        written.push((c, c.old.state));
+        if c.old.state != c.state {
+            // The member may have moved or been replaced since its NBT edit.
+            // Never publish the old accumulator projection into another block.
+            if !matches_written_member(world, c.p, &c.old, c.old.state, &c.written_tag)
+                || !world.compare_transition(
+                    BlockUpdate {
+                        position: c.p,
+                        state: c.state,
+                        flags: content::UPDATE_CLIENTS,
+                    },
+                    c.old.state,
+                    None,
+                )
+            {
+                break;
             }
-        } else {
-            moddedmc_api::error("createaddition accumulator rollback failed")
+            if let Some((_, published)) = written.last_mut() {
+                *published = c.state;
+            }
+            // The transition itself checks state, not entity generation. Pin
+            // the same edited incarnation before considering the cell complete.
+            if !matches_written_member(world, c.p, &c.old, c.state, &c.written_tag) {
+                break;
+            }
+        }
+        successful += 1;
+    }
+    if successful == changes.len() {
+        return true;
+    }
+
+    for (c, published) in written.into_iter().rev() {
+        let restored_state = matches_written_member(world, c.p, &c.old, published, &c.written_tag)
+            && (published == c.old.state
+                || world.compare_transition(
+                    BlockUpdate {
+                        position: c.p,
+                        state: c.old.state,
+                        flags: content::UPDATE_CLIENTS,
+                    },
+                    published,
+                    None,
+                ));
+        if !restored_state
+            || !world.entity_snapshot(c.p).is_some_and(|current| {
+                match_written_member(&current, &c.old, c.old.state, &c.written_tag)
+                    && world.compare_entity(c.p, &current, &c.old.nbt)
+            })
+        {
+            moddedmc_api::error("createaddition accumulator rollback failed");
         }
     }
     false
@@ -832,15 +946,16 @@ fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec
 }
 
 pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let (loaded, mut charge_audio) = with_runtime(world, |r| {
+    let (loaded, mut charge_audio, mut comparator_levels) = with_runtime(world, |r| {
         if !r.healthy {
-            return (Vec::new(), HashMap::new());
+            return (Vec::new(), HashMap::new(), HashMap::new());
         }
         let mut seeds = Vec::new();
         for event in events {
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&event.position);
                 r.charge_audio.remove(&event.position);
+                r.comparator_levels.remove(&event.position);
                 continue;
             }
             if !matches!(
@@ -876,6 +991,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             } else {
                 r.loaded.remove(&event.position);
                 r.charge_audio.remove(&event.position);
+                r.comparator_levels.remove(&event.position);
             }
         }
         if r.dirty || !seeds.is_empty() || time.is_multiple_of(20) {
@@ -893,12 +1009,22 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         form(world, &r.splits, seeds);
         let mut positions: Vec<_> = r.loaded.iter().copied().collect();
         positions.sort_by_key(|&p| part_order(p));
-        (positions, std::mem::take(&mut r.charge_audio))
+        (
+            positions,
+            std::mem::take(&mut r.charge_audio),
+            std::mem::take(&mut r.comparator_levels),
+        )
     });
     // Source actively sends only from the top and bottom of each column.
     // Release the topology mutex before entering other machine handlers.
     for p in loaded {
         let accumulator = canonical(world, p);
+        let level = accumulator
+            .as_ref()
+            .map_or(0, |(_, _, _, a)| comparator_level(a.energy, a.capacity()));
+        refresh_comparator(&mut comparator_levels, p, level, || {
+            world.update_comparator_output(p)
+        });
         if let Some((owner, _, _, a)) = &accumulator
             && *owner == p
             && crate::config::get().audio_enabled
@@ -950,8 +1076,11 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             );
         }
     }
-    if !charge_audio.is_empty() {
-        with_runtime(world, |r| r.charge_audio = charge_audio);
+    if !charge_audio.is_empty() || !comparator_levels.is_empty() {
+        with_runtime(world, |r| {
+            r.charge_audio = charge_audio;
+            r.comparator_levels = comparator_levels;
+        });
     }
 }
 pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
@@ -1083,5 +1212,95 @@ pub(crate) fn transfer(
         n
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod comparator_tests {
+    use super::*;
+
+    #[test]
+    fn topology_projection_rejects_replacements_but_accepts_nbt_key_order() {
+        #[derive(Serialize)]
+        struct Written {
+            second: i32,
+            first: i32,
+        }
+        #[derive(Serialize)]
+        struct Canonical {
+            first: i32,
+            second: i32,
+        }
+        let staged = fastnbt::to_bytes(&Written {
+            second: 2,
+            first: 1,
+        })
+        .unwrap();
+        let canonical = fastnbt::to_bytes(&Canonical {
+            first: 1,
+            second: 2,
+        })
+        .unwrap();
+        assert_ne!(staged, canonical);
+        let mut expected: Tag = fastnbt::from_bytes(&staged).unwrap();
+        let old = EntitySnapshot {
+            state: 3,
+            incarnation: 41,
+            nbt: vec![],
+        };
+        let mut current = EntitySnapshot {
+            state: 4,
+            incarnation: 41,
+            nbt: canonical,
+        };
+        assert!(match_written_member(&current, &old, 4, &expected));
+        assert!(!match_written_member(&current, &old, 3, &expected));
+        expected.insert("second".into(), Value::Long(2));
+        assert!(!match_written_member(&current, &old, 4, &expected));
+        expected.insert("second".into(), Value::Int(2));
+        assert!(!same_value(&Value::Float(-0.0), &Value::Float(0.0)));
+        let nan = Value::Double(f64::from_bits(0x7ff8_0000_0000_0042));
+        assert!(same_value(&nan, &nan));
+        current.incarnation = 42;
+        assert!(!match_written_member(&current, &old, 4, &expected));
+    }
+
+    #[test]
+    fn matches_create_fraction_conversion_at_charge_boundaries() {
+        let capacity = 8_000_000;
+        assert_eq!(comparator_level(0, capacity), 0);
+        assert_eq!(comparator_level(1, capacity), 1);
+        assert_eq!(comparator_level(3_999_999, capacity), 7);
+        assert_eq!(comparator_level(4_000_000, capacity), 8);
+        assert_eq!(comparator_level(7_500_000, capacity), 14);
+        assert_eq!(comparator_level(capacity, capacity), 15);
+        assert_eq!(comparator_level(1, 0), 0);
+    }
+
+    #[test]
+    fn notifies_zero_and_nonzero_edges_without_spam_and_retries_refusal() {
+        let mut levels = HashMap::new();
+        let p = Pos { x: 1, y: 2, z: 3 };
+        let mut calls = 0;
+        refresh_comparator(&mut levels, p, 0, || {
+            calls += 1;
+            true
+        });
+        refresh_comparator(&mut levels, p, 0, || panic!("duplicate notification"));
+        refresh_comparator(&mut levels, p, 8, || {
+            calls += 1;
+            false
+        });
+        assert_eq!(levels.get(&p), Some(&0));
+        refresh_comparator(&mut levels, p, 8, || {
+            calls += 1;
+            true
+        });
+        refresh_comparator(&mut levels, p, 0, || {
+            calls += 1;
+            true
+        });
+        assert_eq!(levels.get(&p), Some(&0));
+        assert_eq!(calls, 4);
     }
 }

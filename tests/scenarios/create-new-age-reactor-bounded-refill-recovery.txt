@@ -1,0 +1,47 @@
+# Isolate fuel distribution from delivery: save the marked slot before either
+# injected transfer. The separate bounded-refill case uses a real hopper.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start frozen
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+cmd fill 2974 100 2999 2981 103 3001 minecraft:air
+cmd fill 2974 99 2999 2981 99 3001 minecraft:stone
+cmd setblock 2975 100 3000 create_new_age:reactor_rod[axis=x,lit=false]{fuel:0}
+cmd setblock 2976 100 3000 create_new_age:reactor_fuel_acceptor[facing=east]{contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8411}}}]}
+cmd setblock 2977 100 3000 create_new_age:reactor_rod[axis=x,lit=false]{fuel:0}
+cmd setblock 2980 100 3000 create_new_age:reactor_rod[axis=x,lit=false]{fuel:0}
+await-cmd 12 ^Test passed$ && execute if data block 2975 100 3000 {fuel:0} if data block 2977 100 3000 {fuel:0} if data block 2980 100 3000 {fuel:0} if data block 2976 100 3000 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8411}}}]}
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 2975 3000 2980 3000
+await-crash 25
+expect injected process termination at host_before_transfer_commit
+
+start frozen
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+await-cmd 12 ^Test passed$ && execute if data block 2975 100 3000 {fuel:0} if data block 2977 100 3000 {fuel:0} if data block 2980 100 3000 {fuel:0} if data block 2976 100 3000 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8411}}}]}
+stop
+
+start-crash host_after_transfer_commit
+cmd forceload add 2975 3000 2980 3000
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+
+start frozen
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+await-cmd 12 ^Test passed$ && execute if data block 2975 100 3000 {fuel:14400} if data block 2977 100 3000 {fuel:14400} if data block 2980 100 3000 {fuel:0} unless data block 2976 100 3000 contents[0]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start frozen
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+await-cmd 12 ^Test passed$ && execute if data block 2975 100 3000 {fuel:14400} if data block 2977 100 3000 {fuel:14400} if data block 2980 100 3000 {fuel:0} unless data block 2976 100 3000 contents[0]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|settlement requires recovery
+stop

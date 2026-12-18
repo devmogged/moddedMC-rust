@@ -1,0 +1,10 @@
+{
+  "rust_module": "energising_recipes",
+  "book": "Book",
+  "loader": "items",
+  "return_generation": false,
+  "types": [
+    "create_new_age:energising"
+  ],
+  "codec": "energising"
+}

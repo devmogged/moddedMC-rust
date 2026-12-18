@@ -243,6 +243,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_provider_plans()?;
     fluid_handlers::require()?;
     multi_entity_cas::require_player()?;
+    multi_entity_cas::require_player_cells()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
 }
@@ -594,6 +595,7 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
         upgrade_slots: tank.tier.slots(&tank.data),
         primary_slots: 0,
         secondary_slots: 0,
+        compression: false,
     }
 }
 

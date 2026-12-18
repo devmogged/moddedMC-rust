@@ -4,12 +4,26 @@
     "create_new_age"
   ],
   "modules": {
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "3189436d195450958e0d465a1d94ed9dea08e14873266fc03010b06a48868b02"
+      },
+      "sha256": "3e410caf4309a816ce8d21ebc94f0a3cdf8f2a05af95eb26941e0995d4f5338d"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
         "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
       },
       "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+      },
+      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
     }
   },
   "package": "create-new-age",

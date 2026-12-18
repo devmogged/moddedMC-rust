@@ -1,0 +1,51 @@
+# The default hollow shape requires a 3x3 tier and an exact eight-item reverse.
+mods target\mods\sophisticated-storage.mmc
+datapack tests/fixtures/sophisticated-storage-provider-ring storage-provider-ring
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:compacting_upgrade
+bot expect inventory-within 8 slot 36 sophisticatedstorage:compacting_upgrade 1
+cmd item replace entity alice hotbar.1 with sophisticatedstorage:advanced_compacting_upgrade
+bot expect inventory-within 8 slot 37 sophisticatedstorage:advanced_compacting_upgrade 1
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade",count:1}]
+bot hotbar 1
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_compacting_upgrade",count:1}]
+bot expect inventory-within 8 slot 36 minecraft:air 0
+bot expect inventory-within 8 slot 37 minecraft:air 0
+bot quit
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{Marker:2091}}}]}
+cmd item replace block 1025 101 1025 container.0 with minecraft:flint 8
+cmd item replace block 1027 101 1025 container.0 with minecraft:flint 7
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:flint",count:8}] unless data block 1025 100 1025 Items[1] unless data block 1025 101 1025 Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1025 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{Marker:2091}}}] if data block 1027 100 1025 Items[{id:"minecraft:flint",count:7}] unless data block 1027 100 1025 Items[2] unless data block 1027 101 1025 Items[0]
+cmd item replace block 1027 101 1025 container.0 with minecraft:flint
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1025 Items[{id:"minecraft:echo_shard",count:1}] if data block 1027 100 1025 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 1027 100 1025 Items[2] unless data block 1027 101 1025 Items[0]
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:flint",count:8}] unless data block 1025 100 1025 Items[1] unless data block 1025 101 1025 Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1025 Items[{id:"minecraft:echo_shard",count:1}] if data block 1027 100 1025 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 1027 100 1025 Items[2] unless data block 1027 101 1025 Items[0]
+await-cmd 12 ^Test passed$ && execute if block 1027 101 1025 minecraft:hopper[facing=down] unless data block 1027 101 1025 Items[0]
+cmd item replace block 1027 101 1025 container.0 with minecraft:flint 8
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1025 Items[{id:"minecraft:echo_shard",count:2}] if data block 1027 100 1025 Items[{id:"minecraft:flint",count:1,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 1027 100 1025 Items[2] unless data block 1027 101 1025 Items[0]
+stop
+reject-log (?i)panicked|failed to commit|\[bot\] error:

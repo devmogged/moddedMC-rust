@@ -1,0 +1,60 @@
+# The real client empties a partial cauldron, changes tank mode with sneak-scroll and restores it.
+properties save-player-data=true
+seed 20261207
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd weather clear
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 157 15 minecraft:air
+cmd setblock 8 151 8 minecraft:water_cauldron[level=2]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",Marker:2091}]
+client hotbar_select {"slot":4}
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+cmd execute if block 8 151 8 minecraft:cauldron if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2091,"sophisticatedstorage:tank_item_mode":"collect_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:666}}}}}] unless data entity TestClient Inventory[1]
+expect Test passed
+client screenshot {"name":"held-cauldron-drained"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+cmd execute if block 8 151 8 minecraft:water_cauldron[level=2] if block 8 151 7 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2091,"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" unless data entity TestClient Inventory[1]
+expect Test passed
+client screenshot {"name":"held-cauldron-refilled"}
+# The same player collects a plain source with all ordinary slots full.
+cmd fill 10 151 7 12 151 9 minecraft:stone
+cmd setblock 11 151 8 minecraft:water[level=0]
+cmd fill 13 151 3 15 152 5 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",Marker:2092}] 2
+cmd give TestClient minecraft:cobblestone 2240
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2240 matching item
+cmd execute if block 11 151 8 minecraft:water[level=0] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:2,components:{"minecraft:custom_data":{Marker:2092}}}] unless entity @e[type=minecraft:item,x=11,y=151,z=8,distance=..6]
+expect Test passed
+client hotbar_select {"slot":4}
+client camera {"pos":[11.5,151,6.5],"yaw":0,"pitch":17.5}
+client look_at {"pos":[11.5,151.99,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 11 151 8 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if entity @e[type=minecraft:item,x=11,y=151,z=8,distance=..6,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}}]
+expect Test passed
+cmd execute if entity @e[type=minecraft:item,x=11,y=151,z=8,distance=..6]
+expect ^Test passed\. Count: 1$
+cmd clear TestClient sophisticatedstorage:tank 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2240 matching item
+client camera {"pos":[14.5,153,4.5],"yaw":50,"pitch":34}
+client look_at {"pos":[11.5,151.5,7.1]}
+tick 4
+client screenshot {"name":"held-source-overflow"}
+client assert_no_render_errors
+stop

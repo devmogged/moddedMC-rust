@@ -360,6 +360,21 @@ impl EnergyNetwork {
         self.pulled = self.pulled.wrapping_sub(amount);
         true
     }
+    /// Settle a lamp's tick only once its owning block entity accepts the
+    /// timer update. The graph cannot drift between quote and debit because
+    /// this call holds its mutable network reference for the whole operation.
+    pub(crate) fn settle_light<T>(
+        &mut self,
+        consumption: i32,
+        accept: impl FnOnce(bool) -> Option<T>,
+    ) -> Option<T> {
+        let quote = self.pull(consumption, true);
+        let accepted = accept(quote > 0)?;
+        self.demand(1);
+        self.pull(quote, false);
+        Some(accepted)
+    }
+
     pub fn demand(&mut self, amount: i32) -> i32 {
         self.in_demand = self.in_demand.wrapping_add(amount);
         amount
@@ -903,7 +918,7 @@ impl WireGraph {
         self.networks.get_mut(&target).unwrap().push(amount, false)
     }
 
-    pub fn tick(&mut self) {
+    pub(crate) fn tick(&mut self, mut relay_authorized: impl FnMut(BlockPos) -> bool) {
         self.rebuild();
         for network in self.networks.values_mut() {
             network.tick();
@@ -911,7 +926,7 @@ impl WireGraph {
         for &pos in &self.relays {
             let bridge = self.vertices.get_mut(&pos).expect("relay");
             bridge.throughput = 0;
-            if !bridge.powered {
+            if !bridge.powered || !relay_authorized(pos) {
                 continue;
             }
             let (Some(&input), Some(&output)) = (
@@ -1098,4 +1113,60 @@ struct SavedBuffer {
     input: i32,
     #[serde(rename = "Out")]
     output: i32,
+}
+
+#[cfg(test)]
+mod light_settlement_tests {
+    use super::*;
+
+    #[test]
+    fn refused_light_timer_does_not_debit_or_pretend_to_demand() {
+        let mut net = EnergyNetwork {
+            output: 11,
+            ..Default::default()
+        };
+        assert_eq!(
+            net.settle_light(20, |has| {
+                assert!(has);
+                None::<()>
+            }),
+            None
+        );
+        assert_eq!((net.output, net.pulled, net.in_demand), (11, 0, 0));
+        assert_eq!(net.settle_light(20, |has| has.then_some(42)), Some(42));
+        assert_eq!((net.output, net.pulled, net.in_demand), (0, 11, 1));
+    }
+}
+
+#[cfg(test)]
+mod relay_bridge_authority_tests {
+    use super::*;
+
+    fn powered_bridge(position: BlockPos) -> WireGraph {
+        let mut graph = WireGraph::default();
+        graph.observe(position, Vertex::new(NodeKind::Relay, true), true);
+        graph.vertices.get_mut(&position).unwrap().relay_demand = 4;
+        graph.network(Port(position, 0)).unwrap().restore(12, 0);
+        graph.network(Port(position, 1)).unwrap().demand(20);
+        graph
+    }
+
+    #[test]
+    fn stale_loaded_bridge_cannot_forward_or_consume_a_single_tick() {
+        let p = BlockPos(4, 64, 7);
+        let mut refused = powered_bridge(p);
+        refused.tick(|pos| {
+            assert_eq!(pos, p);
+            false
+        });
+        assert_eq!(refused.network(Port(p, 0)).unwrap().stored(), (0, 12));
+        assert_eq!(refused.network(Port(p, 1)).unwrap().stored(), (0, 0));
+        assert_eq!(refused.vertex(p).unwrap().throughput, 0);
+
+        let mut live = powered_bridge(p);
+        live.tick(|pos| pos == p);
+        assert_eq!(live.network(Port(p, 0)).unwrap().stored(), (0, 8));
+        assert_eq!(live.network(Port(p, 1)).unwrap().stored(), (4, 0));
+        assert_eq!(live.vertex(p).unwrap().throughput, 4);
+    }
 }

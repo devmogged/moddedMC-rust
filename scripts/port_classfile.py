@@ -2,6 +2,7 @@
 
 import atexit
 import hashlib
+import re
 import struct
 import subprocess
 import tempfile
@@ -17,6 +18,56 @@ def initializers(methods):
 
 def constructor(owner):
     return [("NEW", owner), ("DUP",), ("INVOKESPECIAL", owner, "<init>", "()V")]
+
+
+def factory_inputs(code, end):
+    """Read one contiguous constructor or static factory argument tree, not the resulting objects."""
+    # Work backwards from the exact consumer. Never pick a nearby literal across
+    # a branch, local load or unrelated call. Preserve deferred reads as symbols.
+    pos = end
+
+    def pop():
+        nonlocal pos
+        if not max(0, end - 64) < pos <= len(code):
+            raise ValueError("missing or oversized factory expression")
+        pos -= 1
+        op = code[pos]
+        if "?" in op:
+            raise ValueError("unresolved factory operand")
+        return op
+
+    def expression(depth):
+        if depth > 4:
+            raise ValueError("nested factory limit")
+        op = pop()
+        if op[0] in {"INT", "FLOAT"}:
+            return int(op[1]) if op[0] == "INT" else float(op[1])
+        if op[0] == "GETSTATIC":
+            return dict(field=op[1:])
+        if op[0] == "CHECKCAST":
+            getter, field = pop(), pop()
+            if (field[0] == "GETSTATIC" and getter[2:] == ("get", "()Ljava/lang/Object;")
+                    and getter[0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} and field[3] == f"L{getter[1]};"):
+                return dict(field=field[1:], getter=getter[1:], cast=op[1])
+            raise ValueError("computed factory argument")
+        direct = op[0] == "INVOKESPECIAL" and op[2] == "<init>" and op[3].endswith(")V")
+        if not direct and not (op[0] == "INVOKESTATIC" and op[3].endswith(";")):
+            raise ValueError("unsupported factory call")
+        types = re.findall(r"L[^;()]+;|[IF]", op[3].partition(")")[0])
+        if len(types) > 16 or not op[3].startswith("(" + "".join(types) + ")"):
+            raise ValueError("unsupported factory signature")
+        args = [expression(depth + 1) for _ in types][::-1]
+        for kind, value in zip(types, args):
+            if type(value) is not {"I": int, "F": float}.get(kind, dict):
+                raise ValueError("factory argument type mismatch")
+        if direct and (pop() != ("DUP",) or pop() != ("NEW", op[1])):
+            raise ValueError("missing matching allocation")
+        return dict(call=op[1:], arguments=args)
+
+    value = expression(0)
+    if not isinstance(value, dict) or "call" not in value:
+        raise ValueError("not a factory")
+    return pos, value
 
 
 def builder_call(op, owner, names, argument=""):

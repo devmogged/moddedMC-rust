@@ -52,10 +52,19 @@ pub(super) struct ReleasedItem {
     pub foil: bool,
 }
 
+#[derive(serde::Deserialize)]
+struct ReleaseItemMesh {
+    fallback: String,
+}
+
 pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let item_meshes: HashMap<String, ReleaseItemMesh> = serde_json::from_str(include_str!(
+        "../resources/assets/create/moddedmc/item_meshes.json"
+    ))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
     for block in data::BLOCKS {
         let states: Vec<_> = block
             .states
@@ -73,16 +82,23 @@ pub(crate) fn register(
             .collect();
         let path = block.id.trim_start_matches("create:");
         let item_model = format!("create:item/{path}");
+        let item_model = item_meshes
+            .get(path)
+            .map_or(item_model.as_str(), |mesh| &mesh.fallback);
         content.add_block(
             registry,
             &Block {
                 id: block.id,
                 display_name: block.name,
-                entity: "",
+                entity: if block.id == crate::weighted_ejector::ID {
+                    block.id
+                } else {
+                    ""
+                },
                 item_model: if block.itemless {
                     "minecraft:item/air"
                 } else {
-                    &item_model
+                    item_model
                 },
                 states: &states,
             },

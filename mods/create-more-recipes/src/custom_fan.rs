@@ -15,6 +15,8 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
+use super::{processing_ingredient::ItemInput, processing_output::ProcessingOutput};
+
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static BLOCK_ITEMS: OnceLock<ContainerLoot> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
@@ -77,37 +79,43 @@ fn still_fluid(id: &str) -> String {
     }
 }
 
+// An unfamiliar predicate is not an item wildcard. A custom catalyst wins
+// over Create's built-in fan type, so reject the complete recipe before
+// advertising its catalyst, even for an unsupported alternative.
 fn item_ingredient(
     value: &Json,
-    tags: &impl Fn(&str, &str) -> Vec<String>,
+    tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
     out: &mut HashSet<String>,
-) {
+) -> Option<()> {
     match value {
-        Json::String(id) => {
+        Json::String(id) if !id.is_empty() => {
             if let Some(tag) = id.strip_prefix('#') {
-                out.extend(tags("item", tag));
+                out.extend(tags("item", &canonical(tag)).unwrap_or_default());
             } else {
                 out.insert(canonical(id));
             }
         }
-        Json::Array(values) => {
+        Json::Array(values) if !values.is_empty() => {
             for value in values {
-                item_ingredient(value, tags, out);
+                item_ingredient(value, tags, out)?;
             }
         }
-        Json::Object(value) => {
+        Json::Object(value) if value.len() == 1 => {
             if let Some(id) = value.get("item").and_then(Json::as_str) {
                 out.insert(canonical(id));
-            } else if let Some(tag) = value.get("tag").and_then(Json::as_str) {
-                out.extend(tags("item", tag));
+            } else {
+                out.extend(
+                    tags("item", &canonical(value.get("tag")?.as_str()?)).unwrap_or_default(),
+                );
             }
         }
-        _ => {}
+        _ => return None,
     }
+    Some(())
 }
 
 struct Recipe {
-    inputs: HashSet<String>,
+    inputs: ItemInput,
     blocks: HashSet<String>,
     fluids: HashSet<String>,
     results: Vec<u8>,
@@ -116,48 +124,51 @@ struct Recipe {
 impl Recipe {
     fn parse(
         raw: &Json,
-        tags: &impl Fn(&str, &str) -> Vec<String>,
+        tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
         block_item: &impl Fn(&str) -> Option<String>,
+        stacks: ItemStacks,
     ) -> Option<Self> {
         if raw.get("type")?.as_str()? != "cmr:custom_fan" {
             return None;
         }
-        let mut item_inputs = Vec::new();
+        let mut input = None;
+        let mut blocks = HashSet::new();
         let mut fluids = HashSet::new();
-        let mut fluid_count = 0;
+        let mut have_block = false;
+        let mut have_fluid = false;
         for ingredient in raw.get("ingredients")?.as_array()? {
             match ingredient.get("type").and_then(Json::as_str) {
                 Some("neoforge:single" | "neoforge:tag") => {
-                    fluid_count += 1;
-                    if fluid_count > 1 || ingredient.get("amount")?.as_u64()? == 0 {
+                    if have_fluid
+                        || ingredient.as_object()?.len() != 3
+                        || ingredient.get("amount")?.as_u64()? == 0
+                    {
                         return None;
                     }
+                    have_fluid = true;
                     let ids = if ingredient.get("type")?.as_str()? == "neoforge:single" {
                         vec![canonical(ingredient.get("fluid")?.as_str()?)]
                     } else {
-                        tags("fluid", ingredient.get("tag")?.as_str()?)
+                        tags("fluid", ingredient.get("tag")?.as_str()?).unwrap_or_default()
                     };
                     fluids.extend(ids.iter().map(|id| still_fluid(id)));
                 }
-                _ => {
-                    let mut items = HashSet::new();
-                    item_ingredient(ingredient, tags, &mut items);
-                    if items.is_empty() {
-                        return None;
-                    }
-                    item_inputs.push(items);
+                _ if input.is_none() => {
+                    input = Some(ItemInput::parse(
+                        ingredient,
+                        &|tag| tags("item", tag),
+                        stacks,
+                    )?);
                 }
+                _ if !have_block => {
+                    have_block = true;
+                    let mut items = HashSet::new();
+                    item_ingredient(ingredient, tags, &mut items)?;
+                    blocks.extend(items.iter().filter_map(|id| block_item(id)));
+                }
+                _ => return None,
             }
         }
-        if !(1..=2).contains(&item_inputs.len()) {
-            return None;
-        }
-        let blocks: HashSet<_> = item_inputs
-            .get(1)
-            .into_iter()
-            .flatten()
-            .filter_map(|id| block_item(id))
-            .collect();
         if blocks.is_empty() && fluids.is_empty() {
             return None;
         }
@@ -165,37 +176,15 @@ impl Recipe {
         if !(1..=12).contains(&results.len()) {
             return None;
         }
-        let mut outputs = Vec::with_capacity(results.len());
-        for result in results {
-            let mut output = result.as_object()?.clone();
-            if output.get("id").and_then(Json::as_str).is_none() {
-                // ProcessingOutput accepts a wrapped stack as well as a flat item.
-                let item = output.remove("item")?;
-                let id = item
-                    .as_str()
-                    .or_else(|| item.get("id").and_then(Json::as_str))?;
-                output.insert("id".into(), Json::String(id.to_owned()));
-                for field in ["components", "count"] {
-                    if let Some(value) = item.get(field) {
-                        output.entry(field).or_insert_with(|| value.clone());
-                    }
-                }
-            }
-            let count = output.get("count").map_or(Some(1), Json::as_u64)?;
-            let chance = result.get("chance").map_or(Some(1.0), Json::as_f64)?;
-            if !(1..=99).contains(&count)
-                || !(0.0..=1.0).contains(&chance)
-                || result.get("amount").is_some()
-                || output
-                    .get("components")
-                    .is_some_and(|value| !value.is_object())
-            {
-                return None;
-            }
-            outputs.push(Json::Object(output));
+        let outputs = results
+            .iter()
+            .map(ProcessingOutput::parse)
+            .collect::<Option<Vec<_>>>()?;
+        for output in &outputs {
+            output.encode(stacks)?;
         }
         Some(Self {
-            inputs: item_inputs.remove(0),
+            inputs: input?,
             blocks,
             fluids,
             results: serde_json::to_vec(&outputs).ok()?,
@@ -225,10 +214,13 @@ impl Book {
         self.blocks.contains(block) || (!fluid.is_empty() && self.fluids.contains(fluid))
     }
 
-    fn recipe(&self, block: &str, fluid: &str, input: &str) -> Option<&[u8]> {
+    fn recipe(&self, block: &str, fluid: &str, input: &str, stack: &[u8]) -> Option<&[u8]> {
+        let stacks = *STACKS.get()?;
         self.recipes
             .iter()
-            .find(|recipe| recipe.matches_catalyst(block, fluid) && recipe.inputs.contains(input))
+            .find(|recipe| {
+                recipe.matches_catalyst(block, fluid) && recipe.inputs.matches(input, stack, stacks)
+            })
             .map(|recipe| recipe.results.as_slice())
     }
 }
@@ -271,8 +263,9 @@ fn with_book<R>(f: impl FnOnce(&Book) -> R) -> Option<R> {
             };
             if let Some(recipe) = Recipe::parse(
                 &raw,
-                &|registry, tag| tags.values(registry, tag).unwrap_or_default(),
+                &|registry, tag| tags.values(registry, tag),
                 &block_item,
+                *STACKS.get()?,
             ) {
                 book.insert(recipe);
             }
@@ -299,15 +292,17 @@ unsafe extern "C" fn recipe(
 ) -> bool {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // SAFETY: Create lends the saved stack and strings for this query.
-        let Ok(Value::Compound(input)) = fastnbt::from_bytes::<Value>(unsafe { stack.bytes() })
-        else {
+        let raw = unsafe { stack.bytes() };
+        let Ok(Value::Compound(input)) = fastnbt::from_bytes::<Value>(raw) else {
             return false;
         };
         let Some(Value::String(input)) = input.get("id") else {
             return false;
         };
         with_book(|book| {
-            let Some(results) = book.recipe(unsafe { block.str() }, unsafe { fluid.str() }, input)
+            // SAFETY: Create keeps both string views live through this callback.
+            let Some(results) =
+                book.recipe(unsafe { block.str() }, unsafe { fluid.str() }, input, raw)
             else {
                 return false;
             };
@@ -318,4 +313,27 @@ unsafe extern "C" fn recipe(
         .unwrap_or(false)
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unfamiliar_item_predicates_never_fall_back_to_an_id() {
+        let tags = |_: &str, _: &str| Some(vec!["minecraft:sand".into()]);
+        for invalid in [
+            json!({"item":"sand","type":"example:requires_mark"}),
+            json!({"item":"sand","components":{"minecraft:custom_data":{}}}),
+            json!({"item":"sand","tag":"c:sands"}),
+            json!(["sand",{"type":"example:unhandled","tag":"c:sands"}]),
+            json!([]),
+        ] {
+            assert!(
+                item_ingredient(&invalid, &tags, &mut HashSet::new()).is_none(),
+                "{invalid}"
+            );
+        }
+    }
 }

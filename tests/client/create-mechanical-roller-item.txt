@@ -1,0 +1,54 @@
+# Create 6.0.10 Mechanical Roller item OBJ, with its released hand/GUI/fixed transforms.
+# Supply only the locally held Create release JAR. This is not a roller gameplay port.
+seed 2386
+area 0 147 0 14 157 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 156 13 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[7.5,150,5.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with create:mechanical_roller 2
+client hotbar_select {"slot":4}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_mesh {"item":"create:mechanical_roller","context":"gui","mesh":"create:moddedmc/parts/mechanical_roller","quads":68}
+client assert_result {"pointer":"/textures","equals":{"create:textures/block/roller_casing.png":6,"create:textures/block/roller_metal.png":22,"create:textures/block/roller_wheel.png":40}}
+client assert_result {"pointer":"/rotation","equals":[30.0,45.0,0.0]}
+client assert_result {"pointer":"/translation","equals":[-0.09375,0.140625,0.0]}
+client assert_result {"pointer":"/scale","equals":[0.44,0.44,0.44]}
+client assert_item_mesh {"item":"create:mechanical_roller","context":"firstperson_righthand","mesh":"create:moddedmc/parts/mechanical_roller","quads":68}
+client assert_result {"pointer":"/rotation","equals":[0.0,-172.0,0.0]}
+client assert_result {"pointer":"/translation","equals":[0.0,0.0,0.1875]}
+client assert_item_mesh {"item":"create:mechanical_roller","context":"fixed","mesh":"create:moddedmc/parts/mechanical_roller","quads":68}
+client assert_result {"pointer":"/rotation","equals":[0.0,90.0,0.0]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"roller-inventory"}
+client close_screen
+client screenshot {"name":"roller-held"}
+client look_at {"pos":[7.5,149.98,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,8]}
+client-step 18 use {"ticks":1}
+cmd execute if block 7 150 8 create:mechanical_roller[waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:mechanical_roller",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd execute if block 7 150 8 create:mechanical_roller[waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:mechanical_roller",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client assert_item_mesh {"item":"create:mechanical_roller","context":"gui","mesh":"create:moddedmc/parts/mechanical_roller","quads":68}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"roller-inventory-restored"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

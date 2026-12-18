@@ -500,6 +500,7 @@ impl Container {
             upgrade_slots: page.upgrade_slots() as u8,
             primary_slots: self.primary_slots as u8,
             secondary_slots: self.secondary_slots as u8,
+            compression: crate::compression::blocks_fallback(&self.snapshot.nbt),
             base_limit: fastnbt::from_bytes(&self.snapshot.nbt).ok().map_or_else(
                 || crate::limited_config::multiplier(self.storage) * 64,
                 |data| crate::stack_upgrades::base_limit(self.storage, &data),

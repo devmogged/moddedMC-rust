@@ -125,13 +125,13 @@ fn count(stack: &Compound) -> Option<u32> {
 fn bytes(stack: &Compound) -> Option<Vec<u8>> {
     fastnbt::to_bytes(stack).ok()
 }
-fn amount(stack: &Compound, n: u32) -> Option<Compound> {
+pub(crate) fn amount(stack: &Compound, n: u32) -> Option<Compound> {
     let mut stack = stack.clone();
     stack.insert("count".into(), Value::Int(i32::try_from(n).ok()?));
     Some(stack)
 }
 
-fn same_item(a: &Compound, b: &Compound) -> bool {
+pub(crate) fn same_item(a: &Compound, b: &Compound) -> bool {
     a.len() == b.len()
         && a.iter()
             .all(|(key, value)| key == "count" || b.get(key) == Some(value))
@@ -659,7 +659,7 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
 
 // Quick moves scan in reverse menu order. Crafting remainders use
 // Inventory.add, which tries matching hands before other main slots.
-fn player_insert(
+pub(crate) fn player_insert(
     slots: &mut [Vec<u8>],
     result: &Compound,
     limit: u32,

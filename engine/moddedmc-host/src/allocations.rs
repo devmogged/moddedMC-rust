@@ -2,15 +2,41 @@
 
 use std::{
     alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicU64, Ordering::Relaxed},
+    sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed},
 };
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
-static REQUESTED_BYTES: AtomicU64 = AtomicU64::new(0);
-static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
+const SHARD_COUNT: usize = 128;
+
+#[repr(align(64))]
+struct CounterShard {
+    requests: AtomicU64,
+    requested_bytes: AtomicU64,
+    live_bytes: AtomicI64,
+}
+
+impl CounterShard {
+    const fn new() -> Self {
+        Self {
+            requests: AtomicU64::new(0),
+            requested_bytes: AtomicU64::new(0),
+            live_bytes: AtomicI64::new(0),
+        }
+    }
+}
+
+static SHARDS: [CounterShard; SHARD_COUNT] = [const { CounterShard::new() }; SHARD_COUNT];
+
+#[inline]
+fn shard_for_current_thread(stack_probe: *const Layout) -> &'static CounterShard {
+    // Each OS thread has its own stack region; hashing the 256 KiB stack band keeps a thread
+    // on a single exclusive cache line without TLS initialization or allocator re-entrancy.
+    let band = ((stack_probe as usize) >> 18) as u64;
+    let idx = ((band.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 57) as usize) & (SHARD_COUNT - 1);
+    &SHARDS[idx]
+}
 
 struct CountingAllocator;
 
@@ -20,7 +46,11 @@ unsafe impl GlobalAlloc for CountingAllocator {
         // SAFETY: The caller supplies a valid layout for the allocation.
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            record(layout.size(), 0);
+            record(
+                shard_for_current_thread(&raw const layout),
+                layout.size(),
+                0,
+            );
         }
         ptr
     }
@@ -29,13 +59,18 @@ unsafe impl GlobalAlloc for CountingAllocator {
         // SAFETY: The caller supplies a valid layout for the allocation.
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
-            record(layout.size(), 0);
+            record(
+                shard_for_current_thread(&raw const layout),
+                layout.size(),
+                0,
+            );
         }
         ptr
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        LIVE_BYTES.fetch_sub(layout.size() as u64, Relaxed);
+        let shard = shard_for_current_thread(&raw const layout);
+        shard.live_bytes.fetch_sub(layout.size() as i64, Relaxed);
         // SAFETY: The caller supplies a live pointer and the layout used to allocate it.
         unsafe { System.dealloc(ptr, layout) };
     }
@@ -44,26 +79,34 @@ unsafe impl GlobalAlloc for CountingAllocator {
         // SAFETY: The caller supplies a live pointer, its layout and a valid new size.
         let resized = unsafe { System.realloc(ptr, layout, new_size) };
         if !resized.is_null() {
-            record(new_size, layout.size());
+            record(
+                shard_for_current_thread(&raw const layout),
+                new_size,
+                layout.size(),
+            );
         }
         resized
     }
 }
 
-fn record(new_size: usize, old_size: usize) {
-    REQUESTS.fetch_add(1, Relaxed);
-    REQUESTED_BYTES.fetch_add(new_size as u64, Relaxed);
-    if let Some(growth) = new_size.checked_sub(old_size) {
-        LIVE_BYTES.fetch_add(growth as u64, Relaxed);
-    } else {
-        LIVE_BYTES.fetch_sub((old_size - new_size) as u64, Relaxed);
-    }
+#[inline]
+fn record(shard: &CounterShard, new_size: usize, old_size: usize) {
+    shard.requests.fetch_add(1, Relaxed);
+    shard.requested_bytes.fetch_add(new_size as u64, Relaxed);
+    let delta = (new_size as i64).wrapping_sub(old_size as i64);
+    shard.live_bytes.fetch_add(delta, Relaxed);
 }
 
 pub fn report(ticks: usize) {
-    let requests = REQUESTS.swap(0, Relaxed);
-    let requested_bytes = REQUESTED_BYTES.swap(0, Relaxed);
-    let live_bytes = LIVE_BYTES.load(Relaxed);
+    let mut requests = 0u64;
+    let mut requested_bytes = 0u64;
+    let mut live_bytes = 0i64;
+    for shard in &SHARDS {
+        requests = requests.wrapping_add(shard.requests.swap(0, Relaxed));
+        requested_bytes = requested_bytes.wrapping_add(shard.requested_bytes.swap(0, Relaxed));
+        live_bytes = live_bytes.wrapping_add(shard.live_bytes.load(Relaxed));
+    }
+    let live_bytes = live_bytes.max(0) as u64;
     tracing::info!(
         "alloc-stats ticks={ticks} requests={requests} requested_bytes={requested_bytes} live_bytes={live_bytes}"
     );

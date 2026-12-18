@@ -60,6 +60,7 @@ enum Kind {
     Feeding,
     CookingInput,
     CookingFuel,
+    Alchemy,
 }
 
 impl Kind {
@@ -75,6 +76,7 @@ impl Kind {
             7 => Some(Self::Feeding),
             8 => Some(Self::CookingInput),
             9 => Some(Self::CookingFuel),
+            10 => Some(Self::Alchemy),
             _ => None,
         }
     }
@@ -96,8 +98,8 @@ struct Session {
     world: usize,
     owner: String,
     opened: bool,
-    sample: Option<Compound>,
-    tag_page: usize,
+    // Ordinary filters use the first picker. Hopper pull and push never share a sample.
+    pickers: [TagPicker; 2],
     sample_slots: usize,
     hopper_sample_slots: [usize; 2],
 }
@@ -105,10 +107,6 @@ struct Session {
 impl Session {
     fn matches(&self, world: World<'_>, player: &Player<'_>) -> bool {
         self.world == world.id() && self.owner == player.name()
-    }
-
-    fn tags(&self, settings: &Compound) -> Vec<String> {
-        candidate_tags(settings, self.sample.as_ref())
     }
 
     fn count(&self, upgrade: &Compound) -> Option<usize> {
@@ -122,17 +120,94 @@ impl Session {
         let counts = hopper_menu::sample_counts(hopper, filters::settings(upgrade));
         std::array::from_fn(|index| counts[index].max(self.hopper_sample_slots[index]))
     }
+}
 
-    fn clamp_page(&mut self, upgrades: &[Option<Compound>]) {
-        let pages = upgrades
-            .get(usize::from(self.editor.upgrade))
-            .and_then(Option::as_ref)
-            .and_then(|upgrade| self.editor.settings(upgrade))
-            .filter(|settings| Primary::read(settings) == Primary::Tags)
-            .map_or(0, |settings| {
-                self.tags(settings).len().div_ceil(TAGS_PER_PAGE)
-            });
-        self.tag_page = self.tag_page.min(pages.saturating_sub(1));
+/// The cursor only supplies an example. Changing the page or sample must not
+/// write to the upgrade, even when multiple players edit it concurrently.
+#[derive(Clone, Default)]
+pub(crate) struct TagPicker {
+    sample: Option<Compound>,
+    page: usize,
+}
+
+impl TagPicker {
+    pub(crate) fn set_sample(&mut self, cursor: &[u8]) -> Option<()> {
+        self.sample = if cursor.is_empty() {
+            None
+        } else {
+            let mut sample = decode_stack(cursor)?;
+            let id = filters::item_id(&sample)?;
+            if tags::require().ok()?.memberships("item", id)?.is_empty() {
+                return None;
+            }
+            sample.insert("count".into(), Value::Int(1));
+            Some(sample)
+        };
+        self.page = 0;
+        Some(())
+    }
+
+    pub(crate) fn icon(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(self.sample.as_ref()?).ok()
+    }
+
+    fn candidates(&self, settings: &Compound) -> Vec<String> {
+        candidate_tags(settings, self.sample.as_ref())
+    }
+
+    pub(crate) fn clamp(&mut self, settings: Option<&Compound>, size: usize) {
+        let pages = settings
+            .filter(|filter| Primary::read(filter) == Primary::Tags)
+            .map_or(0, |filter| self.candidates(filter).len().div_ceil(size));
+        self.page = self.page.min(pages.saturating_sub(1));
+    }
+
+    pub(crate) fn advance(&mut self, settings: &Compound, size: usize) -> Option<()> {
+        let pages = self.candidates(settings).len().div_ceil(size);
+        if pages <= 1 {
+            return None;
+        }
+        self.page = (self.page + 1) % pages;
+        Some(())
+    }
+
+    pub(crate) fn render(
+        &self,
+        settings: &Compound,
+        slots: &mut [Option<Vec<u8>>],
+        choices: &[usize],
+        next: usize,
+    ) -> Option<()> {
+        let candidates = self.candidates(settings);
+        let selected = filters::tag_keys(settings);
+        let offset = self.page * choices.len();
+        for (&slot, tag) in choices.iter().zip(candidates.iter().skip(offset)) {
+            let mark = selected
+                .iter()
+                .any(|key| matches!(key, Value::String(value) if value == tag));
+            let item = if mark {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:name_tag"
+            };
+            slots[slot] = Some(control_stack(item, tag)?);
+        }
+        if candidates.len() > choices.len() {
+            slots[next] = Some(control_stack("minecraft:arrow", "Next Tags")?);
+        }
+        Some(())
+    }
+
+    pub(crate) fn toggled(&self, settings: &Compound, index: usize, size: usize) -> Option<Value> {
+        let candidates = self.candidates(settings);
+        let key = Value::String(candidates.get(self.page * size + index)?.clone());
+        let mut selected = filters::tag_keys(settings).to_vec();
+        if let Some(index) = selected.iter().position(|value| value == &key) {
+            selected.remove(index);
+        } else {
+            selected.push(key);
+        }
+        Some(Value::List(selected))
     }
 }
 
@@ -345,8 +420,12 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
+            if let Some(count) = crate::alchemy::slots(id) {
+                return Some(count);
+            }
             if id == xp_pump::ID
                 || crate::cooking::kind(id).is_some()
+                || crate::jukebox::Tier::of(id).is_some()
                 || crate::workstation::Kind::of(id).is_some()
             {
                 Some(0)
@@ -408,6 +487,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
         Some(id) if feeding::label(id).is_some() => Kind::Feeding,
+        Some(id) if crate::alchemy::label(id).is_some() => Kind::Alchemy,
         Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
@@ -465,9 +545,9 @@ fn open(
         && let Some(kind) = upgrades
             .get(usize::from(editor.upgrade))
             .and_then(Option::as_ref)
-            .and_then(crate::cooking::kind_for_upgrade)
+            .and_then(crate::upgrade_menu::Kind::of)
     {
-        return crate::cooking_menu::open(world, player, editor.view, editor.upgrade, kind);
+        return crate::upgrade_menu::open(world, player, editor.view, editor.upgrade, kind);
     }
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
@@ -480,8 +560,7 @@ fn open(
         world: world.id(),
         owner: player.name().to_owned(),
         opened: false,
-        sample: None,
-        tag_page: 0,
+        pickers: Default::default(),
         sample_slots: count,
         hopper_sample_slots: hopper(upgrade).map_or([0; 2], |hopper| {
             hopper_menu::sample_counts(hopper, upgrade.and_then(filters::settings))
@@ -505,6 +584,7 @@ fn open(
                     .or_else(|| magnets::label(id))
                     .or_else(|| magnets::pickup_label(id))
                     .or_else(|| feeding::label(id))
+                    .or_else(|| crate::alchemy::label(id))
                     .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
             })
             .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
@@ -607,10 +687,7 @@ fn render(
         .unwrap_or(0);
 
     if tag_mode {
-        stacks[TAG_SAMPLE] = session
-            .sample
-            .as_ref()
-            .and_then(|sample| fastnbt::to_bytes(sample).ok());
+        stacks[TAG_SAMPLE] = session.pickers[0].icon();
         stacks[1] = control_stack(
             "minecraft:book",
             "Sample an item in the first slot to choose its tags",
@@ -658,6 +735,10 @@ fn render(
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
     }
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::render_rules(settings, count, &mut stacks)?;
+        return Some(stacks);
+    }
     if editor.kind == Kind::XpPump {
         for (slot, item, title) in xp_pump::controls(settings) {
             button(slot, item, &title)?;
@@ -671,6 +752,7 @@ fn render(
             direction(world, editor.view.position)?,
             &mut stacks,
             session.hopper_counts(upgrade, hopper),
+            &session.pickers,
         )?;
         return Some(stacks);
     }
@@ -834,28 +916,6 @@ fn render(
             )?;
         }
         if primary == Primary::Tags {
-            let candidates = session.tags(settings);
-            let selected = filters::tag_keys(settings);
-            let offset = session.tag_page * TAGS_PER_PAGE;
-            for (slot, tag) in candidates
-                .iter()
-                .skip(offset)
-                .take(TAGS_PER_PAGE)
-                .enumerate()
-            {
-                let mark = selected
-                    .iter()
-                    .any(|found| matches!(found, Value::String(value) if value == tag));
-                button(
-                    FIRST_TAG + slot,
-                    if mark {
-                        "minecraft:lime_dye"
-                    } else {
-                        "minecraft:name_tag"
-                    },
-                    tag,
-                )?;
-            }
             button(
                 TAG_MODE,
                 "minecraft:comparator",
@@ -865,9 +925,8 @@ fn render(
                     "Match All Tags"
                 },
             )?;
-            if candidates.len() > TAGS_PER_PAGE {
-                button(NEXT_TAG_PAGE, "minecraft:arrow", "Next Tags")?;
-            }
+            let choices = std::array::from_fn::<_, TAGS_PER_PAGE, _>(|index| FIRST_TAG + index);
+            session.pickers[0].render(settings, &mut stacks, &choices, NEXT_TAG_PAGE)?;
         }
     }
     Some(stacks)
@@ -916,8 +975,10 @@ fn project(
     session.sample_slots = session.count(upgrade)?;
     if let Some(hopper) = hopper(Some(upgrade)) {
         session.hopper_sample_slots = session.hopper_counts(upgrade, hopper);
+        hopper_menu::clamp_pages(filters::settings(upgrade), &mut session.pickers);
+    } else {
+        session.pickers[0].clamp(session.editor.settings(upgrade), TAGS_PER_PAGE);
     }
-    session.clamp_page(upgrades);
     let projection = render(world, &session, upgrades)?;
     let access = vec![
         Access {
@@ -1024,12 +1085,12 @@ pub(crate) fn action(
         RETURN => {
             if editor.cooking_filter().is_some() {
                 let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
-                return crate::cooking_menu::open(
+                return crate::upgrade_menu::open(
                     world,
                     player,
                     view,
                     editor.upgrade,
-                    cooking::kind_for_upgrade(upgrade)?,
+                    crate::upgrade_menu::Kind::Cooking(cooking::kind_for_upgrade(upgrade)?),
                 )
                 .then_some(());
             }
@@ -1076,39 +1137,32 @@ pub(crate) fn action(
         }
     }
     if tag_mode && slot == TAG_SAMPLE {
-        session.sample = if cursor.is_empty() {
-            None
-        } else {
-            let mut sample = decode_stack(&cursor)?;
-            if editor.kind == Kind::Feeding && !feeding::edible(&cursor) {
-                return None;
-            }
-            let id = filters::item_id(&sample)?;
-            if tags::require().ok()?.memberships("item", id)?.is_empty() {
-                return None;
-            }
-            sample.insert("count".into(), Value::Int(1));
-            Some(sample)
-        };
-        session.tag_page = 0;
+        if !cursor.is_empty() && editor.kind == Kind::Feeding && !feeding::edible(&cursor) {
+            return None;
+        }
+        session.pickers[0].set_sample(&cursor)?;
         return project(world, session, &upgrades, || true);
     }
     if tag_mode && !cursor.is_empty() {
         return None;
     }
     if tag_mode && slot == NEXT_TAG_PAGE {
-        let pages = session.tags(settings).len().div_ceil(TAGS_PER_PAGE);
-        if pages > 1 {
-            session.tag_page = (session.tag_page + 1) % pages;
-            return project(world, session, &upgrades, || true);
-        }
-        return None;
+        session.pickers[0].advance(settings, TAGS_PER_PAGE)?;
+        return project(world, session, &upgrades, || true);
+    }
+    if let Some(hopper) = hopper(Some(current))
+        && hopper.is_advanced()
+        && hopper_menu::private_action(settings, slot, &cursor, &mut session.pickers)?
+    {
+        return project(world, session, &upgrades, || true);
     }
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
     let hopper = hopper(Some(upgrade));
     let hopper_counts = hopper.map_or([0; 2], |hopper| session.hopper_counts(upgrade, hopper));
     let settings = editor.settings_mut(upgrade)?;
-    if editor.kind == Kind::XpPump {
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::edit_rule(settings, count, slot, &cursor)?;
+    } else if editor.kind == Kind::XpPump {
         if xp_pump::manual(world, position, player, settings, slot).is_some() {
             return Some(());
         }
@@ -1121,6 +1175,7 @@ pub(crate) fn action(
             slot,
             &cursor,
             hopper_counts,
+            &session.pickers,
         )?;
     } else {
         change(settings, slot, (count, advanced), &cursor, &session, kind)?;
@@ -1131,7 +1186,7 @@ pub(crate) fn action(
     refresh_other_views(world, editor);
     if editor.cooking_filter().is_some() {
         cooking::changed(world, position);
-        crate::cooking_menu::refresh(world, position);
+        crate::upgrade_menu::refresh(world, position);
         crate::pages::schedule_refresh(world, position);
     }
     if storage.is_none() {
@@ -1146,6 +1201,9 @@ pub(crate) fn action(
     }
     if editor.kind == Kind::Feeding {
         feeding::changed(world, position);
+    }
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::changed(world, position);
     }
     Some(())
 }
@@ -1257,17 +1315,7 @@ fn change(
             ),
         ),
         ENABLED if editor.cooking_filter().is_none() => ("enabled", value(!enabled)),
-        PRIMARY if advanced => (
-            "primary_match",
-            Value::String(
-                match primary {
-                    Primary::Mod => "tags",
-                    Primary::Tags => "item",
-                    _ => "mod",
-                }
-                .into(),
-            ),
-        ),
+        PRIMARY if advanced => ("primary_match", Value::String(primary.next().into())),
         COMPONENTS if advanced && primary != Primary::Tags => (
             "match_components",
             value(!filters::flag(settings, "match_components")),
@@ -1277,18 +1325,10 @@ fn change(
             value(!filters::flag(settings, "match_durability")),
         ),
         TAG_MODE if advanced && primary == Primary::Tags => ("match_any_tag", value(all_tags)),
-        s if (FIRST_TAG..RETURN).contains(&s) && advanced && primary == Primary::Tags => {
-            let tags = session.tags(settings);
-            let tag = tags.get(session.tag_page * TAGS_PER_PAGE + s - FIRST_TAG)?;
-            let mut selected = filters::tag_keys(settings).to_vec();
-            let key = Value::String(tag.clone());
-            if let Some(index) = selected.iter().position(|value| value == &key) {
-                selected.remove(index);
-            } else {
-                selected.push(key);
-            }
-            ("tag_keys", Value::List(selected))
-        }
+        s if (FIRST_TAG..RETURN).contains(&s) && advanced && primary == Primary::Tags => (
+            "tag_keys",
+            session.pickers[0].toggled(settings, s - FIRST_TAG, TAGS_PER_PAGE)?,
+        ),
         _ => return None,
     };
     settings.insert(cycle.0.into(), cycle.1);
