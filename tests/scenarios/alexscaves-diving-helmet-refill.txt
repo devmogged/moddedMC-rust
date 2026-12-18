@@ -17,10 +17,10 @@ cmd tp diver 1034.5 201 1030.5
 await 15 \[bot\] teleported to .*1034\.5.*1030\.5
 cmd item replace entity diver armor.head with minecraft:iron_helmet
 cmd item replace entity diver hotbar.0 with alexscaves:diving_helmet
-await-cmd 10 ^Test passed$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
 cmd item replace entity diver armor.head with alexscaves:diving_helmet
 await-cmd 10 following entity data: 80[7-9]$|following entity data: 810$ && data get entity diver active_effects[{id:"minecraft:water_breathing"}].duration
-await-cmd 10 ^Test passed$ && execute if entity @a[name=diver,nbt={active_effects:[{id:"minecraft:water_breathing",ambient:0b,show_particles:0b,show_icon:1b}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={active_effects:[{id:"minecraft:water_breathing",ambient:0b,show_particles:0b,show_icon:1b}]}]
 cmd tp diver 1029.5 201 1029.5
 await 15 \[bot\] teleported to .*1029\.5.*1029\.5
 await-cmd 10 ^Test passed$ && execute if block 1029 202 1029 minecraft:water
@@ -28,7 +28,7 @@ wait 2
 await-cmd 10 following entity data: 7[0-9]{2}$ && data get entity diver active_effects[{id:"minecraft:water_breathing"}].duration
 cmd effect clear diver minecraft:water_breathing
 wait 2
-await-cmd 10 ^Test passed$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
 # Feet stay wet on a step, but the eye sample is now in the dry cell.
 cmd setblock 1029 202 1029 minecraft:glass
 cmd tp diver 1029.5 203 1029.5
@@ -38,7 +38,7 @@ await-cmd 10 following entity data: 80[7-9]$|following entity data: 810$ && data
 cmd item replace entity diver armor.head with minecraft:air
 cmd effect clear diver minecraft:water_breathing
 wait 1
-await-cmd 10 ^Test passed$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
 reject-log (?i)panicked|failed to register
 bot quit
 stop
