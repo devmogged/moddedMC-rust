@@ -426,24 +426,49 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
         let point = seat::position(local);
         seat::move_carrier(world, before.to_world(point), after.to_world(point));
     }
+    // Reuse capacity, not geometry. Taking the buffer out permits nested calls
+    // on this thread without borrowing the scratch across host callbacks.
+    COLLIDER_SCRATCH.with(|scratch| {
+        let mut colliders = scratch.take();
+        collide_with_scratch(world, blocks, before, after, &mut colliders);
+        colliders.clear();
+        if colliders.capacity() <= MAX_RETAINED_COLLIDERS {
+            scratch.set(colliders);
+        }
+    });
+}
+
+// 8192 boxes retain at most 384 KiB per calling thread (six f64s per box).
+const MAX_RETAINED_COLLIDERS: usize = 8192;
+thread_local! {
+    static COLLIDER_SCRATCH: std::cell::Cell<Vec<Collider>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+fn collide_with_scratch(
+    world: World<'_>,
+    blocks: &Blocks,
+    before: Frame,
+    after: Frame,
+    colliders: &mut Vec<Collider>,
+) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
     let movement = std::array::from_fn::<_, 3, _>(|i| after.origin[i] - before.origin[i]);
     let rotation = after.rotation.inverse();
-    let colliders: Vec<_> = blocks.colliders().collect();
-    if colliders.is_empty() {
-        return;
-    }
     let mut bounds = Collider {
         min: [f64::MAX; 3],
         max: [f64::MIN; 3],
     };
-    for collider in &colliders {
+    for collider in blocks.colliders() {
         for i in 0..3 {
             bounds.min[i] = bounds.min[i].min(collider.min[i]);
             bounds.max[i] = bounds.max[i].max(collider.max[i]);
         }
+        colliders.push(collider);
+    }
+    if colliders.is_empty() {
+        return;
     }
     let mut query = after.bounds(bounds).inflate(2.0);
     query.max[1] += 32.0;
@@ -491,7 +516,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             let mut response = collide_many(
                 oriented_body,
                 rotation,
-                &colliders,
+                colliders,
                 relative_motion,
                 entity.step_height().unwrap_or(0.0),
             );
@@ -503,7 +528,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
                 && before.rotation.cos == 1.0
             {
                 // The separation slop leaves a resting body just above the previous top face.
-                response.surface = supported_in_frame(body, before, &colliders);
+                response.surface = supported_in_frame(body, before, colliders);
             }
             let mut motion = view.motion;
             let mut change = EntityChange {
