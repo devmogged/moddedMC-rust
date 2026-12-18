@@ -15,7 +15,8 @@ cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
 client hotbar_select {"slot":0}
-client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
