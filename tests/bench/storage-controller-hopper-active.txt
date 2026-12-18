@@ -1,0 +1,38 @@
+# Single-root Storage Input routing: 8 hoppers offer 32 items each; compare exact one-package runs.
+# The fixed 288-tick sprint includes the same 256 committed offers on every accepted run.
+mods target\mods\sophisticated-storage.mmc
+start frozen
+await 15 moddedmc: loaded sophisticated-storage
+botstart bench
+await 20 \[bot\] joined as bench
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1027
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1033 102 1025
+cmd fill 1024 99 1024 1035 99 1027 minecraft:stone
+cmd fill 1024 100 1024 1035 105 1027 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd fill 1026 100 1025 1033 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1}]}
+cmd fill 1026 101 1025 1033 101 1025 sophisticatedstorage:storage_input[opaque=true]
+cmd tick sprint 24t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd fill 1026 102 1025 1033 102 1025 minecraft:hopper[facing=down]
+cmd item replace block 1026 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1027 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1028 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1029 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1030 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1031 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1032 102 1025 container.0 with minecraft:iron_ingot 32
+cmd item replace block 1033 102 1025 container.0 with minecraft:iron_ingot 32
+await-cmd 10 ^Test passed$ && execute if data block 1026 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1027 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1028 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1029 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1030 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1031 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1032 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]} if data block 1033 102 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:32}]}
+timer-start storage_router_288ticks
+cmd tick sprint 288t
+await 45 \[bot\].*commands.tick.sprint.report
+timer-stop storage_router_288ticks
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:1}]} unless data block 1026 102 1025 Items[0] unless data block 1027 102 1025 Items[0] unless data block 1028 102 1025 Items[0] unless data block 1029 102 1025 Items[0] unless data block 1030 102 1025 Items[0] unless data block 1031 102 1025 Items[0] unless data block 1032 102 1025 Items[0] unless data block 1033 102 1025 Items[0]
+reject-log (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

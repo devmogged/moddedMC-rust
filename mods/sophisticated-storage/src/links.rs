@@ -160,11 +160,10 @@ pub(crate) fn controller_of(saved: &[u8]) -> Option<Pos> {
     read_pos(saved.get(ROOT)?)
 }
 
-pub(crate) fn seeds(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<(Pos, bool)> {
-    let Some(saved) = fastnbt::from_bytes::<Compound>(saved).ok() else {
-        return Vec::new();
-    };
-    linked_positions(&saved)
+pub(crate) fn seeds(world: World<'_>, origin: Pos, members: &[Pos]) -> Vec<(Pos, bool)> {
+    members
+        .iter()
+        .copied()
         .filter(|pos| controller::in_range(origin, *pos))
         .filter_map(|pos| {
             let snapshot = world.entity_snapshot(pos)?;
@@ -186,12 +185,11 @@ fn state(world: World<'_>, pos: Pos) -> Option<u32> {
     world.read(&[pos], &mut output).then_some(output[0])
 }
 
-pub(crate) fn members(saved: &[u8]) -> impl Iterator<Item = Pos> {
+pub(crate) fn members(saved: &[u8]) -> Vec<Pos> {
     fastnbt::from_bytes::<Compound>(saved)
         .ok()
         .map(|data| linked_positions(&data).collect::<Vec<_>>())
-        .into_iter()
-        .flatten()
+        .unwrap_or_default()
 }
 
 fn linked_positions(data: &Compound) -> impl Iterator<Item = Pos> + '_ {

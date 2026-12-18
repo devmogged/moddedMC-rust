@@ -84,7 +84,7 @@ fn controller_at(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapshot)> {
 
 fn linked_controller(world: World<'_>, root: Pos, member: Pos) -> Option<(Pos, EntitySnapshot)> {
     let (pos, snapshot) = controller_at(world, root)?;
-    let reciprocal = links::members(&snapshot.nbt).any(|position| position == member);
+    let reciprocal = links::members(&snapshot.nbt).contains(&member);
     reciprocal.then_some((pos, snapshot))
 }
 
@@ -108,11 +108,9 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
     // An explicit link above is still authoritative.
     let mut found = None;
     let mut seen = HashSet::from([pos]);
-    let mut search = neighbors(pos).collect::<VecDeque<_>>();
+    let mut search = VecDeque::new();
+    enqueue_neighbors(pos, pos, &mut seen, &mut search);
     while let Some(candidate) = search.pop_front() {
-        if !controller::in_range(pos, candidate) || !seen.insert(candidate) {
-            continue;
-        }
         let Some(snapshot) = world.entity_snapshot(candidate) else {
             continue;
         };
@@ -121,7 +119,7 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
             continue;
         }
         if connectors::is_connector(snapshot.state) {
-            search.extend(neighbors(candidate));
+            enqueue_neighbors(pos, candidate, &mut seen, &mut search);
             continue;
         }
         if crate::tanks::is_state(snapshot.state) {
@@ -133,7 +131,7 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
                         record_root(&mut found, controller)?;
                     }
                 } else {
-                    search.extend(neighbors(candidate));
+                    enqueue_neighbors(pos, candidate, &mut seen, &mut search);
                 }
             }
             continue;
@@ -149,12 +147,19 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
             }
             continue;
         }
-        search.extend(neighbors(candidate));
+        enqueue_neighbors(pos, candidate, &mut seen, &mut search);
         if let Some((partner, _)) = container.other {
-            search.extend(neighbors(partner));
+            enqueue_neighbors(pos, partner, &mut seen, &mut search);
         }
     }
     found
+}
+
+fn enqueue_neighbors(origin: Pos, center: Pos, seen: &mut HashSet<Pos>, queue: &mut VecDeque<Pos>) {
+    queue
+        .extend(neighbors(center).filter(|&candidate| {
+            controller::in_range(origin, candidate) && seen.insert(candidate)
+        }));
 }
 
 fn record_root(

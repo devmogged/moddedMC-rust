@@ -110,9 +110,10 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
     // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
     let mut seen = HashSet::from([origin]);
     let mut queue = neighbors(origin).collect::<VecDeque<_>>();
-    queue.extend(links::seeds(world, origin, saved));
+    let members = links::members(saved);
+    queue.extend(links::seeds(world, origin, &members));
     let mut stores = Vec::new();
-    let explicit: HashSet<_> = links::members(saved).collect();
+    let explicit: HashSet<_> = members.into_iter().collect();
     while let Some((pos, walk)) = queue.pop_front() {
         if !in_range(origin, pos) || !seen.insert(pos) {
             continue;
