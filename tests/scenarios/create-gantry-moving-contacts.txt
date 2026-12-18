@@ -1,0 +1,34 @@
+# A mounted Gantry Redstone Contact drives the opposing fixed contact only
+# during the visit, stops powering at the end of the shaft, and returns intact.
+mods target/mods/create.mmc
+start
+expect registered content block create:gantry_shaft
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2352.5 101 2353.5
+await 8 \[bot\] teleported to .*2352\.5.*2353\.5
+cmd fill 2348 98 2347 2357 98 2356 minecraft:stone
+cmd fill 2348 99 2347 2357 104 2356 minecraft:air
+cmd setblock 2352 100 2353 minecraft:stone
+cmd setblock 2350 100 2350 create:creative_motor[facing=east]
+await-cmd 8 at 2350 100 2350 Speed=16\b && kinetics 2350 100 2350
+cmd kinetics 2350 100 2350 0
+cmd fill 2351 100 2350 2354 100 2350 create:gantry_shaft[facing=east]
+cmd item replace entity tester hotbar.0 with create:gantry_carriage
+bot place 2351 100 2350 up
+await-cmd 8 ^Test passed$ && execute if block 2351 101 2350 create:gantry_carriage[facing=up]
+cmd setblock 2351 102 2350 minecraft:slime_block
+cmd setblock 2351 102 2351 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2352 102 2352 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2353 102 2352 create:redstone_contact[facing=north,powered=false]
+cmd setblock 2353 99 2350 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2351 100 2350 create:gantry_shaft[facing=east,part=start,powered=true] if block 2353 102 2352 create:redstone_contact[facing=north,powered=false]
+cmd kinetics 2350 100 2350 -16
+cmd setblock 2353 99 2350 minecraft:air
+await-cmd 16 ^Test passed$ && execute if block 2351 102 2351 minecraft:air if block 2353 102 2352 create:redstone_contact[facing=north,powered=true] if block 2352 102 2352 create:redstone_contact[facing=south,powered=false]
+await-cmd 14 ^Test passed$ && execute if block 2354 102 2351 create:redstone_contact[facing=south,powered=false] if block 2353 102 2352 create:redstone_contact[facing=north,powered=false]
+cmd kinetics 2350 100 2350 128
+await-cmd 12 ^Test passed$ && execute if block 2351 102 2351 create:redstone_contact[facing=south,powered=false] if block 2354 102 2351 minecraft:air if block 2353 102 2352 create:redstone_contact[facing=north,powered=false]
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
+bot quit
+stop

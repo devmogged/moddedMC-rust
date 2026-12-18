@@ -385,6 +385,12 @@ pub struct Blocks {
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
     #[serde(
         default,
+        alias = "LinearContacts",
+        skip_serializing_if = "crate::mounted_contacts::Actors::is_empty"
+    )]
+    moving_contacts: crate::mounted_contacts::Actors,
+    #[serde(
+        default,
         skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
     )]
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
@@ -415,6 +421,19 @@ fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
 }
 
 impl Blocks {
+    pub(crate) fn tick_moving_contacts(
+        &mut self,
+        world: World<'_>,
+        owner: crate::mounted_contacts::Owner,
+        frame: Frame,
+        cancelled: bool,
+    ) -> bool {
+        let mut contacts = std::mem::take(&mut self.moving_contacts);
+        let changed = contacts.tick(world, owner, self, frame, cancelled);
+        self.moving_contacts = contacts;
+        changed
+    }
+
     pub(crate) fn tick_bells(
         &mut self,
         world: World<'_>,
@@ -1108,6 +1127,23 @@ impl Blocks {
                 || entry.name == crate::fluids::cei_lantern::ID
             {
                 block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
+            } else if entry.is_internal_dispensing_storage() {
+                // The release gives dispensers and droppers their own mounted
+                // inventory, not slots exposed to fuel or Portable Storage.
+                // A pending vanilla trigger cannot be moved with our current
+                // stationary-block tick custody; refuse it instead.
+                if entry.properties.get("triggered").map(String::as_str) != Some("false") {
+                    return None;
+                }
+                let bytes = world.block_entity(position)?;
+                let mut tag: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+                if !valid_dispensing_inventory(&entry.name, &tag) {
+                    return None;
+                }
+                for coordinate in ["x", "y", "z"] {
+                    tag.remove(coordinate);
+                }
+                block.nbt = Some(tag);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -3049,8 +3085,63 @@ impl PaletteEntry {
     }
 
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace" || self.is_simple_mounted_storage()
+        self.name == "minecraft:furnace"
+            || self.is_simple_mounted_storage()
+            || self.is_internal_dispensing_storage()
     }
+
+    fn is_internal_dispensing_storage(&self) -> bool {
+        matches!(
+            self.name.as_str(),
+            "minecraft:dispenser" | "minecraft:dropper"
+        )
+    }
+}
+
+/// Accept materialized native nine-slot inventories only. Reject unresolved
+/// loot and opaque plugin-owned payloads before terrain removal. Do not
+/// rebuild an item from its id/count: preserve the entire component payload.
+fn valid_dispensing_inventory(name: &str, tag: &HashMap<String, Value>) -> bool {
+    if !matches!(tag.get("id"), Some(Value::String(id)) if id == name)
+        || [
+            "LootTable",
+            "LootTableSeed",
+            "PumpkinCustomData",
+            "BukkitValues",
+        ]
+        .into_iter()
+        .any(|key| tag.contains_key(key))
+    {
+        return false;
+    }
+    let Some(items) = tag.get("Items") else {
+        return true;
+    };
+    let Value::List(items) = items else {
+        return false;
+    };
+    let mut occupied = [false; 9];
+    for item in items {
+        let Value::Compound(fields) = item else {
+            return false;
+        };
+        let Some(&Value::Byte(slot)) = fields.get("Slot") else {
+            return false;
+        };
+        let Some(present) = usize::try_from(slot)
+            .ok()
+            .and_then(|slot| occupied.get_mut(slot))
+        else {
+            return false;
+        };
+        if std::mem::replace(present, true)
+            || crate::processing_recipes::item_id(item).is_none()
+            || crate::belt_inventory::count(item) <= 0
+        {
+            return false;
+        }
+    }
+    true
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -3441,6 +3532,47 @@ mod mounted_mail_tests {
             assert_eq!(body.any_mail(|_| true), visible);
             body.unload_mail(|_| false);
             assert_eq!(body.block_list[0].nbt.as_ref(), Some(&preimage));
+        }
+    }
+}
+
+#[cfg(test)]
+mod internal_dispensing_tests {
+    use super::{HashMap, PaletteEntry, Value, valid_dispensing_inventory};
+
+    #[test]
+    fn mounted_dispenser_and_dropper_keep_internal_slot_identity() {
+        for id in ["minecraft:dispenser", "minecraft:dropper"] {
+            let stack = Value::Compound(HashMap::from([
+                ("Slot".into(), Value::Byte(8)),
+                ("id".into(), Value::String("minecraft:emerald".into())),
+                ("count".into(), Value::Int(17)),
+                (
+                    "components".into(),
+                    Value::Compound(HashMap::from([(
+                        "minecraft:custom_data".into(),
+                        Value::Compound(HashMap::from([("Marker".into(), Value::Int(71))])),
+                    )])),
+                ),
+            ]));
+            let data = HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("Items".into(), Value::List(vec![stack.clone()])),
+            ]);
+            assert!(valid_dispensing_inventory(id, &data));
+            let entry = PaletteEntry::parse(id);
+            assert!(entry.has_storage());
+            assert!(!entry.is_simple_mounted_storage());
+            let mut duplicate = data.clone();
+            duplicate.insert("Items".into(), Value::List(vec![stack.clone(), stack]));
+            assert!(!valid_dispensing_inventory(id, &duplicate));
+            let mut unresolved = data.clone();
+            unresolved.insert(
+                "LootTable".into(),
+                Value::String("minecraft:chests/simple_dungeon".into()),
+            );
+            assert!(!valid_dispensing_inventory(id, &unresolved));
+            assert!(!valid_dispensing_inventory("minecraft:chest", &data));
         }
     }
 }

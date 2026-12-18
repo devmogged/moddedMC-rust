@@ -103,6 +103,7 @@ mod lectern_controller;
 mod linked_controller;
 mod mounted_bells;
 mod mounted_burners;
+mod mounted_contacts;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
@@ -2534,6 +2535,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
+    mounted_contacts::release_expired(world);
     if events.is_empty() && !logistics_port::mail_needs_sync(world, time, events) {
         let id = world.id();
         if is_empty_world(id) {
@@ -2803,13 +2805,13 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             bearing.clear_displays(world);
                         }
                         if let Some(piston) = &mut be.piston {
-                            piston.clear_displays(world);
+                            piston.clear_displays(world, pos);
                         }
                         for gantry in &mut be.gantries {
                             gantry.clear_displays(world);
                         }
                         if let Some(pulley) = &mut be.pulley {
-                            pulley.clear_displays(world);
+                            pulley.clear_displays(world, pos);
                         }
                     }
                     kinetics.unload(pos);

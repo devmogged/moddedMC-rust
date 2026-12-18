@@ -118,6 +118,10 @@ impl Frame {
         std::array::from_fn(|i| from_pivot[i] + self.origin[i] + 0.5)
     }
 
+    pub(crate) fn to_world_direction(self, direction: [f64; 3]) -> [f64; 3] {
+        self.rotation.transform(direction)
+    }
+
     fn bounds(self, collider: Collider) -> Collider {
         Collider::from_center(
             self.to_world(collider.center()),

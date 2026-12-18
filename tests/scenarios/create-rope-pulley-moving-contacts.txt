@@ -1,0 +1,32 @@
+# A moving Rope Pulley contact powers only the opposed loaded receiver, not
+# the same-facing control one block above. Collision stop disassembles the body.
+mods target/mods/create.mmc
+start
+expect registered content block create:rope_pulley
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2393.5 100 2393.5
+await 8 \[bot\] teleported to .*2393\.5.*2393\.5
+cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
+cmd fill 2386 97 2386 2395 108 2395 minecraft:air
+cmd setblock 2393 99 2393 minecraft:stone
+cmd setblock 2389 105 2390 create:creative_motor[facing=east]
+await-cmd 8 at 2389 105 2390 Speed=16\b && kinetics 2389 105 2390
+cmd kinetics 2389 105 2390 0
+cmd setblock 2390 105 2390 create:rope_pulley[axis=x]
+cmd fill 2390 103 2390 2390 104 2390 create:rope[waterlogged=false]
+cmd setblock 2390 102 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2390 101 2390 minecraft:slime_block
+cmd setblock 2391 101 2390 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2392 100 2390 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2391 97 2390 minecraft:obsidian
+await-cmd 8 ^Test passed$ && execute if block 2392 100 2390 create:redstone_contact[facing=east,powered=false] if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+cmd kinetics 2389 105 2390 16
+await-cmd 14 ^Test passed$ && execute if block 2391 101 2390 minecraft:air if block 2392 99 2390 create:redstone_contact[facing=west,powered=true] if block 2392 100 2390 create:redstone_contact[facing=east,powered=false]
+await-cmd 14 ^Test passed$ && execute if block 2391 98 2390 create:redstone_contact[facing=east,powered=false] if block 2391 97 2390 minecraft:obsidian if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+cmd kinetics 2389 105 2390 0
+await-cmd 8 ^Test passed$ && execute if block 2392 99 2390 create:redstone_contact[facing=west,powered=false]
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
+bot quit
+stop
