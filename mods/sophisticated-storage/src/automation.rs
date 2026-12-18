@@ -406,8 +406,10 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
                 0
             } else if inventory.has_item(id) {
                 1
-            } else {
+            } else if filters::has_input_filter(&inventory) {
                 2
+            } else {
+                3
             };
             if best
                 .as_ref()
@@ -423,6 +425,11 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             else {
                 continue;
             };
+            // Matching installed input filters outrank arbitrary fresh stock,
+            // but a void-only result is not a retained first stack.
+            if priority == 2 && matches!(insertion, Insertion::Voided) {
+                continue;
+            }
             if offer.simulate {
                 return Some(());
             }

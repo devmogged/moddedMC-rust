@@ -298,23 +298,51 @@ fn plan(
         return None;
     }
     let mut inventory = container.inventory()?;
-    if !inventory.has_item(item) || !filters::allows(&inventory, stack, Transfer::Input) {
+    let known = inventory.has_item(item);
+    if (!known && (existing_only || !filters::has_input_filter(&inventory)))
+        || !filters::allows(&inventory, stack, Transfer::Input)
+    {
         return None;
     }
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let limit = stack_limit(base_limit, stack, info.max_count);
-    let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
-        crate::voiding::insert_slot(
-            &mut inventory,
-            container.storage,
-            target,
-            stack,
-            limit,
-            existing_only,
-        )
-        .map(|(remaining, stored)| (target, remaining, stored))
-    })?;
+    let (target, remaining, stored) = if known {
+        (0..container.slots()).find_map(|target| {
+            crate::voiding::insert_slot(
+                &mut inventory,
+                container.storage,
+                target,
+                stack,
+                limit,
+                existing_only,
+            )
+            .map(|(remaining, stored)| (target, remaining, stored))
+        })?
+    } else {
+        // A live input filter can admit a new resource, but only through
+        // physical storage in that same container. A void-only receipt is
+        // neither a retained stack nor evidence that this bank admits it.
+        let (target, remaining, trial) = (0..container.slots()).find_map(|target| {
+            if !inventory.empty_slot(target) {
+                return None;
+            }
+            let mut trial = inventory.clone();
+            let (remaining, stored) = crate::voiding::insert_slot(
+                &mut trial,
+                container.storage,
+                target,
+                stack,
+                limit,
+                false,
+            )?;
+            let accepted = info.count.checked_sub(u32::try_from(remaining).ok()?)?;
+            let (retained, _) = trial.preview(target)?;
+            (stored && accepted != 0 && retained == accepted).then_some((target, remaining, trial))
+        })?;
+        inventory = trial;
+        (target, remaining, true)
+    };
     let replacement = if remaining == 0 {
         Vec::new()
     } else {

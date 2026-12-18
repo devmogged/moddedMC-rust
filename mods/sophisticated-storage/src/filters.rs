@@ -291,10 +291,13 @@ pub(crate) fn tag_keys(settings: &Compound) -> &[Value] {
     }
 }
 
-pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> bool {
-    let active = stack_upgrades::installed(inventory.entity_data())
+fn active_filters(
+    inventory: &Inventory,
+    transfer: Transfer,
+) -> impl Iterator<Item = (usize, &Compound, Policy)> {
+    stack_upgrades::installed(inventory.entity_data())
         .iter()
-        .filter_map(|value| {
+        .filter_map(move |value| {
             let Value::Compound(upgrade) = value else {
                 return None;
             };
@@ -320,7 +323,14 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
                 FilterKind::Contents.resolve(config),
             ))
         })
-        .collect::<Vec<_>>();
+}
+
+pub(crate) fn has_input_filter(inventory: &Inventory) -> bool {
+    active_filters(inventory, Transfer::Input).next().is_some()
+}
+
+pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> bool {
+    let active = active_filters(inventory, transfer).collect::<Vec<_>>();
     if active.is_empty() {
         return true;
     }
