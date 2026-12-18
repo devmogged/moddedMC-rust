@@ -436,6 +436,44 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         .map(|(pos, _)| pos)
 }
 
+pub(super) fn loaded_hill(world: World<'_>, pos: Pos) -> bool {
+    state_at(world, pos).is_some_and(is_hill)
+}
+
+fn wolf_hill_distance(origin: Pos, hill: Pos) -> Option<i64> {
+    let delta = [
+        i64::from(hill.x) - i64::from(origin.x),
+        i64::from(hill.y) - i64::from(origin.y),
+        i64::from(hill.z) - i64::from(origin.z),
+    ];
+    if delta.iter().any(|x| x.abs() >= 10) {
+        return None;
+    }
+    let squared: i64 = delta.into_iter().map(|x| x * x).sum();
+    (squared < 100).then_some(squared)
+}
+
+pub(super) fn wolf_pollination_hill(world: World<'_>, origin: Pos) -> Option<Pos> {
+    if !HAS_HILLS.load(Ordering::Acquire) {
+        return None;
+    }
+    let dimension = world.dimension_id()?;
+    let mut nearby: Vec<_> = HILLS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(dimension)?
+        .hills
+        .keys()
+        .copied()
+        .filter_map(|pos| wolf_hill_distance(origin, pos).map(|distance| (distance, pos)))
+        .collect();
+    nearby.sort_unstable_by_key(|(distance, pos)| (*distance, pos.y, pos.z, pos.x));
+    nearby
+        .into_iter()
+        .map(|(_, pos)| pos)
+        .find(|&pos| loaded_hill(world, pos))
+}
+
 pub(super) fn return_ant(
     world: World<'_>,
     pos: Pos,
@@ -566,32 +604,59 @@ fn bottom_chamber(world: World<'_>, hill: Pos, states: &[u32; 6]) -> Pos {
     bottom
 }
 
-fn grow_fungus(world: World<'_>, hill: Pos) {
-    let Some(states) = chamber_states() else {
-        return;
-    };
-    let bottom = bottom_chamber(world, hill, states);
-    for y in bottom.y..hill.y {
+fn select_fungus_growth(
+    hill: Pos,
+    bottom: Pos,
+    mut unfilled: impl FnMut(Pos) -> Option<usize>,
+    mut pick: impl FnMut(usize) -> usize,
+) -> Option<(Pos, usize)> {
+    if let Some(level) = unfilled(bottom) {
+        return Some((bottom, level));
+    }
+    for y in bottom.y..=hill.y {
         let mut available = Vec::new();
-        for dx in -4..=4 {
-            for dz in -4..=4 {
+        for dz in -4..=4 {
+            for dx in -4..=4 {
                 let pos = Pos {
                     x: hill.x + dx,
                     y,
                     z: hill.z + dz,
                 };
-                if let Some(level) = state_at(world, pos)
-                    .and_then(|state| states[..5].iter().position(|&id| id == state))
-                {
+                if let Some(level) = unfilled(pos) {
                     available.push((pos, level));
                 }
             }
         }
         if !available.is_empty() {
-            let (pos, level) = available[super::random(available.len() as u64) as usize];
-            world.compare_state(pos, states[level], states[level + 1]);
-            break;
+            return available.get(pick(available.len())).copied();
         }
+    }
+    None
+}
+
+fn grow_fungus(world: World<'_>, hill: Pos) {
+    let Some(states) = chamber_states() else {
+        return;
+    };
+    let bottom = bottom_chamber(world, hill, states);
+    let unfilled =
+        |pos| state_at(world, pos).and_then(|state| states[..5].iter().position(|&id| id == state));
+    if let Some((pos, level)) = select_fungus_growth(hill, bottom, unfilled, |count| {
+        super::random(count as u64) as usize
+    }) {
+        world.compare_state(pos, states[level], states[level + 1]);
+    }
+}
+
+pub(super) fn pollinate_fungus(world: World<'_>, hill: Pos) {
+    let Some(snapshot) = world.entity_snapshot(hill) else {
+        return;
+    };
+    if is_hill(snapshot.state)
+        && fastnbt::from_bytes::<Colony>(&snapshot.nbt)
+            .is_ok_and(|colony| !colony.occupants.is_empty())
+    {
+        grow_fungus(world, hill);
     }
 }
 
@@ -834,6 +899,66 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             } else {
                 next
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod pollination_tests {
+    use super::*;
+
+    #[test]
+    fn search_uses_strict_three_dimensional_ten_block_radius() {
+        let origin = Pos { x: 0, y: 100, z: 0 };
+        assert_eq!(
+            wolf_hill_distance(origin, Pos { x: 6, y: 106, z: 4 }),
+            Some(88)
+        );
+        assert_eq!(wolf_hill_distance(origin, Pos { x: 6, y: 108, z: 0 }), None);
+        assert_eq!(wolf_hill_distance(origin, Pos { x: 0, y: 110, z: 0 }), None);
+        assert_eq!(
+            wolf_hill_distance(
+                origin,
+                Pos {
+                    x: i32::MIN,
+                    y: 100,
+                    z: 0
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn direct_bottom_wins_and_fallback_can_use_hill_level() {
+        let hill = Pos { x: 3, y: 14, z: 5 };
+        let bottom = Pos { y: 11, ..hill };
+        let sibling = Pos { x: 4, ..bottom };
+        let highest = Pos { z: 9, ..hill };
+        let direct = |p| {
+            if p == bottom {
+                Some(3)
+            } else if p == sibling {
+                Some(4)
+            } else {
+                None
+            }
+        };
+        assert_eq!(
+            select_fungus_growth(hill, bottom, direct, |_| panic!("bottom needs no draw")),
+            Some((bottom, 3))
+        );
+        let fallback = |p| (p == highest).then_some(2);
+        assert_eq!(
+            select_fungus_growth(hill, bottom, fallback, |n| {
+                assert_eq!(n, 1);
+                0
+            }),
+            Some((highest, 2))
+        );
+        assert_eq!(
+            select_fungus_growth(hill, bottom, |_| None, |_| panic!("no eligible chamber")),
+            None
         );
     }
 }

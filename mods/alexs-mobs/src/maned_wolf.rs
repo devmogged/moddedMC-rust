@@ -28,6 +28,7 @@ struct State {
     tempt_cooldown: u8,
     item_target: Option<[u8; 16]>,
     item_walk_cooldown: u8,
+    pollination_hill: Option<Pos>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -48,22 +49,32 @@ impl State {
                     .get(2..18)
                     .and_then(|b| b.try_into().ok())
                     .filter(|id| *id != [0; 16]),
+                pollination_hill: rest.get(18..).and_then(decode_pollination_hill),
             },
             _ => Self::default(),
         }
     }
+    fn encode(self) -> Vec<u8> {
+        let mut bytes = vec![
+            self.shake,
+            self.dance,
+            self.tempt_cooldown,
+            self.item_walk_cooldown,
+        ];
+        if self.item_target.is_some() || self.pollination_hill.is_some() {
+            bytes.extend_from_slice(&self.item_target.unwrap_or([0; 16]));
+        }
+        if let Some(pos) = self.pollination_hill {
+            bytes.extend_from_slice(b"POL\x01");
+            for axis in [pos.x, pos.y, pos.z] {
+                bytes.extend_from_slice(&axis.to_le_bytes());
+            }
+        }
+        bytes
+    }
     fn save(&self, mob: Entity<'_>) {
         if let Ok(m) = mobs::require() {
-            let mut bytes = vec![
-                self.shake,
-                self.dance,
-                self.tempt_cooldown,
-                self.item_walk_cooldown,
-            ];
-            if let Some(target) = self.item_target {
-                bytes.extend_from_slice(&target);
-            }
-            m.set_state(mob, &bytes);
+            m.set_state(mob, &self.encode());
         }
     }
     fn stop_temptation(&mut self) {
@@ -80,6 +91,7 @@ impl State {
             return false;
         }
         self.shake = 100 + roll % 30;
+        self.pollination_hill = None;
         true
     }
     fn tick_shake(&mut self) -> bool {
@@ -381,6 +393,44 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
         });
     }
 }
+fn decode_pollination_hill(bytes: &[u8]) -> Option<Pos> {
+    if bytes.len() != 16 || bytes.get(..4)? != b"POL\x01" {
+        return None;
+    }
+    let axis = |start| {
+        Some(i32::from_le_bytes(
+            bytes.get(start..start + 4)?.try_into().ok()?,
+        ))
+    };
+    Some(Pos {
+        x: axis(4)?,
+        y: axis(8)?,
+        z: axis(12)?,
+    })
+}
+
+fn pollinate(world: World<'_>, mob: Entity<'_>, origin: Pos, at: [f64; 3], state: &mut State) {
+    let hill = state
+        .pollination_hill
+        .filter(|&hill| super::anthill::loaded_hill(world, hill))
+        .or_else(|| super::anthill::wolf_pollination_hill(world, origin));
+    state.pollination_hill = hill;
+    let Some(hill) = hill else { return };
+    let center = [
+        hill.x as f64 + 0.5,
+        hill.y as f64 + 0.5,
+        hill.z as f64 + 0.5,
+    ];
+    if state.shake.is_multiple_of(5)
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.walk_to(mob, [center[0], center[1] + 0.5, center[2]], 1.);
+    }
+    if state.shake.is_multiple_of(20) && items::distance(at, center) < 6. {
+        super::anthill::pollinate_fungus(world, hill);
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else {
         return;
@@ -409,8 +459,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     // shortcut: the host exposes playback in a cube, not the exact record position.
     s.tick_dance(world.playing_jukebox_nearby(pos, 15).unwrap_or(false));
+    let was_shaking = s.shake > 0;
     if s.tick_shake() {
         attract(world, mob);
+    }
+    if was_shaking {
+        pollinate(world, mob, pos, v.position, &mut s);
+        if s.shake == 0 {
+            s.pollination_hill = None;
+        }
     }
     if s.dance > 0
         && let Ok(ai) = mob_ai::require()
@@ -541,4 +598,31 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod pollination_tests {
+    use super::*;
+
+    #[test]
+    fn pollination_suffix_preserves_existing_hold_and_item_target_bytes() {
+        let mut state = State::decode(&[103, 2, 8, 14]);
+        assert_eq!(state.encode(), [103, 2, 8, 14]);
+        state.pollination_hill = Some(Pos {
+            x: -31,
+            y: 80,
+            z: 119,
+        });
+        let encoded = state.encode();
+        assert_eq!(&encoded[4..20], &[0; 16]);
+        assert!(State::decode(&encoded) == state);
+        state.item_target = Some([73; 16]);
+        let encoded = state.encode();
+        assert_eq!(&encoded[4..20], &[73; 16]);
+        assert!(State::decode(&encoded) == state);
+        let legacy = State::decode(&encoded[..20]);
+        assert_eq!(legacy.item_target, Some([73; 16]));
+        assert_eq!(legacy.pollination_hill, None);
+        assert_eq!(State::decode(&encoded[..24]).pollination_hill, None);
+    }
 }
