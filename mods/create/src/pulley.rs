@@ -451,6 +451,7 @@ impl RopePulley {
             .filter_map(|block| {
                 let owner = Pos { y: pos.y, ..*block };
                 if owner == pos
+                    || occupied.contains(&owner)
                     || !matches!(kinetics.kind(owner), Some(Kind::Pulley(_)))
                     || !matches!(states.kind(state_at(world, owner)), Some(Kind::Pulley(_)))
                     || !kinetics.get(owner)?.pulley.as_ref().is_some_and(|pulley| {
@@ -463,6 +464,9 @@ impl RopePulley {
                 let mut ended = false;
                 for distance in 1..=initial {
                     let at = below(owner, distance);
+                    if occupied.contains(&at) {
+                        return None;
+                    }
                     let state = state_at(world, at);
                     if is_rope(states, state) {
                         if ended {
