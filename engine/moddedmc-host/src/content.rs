@@ -8324,6 +8324,7 @@ fn open_registry(
     if carriers_dirty {
         save_carriers(&carriers_path, &saved_carriers)?;
     }
+    drop(saved_carriers);
     let find_block_index = |cursor: &std::cell::Cell<usize>, name: &str| -> Option<usize> {
         let cur = cursor.get();
         if let Some((_, b)) = blocks.get(cur)
@@ -13341,10 +13342,7 @@ unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
         },
         |entry| {
             let properties = entry.properties.iter();
-            (
-                entry.block.name,
-                properties.map(|(k, v)| (k.as_str(), v.as_str())).collect(),
-            )
+            (entry.block.name, properties.collect())
         },
     );
     let mut selector = if name.contains(':') {
