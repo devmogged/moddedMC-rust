@@ -1,15 +1,16 @@
 //! Six disk slots, persistent settings and exact cartridge ownership.
-//! Digital network transfers commit both owners through durable multi-entity CAS.
+//! Digital and admitted native transfers commit both owners through durable CAS.
 use crate::{
     Runtime, decorated, disk,
     fluid_storage::{self, Resource},
     indicator,
+    item_exchange::{Change, ExternalSlots},
     network::Network,
     player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
     storage_policy::{self, Access, Target},
-    transfer::{FILTER_SLOTS, Port, Upgrade},
+    transfer::{self, Endpoint, External, FILTER_SLOTS, Port, Upgrade},
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -306,11 +307,14 @@ fn prepare_pair<T>(
 }
 
 type PreparedPair = (Stack, (EntitySnapshot, Vec<u8>), u64);
-type TargetEdit = (Pos, EntitySnapshot, Vec<u8>);
+enum TargetEdit<'w> {
+    SavedCell(Pos, EntitySnapshot, Vec<u8>),
+    NativeSlot(Change<'w>),
+}
 
-fn transfer_result(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit> {
+fn transfer_result<'w>(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit<'w>> {
     let (stack, (before, bytes), _) = pair;
-    InputResult::Transfer(stack, (target.site, before, bytes))
+    InputResult::Transfer(stack, TargetEdit::SavedCell(target.site, before, bytes))
 }
 
 fn prepare_item_pair(
@@ -369,14 +373,14 @@ fn prepare_fluid_pair(
 /// Read-only transfer preparation. A rejected capacity/filter check does not
 /// edit either owner. Unknown external sources are deliberately not treated
 /// as empty. A positive plan carries the target's exact preimage and edit.
-fn classify(
-    world: World<'_>,
+fn classify<'w>(
+    world: World<'w>,
     stack: &Stack,
     disk: &disk::Disk,
     state: &Interface,
     targets: &[Target],
     external: bool,
-) -> Option<InputResult<TargetEdit>> {
+) -> Option<InputResult<TargetEdit<'w>>> {
     if cartridge_ready(disk, state) {
         return Some(InputResult::Ready);
     }
@@ -474,6 +478,181 @@ fn classify(
     Some(InputResult::Blocked)
 }
 
+/// The released StorageTransferNetworkNode uses RootStorage in both
+/// directions. Start with a sole vanilla barrel: no hidden competing sources
+/// or unrepresentable priority tier. Leave other external topologies pending.
+fn classify_barrel<'w>(
+    api: Runtime,
+    world: World<'w>,
+    endpoint: Endpoint,
+    external: &External,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    if cartridge_ready(disk, state) {
+        return Some(InputResult::Ready);
+    }
+    if disk.tier.fluid() {
+        return Some(InputResult::Pending);
+    }
+    let mut block = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut block)
+        || !api.content.describe_state(block[0]).is_some_and(|name| {
+            name.split('[').next() == Some("minecraft:barrel")
+        })
+    {
+        return Some(InputResult::Pending);
+    }
+    let slots = ExternalSlots::open(api, world, endpoint)?;
+    let quota = transfer_quota(disk, &state.policy);
+    let mut available = false;
+    for slot in 0..slots.size {
+        let sample = slots.sample(slot)?;
+        if state.extract {
+            let Some(item) = sample.as_ref().filter(|item| {
+                external.can_extract && external.allows(item) && state.policy.allows(item)
+            }) else {
+                continue;
+            };
+            available = true;
+            if let Some((next, edit, _)) = prepare_pair(
+                stack,
+                disk,
+                true,
+                quota.min(u64::from(item.count)),
+                |disk, amount, _| u64::from(disk.insert(item, amount as u32)),
+                |amount| {
+                    let (_, accepted, plan) =
+                        slots.plan(slot, external, item, amount as u32, false, false)?;
+                    Some((plan, u64::from(accepted)))
+                },
+            ) {
+                return Some(InputResult::Transfer(next, TargetEdit::NativeSlot(edit)));
+            }
+        } else {
+            for entry in &disk.items {
+                let item = &entry.sample;
+                if !state.policy.allows(item) {
+                    continue;
+                }
+                if let Some((next, edit, _)) = prepare_pair(
+                    stack,
+                    disk,
+                    false,
+                    quota.min(entry.count),
+                    |disk, amount, _| u64::from(disk.withdraw(item, amount as u32)),
+                    |amount| {
+                        let (_, accepted, plan) =
+                            slots.plan(slot, external, item, amount as u32, true, false)?;
+                        Some((plan, u64::from(accepted)))
+                    },
+                ) {
+                    return Some(InputResult::Transfer(next, TargetEdit::NativeSlot(edit)));
+                }
+            }
+        }
+    }
+    Some(if state.extract && !available {
+        InputResult::Ready
+    } else {
+        InputResult::Blocked
+    })
+}
+
+/// A single external tank can participate only through its registered,
+/// side-qualified provider plan. A read or simulation alone cannot debit a disk.
+fn classify_external_fluid<'w>(
+    world: World<'w>,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+    endpoint: Endpoint,
+    policy: &External,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    if cartridge_ready(disk, state) {
+        return Some(InputResult::Ready);
+    }
+    let allowed = if state.extract {
+        policy.can_extract
+    } else {
+        policy.can_insert
+    };
+    if !disk.tier.fluid() || !allowed {
+        return Some(InputResult::Pending);
+    }
+    let tanks = fluid_storage::external_tanks(world, endpoint)?;
+    if tanks.is_empty() {
+        return Some(InputResult::Pending);
+    }
+    let quota = transfer_quota(disk, &state.policy);
+    let prepared = |resource: &Resource, available: u64| {
+        if !resource.valid()
+            || !resource.components.is_empty()
+            || !state.allows_fluid(resource)
+            || !policy.allows_fluid(resource)
+        {
+            return None;
+        }
+        let (cartridge, (before, bytes), _) = prepare_pair(
+            stack,
+            disk,
+            state.extract,
+            available.min(quota),
+            |cell, amount, insert| fluid_storage::change_disk(cell, resource, amount, insert),
+            |amount| {
+                let (before, bytes, accepted) = fluid_storage::prepare_external(
+                    world,
+                    endpoint,
+                    resource,
+                    u32::try_from(amount).ok()?,
+                    !state.extract,
+                )?;
+                Some(((before, bytes), accepted))
+            },
+        )?;
+        Some(InputResult::Transfer(
+            cartridge,
+            TargetEdit::SavedCell(endpoint.pos, before, bytes),
+        ))
+    };
+    if state.extract {
+        let mut available = false;
+        for tank in tanks {
+            let Some(fluid) = tank.fluid.filter(|_| tank.amount > 0) else {
+                continue;
+            };
+            let components = if fluid.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(&fluid.components).ok()?
+            };
+            let resource = Resource {
+                id: fluid.id,
+                components,
+            };
+            if !state.allows_fluid(&resource) || !policy.allows_fluid(&resource) {
+                continue;
+            }
+            available = true;
+            if let Some(delta) = prepared(&resource, u64::from(tank.amount)) {
+                return Some(delta);
+            }
+        }
+        return Some(if available {
+            InputResult::Blocked
+        } else {
+            InputResult::Ready
+        });
+    }
+    for entry in &disk.fluids {
+        if let Some(delta) = prepared(&entry.resource, entry.amount) {
+            return Some(delta);
+        }
+    }
+    Some(InputResult::Blocked)
+}
+
 pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     let Some((before, replacement, edit)) =
         settings::prepare::<Interface, _>(world, site, |state| {
@@ -481,7 +660,24 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                 return None;
             }
             let targets = storage_policy::targets(api, world, net, !state.extract)?;
+            let external = if targets.is_empty() && net.external.len() == 1 {
+                transfer::external_connections(world, net)
+            } else {
+                Vec::new()
+            };
+            let sole_external = match external.as_slice() {
+                [(endpoint, policy)] if endpoint.pos != site => Some((*endpoint, policy)),
+                _ => None,
+            };
             state.prepare_work(|stack, disk, state| {
+                if let Some((endpoint, policy)) = sole_external {
+                    let planned = if disk.tier.fluid() {
+                        classify_external_fluid(world, stack, disk, state, endpoint, policy)
+                    } else {
+                        classify_barrel(api, world, endpoint, policy, stack, disk, state)
+                    };
+                    return planned.unwrap_or(InputResult::Pending);
+                }
                 classify(
                     world,
                     stack,
@@ -496,25 +692,32 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     else {
         return;
     };
-    if let Some((target, target_before, target_bytes)) = edit {
-        // Neither replacement is published if either participant changed.
-        api.multi_entity_cas.compare(
-            world,
-            &[
-                Participant {
-                    position: site,
-                    expected: &before,
-                    replacement: &replacement,
-                },
-                Participant {
-                    position: target,
-                    expected: &target_before,
-                    replacement: &target_bytes,
-                },
-            ],
-        );
-    } else {
-        world.compare_entity(site, &before, &replacement);
+    let owner = Participant {
+        position: site,
+        expected: &before,
+        replacement: &replacement,
+    };
+    match edit {
+        Some(TargetEdit::NativeSlot(change)) => {
+            change.commit(api, world, owner);
+        }
+        Some(TargetEdit::SavedCell(target, target_before, target_bytes)) => {
+            // Neither replacement is published if either participant changed.
+            api.multi_entity_cas.compare(
+                world,
+                &[
+                    owner,
+                    Participant {
+                        position: target,
+                        expected: &target_before,
+                        replacement: &target_bytes,
+                    },
+                ],
+            );
+        }
+        None => {
+            world.compare_entity(site, &before, &replacement);
+        }
     }
 }
 
