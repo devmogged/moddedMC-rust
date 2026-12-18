@@ -127,11 +127,39 @@ unsafe extern "C" fn stack_entry(ctx: *mut std::ffi::c_void, key: u64, value: ab
 }
 
 impl Resources {
+    /// Read selected files from the merged recipe directory in host order.
+    /// A rejected path isn't read, and an unavailable resource isn't yielded.
+    pub fn recipe_files(
+        self,
+        include: impl Fn(&str) -> bool,
+    ) -> Option<impl Iterator<Item = (String, Vec<u8>)>> {
+        Some(selected_recipe_files(
+            self.list("recipe")?,
+            include,
+            move |id| self.read(id),
+        ))
+    }
+
     /// Build a native item-machine book from the merged recipe directory.
     /// The caller still owns recipe type and debit rules. Supply this through
     /// `RecipeCache::current` to publish only a complete generation.
     pub fn item_recipe_book<T: Default>(
         self,
+        add: impl FnMut(
+            &mut T,
+            String,
+            &[u8],
+            &mut dyn FnMut(&str) -> Vec<String>,
+            &dyn Fn(&[u8]) -> bool,
+        ),
+    ) -> Option<T> {
+        self.item_recipe_book_filtered(|_| true, add)
+    }
+
+    /// Build a book with an explicit pre-read resource policy.
+    pub fn item_recipe_book_filtered<T: Default>(
+        self,
+        include: impl Fn(&str) -> bool,
         mut add: impl FnMut(
             &mut T,
             String,
@@ -143,18 +171,10 @@ impl Resources {
         let tags = crate::tags::require().ok()?;
         let stacks = crate::stacks::require().ok()?;
         let mut book = T::default();
-        let mut resolved = HashMap::new();
-        let mut values = |tag: &str| {
-            resolved
-                .entry(tag.to_owned())
-                .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                .clone()
-        };
+        let mut values = item_recipe_tags(tags);
         let valid = |stack: &[u8]| stacks.info(stack).is_some_and(|info| info.max_count > 0);
-        for id in self.list("recipe")? {
-            if let Some(bytes) = self.read(&id) {
-                add(&mut book, id, &bytes, &mut values, &valid);
-            }
+        for (id, bytes) in self.recipe_files(include)? {
+            add(&mut book, id, &bytes, &mut values, &valid);
         }
         Some(book)
     }
@@ -317,6 +337,85 @@ impl Resources {
         RegistrationError::from_code(unsafe {
             ((*table).disable_structure_set)(reg.reg, abi::Str::new(id.as_bytes()))
         })
+    }
+}
+
+fn selected_recipe_files(
+    paths: Vec<String>,
+    include: impl Fn(&str) -> bool,
+    mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> impl Iterator<Item = (String, Vec<u8>)> {
+    paths.into_iter().filter_map(move |id| {
+        if !include(&id) {
+            return None;
+        }
+        let bytes = read(&id)?;
+        Some((id, bytes))
+    })
+}
+
+/// One per-load cache for resolved item tags; never survives a book reload.
+pub fn item_recipe_tags(tags: crate::tags::Tags) -> impl FnMut(&str) -> Vec<String> {
+    cached_recipe_tags(move |tag| tags.values("item", tag).unwrap_or_default())
+}
+
+fn cached_recipe_tags(
+    mut values: impl FnMut(&str) -> Vec<String>,
+) -> impl FnMut(&str) -> Vec<String> {
+    let mut cache = HashMap::new();
+    move |tag| {
+        cache
+            .entry(tag.to_owned())
+            .or_insert_with(|| values(tag))
+            .clone()
+    }
+}
+
+#[cfg(test)]
+mod recipe_walk_tests {
+    use super::{cached_recipe_tags, selected_recipe_files};
+
+    #[test]
+    fn filter_precedes_read_and_keeps_original_precedence() {
+        let paths = ["z", "manual", "missing", "a"].map(str::to_owned).to_vec();
+        let mut reads = Vec::new();
+        let files: Vec<_> = selected_recipe_files(
+            paths,
+            |id| id != "manual",
+            |id| {
+                reads.push(id.to_owned());
+                (id != "missing").then(|| id.as_bytes().to_vec())
+            },
+        )
+        .collect();
+        assert_eq!(reads, ["z", "missing", "a"]);
+        assert_eq!(
+            files,
+            [("z".into(), b"z".to_vec()), ("a".into(), b"a".to_vec())]
+        );
+    }
+
+    #[test]
+    fn empty_and_populated_tag_values_are_cached_only_for_one_book() {
+        use std::cell::Cell;
+
+        let calls = Cell::new(0);
+        let resolve = |tag: &str| {
+            calls.set(calls.get() + 1);
+            if tag == "empty" {
+                Vec::new()
+            } else {
+                vec![tag.into()]
+            }
+        };
+        let mut first = cached_recipe_tags(resolve);
+        assert!(first("empty").is_empty());
+        assert!(first("empty").is_empty());
+        first("ore").clear();
+        assert_eq!(first("ore"), ["ore"]);
+        let mut second = cached_recipe_tags(resolve);
+        assert_eq!(second("ore"), ["ore"]);
+        assert_eq!(calls.get(), 3);
     }
 }
 

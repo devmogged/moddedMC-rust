@@ -7,9 +7,9 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "3189436d195450958e0d465a1d94ed9dea08e14873266fc03010b06a48868b02"
+        "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
       },
-      "sha256": "9e04ba5961ea6f64066f427da29cff3e434139076e6e1590ff0a39ecf89b3abe"
+      "sha256": "7d17bb4cce0a7396ec41aa840f3e010339ee57069c3cf5778f04ba299b13a51f"
     },
     "models": {
       "path": "src/release_models.rs",

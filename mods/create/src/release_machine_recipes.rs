@@ -8,7 +8,9 @@ use crate::processing_recipes::RecipeBook;
 static CACHE: RecipeCache<RecipeBook> = RecipeCache::new();
 
 pub(crate) fn current(resources: Resources) -> Option<Arc<RecipeBook>> {
-    let (_, book) = CACHE.current(resources, crate::processing_recipes::load)?;
+    let (_, book) = CACHE.current(resources, |resources| {
+        crate::processing_recipes::load(resources, |id| !id.ends_with("_manual_only.json"))
+    })?;
     Some(book)
 }
 

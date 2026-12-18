@@ -6,5 +6,6 @@
   "types": [
     "create:mixing"
   ],
-  "codec": "create_processing"
+  "codec": "create_processing",
+  "file_policy": "exclude_manual_only"
 }
