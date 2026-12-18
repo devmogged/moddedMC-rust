@@ -253,8 +253,16 @@ fn machine_choices_publish_complete_native_answers_only_at_one_revision() {
     let make = || {
         stage_machine_results(
             [
-                (ItemStack::new(1, &Item::IRON_INGOT), "test:iron".into(), "minecraft:smelting"),
-                (ItemStack::new(1, &Item::GOLD_INGOT), "test:gold".into(), "minecraft:blasting"),
+                (
+                    ItemStack::new(1, &Item::IRON_INGOT),
+                    "test:iron".into(),
+                    "minecraft:smelting",
+                ),
+                (
+                    ItemStack::new(1, &Item::GOLD_INGOT),
+                    "test:gold".into(),
+                    "minecraft:blasting",
+                ),
             ],
             1,
         )

@@ -109,7 +109,9 @@ fn cached_tag_lookup(
             continue;
         }
         let current = match guard.as_mut() {
-            Some(current) if current.manager_ptr == manager_ptr && current.generation == started => {
+            Some(current)
+                if current.manager_ptr == manager_ptr && current.generation == started =>
+            {
                 current
             }
             _ => guard.insert(TagCache {
@@ -368,16 +370,24 @@ mod cache_tests {
         let generation = Cell::new(4);
         let loads = Cell::new(0);
         let lookup = |kind| {
-            cached_tag_lookup(&cache, 1, || generation.get(), kind, "item", "c:test", || {
-                let attempt = loads.get();
-                loads.set(attempt + 1);
-                if attempt == 0 {
-                    generation.set(5);
-                    Some(BTreeSet::from(["old".to_owned()]))
-                } else {
-                    Some(BTreeSet::from(["new".to_owned()]))
-                }
-            })
+            cached_tag_lookup(
+                &cache,
+                1,
+                || generation.get(),
+                kind,
+                "item",
+                "c:test",
+                || {
+                    let attempt = loads.get();
+                    loads.set(attempt + 1);
+                    if attempt == 0 {
+                        generation.set(5);
+                        Some(BTreeSet::from(["old".to_owned()]))
+                    } else {
+                        Some(BTreeSet::from(["new".to_owned()]))
+                    }
+                },
+            )
         };
         assert!(lookup(TagCacheKind::Resolved).is_some_and(|tags| tags.contains("new")));
         assert_eq!(loads.get(), 2);
@@ -393,17 +403,25 @@ mod cache_tests {
         let generation = Cell::new(0);
         let query = |resolve: fn(&Cell<u64>) -> Option<BTreeSet<String>>| {
             cached_tag_lookup(
-                &cache, 1, || generation.get(), TagCacheKind::Resolved, "item", "c:test",
+                &cache,
+                1,
+                || generation.get(),
+                TagCacheKind::Resolved,
+                "item",
+                "c:test",
                 || resolve(&generation),
             )
         };
         assert!(query(|_| Some(BTreeSet::new())).is_some());
         assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
         generation.set(1);
-        assert!(query(|epoch| {
-            epoch.set(epoch.get() + 1);
-            Some(BTreeSet::new())
-        }).is_none());
+        assert!(
+            query(|epoch| {
+                epoch.set(epoch.get() + 1);
+                Some(BTreeSet::new())
+            })
+            .is_none()
+        );
         assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
     }
 }
