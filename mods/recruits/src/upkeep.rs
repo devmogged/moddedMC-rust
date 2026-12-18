@@ -278,7 +278,32 @@ fn native_container(world: World<'_>, pos: Pos) -> bool {
 // A double chest exposes both halves through the native container interface.
 // Fail closed if either half is unavailable or outside the owner's access.
 fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
-    if !claim_protection::upkeep_allowed(world, owner, pos) {
+    check_upkeep_block(
+        world,
+        pos,
+        |part| claim_protection::upkeep_allowed(world, owner, part),
+        false,
+    )
+}
+
+/// Use the host's vanilla lid predicate for each chest half, independent of
+/// claim authorization. Automation inventories need not enforce lid use.
+fn upkeep_lid_clear(world: World<'_>, pos: Pos) -> bool {
+    check_upkeep_block(
+        world,
+        pos,
+        |part| world.chest_blocked(part) == Some(false),
+        true,
+    )
+}
+
+fn check_upkeep_block(
+    world: World<'_>,
+    pos: Pos,
+    check: impl Fn(Pos) -> bool,
+    chest_only: bool,
+) -> bool {
+    if !chest_only && !check(pos) {
         return false;
     }
     let Some(content) = crate::CONTENT.get() else {
@@ -292,10 +317,13 @@ fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
         return false;
     };
     let Some((id, properties)) = description.split_once('[') else {
-        return true;
+        return !matches!(description.as_str(), "minecraft:chest" | "minecraft:trapped_chest");
     };
     if !matches!(id, "minecraft:chest" | "minecraft:trapped_chest") {
         return true;
+    }
+    if chest_only && !check(pos) {
+        return false;
     }
     let property = |key: &str| {
         properties
@@ -324,7 +352,7 @@ fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
         y: pos.y,
         z: pos.z + dz * sign,
     };
-    claim_protection::upkeep_allowed(world, owner, other) && world.read(&[other], &mut state)
+    world.read(&[other], &mut state) && check(other)
 }
 
 fn target_allowed(world: World<'_>, owner: [u8; 16], target: &Upkeep, location: [f64; 3]) -> bool {
@@ -1082,6 +1110,9 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: O
         .filter(|_| native_container(world, upkeep.position))
         .and_then(|api| api.at(world, upkeep.position, NO_FACE))
     {
+        if !upkeep_lid_clear(world, upkeep.position) {
+            return;
+        }
         visit(
             world,
             mob,
