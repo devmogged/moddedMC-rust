@@ -102,6 +102,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
+- [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.
+- [x] [Upward Mechanical Saw `recipes.bulkCutting`](../tests/scenarios/create-bulk-machines.txt) admits an ordinary stack instead of one item, preserving the input stack limit and cutting results.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler

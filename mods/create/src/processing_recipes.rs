@@ -46,12 +46,16 @@ struct ServerSettings {
 #[serde(default, rename_all = "camelCase")]
 struct RecipeSettings {
     allow_stonecutting_on_saw: bool,
+    bulk_cutting: bool,
+    bulk_pressing: bool,
 }
 
 impl Default for RecipeSettings {
     fn default() -> Self {
         Self {
             allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
+            bulk_cutting: crate::release_settings::BULK_CUTTING,
+            bulk_pressing: crate::release_settings::BULK_PRESSING,
         }
     }
 }
@@ -76,6 +80,54 @@ pub(crate) fn read_server_settings() {
             }
         }
     });
+}
+
+pub(crate) fn bulk_cutting() -> bool {
+    RECIPE_SETTINGS
+        .get()
+        .map_or(crate::release_settings::BULK_CUTTING, |s| s.bulk_cutting)
+}
+
+pub(crate) fn bulk_pressing() -> bool {
+    RECIPE_SETTINGS
+        .get()
+        .map_or(crate::release_settings::BULK_PRESSING, |s| s.bulk_pressing)
+}
+
+fn add_product(products: &mut Vec<Value>, output: &Value, max: i32, slots: usize) -> Option<()> {
+    let template = with_count(output, 1);
+    let mut remaining = count(output);
+    for existing in products.iter_mut() {
+        if with_count(existing, 1) == template {
+            let old = count(existing);
+            let taken = (max - old).max(0).min(remaining);
+            *existing = with_count(existing, old + taken);
+            remaining -= taken;
+        }
+    }
+    while remaining > 0 {
+        if products.len() >= slots {
+            return None;
+        }
+        let taken = max.min(remaining);
+        products.push(with_count(output, taken));
+        remaining -= taken;
+    }
+    Some(())
+}
+
+fn assembly_products(advance: &Advance<'_>, inputs: i32, slots: usize) -> Option<Vec<Value>> {
+    let mut products = Vec::new();
+    for _ in 0..inputs.clamp(0, 99) {
+        let output = advance.finish();
+        let max = fastnbt::to_bytes(&with_count(&output, 1))
+            .ok()
+            .and_then(|bytes| STACKS.get()?.info(&bytes))?
+            .max_count
+            .max(1) as i32;
+        add_product(&mut products, &output, max, slots)?;
+    }
+    Some(products)
 }
 
 pub enum FillingResult<'a> {
@@ -753,13 +805,18 @@ impl RecipeBook {
         self.assembly_press(item).is_some() || self.find(Process::Pressing, item).is_some()
     }
 
-    pub fn press(&self, item: &Value) -> Option<Vec<Value>> {
-        if let Some(step) = self.assembly_press(item) {
-            return Some(vec![step.finish()]);
+    pub fn press(&self, item: &Value, inputs: i32) -> Option<Vec<Value>> {
+        if !(1..=99).contains(&inputs) {
+            return None;
         }
-        // Each press consumes one input, so chance outputs are rolled once per press.
+        if let Some(step) = self.assembly_press(item) {
+            if inputs == 1 {
+                return Some(vec![step.finish()]);
+            }
+            return assembly_products(&step, inputs, usize::MAX);
+        }
         self.find(Process::Pressing, item)
-            .map(|recipe| recipe.roll_results(1))
+            .map(|recipe| recipe.roll_results(inputs))
     }
 
     pub(crate) fn external_assembly(
@@ -822,33 +879,7 @@ impl RecipeBook {
         slots: usize,
     ) -> Option<Vec<Value>> {
         let (_, advance) = self.assembly_cut(item, filter)?;
-        let mut products = Vec::new();
-        for _ in 0..count(item).clamp(0, 99) {
-            let output = advance.finish();
-            let max = fastnbt::to_bytes(&with_count(&output, 1))
-                .ok()
-                .and_then(|bytes| STACKS.get()?.info(&bytes))?
-                .max_count
-                .max(1) as i32;
-            let mut remaining = count(&output);
-            for existing in &mut products {
-                if with_count(existing, 1) == with_count(&output, 1) {
-                    let old = count(existing);
-                    let taken = (max - old).max(0).min(remaining);
-                    *existing = with_count(existing, old + taken);
-                    remaining -= taken;
-                }
-            }
-            while remaining > 0 {
-                if products.len() >= slots {
-                    return None;
-                }
-                let taken = remaining.min(max);
-                products.push(with_count(&output, taken));
-                remaining -= taken;
-            }
-        }
-        Some(products)
+        assembly_products(&advance, count(item), slots)
     }
 
     pub(crate) fn saw_recipes(
@@ -983,6 +1014,11 @@ impl Recipe {
 
     /// RecipeApplier rolls each input independently and stacks the products.
     pub fn roll_results(&self, inputs: i32) -> Vec<Value> {
+        self.roll_bounded(inputs, usize::MAX)
+            .expect("unbounded output")
+    }
+
+    pub(crate) fn roll_bounded(&self, inputs: i32, slots: usize) -> Option<Vec<Value>> {
         let mut products: Vec<Value> = Vec::new();
         for _ in 0..inputs {
             for (output, &chance) in self.outputs.iter().zip(&self.chances) {
@@ -993,23 +1029,10 @@ impl Recipe {
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                let mut remaining = count(output);
-                for existing in &mut products {
-                    if with_count(existing, 1) == with_count(output, 1) {
-                        let old = count(existing);
-                        let taken = (max - old).max(0).min(remaining);
-                        *existing = with_count(existing, old + taken);
-                        remaining -= taken;
-                    }
-                }
-                while remaining > 0 {
-                    let taken = max.min(remaining);
-                    products.push(with_count(output, taken));
-                    remaining -= taken;
-                }
+                add_product(&mut products, output, max, slots)?;
             }
         }
-        products
+        Some(products)
     }
 }
 
