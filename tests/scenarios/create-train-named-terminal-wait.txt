@@ -17,6 +17,7 @@ bot click create:mail_schedule/4/stop_groups/1: powered
 await 8 Destination wait saved
 # The origin is explicitly powered: its state cannot satisfy a destination wait.
 cmd setblock 2481 99 2450 minecraft:redstone_block
+await-cmd 8 \bnamed_train_distinct_power_preimage$ && execute if loaded 2481 99 2450 if loaded 2440 99 2450 if block 2481 99 2450 minecraft:redstone_block if block 2440 99 2450 minecraft:stone run say named_train_distinct_power_preimage
 cmd tp tester 2481.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2481\.5.*2451\.5
 bot use 2481 100 2450
@@ -37,11 +38,10 @@ await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_stat
 bot click create:train_name/1/set_station/Ore West
 await 8 Station name saved
 cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd traindisplay 2481 100 2450
 await-cmd 18 Train display: .*"destination":"Ore West".*"ticks":[1-9][0-9]*.*"present":null,"station":"Ore West" && traindisplay 2440 100 2450
 cmd tick freeze
 await 8 The game is frozen
-cmd save-all flush
-await 10 Saved the game
 bot quit
 stop
 
@@ -50,11 +50,9 @@ botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
-await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
+await-cmd 20 \bnamed_train_in_transit_cold_chunks$ && execute if loaded 2440 100 2449 if loaded 2440 100 2450 run say named_train_in_transit_cold_chunks
 cmd tick unfreeze
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
-cmd save-all flush
-await 10 Saved the game
 bot quit
 stop
 
@@ -63,7 +61,7 @@ botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
-await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
+await-cmd 20 \bnamed_train_at_terminal_cold_chunks$ && execute if loaded 2440 100 2449 if loaded 2440 100 2450 run say named_train_at_terminal_cold_chunks
 await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
 cmd setblock 2440 99 2450 minecraft:redstone_block
 await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
