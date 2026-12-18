@@ -121,8 +121,11 @@ impl Mod for AlexsCaves {
         content.require_can_survive()?;
         content.require_state_shapes()?;
         content.require_glass_render()?;
+        content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        moddedmc_api::loaded_volume::require_cell_replace()?;
+        content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
