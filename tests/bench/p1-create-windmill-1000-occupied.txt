@@ -27,13 +27,13 @@ wait 1
 bot expect entity minecraft:block_display near 2310.5 201.5 2310.5 within 0.05 count 1000
 await 10 \[bot\] expect entity ok .* \(1000 visible\)
 cmd summon minecraft:pig 2310.5 211 2310.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["create_collision_probe"]}
-await-cmd 5 ^Test passed$ && execute if entity @e[type=minecraft:pig,tag=create_collision_probe,x=2310.5,y=211,z=2310.5,distance=..0.1,nbt={NoAI:1b,NoGravity:1b}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:pig,tag=create_collision_probe,x=2310.5,y=211,z=2310.5,distance=..0.1,nbt={NoAI:1b,NoGravity:1b}]
 # Skip the startup window, then keep the bot still and the windmill running.
 await 120 tick-stats ticks=(100|1200)\b
 bot bytes
 await 5 \[bot\] bytes received: [0-9]+
 measure 60
-await-cmd 5 ^Test passed$ && execute if entity @e[type=minecraft:pig,tag=create_collision_probe,x=2310.5,y=211,z=2310.5,distance=..0.1,nbt={NoAI:1b,NoGravity:1b}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:pig,tag=create_collision_probe,x=2310.5,y=211,z=2310.5,distance=..0.1,nbt={NoAI:1b,NoGravity:1b}]
 bot bytes
 await 5 \[bot\] bytes received: [0-9]+
 wait 2
