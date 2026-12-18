@@ -498,9 +498,10 @@ fn classify_barrel<'w>(
     }
     let mut block = [moddedmc_api::content::UNLOADED_STATE];
     if !world.read(&[endpoint.pos], &mut block)
-        || !api.content.describe_state(block[0]).is_some_and(|name| {
-            name.split('[').next() == Some("minecraft:barrel")
-        })
+        || !api
+            .content
+            .describe_state(block[0])
+            .is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
     {
         return Some(InputResult::Pending);
     }

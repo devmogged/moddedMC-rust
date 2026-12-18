@@ -484,7 +484,10 @@ impl BucketTargets {
     }
 }
 
-pub(crate) fn external_tanks(world: World<'_>, endpoint: Endpoint) -> Option<Vec<item_fluid::Tank>> {
+pub(crate) fn external_tanks(
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<Vec<item_fluid::Tank>> {
     let handlers = fluid_handlers::require().ok()?;
     handlers
         .resources(world, endpoint.pos, endpoint.face)
