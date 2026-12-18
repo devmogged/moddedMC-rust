@@ -164,11 +164,11 @@ mod direct_roll_tests {
             return false;
         }
         // SAFETY: a single canonical stack descriptor remains live through both calls.
-        unsafe {
-            let stack = *context.stacks;
-            (sink.put)(sink.ctx, 0, stack);
-            (sink.put)(sink.ctx, 1, stack)
-        };
+        let stack = unsafe { *context.stacks };
+        // SAFETY: the fixture sink and its bytes are borrowed for this callback.
+        unsafe { (sink.put)(sink.ctx, 0, stack) };
+        // SAFETY: same live sink and bytes; the duplicate row is intentional.
+        unsafe { (sink.put)(sink.ctx, 1, stack) };
         true
     }
 
