@@ -7,10 +7,11 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from stage_release_assets import PIES, PREFIX, SUFFIXES, TEXTURES, preflight, verify
+from stage_release_assets import PIES, PREFIX, SUFFIXES, TEXTURES, preflight, stage, verify
 
 
 class PieAssetsTest(unittest.TestCase):
@@ -55,6 +56,47 @@ class PieAssetsTest(unittest.TestCase):
             digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             with self.assertRaisesRegex(ValueError, "duplicate: .*pie_side.png; empty or oversized: .*pie_bottom.png"):
                 preflight(jar, digest, TEXTURES.values())
+
+    def test_staging_agrees_with_preflight_without_alternate_sources(self):
+        png = {name: b"\x89PNG\r\n\x1a\n" + blob for name, blob in self.files.items()}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "synthetic.jar"
+            lock = root / "module-lock.json"
+            model_name, textures = next(iter(self.models.items()))
+            model = root / "resources" / model_name
+            model.parent.mkdir(parents=True)
+            model.write_text(json.dumps({"textures": textures}), encoding="utf-8")
+
+            def write_archive(entries, *, repin=False):
+                with ZipFile(jar, "w") as archive:
+                    for name, blob in entries.items():
+                        archive.writestr(name, blob)
+                if repin:
+                    digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+                    lock.write_text(json.dumps({"sha256": digest}), encoding="utf-8")
+                    return digest
+
+            unrelated = PREFIX + "textures/block/unrelated.png"
+            with patch("stage_release_assets.PORT", root):
+                digest = write_archive({**png, unrelated: b"ignored"}, repin=True)
+                preflight(jar, digest, TEXTURES.values())
+                self.assertEqual(stage(jar), png)
+
+                # Same member names, different bytes, old declared archive digest.
+                write_archive({**png, TEXTURES["side"]: png[TEXTURES["side"]] + b"changed"})
+                for check in (lambda: preflight(jar, digest, TEXTURES.values()), lambda: stage(jar)):
+                    with self.assertRaisesRegex(ValueError, "declared SHA-256"):
+                        check()
+
+                # Even a valid pin must not fall back to a local substitute.
+                alternate = root / "resources" / TEXTURES["side"]
+                alternate.parent.mkdir(parents=True)
+                alternate.write_bytes(png[TEXTURES["side"]])
+                digest = write_archive({TEXTURES["bottom"]: png[TEXTURES["bottom"]]}, repin=True)
+                for check in (lambda: preflight(jar, digest, TEXTURES.values()), lambda: stage(jar)):
+                    with self.assertRaisesRegex(ValueError, "missing: .*pie_side.png"):
+                        check()
 
     def test_requires_all_pie_and_slice_references(self):
         self.assertEqual(len(self.models), 16)
