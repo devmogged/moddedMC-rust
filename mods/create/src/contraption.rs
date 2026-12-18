@@ -127,7 +127,15 @@ impl BlockMovementChecks {
                 if ignored.contains(&pos) {
                     Some(BlockMovement::Air)
                 } else {
-                    self.classify(world, pos)
+                    let classified = self.classify(world, pos)?;
+                    Some(match classified {
+                        BlockMovement::Unsupported(entry)
+                            if face_axis(facing) == 1 && entry.is_upright_sign() =>
+                        {
+                            BlockMovement::Movable(entry)
+                        }
+                        other => other,
+                    })
                 }
             },
             |pos, entry| self.attachments(world, pos, entry, None),
@@ -178,6 +186,10 @@ impl BlockMovementChecks {
                 | crate::large_water_wheel::STRUCTURE
         ) {
             return Some(BlockMovement::Immovable);
+        }
+        if entry.is_upright_sign() {
+            // Only the upright-bearing scanner can admit this payload.
+            return Some(BlockMovement::Unsupported(entry));
         }
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
@@ -1108,6 +1120,19 @@ impl Blocks {
                 || entry.name == crate::fluids::cei_lantern::ID
             {
                 block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
+            } else if entry.is_upright_sign() {
+                let bytes = world.block_entity(position)?;
+                let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+                if !matches!(data.get("id"), Some(Value::String(id)) if id == "minecraft:sign")
+                    || !matches!(data.get("front_text"), Some(Value::Compound(_)))
+                    || !matches!(data.get("back_text"), Some(Value::Compound(_)))
+                {
+                    return None;
+                }
+                for coordinate in ["x", "y", "z"] {
+                    data.remove(coordinate);
+                }
+                block.nbt = Some(data);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -1310,6 +1335,9 @@ impl Blocks {
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
         let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
+        if tilted && self.palette.iter().any(PaletteEntry::is_upright_sign) {
+            return false;
+        }
         let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
             return false;
         };
@@ -2862,7 +2890,23 @@ impl PaletteEntry {
             .map(|face| face as u8)
     }
 
+    fn is_upright_sign(&self) -> bool {
+        self.name.starts_with("minecraft:")
+            && TAGS.get().is_some_and(|tags| {
+                ["minecraft:standing_signs", "minecraft:wall_signs"]
+                    .into_iter()
+                    .any(|tag| tags.contains("block", tag, &self.name))
+            })
+    }
+
     fn brittle_attachment_face(&self) -> Option<u8> {
+        if self.is_upright_sign() {
+            return if self.properties.contains_key("rotation") {
+                Some(1)
+            } else {
+                self.facing()
+            };
+        }
         if self.name == crate::steam_whistle::ID {
             return if self
                 .properties
@@ -3225,6 +3269,15 @@ impl StructureTransform {
                 .insert("attachment".into(), "single_wall".into());
         }
         if turns == 0 {
+            return rotated;
+        }
+        if self.axis == 1
+            && entry.is_upright_sign()
+            && let Some(rotation) = rotated.properties.get_mut("rotation")
+            && let Ok(previous) = rotation.parse::<i32>()
+            && (0..16).contains(&previous)
+        {
+            *rotation = (previous - 4 * turns).rem_euclid(16).to_string();
             return rotated;
         }
         if chassis::is_chassis(&entry.name) {

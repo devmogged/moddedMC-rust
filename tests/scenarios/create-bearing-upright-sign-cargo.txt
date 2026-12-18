@@ -1,0 +1,46 @@
+# Rotate ordinary standing and wall signs with their original two-sided saved text.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2263.5 101 2264.5
+await-cmd 18 \bupright_sign_area_loaded$ && execute if loaded 2258 98 2258 if loaded 2267 106 2267 run say upright_sign_area_loaded
+cmd fill 2258 99 2258 2267 106 2267 minecraft:air
+cmd fill 2258 98 2258 2267 98 2267 minecraft:stone
+cmd setblock 2260 99 2260 create:creative_motor[facing=up]
+await-cmd 8 create:creative_motor.*at 2260 99 2260 Speed= && kinetics 2260 99 2260
+cmd kinetics 2260 99 2260 0
+cmd setblock 2260 100 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 101 2260 minecraft:cobblestone
+cmd setblock 2260 102 2260 minecraft:oak_sign[rotation=2,waterlogged=false]
+cmd setblock 2261 101 2260 minecraft:oak_wall_sign[facing=east,waterlogged=false]
+cmd data merge block 2260 102 2260 {front_text:{messages:[{text:"Standing front"},{text:""},{text:""},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:"Standing back"},{text:""},{text:""},{text:""}],color:"blue"},is_waxed:1b}
+cmd data merge block 2261 101 2260 {front_text:{messages:[{text:"Wall front"},{text:""},{text:""},{text:""}],color:"green"},back_text:{messages:[{text:"Wall back"},{text:""},{text:""},{text:""}],color:"purple",has_glowing_text:1b},is_waxed:1b}
+await-cmd 8 following block data: .*Standing front && data get block 2260 102 2260 front_text.messages[0]
+await-cmd 8 following block data: .*Wall back && data get block 2261 101 2260 back_text.messages[0]
+cmd kinetics 2260 99 2260 5
+await-cmd 10 \bupright_sign_both_owned_by_bearing$ && execute if data block 2260 100 2260 {Bearing:{Running:1b,Contraption:{Blocks:{Palette:[{Name:"minecraft:oak_sign"},{Name:"minecraft:oak_wall_sign"}]}}}} if block 2260 102 2260 minecraft:air if block 2261 101 2260 minecraft:air run say upright_sign_both_owned_by_bearing
+await-cmd 15 following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 100 2260 Bearing.Angle
+cmd kinetics 2260 99 2260 0
+await-cmd 10 \bupright_sign_settled_rotated$ && execute if block 2260 102 2260 minecraft:oak_sign[rotation=14,waterlogged=false] if block 2260 101 2259 minecraft:oak_wall_sign[facing=north,waterlogged=false] if block 2261 101 2260 minecraft:air if data block 2260 100 2260 {Bearing:{Running:0b}} run say upright_sign_settled_rotated
+await-cmd 8 following block data: .*Standing front && data get block 2260 102 2260 front_text.messages[0]
+await-cmd 8 following block data: .*Standing back && data get block 2260 102 2260 back_text.messages[0]
+await-cmd 8 following block data: .*Wall front && data get block 2260 101 2259 front_text.messages[0]
+await-cmd 8 following block data: .*Wall back && data get block 2260 101 2259 back_text.messages[0]
+await-cmd 8 \bupright_sign_flags_preserved$ && execute if data block 2260 102 2260 {is_waxed:1b,front_text:{color:"red",has_glowing_text:1b},back_text:{color:"blue"}} if data block 2260 101 2259 {is_waxed:1b,front_text:{color:"green"},back_text:{color:"purple",has_glowing_text:1b}} run say upright_sign_flags_preserved
+bot quit
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 18 \bupright_sign_cold_settled$ && execute if loaded 2258 98 2258 if loaded 2267 106 2267 if block 2260 102 2260 minecraft:oak_sign[rotation=14] if block 2260 101 2259 minecraft:oak_wall_sign[facing=north] if block 2261 101 2260 minecraft:air if data block 2260 102 2260 {is_waxed:1b,front_text:{color:"red",has_glowing_text:1b},back_text:{color:"blue"}} if data block 2260 101 2259 {is_waxed:1b,front_text:{color:"green"},back_text:{color:"purple",has_glowing_text:1b}} run say upright_sign_cold_settled
+await-cmd 8 following block data: .*Standing front && data get block 2260 102 2260 front_text.messages[0]
+await-cmd 8 following block data: .*Standing back && data get block 2260 102 2260 back_text.messages[0]
+await-cmd 8 following block data: .*Wall front && data get block 2260 101 2259 front_text.messages[0]
+await-cmd 8 following block data: .*Wall back && data get block 2260 101 2259 back_text.messages[0]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop
