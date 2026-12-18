@@ -1,0 +1,62 @@
+# Natural Abyssal Ruin at seed 12345; use the original 2.0.2 art supplied locally.
+# Do not place the structure, terrain or loot. The native case also swims this trench.
+seed 12345
+area 3424 -61 2400 3447 48 2415
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 3424 2400 3455 2415
+cmd execute if block 3426 -52 2402 minecraft:water[level=0] if block 3426 -59 2402 alexscaves:muck if biome 3426 -52 2402 alexscaves:abyssal_chasm
+expect ^Test passed
+cmd execute if block 3442 -45 2404 alexscaves:rusty_barrel[facing=east] if data block 3442 -45 2404 {LootTable:"alexscaves:chests/abyssal_ruins"} unless data block 3442 -45 2404 Items[0]
+expect ^Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
+cmd item replace entity TestClient hotbar.0 with minecraft:nether_star[minecraft:custom_data={Marker:337}]
+client camera {"pos":[3426.5,-46,2402.5],"yaw":-50,"pitch":35}
+client wait_chunks
+tick 5
+client screenshot {"name":"naturally-flooded-abyssal-trench"}
+client camera {"pos":[3444.5,-45,2404.5],"yaw":90,"pitch":29}
+client wait_chunks
+tick 5
+client look_at {"pos":[3442.95,-44.54,2404.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3442,-45,2404]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client screenshot {"name":"natural-rusty-barrel"}
+client hotbar_select {"slot":8}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Rusty Barrel"}
+cmd execute if data block 3442 -45 2404 Items[0] if data block 3442 -45 2404 Items[1] unless data block 3442 -45 2404 LootTable
+expect ^Test passed
+client screenshot {"name":"rusty-barrel-first-loot"}
+client-step 6 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+cmd execute if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data entity TestClient Inventory[{id:"minecraft:nether_star"}]
+expect ^Test passed
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[3444.5,-45,2404.5],"yaw":90,"pitch":29}
+client wait_chunks
+tick 5
+client look_at {"pos":[3442.95,-44.54,2404.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3442,-45,2404]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Rusty Barrel"}
+cmd execute if data block 3442 -45 2404 Items[0] if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data block 3442 -45 2404 LootTable
+expect ^Test passed
+client screenshot {"name":"rusty-barrel-after-cold-reconnect"}
+client assert_no_render_errors
+client close_screen
+stop

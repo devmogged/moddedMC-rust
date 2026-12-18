@@ -4,10 +4,11 @@ use moddedmc_api::{
     worldgen_procedural_structures::{Piece, PieceContext, Start, Structures},
 };
 
-use super::{abyssal_ruins, cabins, dino_bowl, ferrocave};
+use super::{abyssal_ruins, cabins, dino_bowl, ferrocave, ocean_trench};
 
 const CABIN_TAG: u64 = 2;
 const RUINS_TAG: u64 = 3;
+const TRENCH_TAG: u64 = 4;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -29,7 +30,8 @@ pub(crate) fn register(
     structures.register(registry, ferrocave::ID, 0, start, carve)?;
     structures.register(registry, dino_bowl::ID, DINO_BOWL_TAG, start, carve)?;
     structures.register(registry, cabins::ID, CABIN_TAG, start, carve)?;
-    structures.register(registry, abyssal_ruins::ID, RUINS_TAG, start, carve)
+    structures.register(registry, abyssal_ruins::ID, RUINS_TAG, start, carve)?;
+    structures.register(registry, ocean_trench::ID, TRENCH_TAG, start, carve)
 }
 
 fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
@@ -37,6 +39,7 @@ fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Po
         DINO_BOWL_TAG => dino_bowl::start(region, context),
         CABIN_TAG => cabins::start(region, context),
         RUINS_TAG => abyssal_ruins::start(region, context),
+        TRENCH_TAG => ocean_trench::start(region, context),
         _ => ferrocave::start(region, context),
     }
 }
@@ -46,6 +49,7 @@ fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
         DINO_BOWL_TAG => dino_bowl::carve(region, context),
         CABIN_TAG => cabins::place(region, context),
         RUINS_TAG => abyssal_ruins::place(region, context),
+        TRENCH_TAG => ocean_trench::carve(region, context),
         _ => ferrocave::carve(region, context),
     }
 }
@@ -114,11 +118,11 @@ pub(super) fn add_pieces(
     true
 }
 
-fn div_ceil(value: i32, divisor: i32) -> i32 {
+pub(super) fn div_ceil(value: i32, divisor: i32) -> i32 {
     -(-value).div_euclid(divisor)
 }
 
-fn biome_distance(
+pub(super) fn biome_distance(
     region: &mut Start<'_>,
     center: Pos,
     [dx, dy, dz]: [i32; 3],

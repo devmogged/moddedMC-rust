@@ -8,6 +8,7 @@ pub(crate) mod ferrocave;
 mod layout;
 mod noise;
 mod noise_tables;
+mod ocean_trench;
 mod primordial_features;
 pub(crate) mod tesla_bulbs;
 
