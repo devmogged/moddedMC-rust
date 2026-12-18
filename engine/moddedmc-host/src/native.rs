@@ -77,20 +77,45 @@ pub fn request_pre_world() {
 
 pub static PACKAGED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
 
-fn register_resources(id: &str, resources: PathBuf) {
-    let has_data = resources.join("data").is_dir();
-    if has_data || resources.join("pack.mcmeta").is_file() {
-        match crate::resources::filtered_pack(id, &resources) {
-            Ok(pack) => {
-                pumpkin_core::data::datapack::register_builtin_datapack(format!("mod/{id}"), pack);
+fn register_resources(id: &str, resources: crate::mmc_archive::PackageResources) {
+    match resources {
+        crate::mmc_archive::PackageResources::Dir(dir) => {
+            let has_data = dir.join("data").is_dir();
+            if has_data || dir.join("pack.mcmeta").is_file() {
+                match crate::resources::filtered_pack(id, &dir) {
+                    Ok(pack) => {
+                        pumpkin_core::data::datapack::register_builtin_datapack(
+                            format!("mod/{id}"),
+                            pack,
+                        );
+                    }
+                    Err(error) => {
+                        tracing::error!("moddedmc: {id}: cannot filter packaged datapack: {error}");
+                    }
+                }
             }
-            Err(error) => {
-                tracing::error!("moddedmc: {id}: cannot filter packaged datapack: {error}");
+            if has_data || dir.join("assets").is_dir() {
+                crate::content_pack::add_asset_root(dir);
             }
         }
-    }
-    if has_data || resources.join("assets").is_dir() {
-        crate::content_pack::add_asset_root(resources);
+        crate::mmc_archive::PackageResources::Archive(archive) => {
+            if archive.has_data() {
+                match crate::resources::filtered_archive(id, Arc::clone(&archive)) {
+                    Ok(pack) => {
+                        pumpkin_core::data::datapack::register_builtin_datapack_archive(
+                            format!("mod/{id}"),
+                            pack,
+                        );
+                    }
+                    Err(error) => {
+                        tracing::error!("moddedmc: {id}: cannot filter packaged datapack: {error}");
+                    }
+                }
+            }
+            if archive.has_data() || archive.has_assets() {
+                crate::content_pack::add_asset_archive(archive);
+            }
+        }
     }
 }
 
@@ -99,7 +124,7 @@ fn register_resources(id: &str, resources: PathBuf) {
 /// Returns the ids of the mods that loaded.
 pub fn load_all(
     dir: &Path,
-    mut on_loaded: impl FnMut(Native, bool, Option<&Path>) -> bool,
+    mut on_loaded: impl FnMut(Native, bool, Option<&crate::mmc_archive::PackageResources>) -> bool,
 ) -> HashSet<String> {
     let Ok(entries) = fs::read_dir(dir) else {
         return HashSet::new();
@@ -174,7 +199,7 @@ pub fn load_all(
             Ok((module, resources)) => {
                 seen.insert(module.id.to_owned());
                 let eager = providers.contains(module.id);
-                if !on_loaded(module, eager, resources.as_deref()) {
+                if !on_loaded(module, eager, resources.as_ref()) {
                     tracing::error!(
                         "moddedmc: {}: registration failed, dependents skipped",
                         module.id
@@ -226,12 +251,21 @@ fn jar_stems(files: &[PathBuf]) -> HashSet<String> {
 
 /// Every package present now keeps its extraction, even one that fails to load this time.
 fn live_cache_names(
-    prepared: &HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>>,
+    prepared: &HashMap<
+        PathBuf,
+        Result<(PathBuf, Option<crate::mmc_archive::PackageResources>), String>,
+    >,
 ) -> HashSet<std::ffi::OsString> {
     prepared
         .values()
         .flatten()
-        .flat_map(|(lib, pack)| [Some(lib), pack.as_ref()])
+        .flat_map(|(lib, pack)| {
+            let dir = match pack {
+                Some(crate::mmc_archive::PackageResources::Dir(path)) => Some(path),
+                _ => None,
+            };
+            [Some(lib), dir]
+        })
         .flatten()
         .filter_map(|path| path.file_name().map(ToOwned::to_owned))
         .collect()
@@ -385,15 +419,14 @@ fn save_package_keys(cache: &Path, keys: &HashMap<String, CachedPackageKey>) {
     }
 }
 
-/// Hashes and extracts all `.mmc` archives in parallel before dependency-ordered loading.
-/// On warm boots where `(len, mtime)` and extracted files match the persisted key cache,
-/// `.mmc` files are neither re-read nor re-hashed; on cold boots or changes, archives hash
-/// and extract concurrently across mods.
+/// Hashes `.mmc` archives and extracts only their native libraries in parallel before
+/// dependency-ordered loading. `assets/` and `data/` entries are indexed and served directly
+/// from the `.mmc` ZIP archive without writing loose files to disk.
 fn prepare_packages(
     pending: &[crate::load_order::Candidate],
     cache: &Path,
     cached_keys: &HashMap<String, CachedPackageKey>,
-) -> HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>> {
+) -> HashMap<PathBuf, Result<(PathBuf, Option<crate::mmc_archive::PackageResources>), String>> {
     if !pending
         .iter()
         .any(|c| c.path.extension().is_some_and(|ext| ext == "mmc"))
@@ -417,8 +450,10 @@ fn prepare_packages(
                 && entry.mtime_nanos == mtime_nanos
             {
                 let out = cache.join(format!("{}.{EXT}", entry.key));
-                let pack = cache.join(&entry.key);
-                if out.exists() && pack.join(EXTRACTED).exists() {
+                if out.exists()
+                    && let Ok(archive) =
+                        crate::mmc_archive::MmcArchive::from_file(entry.key.clone(), path.clone())
+                {
                     let backfill = (entry.id != candidate.id
                         || entry.dependencies != candidate.dependencies)
                         .then(|| {
@@ -434,7 +469,14 @@ fn prepare_packages(
                                 },
                             )
                         });
-                    return (path.clone(), Ok((out, Some(pack))), backfill);
+                    return (
+                        path.clone(),
+                        Ok((
+                            out,
+                            Some(crate::mmc_archive::PackageResources::Archive(archive)),
+                        )),
+                        backfill,
+                    );
                 }
             }
             match extract_package_with_key(path, cache) {
@@ -486,15 +528,27 @@ fn prepare_packages(
 fn extract_package_with_key(
     path: &Path,
     cache: &Path,
-) -> Result<(PathBuf, Option<PathBuf>, String), String> {
+) -> Result<
+    (
+        PathBuf,
+        Option<crate::mmc_archive::PackageResources>,
+        String,
+    ),
+    String,
+> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let key = package_key(path, &Sha256::digest(&bytes));
     let out = cache.join(format!("{key}.{EXT}"));
-    let pack = cache.join(&key);
-    if out.exists() && pack.join(EXTRACTED).exists() {
-        return Ok((out, Some(pack), key));
+    if out.exists() {
+        let archive =
+            crate::mmc_archive::MmcArchive::from_bytes(key.clone(), path.to_path_buf(), &bytes)?;
+        return Ok((
+            out,
+            Some(crate::mmc_archive::PackageResources::Archive(archive)),
+            key,
+        ));
     }
-    extract_bytes(&bytes, &key, cache)
+    extract_bytes(&bytes, path, &key, cache)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
@@ -503,11 +557,18 @@ fn package_key(path: &Path, digest: &[u8]) -> String {
 
 fn extract_bytes(
     bytes: &[u8],
+    path: &Path,
     key: &str,
     cache: &Path,
-) -> Result<(PathBuf, Option<PathBuf>, String), String> {
+) -> Result<
+    (
+        PathBuf,
+        Option<crate::mmc_archive::PackageResources>,
+        String,
+    ),
+    String,
+> {
     let out = cache.join(format!("{key}.{EXT}"));
-    let pack = cache.join(key);
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut manifest = String::new();
     zip.by_name("mod.json")
@@ -524,10 +585,9 @@ fn extract_bytes(
     }
     let name = format!("{PLATFORM}-{ARCH}.{EXT}");
     fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    let mut lib_zip = zip.clone();
-    let (lib_res, res_res) = rayon::join(
+    let (lib_res, arc_res) = rayon::join(
         || -> Result<(), String> {
-            let mut library = lib_zip
+            let mut library = zip
                 .by_name(&name)
                 .map_err(|_| format!("has no build for this platform ({name})"))?;
             let mut temp = tempfile::Builder::new()
@@ -539,70 +599,15 @@ fn extract_bytes(
             temp.persist(&out).map_err(|e| e.to_string())?;
             Ok(())
         },
-        || extract_resources(&mut zip, &pack),
+        || crate::mmc_archive::MmcArchive::from_bytes(key.to_owned(), path.to_path_buf(), bytes),
     );
     lib_res?;
-    res_res?;
-    Ok((out, Some(pack), key.to_owned()))
-}
-
-/// Marks fully extracted resources, so an interrupted extraction is redone.
-const EXTRACTED: &str = ".extracted-v2";
-
-fn extract_resources<R: Read + std::io::Seek + Clone + Send + Sync>(
-    zip: &mut zip::ZipArchive<R>,
-    pack: &Path,
-) -> Result<(), String> {
-    if pack.exists() {
-        fs::remove_dir_all(pack).map_err(|e| e.to_string())?;
-    }
-    let mut files = Vec::new();
-    let mut created_dirs = HashSet::<PathBuf>::new();
-    for index in 0..zip.len() {
-        let entry = zip.by_index_raw(index).map_err(|e| e.to_string())?;
-        let Some(relative) = entry.enclosed_name() else {
-            let name = entry.name().unwrap_or_default();
-            return Err(format!("unsafe path in mod package: {name}"));
-        };
-        if !(relative.starts_with("data")
-            || relative.starts_with("assets")
-            || relative == Path::new("pack.mcmeta"))
-            || entry.is_dir()
-        {
-            continue;
-        }
-        let target = pack.join(relative);
-        if let Some(parent) = target.parent()
-            && !created_dirs.contains(parent)
-        {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            let mut cur = parent;
-            while created_dirs.insert(cur.to_path_buf()) {
-                if cur == pack {
-                    break;
-                }
-                let Some(next) = cur.parent() else {
-                    break;
-                };
-                cur = next;
-            }
-        }
-        files.push((index, target));
-    }
-    // Creating each file costs far more than inflating it (a large mod has thousands), so the
-    // writes run in parallel, each worker reading its own view of the archive.
-    files.par_iter().try_for_each_init(
-        || zip.clone(),
-        |zip, (index, target)| {
-            let mut entry = zip.by_index(*index).map_err(|e| e.to_string())?;
-            let mut file = fs::File::create(target).map_err(|e| e.to_string())?;
-            std::io::copy(&mut entry, &mut file)
-                .map(drop)
-                .map_err(|e| e.to_string())
-        },
-    )?;
-    fs::create_dir_all(pack).map_err(|e| e.to_string())?;
-    fs::write(pack.join(EXTRACTED), "").map_err(|e| e.to_string())
+    let archive = arc_res?;
+    Ok((
+        out,
+        Some(crate::mmc_archive::PackageResources::Archive(archive)),
+        key.to_owned(),
+    ))
 }
 
 /// Converts a Fabric `.jar` into a native mod, once per jar content.

@@ -1,0 +1,37 @@
+# Installed record using native defaults and a merged jukebox_song resource.
+mods target/mods/sophisticated-storage.mmc target/mods/quark.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1}]}
+cmd item replace entity alice hotbar.1 with quark:music_disc_endermosh[minecraft:custom_data={mark:71}]
+await-cmd 8 ^Test passed$ && execute if data entity alice Inventory[{Slot:1b,id:"quark:music_disc_endermosh",count:1,components:{"minecraft:custom_data":{mark:71}}}]
+bot hotbar 8
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade"}]
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot inventory-click 64 shift-left
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[{Slot:0b,id:"quark:music_disc_endermosh",count:1,components:{"minecraft:custom_data":{mark:71}}}]
+bot inventory-click 1 left
+await 8 \[bot\] entity audio: .*"key":"quark:music\.endermosh","source":2,.*"duration":3788,"loop":false
+bot inventory-click 2 left
+await 8 \[bot\] entity audio: .*"key":"quark:music\.endermosh","stop":true
+bot inventory-click 9 shift-left
+wait 1
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity alice Inventory[{id:"quark:music_disc_endermosh",count:1,components:{"minecraft:custom_data":{mark:71}}}] unless data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[0]
+await-cmd 8 ^Found 1 matching item && clear alice quark:music_disc_endermosh 0
+bot quit
+stop

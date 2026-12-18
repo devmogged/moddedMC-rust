@@ -54,7 +54,7 @@ public final class Testkit implements FabricClientGameTest {
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part",
-        "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
@@ -1539,6 +1539,35 @@ public final class Testkit implements FabricClientGameTest {
         });
     }
 
+    private JsonObject assertItemMesh(JsonObject args) {
+        requireConnected();
+        var id = Identifier.parse(Wire.string(args, "item"));
+        if (!args.has("mesh")) throw new IllegalArgumentException("Expected mesh identifier or null");
+        String mesh = args.get("mesh").isJsonNull() ? null : Identifier.parse(Wire.string(args, "mesh")).toString();
+        int quads = Wire.integer(args, "quads", 0, 8192);
+        String contextName = Wire.string(args, "context");
+        var context = Arrays.stream(net.minecraft.world.item.ItemDisplayContext.values())
+                .filter(value -> value.getSerializedName().equals(contextName))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown display context " + contextName));
+        return ctx.computeOnClient(mc -> {
+            var stack = mc.player.getMainHandItem();
+            if (stack.isEmpty() || !id.equals(stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL)))
+                throw fail("ASSERTION", "Expected held item " + id);
+            var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            mc.getItemModelResolver().updateForTopItem(state, stack, context, mc.level, mc.player, 0);
+            try {
+                var result = InventoryMeshProbe.describe(state);
+                if (!Objects.equals(mesh, result.get("mesh").isJsonNull() ? null : result.get("mesh").getAsString())
+                        || result.get("quads").getAsInt() != quads)
+                    throw fail("ASSERTION", "Expected mesh " + mesh + " with " + quads + " quads; observed " + result);
+                result.addProperty("context", contextName);
+                return result;
+            } catch (ReflectiveOperationException error) {
+                throw blocked("UNSUPPORTED", "Inventory mesh render-layer probe unavailable: " + error);
+            }
+        });
+    }
+
     private JsonObject assertItemContext(JsonObject args) {
         requireConnected();
         var id = Identifier.parse(Wire.string(args, "item"));
@@ -2169,6 +2198,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_item_context" -> assertItemContext(a);
+            case "assert_item_mesh" -> assertItemMesh(a);
             case "assert_held_model_animation" -> assertHeldModelAnimation(r);
             case "held_item_state" -> heldItemState(a);
             case "assert_renderer" -> assertRenderer(r);

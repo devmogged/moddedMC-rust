@@ -12,8 +12,8 @@ from pathlib import Path
 import port_forge_blocks as forge
 import port_wrappers
 from port_classfile import builder_call, initializers
-from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, properties, registries
-from port_jar import AMBIGUOUS, MAX_MEMBER, decode, identifier, reason, tag_member
+from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
+from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, tag_member
 
 BASE = "net/minecraft/world/level/block/"
 BLOCK = forge.BLOCK
@@ -683,3 +683,295 @@ def scenario(lines, blocks):
     lines += ["bot quit", "stop", "start", "botstart tester", r"await 40 \[bot\] joined as tester",
               *reloads, f"cmd forceload remove 3 2 {5 + min(index, 31) * 5} {z + 1}", "bot quit", "stop"]
     return ("\n".join(lines) + "\n").encode()
+
+
+# Persisted scalar fields are a separate proof from block registration. Only paired
+# load/write operations on the same receiver, literal key and field can own Rust.
+SAVED_FIELDS = "src/release_saved_fields.rs"
+_COMPOUND = "net/minecraft/nbt/CompoundTag"
+_SAVED = {
+    "Z": ("bool", "Byte", "false", {"getBoolean"}, {"putBoolean"}),
+    "I": ("i32", "Int", "0", {"getInt", "m_128451_"}, {"putInt", "m_128405_"}),
+    "J": ("i64", "Long", "0", {"getLong"}, {"putLong"}),
+    "F": ("f32", "Float", "0.0", {"getFloat"}, {"putFloat"}),
+}
+_JAVA_NAME = r"[A-Za-z_$][A-Za-z0-9_$]*"
+_NATIVE_FIELD = r"[a-z][a-z0-9_]*"
+_RUST_WORDS = set(("as break const continue crate else enum extern false fn for if impl in let loop match "
+                   "mod move mut pub ref return self static struct super trait true type unsafe use where while "
+                   "async await dyn abstract become box do final gen macro override priv try typeof unsized "
+                   "virtual yield").split())
+_SAVED_KEYS = {"access", "missing", "name", "setter", "expose_key"}
+
+
+def _saved_control(body):
+    edges = []
+    for pc, op in enumerate(body):
+        kind = op[0]
+        if kind.startswith(("IF", "GOTO")):
+            if len(op) != 2 or not op[1].isdigit() or not 0 <= int(op[1]) < len(body):
+                raise ValueError("invalid saved-field branch")
+            targets = (int(op[1]), pc + 1) if kind.startswith("IF") else (int(op[1]),)
+        elif kind in {"RETURN", "ATHROW"}:
+            targets = ()
+        elif kind.endswith("SWITCH") or kind.startswith(("JSR", "RET")):
+            raise ValueError("unsupported saved-field control flow")
+        else:
+            targets = (pc + 1,)
+        if any(target >= len(body) for target in targets):
+            raise ValueError("saved-field control flow falls out of method")
+        edges.append(targets)
+    return edges
+
+
+def _saved_reachable(edges, start, stop=None):
+    seen, todo = set(), [start]
+    while todo:
+        pc = todo.pop()
+        if pc not in seen and pc != stop:
+            seen.add(pc)
+            todo.extend(edges[pc])
+    return seen
+
+
+def _saved_scope(body, edges, pc, owner, guard):
+    if pc not in _saved_reachable(edges, 0):
+        return False
+    if guard is None:
+        # Every successful completion goes through this same operation.
+        return not any(body[i] == ("RETURN",) for i in _saved_reachable(edges, 0, pc))
+    predicate = [("LOAD", "0"), ("INVOKEVIRTUAL", owner, guard, "()Z")]
+    for index in range(2, len(body)):
+        kind = body[index][0]
+        if kind not in {"IFEQ", "IFNE"} or body[index - 2:index] != predicate:
+            continue
+        targets = edges[index]
+        yes, no = targets if kind == "IFNE" else targets[::-1]
+        negative = _saved_reachable(edges, no)
+        without = _saved_reachable(edges, yes, pc)
+        if (pc in _saved_reachable(edges, yes) and pc not in negative
+                and index not in _saved_reachable(edges, 0, index - 1)
+                and index - 1 not in _saved_reachable(edges, 0, index - 2)
+                and pc not in _saved_reachable(edges, 0, index)
+                and not negative & without
+                and not any(body[i] == ("RETURN",) for i in without)
+                and not any(n <= i for i in without for n in edges[i])):
+            return True
+    return False
+
+
+def _saved_method(code):
+    if code[:1] != [("INSTANCE",)] or not 1 < len(code) <= 4096:
+        raise ValueError("missing bounded instance saved-field method")
+    body = code[1:]
+    if any(op[:2] in {("STORE", "0"), ("STORE", "1"), ("INC", "0"), ("INC", "1")} for op in body):
+        raise ValueError("saved-field receiver or CompoundTag is reassigned")
+    edges = _saved_control(body)
+    predecessors = defaultdict(set)
+    for pc, targets in enumerate(edges):
+        for target in targets:
+            predecessors[target].add(pc)
+    return body, edges, predecessors
+
+
+def _saved_pairs(code, owner, fields, guard, *, write):
+    body, edges, predecessors = _saved_method(code)
+    pairs = {}
+    for pc in range(len(body) - 4):
+        a, b, c, d, e = body[pc:pc + 5]
+        if write:
+            tag, literal, receiver, cell, call = a, b, c, d, e
+        else:
+            receiver, tag, literal, call, cell = a, b, c, d, e
+        if (tag != ("LOAD", "1") or receiver != ("LOAD", "0") or len(cell) != 4
+                or cell[:2] != ("GETFIELD" if write else "PUTFIELD", owner)
+                or cell[2] not in fields or cell[3] not in _SAVED
+                or len(literal) != 2 or literal[0] != "STRING"
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", literal[1])):
+            continue
+        field, kind = cell[2:]
+        key = literal[1]
+        _, _, _, getters, setters = _SAVED[kind]
+        descriptor = f"(Ljava/lang/String;{kind})V" if write else f"(Ljava/lang/String;){kind}"
+        if (len(call) != 4 or call[:2] != ("INVOKEVIRTUAL", _COMPOUND)
+                or call[2] not in (setters if write else getters) or call[3] != descriptor
+                or sum(op == literal for op in body) != 1
+                or (not write and sum(op == cell for op in body) != 1)
+                or any(predecessors[i] != {i - 1} for i in range(pc + 1, pc + 5))
+                or not _saved_scope(body, edges, pc, owner, guard)):
+            raise ValueError(f"unproved saved-field operand or scope: {field}")
+        if field in pairs:
+            raise ValueError(f"ambiguous saved field: {field}")
+        pairs[field] = (key, kind)
+    return pairs
+
+
+def _saved_policy(policy):
+    if (not isinstance(policy, dict)
+            or not {"owner", "read", "write", "map", "fields"} <= policy.keys()
+            or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via"}):
+        raise ValueError("invalid saved-field policy")
+    owner, fields = policy["owner"], policy["fields"]
+    guard = policy.get("guard")
+    if (not isinstance(owner, str) or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", owner)
+            or guard is not None and (not isinstance(guard, str) or not re.fullmatch(_JAVA_NAME, guard))
+            or policy["map"] not in ("HashMap", "BTreeMap")
+            or not isinstance(fields, dict) or not 1 <= len(fields) <= 32):
+        raise ValueError("invalid saved-field owner, scope or container")
+    for name in ("read", "write"):
+        ref = policy[name]
+        if (not isinstance(ref, list) or len(ref) != 2 or not all(isinstance(s, str) for s in ref)
+                or not re.fullmatch(_JAVA_NAME, ref[0])
+                or not re.fullmatch(rf"\(L{_COMPOUND};(?:[A-Z]|L[A-Za-z0-9_$/]+;)*\)V", ref[1])):
+            raise ValueError(f"invalid saved-field {name} signature")
+    if policy["read"] == policy["write"]:
+        raise ValueError("saved-field reader and writer must differ")
+    if "read_via" in policy:
+        via = policy["read_via"]
+        if (not isinstance(via, str) or not re.fullmatch(_JAVA_NAME, via)
+                or via in (policy["read"][0], policy["write"][0])
+                or policy["read"][1] != f"(L{_COMPOUND};)V"):
+            raise ValueError("invalid saved-field load delegate")
+    names = set()
+    for java, rule in fields.items():
+        if (not re.fullmatch(_JAVA_NAME, java) or not isinstance(rule, dict)
+                or not {"missing", "name"} <= rule.keys() or rule.keys() - _SAVED_KEYS
+                or rule["missing"] not in ("required", "zero")
+                or rule.get("access", "borrow") not in ("borrow", "take")
+                or type(rule.get("setter", False)) is not bool
+                or type(rule.get("expose_key", False)) is not bool
+                or not isinstance(rule["name"], str) or not re.fullmatch(_NATIVE_FIELD, rule["name"])
+                or rule["name"] in names | _RUST_WORDS):
+            raise ValueError(f"invalid saved-field binding: {java}")
+        names.add(rule["name"])
+    if any(rule.get("access") == "take" for rule in fields.values()) and any(
+            rule["missing"] == "required" for rule in fields.values()):
+        raise ValueError("destructive read cannot precede a fallible field read")
+    return owner, fields, guard
+
+
+def saved_fields(methods, policy):
+    """Select literal Java save/load pairs under the reviewed native access contract."""
+    owner, fields, guard = _saved_policy(policy)
+    load = methods.get((owner, *policy["read"]), [])
+    wrapper = []
+    if via := policy.get("read_via"):
+        # A private, direct same-tag tail call cannot select overridable code or
+        # hide an early normal return. All the scalar assignments are in its body.
+        descriptor = policy["read"][1]
+        target = (owner, via, descriptor)
+        wrapper, edges, predecessors = _saved_method(load)
+        pc = len(wrapper) - 4
+        if ((owner, "<private>", via + descriptor) not in methods or pc < 0
+                or wrapper[pc:pc + 2] != [("LOAD", "0"), ("LOAD", "1")]
+                or wrapper[-2][0] not in {"INVOKEVIRTUAL", "INVOKESPECIAL"} or wrapper[-2][1:] != target
+                or wrapper[-1] != ("RETURN",)
+                or sum(op[1:] == target for op in wrapper) != 1
+                or any(predecessors[i] != {i - 1} for i in range(pc + 1, pc + 4))
+                or not _saved_scope(wrapper, edges, pc, owner, None)
+                or any(op[:2] == ("PUTFIELD", owner) and op[2] in fields for op in wrapper)):
+            raise ValueError("unproved private saved-field load delegate")
+        load = methods.get(target, [])
+    read = _saved_pairs(load, owner, fields, guard, write=False)
+    if any(op == ("STRING", key) for op in wrapper for key, _ in read.values()):
+        raise ValueError("saved-field wrapper also accesses a selected key")
+    write = _saved_pairs(methods.get((owner, *policy["write"]), []), owner, fields, guard, write=True)
+    if any(field not in read or write.get(field) != read[field] for field in fields):
+        raise ValueError("unpaired or changed saved-field key, type or receiver")
+    if len({key for key, _ in read.values()}) != len(fields):
+        raise ValueError("duplicate persisted key")
+    return {rule["name"]: dict(key=read[java][0], kind=read[java][1], missing=rule["missing"],
+                               take=rule.get("access") == "take", setter=rule.get("setter", False),
+                               **({"expose_key": True} if rule.get("expose_key") else {}))
+            for java, rule in fields.items()}
+
+
+def select_saved_fields(jar, policy, *, expected):
+    raw_profiles = policy.get("profiles", {}) if isinstance(policy, dict) else {}
+    multiple = isinstance(policy, dict) and "profiles" in policy
+    if multiple and (
+            not isinstance(raw_profiles, dict) or not 1 <= len(raw_profiles) <= 16
+            or any(not isinstance(name, str) or not re.fullmatch(_NATIVE_FIELD, name)
+                   or name in _RUST_WORDS for name in raw_profiles)):
+        raise ValueError("invalid saved-field profiles")
+    primary = {k: v for k, v in policy.items() if k != "profiles"} if multiple else policy
+    profiles = [primary, *(raw_profiles[name] for name in sorted(raw_profiles))]
+    by_path = {}
+    for profile in profiles:
+        owner, _, _ = _saved_policy(profile)
+        if owner + ".class" not in by_path:
+            reg = Registrations()
+            reg.markers = (owner.encode(),)
+            by_path[owner + ".class"] = reg
+    release = Release(jar, normalize=False, visit=lambda kind, name, raw: by_path[name](kind, name, raw)
+                      if kind == "class" and name in by_path else None)
+    if release.sha256 != expected:
+        raise ValueError("release changed during saved-field analysis")
+    opts = ("--private-members",) if any("read_via" in profile for profile in profiles) else ()
+    owners = list(by_path)
+    methods = dict(zip(owners, method_groups([by_path[path] for path in owners], "--tables", *opts),
+                       strict=True))
+    selected = [saved_fields(methods[profile["owner"] + ".class"], profile) for profile in profiles]
+    if not multiple:
+        return selected[0]
+    return dict(primary=selected[0], profiles=dict(zip(sorted(raw_profiles), selected[1:], strict=True)))
+
+
+def saved_module(fields, policy):
+    """Emit typed Rust; conversions, range constraints and inventory stay in the caller."""
+    if "profiles" in policy:
+        primary = {k: v for k, v in policy.items() if k != "profiles"}
+        output = [saved_module(fields["primary"], primary).decode()]
+        for name, profile in sorted(policy["profiles"].items()):
+            body = saved_module(fields["profiles"][name], profile).decode().splitlines()[2:]
+            output.append(f"\npub(crate) mod {name} {{\n")
+            output.extend(f"    {line}\n" if line else "\n" for line in body)
+            output.append("}\n")
+        return "".join(output).encode()
+    fallible = any(v["missing"] == "required" for v in fields.values())
+    mutable = "mut " if any(v["take"] for v in fields.values()) else ""
+    container = policy["map"]
+    rows = ["//! Generated by the release importer's saved-field renderer. Do not edit.",
+            "", f"use std::collections::{container};", "", "use fastnbt::Value;", "",
+            "pub(crate) struct SavedFields {"]
+    exposed = [f"pub(crate) const {name.upper()}_KEY: &str = {json.dumps(field['key'])};"
+               for name, field in fields.items() if field.get("expose_key")]
+    if exposed:
+        rows[-1:-1] = exposed + [""]
+    rows.extend(f"    pub(crate) {name}: {_SAVED[field['kind']][0]}," for name, field in fields.items())
+    rows += ["}", "", "impl SavedFields {",
+             f"    pub(crate) fn read(nbt: &{mutable}{container}<String, Value>) -> "
+             f"{'Option<Self>' if fallible else 'Self'} {{",
+             "        Some(Self {" if fallible else "        Self {"]
+    for name, field in fields.items():
+        _, variant, zero, _, _ = _SAVED[field["kind"]]
+        access = "remove" if field["take"] else "get"
+        key = json.dumps(field["key"])
+        if field["kind"] == "Z" and field["missing"] == "zero":
+            rows.append(f"            {name}: matches!(nbt.{access}({key}), Some(Value::Byte(1))),")
+            continue
+        value = "value" if field["take"] else "*value"
+        fallback = "return None" if field["missing"] == "required" else zero
+        rows += [f"            {name}: match nbt.{access}({key}) {{",
+                 f"                Some(Value::{variant}(value)) => {value}{' == 1' if field['kind'] == 'Z' else ''},",
+                 f"                _ => {fallback},",
+                 "            },"]
+    rows += ["        })" if fallible else "        }", "    }", "",
+             f"    pub(crate) fn write_to(self, nbt: &mut {container}<String, Value>) {{"]
+    for name, field in fields.items():
+        if field["setter"]:
+            rows.append(f"        Self::set_{name}(nbt, self.{name});")
+        else:
+            _, variant, _, _, _ = _SAVED[field["kind"]]
+            access = f"i8::from(self.{name})" if field["kind"] == "Z" else f"self.{name}"
+            rows.append(f"        nbt.insert({json.dumps(field['key'])}.into(), Value::{variant}({access}));")
+    rows += ["    }"]
+    for name, field in fields.items():
+        if field["setter"]:
+            ty, variant, _, _, _ = _SAVED[field["kind"]]
+            value = "i8::from(value)" if field["kind"] == "Z" else "value"
+            rows += ["", f"    pub(crate) fn set_{name}(nbt: &mut {container}<String, Value>, value: {ty}) {{",
+                     f"        nbt.insert({json.dumps(field['key'])}.into(), Value::{variant}({value}));",
+                     "    }"]
+    rows += ["}", ""]
+    return "\n".join(rows).encode()

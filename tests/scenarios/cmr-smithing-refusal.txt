@@ -1,0 +1,42 @@
+# A mismatched component and a full addition bank must leave both hoppers untouched.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 136 136 137 136
+await-cmd 30 ^Test passed$ && execute if loaded 136 150 136
+cmd setblock 136 150 136 cmr:smithing_press[facing=east]{Keep:41,Template:{Keep:42,Size:1,Items:[{Slot:0,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{Marker:91}}}]},Addition:{Keep:43,Size:1,Items:[{Slot:0,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{Marker:92}}}]}}
+cmd setblock 136 151 136 minecraft:hopper[facing=down]
+cmd setblock 137 150 136 minecraft:hopper[facing=west]
+cmd item replace block 136 151 136 container.0 with minecraft:paper[minecraft:custom_data={Marker:93}]
+cmd item replace block 137 150 136 container.0 with minecraft:paper[minecraft:custom_data={Marker:92}]
+await-cmd 10 ^Test passed$ && execute if block 136 151 136 minecraft:hopper[enabled=true] if block 137 150 136 minecraft:hopper[enabled=true]
+wait 1
+await-cmd 10 ^Test passed$ && execute if data block 136 151 136 Items[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Marker:93}}}] if data block 137 150 136 Items[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Marker:92}}}]
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 Template.Items[{Slot:0,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{Marker:91}}}] if data block 136 150 136 Addition.Items[{Slot:0,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{Marker:92}}}]
+await-cmd 10 ^Test passed$ && execute unless data block 136 150 136 Template.Items[1] unless data block 136 150 136 Addition.Items[1] unless entity @e[type=minecraft:item,x=136,y=150,z=136,distance=..6]
+stop
+
+start
+cmd forceload add 136 136 137 136
+await-cmd 30 ^Test passed$ && execute if loaded 136 150 136
+wait 1
+await-cmd 10 ^Test passed$ && execute if data block 136 151 136 Items[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Marker:93}}}] if data block 137 150 136 Items[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Marker:92}}}]
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 Template.Items[{Slot:0,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{Marker:91}}}] if data block 136 150 136 Addition.Items[{Slot:0,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{Marker:92}}}]
+# Admit one item per face, then verify the unrelated fields on both banks.
+cmd item replace block 136 151 136 container.0 with minecraft:paper[minecraft:custom_data={Marker:91}]
+await-cmd 10 block data: 3$ && data get block 136 150 136 Template.Items[0].count
+cmd data merge block 136 150 136 {Addition:{Keep:43,Size:1,Items:[{Slot:0,id:"minecraft:paper",count:63,components:{"minecraft:custom_data":{Marker:92}}}]}}
+await-cmd 10 ^Test passed$ && execute unless data block 136 151 136 Items[0] unless data block 137 150 136 Items[0]
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 Template.Items[{Slot:0,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data block 136 150 136 Addition.Items[{Slot:0,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{Marker:92}}}]
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 {Keep:41,Template:{Keep:42},Addition:{Keep:43}}
+stop
+
+start
+cmd forceload add 136 136 137 136
+await-cmd 30 ^Test passed$ && execute if loaded 136 150 136
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 {Keep:41,Template:{Keep:42},Addition:{Keep:43}}
+await-cmd 10 ^Test passed$ && execute unless data block 136 151 136 Items[0] unless data block 137 150 136 Items[0]
+await-cmd 10 ^Test passed$ && execute if data block 136 150 136 Template.Items[{Slot:0,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data block 136 150 136 Addition.Items[{Slot:0,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{Marker:92}}}]
+await-cmd 10 ^Test passed$ && execute unless data block 136 150 136 Template.Items[1] unless data block 136 150 136 Addition.Items[1] unless entity @e[type=minecraft:item,x=136,y=150,z=136,distance=..6]
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|That position is not loaded

@@ -1,0 +1,88 @@
+# Pinned survival refuel: full inventory, marked offhand stack, one overflow remainder.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-burner-remainders burner-remainders
+start
+cmd difficulty peaceful
+cmd forceload add 2316 2316 2324 2324
+await-cmd 15 ^Test passed$ && execute if loaded 2319 100 2319 if loaded 2321 100 2319
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]{FuelCell:4101}
+cmd setblock 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]{FuelCell:4102}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2319.5 100 2317.5
+await 15 \[bot\] teleported to .*2319\.5.*2317\.5
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester weapon.offhand with minecraft:water_bucket[minecraft:max_stack_size=16,minecraft:custom_data={FuelProof:4101}] 2
+await-cmd 12 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{FuelProof:4101}}}] if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering] if data block 2319 100 2319 {FuelCell:4101} unless entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 2316 2316 2324 2324
+await-cmd 15 ^Test passed$ && execute if loaded 2319 100 2319 if loaded 2321 100 2319
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2319.5 100 2317.5
+await 15 \[bot\] teleported to .*2319\.5.*2317\.5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{FuelProof:4101}}}] if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering] if data block 2319 100 2319 {FuelCell:4101} unless entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+bot use 2319 100 2319 north off
+await-crash 25
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_before_drop_entity_persist
+cmd forceload add 2316 2316 2324 2324
+await-cmd 15 ^Test passed$ && execute if loaded 2319 100 2319 if loaded 2321 100 2319
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2319.5 100 2317.5
+await 15 \[bot\] teleported to .*2319\.5.*2317\.5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:2,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{FuelProof:4101}}}] if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering] if data block 2319 100 2319 {FuelCell:4101} unless entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+bot use 2319 100 2319 north off
+await-crash 25
+expect injected process termination at host_before_drop_entity_persist
+
+start
+cmd forceload add 2316 2316 2324 2324
+await-cmd 15 ^Test passed$ && execute if loaded 2319 100 2319 if loaded 2321 100 2319
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2319.5 100 2317.5
+await 15 \[bot\] teleported to .*2319\.5.*2317\.5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:1,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{FuelProof:4101}}}] if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething] if data block 2319 100 2319 {FuelCell:4101,fuelLevel:2}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7,nbt={Item:{id:"minecraft:bucket",count:1}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+await-cmd 12 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+bot quit
+stop
+
+start
+cmd forceload add 2316 2316 2324 2324
+await-cmd 15 ^Test passed$ && execute if loaded 2319 100 2319 if loaded 2321 100 2319
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2319.5 100 2317.5
+await 15 \[bot\] teleported to .*2319\.5.*2317\.5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:1,components:{"minecraft:max_stack_size":16,"minecraft:custom_data":{FuelProof:4101}}}] if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething] if data block 2319 100 2319 {FuelCell:4101,fuelLevel:2}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7,nbt={Item:{id:"minecraft:bucket",count:1}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+# Ordinary, separate single liquid container returns its own bucket to the physical hand.
+cmd item replace entity tester weapon.offhand with minecraft:lava_bucket[minecraft:custom_data={FuelProof:4102}]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelProof:4102}}}]
+bot use 2321 100 2319 north off
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1}] if data block 2321 100 2319 {FuelCell:4102}
+await-cmd 12 ^2321, 100, 2319 has the following block data: 400$ && data get block 2321 100 2319 TankContent.Fluid.amount
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2320,y=100,z=2318,distance=..7]
+bot quit
+reject-log (?i)panicked|trapped|failed.*recovery|failed to register
+stop

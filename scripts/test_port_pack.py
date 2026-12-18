@@ -12,6 +12,7 @@ import port_art
 import port_catalog
 import port_pack
 import port_project
+import port_recipe_choices
 import port_suite
 import port_tags
 
@@ -54,6 +55,89 @@ class PackTest(unittest.TestCase):
         self.assertIn("generated-provider.mmc", gameplay)
         self.assertNotIn("probe", gameplay)
         self.assertIn("recipes", trial.checks)
+
+    def test_tag_choices_keep_all_members_while_the_probe_tests_the_release_inputs(self):
+        path = "addon/recipe/snack.json"
+        choices = [{"tag": "provider:greens"}, "#addon:berries", {"tag": "addon:missing"},
+                   {"item": "minecraft:beetroot"}]
+        self.add("addon", {"addon/recipe/snack": recipe(choices), "addon/tags/item/berries": {
+            "values": ["minecraft:sweet_berries"]
+        }})
+        self.add("provider", {"provider/tags/item/greens": {"values": ["minecraft:carrot"]}})
+        releases = port_pack.catalog(self.entries, None)
+        directory, reports, members, shared, _ = port_pack.generate(self.root, releases, [], {})
+        _, resources = members["generated-addon"]
+        normalized = json.loads(resources[path])
+        self.assertEqual((directory / "crates/generated-addon/resources/data" / path).read_bytes(),
+                         resources[path])
+        union, = normalized["ingredients"]
+        self.assertTrue(union.startswith("#addon:moddedmc/recipe_union/"))
+        group = "addon/tags/item/" + union.split(":", 1)[1] + ".json"
+        self.assertEqual(json.loads(resources[group])["values"], [
+            {"id": "#addon:berries", "required": False},
+            {"id": "#addon:missing", "required": False},
+            {"id": "#provider:greens", "required": False},
+            "minecraft:beetroot",
+        ])
+        self.assertEqual(reports["generated-addon"]["recipe_unions"], {path: [group]})
+        base, = (r for r in shared["recipes"] if r["path"] == path and not r.get("variation"))
+        self.assertEqual(base["inputs"][0], "#provider:greens,#addon:berries,#addon:missing,minecraft:beetroot")
+        variants = {r["inputs"][0]: r["variation"] for r in shared["recipes"]
+                    if r["path"] == path and r.get("variation")}
+        self.assertTrue(variants["#addon:missing"]["optional"])
+        self.assertTrue(variants["#provider:greens"]["optional"])
+        self.assertIn("minecraft:sweet_berries", variants)
+        self.assertIn("minecraft:beetroot", variants)
+        self.assertNotIn(union, variants)
+
+    def test_union_normalization_folds_duplicates_without_rewriting_unrelated_slots(self):
+        choices = [{"tag": "demo:branches"}, "#demo:branches"]
+        shaped = {"type": "minecraft:crafting_shaped", "pattern": ["AB"],
+                  "key": {"A": choices, "B": [{"item": "minecraft:oak_planks"}, "minecraft:birch_planks"]},
+                  "result": {"id": "minecraft:paper", "count": 3}}
+        target, additions = port_recipe_choices.lower("demo/recipe/one.json", shaped)
+        self.assertFalse(additions)
+        self.assertEqual(target["key"]["A"], "#demo:branches")
+        self.assertEqual(target["key"]["B"], shaped["key"]["B"])
+        self.assertIs(shaped["key"]["A"], choices)
+        self.assertEqual(target["result"], shaped["result"])
+        self.assertIs(port_recipe_choices.lower("demo/recipe/one.json", target)[0], target)
+        shapeless = recipe(["#demo:branches", "minecraft:stick"])
+        path = "demo/recipe/two.json"
+        target, additions = port_recipe_choices.lower(path, shapeless)
+        self.assertEqual(len(additions), 1)
+        self.assertEqual(port_recipe_choices.lower(path, recipe(["minecraft:stick", "#demo:branches"])),
+                         (target, additions))
+
+    def test_refuse_a_generated_union_if_a_sibling_already_declares_the_path(self):
+        path = "addon/recipe/snack.json"
+        source = recipe(["#leaves:green", "minecraft:beetroot"])
+        _, tags = port_recipe_choices.lower(path, source)
+        conflict, = tags
+        self.add("addon", {path[:-5]: source, "addon/recipe/plain": recipe()})
+        self.add("leaves", {conflict[:-5]: {"values": ["minecraft:stone"]}})
+        _, reports, members, shared, _ = port_pack.generate(
+            self.root, port_pack.catalog(self.entries, None), [], {})
+        self.assertNotIn(path, members["generated-addon"][1])
+        self.assertFalse(shared["recipe_unions"])
+        row, = (r for r in reports["generated-addon"]["review"] if r["path"] == path)
+        self.assertIn("collides", row["reason"])
+        self.assertIn(conflict, row["reason"])
+        self.assertEqual(json.loads(members["generated-leaves"][1][conflict]), {"values": ["minecraft:stone"]})
+
+    def test_union_failure_is_not_silently_recreated_on_retry(self):
+        path = "addon/recipe/snack.json"
+        source = recipe(["#addon:green", "minecraft:beetroot"])
+        _, tags = port_recipe_choices.lower(path, source)
+        rejected, = tags
+        self.add("addon", {path[:-5]: source, "addon/recipe/plain": recipe()})
+        _, reports, members, shared, _ = port_pack.generate(
+            self.root, port_pack.catalog(self.entries, None), [],
+            {"generated-addon": {rejected: "live tag drift"}})
+        self.assertEqual(set(members["generated-addon"][1]), {"addon/recipe/plain.json"})
+        self.assertFalse(shared["recipe_unions"])
+        row, = (r for r in reports["generated-addon"]["review"] if r["path"] == path)
+        self.assertIn("live recipe tag check failed", row["reason"])
 
     def test_wrong_item_defaults_block_a_pack_even_with_successful_registration(self):
         self.add("demo", {})

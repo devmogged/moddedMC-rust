@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     equipment,
     fluid_world::{self, VaporizeBucket},
-    loaded_volume, tags,
+    loaded_volume, stacks, tags,
 };
 
 const ACID: &str = "alexscaves:acid";
@@ -30,6 +30,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
     equipment::require()?.require_living_armor()?;
+    stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
     tags::require()?;
     effects::require()?.require_custom_particles()
 }
@@ -44,7 +45,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
     entities::require()
         .map_err(missing)?
-        .on_entity_inside(registry, acid_contact)
+        .on_entity_inside(registry, fluid_contact)
 }
 
 struct Acid;
@@ -101,7 +102,10 @@ fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
         });
     if let Some(product) = product.and_then(|id| content.state(id)) {
         cells.replace_state(world, pos, state, product);
-    } else if acid {
+    }
+    // Java's AcidBlock calls the LiquidBlock callback first, then corrodes
+    // horizontal neighbors even if that callback converted the acid cell.
+    if acid {
         let neighbors = HORIZONTAL.map(|offset| shift(pos, offset));
         let mut states = [abi::UNLOADED_STATE; HORIZONTAL.len()];
         world.read(&neighbors, &mut states);
@@ -205,13 +209,15 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
     true
 }
 
-fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
-    if !world
-        .fluid_id(pos)
-        .is_some_and(|fluid| matches!(fluid.as_str(), ACID | "alexscaves:acid_flowing"))
-    {
-        return;
+fn fluid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
+    match world.fluid_id(pos).as_deref() {
+        Some(ACID | "alexscaves:acid_flowing") => acid_contact(world, pos, entity),
+        Some(SODA | "alexscaves:purple_soda_flowing") => entity.reset_fall_distance(),
+        _ => {}
     }
+}
+
+fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     let (Some(body), Ok(geometry), Ok(tags), Ok(equipment)) = (
         entity.body(),
         fluid_world::require_geometry(),
@@ -243,7 +249,13 @@ fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
         } else {
             0.0
         };
-        if entity.hurt(ACID, scale + extra)
+        let protected = armor.as_ref().is_some_and(|slots| {
+            slots
+                .iter()
+                .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
+                && player_has_damageable_non_hazmat(entity)
+        });
+        if entity.hurt(ACID, acid_damage(scale, extra, protected))
             && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
         {
             effects.play_sound(
@@ -258,10 +270,42 @@ fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
     }
 }
 
+fn player_has_damageable_non_hazmat(entity: Entity<'_>) -> bool {
+    let Ok(stacks) = stacks::require() else {
+        return false;
+    };
+    (36..40).any(|slot| {
+        let Some(id) = entity.player_inventory_item(slot) else {
+            return false;
+        };
+        !HAZMAT.contains(&id.as_str())
+            && entity.player_inventory_stack(slot).is_some_and(|stack| {
+                stacks.component(&stack, "minecraft:max_damage").is_some()
+                    && stacks.component(&stack, "minecraft:unbreakable").is_none()
+            })
+    })
+}
+
+fn acid_damage(scale: f32, weak_bonus: f32, protected: bool) -> f32 {
+    scale * if protected { 0.01 } else { 1.0 } + weak_bonus
+}
+
 fn shift(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
     Pos {
         x: pos.x + x,
         y: pos.y + y,
         z: pos.z + z,
+    }
+}
+
+#[cfg(test)]
+mod acid_tests {
+    use super::acid_damage;
+
+    #[test]
+    fn ordinary_armor_attenuates_only_the_base_damage() {
+        assert_eq!(acid_damage(1.0, 0.0, false), 1.0);
+        assert_eq!(acid_damage(1.0, 0.0, true), 0.01);
+        assert_eq!(acid_damage(0.5, 10.0, true), 10.005);
     }
 }

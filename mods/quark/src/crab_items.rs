@@ -60,7 +60,7 @@ impl Config {
 }
 
 const RAW: Item<'static> = Item {
-    id: "quark:crab_leg",
+    id: crate::release_trades::CRAB_LEG.cost,
     display_name: "Raw Crab Leg",
     carrier: "minecraft:cod",
     model: "quark:item/crab_leg",
@@ -189,20 +189,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         register_brewing(registry)?;
     }
     if config.add_fisherman_trade {
-        villager_trades::require().map_err(unavailable)?.register(
-            registry,
-            &villager_trades::Trade {
-                profession: "fisherman",
-                level: 4,
-                cost: RAW.id,
-                cost_count: 4,
-                result: "minecraft:emerald",
-                result_count: 1,
-                max_uses: 12,
-                xp: 30,
-                price_multiplier: 0.05,
-            },
-        )?;
+        villager_trades::require()
+            .map_err(unavailable)?
+            .register(registry, &crate::release_trades::CRAB_LEG)?;
     }
     Ok(())
 }

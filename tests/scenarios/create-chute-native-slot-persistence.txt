@@ -1,0 +1,28 @@
+# Filled and stopped normally after a checked native one-slot payout. No explicit save-all in this scenario.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2082.5 103 2012.5
+await-cmd 15 ^Test passed$ && execute if loaded 2078 99 2008 if loaded 2085 105 2019
+cmd fill 2078 99 2008 2085 99 2019 minecraft:stone
+cmd fill 2078 100 2008 2085 105 2019 minecraft:air
+cmd setblock 2081 101 2012 minecraft:barrel[facing=up,open=false]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+await-cmd 12 \bchute_cold_receiver_ready$ && execute if block 2081 101 2012 minecraft:barrel if data block 2081 101 2012 {Items:[{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]} unless data block 2081 101 2012 Items[{Slot:7b}] run say chute_cold_receiver_ready
+cmd setblock 2081 102 2012 create:chute
+cmd setblock 2081 103 2012 minecraft:barrel[facing=up,open=false]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ChuteCase:4115}}}]}
+await-cmd 12 \bchute_cold_before_stop$ && execute if data block 2081 101 2012 {Items:[{Slot:7b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ChuteCase:4115}}},{Slot:26b,id:"minecraft:cobblestone",count:64}]} unless data block 2081 102 2012 Item.id if data block 2081 103 2012 {Items:[]} unless entity @e[type=minecraft:item,x=2081.5,y=101,z=2012.5,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChuteCase:4115}}}}] run say chute_cold_before_stop
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2082.5 103 2012.5
+await-cmd 15 ^Test passed$ && execute if loaded 2078 99 2008 if loaded 2085 105 2019
+await-cmd 12 \bchute_cold_paid_once$ && execute if data block 2081 101 2012 {Items:[{Slot:7b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ChuteCase:4115}}},{Slot:26b,id:"minecraft:cobblestone",count:64}]} unless data block 2081 102 2012 Item.id if data block 2081 103 2012 {Items:[]} unless entity @e[type=minecraft:item,x=2081.5,y=101,z=2012.5,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChuteCase:4115}}}}] run say chute_cold_paid_once
+wait 1
+await-cmd 12 \bchute_cold_paid_once_after_ticks$ && execute if data block 2081 101 2012 {Items:[{Slot:7b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ChuteCase:4115}}},{Slot:26b,id:"minecraft:cobblestone",count:64}]} unless data block 2081 102 2012 Item.id if data block 2081 103 2012 {Items:[]} unless entity @e[type=minecraft:item,x=2081.5,y=101,z=2012.5,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChuteCase:4115}}}}] run say chute_cold_paid_once_after_ticks
+reject-log (?i)panicked|trapped|could not save|failed to save|did not stop|\[bot\] error
+stop

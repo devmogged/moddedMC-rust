@@ -1,0 +1,13 @@
+# Quark 4.1-490 CrabsModule.onTradesLoaded: VillagerTrades.EmeraldForItems.
+name = "quark-fisherman-legs"
+mods = ["quark"]
+
+[trade]
+profession = "fisherman"
+level = 4
+item = "quark:crab_leg"
+carrier = "minecraft:cod"
+count = 4
+max_uses = 12
+xp = 30
+config = "crabs.json"

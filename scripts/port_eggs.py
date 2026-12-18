@@ -13,6 +13,13 @@ HOLDER = "Lnet/minecraftforge/registries/RegistryObject;"
 SUPPLIER = "Ljava/util/function/Supplier;"
 STRING = "Ljava/lang/String;"
 ARGUMENTS = f"({STRING}{SUPPLIER})"
+ARCH = "dev/architectury/registry/registries/"
+ARCH_HOLDER = ARCH + "RegistrySupplier"
+ARCH_TAB = f"L{ARCH}DeferredSupplier;"
+INTERFACES = {SUPPLIER, f"L{ARCH_HOLDER};"}
+HOLDERS = INTERFACES | {HOLDER, "Lnet/neoforged/neoforge/registries/DeferredHolder;"}
+EGG_ARGS = f"{SUPPLIER}IIL{PROPS};"
+HELPER_DESC = f"({STRING}{EGG_ARGS}){SUPPLIER}"
 REGISTERS = {
     ("INVOKEVIRTUAL", FORGE, "register", ARGUMENTS + HOLDER),
     ("INVOKEVIRTUAL", NEO + "$Items", "register", ARGUMENTS + "Lnet/neoforged/neoforge/registries/DeferredItem;"),
@@ -27,8 +34,8 @@ def factory(code):
     owner, field = code[0][1], code[2]
     if owner == FORGE_EGG and field[3] == HOLDER:
         parameter, start = SUPPLIER, 3
-    elif owner == EGG and field[3] in {SUPPLIER, HOLDER, "Lnet/neoforged/neoforge/registries/DeferredHolder;"}:
-        invoke = "INVOKEINTERFACE" if field[3] == SUPPLIER else "INVOKEVIRTUAL"
+    elif owner == EGG and field[3] in HOLDERS:
+        invoke = "INVOKEINTERFACE" if field[3] in INTERFACES else "INVOKEVIRTUAL"
         if code[3:5] != [(invoke, field[3][1:-1], "get", "()Ljava/lang/Object;"), ("CHECKCAST", ENTITY)]:
             return
         parameter, start = f"L{ENTITY};", 5
@@ -76,6 +83,47 @@ def helper(ops, methods, registers):
     return key, (field[1:], [primary, secondary], "common")
 
 
+def forwarded_egg(code, index, methods, registers):
+    """Prove a possibly platform-forwarded egg helper all the way to the item registry."""
+    start = index
+    tab = ("INVOKEVIRTUAL", PROPS, "arch$tab", f"({ARCH_TAB})L{PROPS};")
+    if code[index-1] == tab:
+        if code[index-2][0] != "GETSTATIC" or code[index-2][3] not in {ARCH_TAB, f"L{ARCH_HOLDER};"}:
+            return
+        start -= 2
+    if start < 7 or code[start-3:start] != constructor(PROPS):
+        return
+    name, field, primary, secondary = code[start-7:start-3]
+    if name[0] != "STRING" or field[0] != "GETSTATIC" or field[3] not in HOLDERS:
+        return
+    # Preserve the exact argument order across the optional platform bridge.
+    body = methods.get(code[index][1:], [])
+    prefix = [("STATIC",), *(("LOAD", str(i)) for i in range(5))]
+    if (len(body) == 8 and body[:6] == prefix and body[-1] == ("ARETURN",)
+            and body[6][0] == "INVOKESTATIC" and body[6][3] == HELPER_DESC):
+        body = methods.get(body[6][1:], [])
+    if len(body) != 9 or body[:6] != prefix or body[-1] != ("ARETURN",):
+        return
+    capture, call = body[6:8]
+    if (capture[:4] != ("LAMBDA", "get", f"({EGG_ARGS}){SUPPLIER}", "STATIC")
+            or capture[6] != f"({EGG_ARGS})L{EGG};" or call[0] != "INVOKESTATIC"
+            or call[3] != ARGUMENTS + SUPPLIER):
+        return
+    route = methods.get(call[1:], [])
+    if (len(route) != 6 or route[0] != ("STATIC",) or route[1][0] != "GETSTATIC"
+            or route[1][1:] not in registers or route[2:4] != [("LOAD", "0"), ("LOAD", "1")]
+            or route[4] not in REGISTERS or route[1][3] != f"L{route[4][1]};" or route[5] != ("ARETURN",)):
+        return
+    key = registers[route[1][1:]] + ":" + name[1]
+    if methods.get(capture[4:]) != [
+            ("STATIC",), ("NEW", EGG), ("DUP",), ("LOAD", "0"),
+            ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", ENTITY), ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"),
+            ("INVOKESPECIAL", EGG, "<init>", f"(L{ENTITY};IIL{PROPS};)V"), ("ARETURN",)]:
+        return key, None
+    return key, (field[1:], [primary, secondary], "common")
+
+
 def declarations(methods):
     registers = {field: ns for field, ns in registries(methods, "ITEM").items()
                  if (field[0], "<register>", field[1]) in methods}
@@ -97,7 +145,10 @@ def entries(code, methods, registers):
             key = registers[reg[1:]] + ":" + name[1]
             yield key, factory(methods.get(supplier[1:], []))
         elif op[0] == "INVOKESTATIC" and index >= 5:
-            if entry := helper(code[index-5:index+1], methods, registers):
+            if op[3] == HELPER_DESC:
+                if entry := forwarded_egg(code, index, methods, registers):
+                    yield entry
+            elif entry := helper(code[index-5:index+1], methods, registers):
                 yield entry
 
 

@@ -2739,7 +2739,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return colors::recolor(api.content, api.stacks, definition, ctx)
             .unwrap_or(BlockUseResult::Pass);
     }
-    if !ctx.main_hand {
+    if !ctx.main_hand
+        && !(definition.role == Role::StorageMonitor && ctx.with_item && ctx.stack.count() > 0)
+    {
         return BlockUseResult::Pass;
     }
     if !current_block(api, ctx.world, ctx.position, definition.role) {
@@ -3114,6 +3116,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar(&format!("Inserted {moved} items"));
                 }
                 return BlockUseResult::Success;
+            }
+            if !ctx.main_hand {
+                return BlockUseResult::Pass;
             }
             if storage_monitor::repeat_insert(api, ctx, &player).is_some() {
                 return BlockUseResult::Success;

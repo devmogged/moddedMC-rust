@@ -320,6 +320,13 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some((tag, current_id, quick)) = pending.remove(player.name()) else {
                 return;
             };
+            if crate::decoration::is_menu(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ =
+                        crate::decoration::action(world, &player, entity, tag, current_id, quick);
+                }
+                return;
+            }
             if crate::workstation::is_editor(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     let _ =
@@ -327,8 +334,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 }
                 return;
             }
-            if crate::cooking_menu::is_editor(current_id) {
-                let _ = crate::cooking_menu::action(world, &player, tag, current_id);
+            if crate::upgrade_menu::is_editor(current_id) {
+                let _ = crate::upgrade_menu::action(world, &player, tag, current_id);
                 return;
             }
             if filter_menu::is_editor(current_id) {
@@ -340,6 +347,17 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             if current_id % ID_STRIDE == TANK_PAGE {
+                let gauge_pos = unpack_position(tag ^ crate::tanks::menu::GAUGE_TAG);
+                if crate::tanks::upgrade_view(world, gauge_pos)
+                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                {
+                    if !quick {
+                        let _ = crate::tanks::menu::exchange_cursor(
+                            world, &player, entity, gauge_pos, current_id,
+                        );
+                    }
+                    return;
+                }
                 let pos = unpack_position(tag);
                 if crate::tanks::upgrade_view(world, pos)
                     .is_some_and(|(view, ..)| view.menu_id() == current_id)

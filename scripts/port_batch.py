@@ -209,6 +209,15 @@ def parse_args(argv):
     generated = parser.add_mutually_exclusive_group()
     generated.add_argument("--pack-boot", action="store_true",
                            help="verify all selected native packages together through login, save and restart")
+    assets = parser.add_mutually_exclusive_group()
+    assets.add_argument("--packaged-assets-only", action="store_true",
+                        help="disable release JAR and cache fallback during --pack-boot")
+    assets.add_argument("--pinned-asset-sources-only", action="store_true",
+                        help="refuse unpinned JAR candidates in ancestor caches before a release-asset boot")
+    parser.add_argument("--require-resource-pack-fetch", action="store_true",
+                        help="require the pack boot bot to fetch the exact served SHA-1 on both joins")
+    parser.add_argument("--require-clean-served-pack", action="store_true",
+                        help="verify a nonempty, placeholder-free served asset archive on both pack boots")
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
@@ -243,8 +252,8 @@ def parse_args(argv):
                         help="also check direct alternatives and required members of this JAR's item tags")
     parser.add_argument("--with-package", action="append", default=[], metavar="NAME",
                         help="load an additional trusted native dependency without a reference jar")
-    parser.add_argument("--with-pack", type=Path, metavar="JSON",
-                        help="load the trusted package names in this local JSON list for every server case")
+    parser.add_argument("--with-pack", type=Path, metavar="FILE",
+                        help="load a trusted JSON package list or workspace packs/<name>/pack.toml for every server case")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
@@ -261,6 +270,14 @@ def parse_args(argv):
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.no_cache or automatic) and not args.verify_actions:
         parser.error("generated checks and --no-cache require --verify-actions")
+    if args.packaged_assets_only and not args.pack_boot:
+        parser.error("--packaged-assets-only requires --pack-boot")
+    if args.pinned_asset_sources_only and not args.pack_boot:
+        parser.error("--pinned-asset-sources-only requires --pack-boot")
+    if args.require_resource_pack_fetch and not args.pack_boot:
+        parser.error("--require-resource-pack-fetch requires --pack-boot")
+    if args.require_clean_served_pack and not args.require_resource_pack_fetch:
+        parser.error("--require-clean-served-pack requires --require-resource-pack-fetch")
     if args.scenario and not (args.verify_actions or args.verify_client):
         parser.error("--scenario requires --verify-actions or --verify-client")
     if args.retry_from and not args.scenario:

@@ -1,0 +1,260 @@
+"""Read-only Windows host/package handoff check from the repository root.
+
+Usage: python scripts/verify_runtime_receipt.py handoff.json --base origin/main
+The input receipt is an independently accepted digest record, not an attestation.
+Host receipt fields: root, engine (engine/pumpkin gitlink), api, path, host, bot. Optional packages:
+[{"mod":"slug","root":"build commit","tree":"mod tree","api":"SDK tree","engine":"gitlink",
+  "path":"target/mods-name/slug.mmc","sha256":"archive digest","dll_sha256":"DLL digest",
+  "id":"declared mod ID","version":"mod version","abi":1}].
+Relative files stay in this checkout's target; an external package needs an
+explicit --approved-package file. Run in the host artifact owner's
+checkout. Launch from the verified versioned path, never rotating Cargo output.
+The checker separately verifies the mode-160000 engine/pumpkin gitlink and
+reports the mode-040000 engine source tree. Rerun on host-affecting base changes.
+
+JSON phase artifact_preflight: ready (exit 0), stale_inputs (exit 1), or
+blocked (exit 2). Gameplay is always not_run. Report setup timeouts and
+gameplay failures separately. No fetching, launching, or runtime claim.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from zipfile import BadZipFile, ZipFile
+
+
+HOST_DIR = re.compile(r"host-(?:history-)?[0-9a-f]{8,40}")
+MOD_DIR = re.compile(r"mods-[a-z0-9][a-z0-9-]*")
+DOC_NAMES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md",
+             "DESIGN.md", "PRODUCT.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md"}
+
+
+# These exact tools do not feed Cargo, the runtime resource pack, or the boot
+# runner. Unknown scripts remain fail-closed. Importer changes can still affect
+# generated package/fixture inputs and are reported for package review.
+AUDITED_AUXILIARY_PATHS = {
+    "scripts/ReadPortHooks.java",
+    "scripts/ReadRegistrations.java",
+    "scripts/verify_runtime_receipt.py",
+    "scripts/test_verify_runtime_receipt.py",
+}
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", *args], cwd=root).decode("utf-8")
+
+
+def note_changes(paths, *, host):
+    docs, relevant, scoped, qa, outputs = [], [], [], [], []
+    for path in paths:
+        if (path.startswith("tests/fixtures/port-import/")
+                or re.match(r"mods/[^/]+/resources/", path)):
+            outputs.append(path)
+        if path in DOC_NAMES or (path.startswith("docs/") and path.endswith(".md")):
+            docs.append(path)
+        elif host and path.startswith("mods/"):
+            scoped.append(path)
+        elif (path in AUDITED_AUXILIARY_PATHS
+              or path.startswith(("tests/", "scripts/port_", "scripts/test_port_"))):
+            qa.append(path)
+        else:
+            relevant.append(path)
+    return {"docs": sorted(docs), "runtime_or_unclassified": sorted(relevant),
+            "separately_packaged_mods": sorted(scoped), "qa_and_importer": sorted(qa),
+            "package_or_fixture_outputs": sorted(outputs)}
+
+
+def artifact_path(root, rel, *, host):
+    posix = Path(rel)
+    parts = posix.parts
+    policy = HOST_DIR if host else MOD_DIR
+    if (len(parts) != 3 or parts[0] != "target" or not policy.fullmatch(parts[1])
+            or not (parts[2] in {"pack-dev.exe", "moddedmc-bot.exe"} if host
+                    else re.fullmatch(r"[a-z0-9-]+\.mmc", parts[2]))):
+        raise ValueError(f"mutable or unapproved artifact location: {rel}")
+    candidate = root / posix
+    if candidate.resolve(strict=True) != candidate:
+        raise ValueError(f"redirected artifact location: {rel}")
+    return candidate
+
+
+def digest(root, path, expected, *, host):
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+        raise ValueError(f"invalid expected SHA-256 for {path}")
+    with artifact_path(root, path, host=host).open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != expected.lower():
+        raise ValueError(f"SHA-256 mismatch for {path}: {actual}")
+    return actual
+
+
+def archive_receipt(path, pkg):
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != pkg["sha256"].lower():
+            raise ValueError(f"package SHA-256 mismatch for {path}: {actual}")
+        stream.seek(0)
+        with ZipFile(stream) as archive:
+            names = archive.namelist()
+            if len(names) != len(set(names)):
+                raise ValueError(f"duplicate archive member: {path}")
+            meta = json.loads(archive.read("mod.json"), object_pairs_hook=unique_fields)
+            want = (pkg["id"], pkg["version"], pkg["abi"])
+            got = (meta.get("id"), meta.get("version"), meta.get("abi"))
+            if got != want:
+                raise ValueError(f"package id/version/ABI mismatch for {path}: {got}")
+            with archive.open("windows-x86_64.dll") as dll:
+                dll_hash = hashlib.file_digest(dll, "sha256").hexdigest()
+            if dll_hash != pkg["dll_sha256"].lower():
+                raise ValueError(f"embedded DLL SHA-256 mismatch for {path}: {dll_hash}")
+    return {"sha256": actual, "dll_sha256": dll_hash, "entries": len(names),
+            "id": got[0], "version": got[1], "abi": got[2]}
+
+
+def package_path(root, name, approved):
+    path = Path(name)
+    if path.is_absolute():
+        # Cross-owner reuse is explicit, one file at a time. No directory allowlist.
+        canonical = path.resolve(strict=True)
+        if path != canonical or canonical not in approved or path.suffix != ".mmc":
+            raise ValueError(f"unapproved or redirected package: {name}")
+        return canonical
+    return artifact_path(root, name, host=False)
+
+
+def object_id(root, ref):
+    return git(root, "rev-parse", "--verify", "--end-of-options", ref).strip()
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field: {key}")
+        result[key] = value
+    return result
+
+
+def recorded_commit(root, ref):
+    if not re.fullmatch(r"[0-9a-f]{40}", ref):
+        raise ValueError("receipt build root must be a full Git commit SHA")
+    return object_id(root, ref + "^{commit}")
+
+
+def scope(root, old, new, *, host):
+    paths = git(root, "diff", "--name-only", "-z", "--no-renames", old, new, "--")
+    return note_changes(filter(None, paths.split("\0")), host=host)
+
+
+def expect(root, ref, value):
+    actual = object_id(root, ref)
+    if actual != value:
+        raise ValueError(f"Git fingerprint mismatch for {ref}: {actual}")
+
+
+def engine_pin(root, ref):
+    line = git(root, "ls-tree", ref, "--", "engine/pumpkin").strip()
+    match = re.fullmatch(r"160000 commit ([0-9a-f]{40})\tengine/pumpkin", line)
+    if not match:
+        raise ValueError(f"no engine/pumpkin Git submodule pin at {ref}")
+    return match[1]
+
+
+def expect_engine(root, ref, value):
+    actual = engine_pin(root, ref)
+    if actual != value:
+        raise ValueError(f"engine/pumpkin gitlink mismatch for {ref}: {actual}")
+
+
+def checkout_engine(root):
+    checkout = (root / "engine" / "pumpkin").resolve(strict=True)
+    top = Path(git(checkout, "rev-parse", "--show-toplevel").strip()).resolve()
+    if checkout != top:
+        raise ValueError("engine/pumpkin is not its own initialized Git checkout")
+    actual = object_id(checkout, "HEAD")
+    head = object_id(root, "HEAD")
+    expect_engine(root, head, actual)
+    if git(checkout, "status", "--porcelain", "--untracked-files=normal"):
+        raise ValueError("engine/pumpkin checkout is dirty")
+    return {"root_head": head, "nested_head": actual}
+
+
+def package_inputs_match(changes):
+    # Generated assets or fixtures may depend on an importer change.
+    return not (changes["runtime_or_unclassified"] or changes["qa_and_importer"]
+                or changes["package_or_fixture_outputs"])
+
+
+def verify(root, receipt, base, approved=()):
+    old = recorded_commit(root, receipt["root"])
+    new = object_id(root, base + "^{commit}")
+    expect_engine(root, old, receipt["engine"])
+    expect(root, f"{old}:api", receipt["api"])
+    checkout = checkout_engine(root)
+    changes = scope(root, old, new, host=True)
+    host = {"build": old, "changes": changes,
+            "engine": engine_pin(root, new),
+            "engine_tree": object_id(root, f"{new}:engine"),
+            "api": object_id(root, f"{new}:api"),
+            "sha256": {key: digest(root, f"{receipt['path']}/{name}", receipt[key],
+                                   host=True)
+                       for key, name in (("host", "pack-dev.exe"),
+                                         ("bot", "moddedmc-bot.exe"))}}
+    host["input_match"] = not changes["runtime_or_unclassified"]
+    host["status"] = "host_compatible" if host["input_match"] else "host_inputs_need_review"
+    packages = []
+    for pkg in receipt.get("packages", []):
+        mod = pkg["mod"]
+        if not re.fullmatch(r"[a-z0-9-]+", mod):
+            raise ValueError(f"invalid mod slug: {mod}")
+        build = recorded_commit(root, pkg["root"])
+        expect(root, f"{build}:mods/{mod}", pkg["tree"])
+        expect(root, f"{build}:api", pkg["api"])
+        expect_engine(root, build, pkg["engine"])
+        changes = scope(root, build, new, host=False)
+        matches = package_inputs_match(changes)
+        packages.append({"mod": mod, "build": build, "changes": changes,
+                         "input_match": matches,
+                         "status": "package_matches" if matches else "package_needs_review",
+                         "tree": pkg["tree"], "engine": pkg["engine"], "api": pkg["api"],
+                         "archive": archive_receipt(package_path(root, pkg["path"], approved), pkg)})
+    return {"base": new, "checkout": checkout, "host": host, "packages": packages}
+
+
+def preflight_outcome(result):
+    matches = (result["host"]["input_match"]
+               and all(item["input_match"] for item in result["packages"]))
+    return (dict(result, phase="artifact_preflight", gameplay="not_run",
+                 outcome="ready" if matches else "stale_inputs"),
+            0 if matches else 1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("receipt", help="JSON path or - for standard input")
+    parser.add_argument("--approved-package", action="append", type=Path, default=[],
+                        help="one explicitly approved absolute canonical .mmc path")
+    parser.add_argument("--base", default="HEAD")
+    args = parser.parse_args()
+    root = Path.cwd().resolve()
+    try:
+        if Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
+            raise ValueError("run from the repository root")
+        raw = sys.stdin.read() if args.receipt == "-" else Path(args.receipt).read_text(encoding="utf-8-sig")
+        result = verify(root, json.loads(raw, object_pairs_hook=unique_fields), args.base, args.approved_package)
+    except (KeyError, TypeError, ValueError, OSError, BadZipFile, subprocess.CalledProcessError) as exc:
+        result = {"phase": "artifact_preflight", "outcome": "blocked",
+                  "reason": str(exc), "gameplay": "not_run"}
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 2
+    result, code = preflight_outcome(result)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

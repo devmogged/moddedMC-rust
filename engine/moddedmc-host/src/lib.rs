@@ -41,6 +41,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod dimension_destinations;
+mod display_spin;
 mod distant_lod;
 mod dragon_fight_drops;
 mod effects;
@@ -63,6 +64,7 @@ mod loaded_volume;
 mod loaded_worlds;
 mod menu_checkpoint;
 mod merchant_screen;
+mod mmc_archive;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;
@@ -181,7 +183,7 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 
 struct ContentMod {
     module: Native,
-    package: Option<std::path::PathBuf>,
+    package: Option<mmc_archive::PackageResources>,
     /// Registration has started, so it is never run twice.
     registered: bool,
     /// Registration committed; a failed mod stays listed so indices hold but gets no events.
@@ -218,7 +220,7 @@ impl Registry {
 /// Definitions a mod adds during its `register` call, committed only if it succeeds.
 pub struct Staging<'a> {
     registry: &'a Registry,
-    package: Option<&'a std::path::Path>,
+    package: Option<&'a mmc_archive::PackageResources>,
     mod_idx: usize,
     entity_types: Vec<EntityType>,
     blocks: Vec<BlockType>,
@@ -355,7 +357,7 @@ pub fn load_mods() {
                 let index = mods.len();
                 mods.push(ContentMod {
                     module,
-                    package: package.map(std::path::Path::to_path_buf),
+                    package: package.cloned(),
                     registered: eager,
                     active: false,
                 });
@@ -768,6 +770,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if event.tick <= 1 {
                 register_legacy_mods(server);
                 interfaces::server_started();
+                content_pack::close_archive_readers();
                 release_startup_heap();
             }
             console::run_queued(server);
@@ -912,7 +915,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
             registry: &registry,
-            package: package.as_deref(),
+            package: package.as_ref(),
             mod_idx,
             entity_types: Vec::new(),
             blocks: Vec::new(),

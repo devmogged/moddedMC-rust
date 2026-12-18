@@ -1,0 +1,49 @@
+# A full inventory can collect one plain source but must never turn a slab into air.
+mods target/mods/sophisticated-storage.mmc
+start
+cmd forceload add 1027 1027
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1027
+cmd difficulty peaceful
+cmd weather clear
+cmd fill 1024 99 1024 1030 99 1030 minecraft:stone
+cmd fill 1024 100 1024 1030 104 1030 minecraft:air
+cmd fill 1026 100 1026 1028 100 1028 minecraft:stone
+cmd setblock 1027 100 1027 minecraft:oak_slab[type=bottom,waterlogged=true]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Clear the stone rim at both the fresh and rejoined eye heights.
+cmd tp tester 1027.5 100 1025.5 0 17.5
+await Teleported tester
+cmd item replace entity tester hotbar.4 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",Marker:2092}] 2
+cmd give tester minecraft:cobblestone 2240
+bot hotbar 4
+bot look 0 17.5
+await-cmd 15 ^Found 2240 matching item && clear tester minecraft:cobblestone 0
+await-cmd 15 ^Storage moddedmc:source-ready has the following contents: && execute if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:2,components:{"minecraft:custom_data":{Marker:2092}}}] if block 1027 100 1027 minecraft:oak_slab[type=bottom,waterlogged=true] run data get storage moddedmc:source-ready
+wait 0.5
+bot use-item main
+await 10 \[bot\] did: use-item main
+wait 0.5
+await-cmd 15 ^Storage moddedmc:source-safe has the following contents: && execute if block 1027 100 1027 minecraft:oak_slab[type=bottom,waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:2,components:{"minecraft:custom_data":{Marker:2092}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" unless entity @e[type=minecraft:item,x=1027,y=100,z=1027,distance=..6] run data get storage moddedmc:source-safe
+cmd setblock 1027 100 1027 minecraft:lava[level=0]
+await-cmd 15 ^Test passed$ && execute if block 1027 100 1027 minecraft:lava[level=0]
+bot use-item main
+await-cmd 15 ^Storage moddedmc:source-drained has the following contents: && execute if block 1027 100 1027 minecraft:air if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if entity @e[type=minecraft:item,x=1027,y=100,z=1027,distance=..6,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:1000}}}}}}] run data get storage moddedmc:source-drained
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027,y=100,z=1027,distance=..6]
+await-cmd 15 ^Found 1 matching item && clear tester sophisticatedstorage:tank 0
+bot quit
+stop
+
+start
+cmd forceload add 1027 1027
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1027
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Storage moddedmc:source-reloaded has the following contents: && execute if block 1027 100 1027 minecraft:air if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if entity @e[type=minecraft:item,x=1027,y=100,z=1027,distance=..6,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Marker:2092,"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:lava",amount:1000}}}}}}] run data get storage moddedmc:source-reloaded
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027,y=100,z=1027,distance=..6]
+await-cmd 15 ^Found 1 matching item && clear tester sophisticatedstorage:tank 0
+await-cmd 15 ^Found 2240 matching item && clear tester minecraft:cobblestone 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|\[bot\] error

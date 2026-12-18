@@ -12,11 +12,15 @@ use std::collections::{HashMap, HashSet};
 const COMPONENT: &str = "minecraft:custom_data";
 const PROGRESS: &str = "create:sequenced_assembly";
 
+const fn default_loops() -> i32 {
+    1
+}
+
 #[derive(Deserialize)]
 struct Definition {
     ingredient: Json,
     transitional_item: ResultStack,
-    #[serde(default = "super::one")]
+    #[serde(default = "default_loops")]
     loops: i32,
     sequence: Vec<StepDefinition>,
     results: Vec<ResultStack>,

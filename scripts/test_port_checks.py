@@ -2,10 +2,11 @@
 
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -80,6 +81,38 @@ class GameplayChecks(unittest.TestCase):
             self.assertEqual(port_batch.main(command), 1)
         self.assertEqual(json.loads(log.getvalue())["cases"], [broken, ready])
 
+    def test_workspace_pack_finds_a_renamed_crate_without_adopting_manifest_paths(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text('{"port-chunky":["demo"]}')
+        port = self.root / "mods/chunky"
+        other = self.root / "mods/demo"
+        for path, package in ((port, "port-chunky"), (other, "demo")):
+            path.mkdir(parents=True)
+            (path / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+        names = ["demo", "port-chunky"]
+        graph = {"port-chunky": ["demo"], "demo": []}
+        self.assertEqual(port_checks.workspace_dependencies([dict(port=port)], names), graph)
+        self.assertEqual(port_checks.workspace_dependencies([dict(port=other)], names), graph)
+        with patch.object(trial.shutil, "which", return_value="pwsh"), patch.object(trial, "run_script") as run:
+            batch = self.root / "trial"
+            batch.mkdir()
+            self.assertEqual(trial.build_workspace_mods(batch, names), {})
+            direct, alias = (call.args[2] for call in run.call_args_list)
+            self.assertNotIn("-ManifestPath", direct)
+            self.assertEqual(alias[alias.index("-ManifestPath") + 1], port / "Cargo.toml")
+        outside = self.root / "external"
+        outside.mkdir()
+        (outside / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "expected workspace port"):
+            port_checks.workspace_dependencies([dict(port=outside)], names)
+        duplicate = self.root / "mods/duplicate"
+        duplicate.mkdir()
+        (duplicate / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "ambiguous workspace package"):
+            port_checks.workspace_dependencies([], names)
+
     def test_only_local_scenarios_can_request_a_reviewed_fixture_build(self):
         self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
         subject = self.root / "mods/create"
@@ -138,6 +171,58 @@ class GameplayChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 port_checks.support_pack(requested)
 
+    def test_native_manifest_and_explicit_list_select_the_same_workspace_and_replay(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        for folder, name in (("demo", "demo"), ("chunky", "port-chunky")):
+            port = self.root / "mods" / folder
+            port.mkdir(parents=True)
+            (port / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
+        pack = self.root / "packs/demo/pack.toml"
+        pack.parent.mkdir(parents=True)
+        pack.write_text('[mods]\ndemo = { path = "../../mods/demo" }\n'
+                        'port-chunky = { path = "../../mods/chunky" }\n')
+        names = self.root / "names.json"
+        names.write_text('["port-chunky", "demo"]')
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/mod-dependencies.json").write_text('{"port-chunky": ["demo"]}')
+        commands = []
+        entries = [dict(port=str(self.root / "mods/demo"), jar=str(self.jar))]
+        for selected in (pack, names):
+            _, args, _ = port_batch.parse_args([str(self.jar), "--port-dir", str(self.root / "mods/demo"),
+                                               "--verify-actions", "--pack-boot", "--with-pack", str(selected),
+                                               "--list-scenarios", "--json"])
+            report = port_checks.select(entries, args)
+            port_checks.preflight(entries, None, report["cases"])
+            self.assertEqual(report["cases"][0]["dependencies"], {"demo": [], "port-chunky": ["demo"]})
+            commands.append(port_checks.replay(args, report))
+        self.assertEqual(commands[0], commands[1])
+        self.assertNotIn(str(pack), commands[0])
+
+    def test_native_manifest_cannot_redirect_crates_or_hide_duplicate_names(self):
+        self.enterContext(patch.object(port_checks.port_trial, "ROOT", self.root))
+        pack = self.root / "packs/demo/pack.toml"
+        pack.parent.mkdir(parents=True)
+        port = self.root / "mods/demo"
+        port.mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "demo"\n')
+        local = 'demo = { path = "../../mods/demo" }'
+        for entry in ("", 'missing = {path = "../../mods/missing"}', 'demo = {path = "/external/demo"}',
+                      'demo = {path = "../../mods/other"}', 'demo = {path = "../../mods/demo", git = "other"}',
+                      'demo = "external"', local + "\n" + local):
+            pack.write_text("[mods]\n" + entry)
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                port_checks.support_pack(pack)
+        pack.write_text("[mods]\n" + local)
+        outside = self.root / "pack.toml"
+        outside.write_bytes(pack.read_bytes())
+        with self.assertRaisesRegex(ValueError, "packs/"):
+            port_checks.support_pack(outside)
+        duplicate = self.root / "mods/other"
+        duplicate.mkdir()
+        (duplicate / "Cargo.toml").write_bytes((port / "Cargo.toml").read_bytes())
+        with self.assertRaisesRegex(ValueError, "ambiguous workspace package"):
+            port_checks.support_pack(pack)
+
     def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
         self.package("demo", dependencies=["storage"])
         self.package("storage")
@@ -162,6 +247,440 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(port_checks.port_server.digest(self.fixture), case["sha256"])
         with self.assertRaisesRegex(ValueError, "native packages"):
             port_checks.boot_scenario(["demo\nstart"])
+
+    def test_packaged_only_is_opt_in_and_preserves_the_selected_cases_and_replay(self):
+        self.package("demo")
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--packaged-assets-only"])
+        self.assertIn("--packaged-assets-only requires --pack-boot", output.getvalue())
+
+        argv.append("--pack-boot")
+        reports = []
+        for extra in ([], ["--packaged-assets-only"]):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([*argv, *extra]), 0)
+            reports.append(json.loads(output.getvalue()))
+        default, isolated = reports
+        self.assertEqual([r["asset_mode"] for r in reports], ["default-discovery", "packaged-only"])
+        self.assertEqual(default["cases"], isolated["cases"])
+        self.assertEqual(default["releases"], isolated["releases"])
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertNotIn("--packaged-assets-only", port_checks.replay(args, default))
+        self.assertIn("--packaged-assets-only", port_checks.replay(args, isolated))
+
+    def test_pinned_asset_preflight_refuses_unavailable_and_unknown_ancestor_sources(self):
+        trial = port_checks.port_trial
+        mid = self.root / "run"
+        world = mid / "catalog-test"
+        world.mkdir(parents=True)
+        caches = [p / "cache" for p in (world, mid, self.root)]
+        for cache in caches:
+            cache.mkdir()
+        pinned = caches[2] / "demo-pinned.jar"
+        pinned.touch()
+        unpinned = caches[1] / "demo-other.JAR"
+        unknown = caches[0] / "unknown.jar"
+        with patch.object(type(world), "parents", (mid, self.root)), patch.object(Path, "open", side_effect=AssertionError):
+            external_pin = trial.pinned_asset_cache_preflight
+            self.assertEqual(external_pin(world, [str(pinned)]),
+                             dict(status="no unpinned ambient JARs observed", caches=3, pinned_candidates=1))
+            pinned.unlink()
+            self.assertEqual(external_pin(world, [str(self.jar)])["pinned_candidates"], 0)
+            for extra in (unpinned, unknown):
+                extra.touch()
+            with self.assertRaisesRegex(ValueError, "unpinned or linked"):
+                external_pin(world, [str(self.jar)])
+            unknown.unlink()
+            with self.assertRaisesRegex(ValueError, "unpinned or linked"):
+                external_pin(world, [str(self.jar)])
+            unpinned.unlink()
+            caches[1].rmdir()
+            caches[1].touch()
+            with self.assertRaisesRegex(ValueError, "linked or not a directory"):
+                external_pin(world, [str(self.jar)])
+            with self.assertRaisesRegex(ValueError, "requires explicit local JARs"):
+                external_pin(world, [])
+
+    def test_pinned_asset_receipt_checks_exact_bytes_again_after_staging(self):
+        release = dict(package="demo", jar=str(self.jar), sha256=port_checks.port_server.digest(self.jar))
+        receipt = dict(caches=0, pinned_candidates=0)
+        self.assertEqual(port_checks.verify_pinned_asset_receipt([release], receipt),
+                         dict(receipt, verified_release_sha256={"demo": release["sha256"]}))
+        self.assertNotIn("verified_release_sha256", receipt)
+        self.jar.write_bytes(b"replacement at the same path")
+        with self.assertRaisesRegex(ValueError, "demo: pinned asset JAR changed before launch"):
+            port_checks.verify_pinned_asset_receipt([release], receipt)
+        self.jar.unlink()
+        with self.assertRaisesRegex(ValueError, "demo: pinned asset JAR unavailable before launch"):
+            port_checks.verify_pinned_asset_receipt([release], receipt)
+
+    def test_pinned_asset_preflight_mode_keeps_other_modes_and_runs_before_launch(self):
+        self.package("demo")
+        trial = port_checks.port_trial
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--pinned-asset-sources-only"])
+        self.assertIn("--pinned-asset-sources-only requires --pack-boot", output.getvalue())
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--pack-boot", "--packaged-assets-only", "--pinned-asset-sources-only"])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_batch.main([*argv, "--pack-boot", "--pinned-asset-sources-only"]), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["asset_mode"], "pinned-sources-preflight")
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertIn("--pinned-asset-sources-only", port_checks.replay(args, report))
+
+        with (patch.object(trial, "ROOT", self.root), patch.object(trial.shutil, "which", return_value="pwsh"),
+              patch.object(trial, "binaries", return_value=("server", "bot")),
+              patch.dict(os.environ, {"MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}),
+              patch.object(trial, "run_script") as launch,
+              patch.object(trial, "pinned_asset_cache_preflight", side_effect=ValueError("unpinned candidate")) as guard):
+            with self.assertRaisesRegex(ValueError, "unpinned candidate"):
+                trial.build_and_run(self.root, [], self.fixture, args, [self.jar],
+                                    capture=lambda world: None, pinned_asset_preflight=lambda receipt: None)
+            self.assertEqual(guard.call_args.args[0].parent, self.root / "run")
+            self.assertEqual(guard.call_args.args[1], [str(self.jar)])
+            launch.assert_not_called()
+
+    def test_packaged_only_subprocess_ignores_ambient_jars_but_still_fails_missing_assets(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        self.package("demo")
+        package = port_checks.port_server.digest(self.root / "demo.mmc")
+        args = SimpleNamespace(scenario=[], pack_boot=True, with_package=[], packaged_assets_only=True,
+                               verify_actions=self.root, port_number=25566, no_cache=False)
+        report = port_checks.select(self.entries, args)
+        report["runtime"] = {"packages": {"demo": package}}
+        case, = report["cases"]
+        port_checks.preflight(self.entries, self.root, [case])
+
+        def fake(shell, script, params, log, env):
+            self.assertEqual(script, "scenario.ps1")
+            self.assertIn("-NoCache", params)
+            self.assertEqual(env["MODDEDMC_ASSET_JARS"], os.pathsep)
+            self.assertEqual(env["MODDEDMC_PACKAGED_ASSETS_ONLY"], "1")
+            world = self.root / params[params.index("-RunDir") + 1]
+            boot = (f"[mods] SHA256 {package} demo.mmc\n"
+                    "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n")
+            (world / "scenario.log").write_text(boot + port_checks.port_boot_assets.WARNING + "\n" + boot)
+            log.write_text(boot * 2)
+
+        ambient = {"MODDEDMC_ASSET_JARS": "unrelated.jar", "MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}
+        with patch.dict(os.environ, ambient), patch.object(trial, "run_script", side_effect=fake) as launch:
+            port_checks.run(self.root, case, args, report)
+            self.assertEqual(os.environ["MODDEDMC_ASSET_JARS"], "unrelated.jar")
+            launch.assert_called_once()
+        self.assertEqual(case["status"], "failed")
+        self.assertIn("some content pack assets are missing", case["first"]["reason"])
+        self.assertEqual([b["unexpected"] for b in case["boots"]], [1, 0])
+
+    def test_packaged_only_refuses_reference_jar_and_default_env_is_unchanged(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        args = SimpleNamespace(port_number=25566)
+        directory = self.root / "trial"
+        directory.mkdir()
+        with patch.object(trial, "run_script") as launch:
+            with self.assertRaisesRegex(ValueError, "cannot supply release asset JARs"):
+                trial.build_and_run(directory, [], self.fixture, args, [self.jar], packaged_assets_only=True)
+            launch.assert_not_called()
+            with patch.dict(os.environ, {"MODDEDMC_PACKAGED_ASSETS_ONLY": "0"}):
+                trial.build_and_run(directory, [], self.fixture, args, [self.jar])
+            launch.assert_called_once()
+            env = launch.call_args.args[-1]
+        self.assertEqual(env["MODDEDMC_PACKAGED_ASSETS_ONLY"], "0")
+        self.assertEqual(env["MODDEDMC_ASSET_JARS"], str(self.jar))
+
+    def test_pack_fetch_gate_is_opt_in_and_replayed(self):
+        self.package("demo")
+        argv = [str(self.jar), "--port-dir", str(self.root / "demo"),
+                "--verify-actions", str(self.root), "--list-scenarios", "--json"]
+        with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+            port_batch.main([*argv, "--require-resource-pack-fetch"])
+        self.assertIn("--require-resource-pack-fetch requires --pack-boot", error.getvalue())
+        reports = []
+        for flags in ([], ["--require-resource-pack-fetch"]):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([*argv, "--pack-boot", *flags]), 0)
+            reports.append(json.loads(output.getvalue()))
+        self.assertNotIn("require_resource_pack_fetch", reports[0])
+        self.assertTrue(reports[1]["require_resource_pack_fetch"])
+        self.assertEqual(reports[0]["cases"], reports[1]["cases"])
+        args = SimpleNamespace(manifest=self.jar, verify_actions=self.root, port_number=25566)
+        self.assertNotIn("--require-resource-pack-fetch", port_checks.replay(args, reports[0]))
+        self.assertIn("--require-resource-pack-fetch", port_checks.replay(args, reports[1]))
+
+    def test_fresh_pack_fetch_receipts_match_each_boot_without_weakening_prior_gates(self):
+        log = self.root / "pack-fetch.log"
+        package = "a"*64
+        alpha, beta = "b"*40, "c"*40
+        packages = {"demo": package}
+
+        def stage(served=None, fetch=None, warning=None, exit=0):
+            lines = [f"[mods] SHA256 {package} demo.mmc",
+                     "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+            for digest in served or ():
+                lines.append(f"11:22:33  INFO moddedmc: serving resource pack on port 25565 (SHA-1 {digest})")
+            for digest in fetch or ():
+                lines.append(f"[bot] fetched content resource pack SHA-1 {digest}")
+            if warning:
+                lines.append(warning)
+            lines.append(f"[scenario] normal-stop exit-code={exit}")
+            return "\n".join(lines) + "\n"
+
+        def receipts(second):
+            log.write_text(stage([alpha], [alpha]) + second)
+            return port_checks.boot_receipts(log)
+
+        both = receipts(stage([beta], [beta]))
+        port_checks.audit_boot(both, packages, require_process_exit=True, require_resource_pack_fetch=True)
+        self.assertEqual([boot["pack_fetch"]["sha1"] for boot in both], [alpha, beta])
+        port_checks.audit_boot(receipts(stage()), packages, require_process_exit=True)
+        for second, error in [
+            (stage(), "boot 2: missing or ambiguous server"),
+            (stage([alpha, beta], [beta]), "boot 2: missing or ambiguous server"),
+            (stage([beta]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], [beta, beta]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], ["short"]), "boot 2: missing or ambiguous bot"),
+            (stage([beta], [alpha]), "bot resource pack SHA-1 differs"),
+            (stage([beta], [beta], port_checks.port_boot_assets.WARNING), "using a placeholder"),
+            (stage([beta], [beta], "WARN Timed out waiting for threads to join for world."), "Timed out waiting"),
+            (stage([beta], [beta], exit=1), "server exited with 1"),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                port_checks.audit_boot(receipts(second), packages, require_process_exit=True,
+                                       require_resource_pack_fetch=True)
+
+    def test_strict_pack_fetch_must_be_after_this_offer_and_before_shutdown(self):
+        log = self.root / "pack-fetch-order.log"
+        package, digest = "a"*64, "b"*40
+        staged = f"[mods] SHA256 {package} demo.mmc\nINFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n"
+        offer = f"INFO moddedmc: serving resource pack on port 25565 (SHA-1 {digest})\n"
+        fetch = f"[bot] fetched content resource pack SHA-1 {digest}\n"
+        stopping = "INFO Stopped accepting incoming connections\n"
+        exited = "[scenario] normal-stop exit-code=0\n"
+        normal = offer + fetch + stopping + exited
+        for second in (normal, fetch + offer + stopping + exited,
+                       offer + stopping + fetch + exited, offer + exited + fetch):
+            log.write_text(staged + normal + staged + second)
+            receipts = port_checks.boot_receipts(log)
+            port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True)
+            if second == normal:
+                port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True,
+                                       require_resource_pack_fetch=True)
+            else:
+                with self.assertRaisesRegex(ValueError, "boot 2.*outside the boot's offer/shutdown window"):
+                    port_checks.audit_boot(receipts, {"demo": package}, require_process_exit=True,
+                                           require_resource_pack_fetch=True)
+
+    def test_boot_audits_both_runs_and_rejects_new_diagnostics(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64, "other": "b" * 64}
+        staged = [f"[mods] SHA256 {sha.upper()} {name}.mmc" for name, sha in expected.items()]
+        loaded = [f"11:22:33  INFO moddedmc: loaded {name} 1.0 from mods/{name}.mmc" for name in expected]
+        notice = "11:22:33  WARN Pumpkin is currently under heavy development!"
+        world = "11:22:33  WARN No level.dat in world, creating a new world with seed 12345"
+        lines = [*staged, *loaded, notice, "[bot] chat: WARN is a word"]
+
+        def check(first, second):
+            log.write_text("\n".join(first + second) + "\n", encoding="utf-8-sig")
+            boots = port_checks.boot_receipts(log)
+            port_checks.audit_boot(boots, expected)
+            return boots
+
+        boots = check([*lines, world], lines)
+        self.assertEqual([b["loaded"] for b in boots], [["demo", "other"]] * 2)
+        self.assertEqual([b["allowed"] for b in boots], [2, 1])
+        for diagnostic in ("11:22:33  WARN 19000 custom block states exceed the stock carrier pool",
+                           "11:22:33 ERROR failed to load data", notice + " different", world,
+                           "WARN new warning", "ERROR Failed to fetch Bedrock OIDC keys: different cause"):
+            with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(ValueError, r"boot 2, line .*:"):
+                check(lines, [*lines, diagnostic])
+        with self.assertRaisesRegex(ValueError, "boot 1, line"):
+            check([*lines, "11:22:33 ERROR data loss"], lines)
+        with self.assertRaisesRegex(ValueError, "expected two boots"):
+            check(lines, [])
+        for incomplete in (lines[1:], [*staged, loaded[0]], [staged[0], *lines],
+                           [staged[0].replace("A" * 64, "B" * 64), *lines[1:]]):
+            with self.subTest(incomplete=incomplete), self.assertRaisesRegex(ValueError, "boot 2"):
+                check(lines, incomplete)
+
+    def test_failed_diagnostics_keep_matching_receipts_for_both_boots(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        start = ["[mods] SHA256 " + expected["demo"] + " demo.mmc",
+                 "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        lines = [*start, "11:22:33  WARN using a placeholder", *start,
+                 *["11:22:34 ERROR unexpected state"] * 15]
+        log.write_text("\n".join(lines))
+        boots = port_checks.boot_receipts(log)
+        with self.assertRaisesRegex(ValueError, "boot 1, line 3: WARN using a placeholder"):
+            port_checks.audit_boot(boots, expected)
+        self.assertEqual([b["packages"] for b in boots], [expected, expected])
+        self.assertEqual([b["loaded"] for b in boots], [["demo"], ["demo"]])
+        self.assertEqual([b["unexpected"] for b in boots], [1, 15])
+        self.assertEqual(len(boots[1]["diagnostics"]), 8)
+        self.assertEqual(boots[1]["diagnostics"][0]["line"], 6)
+
+    def test_marked_shutdown_counts_are_bounded_and_do_not_allow_warnings(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        staged = [f"[mods] SHA256 {expected['demo']} demo.mmc",
+                  "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        begin = "11:22:34  INFO Stopped accepting incoming connections"
+        queue = "11:22:34  INFO schedule: waiting for 55 generation tasks to finish"
+        timeout = "11:22:35  WARN Timed out waiting for threads to join for world."
+        wait = "11:22:36  WARN Still waiting for 49 tasks to complete (waited 1000ms)"
+        saved = "11:22:37  INFO Completed save!"
+        stopped = "11:22:38  INFO The server has stopped."
+        lines = [*staged, queue, "[bot] " + begin, saved, *staged, begin, queue,
+                 queue.replace("55", "0"), timeout, *([wait] * 13), saved, stopped, wait]
+        log.write_text("\n".join(lines))
+        first, second = port_checks.boot_receipts(log)
+        self.assertNotIn("shutdown", first)
+        self.assertEqual(second["shutdown"], {
+            "start_line": 8, "queued_generation_peak": 55, "join_timeouts": 1,
+            "first_join_timeout_line": 11, "task_wait_notices": 13, "save_completed_line": 25, "stopped_line": 26,
+        })
+        self.assertEqual(second["unexpected"], 15)
+        self.assertEqual(len(second["diagnostics"]), 8)
+        with self.assertRaisesRegex(ValueError, "boot 2, line 11: WARN Timed out"):
+            port_checks.audit_boot([first, second], expected)
+
+    def test_shutdown_receipt_tracks_any_world_join_without_copying_path(self):
+        boot = {}
+        timeout = "WARN Timed out waiting for threads to join for test/with spaces/world_nether."
+        port_checks.shutdown_receipt(boot, timeout, 1)
+        self.assertNotIn("shutdown", boot)
+        port_checks.shutdown_receipt(boot, port_checks.SHUTDOWN_START, 2)
+        port_checks.shutdown_receipt(boot, timeout[:-1], 3)
+        port_checks.shutdown_receipt(boot, timeout, 4)
+        port_checks.shutdown_receipt(boot, timeout.replace("world_nether", "world_end"), 5)
+        port_checks.shutdown_receipt(boot, "INFO The server has stopped.", 6)
+        port_checks.shutdown_receipt(boot, timeout, 7)
+        self.assertEqual(boot["shutdown"]["join_timeouts"], 2)
+        self.assertEqual(boot["shutdown"]["first_join_timeout_line"], 4)
+        self.assertNotIn("world_nether", json.dumps(boot))
+
+    def test_process_exit_receipt_is_independent_of_server_save_and_stop(self):
+        log = self.root / "server.log"
+        expected = {"demo": "a" * 64}
+        staged = [f"[mods] SHA256 {expected['demo']} demo.mmc",
+                  "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc"]
+        begin = "11:22:34  INFO Stopped accepting incoming connections"
+        saved = "11:22:35  INFO Completed save!"
+        stopped = "11:22:36  INFO The server has stopped."
+        timeout = "11:22:35  WARN Timed out waiting for threads to join for world."
+        zero = "[scenario] normal-stop exit-code=0"
+
+        def receipts(*tail):
+            log.write_text("\n".join([*staged, begin, *tail, *staged, begin]))
+            return port_checks.boot_receipts(log)
+
+        for markers in [(saved,), (stopped,), (saved, stopped),
+                        (saved, stopped, "[bot] " + zero)]:
+            with self.subTest(markers=markers):
+                self.assertNotIn("process_exit", receipts(*markers)[0])
+        clean = receipts(saved, stopped, zero)
+        self.assertEqual(clean[0]["process_exit"], {"line": 6, "code": 0})
+        self.assertNotIn("process_exit", clean[1])
+        port_checks.audit_boot(clean, expected)
+        with self.assertRaisesRegex(ValueError, "boot 2: missing normal-stop"):
+            port_checks.audit_boot(clean, expected, require_process_exit=True)
+        clean[1]["process_exit"] = {"line": 10, "code": 0}
+        port_checks.audit_boot(clean, expected, require_process_exit=True)
+        with self.assertRaisesRegex(ValueError, "server exited with 7"):
+            port_checks.audit_boot(receipts(saved, stopped, zero[:-1] + "7"), expected)
+        with self.assertRaisesRegex(ValueError, "Timed out waiting for threads"):
+            port_checks.audit_boot(receipts(timeout, saved, stopped, zero), expected)
+        with self.assertRaisesRegex(ValueError, "duplicate process-exit receipt"):
+            receipts(saved, stopped, zero, zero)
+        with self.assertRaisesRegex(ValueError, "malformed process-exit receipt"):
+            receipts(saved, stopped, zero + "9" * 11)
+
+    def test_unfinished_shutdown_does_not_claim_a_save_or_infer_queue_size(self):
+        boot = {}
+        steps = ["INFO Stopped accepting incoming connections",
+                 "INFO schedule: waiting for 1000000000 generation tasks to finish",
+                 "WARN Still waiting for 2 tasks to complete (waited 1000ms)"]
+        for line, message in enumerate(steps, 1):
+            port_checks.shutdown_receipt(boot, message, line)
+        self.assertEqual(boot["shutdown"], {
+            "start_line": 1, "queued_generation_peak": None, "join_timeouts": 0,
+            "task_wait_notices": 1, "save_completed_line": None, "stopped_line": None,
+        })
+
+    def test_failed_boot_keeps_raw_evidence_after_the_temporary_world_is_removed(self):
+        trial = port_checks.port_trial
+        self.enterContext(patch.object(trial, "ROOT", self.root))
+        self.enterContext(patch.object(trial.shutil, "which", return_value="pwsh"))
+        self.enterContext(patch.object(trial, "binaries", return_value=("server", "bot")))
+        directory = self.root / "trial"
+        directory.mkdir()
+
+        def fail(shell, script, params, *args):
+            world = self.root / params[params.index("-RunDir") + 1]
+            self.assertIn("-NoCache", params)
+            (world / "scenario.log").write_text("12:15:43 ERROR failed registration")
+            raise RuntimeError("scenario failure")
+
+        with patch.object(trial, "run_script", side_effect=fail), self.assertRaisesRegex(RuntimeError, "scenario failure"):
+            trial.build_and_run(directory, [], self.fixture, SimpleNamespace(port_number=25566), [],
+                                reuse=True, capture=lambda _: self.fail("failed trial cannot be a receipt"))
+        self.assertEqual((directory / "server.log").read_text(), "12:15:43 ERROR failed registration")
+        self.assertEqual(list((self.root / "run").iterdir()), [])
+
+    def test_aborted_pack_boot_retains_partial_receipts_and_original_failure(self):
+        self.package("demo")
+        paths = port_checks.port_server
+        expected = {"demo": paths.digest(self.root / "demo.mmc")}
+        args = SimpleNamespace(verify_actions=self.root, no_cache=True, port_number=25566)
+        recipe = port_checks.boot_scenario(["demo"])
+        report = dict(pack_boot=True, asset_mode="packaged-only", runtime={"packages": expected})
+
+        def fail(directory, *args, **kwargs):
+            raw = directory / "server.log"
+            raw.write_text(f"[mods] SHA256 {expected['demo']} demo.mmc\n"
+                           "11:22:33  INFO moddedmc: loaded demo 1.0 from mods/demo.mmc\n"
+                           f"11:22:33  {port_checks.port_boot_assets.WARNING}\n")
+            raise RuntimeError("player quit before the restart join")
+
+        row = dict(packages=["demo"], dependencies={"demo": []},
+                   sha256=port_checks.hashlib.sha256(recipe).hexdigest())
+        with patch.object(port_checks.port_trial, "build_and_run", side_effect=fail):
+            port_checks.run(self.root, row, args, report)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["first"]["reason"], "player quit before the restart join")
+        self.assertEqual(row["boot_evidence"], {"status": "partial", "recorded": 1})
+        self.assertEqual(row["server_log_sha256"], paths.digest(self.root / row["directory"] / "server.log"))
+        boot, = row["boots"]
+        self.assertEqual((boot["packages"], boot["loaded"], boot["unexpected"]), (expected, ["demo"], 1))
+        self.assertEqual(boot["placeholder_refs"]["status"], "unavailable")
+
+    def test_partial_boot_limits_and_bad_receipts_never_invent_a_boot(self):
+        log = self.root / "server.log"
+        boot = "[mods] SHA256 " + "a" * 64 + " demo.mmc\nINFO expected log boundary\n"
+        for raw in ["", "WARN before staging\n", boot * 3]:
+            with self.subTest(raw=raw):
+                row = {"status": "failed"}
+                log.write_text(raw)
+                port_checks.retain_partial_boot(row, log)
+                self.assertEqual(row["boot_evidence"]["status"], "unavailable")
+                self.assertNotIn("boots", row)
+                self.assertEqual(row["status"], "failed")
+        row = {}
+        with patch.object(port_checks, "MAX_PARTIAL_BOOT_LOG", 1):
+            port_checks.retain_partial_boot(row, log)
+        self.assertIn("review limit", row["boot_evidence"]["reason"])
+        self.assertNotIn("server_log_sha256", row)
+        self.assertNotIn("boots", row)
 
     def test_boot_rejects_bad_graphs_and_mislabelled_packages_before_launch(self):
         for deps in (["demo"], ["a", "a"], [None], "a", ["../other"], [f"p{i}" for i in range(33)]):
