@@ -169,10 +169,28 @@ fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
 
 fn proactive_target(
     world: World<'_>,
-    _: entities::Entity<'_>,
+    mob: entities::Entity<'_>,
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    if crate::mob_catalog::logical_entity_id(mob) == crate::deep_one_combat::ID
+        && matches!(
+            reason,
+            target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+        )
+    {
+        return match crate::mob_catalog::logical_entity_id(candidate) {
+            "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
+                false
+            }
+            "minecraft:player" => mobs::require()
+                .ok()
+                .and_then(|api| api.uuid(candidate))
+                .and_then(|uuid| donor_points(world, uuid))
+                .is_some_and(|points| Reaction::from_points(points) != Reaction::Helpful),
+            _ => true,
+        };
+    }
     // This is the vanilla proactive player-goal path only: do not intercept
     // retaliation, owner/ally alerts, or non-player threat selection.
     if !matches!(
