@@ -4,7 +4,9 @@ use std::collections::{HashMap, HashSet};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State, World,
+    },
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, RedstoneQuery, UseBlock},
     stacks::ItemDisplay,
@@ -193,7 +195,10 @@ struct Data {
 
 impl Data {
     fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let mut data: Self = fastnbt::from_bytes(&world.entity(pos)?).ok()?;
+        Self::from_nbt(&world.entity(pos)?)
+    }
+    fn from_nbt(bytes: &[u8]) -> Option<Self> {
+        let mut data: Self = fastnbt::from_bytes(bytes).ok()?;
         data.remaining = data.remaining.clamp(0, PULSE);
         if data.item.as_ref().is_some_and(|item| {
             item_id(item).is_none_or(|id| id == "minecraft:air") || count(item) <= 0
@@ -228,25 +233,31 @@ fn notify(world: World<'_>, pos: Pos, state: Placard) {
     world.update_neighbors(shift(pos, state.support));
 }
 
-fn power(world: World<'_>, pos: Pos, state: Placard, value: bool) -> bool {
-    if state.powered == value {
-        return true;
-    }
-    let Some(id) = CONTENT.get().and_then(|&content| {
-        Placard {
-            powered: value,
-            ..state
-        }
-        .id(content)
-    }) else {
+fn update_timer(
+    world: World<'_>,
+    pos: Pos,
+    expected: &EntitySnapshot,
+    state: Placard,
+    ticks: i32,
+) -> bool {
+    let Ok(mut fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&expected.nbt) else {
         return false;
     };
-    if world.write(&[BlockUpdate {
-        position: pos,
-        state: id,
-        flags: content::UPDATE_ALL,
-    }]) != 1
-    {
+    fields.insert("PoweredTicks".into(), Value::Int(ticks));
+    let Ok(bytes) = fastnbt::to_bytes(&fields) else {
+        return false;
+    };
+    let powered = ticks > 0;
+    if state.powered == powered {
+        return world.compare_entity(pos, expected, &bytes);
+    }
+    let Some(next) = CONTENT
+        .get()
+        .and_then(|&content| Placard { powered, ..state }.id(content))
+    else {
+        return false;
+    };
+    if !world.compare_replace_entity(pos, expected, next, Some(&bytes)) {
         return false;
     }
     notify(world, pos, state);
@@ -294,7 +305,12 @@ pub(crate) fn use_block(
     }
     let world = context.world;
     let pos = context.position;
-    let Some(mut data) = Data::load(world, pos) else {
+    let Some(expected) = world.entity_snapshot(pos).filter(|snapshot| {
+        CONTENT.get().and_then(|&content| state.id(content)) == Some(snapshot.state)
+    }) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(mut data) = Data::from_nbt(&expected.nbt) else {
         return BlockUseResult::Fail;
     };
     if data.item.is_none() {
@@ -320,13 +336,7 @@ pub(crate) fn use_block(
         sound(world, pos, "create:deny");
         return BlockUseResult::Success;
     }
-    data.remaining = PULSE;
-    if !data.save(world, pos) {
-        return BlockUseResult::Fail;
-    }
-    if !power(world, pos, state, true) {
-        data.remaining = 0;
-        data.save(world, pos);
+    if !update_timer(world, pos, &expected, state, PULSE) {
         return BlockUseResult::Fail;
     }
     active.pending.insert(pos);
@@ -381,18 +391,18 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, active: &mut Active) {
         if !state.powered {
             return false;
         }
-        let Some(mut data) = Data::load(world, pos) else {
+        let Some(expected) = world
+            .entity_snapshot(pos)
+            .filter(|snapshot| states.placards.get(&snapshot.state) == Some(&state))
+        else {
             return true;
         };
-        if data.step() {
-            if !data.save(world, pos) {
-                return true;
-            }
-            !power(world, pos, state, false)
-        } else {
-            data.save(world, pos);
-            true
-        }
+        let Some(mut data) = Data::from_nbt(&expected.nbt) else {
+            return true;
+        };
+        let expired = data.step();
+        let changed = update_timer(world, pos, &expected, state, data.remaining);
+        !expired || !changed
     });
     for pos in active.dirty.drain() {
         let Some(&state) = states.placards.get(&read(world, pos)) else {
