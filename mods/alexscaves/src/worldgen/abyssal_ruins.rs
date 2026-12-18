@@ -10,8 +10,10 @@ use std::{
 use fastnbt::Value;
 use flate2::read::GzDecoder;
 use moddedmc_api::{
-    Pos,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ProceduralStructureStart,
+    content::{Content, World, WorldExtension},
+    mobs::{self, Spawn, SpawnCategory, SpawnLocation, SpawnRule},
     resources::{self, RecipeCache},
     structure_cells::{self, Mirror, Rotation},
     tags,
@@ -21,11 +23,14 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub(super) const ID: &str = "alexscaves:abyssal_ruins";
+pub(crate) const MINE_GUARDIAN: &str = "alexscaves:mine_guardian";
 const LOOT: &str = "alexscaves:chests/abyssal_ruins";
 const BARREL: &str = "alexscaves:rusty_barrel";
 const MARKER: &str = "minecraft:structure_block";
 const MAX_TEMPLATE_BYTES: usize = 128 * 1024;
 const MIN_WATER_DEPTH: i32 = 40;
+const GUARDIAN_MIN_WATER_DEPTH: i32 = 50;
+const GUARDIAN_MIN_COLUMN: i32 = 16;
 const ROTATIONS: [Rotation; 4] = [
     Rotation::None,
     Rotation::Clockwise90,
@@ -166,6 +171,89 @@ fn catalog() -> Option<Arc<Option<Catalog>>> {
         Some(load())
     })?;
     Some(catalog)
+}
+
+pub(crate) fn require_guardian_spawns(content: Content) -> Result<(), InterfaceUnavailable> {
+    mobs::require_structure_mobs()?.require_natural_spawns()?;
+    content.require_extension(WorldExtension::Random)?;
+    content.require_extension(WorldExtension::DimensionMinimumY)
+}
+
+pub(crate) fn register_guardian_spawns(
+    registry: &mut Registry<'_>,
+    rule: SpawnRule,
+) -> Result<(), RegistrationError> {
+    mobs::require_structure_mobs()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_spawn(
+            registry,
+            &Spawn {
+                kind: MINE_GUARDIAN,
+                biomes: "",
+                category: SpawnCategory::Monster,
+                weight: 20,
+                min_count: 1,
+                max_count: 2,
+                location: SpawnLocation::InWater,
+                carrier_rules: false,
+            },
+            ID,
+            rule,
+        )
+}
+
+pub(crate) fn guardian_spawn(world: World<'_>, position: Pos) -> bool {
+    let (Some(sea), Some(bottom), Ok(tags)) = (world.sea_level(), world.min_y(), tags::require())
+    else {
+        return false;
+    };
+    if !world
+        .fluid_id(position)
+        .is_some_and(|id| tags.contains("fluid", "minecraft:water", &id))
+    {
+        return false;
+    }
+    let dark = world.monster_spawn_dark(position) == Some(true);
+    if world.random_int(10) != Some(0) || position.y >= sea - GUARDIAN_MIN_WATER_DEPTH || !dark {
+        return false;
+    }
+    let Some(floor) = guardian_floor(position.y, bottom, |y| {
+        let fluid = world.fluid_id(Pos { y, ..position })?;
+        Some(fluid != "minecraft:empty")
+    }) else {
+        return false;
+    };
+    world
+        .block_state(Pos {
+            y: floor,
+            ..position
+        })
+        .and_then(super::block_id)
+        .is_some_and(|id| {
+            matches!(
+                id.as_str(),
+                "alexscaves:muck" | "alexscaves:abyssmarine" | "minecraft:deepslate"
+            )
+        })
+}
+
+fn guardian_floor(
+    origin: i32,
+    bottom: i32,
+    mut wet: impl FnMut(i32) -> Option<bool>,
+) -> Option<i32> {
+    // Java measures the distance to the first empty fluid cell above.
+    // The strict >15 boundary only needs these first sixteen cells.
+    for offset in 0..GUARDIAN_MIN_COLUMN {
+        if !wet(origin.checked_add(offset)?)? {
+            return None;
+        }
+    }
+    let mut floor = origin;
+    while floor > bottom && wet(floor)? {
+        floor -= 1;
+    }
+    Some(floor)
 }
 
 fn rotate(x: i32, z: i32, rotation: Rotation) -> (i32, i32) {
@@ -472,5 +560,22 @@ mod tests {
             rotated_face("liquid_logged", Rotation::Clockwise90),
             "liquid_logged"
         );
+    }
+
+    #[test]
+    fn guardian_counts_the_source_cell_and_checks_the_real_floor() {
+        assert_eq!(
+            guardian_floor(-35, -64, |y| Some((-42..-19).contains(&y))),
+            Some(-43)
+        );
+        assert_eq!(
+            guardian_floor(-35, -64, |y| Some((-42..-20).contains(&y))),
+            None
+        );
+        assert_eq!(
+            guardian_floor(-35, -64, |y| (y != -36).then_some(true)),
+            None
+        );
+        assert_eq!(guardian_floor(-35, -64, |_| Some(true)), Some(-64));
     }
 }

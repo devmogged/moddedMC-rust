@@ -1,6 +1,6 @@
 //! Native cave biome selection and surface rules from the 2.0.2 defaults.
 
-mod abyssal_ruins;
+pub(crate) mod abyssal_ruins;
 mod cabins;
 pub(crate) mod caves;
 mod dino_bowl;

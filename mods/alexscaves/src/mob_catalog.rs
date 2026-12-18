@@ -79,6 +79,7 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::dinosaur_breeding::require(content)?;
     crate::release_spawns::require(content)?;
+    crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
     crate::release_entities::require()
 }
@@ -88,9 +89,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::dinosaur_breeding::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
-    crate::release_spawns::register(registry, crate::release_spawns::allows)?;
+    crate::release_spawns::register(registry, natural_spawn)?;
+    crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
+}
+
+fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
+    if check.kind == crate::worldgen::abyssal_ruins::MINE_GUARDIAN {
+        crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
+    } else {
+        crate::release_spawns::allows(world, check)
+    }
 }
 
 pub(crate) fn interact(
