@@ -131,11 +131,13 @@ wait 0.5
 bot input none
 cmd tp tester 2440.5 101 2446.5 0 40
 await 5 \[bot\] teleported to .*2440\.5.*2446\.5
-cmd item replace entity tester weapon.mainhand with minecraft:diamond
-await 5 Replaced a slot on tester with \[Diamond\]
+# The delivered package is no longer carriage cargo. Match the marked stack
+# retained in the barrel, not the diamond payload that left it.
+cmd item replace entity tester weapon.mainhand with minecraft:iron_ingot[minecraft:custom_data={MountedMailKeeper:23}]
+await 5 Replaced a slot on tester with \[Iron Ingot\]
 wait 0.25
 bot use 2440 100 2448 up main 0.5 1 0.5
-await 5 Filter: minecraft:diamond
+await 5 Filter: minecraft:iron_ingot
 await-cmd 8 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=true]
 cmd save-all flush
 await 30 Saved the game
