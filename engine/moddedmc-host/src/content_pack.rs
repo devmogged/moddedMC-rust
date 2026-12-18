@@ -2456,23 +2456,29 @@ fn stock_calibrated_sculk_model(variant: &str) -> Value {
     json!({"model": model, "y": rotation})
 }
 
+fn stock_dispenser_model(block: &Block, variant: &str) -> Option<Value> {
+    if block != &Block::DISPENSER && block != &Block::DROPPER {
+        return None;
+    }
+    // Vanilla 26.3 uses a separate vertical model and ignores triggered.
+    let base = format!("minecraft:block/{}", block.name);
+    match variant
+        .split(',')
+        .find_map(|prop| prop.strip_prefix("facing="))?
+    {
+        "down" => Some(json!({"model": format!("{base}_vertical"), "x": 180})),
+        "up" => Some(json!({"model": format!("{base}_vertical")})),
+        "north" => Some(json!({"model": base})),
+        "east" => Some(json!({"model": base, "y": 90})),
+        "south" => Some(json!({"model": base, "y": 180})),
+        "west" => Some(json!({"model": base, "y": 270})),
+        _ => None,
+    }
+}
+
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
-    if block == &Block::DISPENSER || block == &Block::DROPPER {
-        // The 26.3 vanilla definitions use a separate model for vertical
-        // faces. Triggered does not change an unclaimed vanilla variant.
-        let base = format!("minecraft:block/{}", block.name);
-        match variant
-            .split(',')
-            .find_map(|prop| prop.strip_prefix("facing="))
-        {
-            Some("down") => return json!({"model": format!("{base}_vertical"), "x": 180}),
-            Some("up") => return json!({"model": format!("{base}_vertical")}),
-            Some("north") => return json!({"model": base}),
-            Some("east") => return json!({"model": base, "y": 90}),
-            Some("south") => return json!({"model": base, "y": 180}),
-            Some("west") => return json!({"model": base, "y": 270}),
-            _ => {}
-        }
+    if let Some(model) = stock_dispenser_model(block, variant) {
+        return model;
     }
     if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
         return json!({"model": model, "y": y});
@@ -2631,19 +2637,21 @@ fn directional_container_carriers_keep_stock_rotations_and_claimed_models() -> i
                     key.split(',').any(|part| part == facing)
                         && key.split(',').any(|part| part == triggered)
                 })
-                .expect("generated vanilla variant")
+                .ok_or_else(|| io::Error::other("missing generated vanilla variant"))
         };
         pack.carrier_variants(block, CarrierModels::new())?;
         let stock: Value = serde_json::from_slice(&pack.files[&path])?;
-        let variants = stock["variants"].as_object().expect("variant object");
+        let variants = stock["variants"]
+            .as_object()
+            .ok_or_else(|| io::Error::other("expected variant object"))?;
         assert_eq!(variants.len(), 12);
         for (facing, model) in &expected {
             for triggered in [false, true] {
-                assert_eq!(variants[&find_key(facing, triggered)], *model);
+                assert_eq!(variants[&find_key(facing, triggered)?], *model);
             }
         }
 
-        let claimed = find_key("up", true);
+        let claimed = find_key("up", true)?;
         let custom = "example:block/claimed";
         pack.carrier_variants(
             block,
