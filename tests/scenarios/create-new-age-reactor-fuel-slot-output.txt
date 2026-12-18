@@ -3,24 +3,21 @@
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start frozen
 cmd forceload add 3072 3072 3087 3087
-await-cmd 30 ^Test passed$ && execute if loaded 3077 100 3077 if loaded 3083 100 3083
+await-cmd 30 \bcna_output_chunks$ && execute if loaded 3077 100 3077 if loaded 3083 100 3083 run say cna_output_chunks
 cmd fill 3075 98 3075 3085 103 3085 minecraft:air
 cmd fill 3075 98 3075 3085 98 3085 minecraft:stone
 cmd setblock 3077 100 3077 create_new_age:reactor_fuel_acceptor[facing=east]{contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8511}}},{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8512}}},{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8513}}}]}
 cmd setblock 3078 99 3077 minecraft:chest
 cmd setblock 3077 99 3077 minecraft:hopper[facing=east]
 cmd setblock 3083 100 3083 create_new_age:reactor_fuel_acceptor[facing=west]{contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8521}}},{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8522}}},{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8523}}}]}
-await-cmd 12 block data: 8513$ && data get block 3077 100 3077 contents[2].components."minecraft:custom_data".FuelCase
-await-cmd 12 block data: 8523$ && data get block 3083 100 3083 contents[2].components."minecraft:custom_data".FuelCase
-await-cmd 12 ^Test passed$ && execute unless data block 3078 99 3077 Items[0] unless data block 3077 99 3077 Items[0]
+await-cmd 12 ^3077, 100, 3077 has the following block data: 8513$ && data get block 3077 100 3077 contents[2].components."minecraft:custom_data".FuelCase
+await-cmd 12 ^3083, 100, 3083 has the following block data: 8523$ && data get block 3083 100 3083 contents[2].components."minecraft:custom_data".FuelCase
+await-cmd 12 \bcna_output_empty_chest$ && execute unless data block 3078 99 3077 Items[0] unless data block 3077 99 3077 Items[0] run say cna_output_empty_chest
 cmd tick unfreeze
-await-cmd 30 ^Test passed$ && execute if data block 3078 99 3077 {Items:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8511}}},{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8512}}},{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8513}}}]} unless data block 3077 100 3077 contents[0] unless data block 3077 99 3077 Items[0] unless data block 3078 99 3077 Items[3]
-await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel"}}]
+await-cmd 30 \bcna_output_three_chest_stacks$ && execute if data block 3078 99 3077 {Items:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8511}}},{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8512}}},{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8513}}}]} unless data block 3077 100 3077 contents[0] unless data block 3077 99 3077 Items[0] unless data block 3078 99 3077 Items[3] run say cna_output_three_chest_stacks
+await-cmd 12 \bcna_output_no_loose_fuel$ && execute unless entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel"}}] run say cna_output_no_loose_fuel
 cmd setblock 3083 100 3083 minecraft:air destroy
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8521}}}}]
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8522}}}}]
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8523}}}}]
+await-cmd 12 \bcna_output_three_distinct_drops$ && execute if block 3083 100 3083 minecraft:air if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{FuelCase:8521}}}}] if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:2,components:{"minecraft:custom_data":{FuelCase:8522}}}}] if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel",count:3,components:{"minecraft:custom_data":{FuelCase:8523}}}}] run say cna_output_three_distinct_drops
 await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=3083,y=100,z=3083,distance=..4,nbt={Item:{id:"create_new_age:nuclear_fuel"}}]
-await-cmd 12 ^Test passed$ && execute if block 3083 100 3083 minecraft:air
 reject-log (?i)panicked|trapped|failed to register|dependencies missing
 stop

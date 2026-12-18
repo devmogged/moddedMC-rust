@@ -3,18 +3,18 @@
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start
 cmd forceload add 2975 3000 2980 3000
-await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+await-cmd 30 \bcna_slots_first_chunks$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000 run say cna_slots_first_chunks
 cmd fill 2974 100 2999 2981 103 3001 minecraft:air
 cmd fill 2974 99 2999 2981 99 3001 minecraft:stone
 cmd setblock 2976 100 3000 create_new_age:reactor_fuel_acceptor[facing=east]
 cmd setblock 2976 101 3000 minecraft:hopper[facing=down]
-await-cmd 12 ^Test passed$ && execute if block 2976 100 3000 create_new_age:reactor_fuel_acceptor if block 2976 101 3000 minecraft:hopper
+await-cmd 12 \bcna_slots_hopper_ready$ && execute if block 2976 100 3000 create_new_age:reactor_fuel_acceptor if block 2976 101 3000 minecraft:hopper run say cna_slots_hopper_ready
 cmd item replace block 2976 101 3000 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={FuelCase:8411}] 1
-await-cmd 12 ^Test passed$ && execute if data block 2976 100 3000 contents[0].components."minecraft:custom_data"{FuelCase:8411} unless data block 2976 101 3000 Items[0]
+await-cmd 12 \bcna_slots_first_input$ && execute if data block 2976 100 3000 contents[0].components."minecraft:custom_data"{FuelCase:8411} unless data block 2976 101 3000 Items[0] run say cna_slots_first_input
 cmd item replace block 2976 101 3000 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={FuelCase:8412}] 1
-await-cmd 12 ^Test passed$ && execute if data block 2976 100 3000 contents[1].components."minecraft:custom_data"{FuelCase:8412} unless data block 2976 101 3000 Items[0]
+await-cmd 12 \bcna_slots_second_input$ && execute if data block 2976 100 3000 contents[1].components."minecraft:custom_data"{FuelCase:8412} unless data block 2976 101 3000 Items[0] run say cna_slots_second_input
 cmd item replace block 2976 101 3000 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={FuelCase:8413}] 1
-await-cmd 12 ^Test passed$ && execute if data block 2976 100 3000 contents[2].components."minecraft:custom_data"{FuelCase:8413} unless data block 2976 101 3000 Items[0]
+await-cmd 12 \bcna_slots_third_input$ && execute if data block 2976 100 3000 contents[2].components."minecraft:custom_data"{FuelCase:8413} unless data block 2976 101 3000 Items[0] run say cna_slots_third_input
 cmd item replace block 2976 101 3000 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={FuelCase:8414}] 1
 cmd save-all flush
 await 30 Saved the game
@@ -22,14 +22,14 @@ stop
 
 start
 cmd forceload add 2975 3000 2980 3000
-await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
-await-cmd 12 ^Test passed$ && execute if data block 2976 100 3000 contents[0].components."minecraft:custom_data"{FuelCase:8411} if data block 2976 100 3000 contents[1].components."minecraft:custom_data"{FuelCase:8412} if data block 2976 100 3000 contents[2].components."minecraft:custom_data"{FuelCase:8413} unless data block 2976 100 3000 contents[3] if data block 2976 101 3000 Items[0].components."minecraft:custom_data"{FuelCase:8414}
+await-cmd 30 \bcna_slots_restart_chunks$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000 run say cna_slots_restart_chunks
+await-cmd 12 \bcna_slots_fourth_held$ && execute if data block 2976 100 3000 contents[0].components."minecraft:custom_data"{FuelCase:8411} if data block 2976 100 3000 contents[1].components."minecraft:custom_data"{FuelCase:8412} if data block 2976 100 3000 contents[2].components."minecraft:custom_data"{FuelCase:8413} unless data block 2976 100 3000 contents[3] if data block 2976 101 3000 Items[0].components."minecraft:custom_data"{FuelCase:8414} run say cna_slots_fourth_held
 cmd item replace block 2976 101 3000 container.0 with minecraft:air
 cmd setblock 2975 100 3000 create_new_age:reactor_rod[axis=x,lit=false]
 cmd setblock 2977 100 3000 create_new_age:reactor_rod[axis=x,lit=false]
 cmd setblock 2980 100 3000 create_new_age:reactor_rod[axis=x,lit=false]{fuel:0}
-await-cmd 15 block data: (?:43[01][0-9]{2}|43200)$ && data get block 2975 100 3000 fuel
-await-cmd 15 block data: (?:43[01][0-9]{2}|43200)$ && data get block 2977 100 3000 fuel
-await-cmd 12 ^Test passed$ && execute unless data block 2976 100 3000 contents[0] unless data block 2976 101 3000 Items[0] if data block 2980 100 3000 {fuel:0}
+await-cmd 15 ^2975, 100, 3000 has the following block data: (?:43[01][0-9]{2}|43200)$ && data get block 2975 100 3000 fuel
+await-cmd 15 ^2977, 100, 3000 has the following block data: (?:43[01][0-9]{2}|43200)$ && data get block 2977 100 3000 fuel
+await-cmd 12 \bcna_slots_funding_custody_complete$ && execute if block 2975 100 3000 create_new_age:reactor_rod if data block 2975 100 3000 fuel if block 2977 100 3000 create_new_age:reactor_rod if data block 2977 100 3000 fuel unless data block 2976 100 3000 contents[0] unless data block 2976 101 3000 Items[0] if data block 2980 100 3000 {fuel:0} run say cna_slots_funding_custody_complete
 reject-log (?i)panicked|trapped|failed to register|dependencies missing|settlement requires recovery
 stop
