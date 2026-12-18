@@ -1272,7 +1272,21 @@ impl Blocks {
         controller: Option<Pos>,
         previous: Frame,
     ) -> bool {
-        if !self.place_structure(world, checks, transform, controller) {
+        self.place_with_auxiliary(world, checks, transform, controller, previous, &[])
+    }
+
+    /// Place the body and its already-validated, entityless actuator cells in
+    /// the same host block-write batch. Auxiliary cells must not overlap cargo.
+    pub(crate) fn place_with_auxiliary(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        transform: StructureTransform,
+        controller: Option<Pos>,
+        previous: Frame,
+        auxiliary: &[BlockUpdate],
+    ) -> bool {
+        if !self.place_structure_with_auxiliary(world, checks, transform, controller, auxiliary) {
             return false;
         }
         if let Some(actors) = &self.bell_actors {
@@ -1289,6 +1303,17 @@ impl Blocks {
         transform: StructureTransform,
         controller: Option<Pos>,
     ) -> bool {
+        self.place_structure_with_auxiliary(world, checks, transform, controller, &[])
+    }
+
+    fn place_structure_with_auxiliary(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        transform: StructureTransform,
+        controller: Option<Pos>,
+        auxiliary: &[BlockUpdate],
+    ) -> bool {
         let mut targets: Vec<_> = self
             .block_list
             .iter()
@@ -1297,8 +1322,18 @@ impl Blocks {
                 (Some(pos) != controller).then_some((pos, block))
             })
             .collect();
+        if !auxiliary.is_empty() {
+            let mut occupied: HashSet<_> = targets.iter().map(|&(pos, _)| pos).collect();
+            if auxiliary
+                .iter()
+                .any(|update| !occupied.insert(update.position))
+            {
+                return false;
+            }
+        }
         if targets.is_empty() {
-            return true;
+            return auxiliary.is_empty()
+                || world.write_with_neighbor_shapes(auxiliary) == auxiliary.len();
         }
         // Restore support blocks before the faces they carry.
         targets.sort_by_key(|&(_, block)| {
@@ -1309,6 +1344,14 @@ impl Blocks {
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
+        let auxiliary_positions: Vec<_> = auxiliary.iter().map(|update| update.position).collect();
+        let mut auxiliary_before = vec![UNLOADED_STATE; auxiliary_positions.len()];
+        if !auxiliary_positions.is_empty()
+            && (!world.read(&auxiliary_positions, &mut auxiliary_before)
+                || auxiliary_before.contains(&UNLOADED_STATE))
+        {
+            return false;
+        }
         let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
         let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
             return false;
@@ -1324,7 +1367,7 @@ impl Blocks {
         };
         let mut tilted_doors = Vec::new();
         let mut addon_settlements = Vec::new();
-        let Some((place, saved_entities)) = targets
+        let Some((mut place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
             .map(|((position, block), &previous)| {
@@ -1492,6 +1535,9 @@ impl Blocks {
             };
             glue_placed.push(id);
         }
+        // Cargo NBT remains aligned with the prefix; auxiliary cells have no
+        // block entities and are never restored by the loop below.
+        place.extend_from_slice(auxiliary);
         if world.write_with_neighbor_shapes(&place) != place.len() {
             for id in glue_placed {
                 glue::discard(world, id);
@@ -1528,6 +1574,7 @@ impl Blocks {
                 let rollback: Vec<_> = positions
                     .iter()
                     .zip(destination)
+                    .chain(auxiliary_positions.iter().zip(auxiliary_before))
                     .map(|(&position, state)| BlockUpdate {
                         position,
                         state,
