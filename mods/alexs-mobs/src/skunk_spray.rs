@@ -107,6 +107,7 @@ pub(super) fn stack(id: &str) -> Option<Vec<u8>> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let c = content::require().map_err(missing)?;
+    c.require_block_itemless().map_err(missing)?;
     let mut variants = Vec::new();
     for mask in 1..64 {
         for age in 0..=3 {
@@ -148,6 +149,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    // The release registers this transient residue as a block, not a BlockItem.
+    c.set_block_itemless(reg, SPRAY, None)?;
     let bytes = fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), Value::String("minecraft:glass_bottle".into())),
         (
@@ -267,8 +270,8 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.stack.shrink(1);
     }
     ctx.give(&empty);
-    // ItemStinkBottle.java:18–28 delegates to BlockItem.place; the
-    // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39–41).
+    // ItemStinkBottle.java:18-28 delegates to BlockItem.place; the
+    // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39-41).
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
