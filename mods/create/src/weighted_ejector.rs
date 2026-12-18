@@ -582,6 +582,36 @@ fn prepare_arrival(
     })
 }
 
+// A denial is a release destination decision, not a failed CAS. Guard the
+// exact unchanged recipient in the same source/ground journal so a race or
+// unavailable output service cannot silently become a drop.
+fn prepare_refusal(
+    kinetics: &crate::kinetics::Kinetics,
+    states: &crate::StateIds,
+    destination: moddedmc_api::Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+) -> Option<Arrival> {
+    let refused = if crate::depot::is_depot(states, expected.state) {
+        crate::depot::weighted_arrival_refused(kinetics, destination, expected)
+    } else if let Some(crate::kinetics::Kind::WeightedEjector(facing)) = states.kind(expected.state)
+    {
+        let (_, mut target) = load(expected, facing)?;
+        let natural = TransportedItemStack::new(item.clone()).max_count();
+        natural > 0 && count(item) > 0 && target.admit(item, natural, true) == 0
+    } else {
+        false
+    };
+    if !refused || count(item) <= 0 {
+        return None;
+    }
+    Some(Arrival {
+        depot: None,
+        replacement: expected.nbt.clone(),
+        remainder: Some(fastnbt::to_bytes(item).ok()?),
+    })
+}
+
 fn deliver_arrival(
     world: moddedmc_api::content::World<'_>,
     source: moddedmc_api::Pos,
@@ -722,7 +752,10 @@ pub(crate) fn tick(
         let settle = next.first_due(|index, flight| {
             let destination = flight.target.block_pos(pos)?;
             let target = world.entity_snapshot(destination)?;
-            let arrival = prepare_arrival(kinetics, states, destination, &target, &flight.item)?;
+            let arrival = prepare_arrival(kinetics, states, destination, &target, &flight.item)
+                .or_else(|| {
+                    prepare_refusal(kinetics, states, destination, &target, &flight.item)
+                })?;
             let (settled, retired) = next.prepare_settlement(index)?;
             let source_bytes = encode(fields.clone(), &settled)?;
             Some((settled, retired, destination, target, arrival, source_bytes))

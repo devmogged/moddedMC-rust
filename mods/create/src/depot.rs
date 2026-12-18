@@ -1010,6 +1010,20 @@ pub(crate) fn prepare_weighted_arrival(
     Some((next, bytes))
 }
 
+/// A known denied Depot input has a durable occupied preimage and no pending
+/// cache write; corrupt/stale/dirty data is not permission to emit ground output.
+pub(crate) fn weighted_arrival_refused(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+) -> bool {
+    !kinetics
+        .depots
+        .get(&pos)
+        .is_some_and(|depot| depot.dirty || !depot.is_occupied())
+        && DepotBehaviour::decode(&expected.nbt).is_some_and(|depot| depot.is_occupied())
+}
+
 /// The journal needs the complete cell image, not the partial payload of
 /// World::set_entity. A weighted arrival changes only the Depot's held slot.
 fn weighted_arrival_image(expected: &[u8], held: &TransportedItemStack) -> Option<Vec<u8>> {
