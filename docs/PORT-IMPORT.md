@@ -1347,18 +1347,68 @@ Both modes check dependencies for each selected package set. The source build re
 
 Use `--pack-boot` on current releases to test the selected packages together. It loads only the named
 ports and explicit package additions. A neighboring archive never grants permission to run it.
-For repeated server runs, `--with-pack` expands a trusted local JSON array of unique package
-names into `--with-package` arguments. Replay records the expanded names, so edits to the
-list cannot change a saved command. Use the [32-package BUJA set](../tests/fixtures/port-import/buja-integrated.json)
-with either `--pack-boot` or the same scenario that passed in isolation. It needs an assembled
-directory including private packages. It covers the listed packages only.
+For repeated server runs, `--with-pack` expands a trusted JSON list or a workspace
+`packs/<name>/pack.toml` into `--with-package` arguments. Replay records the expanded names,
+not the file. A workspace pack must use only local `path` entries matching the unique Cargo
+package in `mods/*`. Paths are checked, not followed; registry sources are not supported.
+
+- For the [public BUJA source pack](../packs/buja/pack.toml), use
+  `--verify-actions --pack-boot --with-pack packs/buja/pack.toml --list-scenarios --json`
+  after the release input. This checks the 32-package graph without building or starting a server.
+- The [33-package integrated list](../tests/fixtures/port-import/buja-integrated.json) is a
+  different selection, not a superset. It includes private packages and requires an assembled
+  package directory. Either selection can also accompany a scenario that passed in isolation.
+
 Use `--list-scenarios --json` first to read package IDs and dependencies without launching anything.
 Missing providers, duplicate declarations, self-dependencies and cycles block the run. Supply missing
 providers explicitly and inspect the reported graph before running trusted native code.
 
+Add `--packaged-assets-only` to `--pack-boot` to check assets without original-release JARs.
+The pinned host's package-only mode skips both explicit JAR sources and ancestor cache discovery.
+The build uses the same selected native packages; input releases still identify those packages
+and are never copied into the trial. Listing and results record `asset_mode`, and replay preserves
+the flag. Without it, ordinary asset discovery and any existing environment overrides stay in
+effect. A clean assisted boot does not prove package-only readiness.
+
 The generated scenario requires every package to load on each of two boots. The same player joins
 both times. Three marked emeralds must survive the stop and restart, with their data intact on the
-server and the correct count in the client's hotbar. A pass checks startup and player persistence.
+server and the correct count in the client's hotbar. This check always runs fresh and
+retains the raw server log as `server.log` beside the scenario transcript. Each boot must
+stage the selected package hashes and report the same loaded IDs. New WARN, ERROR or FATAL
+messages fail with the boot number and log line. The report retains both launches' hashes,
+loaded IDs and warning/error counts even if the first boot produced a new warning. Review
+the first eight unexpected messages per boot in the report and the full hashed log for the rest.
+When the log marks shutdown, `shutdown` records the largest observed generation queue, counts
+world-join timeouts and task wait notices separately, and cites save and stop lines when present.
+An unobserved queue is unknown, not zero. A completed save does not waive shutdown warnings
+or prove all world data is correct.
+If an assertion aborts before capture, review of the retained log (up to 32 MiB) may record up to
+two partial boot receipts and the log hash. The original failure remains the result, even if those receipts
+contain both package lists. No served archive is inspected in this fallback.
+For the host's missing-assets warning, `placeholder_refs` reports up to eight generated JSON
+paths containing a literal placeholder reference, excluding the built-in placeholder model.
+The reader checks the served SHA-1 against the exact local ZIP before the temporary world is
+removed. Archive and aggregate JSON scans are each limited to 128 MiB, in addition to the
+importer's entry and per-member limits. No archive bytes are saved. Missing, ambiguous,
+invalid and over-limit evidence is reported as unavailable. Zero matches only means no
+literal reference was found; the warning still fails the boot.
+For a flagged `assets/<namespace>/models/item/<name>.json` path, optionally review its
+source on the exact local release without replaying the server:
+
+```sh
+python scripts/port_boot_assets.py cache/release.jar --sha256 <release-sha256> <flagged-item-model-path>
+```
+
+Use the release digest from the verification inputs. This reuses the art resolver to report
+missing named source dependencies (or unresolved metadata) for up to eight selected item models.
+It reads model JSON, never copies texture bytes, and does not edit the boot result. The report
+describes only the specified source JAR, not the asset provider the server chose or what ships
+in the native package.
+
+The reviewed exceptions cover Pumpkin's
+development banner, noninteractive logging, creating the first world and one specific offline
+key-fetch error for disabled Bedrock. They do not apply to other scenarios.
+A pass checks startup and player persistence.
 Run the individual mechanics and client checks separately.
 
 Quote a wildcard to discover scenarios by the packages they actually load. A shared fixture runs once, even when several subjects or patterns match. `--list-scenarios` checks the fixture declarations and package availability without starting a server. A missing package or an old cache path leaves that discovered case blocked and returns a nonzero status. Other runnable cases still run when the listing flag is removed. An exact name must be a valid native fixture, and each pattern must match a subject. Use a current release manifest without `against` for scenario selection.
