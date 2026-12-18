@@ -278,7 +278,7 @@ fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Resul
         io::Error::new(
             error.kind(),
             format!(
-                "resource pack catalog {operation} '{}': {error}",
+                "resource pack file {operation} '{}': {error}",
                 path.display()
             ),
         )
@@ -290,7 +290,9 @@ fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Resul
         let name = path
             .file_name()
             .filter(|_| path.parent() == Some(dir))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid catalog path"))?;
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid pack cache path")
+            })?;
         let directory =
             fs::canonicalize(dir).map_err(|error| context("resolve cache for", error))?;
         let destination = directory.join(name);
