@@ -118,6 +118,8 @@ client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[3.5,150,-1.2],"yaw":0,"pitch":17}
 client wait_chunks
+# A cold harness boots frozen; advance the server's normal display hydration.
+tick 5
 client wait_ticks {"ticks":10}
 cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}] unless data entity TestClient Inventory[{Slot:2b}]
 expect ^Test passed
