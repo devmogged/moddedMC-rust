@@ -1,0 +1,101 @@
+# Observe ordinary signs before and after a real upright bearing quarter-turn.
+# Review both sides of the standing board. The attached wall board's back is
+# occluded by its support; verify that side's exact text separately on the server.
+# No assertion about text rendered on a moving body.
+seed 606
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 156 5 minecraft:air
+cmd setblock 0 150 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 150 0 0
+expect ^create:creative_motor.*at 0 150 0 Speed=0\s
+cmd setblock 0 151 0 create:mechanical_bearing[facing=up]
+# The wall sign and standing sign share the same solid bearing cargo anchor.
+cmd setblock 0 152 0 minecraft:cobblestone
+cmd setblock 0 153 0 minecraft:oak_sign[rotation=2,waterlogged=false]
+cmd setblock 1 152 0 minecraft:oak_wall_sign[facing=east,waterlogged=false]
+cmd data merge block 0 153 0 {front_text:{messages:[{text:"Standing front"},{text:""},{text:""},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:"Standing back"},{text:""},{text:""},{text:""}],color:"blue"},is_waxed:1b}
+cmd data merge block 1 152 0 {front_text:{messages:[{text:"Wall front"},{text:""},{text:""},{text:""}],color:"green"},back_text:{messages:[{text:"Wall back"},{text:""},{text:""},{text:""}],color:"purple",has_glowing_text:1b},is_waxed:1b}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 0 153 0 minecraft:oak_sign[rotation=2,waterlogged=false] if block 1 152 0 minecraft:oak_wall_sign[facing=east,waterlogged=false] if data block 0 153 0 {front_text:{color:"red",has_glowing_text:1b},back_text:{color:"blue"},is_waxed:1b} if data block 1 152 0 {front_text:{color:"green"},back_text:{color:"purple",has_glowing_text:1b},is_waxed:1b} run say upright_sign_client_setup
+expect \bupright_sign_client_setup$
+cmd data get block 0 153 0 front_text.messages[0]
+expect following block data: .*Standing front
+cmd data get block 0 153 0 back_text.messages[0]
+expect following block data: .*Standing back
+cmd data get block 1 152 0 front_text.messages[0]
+expect following block data: .*Wall front
+cmd data get block 1 152 0 back_text.messages[0]
+expect following block data: .*Wall back
+client camera {"pos":[-1.6,152,2.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-before-standing-front","hide_hud":true}
+client camera {"pos":[2.6,152,-1.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-before-standing-back","hide_hud":true}
+client camera {"pos":[3.1,151,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,152.65,0.5]}
+client screenshot {"name":"upright-sign-before-wall-front","hide_hud":true}
+cmd kinetics 0 150 0 5
+tick 45
+cmd data get block 0 151 0 Bearing.Angle
+expect following block data: [6-9][0-9](\.[0-9]+)?f$
+cmd execute if block 0 153 0 minecraft:air if block 1 152 0 minecraft:air if data block 0 151 0 {Bearing:{Running:1b,Contraption:{Blocks:{Palette:[{Name:"minecraft:oak_sign"},{Name:"minecraft:oak_wall_sign"}]}}}} run say upright_sign_client_capture
+expect \bupright_sign_client_capture$
+cmd kinetics 0 150 0 0
+tick 15
+cmd execute if block 0 153 0 minecraft:oak_sign[rotation=14,waterlogged=false] if block 0 152 -1 minecraft:oak_wall_sign[facing=north,waterlogged=false] if block 1 152 0 minecraft:air if data block 0 153 0 {front_text:{color:"red",has_glowing_text:1b},back_text:{color:"blue"},is_waxed:1b} if data block 0 152 -1 {front_text:{color:"green"},back_text:{color:"purple",has_glowing_text:1b},is_waxed:1b} run say upright_sign_client_settled
+expect \bupright_sign_client_settled$
+cmd data get block 0 153 0 front_text.messages[0]
+expect following block data: .*Standing front
+cmd data get block 0 153 0 back_text.messages[0]
+expect following block data: .*Standing back
+cmd data get block 0 152 -1 front_text.messages[0]
+expect following block data: .*Wall front
+cmd data get block 0 152 -1 back_text.messages[0]
+expect following block data: .*Wall back
+client camera {"pos":[2.6,152,2.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-after-standing-front","hide_hud":true}
+client camera {"pos":[-1.6,152,-1.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-after-standing-back","hide_hud":true}
+client camera {"pos":[0.5,151,-3.1],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,152.65,-0.5]}
+client screenshot {"name":"upright-sign-after-wall-front","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 0 153 0 minecraft:oak_sign[rotation=14,waterlogged=false] if block 0 152 -1 minecraft:oak_wall_sign[facing=north,waterlogged=false] if block 1 152 0 minecraft:air if data block 0 153 0 {front_text:{color:"red",has_glowing_text:1b},back_text:{color:"blue"},is_waxed:1b} if data block 0 152 -1 {front_text:{color:"green"},back_text:{color:"purple",has_glowing_text:1b},is_waxed:1b} run say upright_sign_client_cold
+expect \bupright_sign_client_cold$
+cmd data get block 0 153 0 front_text.messages[0]
+expect following block data: .*Standing front
+cmd data get block 0 153 0 back_text.messages[0]
+expect following block data: .*Standing back
+cmd data get block 0 152 -1 front_text.messages[0]
+expect following block data: .*Wall front
+cmd data get block 0 152 -1 back_text.messages[0]
+expect following block data: .*Wall back
+client camera {"pos":[2.6,152,2.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-cold-standing-front","hide_hud":true}
+client camera {"pos":[-1.6,152,-1.6],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,153.65,0.5]}
+client screenshot {"name":"upright-sign-cold-standing-back","hide_hud":true}
+client camera {"pos":[0.5,151,-3.1],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,152.65,-0.5]}
+client screenshot {"name":"upright-sign-cold-wall-front","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
