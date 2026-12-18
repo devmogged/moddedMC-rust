@@ -14,8 +14,20 @@ use std::{
 
 #[derive(Default)]
 struct Root {
+    owner: Option<u64>,
     last: Option<u8>,
     dirty: bool,
+}
+
+impl Root {
+    fn observe(&mut self, owner: u64) {
+        if self.owner != Some(owner) {
+            // TileMain starts each new block entity with lastComparatorSignal=-1.
+            self.owner = Some(owner);
+            self.last = None;
+            self.dirty = true;
+        }
+    }
 }
 static ROOTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, Root>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -30,6 +42,13 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     }
     let store = crate::live(api, world);
     inventory::comparator_signal(&store, &net).unwrap_or(0)
+}
+
+fn owner_at(api: Runtime, world: World<'_>, pos: Pos) -> Option<u64> {
+    let owner = world.entity_snapshot(pos)?;
+    blocks::node(api.content, owner.state)
+        .is_some_and(|node| node.role == Role::Root)
+        .then_some(owner.incarnation)
 }
 
 pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
@@ -110,19 +129,59 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
         due
     };
     for pos in due {
+        let Some(owner) = owner_at(api, world, pos) else {
+            continue;
+        };
         let value = signal(api, world, pos);
-        let changed = ROOTS
+        if owner_at(api, world, pos) != Some(owner) {
+            continue;
+        }
+        let should_notify = ROOTS
             .lock()
             .ok()
             .and_then(|mut roots| {
                 let root = roots.get_mut(dimension)?.get_mut(&pos)?;
-                let changed = root.last != Some(value);
-                root.last = Some(value);
-                Some(changed)
+                root.observe(owner);
+                Some(root.last != Some(value))
             })
             .unwrap_or(false);
-        if changed {
-            world.update_comparator_output(pos);
+        if !should_notify {
+            continue;
         }
+        let delivered = world.update_comparator_output(pos);
+        let same_owner = owner_at(api, world, pos) == Some(owner);
+        if let Ok(mut roots) = ROOTS.lock()
+            && let Some(root) = roots
+                .get_mut(dimension)
+                .and_then(|current| current.get_mut(&pos))
+            && root.owner == Some(owner)
+        {
+            if delivered && same_owner {
+                root.last = Some(value);
+            } else {
+                root.dirty = true;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_signal_requires_publication_for_replacement_root() {
+        let mut root = Root {
+            owner: Some(8),
+            last: Some(5),
+            ..Root::default()
+        };
+        root.observe(8);
+        assert_eq!(root.last, Some(5));
+        assert!(!root.dirty);
+        root.observe(9);
+        assert_eq!(root.owner, Some(9));
+        assert_eq!(root.last, None);
+        assert!(root.dirty);
     }
 }

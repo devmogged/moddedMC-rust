@@ -1,0 +1,37 @@
+# A replacement Storage Root must publish comparator occupancy for its own lifetime.
+mods target/mods/storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 storagenetwork:master
+cmd setblock 1026 100 1025 storagenetwork:storage_kabel
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd setblock 1024 100 1025 minecraft:comparator[facing=east]
+cmd setblock 1023 100 1025 minecraft:redstone_lamp
+await-cmd 10 ^Test passed && execute if block 1026 100 1025 storagenetwork:storage_kabel[west=cable,east=inventory]
+cmd item replace block 1027 100 1025 container.0 with minecraft:diamond[minecraft:custom_data={RootOwnerCheck:29}] 7
+await-cmd 20 following block data: 1$ && data get block 1024 100 1025 OutputSignal
+await-cmd 10 ^Test passed && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true]
+cmd setblock 1025 100 1025 minecraft:air
+await-cmd 10 following block data: 0$ && data get block 1024 100 1025 OutputSignal
+await-cmd 10 ^Test passed && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false]
+cmd setblock 1025 100 1025 storagenetwork:master
+await-cmd 10 ^1025, 100, 1025 has the following block data: && data get block 1025 100 1025
+await-cmd 20 following block data: 1$ && data get block 1024 100 1025 OutputSignal
+await-cmd 10 \bssn_root_replaced$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RootOwnerCheck:29}}}]} run say ssn_root_replaced
+stop
+start
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1021 99 1030 if loaded 1031 105 1021 if loaded 1031 105 1030
+await-cmd 20 following block data: 1$ && data get block 1024 100 1025 OutputSignal
+await-cmd 10 \bssn_root_cold$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RootOwnerCheck:29}}}]} run say ssn_root_cold
+cmd item replace block 1027 100 1025 container.0 with minecraft:air
+await-cmd 20 following block data: 0$ && data get block 1024 100 1025 OutputSignal
+await-cmd 10 ^Test passed && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false] unless data block 1027 100 1025 Items[0]
+reject (?i)panicked|trapped
+stop
