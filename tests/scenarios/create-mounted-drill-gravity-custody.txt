@@ -20,13 +20,13 @@ cmd setblock 2581 101 2579 minecraft:chest[facing=north,type=single,waterlogged=
 cmd item replace block 2581 101 2579 container.26 with minecraft:emerald[minecraft:custom_data={Marker:29}] 13
 cmd setblock 2583 102 2580 minecraft:oak_planks
 cmd setblock 2583 103 2580 minecraft:sand
-cmd setblock 2583 104 2580 minecraft:gravel
-await-cmd 8 \bdrill_gravity_preimage$ && execute if block 2583 102 2580 minecraft:oak_planks if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:gravel if data block 2581 101 2579 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_preimage
+cmd setblock 2583 104 2580 minecraft:red_sand
+await-cmd 8 \bdrill_gravity_preimage$ && execute if block 2583 102 2580 minecraft:oak_planks if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:red_sand if data block 2581 101 2579 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_preimage
 cmd tick rate 5
 cmd kinetics 2580 100 2580 -128
 await-cmd 30 \bdrill_gravity_top_first$ && execute if block 2583 102 2580 minecraft:oak_planks if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:air if block 2581 101 2579 minecraft:air run say drill_gravity_top_first
 cmd tick rate 20
-await-cmd 30 \bdrill_gravity_settled_once$ && execute if block 2580 101 2580 create:sticky_mechanical_piston[state=extended] if block 2583 102 2580 minecraft:air if block 2583 103 2580 minecraft:air if block 2583 104 2580 minecraft:air if data block 2584 101 2579 {Items:[{id:"minecraft:gravel",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:oak_planks",count:1},{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_settled_once
+await-cmd 30 \bdrill_gravity_settled_once$ && execute if block 2580 101 2580 create:sticky_mechanical_piston[state=extended] if block 2583 102 2580 minecraft:air if block 2583 103 2580 minecraft:air if block 2583 104 2580 minecraft:air if data block 2584 101 2579 {Items:[{id:"minecraft:red_sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:oak_planks",count:1},{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_settled_once
 bot expect entity minecraft:item near 2583.5 102.5 2580.5 within 5 count 0
 await 8 ^\[bot\] expect entity ok minecraft:item .*\(0 visible\)
 bot quit
@@ -35,7 +35,7 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 20 \bdrill_gravity_cold_custody$ && execute if loaded 2584 101 2579 if block 2581 101 2579 minecraft:air if block 2583 102 2580 minecraft:air if block 2583 103 2580 minecraft:air if block 2583 104 2580 minecraft:air if data block 2584 101 2579 {Items:[{id:"minecraft:gravel",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:oak_planks",count:1},{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_cold_custody
+await-cmd 20 \bdrill_gravity_cold_custody$ && execute if loaded 2584 101 2579 if block 2581 101 2579 minecraft:air if block 2583 102 2580 minecraft:air if block 2583 103 2580 minecraft:air if block 2583 104 2580 minecraft:air if data block 2584 101 2579 {Items:[{id:"minecraft:red_sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:oak_planks",count:1},{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_cold_custody
 bot expect entity minecraft:item near 2583.5 102.5 2580.5 within 5 count 0
 await 8 ^\[bot\] expect entity ok minecraft:item .*\(0 visible\)
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
