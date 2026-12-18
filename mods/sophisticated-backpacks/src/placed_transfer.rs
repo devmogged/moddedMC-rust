@@ -210,7 +210,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     interaction.on_use_block(reg, block_click)
 }
 
-fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
+pub(super) fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
     player.view().is_some_and(|v| {
         let eye = [
             v.position[0],
