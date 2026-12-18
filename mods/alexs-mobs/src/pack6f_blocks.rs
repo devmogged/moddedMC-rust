@@ -7,6 +7,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, CollisionBox, ContentEvent, EntitySnapshot, Placement,
         ShapeBox, State, World, WorldExtension,
     },
+    effects,
     entities::{self, ENTITY_LIVING},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     item_input::{self, HopperTransfer, Offer},
@@ -26,6 +27,9 @@ pub const EFFIGY: &str = "alexsmobs:void_worm_effigy";
 pub const RESIDUE: &str = "alexsmobs:ender_residue";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
+const CAPSID_SCARE_TICKS: u16 = 160;
+const CAPSID_SCARE_ROLL: u64 = 100;
+const CAPSID_SCARE_SOUND: &str = "alexsmobs:mosquito_capsid_convert";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
@@ -41,7 +45,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     block_output::require_positioned()?;
     multi_entity_cas::require()?;
     stacks::require()?.require_extension(stacks::StacksExtension::Match)?;
-    moddedmc_api::effects::require()?.require_particle_options()?;
+    effects::require()?.require_particle_options()?;
     let physics = block_physics::require()?;
     physics.require_step()?;
     physics.require_land()?;
@@ -583,6 +587,9 @@ struct Capsid {
     #[serde(skip_serializing_if = "Option::is_none")]
     stack: Option<super::MobNbt>,
     transform: u16,
+    // The mod keeps a committed conversion timer over reboot; keep its mode with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    scare: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capsid_recipe: Option<super::capsid_recipes::Binding>,
 }
@@ -594,9 +601,32 @@ impl Capsid {
         };
         current.remove("stack");
         current.remove("capsid_recipe");
+        current.remove("scare");
         current.extend(fields);
         fastnbt::to_bytes(&current).ok()
     }
+    fn ready(&self, duration: u16) -> bool {
+        let duration = if self.scare {
+            duration.max(CAPSID_SCARE_TICKS)
+        } else {
+            duration
+        };
+        self.transform > duration
+    }
+
+    fn advance_transform(
+        &mut self,
+        forced: impl FnOnce() -> bool,
+        roll: impl FnOnce() -> u64,
+    ) -> bool {
+        // The released tile checks the second active tick before incrementing.
+        // The separate mod draw never advances the world's remainder RNG stream.
+        let play_scare = self.transform == 1 && (forced() || roll() == 0);
+        self.scare |= play_scare;
+        self.transform += 1;
+        play_scare
+    }
+
     fn conversion(&self, result: &str, result_count: i32) -> Option<(Self, Option<super::MobNbt>)> {
         let original = self.stack.as_ref()?;
         let Value::Int(count) = original.get("count")? else {
@@ -615,8 +645,7 @@ impl Capsid {
                 ("id".into(), Value::String(result.into())),
                 ("count".into(), Value::Int(result_count)),
             ])),
-            transform: 0,
-            capsid_recipe: None,
+            ..Self::default()
         };
         Some((converted, remainder))
     }
@@ -663,10 +692,14 @@ impl Capsid {
         received.insert("count".into(), Value::Int(count));
 
         Some((
-            Self::default(),
+            Self {
+                scare: self.scare,
+                ..Self::default()
+            },
             Self {
                 stack: Some(received),
                 transform,
+                scare: upper.scare,
                 ..Self::default()
             },
         ))
@@ -1139,11 +1172,26 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
             continue;
         };
-        // The source converts when transformTime exceeds the recipe duration.
-        if data.transform <= recipe.duration {
-            data.transform += 1;
-            if let Some(after) = data.replacement(&snapshot) {
-                world.compare_entity(pos, &snapshot, &after);
+        // The source converts only when transformTime exceeds its effective duration.
+        if !data.ready(recipe.duration) {
+            let play_scare = data.advance_transform(
+                || super::config::seasons().april_fools,
+                || super::random(CAPSID_SCARE_ROLL),
+            );
+            if let Some(after) = data.replacement(&snapshot)
+                && world.compare_entity(pos, &snapshot, &after)
+                && play_scare
+                && let Ok(fx) = effects::require()
+            {
+                // A stale cell edit must not publish a sound for a transition that did not commit.
+                fx.play_sound(
+                    world,
+                    center(pos),
+                    CAPSID_SCARE_SOUND,
+                    effects::SOUND_BLOCKS,
+                    1.,
+                    1.,
+                );
             }
             continue;
         }
@@ -1236,8 +1284,55 @@ mod capsid_conservation_tests {
                 ),
             ])),
             transform: 121,
-            capsid_recipe: None,
+            ..Capsid::default()
         }
+    }
+
+    #[test]
+    fn scare_gates_only_the_second_active_tick_and_preserves_the_long_recipe_deadline() {
+        let mut short = Capsid::default();
+        assert!(!short.advance_transform(|| panic!("first tick"), || panic!("first tick")));
+        assert_eq!(short.transform, 1);
+        assert!(short.advance_transform(|| true, || panic!("forced mode does not roll")));
+        assert_eq!(short.transform, 2);
+        assert!(!short.advance_transform(|| panic!("third tick"), || panic!("third tick")));
+        for (tick, ready_short, ready_long) in [
+            (121, false, false),
+            (160, false, false),
+            (161, true, false),
+            (200, true, false),
+            (201, true, true),
+        ] {
+            short.transform = tick;
+            assert_eq!(short.ready(120), ready_short);
+            assert_eq!(short.ready(200), ready_long);
+        }
+    }
+
+    #[test]
+    fn scare_random_control_and_saved_timer_compatibility() {
+        let mut false_draw = input(2);
+        false_draw.transform = 1;
+        assert!(!false_draw.advance_transform(|| false, || 99));
+        assert!(!false_draw.scare);
+        let old_shape: super::super::MobNbt =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&false_draw).unwrap()).unwrap();
+        assert!(!old_shape.contains_key("scare"));
+        let mut one_in_a_hundred = input(2);
+        one_in_a_hundred.transform = 1;
+        assert!(one_in_a_hundred.advance_transform(|| false, || 0));
+        let mut resumed: Capsid =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&one_in_a_hundred).unwrap()).unwrap();
+        assert_eq!(resumed.transform, 2);
+        assert!(resumed.scare);
+        resumed.transform = 121;
+        assert!(false_draw.ready(1));
+        false_draw.transform = 121;
+        assert!(false_draw.ready(120));
+        assert!(!resumed.ready(120));
+        let (converted, _remainder) = resumed.conversion("alexsmobs:mysterious_worm", 1).unwrap();
+        assert!(!converted.scare);
+        assert_eq!(converted.transform, 0);
     }
 
     #[test]

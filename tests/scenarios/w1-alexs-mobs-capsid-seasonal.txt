@@ -1,0 +1,83 @@
+# Alex's Mobs 1.22.9: force the exact seasonal predicate and observe two timed recipes, one non-recipe and committed sound packets.
+# Proof of deterministic forced time, not the 1-in-100 outcome distribution, rendered assets, or arbitrary crash recovery.
+# Run with the tracked force-seasons fixture, a new Java-only world, seed 23410, and simulation distance 4. Audit raw sound count (two, both before reboot).
+mods target/mods/alexs-mobs.mmc
+config-file ../fixtures/alexs-mobs-settings/force-seasons.json alexs-mobs/settings.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1025.5 185 1037.5
+cmd execute positioned 1025.5 185 1037.5 if entity @a[name=tester,distance=..0.25]
+await-all 25 \[bot\] teleported to .*x: 1025\.5, y: 185(?:\.0)?, z: 1037\.5 && ^Test passed\. Count: 1$
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 188 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1027 184 1024 1033 189 1035 minecraft:stone hollow
+cmd setblock 1030 185 1026 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1032 alexsmobs:capsid[facing=west]
+await-cmd 20 ^Test passed$ && execute if block 1030 184 1026 minecraft:stone if block 1029 185 1026 minecraft:air if block 1030 185 1026 alexsmobs:capsid if block 1029 185 1029 minecraft:air if block 1030 185 1029 alexsmobs:capsid if block 1029 185 1032 minecraft:air if block 1030 185 1032 alexsmobs:capsid
+cmd gamemode survival tester
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 0
+cmd tp tester 1028.5 185 1026.5
+cmd execute positioned 1028.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidScare:271}] 1
+await-cmd 20 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}}]} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}]
+bot use 1030 185 1026 west
+await-cmd 20 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:0s} unless data block 1030 185 1026 scare
+cmd tp tester 1028.5 185 1029.5
+cmd execute positioned 1028.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver[minecraft:custom_data={CapsidScare:272}] 1
+await-cmd 20 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}}]} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}]
+bot use 1030 185 1029 west
+await-cmd 20 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:0s} unless data block 1030 185 1029 scare
+cmd tp tester 1028.5 185 1032.5
+cmd execute positioned 1028.5 185 1032.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1032\.5 && ^Test passed\. Count: 1$
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={CapsidScare:273}] 1
+await-cmd 20 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}}]} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+bot use 1030 185 1032 west
+await-cmd 20 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare
+cmd tp tester 1025.5 185 1037.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 185 1037.5 if entity @a[name=tester,distance=..0.25]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:1s} unless data block 1030 185 1026 scare if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:1s} unless data block 1030 185 1029 scare if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+reject-log \[bot\] sound: alexsmobs:mosquito_capsid_convert$
+cmd tick sprint 1t
+await-all 30 commands\.tick\.sprint\.report && \[bot\] sound: alexsmobs:mosquito_capsid_convert$
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:2s,scare:1b} if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:2s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+cmd tick sprint 120t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:122s,scare:1b} if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:122s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+# The current port deliberately commits its timer across reboot. Keep its chosen timing mode too.
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 1030 185 1026 if loaded 1030 185 1032 if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:122s,scare:1b} if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:122s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+cmd tick sprint 39t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidScare:271}}},transform:161s,scare:1b} if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:161s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1026 scare if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:162s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+cmd tick sprint 39t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1026 scare if data block 1030 185 1029 {stack:{id:"alexsmobs:dimensional_carver",count:1,components:{"minecraft:custom_data":{CapsidScare:272}}},transform:201s,scare:1b} if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1026 scare if data block 1030 185 1029 {stack:{id:"alexsmobs:shattered_dimensional_carver",count:1},transform:0s} unless data block 1030 185 1029 scare if data block 1030 185 1032 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidScare:273}}},transform:0s} unless data block 1030 185 1032 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:271}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:272}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidScare:273}}}}] unless data entity tester Inventory[{Slot:0b}]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop
