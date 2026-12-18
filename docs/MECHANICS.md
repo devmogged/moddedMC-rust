@@ -99,6 +99,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Multiple name-filter destinations in one train schedule. The release gives each destination instruction its own name filter and wait group; the current name editor sets one named destination.
   [One-shot](../tests/scenarios/create-train-multiple-named-destinations.txt) and [repeating](../tests/scenarios/create-train-named-itinerary-cycle.txt) named itineraries now preserve distinct waits and authored order through a restart. The [Java editor check](../tests/client/create-train-multiple-named-destinations.txt) adds, edits and removes a second filter and reopens the carried itinerary after reconnect.
 - [ ] Player-selectable cyclic train schedules. The release schedule editor explicitly toggles and saves whether the itinerary repeats; the port currently infers cycling from a return path.
+- [ ] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds

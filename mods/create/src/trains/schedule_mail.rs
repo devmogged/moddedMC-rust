@@ -85,6 +85,8 @@ pub(super) struct ItemData {
     pub(super) following: Vec<Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) cycle_choice: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) saved_progress: Option<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) instructions: Vec<Instruction>,
     #[serde(default)]
@@ -106,6 +108,9 @@ impl ItemData {
                 )
                 && (data.following.is_empty() || data.station.is_some())
                 && (data.cycle_choice.is_none()
+                    || data.station.is_some()
+                    || data.station_filter.is_some())
+                && (data.saved_progress.is_none()
                     || data.station.is_some()
                     || data.station_filter.is_some())
                 && (data.following_filters.is_empty() || data.station_filter.is_some())
@@ -137,6 +142,12 @@ impl ItemData {
     fn current_stop(&self) -> Option<usize> {
         (!self.append && (self.station.is_some() || self.station_filter.is_some()))
             .then_some(self.following.len() + self.following_filters.len() + 1)
+    }
+
+    fn progress(&self) -> Option<usize> {
+        self.saved_progress
+            .zip(self.current_stop())
+            .map(|(index, count)| index.min(count - 1))
     }
 
     /// The stock dialog uses the latest destination by default, or an
@@ -213,6 +224,7 @@ impl ItemData {
         } else {
             self.station = Some(destination);
             self.following.clear();
+            self.saved_progress = None;
             if self.cycle_choice == Some(true) {
                 self.cycle_choice = None;
             }
@@ -233,7 +245,7 @@ impl ItemData {
         instructions: &[Instruction],
         condition: Option<Waits<Settings>>,
         stop_waits: &[StopWait],
-        cycle_choice: Option<bool>,
+        (cycle_choice, saved_progress): (Option<bool>, Option<usize>),
     ) -> Option<Vec<u8>> {
         if program.is_none()
             && named.is_none()
@@ -241,6 +253,7 @@ impl ItemData {
             && condition.is_none()
             && stop_waits.is_empty()
             && cycle_choice.is_none()
+            && saved_progress.is_none()
             && let [station] = destinations
         {
             return fastnbt::to_bytes(station).ok();
@@ -257,6 +270,7 @@ impl ItemData {
             following_filters,
             following: destinations.get(1..).unwrap_or_default().to_vec(),
             cycle_choice,
+            saved_progress,
             append: false,
             instructions: instructions.to_vec(),
             condition,
@@ -570,6 +584,22 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             });
         }
     }
+    if let Some(progress) = data.progress().filter(|progress| *progress > 0) {
+        let key = action("reset_progress");
+        let label = format!(
+            "Reset schedule progress (stop {})",
+            progress.saturating_add(1)
+        );
+        actions.insert(key.clone(), false);
+        rows.push(serde_json::json!({
+            "label":label, "icon":"create:schedule", "action":key, "close":true
+        }));
+        buttons.push(MenuButton {
+            label,
+            action: key,
+            tooltip: "Start again from the first authored destination".into(),
+        });
+    }
     if data.current_stop().is_some() && !data.stop_waits.is_empty() {
         let key = action("stop_sample");
         let label = "Set destination cargo filter";
@@ -688,7 +718,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             | "remove_filter",
             Some(_),
         )
-        | ("clear_condition" | "clear_stop_wait" | "append" | "repeat" | "one_shot", None)
+        | (
+            "clear_condition" | "clear_stop_wait" | "append" | "repeat" | "one_shot"
+            | "reset_progress",
+            None,
+        )
         | ("rename" | "throttle", _) => None,
         _ => return,
     };
@@ -711,6 +745,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.following.clear();
         data.following_filters.clear();
         data.cycle_choice = None;
+        data.saved_progress = None;
         data.instructions.clear();
         data.stop_waits.clear();
         data.append = false;
@@ -772,8 +807,16 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 entry.stop -= 1;
             }
         }
+        if let Some(progress) = &mut data.saved_progress
+            && index <= *progress
+        {
+            *progress -= 1;
+        }
         if data.station_filter.is_none() {
             data.cycle_choice = None;
+            data.saved_progress = None;
+        } else {
+            data.saved_progress = data.progress();
         }
         "Named destination removed"
     } else if op == "station_filter" {
@@ -784,6 +827,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if data.station_filter.replace(filter.to_owned()).is_none() {
             data.stop_waits.clear();
             data.cycle_choice = None;
+            data.saved_progress = None;
         }
         data.program = None;
         data.station = None;
@@ -805,6 +849,13 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         "Schedule instruction saved"
+    } else if op == "reset_progress" {
+        if data.progress().is_none_or(|progress| progress == 0) {
+            player.action_bar("Schedule is already at the first destination");
+            return;
+        }
+        data.saved_progress = Some(0);
+        "Schedule progress reset"
     } else if matches!(op, "repeat" | "one_shot") {
         if (data.station.is_none() && data.station_filter.is_none()) || data.append {
             player.action_bar("Finish selecting the destination first");
@@ -830,6 +881,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if data.station_filter.take().is_some() {
             data.following_filters.clear();
             data.cycle_choice = None;
+            data.saved_progress = None;
             data.stop_waits.clear();
         }
         "Use the schedule on a station to add a destination"
@@ -983,7 +1035,7 @@ mod name_destination_tests {
             &[],
             None,
             &[],
-            None,
+            (None, None),
         )
         .unwrap();
         let mut data = ItemData::decode(&bytes).unwrap();
