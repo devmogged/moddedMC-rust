@@ -123,6 +123,70 @@ fn ordinary_bucket(item: &Compound) -> Option<&str> {
     filters::item_id(item)
 }
 
+type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
+
+fn plan_cursor(column: Column, raw: &[u8], item: &Compound) -> Option<CursorExchange> {
+    if item.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let (stored_fluid, stored, capacity) = column.total()?;
+    if let Some((fluid, result, insert)) = ordinary_bucket(item).and_then(|bucket| {
+        let registry = fluid_world::require_registration().ok()?;
+        if bucket == EMPTY_BUCKET {
+            Some((
+                stored_fluid.to_owned(),
+                filled_bucket(registry, stored_fluid)?,
+                false,
+            ))
+        } else {
+            Some((
+                bucket_fluid(registry, bucket)?,
+                EMPTY_BUCKET.to_owned(),
+                true,
+            ))
+        }
+    }) {
+        if let (BUCKET, edits) = column.exchange(&fluid, BUCKET, insert)? {
+            return Some((fluid, insert, stack(&result)?, edits));
+        }
+        return None;
+    }
+
+    let provider = item_fluid::for_item(filters::item_id(item)?)?;
+    let tanks = provider.tanks(raw)?;
+    // A Storage column stores one bare fluid ID. Never discard provider fluid
+    // components or reinterpret an occupied, incompatible container as empty.
+    let (fluid, insert, limit) = if let Some(fluid) = tanks.iter().find_map(|t| t.fluid.as_ref()) {
+        if !fluid.components.is_empty() || (stored != 0 && stored_fluid != fluid.id) {
+            return None;
+        }
+        (fluid.clone(), true, capacity.saturating_sub(stored))
+    } else {
+        (
+            item_fluid::Fluid {
+                id: stored_fluid.to_owned(),
+                components: Vec::new(),
+            },
+            false,
+            stored,
+        )
+    };
+    if !valid_fluid(&fluid.id)
+        || fluid_world::require_registry()
+            .ok()?
+            .registry_id(&fluid.id)
+            .is_none()
+    {
+        return None;
+    }
+    let (amount, replacement) = provider.plan(raw, &fluid, limit, !insert)?;
+    if decode_stack(&replacement)?.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let (moved, edits) = column.exchange(&fluid.id, amount, insert)?;
+    (moved == amount).then_some((fluid.id, insert, replacement, edits))
+}
+
 pub(crate) fn exchange_cursor(
     world: World<'_>,
     player: &Player<'_>,
@@ -151,19 +215,7 @@ pub(crate) fn exchange_cursor(
         return None;
     }
     let item = decode_stack(&cursor)?;
-    let bucket = ordinary_bucket(&item)?;
-    let registry = fluid_world::require_registration().ok()?;
-    let insert = bucket != EMPTY_BUCKET;
-    let (fluid, result) = if insert {
-        (bucket_fluid(registry, bucket)?, EMPTY_BUCKET.to_owned())
-    } else {
-        let fluid = column.total()?.0;
-        (fluid.to_owned(), filled_bucket(registry, fluid)?)
-    };
-    let result = stack(&result)?;
-    let (BUCKET, edits) = column.exchange(&fluid, BUCKET, insert)? else {
-        return None;
-    };
+    let (fluid, insert, result, edits) = plan_cursor(column, &cursor, &item)?;
     let selected = physical.slots.get(usize::from(physical.selected))?;
     let participants = columns::changes(&edits);
     if !multi_entity_cas::require_menu().ok()?.compare(
