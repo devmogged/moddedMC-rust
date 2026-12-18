@@ -504,13 +504,21 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     Some(world.compare_state(pos, state, ids.colonies[kind][next]?))
 }
 
+fn allows_tilling_above(id: Option<&str>) -> bool {
+    // The release checks BlockState.isAir(), not specifically the default air block.
+    matches!(
+        id,
+        Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+    )
+}
+
 pub(super) fn till(args: &mut UseOnBlock<'_>) -> Option<UseResult> {
     let ids = states()?;
     let pos = args.position;
     let before = at(args.world, pos)?;
     if ids.soil != Some(before)
         || !args.item.ends_with("_hoe")
-        || at(args.world, above(pos)).and_then(block).as_deref() != Some("minecraft:air")
+        || !allows_tilling_above(at(args.world, above(pos)).and_then(block).as_deref())
     {
         return None;
     }
@@ -587,7 +595,22 @@ fn center(pos: Pos) -> [f64; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_COMPOST, States, compost_chance, compost_next_state};
+    use super::{MAX_COMPOST, States, allows_tilling_above, compost_chance, compost_next_state};
+
+    #[test]
+    fn rich_soil_tilling_checks_all_builtin_air_and_rejects_unknown_states() {
+        for air in ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"] {
+            assert!(allows_tilling_above(Some(air)));
+        }
+        for blocked in [
+            None,
+            Some("minecraft:glass"),
+            Some("minecraft:water"),
+            Some("test:cave_air"),
+        ] {
+            assert!(!allows_tilling_above(blocked));
+        }
+    }
 
     fn states() -> States {
         States {
