@@ -43,6 +43,7 @@ mod lanternfish_school;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod marine_snow;
 mod mob_catalog;
 mod neodymium;
 mod nuclear_furnace;
@@ -112,6 +113,7 @@ impl Mod for AlexsCaves {
         cave_signs::require(content)?;
         cave_devices::require(content)?;
         cave_fluids::require()?;
+        marine_snow::require()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;

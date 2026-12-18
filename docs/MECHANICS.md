@@ -22,6 +22,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Geothermal vent Radon bottling
 - [ ] Toxic Caves acid mixing and adjacent corrosion
   The [combined reaction](../tests/scenarios/alexscaves-acid-mix-corrosion.txt) checks that water conversion does not suppress horizontal corrosion and that barrel facing is retained.
+- [ ] Marine Snow restoration and Abyssal shell support
+  [Native](../tests/scenarios/alexscaves-abyssal-shell-restoration.txt) and [real-client](../tests/client/alexscaves-abyssal-shell-restoration.txt) cases passed on Windows, including dry refusal, source and separately isolated waterlogged-fence revival, exact marked hand debit, four-to-five mussel growth, cold reconnect, and loss of backing. The graphical run used the pinned local 2.0.2 release assets; it does not verify that the package bundles those assets. Random coral duplication, natural mussel growth and the growth visual event are separate.
 - [ ] Abyssal Chasm generation and creatures
   [Lanternfish](../tests/scenarios/alexscaves-lanternfish-baitball.txt): on the afde11fc host (Pumpkin 627586cc), all three marked fish moved from the higher daytime band to the lower midnight band; the isolated control stayed in its own enclosure. Natural spawning, client poses and exact daylight transitions remain open. [Tripodfish](../tests/scenarios/alexscaves-tripodfish-escape.txt): a marked fish took one damage and escaped the original position in water. Perch dimensions are implemented but not verified in game; the original path scorer and client pose are not claimed.
 - [ ] Abyssal Altar offerings and Deep One barter
