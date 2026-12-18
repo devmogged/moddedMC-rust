@@ -64,7 +64,7 @@ pub fn add_languages_from_archive(archive: &crate::mmc_archive::MmcArchive) {
     let mut entries: Vec<&str> = archive
         .asset_paths()
         .iter()
-        .map(String::as_str)
+        .map(Box::as_ref)
         .filter(|path| {
             path.strip_prefix("assets/")
                 .and_then(|rest| rest.split_once('/'))

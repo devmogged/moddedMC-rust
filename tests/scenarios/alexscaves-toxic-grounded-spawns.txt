@@ -1,0 +1,26 @@
+# Seed 12345. Observe natural spawns, never summon the tested mobs.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty hard
+cmd forceload add 2480 2176 2575 2271
+await-cmd 90 ^Test passed$ && execute if biome 2524 -32 2224 alexscaves:toxic_caves if loaded 2480 -32 2176 if loaded 2575 -32 2271
+cmd fill 2480 -33 2176 2575 -33 2271 minecraft:glowstone
+cmd fill 2480 -32 2176 2527 -28 2271 minecraft:air
+cmd fill 2528 -32 2176 2575 -28 2271 minecraft:air
+cmd fill 2480 -27 2176 2575 -27 2271 minecraft:stone
+botstart explorer
+await 30 \[bot\] joined as explorer
+cmd gamemode creative explorer
+cmd tp explorer 2524.5 -32 2224.5
+await 25 \[bot\] teleported to .*2524\.5.*2224\.5
+cmd gamerule minecraft:spawn_mobs true
+wait 8
+await-cmd 5 ^Test passed$ && execute unless entity @e[x=2488,y=-32,z=2184,dx=79,dy=4,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:brainiac"}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[x=2488,y=-32,z=2184,dx=79,dy=4,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:nucleeper"}}}]
+cmd fill 2480 -33 2176 2575 -33 2271 minecraft:stone
+await-cmd 120 following entity data: "alexscaves:brainiac"$ && data get entity @e[x=2480,y=-32,z=2176,dx=95,dy=4,dz=95,nbt={data:{moddedmc:{mob:"alexscaves:brainiac"}}},limit=1] data.moddedmc.mob
+await-cmd 120 following entity data: "alexscaves:nucleeper"$ && data get entity @e[x=2480,y=-32,z=2176,dx=95,dy=4,dz=95,nbt={data:{moddedmc:{mob:"alexscaves:nucleeper"}}},limit=1] data.moddedmc.mob
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop

@@ -1,0 +1,26 @@
+# Seed 12345. Observe natural spawns, never summon the tested mobs.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty hard
+cmd forceload add 6992 -2336 7087 -2241
+await-cmd 90 ^Test passed$ && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:glowstone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+botstart explorer
+await 30 \[bot\] joined as explorer
+cmd gamemode creative explorer
+cmd tp explorer 7036.5 -32 -2287.5
+await 25 \[bot\] teleported to .*7036\.5.*\-2287\.5
+cmd gamerule minecraft:spawn_mobs true
+wait 8
+await-cmd 5 ^Test passed$ && execute unless entity @e[x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:teletor"}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:boundroid"}}}]
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+await-cmd 120 following entity data: "alexscaves:teletor"$ && data get entity @e[x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95,nbt={data:{moddedmc:{mob:"alexscaves:teletor"}}},limit=1] data.moddedmc.mob
+await-cmd 120 following entity data: "alexscaves:boundroid"$ && data get entity @e[x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95,nbt={data:{moddedmc:{mob:"alexscaves:boundroid"}}},limit=1] data.moddedmc.mob
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop

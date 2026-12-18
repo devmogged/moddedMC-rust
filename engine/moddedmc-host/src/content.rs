@@ -8786,18 +8786,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 if state.is_vanilla() {
                     return false;
                 }
-                if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
-                    return content::is_lazy_entity(state);
-                }
-                runtime.overlays.contains_key(state.as_u32())
-                    || runtime
-                        .blocks
-                        .get(state.to_block().id.as_u16())
-                        .is_some_and(|block| {
-                            block.registered_door()
-                                || (!block.skip_tick_events()
-                                    && runtime.ticks.contains_key(&block.owner()))
-                        })
+                should_observe_state(
+                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    content::is_lazy_entity(state),
+                    runtime.overlays.contains_key(state.as_u32()),
+                    runtime.blocks.get(state.to_block().id.as_u16()),
+                    &runtime.ticks,
+                )
             })
             .map(BlockStateId::as_u32),
     );
@@ -10667,6 +10662,25 @@ fn prune_and_collect_pending_block_entities(
     (dropped, positions)
 }
 
+fn should_observe_state(
+    is_custom_entity: bool,
+    is_lazy_entity: bool,
+    has_overlay: bool,
+    block: Option<&RuntimeBlock>,
+    ticks: &BTreeMap<usize, abi::ContentTick>,
+) -> bool {
+    // Non-lazy custom block entities are already tracked via `observe_block_entity`.
+    // Lazy default-entity blocks still obey overlays, doors, and `skip_tick_events`.
+    if is_custom_entity && !is_lazy_entity {
+        return false;
+    }
+    has_overlay
+        || block.is_some_and(|block| {
+            block.registered_door()
+                || (!block.skip_tick_events() && ticks.contains_key(&block.owner()))
+        })
+}
+
 #[allow(clippy::too_many_lines)]
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
@@ -10701,28 +10715,20 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         let mut blocks = Vec::new();
+        let chunk_x = chunk.x * 16;
+        let chunk_z = chunk.z * 16;
         for (section, palette) in sections.iter().enumerate() {
-            if !palette.contains_matching(needs_observe) {
-                continue;
-            }
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let state = palette.get(x, y, z);
-                        if needs_observe(state) {
-                            let pos = BlockPos(Vector3::new(
-                                chunk.x * 16 + x as i32,
-                                chunk.section.min_y + section as i32 * 16 + y as i32,
-                                chunk.z * 16 + z as i32,
-                            ));
-                            if !pending_positions.is_empty() && pending_positions.contains(&pos) {
-                                continue;
-                            }
-                            blocks.push((pos, state));
-                        }
-                    }
+            let y_base = chunk.section.min_y + section as i32 * 16;
+            palette.for_each_matching(needs_observe, |x, y, z, state| {
+                let pos = BlockPos(Vector3::new(
+                    chunk_x + x as i32,
+                    y_base + y as i32,
+                    chunk_z + z as i32,
+                ));
+                if pending_positions.is_empty() || !pending_positions.contains(&pos) {
+                    blocks.push((pos, state));
                 }
-            }
+            });
         }
         blocks
     }) else {
@@ -14018,8 +14024,11 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         }
         entity.velocity.store(Vector3::new(x, y, z));
         entity.velocity_dirty.store(true, Ordering::Relaxed);
-        // hurtMarked: a player's own client gets the motion too.
-        entity.mark_hurt();
+        // hurtMarked: a player's own client gets the motion too; non-player mobs sync
+        // velocity through the entity tracker's normal update interval like vanilla setDeltaMovement.
+        if entity.entity_type == &EntityType::PLAYER {
+            entity.mark_hurt();
+        }
     }
     if change.mask & abi::SET_YAW != 0 {
         entity.yaw.store(change.yaw);
@@ -14970,5 +14979,57 @@ mod carrier_tests {
         assert!(set.contains_id(30_064));
         assert!(set.contains_id(31_200));
         assert!(!set.contains_id(31_201));
+    }
+
+    #[test]
+    fn lazy_default_entity_blocks_respect_skip_tick_events() {
+        unsafe extern "C" fn noop_tick(
+            _: abi::WorldRef,
+            _: u64,
+            _: *const abi::ContentEvent,
+            _: usize,
+        ) {
+        }
+        let ticks = BTreeMap::from([(0usize, noop_tick as abi::ContentTick)]);
+        let mut skipped =
+            test_registration("create:zinc_ore", Block::GOLD_ORE.default_state, 1, true).1;
+        skipped.skip_tick_events = true;
+        let skipped_rt = RuntimeBlock::from_registration(0, &mut skipped);
+        let mut normal =
+            test_registration("create:brass_casing", Block::STONE.default_state, 1, true).1;
+        let normal_rt = RuntimeBlock::from_registration(0, &mut normal);
+
+        // Passive lazy default-entity block with skip_tick_events must not be observed.
+        assert!(!super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Still observed if it has an overlay.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            true,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Lazy default-entity block without skip_tick_events is still observed when mod ticks.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&normal_rt),
+            &ticks
+        ));
+        // Non-lazy custom block entities are tracked via block-entity load, never chunk scan.
+        assert!(!super::should_observe_state(
+            true,
+            false,
+            true,
+            Some(&normal_rt),
+            &ticks
+        ));
     }
 }

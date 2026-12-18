@@ -60,6 +60,7 @@ enum Kind {
     Feeding,
     CookingInput,
     CookingFuel,
+    Alchemy,
 }
 
 impl Kind {
@@ -75,6 +76,7 @@ impl Kind {
             7 => Some(Self::Feeding),
             8 => Some(Self::CookingInput),
             9 => Some(Self::CookingFuel),
+            10 => Some(Self::Alchemy),
             _ => None,
         }
     }
@@ -418,6 +420,9 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
+            if let Some(count) = crate::alchemy::slots(id) {
+                return Some(count);
+            }
             if id == xp_pump::ID
                 || crate::cooking::kind(id).is_some()
                 || crate::jukebox::Tier::of(id).is_some()
@@ -482,6 +487,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
         Some(id) if feeding::label(id).is_some() => Kind::Feeding,
+        Some(id) if crate::alchemy::label(id).is_some() => Kind::Alchemy,
         Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
@@ -578,6 +584,7 @@ fn open(
                     .or_else(|| magnets::label(id))
                     .or_else(|| magnets::pickup_label(id))
                     .or_else(|| feeding::label(id))
+                    .or_else(|| crate::alchemy::label(id))
                     .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
             })
             .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
@@ -727,6 +734,10 @@ fn render(
     {
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
+    }
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::render_rules(settings, count, &mut stacks)?;
+        return Some(stacks);
     }
     if editor.kind == Kind::XpPump {
         for (slot, item, title) in xp_pump::controls(settings) {
@@ -1149,7 +1160,9 @@ pub(crate) fn action(
     let hopper = hopper(Some(upgrade));
     let hopper_counts = hopper.map_or([0; 2], |hopper| session.hopper_counts(upgrade, hopper));
     let settings = editor.settings_mut(upgrade)?;
-    if editor.kind == Kind::XpPump {
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::edit_rule(settings, count, slot, &cursor)?;
+    } else if editor.kind == Kind::XpPump {
         if xp_pump::manual(world, position, player, settings, slot).is_some() {
             return Some(());
         }
@@ -1188,6 +1201,9 @@ pub(crate) fn action(
     }
     if editor.kind == Kind::Feeding {
         feeding::changed(world, position);
+    }
+    if editor.kind == Kind::Alchemy {
+        crate::alchemy::changed(world, position);
     }
     Some(())
 }

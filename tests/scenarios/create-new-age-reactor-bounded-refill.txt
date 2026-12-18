@@ -1,0 +1,30 @@
+# One real hopper-delivered item funds two contiguous rods across a chunk
+# boundary, not an isolated third rod. Normal restart; no fault injection.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+cmd fill 2974 100 2999 2981 103 3001 minecraft:air
+cmd fill 2974 99 2999 2981 99 3001 minecraft:stone
+cmd setblock 2980 100 3000 create_new_age:reactor_rod[axis=x,lit=false]
+cmd data merge block 2980 100 3000 {fuel:0}
+# Require both idle receivers before offering the one real input.
+cmd setblock 2975 100 3000 create_new_age:reactor_rod[axis=x,lit=false]
+cmd setblock 2977 100 3000 create_new_age:reactor_rod[axis=x,lit=false]
+cmd setblock 2976 100 3000 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 2976 101 3000 minecraft:hopper[facing=down]
+await-cmd 8 ^Test passed$ && execute if block 2975 100 3000 create_new_age:reactor_rod[axis=x,lit=false] if block 2977 100 3000 create_new_age:reactor_rod[axis=x,lit=false] unless data block 2976 100 3000 contents[0] unless data block 2976 101 3000 Items[0]
+cmd item replace block 2976 101 3000 container.0 with create_new_age:nuclear_fuel 1
+await-cmd 12 block data: (?:13[0-9]{3}|14[0-3][0-9]{2}|14400)$ && data get block 2975 100 3000 fuel
+await-cmd 12 block data: (?:13[0-9]{3}|14[0-3][0-9]{2}|14400)$ && data get block 2977 100 3000 fuel
+await-cmd 8 ^Test passed$ && execute unless data block 2976 100 3000 contents[0] unless data block 2976 101 3000 Items[0] if data block 2980 100 3000 {fuel:0}
+cmd save-all flush
+stop
+start
+cmd forceload add 2975 3000 2980 3000
+await-cmd 30 ^Test passed$ && execute if loaded 2975 100 3000 if loaded 2980 100 3000
+await-cmd 8 block data: (?:1[0-3][0-9]{3}|14[0-3][0-9]{2}|14400)$ && data get block 2975 100 3000 fuel
+await-cmd 8 block data: (?:1[0-3][0-9]{3}|14[0-3][0-9]{2}|14400)$ && data get block 2977 100 3000 fuel
+await-cmd 8 ^Test passed$ && execute unless data block 2976 100 3000 contents[0] unless data block 2976 101 3000 Items[0] if data block 2980 100 3000 {fuel:0}
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|settlement requires recovery
+stop

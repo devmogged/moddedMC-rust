@@ -1,0 +1,43 @@
+# Shipped crushed-iron splashing produces 144 guaranteed nuggets in one source batch.
+# Optional redstone rolls are intentionally not asserted.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2174.5 104 2174.5
+await-cmd 20 \bfan_payout_loaded$ && execute if loaded 2167 100 2168 if loaded 2167 105 2181 if loaded 2184 100 2168 if loaded 2184 105 2181 run say fan_payout_loaded
+cmd fill 2167 101 2168 2184 105 2181 minecraft:air
+cmd fill 2167 100 2168 2184 100 2181 minecraft:stone
+cmd setblock 2170 101 2172 create:creative_motor[facing=east]
+await-cmd 8 create:creative_motor.*at 2170 101 2172 Speed= && kinetics 2170 101 2172
+cmd kinetics 2170 101 2172 0
+cmd setblock 2171 101 2172 create:encased_fan[facing=east]
+cmd setblock 2172 101 2172 minecraft:oak_fence[waterlogged=true]
+cmd setblock 2176 101 2172 minecraft:stone
+await-cmd 8 \bfan_payout_catalyst_and_stop$ && execute if block 2171 101 2172 create:encased_fan[facing=east] if block 2172 101 2172 minecraft:oak_fence[waterlogged=true] if block 2176 101 2172 minecraft:stone run say fan_payout_catalyst_and_stop
+cmd summon minecraft:item 2174.5 101.10 2172.5 {Item:{id:"create:crushed_raw_iron",count:16},NoGravity:1b,PickupDelay:32767s,Tags:["fan_payout_original"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=fan_payout_original,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"create:crushed_raw_iron",count:16}}]
+await-cmd 8 \bfan_payout_no_early_output$ && execute unless entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget"}}] run say fan_payout_no_early_output
+cmd kinetics 2170 101 2172 128
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget",count:64}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget",count:16}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget"}}]
+await-cmd 8 \bfan_payout_original_became_first$ && execute if entity @e[type=minecraft:item,tag=fan_payout_original,nbt={Item:{id:"minecraft:iron_nugget",count:64}}] unless entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"create:crushed_raw_iron"}}] run say fan_payout_original_became_first
+cmd kinetics 2170 101 2172 0
+await-cmd 8 create:creative_motor.*at 2170 101 2172 Speed=0\s && kinetics 2170 101 2172
+bot quit
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 \bfan_payout_cold_loaded$ && execute if loaded 2167 100 2168 if loaded 2167 105 2181 if loaded 2184 100 2168 if loaded 2184 105 2181 run say fan_payout_cold_loaded
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget",count:64}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget",count:16}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"minecraft:iron_nugget"}}]
+await-cmd 8 \bfan_payout_cold_original_and_no_replay$ && execute if entity @e[type=minecraft:item,tag=fan_payout_original,nbt={Item:{id:"minecraft:iron_nugget",count:64}}] unless entity @e[type=minecraft:item,x=2174.5,y=101,z=2172.5,distance=..3,nbt={Item:{id:"create:crushed_raw_iron"}}] run say fan_payout_cold_original_and_no_replay
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

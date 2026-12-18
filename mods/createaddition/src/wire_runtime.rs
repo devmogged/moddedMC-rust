@@ -7,7 +7,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
-    block_output::ArchiveEdit,
+    block_output::{ArchiveEdit, CellEdit},
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
@@ -16,10 +16,9 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
-        UseOnBlock, UseResult,
     },
     items::{self, Item},
-    multi_entity_cas::Participant,
+    multi_entity_cas::{self, Participant, PlayerCellSettlement},
     player_transactions::{self, SlotEdit, Transactions},
     private_mesh::{self, Mesh, PrivateMeshes},
     saved_data::{self, Key, SavedData},
@@ -28,7 +27,7 @@ use moddedmc_api::{
         create_wrench::{self, Wrench},
         stationary_energy::settlement,
     },
-    stacks::{self, ItemStacks},
+    stacks::{self, ItemStacks, StacksExtension},
 };
 use std::{
     collections::{BTreeMap, HashMap, hash_map::RandomState},
@@ -68,6 +67,7 @@ static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
+static SPOOL_SETTLEMENT: OnceLock<PlayerCellSettlement> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -360,15 +360,19 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::GameTime)?;
     api.require_extension(content::WorldExtension::Signal)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::SupportFaces)?;
     api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
     interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
     let _ = CONTENT.set(api);
     let _ = INTERACTION.set(interaction);
-    let _ = STACKS.set(stacks::require()?);
+    let stacks = stacks::require()?;
+    stacks.require_extension(StacksExtension::Match)?;
+    let _ = STACKS.set(stacks);
     let effects = effects::require()?;
     let _ = EFFECTS.set(effects);
     let _ = PRIVATE_MESHES.set(private_mesh::require()?);
@@ -383,6 +387,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     }
     let _ = ENTITIES.set(entities);
     let _ = TRANSACTIONS.set(player_transactions::require()?);
+    let _ = SPOOL_SETTLEMENT.set(multi_entity_cas::require_player_cells()?);
     let _ = WRENCH.set(create_wrench::require()?);
     create_contraption::require()?;
     let _ = DATA.set(saved_data::require()?);
@@ -470,7 +475,6 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    interaction.on_use_on_block(reg, use_spool)?;
     interaction.on_player_will_destroy(reg, player_destroy)?;
     let wrench = WRENCH.get().ok_or(RegistrationError::InvalidDefinition)?;
     let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -478,7 +482,11 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         if !wrench.declare(id, wrench_pickup) {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if !hooks.declare(id, transform_wire_node, settle_wire_node) {
+    }
+    for id in IDS.into_iter().chain(crate::machines::MOUNTED_KINETIC_IDS) {
+        // The service has one callback pair per native module. Wires and the
+        // shaft machines share dispatch, not their persisted ownership rules.
+        if !hooks.declare(id, transform_mounted_block, settle_mounted_block) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -554,6 +562,24 @@ struct Endpoint {
     data: Compound,
     vertex: Vertex,
 }
+impl Endpoint {
+    fn replacement(&self, p: BlockPos, vertex: &Vertex) -> Option<Vec<u8>> {
+        let mut data = self.data.clone();
+        vertex.save_entity(p, &mut data);
+        fastnbt::to_bytes(&data).ok()
+    }
+
+    fn edit<'a>(&'a self, p: BlockPos, replacement: &'a [u8]) -> CellEdit<'a> {
+        CellEdit {
+            position: pos(p),
+            state: self.snapshot.state,
+            replacement_state: self.snapshot.state,
+            incarnation: self.snapshot.incarnation,
+            expected: Some(&self.snapshot.nbt),
+            replacement: Some(replacement),
+        }
+    }
+}
 fn endpoint(world: World<'_>, p: BlockPos) -> Option<Endpoint> {
     let snapshot = world.entity_snapshot(pos(p))?;
     let spec = *states().get(&snapshot.state)?;
@@ -567,9 +593,8 @@ fn endpoint(world: World<'_>, p: BlockPos) -> Option<Endpoint> {
     })
 }
 fn commit(world: World<'_>, p: BlockPos, ep: &Endpoint, vertex: &Vertex) -> bool {
-    let mut data = ep.data.clone();
-    vertex.save_entity(p, &mut data);
-    fastnbt::to_bytes(&data).is_ok_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
+    ep.replacement(p, vertex)
+        .is_some_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
 }
 
 fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound) -> Option<()> {
@@ -585,10 +610,12 @@ fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound
     Some(())
 }
 
-fn transform_wire_node(
+fn transform_mounted_block(
     offer: create_contraption::Offer<'_>,
 ) -> Option<create_contraption::Replacement> {
-    let spec = *states().get(&offer.state)?;
+    let Some(&spec) = states().get(&offer.state) else {
+        return crate::machines::transform_mounted(offer);
+    };
     let rotation = NodeRotation::from_create_turns(offer.axis, offer.turns)?;
     let mut data = fastnbt::from_bytes::<Compound>(offer.nbt).ok()?;
     transformed_node_data(spec, rotation, &mut data)?;
@@ -601,9 +628,11 @@ fn transform_wire_node(
     })
 }
 
-fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
+fn settle_mounted_block(world: World<'_>, position: Pos, _positions: &[Pos]) {
     // Create only notifies after restoring every body entity. Observe the
     // full saved endpoints before the next tick prunes nonreciprocal links.
+    // Kinetic machines attach from the queued moved event instead, avoiding
+    // a call back into Create while its settlement still holds the network.
     let p = bp(position);
     if let Some(ep) = endpoint(world, p) {
         with_runtime(world, |r| {
@@ -613,18 +642,11 @@ fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
         });
     }
 }
-fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> bool {
-    let Some(now) = endpoint(world, p) else {
-        return false;
-    };
-    now.snapshot.incarnation == old.snapshot.incarnation
-        && now.vertex.slots == expected.slots
-        && commit(world, p, &now, &old.vertex)
-}
 #[derive(Default)]
 struct Runtime {
     graph: WireGraph,
     loaded: BTreeMap<BlockPos, Spec>,
+    power_incarnations: BTreeMap<BlockPos, u64>,
     saved: Vec<u8>,
     pending_flush: bool,
     healthy: bool,
@@ -725,6 +747,15 @@ pub(crate) fn relay_readout(
 }
 impl Runtime {
     fn observe(&mut self, p: BlockPos, ep: &Endpoint) {
+        if matches!(ep.spec.block, 1 | 3) {
+            if let Some(previous) = self.power_incarnations.insert(p, ep.snapshot.incarnation)
+                && previous != ep.snapshot.incarnation
+            {
+                self.graph.clear_relay_tick(p);
+            }
+        } else {
+            self.power_incarnations.remove(&p);
+        }
         self.loaded.insert(p, ep.spec);
         self.graph.observe(p, ep.vertex.clone(), true);
     }
@@ -1262,32 +1293,34 @@ fn play_result(world: World<'_>, pos: BlockPos, result: WireSound) {
         );
     }
 }
-fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
-    let Some(wire) = spool_type(args.item) else {
-        return UseResult::Pass;
+fn use_spool(
+    args: &mut UseBlock<'_>,
+    raw: &[u8],
+    mut held: Compound,
+    wire: Option<WireType>,
+) -> BlockUseResult {
+    let Some(player) = args.player else {
+        return BlockUseResult::Fail;
     };
+    if !player.may_build() || !args.block_use_allowed(false) {
+        return BlockUseResult::Fail;
+    }
     let b = bp(args.position);
     let Some(eb) = endpoint(args.world, b) else {
-        return UseResult::Pass;
-    };
-    let Some(raw) = args.stack.read() else {
-        return UseResult::Fail;
-    };
-    let Ok(mut held) = fastnbt::from_bytes::<Compound>(&raw) else {
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     };
     let Some(custom) = custom_data(&mut held) else {
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     };
     let selected = selection(custom);
     if selected.is_none() {
         if wire.is_none() && eb.vertex.slots.is_empty() {
             args.action_bar("No wire connection");
             play_result(args.world, b, WireSound::Rejected);
-            return UseResult::Consume;
+            return BlockUseResult::Consume;
         }
         let Some(slot) = eb.spec.available(&eb.vertex, args.hit) else {
-            return UseResult::Pass;
+            return BlockUseResult::Pass;
         };
         for (k, n) in [
             ("x", b.0),
@@ -1299,23 +1332,14 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
         }
         if fastnbt::to_bytes(&held).is_ok_and(|bytes| args.stack.write(&bytes)) {
             args.action_bar("Wire endpoint selected");
-            return UseResult::Consume;
+            return BlockUseResult::Consume;
         }
-        return UseResult::Fail;
+        return BlockUseResult::Fail;
     }
     let (a, sa) = selected.unwrap();
     clear_selection(&mut held);
-    let Ok(cleared) = fastnbt::to_bytes(&held) else {
-        return UseResult::Fail;
-    };
-    // Clear on every second click on a wire node, including rejected links.
-    if !args.stack.write(&cleared) {
-        return UseResult::Fail;
-    }
     let Some(ea) = endpoint(args.world, a) else {
-        args.action_bar("Invalid wire endpoint");
-        play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
+        return reject_spool_selection(args, b, &held, "Invalid wire endpoint");
     };
     let mut pair = WireGraph::default();
     pair.observe(a, ea.vertex.clone(), true);
@@ -1334,32 +1358,43 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     };
     let refund = match result {
         Ok(id) => id,
-        Err(e) => {
-            args.action_bar(message(e));
-            play_result(args.world, b, WireSound::Rejected);
-            return UseResult::Consume;
-        }
+        Err(e) => return reject_spool_selection(args, b, &held, message(e)),
     };
-    let va = pair.vertex(a).unwrap();
-    let vb = pair.vertex(b).unwrap();
-    if !commit(args.world, a, &ea, va) {
+    let (Some(va), Some(vb), Some(&stacks), Some(&settlement)) = (
+        pair.vertex(a),
+        pair.vertex(b),
+        STACKS.get(),
+        SPOOL_SETTLEMENT.get(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let (Some(next_a), Some(next_b)) = (ea.replacement(a, va), eb.replacement(b, vb)) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(inventory) = crate::wire_settlement::SpoolInventory::for_click(
+        player,
+        args.main_hand,
+        args.creative,
+        raw,
+        held,
+        stack(refund, 1),
+        stacks,
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    // The endpoints are the physical topology. The host pins both exact
+    // preimages, the active slot and any refund before one commit. The graph
+    // cache below is rebuilt from these authoritative endpoints on load.
+    if !settlement.compare(
+        args.world,
+        player,
+        &inventory.edits(),
+        &[ea.edit(a, &next_a), eb.edit(b, &next_b)],
+        inventory.overflow().as_slice(),
+    ) {
         args.action_bar("Wire endpoint changed");
         play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
-    }
-    if !commit(args.world, b, &eb, vb) {
-        if !restore(args.world, a, &ea, va) {
-            moddedmc_api::error("createaddition wire endpoint rollback failed");
-        }
-        args.action_bar("Wire endpoint changed");
-        play_result(args.world, b, WireSound::Rejected);
-        return UseResult::Consume;
-    }
-    if !args.creative {
-        args.stack.shrink(1);
-        if !args.give(&stack(refund, 1)) {
-            drop_item(args.world, b, refund, 1);
-        }
+        return BlockUseResult::Consume;
     }
     with_runtime(args.world, |r| {
         if let Some(e) = endpoint(args.world, a) {
@@ -1384,7 +1419,23 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
             WireSound::Removed
         },
     );
-    UseResult::Consume
+    BlockUseResult::Consume
+}
+
+fn reject_spool_selection(
+    args: &mut UseBlock<'_>,
+    position: BlockPos,
+    held: &Compound,
+    reason: &str,
+) -> BlockUseResult {
+    // The release clears selection for a rejected second click. No endpoint
+    // or spool count has been edited on this validation-only path.
+    if !fastnbt::to_bytes(held).is_ok_and(|bytes| args.stack.write(&bytes)) {
+        return BlockUseResult::Fail;
+    }
+    args.action_bar(reason);
+    play_result(args.world, position, WireSound::Rejected);
+    BlockUseResult::Consume
 }
 fn disconnect(world: World<'_>, p: BlockPos) -> Option<Vec<WireType>> {
     let ep = endpoint(world, p)?;
@@ -1556,6 +1607,12 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(data) = fastnbt::from_bytes::<Compound>(&raw) else {
         return BlockUseResult::Pass;
     };
+    if args.with_item
+        && let Some(Value::String(id)) = data.get("id")
+        && let Some(wire) = spool_type(id)
+    {
+        return use_spool(args, &raw, data, wire);
+    }
     match data.get("id") {
         Some(Value::String(id)) if id == "minecraft:shears" && s.block != 3 => {
             if cut(args.world, bp(args.position), !args.creative) {
@@ -1633,6 +1690,62 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
                             .is_some_and(|n| n > 0)
                 })
     })
+}
+
+// Exact Java int arithmetic from SmallLightConnectorBlockEntity. Math.abs
+// keeps Integer.MIN_VALUE negative; the threshold remains positive there.
+fn light_clock(position: BlockPos, before: i32, has_fe: bool) -> (i32, Option<bool>) {
+    let threshold = 10
+        + (position
+            .0
+            .wrapping_mul(31)
+            .wrapping_add(position.1.wrapping_mul(45))
+            .wrapping_add(position.2.wrapping_mul(33))
+            .wrapping_abs()
+            % 7)
+            * 3;
+    let after = before.wrapping_add(if has_fe { 1 } else { -1 });
+    if after >= threshold {
+        (threshold, Some(true))
+    } else if after <= -threshold {
+        (-threshold, Some(false))
+    } else {
+        (after, None)
+    }
+}
+
+fn owns_power_projection(snapshot: &EntitySnapshot, state: u32, incarnation: u64) -> bool {
+    snapshot.state == state && snapshot.incarnation == incarnation
+}
+
+fn publish_wire_power(
+    world: World<'_>,
+    position: Pos,
+    current: Spec,
+    next: Spec,
+    incarnation: u64,
+    flags: u8,
+) -> bool {
+    let (Some(expected), Some(state)) = (current.state(), next.state()) else {
+        return false;
+    };
+    let owns = |state| {
+        world
+            .entity_snapshot(position)
+            .is_some_and(|snapshot| owns_power_projection(&snapshot, state, incarnation))
+    };
+    owns(expected)
+        && (expected == state
+            || world.compare_transition(
+                BlockUpdate {
+                    position,
+                    state,
+                    flags,
+                },
+                expected,
+                None,
+            ))
+        && owns(state)
 }
 
 // The release's scheduled tick is not cancelled when a short input pulse
@@ -1727,6 +1840,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             let p = bp(event.position);
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&p);
+                r.power_incarnations.remove(&p);
                 r.graph.unload(p);
                 continue;
             }
@@ -1738,9 +1852,10 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     && spec.block == 3
                     && redstone(world, event.position, spec) != spec.powered
                 {
-                    if r.graph.vertex(p).is_none()
-                        && let Some(ep) = endpoint(world, p)
-                    {
+                    let Some(ep) = endpoint(world, p) else {
+                        continue;
+                    };
+                    if r.power_incarnations.get(&p) != Some(&ep.snapshot.incarnation) {
                         r.observe(p, &ep);
                     }
                     r.graph.schedule_relay(p, now.saturating_add(2));
@@ -1783,6 +1898,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
             } else if actual(world, event.position).is_some_and(|id| !states().contains_key(&id)) {
                 r.loaded.remove(&p);
+                r.power_incarnations.remove(&p);
                 r.graph.mark_missing(p);
             }
         }
@@ -1807,26 +1923,56 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
             }
         }
-        r.graph.tick();
+        // Java's graph retains its cached unloaded vertices. A position we
+        // observed live is different: don't forward through that cached relay
+        // after this process has already lost its exact authoritative carrier.
+        let loaded = &r.loaded;
+        let incarnations = &r.power_incarnations;
+        r.graph.tick(|p| {
+            let Some(spec) = loaded.get(&p) else {
+                return true;
+            };
+            let Some(&incarnation) = incarnations.get(&p) else {
+                return false;
+            };
+            spec.block == 3
+                && spec.state().is_some_and(|state| {
+                    world.entity_snapshot(pos(p)).is_some_and(|snapshot| {
+                        owns_power_projection(&snapshot, state, incarnation)
+                    })
+                })
+        });
         r.loaded.keys().copied().collect::<Vec<_>>()
     });
     for p in loaded {
         let active = with_runtime(world, |r| {
             let s = r.loaded.get_mut(&p)?;
+            let power = if matches!(s.block, 1 | 3) {
+                let incarnation = *r.power_incarnations.get(&p)?;
+                let current = endpoint(world, p)?;
+                if !owns_power_projection(&current.snapshot, s.state()?, incarnation) {
+                    // A queued tick does not grant authority over the cell that
+                    // subsequently occupies this address.
+                    return None;
+                }
+                Some((current, incarnation))
+            } else {
+                None
+            };
             if s.block == 3 {
+                let (_, incarnation) = power?;
                 if game_time.is_some_and(|now| r.graph.relay_due(p).is_some_and(|due| now >= due)) {
                     let powered = relay_tick_power(s.powered, redstone(world, pos(p), *s));
                     let mut next = *s;
                     next.powered = powered;
-                    if next == *s
-                        || next.state().is_some_and(|state| {
-                            world.write(&[BlockUpdate {
-                                position: pos(p),
-                                state,
-                                flags: content::UPDATE_CLIENTS,
-                            }]) == 1
-                        })
-                    {
+                    if publish_wire_power(
+                        world,
+                        pos(p),
+                        *s,
+                        next,
+                        incarnation,
+                        content::UPDATE_CLIENTS,
+                    ) {
                         *s = next;
                         r.graph.set_powered(p, powered);
                         r.graph.clear_relay_tick(p);
@@ -1834,53 +1980,46 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 return None;
             }
-            let net = r.graph.network(Port(p, 0))?;
+            let mut net = r.graph.network(Port(p, 0));
             if s.block == 1 {
-                net.demand(1);
-                let has = net.pull(
-                    crate::config::get().small_light_connector_consumption,
-                    false,
-                ) > 0;
-                if let Some(ep) = endpoint(world, p) {
-                    let mut data = ep.data;
-                    let before = match data.get("tick_toggle_timer") {
-                        Some(Value::Int(n)) => *n,
-                        _ => 0,
-                    };
-                    let threshold = 10
-                        + (p.0
-                            .wrapping_mul(31)
-                            .wrapping_add(p.1.wrapping_mul(45))
-                            .wrapping_add(p.2.wrapping_mul(33))
-                            .wrapping_abs()
-                            % 7)
-                            * 3;
-                    let after = before
-                        .saturating_add(if has { 1 } else { -1 })
-                        .clamp(-threshold, threshold);
+                let (ep, incarnation) = power?;
+                let consumption = crate::config::get().small_light_connector_consumption;
+                let mut data = ep.data;
+                let before = match data.get("tick_toggle_timer") {
+                    Some(Value::Int(n)) => *n,
+                    _ => 0,
+                };
+                let mut commit_timer = |has_fe| {
+                    let (after, edge) = light_clock(p, before, has_fe);
                     data.insert("tick_toggle_timer".into(), Value::Int(after));
-                    if let Ok(bytes) = fastnbt::to_bytes(&data)
-                        && world.compare_entity(pos(p), &ep.snapshot, &bytes)
+                    let bytes = fastnbt::to_bytes(&data).ok()?;
+                    world
+                        .compare_entity(pos(p), &ep.snapshot, &bytes)
+                        .then_some(edge)
+                };
+                let edge = match net.as_deref_mut() {
+                    Some(net) => net.settle_light(consumption, commit_timer),
+                    // The release fades/resets its clock even when no network exists.
+                    None => commit_timer(false),
+                }?;
+                if let Some(powered) = edge {
+                    let mut next = *s;
+                    next.powered = powered;
+                    if next != *s
+                        && publish_wire_power(
+                            world,
+                            pos(p),
+                            *s,
+                            next,
+                            incarnation,
+                            content::UPDATE_ALL,
+                        )
                     {
-                        let mut next = *s;
-                        if after >= threshold {
-                            next.powered = true;
-                        } else if after <= -threshold {
-                            next.powered = false;
-                        }
-                        if next != *s
-                            && let Some(state) = next.state()
-                            && world.write(&[BlockUpdate {
-                                position: pos(p),
-                                state,
-                                flags: content::UPDATE_ALL,
-                            }]) == 1
-                        {
-                            *s = next;
-                        }
+                        *s = next;
                     }
                 }
             }
+            net?;
             let adjacent = offset(pos(p), s.face);
             if matches!(s.mode, 1 | 2)
                 && let Some(other) = actual(world, adjacent).and_then(|id| states().get(&id))
@@ -2016,8 +2155,13 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
             .graph
             .network(Port(bp(p), 0))
             .map_or((0, 0), |n| n.stored());
+        let relay_due = if ep.spec.block == 3 {
+            format!(" relay_due={:?}", r.graph.relay_due(bp(p)))
+        } else {
+            String::new()
+        };
         command.reply(&format!(
-            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}",
+            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}{relay_due}",
             ep.spec.props(),
             ep.vertex.slots.len(),
             r.healthy,
@@ -2087,4 +2231,43 @@ pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<
             _ => 0,
         }
     })
+}
+
+#[cfg(test)]
+mod power_ownership_tests {
+    use super::*;
+
+    #[test]
+    fn unpowered_clock_fades_and_keeps_the_java_integer_boundary() {
+        let p = BlockPos(0, 0, 0);
+        assert_eq!(light_clock(p, 0, false), (-1, None));
+        assert_eq!(light_clock(p, -9, false), (-10, Some(false)));
+        assert_eq!(light_clock(p, 9, true), (10, Some(true)));
+        assert_eq!(light_clock(p, i32::MAX, true), (-10, Some(false)));
+        assert_eq!(
+            light_clock(BlockPos(i32::MIN, 0, 0), 3, true),
+            (4, Some(true))
+        );
+    }
+
+    #[test]
+    fn cached_power_cannot_follow_a_reincarnated_or_different_node() {
+        let mut current = EntitySnapshot {
+            state: 57,
+            incarnation: 311,
+            nbt: vec![],
+        };
+        assert!(owns_power_projection(&current, 57, 311));
+        assert!(!owns_power_projection(&current, 56, 311));
+        current.incarnation = 312;
+        assert!(!owns_power_projection(&current, 57, 311));
+    }
+
+    #[test]
+    fn scheduled_short_input_pulse_still_promotes_an_unpowered_relay() {
+        assert!(relay_tick_power(false, false));
+        assert!(relay_tick_power(false, true));
+        assert!(!relay_tick_power(true, false));
+        assert!(relay_tick_power(true, true));
+    }
 }

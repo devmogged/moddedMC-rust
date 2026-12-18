@@ -31,6 +31,50 @@ Keep the release digest, class or data path, signature, selector and arguments i
 
 A checked-in rule chooses what the generator owns. Generated modules are replaceable. Custom behavior, initialization, local fixes and dependency wiring live beside them. Compare against the previous release before writing. Refuse to overwrite edits, remove saved IDs, silently change ordering or turn a custom predicate into a default. Require an explicit migration decision for saved state. A missing rule, an unsupported shape and a tested handwritten implementation mean different things.
 
+The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
+
+For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
+
+The reviewed loader policy may also generate item ingredient dispatch. Charging and energising
+retain their strict item/tag unions: a malformed nested choice refuses the ingredient, and item
+IDs are not rewritten. Create processing retains legacy string and tag forms, default Minecraft
+namespaces, and skips unknown alternatives. The renderer does not pick candidate stacks, alter
+tag contents, debit power, or write the outputs. Result-field profiles preserve each family's original
+representation: wrapped or flat Create outputs with an optional fluid amount, charging's
+double-precision chance, or energising's single-precision chance. The native consumer still
+validates component semantics, counts, chance bounds and registration. Both selected profiles
+are visible beside the recipe family in the existing generated-module report.
+
+New reviewed machine ports select one `codec`: `create_processing`, `charging`, or
+`energising`. The codec binds the envelope, ingredients, and result shape to the pinned family.
+Create retains its singular and list forms and legacy aliases. Charging and energising borrow
+the source recipe's input and results without cloning them, but still distinguish required versus
+defaulted energy and keep their own result limits and chance widths. Older separately selected
+ingredient and result policies remain reproducible; they cannot be mixed with a named codec.
+
+The existing machine-reload scenario exercises those distinctions when its override pack is
+enabled. Create accepts bare IDs and tag strings with a wrapped result. Charging and energising
+must select a matching leaf from a nested strict union. The same three phases still assert the
+original exact outputs, empty buffers and remaining energy; this does not add a second scenario.
+
+The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
+The pinned block-entity class must load and write each selected primitive through a literal NBT key
+and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
+pair on both paths, or both operations must be unconditional on normal exits. A single, direct
+same-receiver/tag tail call may reach a verified private reader. Create tank shape,
+Quark trough RNG, and Alex's Caves furnace progress use the resulting Rust accessors. Unknown or
+changed keys require migration review; bounds, inventory, and machine transactions stay in the
+handwritten implementation. The native policy decides missing/wrong-type behavior, rather than
+copying Java's coercion rules into the Rust world format.
+
+A port can add a `profiles` map to the existing policy for additional block entities.
+Each named entry is another complete persisted-field policy, emitted in its own Rust module.
+The importer checks one release digest and batches all selected class reads. Create's gauge dial
+and Quark's bottled cloud lifetime now share their ports' existing generated file with the tank
+and trough; New Age uses the same pass for heater temperature. The native caller still owns
+finite-value checks and the distinction between a missing field and a malformed saved value.
+A profile or field change remains part of the saved-state migration review.
+
 ## Capture behavior once
 
 The static importer never runs a mod. For trusted releases with hard-to-read behavior, use the existing isolated reference harness and the same actions on both servers. Start with one reproducible action. Record release and engine digests, configuration, seed, initial state, ordered inputs, relative tick and observable changes. Compare inventory and cursor counts, block states, entity state, emitted events and failure results. Normalize only unstable identities such as generated UUIDs. Recheck random behaviors with controlled seeds or distributions. Keep opaque code under review when only one path was observed.
@@ -76,6 +120,10 @@ Return analysis proves that 84 of these suppliers return the allocation after a 
 The separate `block_entity_factory_links` section follows two of those builder sites to precise source inputs. In Storage Drawers 13.11.4, `trim` passes the actual `framed_trim` block holder and references `PlatformBlockEntityTrim`; `framing_table` passes the framing-table holder and references `BlockEntityFramingTable`. Each has a literal block array, an exact supplier method reference and a single hash-pinned local service declaration. This records the archive's declared provider, not which provider an external classpath selects. Dynamic drawer-block lists, persistence and native block-entity behavior remain unproven.
 
 A `component_codec_fields` witness identifies the actual final fields passed to a literal `DataComponentType.builder()` before `build()`. The same Drawers release has five persistent fields (`controller_binding`, `drawer_count`, `keyring_content`, `frame_data`, `detached_drawer_content`); only the first and fourth explicitly pass a network codec. Although the keyring class exports a stream codec, this builder does not pass it. This distinction is source-only: no codec schema, wire fallback, NBT compatibility or native behavior is inferred.
+
+The same reader handles direct NeoForge `DeferredRegister` component calls, including builders created with `new`. Fields outside the inspected archive are unresolved references. Cached Sophisticated Storage 1.5.140 (SHA-256 `e9fc8ad47089ed8603f4d26bf7fe080a2ced42d4b19e0d714d469a1b00048832`) has exact operands for all 25 sites: 15 local final fields, 33 unresolved external field reads, and two literal `Codec.intRange` calls. The tank height passes 1 and 5; the render capacity passes 0 and 2147483647. The two item-mode codecs are exact local enum-typed fields. This records the operands, not enforcement or wire encoding. Cached Sophisticated Core 1.5.48 (`121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec`) has 58 of 63 sites, with 34 local and 82 unresolved external reads. Unrecognized or computed codec operands stay review-only.
+
+A separate `literal_read_defaults` witness records only whole scalar getters that return one exact `ItemStack.getOrDefault` result. In Storage, the absent `locked` component reads as false while absent `tier_visible` reads as true. These are source operands, not evidence about component writes, stored values, game behavior, or encoding.
 
 The locked archives retain all 221 original factory rows. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
 

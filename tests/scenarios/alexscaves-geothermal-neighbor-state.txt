@@ -1,0 +1,37 @@
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed$ && execute if loaded 1029 105 1029 if loaded 1033 105 1031
+cmd fill 1025 103 1025 1038 104 1035 minecraft:smooth_stone
+cmd fill 1025 105 1025 1038 109 1035 minecraft:air
+cmd setblock 1028 105 1029 minecraft:smooth_stone
+cmd setblock 1029 106 1029 minecraft:smooth_stone
+cmd setblock 1029 104 1029 alexscaves:acid
+cmd setblock 1033 105 1031 minecraft:water
+botstart ventcheck
+await 25 \[bot\] joined as ventcheck
+bot physics manual
+cmd gamemode survival ventcheck
+cmd tp ventcheck 1032.5 105 1028.5
+await 15 \[bot\] teleported to .*1032\.5.*1028\.5
+cmd item replace entity ventcheck hotbar.0 with alexscaves:geothermal_vent_thin 2
+bot hotbar 0
+bot use 1028 105 1029 east
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1029 alexscaves:geothermal_vent_thin[waterlogged=false] if block 1029 104 1029 alexscaves:acid if block 1029 106 1029 minecraft:smooth_stone
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1029 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false]
+cmd setblock 1029 106 1029 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1029 106 1029 minecraft:air if block 1029 104 1029 alexscaves:acid
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1029 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+cmd setblock 1030 105 1029 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1030 105 1029 minecraft:stone if block 1029 105 1029 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+cmd setblock 1029 104 1029 minecraft:smooth_stone
+await-cmd 5 ^Test passed$ && execute if block 1029 104 1029 minecraft:smooth_stone if block 1029 105 1029 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=false]
+cmd tp ventcheck 1033.5 105 1028.5
+await 15 \[bot\] teleported to .*1033\.5.*1028\.5
+bot use 1033 104 1031 up
+await-cmd 8 ^Test passed$ && execute if block 1033 105 1031 alexscaves:geothermal_vent_thin[waterlogged=true]
+cmd setblock 1033 106 1031 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1033 105 1031 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=false,waterlogged=true]
+bot quit
+stop

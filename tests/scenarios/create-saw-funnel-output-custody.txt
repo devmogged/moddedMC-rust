@@ -1,0 +1,62 @@
+# An upward Mechanical Saw cuts release recipes and preserves a filtered job across restart.
+mods target\mods\create.mmc
+start
+expect registered content block create:mechanical_saw \(24 states\)
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 2582.5 105 2582.5
+wait 3
+cmd fill 2577 99 2577 2588 108 2588 minecraft:air
+cmd fill 2577 99 2577 2588 99 2588 minecraft:stone
+# Keep falling terrain and mob loot out of the depot above the test lane.
+cmd fill 2577 108 2577 2588 108 2588 minecraft:stone
+cmd tp tester 2581.5 100 2582.5
+cmd gamemode survival tester
+cmd setblock 2580 100 2580 create:creative_motor[facing=east]
+cmd setblock 2581 100 2579 create:depot
+cmd item replace entity tester hotbar.0 with create:mechanical_saw
+wait 0.5
+cmd kinetics 2580 100 2580 24
+bot look 90 65
+wait 0.5
+bot place 2580 100 2580 east
+await-cmd 12 create:mechanical_saw\[axis_along_first=true,facing=up,flipped=false\] at 2581 100 2580 Speed=24\b && kinetics 2581 100 2580
+
+cmd item replace entity tester hotbar.0 with create:shaft
+wait 0.5
+bot use 2581 100 2580 up main 0.6875 0.75 0.5
+wait 0.5
+expect Filter: create:shaft
+cmd summon minecraft:item 2581.5 101.25 2580.5 {Item:{id:"create:andesite_alloy",count:1},PickupDelay:32767s}
+wait 2.5
+cmd kinetics 2580 100 2580 0
+wait 0.5
+cmd data get block 2581 100 2580 SawProcessing.Items[0].id
+cmd data get block 2581 100 2580 SawProcessing.Remaining
+wait 0.5
+expect-all block data: "create:andesite_alloy" && block data: 1[0-9][0-9](?:\.[0-9]+)?f$
+# Physical outlet is installed only after exact real grounded input and stopped saw.
+cmd setblock 2581 101 2579 minecraft:chest
+cmd setblock 2582 101 2580 minecraft:redstone_block
+cmd setblock 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling,waterlogged=false]
+await-cmd 12 \bsaw_exact_powered_outlet$ && execute if block 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling] if block 2581 100 2579 create:depot unless data block 2581 100 2579 HeldItem unless data block 2581 101 2579 Items[0] run say saw_exact_powered_outlet
+cmd kinetics 2580 100 2580 192
+await-cmd 15 \bsaw_powered_outlet_keeps_finished_exact$ && execute if data block 2581 100 2580 {SawProcessing:{Applied:1b,Remaining:0.0f,Items:[{id:"create:shaft",count:6}]}} unless data block 2581 100 2580 SawProcessing.Items[1] unless data block 2581 100 2579 HeldItem unless data block 2581 101 2579 Items[0] run say saw_powered_outlet_keeps_finished_exact
+wait 1
+await-cmd 10 \bsaw_powered_outlet_does_not_spill$ && execute if data block 2581 100 2580 {SawProcessing:{Applied:1b,Remaining:0.0f,Items:[{id:"create:shaft",count:6}]}} unless data block 2581 100 2580 SawProcessing.Items[1] unless data block 2581 100 2579 HeldItem unless data block 2581 101 2579 Items[0] unless entity @e[type=minecraft:item,x=2581.5,y=101,z=2579.5,distance=..5,nbt={Item:{id:"create:shaft"}}] run say saw_powered_outlet_does_not_spill
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2581.5 100 2582.5
+await-cmd 12 \bsaw_cold_keeps_finished_exact$ && execute if loaded 2581 100 2580 if loaded 2581 101 2579 if block 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=true,shape=pulling] if data block 2581 100 2580 {SawProcessing:{Applied:1b,Remaining:0.0f,Items:[{id:"create:shaft",count:6}]}} unless data block 2581 100 2580 SawProcessing.Items[1] unless data block 2581 100 2579 HeldItem unless data block 2581 101 2579 Items[0] run say saw_cold_keeps_finished_exact
+cmd setblock 2582 101 2580 minecraft:air
+cmd kinetics 2580 100 2580 192
+await-cmd 15 \bsaw_unpowered_funnel_paid_exact$ && execute if block 2581 101 2580 create:andesite_belt_funnel[facing=south,powered=false,shape=pulling] if data block 2581 101 2579 {Items:[{Slot:0b,id:"create:shaft",count:6}]} unless data block 2581 101 2579 Items[1] unless data block 2581 100 2579 HeldItem unless data block 2581 100 2580 SawProcessing.Items[0] unless entity @e[type=minecraft:item,x=2581.5,y=101,z=2579.5,distance=..5,nbt={Item:{id:"create:shaft"}}] run say saw_unpowered_funnel_paid_exact
+wait 1
+await-cmd 12 \bsaw_paid_no_duplicate$ && execute if data block 2581 101 2579 {Items:[{Slot:0b,id:"create:shaft",count:6}]} unless data block 2581 101 2579 Items[1] unless data block 2581 100 2579 HeldItem unless data block 2581 100 2580 SawProcessing.Items[0] unless entity @e[type=minecraft:item,x=2581.5,y=101,z=2579.5,distance=..5,nbt={Item:{id:"create:shaft"}}] run say saw_paid_no_duplicate
+reject-log (?i)panicked|trapped|could not save|failed to save|\[bot\] error
+stop

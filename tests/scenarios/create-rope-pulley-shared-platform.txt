@@ -1,0 +1,49 @@
+# One driven Rope Pulley owns the platform; the passive aligned pulley owns only its cable.
+# The offset sibling must not join, and distinct cargo/rope state must survive ordinary cold boots.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2392.5 100 2392.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if loaded 2386 96 2386 if loaded 2395 107 2395
+cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
+cmd fill 2386 97 2386 2395 107 2395 minecraft:air
+cmd setblock 2389 105 2390 create:creative_motor[facing=east]
+await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=0\b && kinetics 2389 105 2390 0
+cmd setblock 2390 105 2390 create:rope_pulley[axis=x]
+cmd setblock 2391 105 2390 create:rope_pulley[axis=z]
+cmd setblock 2393 105 2390 create:rope_pulley[axis=z]
+cmd fill 2390 103 2390 2391 104 2390 create:rope[waterlogged=false]
+cmd fill 2390 102 2390 2391 102 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2393 104 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2390 101 2390 minecraft:slime_block
+cmd setblock 2391 101 2390 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2391 101 2390 container.0 with minecraft:emerald 7
+cmd setblock 2391 97 2390 minecraft:obsidian
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 102 2390 create:pulley_magnet if block 2391 102 2390 create:pulley_magnet if block 2393 104 2390 create:pulley_magnet if data block 2391 101 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]}
+cmd tick rate 5
+await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=8\b && kinetics 2389 105 2390 8
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 2390 105 2390 {Pulley:{Running:1b}} if data block 2390 105 2390 Pulley.RopeMirrors[0] unless data block 2390 105 2390 Pulley.RopeMirrors[1] if data block 2391 105 2390 Pulley.MirrorParent unless data block 2391 105 2390 Pulley.Blocks.BlockList[0] unless data block 2393 105 2390 Pulley.MirrorParent if block 2391 101 2390 minecraft:air if block 2391 102 2390 minecraft:air if block 2393 104 2390 create:pulley_magnet
+stop
+
+start
+cmd tick rate 5
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2392.5 100 2392.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 2390 105 2390 {Pulley:{Running:1b}} if data block 2391 105 2390 Pulley.MirrorParent unless data block 2391 105 2390 Pulley.Blocks.BlockList[0] if block 2391 101 2390 minecraft:air
+cmd tick rate 20
+await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=128\b && kinetics 2389 105 2390 128
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 98 2390 minecraft:slime_block if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if block 2391 97 2390 minecraft:obsidian if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} unless data block 2391 105 2390 Pulley.MirrorParent unless entity @e[type=minecraft:item,x=2391.5,y=100,z=2390.5,distance=..6]
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 99 2390 create:pulley_magnet[waterlogged=false] if block 2391 99 2390 create:pulley_magnet[waterlogged=false] if block 2391 100 2390 create:rope[waterlogged=false] if block 2391 101 2390 create:rope[waterlogged=false] if block 2393 104 2390 create:pulley_magnet[waterlogged=false]
+await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=0\b && kinetics 2389 105 2390 0
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2392.5 100 2392.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} if block 2390 99 2390 create:pulley_magnet if block 2391 99 2390 create:pulley_magnet if block 2393 104 2390 create:pulley_magnet unless data block 2391 105 2390 Pulley.MirrorParent unless data block 2390 105 2390 Pulley.RopeMirrors[0] unless entity @e[type=minecraft:item,x=2391.5,y=100,z=2390.5,distance=..6]
+reject (?i)panicked|trapped|\[bot\] error
+stop
