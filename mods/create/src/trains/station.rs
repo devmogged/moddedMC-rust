@@ -613,6 +613,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     selection,
                     filter,
                     settings.following_filters,
+                    settings.saved_progress,
                 )
             } else if let Some(destination) = settings.station {
                 let destinations = std::iter::once(destination)
@@ -625,7 +626,14 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     super::driving::message(player, "The destination station is unavailable");
                     return UseResult::Fail;
                 }
-                schedule::Schedule::new(world, content, train, selection, destinations)
+                schedule::Schedule::new(
+                    world,
+                    content,
+                    train,
+                    selection,
+                    destinations,
+                    settings.saved_progress,
+                )
             } else {
                 super::driving::message(
                     player,
@@ -659,6 +667,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 super::driving::message(player, "Invalid or unavailable destination wait");
                 return UseResult::Fail;
             }
+            schedule.arrive_if_resuming_here(train.dock(), settings.saved_progress);
             let status = schedule.status().to_owned();
             train.schedule = Some(schedule);
             if !write(world, &data) {
@@ -784,7 +793,7 @@ pub(super) fn dispatch_train(
             state: request.flag_state,
             selector: content.describe_state(request.flag_state),
         });
-        let next = schedule::Schedule::new(world, content, train, origin, vec![destination])?
+        let next = schedule::Schedule::new(world, content, train, origin, vec![destination], None)?
             .one_shot(flag);
         if let Some((position, air)) = flag_site {
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
