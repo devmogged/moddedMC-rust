@@ -25,8 +25,10 @@ cmd data merge block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",co
 await-cmd 10 ^Test passed$ && execute if data block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{Half:71}}}]} if data block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Half:72}}}]} unless data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:chest"}]
 cmd tick freeze
 cmd data merge block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Half:72}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:sand",count:1}],burn:1000,progress:0}}}}]}
-cmd tick step 41
-await-cmd 15 following block data: (31|41)$ && data get block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+cmd tick step 31
+await-cmd 15 following block data: 31$ && data get block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+cmd tick step stop
+await 10 No tick step in progress
 await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match if data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:sand",count:1}] unless data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}]
 cmd tick freeze
 cmd setblock 1023 100 1025 minecraft:air destroy
@@ -38,13 +40,14 @@ bot place 1023 99 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1023 100 1025 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1024 100 1025 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce] unless data block 1023 100 1025 Items[{Slot:0b}] unless data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:chest"}]
 cmd data merge block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{Half:73}}}]}
 await-cmd 10 ^Test passed$ && execute if block 1023 100 1025 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1024 100 1025 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce] if data block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{Half:73}}}]} if data block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Half:72}}}]} if data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match
-await-cmd 10 following block data: (31|41)$ && data get block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+await-cmd 10 following block data: 31$ && data get block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
 bot quit
 stop
 start frozen
 await 20 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1023 100 1025 if loaded 1024 100 1025
 await-cmd 10 ^Test passed$ && execute if block 1023 100 1025 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1024 100 1025 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce] if data block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{Half:73}}}]} if data block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Half:72}}}]} if data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match unless data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}]
+await-cmd 10 following block data: 31$ && data get block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
 cmd tick step 35
 await-cmd 15 ^Test passed$ && execute if data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:glass",count:1}] unless data block 1024 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{Half:73}}}]} if data block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Half:72}}}]}
 reject-log (?i)panicked|failed to register|That position is not loaded|\[bot\] error:
