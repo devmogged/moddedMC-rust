@@ -169,7 +169,7 @@ impl AssetRoots {
                         AssetRoot::Mmc(archive) => {
                             for file in archive.asset_paths() {
                                 if file.starts_with(&ns_prefix) {
-                                    files.entry(file.clone()).or_insert(index);
+                                    files.entry(file.to_string()).or_insert(index);
                                 }
                             }
                         }

@@ -196,12 +196,12 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     true
 }
 
-pub fn list_in_paths(paths: &[String], directory: &str, ids: &mut BTreeSet<String>) {
+pub fn list_in_paths<S: AsRef<str>>(paths: &[S], directory: &str, ids: &mut BTreeSet<String>) {
     for path in paths {
         if ids.len() >= MAX_LISTED {
             return;
         }
-        let Some(after_data) = path.strip_prefix("data/") else {
+        let Some(after_data) = path.as_ref().strip_prefix("data/") else {
             continue;
         };
         let Some((namespace, rest)) = after_data.split_once('/') else {

@@ -14024,8 +14024,11 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         }
         entity.velocity.store(Vector3::new(x, y, z));
         entity.velocity_dirty.store(true, Ordering::Relaxed);
-        // hurtMarked: a player's own client gets the motion too.
-        entity.mark_hurt();
+        // hurtMarked: a player's own client gets the motion too; non-player mobs sync
+        // velocity through the entity tracker's normal update interval like vanilla setDeltaMovement.
+        if entity.entity_type == &EntityType::PLAYER {
+            entity.mark_hurt();
+        }
     }
     if change.mask & abi::SET_YAW != 0 {
         entity.yaw.store(change.yaw);

@@ -31,12 +31,14 @@ pub struct MmcArchive {
     pub key: String,
     /// On-disk path to the `.mmc` archive.
     pub path: PathBuf,
-    /// Pack-relative `/` path -> `(zip_entry_index, uncompressed_size)`.
-    entries: HashMap<String, (usize, u64)>,
     /// Sorted list of all `data/...` and `pack.mcmeta` paths.
-    data_paths: Vec<String>,
+    data_paths: Box<[Box<str>]>,
+    /// Parallel `(zip_entry_index, uncompressed_size)` for `data_paths`.
+    data_meta: Box<[(u32, u64)]>,
     /// Sorted list of all `assets/...` paths.
-    asset_paths: Vec<String>,
+    asset_paths: Box<[Box<str>]>,
+    /// Parallel `(zip_entry_index, uncompressed_size)` for `asset_paths`.
+    asset_meta: Box<[(u32, u64)]>,
     /// Lazily opened file-backed ZIP reader reused across single-entry asset reads during
     /// `content_pack` build without holding the entire `.mmc` (including the native library) in RAM.
     reader: Mutex<Option<ZipArchive<File>>>,
@@ -62,9 +64,8 @@ impl MmcArchive {
         path: PathBuf,
         zip: &mut ZipArchive<R>,
     ) -> Result<Arc<Self>, String> {
-        let mut entries = HashMap::new();
-        let mut data_paths = Vec::new();
-        let mut asset_paths = Vec::new();
+        let mut data_entries: Vec<(Box<str>, u32, u64)> = Vec::new();
+        let mut asset_entries: Vec<(Box<str>, u32, u64)> = Vec::new();
         for index in 0..zip.len() {
             let entry = zip.by_index_raw(index).map_err(|error| error.to_string())?;
             let Some(relative) = entry.enclosed_name() else {
@@ -80,23 +81,36 @@ impl MmcArchive {
             if !is_data && !is_asset {
                 continue;
             }
-            let size = entry.size();
-            if entries.insert(rel.clone(), (index, size)).is_none() {
-                if is_data {
-                    data_paths.push(rel);
-                } else {
-                    asset_paths.push(rel);
-                }
+            let Ok(index_u32) = u32::try_from(index) else {
+                return Err(format!("too many entries in mod package: {index}"));
+            };
+            let item = (rel.into_boxed_str(), index_u32, entry.size());
+            if is_data {
+                data_entries.push(item);
+            } else {
+                asset_entries.push(item);
             }
         }
-        data_paths.sort_unstable();
-        asset_paths.sort_unstable();
+        // Stable sort preserves first occurrence in the ZIP so dedup keeps the earliest index.
+        data_entries.sort_by(|a, b| a.0.cmp(&b.0));
+        data_entries.dedup_by(|a, b| a.0 == b.0);
+        asset_entries.sort_by(|a, b| a.0.cmp(&b.0));
+        asset_entries.dedup_by(|a, b| a.0 == b.0);
+        let (data_paths, data_meta): (Vec<_>, Vec<_>) = data_entries
+            .into_iter()
+            .map(|(p, idx, sz)| (p, (idx, sz)))
+            .unzip();
+        let (asset_paths, asset_meta): (Vec<_>, Vec<_>) = asset_entries
+            .into_iter()
+            .map(|(p, idx, sz)| (p, (idx, sz)))
+            .unzip();
         Ok(Arc::new(Self {
             key,
             path,
-            entries,
-            data_paths,
-            asset_paths,
+            data_paths: data_paths.into_boxed_slice(),
+            data_meta: data_meta.into_boxed_slice(),
+            asset_paths: asset_paths.into_boxed_slice(),
+            asset_meta: asset_meta.into_boxed_slice(),
             reader: Mutex::new(None),
         }))
     }
@@ -118,21 +132,28 @@ impl MmcArchive {
 
     #[must_use]
     pub fn has_entry(&self, rel: &str) -> bool {
-        self.entries.contains_key(rel)
+        self.entry_meta(rel).is_some()
     }
 
     #[must_use]
     pub fn entry_meta(&self, rel: &str) -> Option<(usize, u64)> {
-        self.entries.get(rel).copied()
+        let (paths, meta) = if rel.starts_with("assets/") {
+            (&self.asset_paths, &self.asset_meta)
+        } else {
+            (&self.data_paths, &self.data_meta)
+        };
+        let pos = paths.binary_search_by(|p| p.as_ref().cmp(rel)).ok()?;
+        let (index, size) = meta[pos];
+        Some((index as usize, size))
     }
 
     #[must_use]
-    pub fn data_paths(&self) -> &[String] {
+    pub fn data_paths(&self) -> &[Box<str>] {
         &self.data_paths
     }
 
     #[must_use]
-    pub fn asset_paths(&self) -> &[String] {
+    pub fn asset_paths(&self) -> &[Box<str>] {
         &self.asset_paths
     }
 
@@ -188,9 +209,9 @@ impl MmcArchive {
     }
 
     /// Bulk-reads the specified pack-relative paths in parallel from a transient ZIP buffer.
-    pub fn read_paths_parallel(
+    pub fn read_paths_parallel<S: AsRef<str>>(
         &self,
-        paths: &[String],
+        paths: &[S],
         _release_after: bool,
     ) -> Vec<(String, Vec<u8>)> {
         if paths.is_empty() {
@@ -205,7 +226,10 @@ impl MmcArchive {
         };
         let indexed: Vec<(&str, usize)> = paths
             .iter()
-            .filter_map(|path| self.entries.get(path).map(|&(idx, _)| (path.as_str(), idx)))
+            .filter_map(|path| {
+                let s = path.as_ref();
+                self.entry_meta(s).map(|(idx, _)| (s, idx))
+            })
             .collect();
         indexed
             .par_iter()
@@ -222,7 +246,7 @@ impl MmcArchive {
 
 impl DatapackArchive for MmcArchive {
     fn paths(&self) -> Vec<String> {
-        self.data_paths.clone()
+        self.data_paths.iter().map(ToString::to_string).collect()
     }
 
     fn read(&self, rel_path: &str) -> Option<Vec<u8>> {
@@ -369,10 +393,16 @@ mod tests {
             .map_err(std::io::Error::other)?;
         assert!(archive.has_data());
         assert!(archive.has_assets());
-        assert_eq!(archive.asset_paths(), &["assets/sample/lang/en_us.json"]);
+        assert_eq!(
+            archive.asset_paths(),
+            &[Box::<str>::from("assets/sample/lang/en_us.json")]
+        );
         assert_eq!(
             archive.data_paths(),
-            &["data/sample/recipe/bar.json", "pack.mcmeta"]
+            &[
+                Box::<str>::from("data/sample/recipe/bar.json"),
+                Box::<str>::from("pack.mcmeta")
+            ]
         );
         assert_eq!(
             archive.read("data/sample/recipe/bar.json"),
