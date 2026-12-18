@@ -28,20 +28,20 @@ cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5
 bot use 2451 100 2450
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
-await-cmd 8 ^Test passed$ && execute if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true]
+await-cmd 8 \bdestination_cargo_warm_connected$ && execute if loaded 2441 102 2446 if loaded 2440 100 2450 if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true] run say destination_cargo_warm_connected
 # Eleven of the same item carrying the wrong component reach the mounted chest,
 # but do not satisfy the copied filter. The departure hopper is still locked.
 cmd item replace block 2441 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:18}] 11
 await-cmd 12 block data: \[\]$ && data get block 2441 102 2446 Items
 await-cmd 10 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
-cmd save-all flush
-await 15 Saved the game
 bot quit
 stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
-await-cmd 20 ^Test passed$ && execute if loaded 2441 102 2446
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \bdestination_cargo_cold_connected$ && execute if loaded 2441 102 2446 if loaded 2440 100 2450 if block 2441 101 2446 create:portable_storage_interface[facing=south,connected=true] run say destination_cargo_cold_connected
 await-cmd 20 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2440 100 2450
 cmd item replace block 2441 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:19}] 11
 await-cmd 12 block data: \[\]$ && data get block 2441 102 2446 Items
