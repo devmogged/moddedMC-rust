@@ -322,7 +322,7 @@ impl BreakProgress {
 pub enum Tick {
     Travel,
     Stalled,
-    Broke(Vec<(Pos, Vec<Vec<u8>>)>),
+    Broke(Vec<(Pos, Vec<Vec<u8>>)>, bool),
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -340,6 +340,8 @@ pub struct BlockBreakingMovementBehaviour {
     last_pos: Option<[i32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     breaking_pos: Option<[i32; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settling_column: Option<([i32; 3], u8)>,
     speed: f32,
     breaker: BreakProgress,
 }
@@ -367,6 +369,7 @@ impl BlockBreakingMovementBehaviour {
     fn cancel_break(&mut self, world: World<'_>) {
         self.clear_overlay(world);
         self.breaking_pos = None;
+        self.settling_column = None;
         self.breaker = BreakProgress::default();
     }
 
@@ -379,6 +382,7 @@ impl BlockBreakingMovementBehaviour {
             moving: false,
             last_pos: None,
             breaking_pos: None,
+            settling_column: None,
             speed: 0.0,
             breaker: BreakProgress::default(),
         }
@@ -430,6 +434,18 @@ impl BlockBreakingMovementBehaviour {
         }
 
         self.moving = true;
+        if let Some((target, remaining)) = self.settling_column {
+            if remaining > 0 {
+                self.settling_column = Some((target, remaining - 1));
+                return Tick::Stalled;
+            }
+            self.settling_column = None;
+            if self.breakable(world, block_pos(target)).is_some() {
+                self.breaking_pos = Some(target);
+                self.speed = block_breaking_speed(speed);
+                return Tick::Stalled;
+            }
+        }
         let grid = after.map(|n| n.floor() as i32);
         if self.saw {
             let center = next.to_world(self.local.map(|n| f64::from(n) + 0.5));
@@ -466,19 +482,50 @@ impl BlockBreakingMovementBehaviour {
         } else {
             Vec::new()
         };
-        let Some(mut drops) = destroy_and_drops(world, target) else {
+        // The released moving drill removes a falling column from the top and
+        // revisits the original cell after it settles. Restrict recognition to
+        // the audited vanilla gravity blocks, not arbitrary mod names or tags.
+        let mut broken_pos = target;
+        let mut gravity = !self.saw && !self.plough && gravity_block(&block);
+        if !self.saw && !self.plough {
+            for _ in 0..384 {
+                let above = Pos {
+                    y: broken_pos.y + 1,
+                    ..broken_pos
+                };
+                let Some((_, id)) = moving_breakable(world, above, false) else {
+                    break;
+                };
+                if !gravity_block(&id) {
+                    break;
+                }
+                broken_pos = above;
+                gravity = true;
+            }
+        }
+        let Some(mut drops) = destroy_and_drops(world, broken_pos) else {
             return Tick::Travel;
         };
+        if gravity {
+            self.settling_column = Some(([target.x, target.y, target.z], 10));
+        }
         drops.extend(snow);
-        let mut broken = vec![(target, drops)];
+        let mut broken = vec![(broken_pos, drops)];
         if self.saw && !saw::is_leaf(&block) {
             broken.extend(
                 saw::tree_positions(world, target, &block)
                     .filter_map(|pos| Some((pos, destroy_and_drops(world, pos)?))),
             );
         }
-        Tick::Broke(broken)
+        Tick::Broke(broken, gravity)
     }
+}
+
+fn gravity_block(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:sand" | "minecraft:red_sand" | "minecraft:gravel"
+    )
 }
 
 fn block_breaking_speed(speed: f64) -> f32 {

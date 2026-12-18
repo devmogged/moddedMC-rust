@@ -460,7 +460,7 @@ impl Blocks {
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
-        let (mut stalled, storage_changed) =
+        let (mut stalled, mut storage_changed) =
             crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
@@ -469,7 +469,9 @@ impl Blocks {
             }
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
-                drill::Tick::Broke(blocks) => {
+                drill::Tick::Broke(blocks, settling) => {
+                    stalled |= settling;
+                    storage_changed = true;
                     for (pos, drops) in blocks {
                         self.collect_or_drop_items(world, pos, drops);
                     }
