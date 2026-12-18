@@ -69,6 +69,9 @@ pub(super) struct Schedule {
     next: usize,
     waiting: u16,
     cyclic: bool,
+    // None preserves existing schedules that wrapped to the installation station.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cycle_choice: Option<bool>,
     finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
@@ -176,7 +179,8 @@ impl Schedule {
         } else if index + 1 < self.stops.len() {
             Some(index + 1)
         } else {
-            self.cyclic.then_some(0)
+            self.cyclic
+                .then_some(usize::from(self.cycle_choice == Some(true)))
         }
     }
 
@@ -317,6 +321,7 @@ impl Schedule {
             applied: 0,
             title: String::new(),
             cyclic,
+            cycle_choice: None,
             finished: false,
             mail: None,
             named: None,
@@ -328,6 +333,40 @@ impl Schedule {
             flag: None,
             automatic: false,
         })
+    }
+
+    /// Check the actual authored return leg before consuming the held schedule.
+    pub(super) fn set_cycle_choice(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        train: &Train,
+        choice: Option<bool>,
+    ) -> Option<()> {
+        let Some(repeat) = choice else {
+            return Some(());
+        };
+        if repeat {
+            if self.stops.len() < 3 {
+                return None;
+            }
+            let network = railway::read(&world).ok()?;
+            let graph = train.graph(&network)?;
+            let (last, last_offset) = station_point(world, content, &network, self.stops.last()?)?;
+            let (first, first_offset) =
+                station_point(world, content, &network, self.stops.get(1)?)?;
+            Route::new(
+                graph,
+                &TravellingPoint::new(last, last_offset),
+                first,
+                first_offset,
+                content,
+                train.pathfinding_gauges(),
+            )?;
+        }
+        self.cyclic = repeat;
+        self.cycle_choice = choice;
+        Some(())
     }
 
     pub(super) fn new_mail(
@@ -351,6 +390,7 @@ impl Schedule {
             applied: 0,
             title: String::new(),
             cyclic: false,
+            cycle_choice: None,
             finished: false,
             named: None,
             mail: Some(MailProgress {
@@ -392,6 +432,7 @@ impl Schedule {
             applied: 0,
             title: String::new(),
             cyclic: false,
+            cycle_choice: None,
             finished: false,
             mail: None,
             named: Some(NamedDestination {
@@ -498,6 +539,7 @@ impl Schedule {
                 self.fallback_condition.clone()
             },
             &self.stop_waits,
+            self.cycle_choice,
         )
     }
 
@@ -685,6 +727,19 @@ fn old_return_leg_and_reclaimed_destinations_keep_their_order() {
     assert_eq!(item.following, [station(30)]);
     schedule.arrive();
     assert_eq!(schedule.destination(), Some(&station(10)));
+    schedule.cycle_choice = Some(true);
+    let saved = fastnbt::to_bytes(&schedule).unwrap();
+    let mut restored: Schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert_eq!(restored.following(2), Some(1));
+    let item = ItemData::decode(&restored.item_data().unwrap()).unwrap();
+    assert_eq!(item.cycle_choice, Some(true));
+    assert_eq!(item.station, Some(station(20)));
+    assert_eq!(item.following, [station(30)]);
+    restored.cyclic = false;
+    restored.cycle_choice = Some(false);
+    assert_eq!(restored.following(2), None);
+    let item = ItemData::decode(&restored.item_data().unwrap()).unwrap();
+    assert_eq!(item.cycle_choice, Some(false));
 }
 
 #[test]
@@ -704,6 +759,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         next: 0,
         waiting: 0,
         cyclic: false,
+        cycle_choice: None,
         finished: false,
         mail: None,
         named: Some(NamedDestination {
