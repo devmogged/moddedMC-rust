@@ -187,14 +187,22 @@ impl State {
         for (cell, key) in inputs.iter_mut().zip(kind.input_keys()) {
             *cell = read_item(data, key)?;
         }
-        Some(Self {
-            inputs,
-            selected: read_item(data, "selected")?,
-            selected_from: match data.get("selected_from") {
+        // Only Stonecutter owns persistent selection. Crafting recipe choices
+        // live in the open session and must not interpret opaque portable keys.
+        let (selected, selected_from) = if kind == Kind::Stonecutter {
+            let from = match data.get("selected_from") {
                 Some(Value::String(id)) => Some(id.clone()),
                 None => None,
                 _ => return None,
-            },
+            };
+            (read_item(data, "selected")?, from)
+        } else {
+            (None, None)
+        };
+        Some(Self {
+            inputs,
+            selected,
+            selected_from,
             refill: filters::flag(data, "refill"),
             shift_storage: data.get("shift_storage") != Some(&Value::Byte(0)),
         })
@@ -211,23 +219,24 @@ impl State {
             "shift_storage".into(),
             Value::Byte(i8::from(self.shift_storage)),
         );
-        for (key, item) in kind
-            .input_keys()
-            .iter()
-            .copied()
-            .zip(&self.inputs)
-            .chain([("selected", &self.selected)])
-        {
+        for (&key, item) in kind.input_keys().iter().zip(&self.inputs) {
             if let Some(item) = item {
                 data.insert(key.into(), Value::Compound(item.clone()));
             } else {
                 data.remove(key);
             }
         }
-        if let Some(id) = &self.selected_from {
-            data.insert("selected_from".into(), Value::String(id.clone()));
-        } else {
-            data.remove("selected_from");
+        if kind == Kind::Stonecutter {
+            if let Some(item) = &self.selected {
+                data.insert("selected".into(), Value::Compound(item.clone()));
+            } else {
+                data.remove("selected");
+            }
+            if let Some(id) = &self.selected_from {
+                data.insert("selected_from".into(), Value::String(id.clone()));
+            } else {
+                data.remove("selected_from");
+            }
         }
         Some(())
     }
@@ -1111,6 +1120,14 @@ mod custody_tests {
                 ("count".into(), Value::Int(3)),
             ]);
             let marker = Value::Compound(Compound::from([("revision".into(), Value::Int(71))]));
+            let (choice, source) = if kind == Kind::Stonecutter {
+                (
+                    Value::Compound(stock.clone()),
+                    Value::String("minecraft:black_concrete".into()),
+                )
+            } else {
+                (Value::String("extension-choice".into()), Value::Int(73))
+            };
             let mut upgrade = Compound::from([(
                 "components".into(),
                 Value::Compound(Compound::from([(
@@ -1122,11 +1139,8 @@ mod custody_tests {
                             Value::Compound(Compound::from([
                                 ("extension".into(), marker.clone()),
                                 (kind.input_keys()[0].into(), Value::Compound(stock.clone())),
-                                ("selected".into(), Value::Compound(stock.clone())),
-                                (
-                                    "selected_from".into(),
-                                    Value::String("minecraft:black_concrete".into()),
-                                ),
+                                ("selected".into(), choice.clone()),
+                                ("selected_from".into(), source.clone()),
                             ])),
                         ),
                     ])),
@@ -1134,6 +1148,16 @@ mod custody_tests {
             )]);
             let mut edited = State::read(&upgrade, kind).ok_or("portable fixture must decode")?;
             assert_eq!(edited.inputs[0].as_ref(), Some(&stock));
+            if kind == Kind::Stonecutter {
+                assert_eq!(edited.selected.as_ref(), Some(&stock));
+                assert_eq!(
+                    edited.selected_from.as_deref(),
+                    Some("minecraft:black_concrete")
+                );
+            } else {
+                assert!(edited.selected.is_none());
+                assert!(edited.selected_from.is_none());
+            }
             edited.inputs[0] = None;
             edited.selected = None;
             edited.selected_from = None;
@@ -1147,8 +1171,19 @@ mod custody_tests {
             );
             let data = custom.and_then(|custom| filters::compound(custom, kind.key()));
             assert_eq!(data.and_then(|data| data.get("extension")), Some(&marker));
-            for key in [kind.input_keys()[0], "selected", "selected_from"] {
-                assert!(data.and_then(|data| data.get(key)).is_none());
+            assert!(
+                data.and_then(|data| data.get(kind.input_keys()[0]))
+                    .is_none()
+            );
+            if kind == Kind::Stonecutter {
+                assert!(data.and_then(|data| data.get("selected")).is_none());
+                assert!(data.and_then(|data| data.get("selected_from")).is_none());
+            } else {
+                assert_eq!(data.and_then(|data| data.get("selected")), Some(&choice));
+                assert_eq!(
+                    data.and_then(|data| data.get("selected_from")),
+                    Some(&source)
+                );
             }
             assert_eq!(State::read(&upgrade, kind), Some(edited));
         }
