@@ -242,6 +242,8 @@ bot input sneak
 bot use 2469 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 entity data: "create:schedule"$ && data get entity tester Inventory[{Slot:0b}].id
 bot use-item main
 await 8 \[bot\] dialog button: Reset schedule progress \(stop 2\)
 bot click-label Reset schedule progress (stop 2)
