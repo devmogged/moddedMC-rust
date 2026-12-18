@@ -194,6 +194,18 @@ impl Group {
             z: self.origin.z.checked_add(z)?,
         })
     }
+    fn contains(self, pos: Pos) -> bool {
+        let (x, y, z) = (
+            i64::from(pos.x) - i64::from(self.origin.x),
+            i64::from(pos.y) - i64::from(self.origin.y),
+            i64::from(pos.z) - i64::from(self.origin.z),
+        );
+        let (along, cross) = if self.x_axis { (x, z) } else { (z, x) };
+        (0..i64::from(self.length)).contains(&along)
+            && (0..i64::from(self.width)).contains(&cross)
+            && (0..i64::from(self.width)).contains(&y)
+    }
+
     fn singleton(pos: Pos, x_axis: bool) -> Self {
         Self {
             origin: pos,
@@ -210,7 +222,7 @@ fn pos_key(pos: Pos) -> (i32, i32, i32) {
 
 /// Deterministic largest-first rectangular partition. Incomplete cross-sections
 /// cannot be included; an L shape never becomes a phantom inventory.
-fn partition(positions: &HashSet<Pos>, x_axis: bool) -> Vec<Group> {
+fn partition(positions: &HashSet<Pos>, x_axis: bool, attached: &HashMap<Pos, Group>) -> Vec<Group> {
     let mut candidates = Vec::new();
     for &origin in positions {
         for width in 1..=3 {
@@ -224,7 +236,19 @@ fn partition(positions: &HashSet<Pos>, x_axis: bool) -> Vec<Group> {
                 if !group.members().all(|pos| positions.contains(&pos)) {
                     break;
                 }
-                if group.volume() > 1 {
+                // Live controllers participate as whole inventories. A wider
+                // shell may incorporate one, but a new neighboring shell must
+                // not steal just a suffix or one wall of an intact Vault.
+                if group.volume() > 1
+                    && group.members().all(|pos| {
+                        attached.get(&pos).is_none_or(|existing| {
+                            group.contains(existing.origin)
+                                && existing
+                                    .member(existing.volume() - 1)
+                                    .is_some_and(|far| group.contains(far))
+                        })
+                    })
+                {
                     candidates.push(group);
                 }
             }
@@ -514,18 +538,43 @@ fn reconcile(world: World<'_>, states: &StateIds, positions: &HashSet<Pos>, x_ax
     let Some(content) = CONTENT.get().copied() else {
         return false;
     };
-    // Verify every member and inventory before writing any metadata.
+    // Verify every physical member before planning any ownership edits.
+    let mut originals = HashMap::with_capacity(positions.len());
+    for &pos in positions {
+        let Some(member) = snapshot(world, pos, states) else {
+            return false;
+        };
+        if member.2.x_axis != x_axis || Inventory::load(&member.1).is_none() {
+            return false;
+        }
+        originals.insert(pos, member);
+    }
+    let mut attached = HashMap::new();
+    for (&origin, (_, tag, _)) in &originals {
+        if owner(tag, origin) != Some(origin) {
+            continue;
+        }
+        let Some(group) = shape(tag, origin, x_axis) else {
+            continue;
+        };
+        if group.volume() <= 1
+            || group.members().count() != group.volume()
+            || !group.members().all(|member| {
+                originals
+                    .get(&member)
+                    .is_some_and(|(_, tag, _)| owner(tag, member) == Some(origin))
+            })
+        {
+            continue;
+        }
+        attached.extend(group.members().map(|member| (member, group)));
+    }
     let mut work = Vec::with_capacity(positions.len());
-    for group in partition(positions, x_axis) {
+    for group in partition(positions, x_axis, &attached) {
         for pos in group.members() {
-            let Some((snapshot, mut tag, vault)) = snapshot(world, pos, states) else {
+            let Some((snapshot, mut tag, vault)) = originals.remove(&pos) else {
                 return false;
             };
-            let Some(inventory) = Inventory::load(&tag) else {
-                return false;
-            };
-            inventory.save(&mut tag);
-            metadata(&mut tag, pos, group);
             let Some(next) = (Vault {
                 large: group.width == 3,
                 ..vault
@@ -533,6 +582,11 @@ fn reconcile(world: World<'_>, states: &StateIds, positions: &HashSet<Pos>, x_ax
             .id(content) else {
                 return false;
             };
+            let before = tag.clone();
+            metadata(&mut tag, pos, group);
+            if tag == before && next == snapshot.state {
+                continue;
+            }
             let Ok(bytes) = fastnbt::to_bytes(&tag) else {
                 return false;
             };
@@ -717,6 +771,66 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     for item in inventory.slots.iter().flatten() {
         if let Ok(bytes) = fastnbt::to_bytes(item) {
             stacks.spawn(world, center, [0.0, 0.125, 0.0], &bytes);
+        }
+    }
+}
+
+#[cfg(test)]
+mod live_partition_tests {
+    use super::*;
+
+    #[test]
+    fn adjacent_shell_can_absorb_wholly_but_cannot_steal_a_committed_suffix() {
+        for x_axis in [false, true] {
+            let p = |along, y, cross| {
+                if x_axis {
+                    Pos {
+                        x: along,
+                        y,
+                        z: cross,
+                    }
+                } else {
+                    Pos {
+                        x: cross,
+                        y,
+                        z: along,
+                    }
+                }
+            };
+            let line = Group {
+                origin: p(0, 0, 0),
+                x_axis,
+                width: 1,
+                length: 3,
+            };
+            let attached = line.members().map(|member| (member, line)).collect();
+            let adjacent = Group {
+                origin: p(1, 0, 0),
+                x_axis,
+                width: 2,
+                length: 2,
+            };
+            let mut physical: HashSet<_> = line.members().chain(adjacent.members()).collect();
+            let split = partition(&physical, x_axis, &attached);
+            assert!(split.contains(&line));
+            assert!(!split.contains(&adjacent));
+            assert_eq!(
+                split
+                    .iter()
+                    .copied()
+                    .flat_map(Group::members)
+                    .collect::<HashSet<_>>(),
+                physical,
+            );
+
+            let complete = Group {
+                origin: p(0, 0, 0),
+                x_axis,
+                width: 2,
+                length: 3,
+            };
+            physical.extend(complete.members());
+            assert_eq!(partition(&physical, x_axis, &attached), vec![complete]);
         }
     }
 }
