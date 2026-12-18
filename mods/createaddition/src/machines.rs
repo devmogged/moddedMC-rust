@@ -1640,9 +1640,10 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         ))
                     });
                     crate::ambient::update(world, pos, &mut machine.ambient, source);
-                    for face in 0..6 {
-                        machines.output(world, pos, face, &mut deferred);
-                    }
+                    // 1.7.2 iterates Direction.values(), regardless of the neighbor's
+                    // provider. Flush first and settle every face in that order;
+                    // an in-cache pump must not jump an earlier non-cache receiver.
+                    deferred.extend((0..6).map(|face| (pos, face)));
                 }
                 Kind::Servo {
                     facing,
