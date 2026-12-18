@@ -28,7 +28,7 @@ use moddedmc_api::{
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 mod transfer;
@@ -83,6 +83,44 @@ struct Api {
     transfers: managed_recipe_transfer::Transfers,
 }
 static API: OnceLock<Api> = OnceLock::new();
+static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
+struct CraftIntent {
+    quick_move: bool,
+    matrix: Cells,
+    result: Vec<u8>,
+    recipe: Option<String>,
+    full_stack: bool,
+}
+
+impl CraftIntent {
+    fn matches(&self, grid: &Grid) -> bool {
+        self.matches_witness(
+            &grid.shown,
+            grid.preview.as_ref().map(|result| result.raw.as_slice()),
+            grid.selected_recipe.as_deref(),
+            grid.shown_full_stack,
+        )
+    }
+
+    fn matches_witness(
+        &self,
+        matrix: &Cells,
+        result: Option<&[u8]>,
+        recipe: Option<&str>,
+        full_stack: bool,
+    ) -> bool {
+        self.recipe.as_deref() == recipe
+            && self.full_stack == full_stack
+            && same_stack(Some(&self.result), result)
+            && self
+                .matrix
+                .iter()
+                .zip(matrix)
+                .all(|(before, now)| same_stack(before.as_deref(), now.as_deref()))
+    }
+}
 
 #[derive(Clone)]
 struct Grid {
@@ -101,7 +139,9 @@ struct Grid {
     preview: Option<Stack>,
     selected_recipe: Option<String>,
     shown: Cells,
-    pending_craft: Option<bool>,
+    shown_full_stack: bool,
+    pending_craft: Option<CraftIntent>,
+    view: u64,
     created: u64,
 }
 
@@ -461,8 +501,8 @@ fn image(
     for (slot, cell) in MATRIX.iter().zip(cells) {
         slots[*slot] = cell.clone();
     }
-    grid.pending_craft = None;
     grid.shown = cells.clone();
+    grid.shown_full_stack = full_stack;
     let matrix = parse_cells(cells)?;
     grid.preview = recipe(api, world, &matrix, grid.selected_recipe.as_deref())
         .or_else(|| {
@@ -571,7 +611,9 @@ pub fn open(
         preview: None,
         selected_recipe: None,
         shown: Cells::default(),
+        shown_full_stack: false,
         pending_craft: None,
+        view: NEXT_VIEW.fetch_add(1, Ordering::Relaxed),
         created: moddedmc_api::tick_count(),
     };
     let image = {
@@ -846,8 +888,10 @@ fn settle_craft(world: World<'_>, id: u64) {
     };
     let Some((grid, quick_move)) = GRIDS.lock().ok().and_then(|mut grids| {
         let grid = grids.get_mut(&id)?;
-        let shift = grid.pending_craft.take()?;
-        Some((grid.clone(), shift))
+        let intent = grid.pending_craft.take()?;
+        intent
+            .matches(grid)
+            .then(|| (grid.clone(), intent.quick_move))
     }) else {
         return;
     };
@@ -930,6 +974,18 @@ fn redraw(world: World<'_>, id: u64, mut grid: Grid) -> bool {
                 .is_some_and(|current| current == bytes)
         });
     if shown && let Ok(mut grids) = GRIDS.lock() {
+        let Some(current) = grids
+            .get_mut(&id)
+            .filter(|current| current.view == grid.view)
+        else {
+            return false;
+        };
+        // A catalogue-only redraw must not discard an acknowledged result click.
+        // Take only the current live view's intent; a stale clone cannot resurrect it.
+        grid.pending_craft = current
+            .pending_craft
+            .take()
+            .filter(|intent| intent.matches(&grid));
         let uuid = grid.uuid;
         let shape = grid.page.shape;
         let visible = Arc::clone(&grid.visible);
@@ -1016,9 +1072,16 @@ fn action(ctx: Action<'_>) {
         TAG_RESULT => {
             if let Ok(mut grids) = GRIDS.lock()
                 && let Some(saved) = grids.get_mut(&ctx.inventory)
-                && saved.preview.is_some()
+                && saved.view == grid.view
+                && let Some(result) = saved.preview.as_ref()
             {
-                saved.pending_craft.get_or_insert(ctx.quick_move);
+                saved.pending_craft.get_or_insert_with(|| CraftIntent {
+                    quick_move: ctx.quick_move,
+                    matrix: saved.shown.clone(),
+                    result: result.raw.clone(),
+                    recipe: saved.selected_recipe.clone(),
+                    full_stack: saved.shown_full_stack,
+                });
             }
             queue(ctx.inventory);
             return;
@@ -1421,6 +1484,9 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
         return false;
     };
     let full = full_stack(world, grid, &archive);
+    if full != grid.shown_full_stack {
+        return false;
+    }
     let Some((mut snapshot, mut slots)) = player_inventory(grid_api, &ctx.player) else {
         return false;
     };
@@ -1534,4 +1600,38 @@ fn consume(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod craft_intent_tests {
+    use super::*;
+
+    fn item(id: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(id.into())),
+            ("count", Value::Int(count)),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_unchanged_recipe_matrix_result_and_payout_mode_retain_intent() {
+        let mut matrix: Cells = Default::default();
+        matrix[0] = Some(item("minecraft:oak_log", 1));
+        let result = item("minecraft:oak_planks", 4);
+        let intent = CraftIntent {
+            quick_move: true,
+            matrix: matrix.clone(),
+            result: result.clone(),
+            recipe: Some("minecraft:oak_planks".into()),
+            full_stack: false,
+        };
+        let recipe = Some("minecraft:oak_planks");
+        assert!(intent.matches_witness(&matrix, Some(&result), recipe, false));
+        assert!(!intent.matches_witness(&matrix, Some(&result), recipe, true));
+        assert!(!intent.matches_witness(&matrix, Some(&result), None, false));
+        assert!(!intent.matches_witness(&matrix, None, recipe, false));
+        matrix[0] = Some(item("minecraft:oak_log", 2));
+        assert!(!intent.matches_witness(&matrix, Some(&result), recipe, false));
+    }
 }
