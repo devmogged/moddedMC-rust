@@ -1,0 +1,142 @@
+{
+ "2026-12-04": {
+  "clones": {
+   "count": 26041,
+   "uniques": 1271
+  },
+  "views": {
+   "count": 239,
+   "uniques": 10
+  }
+ },
+ "2026-12-05": {
+  "clones": {
+   "count": 14992,
+   "uniques": 1150
+  },
+  "views": {
+   "count": 211,
+   "uniques": 33
+  }
+ },
+ "2026-12-06": {
+  "clones": {
+   "count": 42140,
+   "uniques": 1522
+  },
+  "views": {
+   "count": 382,
+   "uniques": 9
+  }
+ },
+ "2026-12-07": {
+  "clones": {
+   "count": 13152,
+   "uniques": 1121
+  },
+  "views": {
+   "count": 154,
+   "uniques": 4
+  }
+ },
+ "2026-12-08": {
+  "clones": {
+   "count": 13999,
+   "uniques": 977
+  },
+  "views": {
+   "count": 174,
+   "uniques": 21
+  }
+ },
+ "2026-12-09": {
+  "clones": {
+   "count": 11914,
+   "uniques": 678
+  },
+  "views": {
+   "count": 105,
+   "uniques": 36
+  }
+ },
+ "2026-12-10": {
+  "clones": {
+   "count": 19964,
+   "uniques": 889
+  },
+  "views": {
+   "count": 196,
+   "uniques": 18
+  }
+ },
+ "2026-12-11": {
+  "clones": {
+   "count": 5601,
+   "uniques": 522
+  },
+  "views": {
+   "count": 84,
+   "uniques": 5
+  }
+ },
+ "2026-12-12": {
+  "clones": {
+   "count": 13491,
+   "uniques": 654
+  },
+  "views": {
+   "count": 191,
+   "uniques": 14
+  }
+ },
+ "2026-12-13": {
+  "clones": {
+   "count": 15243,
+   "uniques": 604
+  },
+  "views": {
+   "count": 93,
+   "uniques": 10
+  }
+ },
+ "2026-12-14": {
+  "clones": {
+   "count": 12587,
+   "uniques": 593
+  },
+  "views": {
+   "count": 39,
+   "uniques": 11
+  }
+ },
+ "2026-12-15": {
+  "clones": {
+   "count": 10998,
+   "uniques": 509
+  },
+  "views": {
+   "count": 43,
+   "uniques": 9
+  }
+ },
+ "2026-12-16": {
+  "clones": {
+   "count": 12293,
+   "uniques": 488
+  },
+  "views": {
+   "count": 77,
+   "uniques": 4
+  }
+ },
+ "2026-12-17": {
+  "clones": {
+   "count": 30422,
+   "uniques": 1105
+  },
+  "views": {
+   "count": 202,
+   "uniques": 4
+  }
+ }
+}
