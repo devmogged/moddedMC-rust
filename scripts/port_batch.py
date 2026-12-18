@@ -14,6 +14,7 @@ import port_data_maps
 import port_ores
 import port_patches
 import port_structures
+import port_worldgen
 from port_jar import Release, decode, local_data, plan, reason
 
 
@@ -76,7 +77,7 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
     report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
                   entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores,
                   structures=port_structures.inventory(release), patches=port_patches.inventory(release),
-                  patch_check=patches)
+                  patch_check=patches, worldgen=port_worldgen.inventory(release))
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report
@@ -208,6 +209,15 @@ def parse_args(argv):
     generated = parser.add_mutually_exclusive_group()
     generated.add_argument("--pack-boot", action="store_true",
                            help="verify all selected native packages together through login, save and restart")
+    assets = parser.add_mutually_exclusive_group()
+    assets.add_argument("--packaged-assets-only", action="store_true",
+                        help="disable release JAR and cache fallback during --pack-boot")
+    assets.add_argument("--pinned-asset-sources-only", action="store_true",
+                        help="refuse unpinned JAR candidates in ancestor caches before a release-asset boot")
+    parser.add_argument("--require-resource-pack-fetch", action="store_true",
+                        help="require the pack boot bot to fetch the exact served SHA-1 on both joins")
+    parser.add_argument("--require-clean-served-pack", action="store_true",
+                        help="verify a nonempty, placeholder-free served asset archive on both pack boots")
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
@@ -218,8 +228,17 @@ def parse_args(argv):
                       help="compare item IDs and supported components with trusted .mmc packages")
     mode.add_argument("--verify-mobs", type=Path, metavar="MODS",
                       help="measure native mob dimensions and base attributes with trusted .mmc packages")
+    mode.add_argument("--verify-targets", type=Path, metavar="MODS",
+                      help="exercise direct attack-target priorities as a player changes game mode")
     mode.add_argument("--verify-blocks", dest="verify_materials", type=Path, metavar="MODS",
                       help="measure hardness, blast resistance, light and mining tags of placed blocks")
+    mode.add_argument("--verify-worldgen", type=Path, metavar="MODS",
+                      help="compare natural feature outputs before and after a server restart")
+    parser.add_argument("--sample", nargs=4, action="append", metavar=("PLACED_ID", "X", "Y", "Z"),
+                        help="check a placed feature in the 32-block cube starting at X Y Z")
+    parser.add_argument("--dimension", help="dimension for --verify-worldgen (default minecraft:overworld)")
+    parser.add_argument("--seed", dest="worldgen_seed", type=int, default=argparse.SUPPRESS,
+                        help="reproduce a specific seed with --verify-worldgen")
     mode.add_argument("--verify-states", type=Path, metavar="MODS",
                       help="resolve release blockstate selectors against the native registry")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
@@ -233,8 +252,8 @@ def parse_args(argv):
                         help="also check direct alternatives and required members of this JAR's item tags")
     parser.add_argument("--with-package", action="append", default=[], metavar="NAME",
                         help="load an additional trusted native dependency without a reference jar")
-    parser.add_argument("--with-pack", type=Path, metavar="JSON",
-                        help="load the trusted package names in this local JSON list for every server case")
+    parser.add_argument("--with-pack", type=Path, metavar="FILE",
+                        help="load a trusted JSON package list or workspace packs/<name>/pack.toml for every server case")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
@@ -247,10 +266,18 @@ def parse_args(argv):
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
-                 or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
+                 or args.verify_worldgen or args.verify_targets or args.verify_states or args.verify_tags or args.verify_recipes or args.verify_filters)
     automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.no_cache or automatic) and not args.verify_actions:
         parser.error("generated checks and --no-cache require --verify-actions")
+    if args.packaged_assets_only and not args.pack_boot:
+        parser.error("--packaged-assets-only requires --pack-boot")
+    if args.pinned_asset_sources_only and not args.pack_boot:
+        parser.error("--pinned-asset-sources-only requires --pack-boot")
+    if args.require_resource_pack_fetch and not args.pack_boot:
+        parser.error("--require-resource-pack-fetch requires --pack-boot")
+    if args.require_clean_served_pack and not args.require_resource_pack_fetch:
+        parser.error("--require-clean-served-pack requires --require-resource-pack-fetch")
     if args.scenario and not (args.verify_actions or args.verify_client):
         parser.error("--scenario requires --verify-actions or --verify-client")
     if args.retry_from and not args.scenario:
@@ -269,6 +296,11 @@ def parse_args(argv):
         parser.error("--goal-adapters requires --plan")
     if args.select and not (verifying or args.hooks or args.goal_adapters):
         parser.error("--select requires --hooks, --goal-adapters or a verification mode")
+    if args.verify_worldgen:
+        if not args.sample or args.select:
+            parser.error("--verify-worldgen needs --sample PLACED_ID X Y Z instead of --select")
+    elif args.sample or args.dimension is not None or hasattr(args, "worldgen_seed"):
+        parser.error("--sample, --dimension and --seed require --verify-worldgen")
     if args.with_package and not verifying:
         parser.error("--with-package requires a verification mode")
     if args.with_pack:
@@ -416,9 +448,14 @@ def main(argv=None):
             if args.verify_mobs:
                 from port_mob_probe import verify
                 return verify(entries, args)
+            if args.verify_targets:
+                from port_targets import verify
+                return verify(entries, args)
             if args.verify_materials:
                 from port_materials import verify
                 return verify(entries, args)
+            if args.verify_worldgen:
+                return port_worldgen.verify(entries, args)
             if args.verify_states:
                 from port_states import verify
                 return verify(entries, args)

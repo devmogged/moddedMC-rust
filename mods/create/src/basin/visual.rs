@@ -228,65 +228,10 @@ fn fluid_stack(fluids: &[FluidStack]) -> Option<Vec<u8>> {
         .map(|fluid| {
             let start = x;
             x += 0.75 * fluid.amount as f32 / total as f32;
-            let (sprite, color, biome_water, emissive) = fluid_material(&fluid.id);
-            let mut segment = fastnbt::nbt!({
-                "sprite": sprite, "color": color, "water_tint": i8::from(biome_water),
-                "emissive": i8::from(emissive), "x0": start, "x1": x.min(0.375),
-            });
-            if fluid.id == "create:potion"
-                && let Some(Value::Compound(components)) = &fluid.components
-                && let Some(contents) = components.get("minecraft:potion_contents")
-                && let Value::Compound(fields) = &mut segment
-            {
-                fields.insert("potion_contents".into(), contents.clone());
-            }
-            segment
+            crate::fluids::rendered_box::segment(fluid, start, x.min(0.375))
         })
         .collect();
-    fastnbt::to_bytes(&fastnbt::nbt!({
-        "id": "minecraft:paper", "count": 1i32,
-        "components": {"minecraft:custom_data": {
-            "moddedmc:display_light_above": 1i8,
-            "moddedmc:fluid_box": {"height": height, "depth": 0.375f32, "segments": segments}
-        }}
-    }))
-    .ok()
-}
-
-fn fluid_material(id: &str) -> (String, i32, bool, bool) {
-    match id {
-        "minecraft:water" => ("minecraft:block/water_still".into(), 0xffffff, true, false),
-        "minecraft:lava" => ("minecraft:block/lava_still".into(), 0xffffff, false, true),
-        _ => {
-            let native = moddedmc_api::fluid_world::require_native()
-                .ok()
-                .and_then(|native| native.definition(id));
-            let (texture, color) = if let Some(native) = native {
-                (native.still_texture, native.properties.tint_rgb as i32)
-            } else {
-                // Virtual Create fluids have no world state. Their released still sprites
-                // are loaded through the pack's fluid sprite catalog.
-                let id = if id == "minecraft:milk" {
-                    "create:milk"
-                } else {
-                    id
-                };
-                let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", "water"));
-                (format!("{namespace}:fluid/{path}_still"), 0xffffff)
-            };
-            let sprite = texture.split_once(':').map_or_else(
-                || texture.clone(),
-                |(namespace, path)| {
-                    if path.starts_with("block/") {
-                        texture.clone()
-                    } else {
-                        format!("{namespace}:block/moddedmc/fluid/{path}")
-                    }
-                },
-            );
-            (sprite, color, false, false)
-        }
-    }
+    crate::fluids::rendered_box::stack(height, 0.375, segments)
 }
 
 fn y_rotation(degrees: f32) -> [f32; 4] {

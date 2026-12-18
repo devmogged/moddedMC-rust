@@ -1,0 +1,38 @@
+# Keep a committed three-member Vault until every member of the wider group is physically present.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3006.5
+await-cmd 15 \bvault_width_test_chunks_loaded$ && execute if loaded 2995 94 2995 if loaded 3009 108 3011 run say vault_width_test_chunks_loaded
+cmd fill 2995 94 2995 3009 108 3011 minecraft:air
+cmd fill 2995 95 2995 3009 97 3011 minecraft:stone
+cmd fill 3000 100 3004 3002 100 3004 create:item_vault[axis=x]
+await-cmd 12 \bvault_intact_line_committed$ && execute if data block 3000 100 3004 {Size:1,Length:3} if data block 3001 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} run say vault_intact_line_committed
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd setblock 3002 99 3004 minecraft:hopper[facing=down]
+cmd setblock 3002 98 3004 minecraft:chest
+cmd setblock 3003 99 3004 minecraft:redstone_block
+cmd item replace block 3000 101 3004 container.0 with minecraft:iron_ingot[minecraft:custom_data={VaultCase:947}] 5
+await-cmd 15 \bvault_live_marked_intake$ && execute if data block 3000 100 3004 {Size:1,Length:3} if data block 3001 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{VaultCase:947}}}]}} unless data block 3000 101 3004 Items[0] unless data block 3002 98 3004 Items[0] unless entity @e[type=minecraft:item,x=3001.5,y=100,z=3004.5,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{VaultCase:947}}}}] run say vault_live_marked_intake
+cmd setblock 3000 101 3004 minecraft:air
+cmd fill 3001 100 3005 3002 101 3005 create:item_vault[axis=x]
+cmd fill 3001 101 3004 3002 101 3004 create:item_vault[axis=x]
+await-cmd 12 \bvault_suffix_shell_real$ && execute if block 3001 100 3005 create:item_vault[axis=x] if block 3001 101 3005 create:item_vault[axis=x] if block 3002 100 3005 create:item_vault[axis=x] if block 3002 101 3005 create:item_vault[axis=x] if block 3001 101 3004 create:item_vault[axis=x] if block 3002 101 3004 create:item_vault[axis=x] if block 3000 100 3005 minecraft:air if block 3000 101 3004 minecraft:air if block 3000 101 3005 minecraft:air run say vault_suffix_shell_real
+wait 2
+await-cmd 10 \bvault_intact_refuses_suffix_theft$ && execute if data block 3000 100 3004 {Size:1,Length:3} if data block 3001 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{VaultCase:947}}}]}} unless data block 3002 98 3004 Items[0] unless entity @e[type=minecraft:item,x=3001.5,y=100,z=3004.5,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{VaultCase:947}}}}] run say vault_intact_refuses_suffix_theft
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 3002.5 105 3006.5
+await-cmd 15 \bvault_cold_keeps_original_owner$ && execute if loaded 3000 100 3004 if loaded 3002 101 3005 if data block 3000 100 3004 {Size:1,Length:3} if data block 3001 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{VaultCase:947}}}]}} unless data block 3002 98 3004 Items[0] unless entity @e[type=minecraft:item,x=3001.5,y=100,z=3004.5,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{VaultCase:947}}}}] run say vault_cold_keeps_original_owner
+cmd setblock 3000 101 3004 create:item_vault[axis=x]
+cmd fill 3000 100 3005 3000 101 3005 create:item_vault[axis=x]
+await-cmd 12 \bvault_complete_shell_merges_wholly$ && execute if data block 3000 100 3004 {Size:2,Length:3} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 101 3005 {Controller:[I;3000,100,3004]} if data block 3000 101 3005 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{VaultCase:947}}}]}} unless data block 3002 98 3004 Items[0] unless entity @e[type=minecraft:item,x=3001.5,y=100,z=3004.5,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{VaultCase:947}}}}] run say vault_complete_shell_merges_wholly
+cmd setblock 3003 99 3004 minecraft:air
+await-cmd 18 \bvault_new_edge_exact_hopper_output$ && execute if data block 3002 98 3004 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{VaultCase:947}}}]} unless data block 3002 98 3004 Items[1] unless data block 3000 100 3004 Inventory.Items[0] unless data block 3002 99 3004 Items[0] unless entity @e[type=minecraft:item,x=3001.5,y=100,z=3004.5,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{VaultCase:947}}}}] run say vault_new_edge_exact_hopper_output
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+stop

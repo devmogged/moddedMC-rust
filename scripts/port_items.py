@@ -6,7 +6,8 @@ import struct
 import port_registrate
 import port_wrappers
 from port_classfile import builder_call, constructor, initializers, read_classes
-from port_food import BUILDER, FOOD, food, foods
+from port_food import BUILDER, FOOD, food, foods, named_remainder
+from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
@@ -14,8 +15,6 @@ NEO = port_wrappers.NEO
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 BOWL = "net/minecraft/world/item/BowlFoodItem"
-CONSUMABLE = "vectorwing/farmersdelight/common/item/ConsumableItem"
-CONTAINERS = {"BOWL", "TURTLE_SCUTE", "NAUTILUS_SHELL", "GLASS_BOTTLE"}
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
@@ -157,7 +156,7 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def properties(code, methods, values, *, consumable=False, holders=None):
+def property_chain(code, methods, values, *, holders=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.
     for _ in range(4):
@@ -177,6 +176,7 @@ def properties(code, methods, values, *, consumable=False, holders=None):
         raise ValueError("custom item properties")
     components = {}
     meat = False
+    remainder = None
     i = 3
     while i < len(code):
         op = code[i]
@@ -193,11 +193,11 @@ def properties(code, methods, values, *, consumable=False, holders=None):
                 raise ValueError("invalid stack limit")
             components["minecraft:max_stack_size"] = int(op[1])
             i += 1
-        elif (consumable and i + 1 < len(code) and op[:2] == ("GETSTATIC", ITEM + "s")
-              and op[2] in CONTAINERS and op[3] == f"L{ITEM};"
+        elif (i + 1 < len(code) and (target := named_remainder(op))
               and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
-            # Farmer's Delight also returns the crafting container after eating.
-            components["minecraft:use_remainder"] = {"id": "minecraft:" + op[2].lower(), "count": 1}
+            if remainder is not None:
+                raise ValueError("repeated crafting remainder")
+            remainder = target
             i += 1
         elif i + 1 < len(code) and op[0] == "GETSTATIC" and builder_call(
                 code[i + 1], PROPS, {"food", "m_41489_"}, f"L{FOOD};"):
@@ -205,6 +205,7 @@ def properties(code, methods, values, *, consumable=False, holders=None):
             if not value:
                 raise ValueError("unresolved food properties")
             profile, meat = value
+            components.pop("minecraft:use_remainder", None)
             components.update(profile)
             i += 1
         elif op in {("NEW", BUILDER), ("NEW", FOOD)}:
@@ -213,20 +214,30 @@ def properties(code, methods, values, *, consumable=False, holders=None):
             if end is None:
                 raise ValueError("custom food properties")
             profile, meat = food(code[i:end], methods, holders)
+            components.pop("minecraft:use_remainder", None)
             components.update(profile)
             i = end
         else:
             raise ValueError("custom property chain")
         i += 1
+    return components, meat, remainder
+
+
+def properties(code, methods, values, *, holders=None):
+    """Read properties for callers that cannot register a crafting remainder."""
+    components, meat, remainder = property_chain(code, methods, values, holders=holders)
+    if remainder is not None:
+        raise ValueError("review crafting remainder on custom factory")
     return components, meat
 
 
-def item_components(factory, modifiers, methods, values, holders=None):
+def item_components(factory, modifiers, methods, values, holders=None, *, drinks=None):
     if modifiers is None:
         raise ValueError("custom item builder")
     if factory is None:
         return {}, False, None
     owner = ITEM
+    drink = None
     if factory[1] == "<init>":
         if factory != (ITEM, "<init>", f"(L{PROPS};)V"):
             raise ValueError("custom factory " + factory[0])
@@ -245,10 +256,13 @@ def item_components(factory, modifiers, methods, values, holders=None):
                 raise ValueError("custom factory " + result[1:-1])
             raise ValueError("unresolved supplier")
         owner = code[0][1] if code[0][0] == "NEW" else code[0][0]
-        if owner not in {ITEM, BOWL, CONSUMABLE} or code[:2] != [("NEW", owner), ("DUP",)]:
+        drink = (drinks or {}).get(owner)
+        if ((owner not in {ITEM, BOWL, CONSUMABLE} and drink is None)
+                or code[:2] != [("NEW", owner), ("DUP",)]):
             raise ValueError("custom factory " + owner)
         flags = ""
-        if owner == CONSUMABLE and len(code) >= 5 and code[-2][:3] == ("INVOKESPECIAL", owner, "<init>"):
+        if (owner == CONSUMABLE or drink is not None) and len(code) >= 5 and code[-2][:3] == (
+                "INVOKESPECIAL", owner, "<init>"):
             if code[-2][3] == f"(L{PROPS};ZZ)V":
                 if code[-3] != ("INT", "0"):
                     raise ValueError("custom consumable tooltip")
@@ -259,21 +273,32 @@ def item_components(factory, modifiers, methods, values, holders=None):
                 raise ValueError("custom consumable tooltip")
         if modifiers or code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};{flags})V"), ("ARETURN",)]:
             raise ValueError("custom item constructor")
+        if drink is not None and code[-2][3] not in drink.constructors:
+            raise ValueError("unreviewed drink constructor")
         chain = code[2:-2 - len(flags)]
         if factory[2] == f"(L{PROPS};)L{ITEM};" and chain[:1] == [("ALOAD_0",)]:
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat = properties(chain, methods, values, consumable=owner == CONSUMABLE, holders=holders)
-    remainder = None
+    components, meat, remainder = property_chain(chain, methods, values, holders=holders)
+    if owner != ITEM and "minecraft:use_remainder" in components:
+        raise ValueError("review food conversion on custom consumption factory")
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
             raise ValueError("custom bowl food")
         components["minecraft:use_remainder"] = {"id": "minecraft:bowl", "count": 1}
-    if owner == CONSUMABLE:
+    if owner == CONSUMABLE or drink is not None:
         if "minecraft:food" not in components:
             raise ValueError("non-food consumable")
-        remainder = components.get("minecraft:use_remainder", {}).get("id")
+        if remainder:
+            # The reviewed parent returns the crafting container after consumption.
+            components["minecraft:use_remainder"] = {"id": remainder, "count": 1}
+        if drink is not None:
+            # Keep the food record and its effects; the verified subclass only
+            # replaces use duration and presentation.
+            components["minecraft:consumable"] = dict(
+                components["minecraft:consumable"], consume_seconds=drink.ticks / 20.0,
+                animation="drink", has_consume_particles=False, sound="minecraft:entity.generic.drink")
     return components, meat, remainder
 
 
@@ -344,7 +369,7 @@ def item_label(reg, ns, path):
     return label
 
 
-def analyze(reg, methods, holders=None):
+def analyze(reg, methods, holders=None, *, drinks=None):
     values = foods(methods, holders)
     generated, skipped = {}, {}
     for ns, path, factory, modifiers in declarations(methods):
@@ -355,7 +380,7 @@ def analyze(reg, methods, holders=None):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            components, meat, remainder = item_components(factory, modifiers, methods, values, holders)
+            components, meat, remainder = item_components(factory, modifiers, methods, values, holders, drinks=drinks)
             label = item_label(reg, ns, path)
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}

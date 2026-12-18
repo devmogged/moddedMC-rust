@@ -1,0 +1,56 @@
+# Curios 17.0.2 permanent operator slot modifier: set, decrement, regrow.
+# Existing provider return queue must conserve the exact retired accessory.
+mods target/mods/curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+config-file ../fixtures/curios-grants.json curios/curios.json
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd curios set charm tester 2
+await 8 Curios slots for tester: charm = 2$
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={admin_probe:1}]
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={admin_probe:2}]
+await-cmd 8 Found 2 matching item && clear tester minecraft:emerald 0
+bot action curios:open_curios pressed
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45$
+bot inventory-click 37 shift-left
+bot inventory-click 38 shift-left
+bot expect inventory-within 6 slot 2 minecraft:emerald 1
+await 8 expect inventory ok slot 2 emerald 1
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:emerald 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded curios
+botstart tester
+await 20 \[bot\] joined as tester
+bot action curios:open_curios pressed
+bot expect inventory-within 6 slot 2 minecraft:emerald 1
+await 8 expect inventory ok slot 2 emerald 1
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd curios remove charm tester
+await 8 Curios slots for tester: charm = 1$
+await-cmd 8 Found 1 matching item && clear tester minecraft:emerald 0
+await-cmd 8 ^Test passed$ && execute if data entity tester {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{admin_probe:2}}}]}
+cmd curios add charm tester
+await 8 Curios slots for tester: charm = 2$
+bot action curios:open_curios pressed
+bot expect inventory-within 6 slot 1 minecraft:emerald 1
+await 8 expect inventory ok slot 1 emerald 1
+bot expect slot 2 minecraft:air 0
+await 8 expect inventory ok slot 2 air 0
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+await-cmd 8 Found 1 matching item && clear tester minecraft:emerald 0
+bot quit
+stop
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:

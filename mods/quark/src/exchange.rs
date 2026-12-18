@@ -4,9 +4,10 @@ use moddedmc_api::{
     block_output::CellEdit,
     content::World,
     entities::{self, EntitiesExtension, Entity},
+    fluid_world,
     interaction::UseBlock,
     mobs::{self, MobsExtension},
-    multi_entity_cas,
+    multi_entity_cas, native_item_use,
     player_transactions::SlotEdit,
     stacks,
 };
@@ -18,6 +19,42 @@ pub(crate) fn require_placement() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     multi_entity_cas::require_player_cells()?;
     Ok(())
+}
+
+pub(crate) fn require_water_ray() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    entities::require()?.require_extension(EntitiesExtension::MayBuild)?;
+    entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    native_item_use::require()?;
+    fluid_world::require_contact()?;
+    Ok(())
+}
+
+/// Use the packet rotation, not the last server tick. A source-fluid outline
+/// can also hit lava, a waterlogged block or a solid occluder.
+pub(crate) fn water_ray(action: &native_item_use::Use<'_>) -> Option<(Pos, u32)> {
+    let player = action.player;
+    if !player.may_build() {
+        return None;
+    }
+    let mut eye = player.view()?.position;
+    eye[1] += player.eye_height()?;
+    let reach = player.attribute_value("minecraft:block_interaction_range")?;
+    let yaw = f64::from(action.yaw).to_radians();
+    let pitch = f64::from(action.pitch).to_radians();
+    let direction = [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
+    let end = std::array::from_fn(|i| eye[i] + direction[i] * reach);
+    let hit = fluid_world::require_contact()
+        .ok()?
+        .source_outline(action.world, eye, end)?;
+    let water = CONTENT.get()?.state("minecraft:water[level=0]")?;
+    (hit.hit && action.world.block_state(hit.block) == Some(water)).then_some((hit.block, water))
 }
 
 pub(crate) fn cell(pos: Pos, state: u32, replacement_state: u32) -> CellEdit<'static> {

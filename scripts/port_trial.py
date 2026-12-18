@@ -3,12 +3,14 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
-from port_jar import write_files
+from port_jar import safe_path, write_files
 from port_native import crate, evidence, outputs, release_pairs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +97,25 @@ def binaries(args):
     return server, bot
 
 
+def workspace_ports(names):
+    """Resolve Cargo names from checked-out mods/* members, never a manifest's supplied path."""
+    wanted = set(names)
+    ports = {}
+    for manifest in (ROOT / "mods").glob("*/Cargo.toml"):
+        with safe_path(manifest).open("rb") as source:
+            package = tomllib.load(source).get("package")
+        name = package.get("name") if isinstance(package, dict) else None
+        if not isinstance(name, str) or name not in wanted:
+            continue
+        if name in ports:
+            raise ValueError(f"ambiguous workspace package {name}")
+        ports[name] = manifest.parent
+    missing = wanted - ports.keys()
+    if missing:
+        raise ValueError("missing workspace package " + ", ".join(sorted(missing)))
+    return ports
+
+
 def build_workspace_mods(directory, names):
     """Build each selected workspace crate once into a new trial, using normal pack defaults."""
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -103,19 +124,67 @@ def build_workspace_mods(directory, names):
     mods = directory / "mods"
     mods.mkdir()
     failures = {}
-    for name in sorted(names):
+    for name, port in sorted(workspace_ports(names).items()):
         try:
-            run_script(shell, "pack-mod.ps1", ["-Crate", name, "-OutDir", mods],
-                       directory / f"{name}.log", os.environ.copy())
+            params = ["-Crate", name, "-OutDir", mods]
+            if port.name != name:
+                params.extend(["-ManifestPath", port / "Cargo.toml"])
+            run_script(shell, "pack-mod.ps1", params, directory / f"{name}.log", os.environ.copy())
         except RuntimeError as error:
             failures[name] = str(error)
     return failures
 
 
+MAX_CACHE_SCAN_ENTRIES = 16_384
+
+
+def pinned_asset_cache_preflight(world, jars):
+    """Match the host's ancestor cache search conservatively without reading archive bytes."""
+    if not jars:
+        raise ValueError("pinned asset preflight requires explicit local JARs")
+    pinned = {Path(jar) for jar in jars}
+    if len(pinned) != len(jars):
+        raise ValueError("duplicate pinned asset JAR paths")
+    checked = matches = entries = 0
+    for parent in (world, *world.parents):
+        cache = parent / "cache"
+        try:
+            mode = cache.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise ValueError("cannot inspect an ancestor asset cache") from None
+        if not stat.S_ISDIR(mode):
+            raise ValueError("ancestor asset cache is linked or not a directory")
+        checked += 1
+        try:
+            with os.scandir(cache) as found:
+                for candidate in found:
+                    entries += 1
+                    if entries > MAX_CACHE_SCAN_ENTRIES:
+                        raise ValueError("ancestor asset cache scan exceeds entry limit")
+                    if not candidate.name.lower().endswith(".jar"):
+                        continue
+                    # A release can claim a different namespace than its filename.
+                    # Do not guess whether an unknown cache candidate is irrelevant.
+                    if (Path(candidate.path) not in pinned
+                            or not candidate.is_file(follow_symlinks=False)):
+                        raise ValueError("ancestor asset cache contains an unpinned or linked JAR candidate")
+                    matches += 1
+        except OSError:
+            raise ValueError("cannot inspect an ancestor asset cache") from None
+    return {"status": "no unpinned ambient JARs observed", "caches": checked, "pinned_candidates": matches}
+
+
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,
-                  capture=None, reuse=False, fail_fast=False, packaged_art=False, model_states=()):
+                  capture=None, reuse=False, fail_fast=False, packaged_art=False, model_states=(),
+                  packaged_assets_only=False, pinned_asset_preflight=None):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
+    if pinned_asset_preflight is not None and (not capture or packaged_assets_only or packaged_art):
+        raise ValueError("pinned asset preflight requires a captured release-asset trial")
+    if packaged_assets_only and assets:
+        raise ValueError("packaged-only checks cannot supply release asset JARs")
     shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
         raise ValueError("the server scenario requires PowerShell")
@@ -124,6 +193,8 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     if any(os.pathsep in path for path in assets):
         raise ValueError("asset JAR paths cannot contain a search-path separator")
     env = os.environ.copy()
+    if pinned_asset_preflight is not None and env.get("MODDEDMC_PACKAGED_ASSETS_ONLY") == "1":
+        raise ValueError("ambient packaged-only mode disables pinned release JARs")
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
     mods = directory / "mods"
     for name in packages:
@@ -137,6 +208,11 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     built = time.monotonic()
     # The original releases are local asset sources, never placed in the server's mods directory.
     env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(assets)
+    if packaged_assets_only:
+        env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
+        # Empty search entries: keep scenario.ps1 from replacing an empty variable
+        # with main-checkout JARs. The host separately skips all JAR discovery.
+        env["MODDEDMC_ASSET_JARS"] = os.pathsep
     if packaged_art:
         env["MODDEDMC_HARNESS_MODEL_REPORT"] = "1"
         env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
@@ -148,7 +224,8 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")
     params = ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods,
-              "-Port", str(args.port_number), "-Compression", "-DefaultSeed", str(DEFAULT_SEED), "-DefaultSimulationDistance", "4"]
+              "-Port", str(args.port_number), "-Compression", "-DefaultSeed", str(getattr(args, "worldgen_seed", DEFAULT_SEED)),
+              "-DefaultSimulationDistance", "4"]
     if not reuse or capture:
         params.append("-NoCache")
     if fail_fast:
@@ -158,7 +235,16 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
         # Retain the server pack just long enough to read its actual model allocations.
         run.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="catalog-", dir=run.parent) as tmp:
-            run_script(shell, "scenario.ps1", [*params, "-RunDir", Path(tmp).relative_to(ROOT), "-Keep"], log, env)
+            if pinned_asset_preflight is not None:
+                pinned_asset_preflight(pinned_asset_cache_preflight(Path(tmp), assets))
+            try:
+                run_script(shell, "scenario.ps1", [*params, "-RunDir", Path(tmp).relative_to(ROOT), "-Keep"], log, env)
+            except RuntimeError:
+                # Keep the raw startup evidence even when an assertion stopped the run before capture.
+                raw = Path(tmp) / "scenario.log"
+                if raw.is_file():
+                    shutil.copyfile(safe_path(raw), directory / "server.log")
+                raise
             capture(Path(tmp))
     else:
         run_script(shell, "scenario.ps1", [*params, "-RunDir", run.relative_to(ROOT)], log, env)

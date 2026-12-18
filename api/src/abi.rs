@@ -1964,6 +1964,8 @@ pub struct ContentV1 {
     /// Set one side's text color on newly placed native signs.
     pub set_sign_text_color:
         unsafe extern "C" fn(reg: Reg, sign: Str, front: bool, dye: Str) -> i32,
+    /// Opt a staged block out of chunk-load and tick-event observation tracking.
+    pub skip_tick_events: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3170,6 +3172,8 @@ pub struct EntitiesV1 {
     pub set_mob_collision_disabled: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Reset a player's floating checks for server-controlled movement, without granting flight.
     pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Whether any nonempty player inventory slot (0..=40) has a namespaced item ID starting with `prefix`.
+    pub player_has_item_prefix: unsafe extern "C" fn(entity: EntityRef, prefix: Str) -> bool,
 }
 
 #[repr(C)]

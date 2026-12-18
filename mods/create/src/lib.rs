@@ -110,6 +110,8 @@ mod redstone_memory;
 mod release_armor;
 mod release_catalog;
 mod release_factories;
+mod release_machine_recipes;
+mod release_saved_fields;
 mod sequenced_gearshift;
 mod signal_displays;
 mod toolbox;
@@ -179,6 +181,7 @@ mod threshold_switch;
 mod train_trapdoor;
 mod trains;
 mod water_wheel;
+mod weighted_ejector;
 mod worldgen;
 mod wrench_rotate;
 mod wrenchable;
@@ -332,6 +335,7 @@ impl Mod for Create {
         extendo_grip::require()?;
         release_armor::require()?;
         release_catalog::require()?;
+        weighted_ejector::custody::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -636,6 +640,8 @@ impl Mod for Create {
             )?;
         }
         depot::register(*content, registry)?;
+        weighted_ejector::custody::register(registry)?;
+        weighted_ejector::stack_setting::register()?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
         funnel::register(*content, registry)?;
@@ -742,7 +748,8 @@ impl Mod for Create {
         interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
-            logistics_chain::pre_use_ray(context)
+            weighted_ejector::targeting::use_ray(context)
+                || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
         })?;
@@ -1583,6 +1590,7 @@ fn states() -> Option<&'static StateIds> {
         deployer::add_states(content, &mut ids);
         kinetic_gauge::add_states(content, &mut ids);
         cuckoo_clock::add_states(content, &mut ids);
+        weighted_ejector::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1861,6 +1869,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
+        Some(Kind::WeightedEjector(_)) => return release_catalog::placed(&args),
         Some(Kind::CuckooClock(_, mysterious)) => {
             return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
         }
@@ -2638,6 +2647,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             blaze_burner::event(world, &mut kinetics.blaze_burners, event);
             fluids::spout::event(world, &mut kinetics.spouts, event);
             depot::event(world, &mut kinetics.depots, states, event);
+            weighted_ejector::event(world, states, kinetics, event);
             kinetics.basin_visuals.event(world, states, event);
             chute::event(world, &mut kinetics.chutes, states, event);
             funnel::event(world, &mut kinetics.funnels, states, event);
@@ -2922,7 +2932,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let valve_changed = fluids::runtime::tick_valves(world, kinetics);
         fluids::hose_pulley::tick(world, kinetics);
         fluids::runtime::pressure_tick(world, kinetics, events, valve_changed);
-        fluids::spout::tick(world, &mut kinetics.spouts);
+        fluids::spout::tick(world, &mut kinetics.spouts, time);
         funnel::update_states(world, states, kinetics);
         belt_tunnel::update(world, states, kinetics, events);
         press::tick(world, states, kinetics);
@@ -2975,8 +2985,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.sliding_doors.tick(world, time);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
+        weighted_ejector::tick(world, states, kinetics);
         fan::tick(world, kinetics);
-        crusher::tick(world, states, kinetics);
+        crusher::tick(world, states, kinetics, time);
         let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
         basin_visuals.tick(world, kinetics, time);
         kinetics.basin_visuals = basin_visuals;
@@ -3666,6 +3677,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             depot::use_item_on(&mut kinetics.depots, context)
         });
     }
+    if let Some(Kind::WeightedEjector(facing)) = states.kind(context.state) {
+        return weighted_ejector::use_item(context, facing);
+    }
     if basin::is_basin(states, context.state) {
         return basin::use_item_on(context);
     }
@@ -3833,6 +3847,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             display_board::save_kinetics(world, pos, &data)
         } else if kind == Kind::Backtank {
             backtank::save_kinetics(world, pos, &data)
+        } else if matches!(kind, Kind::WeightedEjector(_)) {
+            weighted_ejector::save_kinetics(world, pos, &data)
         } else if let Kind::Gauge(gauge) = kind {
             kinetics
                 .get(pos)

@@ -1,6 +1,8 @@
 //! Create 6.0.10's DepotBlock, DepotBlockEntity and DepotBehaviour.
 
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -518,7 +520,7 @@ fn export_item(
 
 pub fn event(
     world: World<'_>,
-    depots: &mut HashMap<Pos, DepotBehaviour>,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
     states: &StateIds,
     event: &ContentEvent,
 ) {
@@ -547,7 +549,11 @@ pub fn event(
     }
 }
 
-pub(crate) fn detach_moved(world: World<'_>, pos: Pos, depots: &mut HashMap<Pos, DepotBehaviour>) {
+pub(crate) fn detach_moved(
+    world: World<'_>,
+    pos: Pos,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
+) {
     if let Some(depot) = depots.remove(&pos) {
         depot.remove(world, pos, false);
     }
@@ -606,7 +612,7 @@ fn play_insert(world: World<'_>, pos: Pos, side: u8) {
 
 /// SharedDepotBlockMethods.onUse. The held stack is returned before the output slots.
 pub fn use_item_on(
-    depots: &mut HashMap<Pos, DepotBehaviour>,
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
     if context.face != UP {
@@ -972,5 +978,83 @@ impl DepotBehaviour {
 fn spill(world: World<'_>, pos: Pos, extra: &Value) {
     if let (Some(&stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(extra)) {
         stacks.spawn(world, center(pos, 1.0), [0.0; 3], &bytes);
+    }
+}
+
+/// Prepare an exact empty-Depot arrival for a cell transaction. Never change the live
+/// Depot or its cache before the caller compares both block-entity preimages.
+pub(crate) fn prepare_weighted_arrival(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    item: &Value,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
+    if kinetics
+        .depots
+        .get(&pos)
+        .is_some_and(|depot| depot.dirty || depot.is_occupied())
+    {
+        return None;
+    }
+    let mut next = DepotBehaviour::decode(&expected.nbt)?;
+    if next.is_occupied() {
+        return None;
+    }
+    let stack = TransportedItemStack::new(item.clone());
+    let amount = count(item);
+    if amount <= 0 || next.insert_from_side(&stack, UP, stack.max_count()) != amount {
+        return None;
+    }
+    next.dirty = false;
+    let bytes = weighted_arrival_image(&expected.nbt, next.held_item.as_ref()?)?;
+    Some((next, bytes))
+}
+
+/// A known denied Depot input has a durable occupied preimage and no pending
+/// cache write; corrupt/stale/dirty data is not permission to emit ground output.
+pub(crate) fn weighted_arrival_refused(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+) -> bool {
+    !kinetics
+        .depots
+        .get(&pos)
+        .is_some_and(|depot| depot.dirty || !depot.is_occupied())
+        && DepotBehaviour::decode(&expected.nbt).is_some_and(|depot| depot.is_occupied())
+}
+
+/// The journal needs the complete cell image, not the partial payload of
+/// World::set_entity. A weighted arrival changes only the Depot's held slot.
+fn weighted_arrival_image(expected: &[u8], held: &TransportedItemStack) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(expected).ok()?;
+    fields.insert("HeldItem".into(), fastnbt::to_value(held).ok()?);
+    fastnbt::to_bytes(&fields).ok()
+}
+
+#[cfg(test)]
+mod weighted_arrival_tests {
+    use super::*;
+
+    #[test]
+    fn journal_arrival_changes_only_held_slot_and_keeps_complete_identity() {
+        let original = fastnbt::nbt!({
+            "id": "create:depot",
+            "x": 2451i32, "y": 101i32, "z": 2450i32,
+            "OutputBuffer": {"Size": 8i32, "Items": [], "unknown": 91i32},
+            "future_metadata": {"owner": "test"}
+        });
+        let marked = fastnbt::nbt!({
+            "id": "minecraft:iron_ingot", "count": 1i32,
+            "components": {"minecraft:custom_data": {"ejector_proof": 17i32}}
+        });
+        let held = TransportedItemStack::new(marked.clone());
+        let encoded =
+            weighted_arrival_image(&fastnbt::to_bytes(&original).unwrap(), &held).unwrap();
+        let mut actual: HashMap<String, Value> = fastnbt::from_bytes(&encoded).unwrap();
+        let stack: TransportedItemStack =
+            fastnbt::from_value(&actual.remove("HeldItem").unwrap()).unwrap();
+        assert_eq!(stack.item, marked);
+        assert_eq!(Value::Compound(actual), original);
     }
 }

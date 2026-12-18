@@ -6,9 +6,7 @@ use moddedmc_api::{
     abi::{self, CollisionBox},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
-    effects,
-    entities::{self, EntitiesExtension},
-    fluid_world,
+    effects, entities,
     interaction::PreUseRay,
     native_item_use,
 };
@@ -38,11 +36,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_block_entityless()?;
     content.require_extension(WorldExtension::CompareState)?;
     exchange::require_placement()?;
-    entities::require()?.require_extension(EntitiesExtension::MayBuild)?;
-    entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
-    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
-    native_item_use::require()?;
-    fluid_world::require_contact()?;
+    exchange::require_water_ray()?;
     Ok(())
 }
 
@@ -179,33 +173,13 @@ pub(crate) fn click(ray: &PreUseRay<'_>) -> bool {
 }
 
 pub(crate) fn use_on_air(action: &native_item_use::Use<'_>) -> Option<()> {
-    let player = action.player;
-    if !player.may_build() {
-        return None;
-    }
-    let mut eye = player.view()?.position;
-    eye[1] += player.eye_height()?;
-    let reach = player.attribute_value("minecraft:block_interaction_range")?;
-    let yaw = f64::from(action.yaw).to_radians();
-    let pitch = f64::from(action.pitch).to_radians();
-    let direction = [
-        -yaw.sin() * pitch.cos(),
-        -pitch.sin(),
-        yaw.cos() * pitch.cos(),
-    ];
-    let end = std::array::from_fn(|i| eye[i] + direction[i] * reach);
-    let hit = fluid_world::require_contact()
-        .ok()?
-        .source_outline(action.world, eye, end)?;
-    if !hit.hit || !source(action.world, hit.block) {
-        return None;
-    }
+    let (pos, _) = exchange::water_ray(action)?;
     place(
         action.world,
-        player,
+        action.player,
         action.main_hand,
         action.stack_nbt,
-        hit.block,
+        pos,
     )
 }
 

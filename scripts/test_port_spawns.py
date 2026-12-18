@@ -108,3 +108,23 @@ class SpawnImport(unittest.TestCase):
         for value in (False, 0, 1.25, 2**31):
             with self.assertRaisesRegex(ValueError, "bounds"):
                 port_spawns.extract(Release(self.release(weight=value)), port_spawns.rules(self.policy))
+
+    def test_reviews_spawn_cost_even_when_placement_is_already_opaque(self):
+        path = self.release()
+        mob = "sample:eel"
+        row = dict(type=mob, weight=4, minCount=1, maxCount=2)
+        with zipfile.ZipFile(path, "a") as jar:
+            jar.writestr("data/sample/worldgen/biome/coast.json", json.dumps({
+                "spawn_costs": {mob: {"charge": 0.4, "energy_budget": 0.1}},
+                "spawners": {"sample:deep": [row]},
+            }))
+        release = Release(path)
+        analysis = dict(categories={mob: "water_ambient"}, suggestions={}, placements={},
+                        review={mob: "custom predicate"}, unresolved=[])
+        result = port_spawns.candidates(release, analysis)
+        self.assertEqual(result["review"][mob], "custom predicate")
+        self.assertEqual(result["pool_review"][mob], [{
+            "source": "sample/worldgen/biome/coast.json", "biome": "sample:coast",
+            "category": "sample:deep", "reasons": ["spawn cost", "custom or unresolved category sample:deep"],
+        }])
+        self.assertFalse(result["suggestions"])

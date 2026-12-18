@@ -91,3 +91,19 @@ Nothing else is installed on the device. Pack builds are made on the laptop and 
 After a local runtime update, the app restarts the replaced agent if none of its managed servers are active. At launch it also compares the running agent's version with the installed release and restarts an older idle agent. If managed servers are starting, running or stopping, or the app cannot confirm their state, it leaves the agent running and retries at the next launch.
 
 Local runtime updates skip programs whose SHA-256 already matches. If the installed program matches a patch base in the release manifest, the app downloads the zstd patch and verifies the reconstructed program before swapping it in. If the patch is unavailable or fails, it downloads the full gzip copy, then the plain executable if necessary. Older releases without patch or gzip metadata still install.
+
+## Before a Windows release rehearsal
+
+Freeze the previous stable release and the draft or prerelease candidate in separate, empty directories under `cache/`. For each, save the unmodified JSON from `gh api repos/devmogged/moddedMC-rust/releases/<release-id>` **outside** its download directory. Download the release's attachments only, not GitHub's source archives. Use UTF-8 without a BOM for the API responses and keep the downloaded files byte-for-byte intact.
+
+```sh
+node .github/scripts/release-assets.mjs cache/previous.json cache/previous cache/candidate.json cache/candidate > cache/assets.json
+```
+
+With only the first two arguments this checks the previous stable release alone. Check the exit status before using the output. The check compares every file to GitHub's SHA-256 and byte count, matches the installer and signature sidecar to the updater URLs and signatures, and verifies both Windows programs against `runtime.json`. It expands gzip downloads and reconstructs any candidate deltas against the previous executables (requires `zstd` on PATH). Only the v0.1.0 baseline may omit the companion and gzip copies. The bundle ID binds the release ID, tag and sorted file names, sizes and hashes. Recheck the same inputs after testing; a changed ID needs a new run.
+
+This checks **assets only**. It neither verifies the installer signature cryptographically nor installs, launches or promotes a release. Keep the normal updater signature checks. Record both bundle IDs, hashes, build and test run IDs alongside the following evidence for [#2894](https://github.com/devmogged/moddedMC-rust/issues/2894):
+
+1. Install into a clean Windows profile from the candidate assets only. Verify the runtime hashes, join with the matching companion, play, save and check the inventory and world after a cold restart. A server-list ping is not a join.
+2. In a separate profile, make a world on the previous release. Stop the server, take an agent backup, record its ID and retain an independent compatible copy with the old release. Update in place and check the same world and inventory.
+3. On a disposable stopped server, time the [restore request](#api-http--json-one-websocket-per-console), then boot the **old release with its matching saved copy** and verify the saved state. Rolling back only the executable is not a restore. Missing required mods must be rejected without changing the save ([#2893](https://github.com/devmogged/moddedMC-rust/issues/2893)).

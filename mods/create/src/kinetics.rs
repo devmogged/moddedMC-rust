@@ -2,7 +2,8 @@
 //! `KineticBlockEntity` and `GeneratingKineticBlockEntity`, ported method by method so the same
 //! placements give the same speeds, sources, networks and broken blocks.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use std::collections::VecDeque;
 
 use moddedmc_api::Pos;
 
@@ -110,6 +111,7 @@ pub enum Kind {
     Gearbox(u8),
     Gauge(crate::kinetic_gauge::Gauge),
     CuckooClock(u8, bool),
+    WeightedEjector(u8),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -176,10 +178,11 @@ pub enum KindBucket {
     PoweredShaft,
     FluidWheel,
     Belt,
+    WeightedEjector,
 }
 
 impl KindBucket {
-    const COUNT: usize = 24;
+    const COUNT: usize = 25;
 }
 
 impl Kind {
@@ -209,6 +212,7 @@ impl Kind {
             Self::PoweredShaft(_) => Some(KindBucket::PoweredShaft),
             Self::WaterWheel(_) | Self::LargeWaterWheel(_) => Some(KindBucket::FluidWheel),
             Self::Belt(_) => Some(KindBucket::Belt),
+            Self::WeightedEjector(_) => Some(KindBucket::WeightedEjector),
             _ => None,
         }
     }
@@ -353,6 +357,7 @@ impl Kind {
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
             Self::DisplayBoard(facing) | Self::CuckooClock(facing, _) => face_axis(facing),
+            Self::WeightedEjector(facing) => 2 - face_axis(facing),
             Self::Saw(block) => block.axis(),
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
@@ -458,7 +463,7 @@ impl Kind {
             | Self::Pulley(_)
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
-            Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
+            Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) | Self::WeightedEjector(_) => 2.0,
             Self::ChainConveyor | Self::CuckooClock(..) => 1.0,
             _ => 0.0,
         }
@@ -918,9 +923,11 @@ pub struct Kinetics {
     pub(crate) brass_tunnels: HashMap<Pos, crate::brass_tunnel::TunnelData>,
     pub(crate) pending_tunnel_casings: Vec<Pos>,
     pub crushers: HashMap<Pos, crate::crusher::Controller>,
+    pub(crate) crusher_wheel_displays: rustc_hash::FxHashMap<Pos, crate::crusher::WheelDisplay>,
     pub recipes: Option<std::sync::Arc<crate::processing_recipes::RecipeBook>>,
     /// Every subsystem scans this each tick, so it uses a fast hasher.
     pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,
+    pub(crate) weighted_ejector_views: rustc_hash::FxHashMap<Pos, crate::weighted_ejector::View>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
     /// Reusable tick-order scratch buffer to avoid a per-tick Vec allocation.

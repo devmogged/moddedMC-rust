@@ -23,6 +23,7 @@ import port_jar
 import port_materials
 import port_native
 import port_probe
+import port_recipe_choices
 import port_recipe_probe as matcher
 import port_recipes
 import port_tags
@@ -155,10 +156,13 @@ def merge_tag(path, value, resources):
     return (json.dumps({"values": old["values"] + additions}, indent=2) + "\n").encode()
 
 
-def select(release, registered, dependencies, resources, review, excluded, *, crops=()):
+def select(release, registered, dependencies, resources, review, excluded, *,
+           crops=(), native=False, provider_tags=frozenset()):
     """Validate each resource separately. Preserve complete ingredient alternatives."""
     by_type = {t: f for f, kinds in port_recipes.FAMILIES.items() for t in kinds}
     groups, queries = defaultdict(list), {}
+    recipe_unions = {}
+    reserved_tags = release.data.keys() | provider_tags
     for row, _ in port_jar.plan(release, None, None, sorted(release.data), set(by_type)):
         path = row["path"]
         value, raw = release.data[path]
@@ -201,7 +205,19 @@ def select(release, registered, dependencies, resources, review, excluded, *, cr
                         require_item(key, registered, dependencies)
                     groups["cook"].append(path)
                 else:
-                    queries[path] = fixed_recipe(path, value, registered, dependencies)
+                    fields = fixed_recipe(path, value, registered, dependencies)
+                    if not native:
+                        target, unions = port_recipe_choices.lower(path, value)
+                        if collision := unions.keys() & reserved_tags:
+                            raise ValueError(f"generated recipe tag collides with {min(collision)}")
+                        if rejected := unions.keys() & excluded.keys():
+                            raise ValueError(f"live recipe tag check failed for {min(rejected)}")
+                        if target is not value:
+                            raw = (json.dumps(target, indent=2) + "\n").encode()
+                        if unions:
+                            resources.update(unions)
+                            recipe_unions[path] = sorted(unions)
+                    queries[path] = fields
                     resources[path] = raw
             else:
                 raise ValueError("no native check")
@@ -210,7 +226,7 @@ def select(release, registered, dependencies, resources, review, excluded, *, cr
             if isinstance(error, MissingRegistration):
                 issue["missing_item"] = error.key
             review.append(issue)
-    return groups, queries
+    return groups, queries, recipe_unions
 
 
 def runtime_checks(port, dependencies, release, resources, groups, review, check_item=None):
@@ -227,7 +243,9 @@ def runtime_checks(port, dependencies, release, resources, groups, review, check
                 steps.append(body)
             cases.extend(checked)
             for case in checked:
-                resources[case["path"]] = release.data[case["path"]][1]
+                # Station checks read the original recipe. Never replace the
+                # normalized recipe bytes already chosen for this package.
+                resources.setdefault(case["path"], release.data[case["path"]][1])
     return steps, cases
 
 
@@ -264,7 +282,13 @@ def probes(directory, resources, queries, report, dependencies=()):
         size = 0
         report["ingredient_review"] = []
         for path, fields in queries.items():
-            for row, variation in matcher.witnesses(fields, source, path, report["ingredient_review"], live_tags=True):
+            union_options = {
+                frozenset(port_jar.tag_member(item)[0] for item in tags[tag][0]["values"])
+                for tag in report.get("recipe_unions", {}).get(path, ())
+            }
+            for row, variation in matcher.witnesses(
+                    fields, source, path, report["ingredient_review"], live_tags=True,
+                    union_options=union_options):
                 size += sum(len(field) + 1 for field in row)
                 if len(rows) >= 50_000 or size > 16 << 20:
                     raise ValueError("more than 50000 recipe queries or 16 MiB of inputs")
@@ -384,7 +408,11 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     if native:
         providers.update(source.get("mods", ()))
     crops = declarations.get("crops", ({}, {}))[0]
-    groups, queries = select(release, registered, providers, resources, review, excluded or {}, crops=crops)
+    provider_tags = {p for dep in dependencies.values() for p in dep.data if "/tags/item/" in p}
+    if siblings:
+        provider_tags.update(siblings.tag_paths)
+    groups, queries, recipe_unions = select(release, registered, providers, resources, review, excluded or {},
+                                            crops=crops, native=native is not None, provider_tags=provider_tags)
     # Resolve examples from the actual selected tag files, never from an unrelated port.
     port_jar.write_files({data / p: raw for p, raw in resources.items() if p.split("/")[1] == "tags"})
 
@@ -408,6 +436,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
     if crops:
         report["crops"] = crops
+    if recipe_unions:
+        report["recipe_unions"] = recipe_unions
     if any(maps.values()):
         report["item_maps"] = maps
     if blocks:

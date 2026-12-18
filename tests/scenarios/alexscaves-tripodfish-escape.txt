@@ -1,0 +1,28 @@
+# Mark one exact Tripodfish; only accepted damage can enable the immediate flee goal.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1032 202 1032
+cmd fill 1025 199 1025 1039 207 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 206 1038 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 1032.5 203 1039.5
+cmd setblock 1031 202 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 202 1032 container.0 with alexscaves:spawn_egg_tripodfish
+cmd setblock 1031 203 1032 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:tripodfish"$ && data get entity @e[type=minecraft:tropical_fish,nbt={data:{moddedmc:{mob:"alexscaves:tripodfish"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:tropical_fish,nbt={data:{moddedmc:{mob:"alexscaves:tripodfish"}}},limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:8f,Pos:[1032.5d,202d,1032.5d],Motion:[0d,0d,0d],Tags:["marked_tripod"]}
+await-cmd 8 following entity data: 8f$ && data get entity @e[tag=marked_tripod,limit=1] Health
+await-cmd 8 following entity data: "alexscaves:tripodfish"$ && data get entity @e[tag=marked_tripod,x=1032.5,y=202,z=1032.5,distance=..1,limit=1] data.moddedmc.mob
+cmd data merge entity @e[tag=marked_tripod,limit=1] {NoAI:0b}
+cmd damage @e[tag=marked_tripod,limit=1] 1 minecraft:magic
+await-cmd 8 following entity data: 7f$ && data get entity @e[tag=marked_tripod,limit=1] Health
+await-cmd 20 following entity data: "alexscaves:tripodfish"$ && data get entity @e[tag=marked_tripod,x=1032.5,y=202,z=1032.5,distance=3..12,limit=1] data.moddedmc.mob
+reject-log (?i)panicked|failed to register
+bot quit
+stop

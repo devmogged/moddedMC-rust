@@ -11,8 +11,12 @@ use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Pos, RegistrationError, Registry,
     commands::{self, Argument, Commands, Node},
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
     multi_entity_cas::{self, Participant},
+    services::create_contraption,
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
     services::stationary_energy::{
@@ -23,6 +27,7 @@ use moddedmc_api::{
 use crate::{
     electricity::{Motor, alternator_production, motor_consumption, stress_at_max_rpm},
     energy_storage::EnergyStore,
+    wire_graph::{BlockPos, NodeRotation},
 };
 
 pub(crate) const MOTOR: &str = "createaddition:electric_motor";
@@ -30,6 +35,7 @@ pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
 pub(crate) const PUMP: &str = "createaddition:electric_pump";
 pub(crate) const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -143,6 +149,36 @@ impl Kind {
         )
     }
 
+    fn mounted_id(self) -> Option<&'static str> {
+        match self {
+            Self::Motor { .. } => Some(MOTOR),
+            Self::Alternator { .. } => Some(ALTERNATOR),
+            _ => None,
+        }
+    }
+
+    fn mounted_rotation(self, axis: u8, turns: u8) -> Option<Self> {
+        let rotation = NodeRotation::from_create_turns(axis, turns)?;
+        let rotated_face = |facing: u8| {
+            let &[x, y, z] = OFFSETS.get(usize::from(facing))?;
+            let BlockPos(x, y, z) = rotation.apply(BlockPos(x, y, z));
+            OFFSETS
+                .iter()
+                .position(|&direction| direction == [x, y, z])
+                .map(|index| index as u8)
+        };
+        Some(match self {
+            Self::Motor { facing, powered } => Self::Motor {
+                facing: rotated_face(facing)?,
+                powered,
+            },
+            Self::Alternator { facing } => Self::Alternator {
+                facing: rotated_face(facing)?,
+            },
+            _ => return None,
+        })
+    }
+
     fn selector(self) -> String {
         match self {
             Self::Motor { facing, powered } => format!(
@@ -210,6 +246,30 @@ fn offset(pos: Pos, face: u8) -> Pos {
         y: pos.y + y,
         z: pos.z + z,
     }
+}
+
+fn mounted_payload(kind: Kind, captured: &[u8]) -> Option<Vec<u8>> {
+    let id = kind.mounted_id()?;
+    let mut saved = fastnbt::from_bytes::<HashMap<String, Value>>(captured).ok()?;
+    if !matches!(saved.get("id"), Some(Value::String(actual)) if actual == id) {
+        return None;
+    }
+    // The release writes FE and the motor's setting into its safe capture.
+    // Create's native network cache, in contrast, can name the old source and
+    // network coordinates. Rebuild that topology where the block settles.
+    saved.remove("CreateKinetics");
+    fastnbt::to_bytes(&saved).ok()
+}
+
+pub(crate) fn transform_mounted(
+    offer: create_contraption::Offer<'_>,
+) -> Option<create_contraption::Replacement> {
+    let kind = *states().get(&offer.state)?;
+    let rotated = kind.mounted_rotation(offer.axis, offer.turns)?;
+    Some(create_contraption::Replacement {
+        state: CONTENT.get()?.state(&rotated.selector())?,
+        nbt: mounted_payload(kind, offer.nbt)?,
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -493,6 +553,7 @@ static HAS_MACHINES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::NeighborSignal)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    api.require_extension(content::WorldExtension::CompareTransition)?;
     api.require_extension(content::WorldExtension::Survival)?;
     api.require_extension(content::WorldExtension::BlastResistance)?;
     let _ = CONTENT.set(api);
@@ -1243,7 +1304,7 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
                 }
             }
             if matches!(kind, Kind::Pump { .. }) && old_kind != kind {
-                existing.update_kinetics(world, pos, *kinetics);
+                existing.registered = false;
             }
             return;
         }
@@ -1254,7 +1315,9 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     } else {
         Machine::new(kind, snapshot.incarnation)
     };
-    machine.ensure_kinetics(world, pos, *kinetics);
+    if !matches!(kind, Kind::Pump { .. }) {
+        machine.ensure_kinetics(world, pos, *kinetics);
+    }
     machines.order.push((pos, machine.incarnation));
     machines.by_pos.insert(pos, machine);
 }
@@ -1287,10 +1350,17 @@ pub(crate) fn use_machine(
             {
                 return BlockUseResult::Fail;
             }
-            machine.rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
-            machine.dirty = true;
-            machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
-            flush(args.world, args.position, machine);
+            let rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
+            if matches!(kind, Kind::Pump { .. }) {
+                if !request_pump_rpm(args.world, args.position, machine, rpm) {
+                    return BlockUseResult::Fail;
+                }
+            } else {
+                machine.rpm = rpm;
+                machine.dirty = true;
+                machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
+                flush(args.world, args.position, machine);
+            }
             args.action_bar(&format!("Rotation speed {} RPM", machine.rpm));
             BlockUseResult::Success
         });
@@ -1431,6 +1501,46 @@ fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool
     }
 }
 
+fn matches_power_state(snapshot: Option<&EntitySnapshot>, state: u32, incarnation: u64) -> bool {
+    snapshot.is_some_and(|snapshot| snapshot.state == state && snapshot.incarnation == incarnation)
+}
+
+fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: Kind) -> bool {
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    let (Some(old_state), Some(next_state)) = (
+        content.state(&machine.kind.selector()),
+        content.state(&next.selector()),
+    ) else {
+        return false;
+    };
+    // Create can remove both the motor and its power source after the host
+    // drains this tick's event queue. Never turn that cached power edge into
+    // a placement or apply it to a replacement machine at the same address.
+    if !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        old_state,
+        machine.incarnation,
+    ) || !world.compare_transition(
+        BlockUpdate {
+            position: pos,
+            state: next_state,
+            flags: content::UPDATE_CLIENTS,
+        },
+        old_state,
+        None,
+    ) || !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        next_state,
+        machine.incarnation,
+    ) {
+        return false;
+    }
+    machine.kind = next;
+    true
+}
+
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
     tick_machines(world, events, kinetics);
@@ -1468,7 +1578,10 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         continue;
                     }
                     if let Some(&kind) = states.get(&actual[0]) {
-                        attach(world, machines, pos, kind, event.reason == content::LOADED);
+                        let restore = event.reason == content::LOADED
+                            || (event.reason == content::MOVED_STATE_CHANGED
+                                && kind.mounted_id().is_some());
+                        attach(world, machines, pos, kind, restore);
                     } else if let Some(machine) = machines.by_pos.remove(&pos) {
                         detach(world, pos, machine.kind, machine.incarnation, false);
                     }
@@ -1487,27 +1600,26 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
             let Some(machine) = machines.by_pos.get_mut(&pos) else {
                 continue;
             };
-            if !machine.ensure_kinetics(world, pos, *kinetics) {
+            if !matches!(machine.kind, Kind::Pump { .. })
+                && !machine.ensure_kinetics(world, pos, *kinetics)
+            {
                 continue;
             }
             match machine.kind {
                 Kind::Motor { facing, powered } => {
                     let signal = world.has_neighbor_signal(pos);
-                    if signal != powered {
-                        machine.kind = Kind::Motor {
-                            facing,
-                            powered: signal,
-                        };
-                        if let Some(state) = CONTENT
-                            .get()
-                            .and_then(|c| c.state(&machine.kind.selector()))
-                        {
-                            world.write(&[BlockUpdate {
-                                position: pos,
-                                state,
-                                flags: content::UPDATE_CLIENTS,
-                            }]);
-                        }
+                    if signal != powered
+                        && !commit_motor_power(
+                            world,
+                            pos,
+                            machine,
+                            Kind::Motor {
+                                facing,
+                                powered: signal,
+                            },
+                        )
+                    {
+                        continue;
                     }
                     if machine.motor_tick() {
                         machine.update_kinetics(world, pos, *kinetics);
@@ -1519,38 +1631,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         machine.active.then_some(crate::ambient::DYNAMO),
                     );
                 }
-                Kind::Pump {
-                    facing,
-                    powered,
-                    wet,
-                } => {
-                    let signal = world.has_neighbor_signal(pos);
-                    if signal != powered {
-                        let next = Kind::Pump {
-                            facing,
-                            powered: signal,
-                            wet,
-                        };
-                        if let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector()))
-                            && world.write(&[BlockUpdate {
-                                position: pos,
-                                state,
-                                flags: content::UPDATE_ALL,
-                            }]) == 1
-                        {
-                            machine.kind = next;
-                        }
-                    }
-                    if machine.pump_tick(signal) {
-                        machine.update_kinetics(world, pos, *kinetics);
-                    }
-                    crate::ambient::update(
-                        world,
-                        pos,
-                        &mut machine.ambient,
-                        machine.active.then_some(crate::ambient::DYNAMO),
-                    );
-                }
+                Kind::Pump { .. } => tick_pump(world, pos, machine, *kinetics),
                 Kind::Alternator { .. } => {
                     let source = kinetics.read(world, pos).and_then(|reading| {
                         machine.produce(reading.rpm);
@@ -1559,9 +1640,10 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         ))
                     });
                     crate::ambient::update(world, pos, &mut machine.ambient, source);
-                    for face in 0..6 {
-                        machines.output(world, pos, face, &mut deferred);
-                    }
+                    // 1.7.2 iterates Direction.values(), regardless of the neighbor's
+                    // provider. Flush first and settle every face in that order;
+                    // an in-cache pump must not jump an earlier non-cache receiver.
+                    deferred.extend((0..6).map(|face| (pos, face)));
                 }
                 Kind::Servo {
                     facing,
@@ -1650,6 +1732,131 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
     for (source, face) in deferred {
         output_external(world, source, face);
     }
+}
+
+// The release projects POWERED in the neighbor callback, then the block
+// entity reads that property, consumes FE and changes its pressure source.
+fn tick_pump(world: World<'_>, pos: Pos, machine: &mut Machine, kinetics: Kinetics) {
+    let Kind::Pump {
+        facing,
+        powered,
+        wet,
+    } = machine.kind
+    else {
+        return;
+    };
+    let Some(content) = CONTENT.get() else { return };
+    let Some(old_state) = content.state(&machine.kind.selector()) else {
+        return;
+    };
+    if !matches_power_state(
+        world.entity_snapshot(pos).as_ref(),
+        old_state,
+        machine.incarnation,
+    ) {
+        return;
+    }
+    let signal = world.has_neighbor_signal(pos);
+    let mut expected = old_state;
+    if signal != powered {
+        let next = Kind::Pump {
+            facing,
+            powered: signal,
+            wet,
+        };
+        let Some(state) = content.state(&next.selector()) else {
+            return;
+        };
+        if !world.compare_transition(
+            BlockUpdate {
+                position: pos,
+                state,
+                flags: content::UPDATE_ALL,
+            },
+            old_state,
+            None,
+        ) {
+            return;
+        }
+        if !matches_power_state(
+            world.entity_snapshot(pos).as_ref(),
+            state,
+            machine.incarnation,
+        ) {
+            return;
+        }
+        machine.kind = next;
+        expected = state;
+    }
+    // Work on a value copy. The existing dirty buffer can already include
+    // same-tick creative FE; a refused debit must preserve that pending
+    // credit, but must not publish the proposed running speed.
+    let mut proposal = *machine;
+    let speed_changed = proposal.pump_tick(signal);
+    if !commit_pump_proposal(world, pos, machine, proposal, expected, true) {
+        return;
+    }
+    if speed_changed || !machine.registered {
+        machine.update_kinetics(world, pos, kinetics);
+    }
+    crate::ambient::update(
+        world,
+        pos,
+        &mut machine.ambient,
+        machine.active.then_some(crate::ambient::DYNAMO),
+    );
+}
+
+// Both the speed-control callback and the command stage a requested
+// speed. Only the next paid owner tick admits that speed to pipe pressure.
+fn request_pump_rpm(world: World<'_>, pos: Pos, machine: &mut Machine, rpm: i32) -> bool {
+    let Some(expected) = CONTENT
+        .get()
+        .and_then(|c| c.state(&machine.kind.selector()))
+    else {
+        return false;
+    };
+    let mut proposal = *machine;
+    proposal.rpm = rpm;
+    proposal.dirty = true;
+    proposal.registered = false;
+    commit_pump_proposal(world, pos, machine, proposal, expected, false)
+}
+
+fn commit_pump_proposal(
+    world: World<'_>,
+    pos: Pos,
+    machine: &mut Machine,
+    mut proposal: Machine,
+    expected: u32,
+    paid_tick: bool,
+) -> bool {
+    if proposal.dirty {
+        let Some(before) = world
+            .entity_snapshot(pos)
+            .filter(|before| before.state == expected && before.incarnation == machine.incarnation)
+        else {
+            return false;
+        };
+        let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt) else {
+            return false;
+        };
+        if paid_tick {
+            proposal.save_fields(&mut data);
+        } else {
+            data.insert("energy".into(), Value::Int(proposal.energy.energy));
+            data.insert("ScrollValue".into(), Value::Int(proposal.rpm));
+        }
+        let Ok(after) = fastnbt::to_bytes(&data) else {
+            return false;
+        };
+        if !world.compare_entity(pos, &before, &after) {
+            return false;
+        }
+        proposal.dirty = false;
+    }
+    *machine = proposal;
+    true
 }
 
 fn output_external(world: World<'_>, source: Pos, face: u8) {
@@ -2114,13 +2321,20 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 command.reply("RPM outside the configured range for this machine");
                 return 0;
             }
-            machine.rpm = rpm;
-            if matches!(machine.kind, Kind::Servo { .. }) {
-                machine.servo.rpm = rpm;
+            if matches!(machine.kind, Kind::Pump { .. }) {
+                if !request_pump_rpm(world, pos, machine, rpm) {
+                    command.reply("Electric pump changed before its speed could be saved");
+                    return 0;
+                }
+            } else {
+                machine.rpm = rpm;
+                if matches!(machine.kind, Kind::Servo { .. }) {
+                    machine.servo.rpm = rpm;
+                }
+                machine.dirty = true;
+                machine.update_kinetics(world, pos, *kinetics);
+                flush(world, pos, machine);
             }
-            machine.dirty = true;
-            machine.update_kinetics(world, pos, *kinetics);
-            flush(world, pos, machine);
         }
         let mut reading = kinetics.read(world, pos).unwrap_or_default();
         if matches!(machine.kind, Kind::Pump { .. }) {
@@ -2139,4 +2353,88 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             machine.active,machine.rpm,reading.rpm,reading.stress,reading.capacity,reading.overstressed));
         1
     })
+}
+
+#[cfg(test)]
+mod mounted_tests {
+    use super::*;
+
+    #[test]
+    fn mounted_motor_power_rejects_missing_or_replaced_sources() {
+        let snapshot = EntitySnapshot {
+            state: 18,
+            incarnation: 71,
+            nbt: Vec::new(),
+        };
+        assert!(matches_power_state(Some(&snapshot), 18, 71));
+        assert!(!matches_power_state(None, 18, 71));
+        assert!(!matches_power_state(Some(&snapshot), 19, 71));
+        assert!(!matches_power_state(Some(&snapshot), 18, 72));
+    }
+
+    #[test]
+    fn mounted_kinetic_directions_follow_create_turns_without_changing_flags() {
+        let motor = Kind::Motor {
+            facing: 5,
+            powered: true,
+        };
+        let alternator = Kind::Alternator { facing: 2 };
+        assert_eq!(
+            motor.mounted_rotation(1, 1),
+            Some(Kind::Motor {
+                facing: 2,
+                powered: true,
+            })
+        );
+        assert_eq!(
+            alternator.mounted_rotation(1, 1),
+            Some(Kind::Alternator { facing: 4 })
+        );
+        for axis in 0..=2 {
+            for facing in 0..=5 {
+                let initial = Kind::Alternator { facing };
+                let mut kind = initial;
+                for _ in 0..4 {
+                    kind = kind.mounted_rotation(axis, 1).unwrap();
+                }
+                assert_eq!(kind, initial);
+            }
+        }
+        assert_eq!(motor.mounted_rotation(3, 1), None);
+        assert_eq!(alternator.mounted_rotation(1, 4), None);
+        assert_eq!(Kind::Creative.mounted_rotation(1, 1), None);
+    }
+
+    #[test]
+    fn mounted_payload_retains_owned_values_but_never_the_old_network() {
+        let motor = Kind::Motor {
+            facing: 5,
+            powered: true,
+        };
+        let mut saved = HashMap::from([
+            ("id".into(), Value::String(MOTOR.into())),
+            ("energy".into(), Value::Int(4321)),
+            ("ScrollValue".into(), Value::Int(-48)),
+            ("active".into(), Value::Byte(0)),
+            ("MotionGuard".into(), Value::Int(111)),
+            (
+                "CreateKinetics".into(),
+                Value::Compound(HashMap::from([("Speed".into(), Value::Float(128.0))])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let payload = mounted_payload(motor, &bytes).unwrap();
+        saved.remove("CreateKinetics");
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&payload).unwrap(),
+            saved
+        );
+        let restored = Machine::restore(motor, 73, &payload);
+        assert_eq!(restored.incarnation, 73);
+        assert_eq!(restored.energy.energy, 4321);
+        assert_eq!(restored.rpm, -48);
+        assert!(!restored.active);
+        assert!(mounted_payload(Kind::Alternator { facing: 2 }, &bytes).is_none());
+        assert!(mounted_payload(motor, &[0, 1, 2]).is_none());
+    }
 }

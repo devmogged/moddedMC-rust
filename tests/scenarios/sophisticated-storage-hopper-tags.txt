@@ -1,0 +1,90 @@
+# Advanced Hopper: each row owns its tag samples, matches and saved item list.
+mods target/mods/sophisticated-storage.mmc
+datapack tests/fixtures/sophisticated-storage-filter-tags storage-filter-samples
+datapack tests/fixtures/sophisticated-storage-hopper-tags storage-hopper-tags
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 99 1025 minecraft:chest
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 101 1025 minecraft:chest
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{input_filter:{filter_by_storage:1b,filter_items:{"0":{id:"minecraft:stone",count:1}}},output_filter:{is_allow_list:1b}}}]
+cmd item replace entity alice hotbar.1 with minecraft:emerald 3
+cmd item replace entity alice hotbar.2 with minecraft:diamond 4
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}] if data entity alice Inventory[{Slot:1b,id:"minecraft:emerald",count:3}] if data entity alice Inventory[{Slot:2b,id:"minecraft:diamond",count:4}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}] unless data entity alice Inventory[{Slot:0b}]
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+bot inventory-click 6 left
+wait 0.4
+bot inventory-click 6 left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{primary_match:"tags",is_allow_list:1b,filter_by_storage:0b}}}}}]
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-click 15 left
+wait 0.4
+bot inventory-click 15 left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{output_filter:{primary_match:"tags"}}}}}]
+# Sampling does not debit the cursor or overwrite the hidden item filter.
+bot inventory-click 73 left
+wait 0.4
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 1 minecraft:name_tag 1
+bot inventory-click 73 left
+wait 0.4
+bot inventory-click 74 left
+wait 0.4
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 10 minecraft:name_tag 1
+bot inventory-click 74 left
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+bot expect inventory-within 8 slot 9 minecraft:diamond 1
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:lime_dye 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 10 minecraft:lime_dye 1
+# Match All must retain emerald, which only matches the first selected push tag.
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 11 minecraft:lime_dye 1
+bot inventory-click 16 left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{tag_keys:["aa:shared_sample"],filter_items:{"0":{id:"minecraft:stone",count:1}}},output_filter:{tag_keys:["aa:shared_sample","ab:output"],match_any_tag:0b}}}}}] if data entity alice Inventory[{Slot:1b,id:"minecraft:emerald",count:3}] if data entity alice Inventory[{Slot:2b,id:"minecraft:diamond",count:4}]
+bot inventory-close
+wait 0.5
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 1 minecraft:lime_dye 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+bot expect inventory-within 8 slot 9 minecraft:air 0
+bot expect inventory-within 8 slot 10 minecraft:lime_dye 1
+bot expect inventory-within 8 slot 11 minecraft:lime_dye 1
+await 10 expect inventory ok slot 11 lime_dye 1
+bot inventory-close
+bot quit
+# Gold stays in the input chest, emerald stops in the barrel, diamond passes both filters.
+cmd item replace block 1025 101 1025 container.0 with minecraft:gold_ingot 2
+cmd item replace block 1025 101 1025 container.1 with minecraft:emerald 3
+cmd item replace block 1025 101 1025 container.2 with minecraft:diamond[minecraft:custom_data={Marker:2091}] 4
+await-cmd 12 ^Test passed$ && execute if data block 1025 99 1025 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 1025 99 1025 Items[1] if data block 1025 100 1025 Items[{id:"minecraft:emerald",count:3}] unless data block 1025 100 1025 Items[1] if data block 1025 101 1025 Items[{id:"minecraft:gold_ingot",count:2}] unless data block 1025 101 1025 Items[1]
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd item replace block 1025 101 1025 container.1 with minecraft:emerald 1
+cmd item replace block 1025 101 1025 container.2 with minecraft:diamond[minecraft:custom_data={Marker:2091}] 1
+await-cmd 12 ^Test passed$ && execute if data block 1025 99 1025 Items[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Marker:2091}}}] unless data block 1025 99 1025 Items[1] if data block 1025 100 1025 Items[{id:"minecraft:emerald",count:4}] unless data block 1025 100 1025 Items[1] if data block 1025 101 1025 Items[{id:"minecraft:gold_ingot",count:2}] unless data block 1025 101 1025 Items[1]
+stop
+reject-log \[bot\] error:|panicked|failed to commit|failed.*recovery

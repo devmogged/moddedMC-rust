@@ -1,0 +1,55 @@
+name = "sophisticated-backpacks-cauldron-pump"
+mods = ["sophisticated-backpacks"]
+prepare = '''
+cmd difficulty peaceful
+cmd weather clear
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+# Put the tester's feet in the same block row as the cauldron, not on a Y boundary.
+cmd setblock 1024 100 1026 minecraft:stone_slab[type=bottom]
+cmd setblock 1025 100 1026 minecraft:water_cauldron[level=3]
+cmd tp tester 1022.5 101 1026.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:pump_upgrade
+cmd item replace entity tester hotbar.3 with minecraft:bucket
+cmd item replace entity tester hotbar.4 with minecraft:bucket
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+await 12 expect inventory ok slot 10 bucket 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 1 minecraft:paper 1
+bot expect inventory-within 10 slot 11 minecraft:bucket 1
+await 12 expect inventory ok slot 11 bucket 1
+bot inventory-close
+await 10 did: inventory-close
+'''
+trigger = "cmd tp tester 1024.5 100.5 1026.5"
+open = '''
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 13 glass_bottle 1
+'''
+
+[fluid_cell]
+cell = { pos = [1025, 100, 1026], before = "minecraft:water_cauldron[level=3]", after = "minecraft:cauldron" }
+empty = "minecraft:bucket"
+filled = "minecraft:water_bucket"
+first_slot = 84
+second_slot = 85
+# The gauge refresh moves a filled cursor into the first free hotbar slot.
+payout_slot = 82
+gauge_slot = 13

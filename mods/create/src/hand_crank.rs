@@ -135,7 +135,19 @@ pub(crate) fn turn(context: &UseBlock<'_>) -> BlockUseResult {
         true
     });
     if turned {
-        context.add_exhaustion(SPEED as f32 * EXHAUSTION_PER_RPM);
+        // The release only waives the effort for the stack that turns the
+        // crank. An Extendo Grip in the other hand does not change the cost.
+        let assisted = context.with_item
+            && context
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
+                .as_ref()
+                .and_then(crate::processing_recipes::item_id)
+                == Some(crate::extendo_grip::ID);
+        if !assisted {
+            context.add_exhaustion(SPEED as f32 * EXHAUSTION_PER_RPM);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

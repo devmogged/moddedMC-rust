@@ -78,6 +78,21 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    def test_body_effect_is_separate_from_hook_registration_and_needs_server_evidence(self):
+        call = "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V"
+        sample = dict(method="use()V", kind="override", targets=["base"], calls=[call])
+        hooks = [dict(sample, owner="demo/Server"),
+                 dict(sample, owner="demo/Client", client_only=True),
+                 dict(sample, owner="demo/Truncated", truncated_calls=True),
+                 dict(sample, owner="demo/Overload", calls=[call.replace("(F)", "(D)")])]
+        result = port_hooks.triage(dict(hooks=hooks), {"base": dict(candidate="sdk.on_block_use")})
+        server = result["demo/Server.use()V"]
+        self.assertEqual(server["operations"], ["sdk.on_block_use"])
+        self.assertEqual(server["effect_candidates"], ["moddedmc:interaction.add_exhaustion"])
+        self.assertEqual(server["evidence"], "unobserved")
+        for owner in ("Client", "Truncated", "Overload"):
+            self.assertNotIn("effect_candidates", result[f"demo/{owner}.use()V"])
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]

@@ -1,0 +1,58 @@
+# Weighted Ejector launches toward an empty Depot; normal top use occupies it before landing.
+# The occupied Depot is an unchanged settlement guard, not a reconstructed inventory.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2450.5 104 2453.5
+await-cmd 20 \bejector_depot_refusal_loaded$ && execute if loaded 2448 100 2448 if loaded 2460 106 2454 run say ejector_depot_refusal_loaded
+cmd fill 2448 100 2448 2460 100 2454 minecraft:stone
+cmd fill 2448 101 2448 2460 106 2454 minecraft:air
+cmd setblock 2450 101 2449 create:creative_motor[facing=south]
+cmd setblock 2450 101 2450 create:weighted_ejector[facing=east]
+cmd setblock 2456 101 2450 create:depot
+cmd setblock 2449 101 2450 minecraft:redstone_block
+await-cmd 8 block data: "CHARGED"$ && data get block 2450 101 2450 WeightedEjector.State
+cmd data merge block 2450 101 2450 {WeightedEjector:{Target:{horizontal:6,vertical:0,facing:5b}}}
+cmd gamemode survival tester
+cmd tp tester 2450.5 102 2452.5
+await 10 \[bot\] teleported to Vector3 .*x: 2450\.5, y: 102\.0, z: 2452\.5
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ejector_proof:44}] 2
+await-cmd 8 \bejector_depot_refusal_source_hand$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}}] run say ejector_depot_refusal_source_hand
+bot use 2450 101 2450 up
+await-cmd 8 \bejector_depot_refusal_empty_destination$ && execute if data block 2450 101 2450 {WeightedEjector:{State:"CHARGED",Powered:1b,Target:{horizontal:6,vertical:0,facing:5b},HeldItem:{Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}}}}} if block 2456 101 2450 create:depot unless data block 2456 101 2450 HeldItem unless data block 2456 101 2450 OutputBuffer.Items[0] unless data entity tester Inventory[{Slot:0b}] run say ejector_depot_refusal_empty_destination
+cmd tick freeze
+cmd setblock 2449 101 2450 minecraft:air
+cmd tick step 2
+await-cmd 8 \bejector_depot_refusal_launch$ && execute if data block 2450 101 2450 {WeightedEjector:{LaunchedItems:[{item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}},target:{horizontal:6,vertical:0,facing:5b}}]}} unless data block 2450 101 2450 WeightedEjector.LaunchedItems[1] unless data block 2450 101 2450 WeightedEjector.HeldItem unless data block 2456 101 2450 HeldItem unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:44}}}}] run say ejector_depot_refusal_launch
+cmd tp tester 2456.5 102 2452.5
+await 10 \[bot\] teleported to Vector3 .*x: 2456\.5, y: 102\.0, z: 2452\.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={depot_proof:45}] 1
+await-cmd 8 \bejector_depot_refusal_holder_hand$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{depot_proof:45}}}] run say ejector_depot_refusal_holder_hand
+bot use 2456 101 2450 up
+# Confirm action debit while frozen before permitting ticks that flush the Depot cache.
+await-cmd 8 No items were found on player tester$ && clear tester minecraft:diamond 0
+cmd tick step 3
+await-cmd 8 \bejector_depot_refusal_occupied_during_flight$ && execute if data block 2456 101 2450 {HeldItem:{Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{depot_proof:45}}}}} unless data block 2456 101 2450 OutputBuffer.Items[0] if data block 2450 101 2450 {WeightedEjector:{LaunchedItems:[{item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}}}]}} unless data block 2450 101 2450 WeightedEjector.LaunchedItems[1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:44}}}}] run say ejector_depot_refusal_occupied_during_flight
+cmd tp tester 2450.5 102 2453.5
+await 10 \[bot\] teleported to Vector3 .*x: 2450\.5, y: 102\.0, z: 2453\.5
+cmd tick unfreeze
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:44}}}}]
+await-cmd 8 \bejector_depot_refusal_warm_owners$ && execute if data block 2456 101 2450 {HeldItem:{Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{depot_proof:45}}}}} unless data block 2456 101 2450 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{depot_proof:45}}}}] if data block 2450 101 2450 {WeightedEjector:{LaunchedItems:[]}} unless data block 2450 101 2450 WeightedEjector.LaunchedItems[0] unless data block 2450 101 2450 WeightedEjector.HeldItem run say ejector_depot_refusal_warm_owners
+stop
+
+# Reopen the same normally stopped world. Nothing is forced or resynthesized.
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 \bejector_depot_refusal_cold_loaded$ && execute if loaded 2448 100 2448 if loaded 2460 106 2454 run say ejector_depot_refusal_cold_loaded
+await-cmd 8 \bejector_depot_refusal_cold_owners$ && execute if data block 2456 101 2450 {HeldItem:{Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{depot_proof:45}}}}} unless data block 2456 101 2450 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{depot_proof:45}}}}] if data block 2450 101 2450 {WeightedEjector:{LaunchedItems:[]}} unless data block 2450 101 2450 WeightedEjector.LaunchedItems[0] unless data block 2450 101 2450 WeightedEjector.HeldItem unless data entity tester Inventory[{Slot:0b}] run say ejector_depot_refusal_cold_owners
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:44}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:44}}}}]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|could not save|\[bot\] error
+bot quit
+stop

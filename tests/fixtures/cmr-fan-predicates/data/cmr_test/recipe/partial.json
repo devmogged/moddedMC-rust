@@ -1,0 +1,28 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "#cmr_test:starchy",
+      "components": {
+        "minecraft:custom_data": {
+          "Marker": 9002
+        }
+      }
+    },
+    {
+      "item": "minecraft:campfire"
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:iron_ingot",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "Marker": 7202
+        }
+      }
+    }
+  ]
+}

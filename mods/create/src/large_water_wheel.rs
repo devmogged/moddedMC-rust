@@ -1,5 +1,4 @@
 //! The Large Water Wheel's axle and eight structural blocks.
-use std::collections::HashSet;
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -209,7 +208,7 @@ pub(crate) fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
 pub(crate) fn event(
     world: World<'_>,
     states: &StateIds,
-    pending: &mut HashSet<Pos>,
+    pending: &mut rustc_hash::FxHashSet<Pos>,
     event: &ContentEvent,
 ) {
     let pos = event.position;
@@ -285,7 +284,11 @@ fn check_part(world: World<'_>, states: &StateIds, pos: Pos, state: u32) -> bool
     }
 }
 
-pub(crate) fn refresh_parts(world: World<'_>, states: &StateIds, pending: &mut HashSet<Pos>) {
+pub(crate) fn refresh_parts(
+    world: World<'_>,
+    states: &StateIds,
+    pending: &mut rustc_hash::FxHashSet<Pos>,
+) {
     pending.retain(|&pos| {
         read(world, pos).is_some_and(|state| {
             facing(states, state).is_some() && check_part(world, states, pos, state)

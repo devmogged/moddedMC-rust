@@ -35,18 +35,38 @@ pub(super) fn compile(
     // An integration mod can contribute scenes to another mod's items
     // without registering a single block or item in its own namespace.
     let mut namespaces = namespaces.clone();
-    namespaces.extend(
-        ASSET_ROOTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .all
-            .iter()
-            .flat_map(|root| std::fs::read_dir(root.join("assets")).into_iter().flatten())
-            .filter_map(Result::ok)
-            .filter(|entry| entry.path().join("ponder").is_dir())
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|namespace| valid_model(&format!("{namespace}:ponder"))),
-    );
+    {
+        let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+        for root in &roots.all {
+            match root {
+                super::AssetRoot::Dir(dir) => {
+                    for entry in std::fs::read_dir(dir.join("assets"))
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                    {
+                        if entry.path().join("ponder").is_dir()
+                            && let Ok(namespace) = entry.file_name().into_string()
+                            && valid_model(&format!("{namespace}:ponder"))
+                        {
+                            namespaces.insert(namespace);
+                        }
+                    }
+                }
+                super::AssetRoot::Mmc(archive) => {
+                    for path in archive.asset_paths() {
+                        if let Some(rest) = path.strip_prefix("assets/")
+                            && let Some((namespace, tail)) = rest.split_once('/')
+                            && tail.starts_with("ponder/")
+                            && valid_model(&format!("{namespace}:ponder"))
+                        {
+                            namespaces.insert(namespace.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
     for namespace in &namespaces {
         let mut keys = BTreeSet::new();
         let mut paths = ASSET_ROOTS

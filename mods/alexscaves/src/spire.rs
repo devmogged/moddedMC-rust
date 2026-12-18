@@ -115,6 +115,7 @@ pub(crate) fn register(
         Some(crate::place),
     )?;
     content.set_block_entityless(registry, ID)?;
+    content.skip_tick_events(registry, ID)?;
     content.set_block_material(
         registry,
         ID,

@@ -16,13 +16,17 @@ final class Protocol {
     static final int LOGICAL_SHAPE_RUNS = 128;
     static final int DISPLAY_VISIBILITY_TAGS = 256;
     static final int EXTENDED_ENTITY_LEASES = 512;
+    static final int COMPACT_CHUNKS = 0x0400;
+    static final int STREAM_COMPRESSION = 0x0800;
+    static final int COMPACT_ENTITY_ANIMATION = 0x1000;
     static final int LOGICAL_BLOCK_MODELS = 0x2000;
     static final int MOB_IDENTITY = 0x4000;
     static final int DISTANT_TERRAIN_LOD = 0x8000;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
             | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS
-            | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES | LOGICAL_BLOCK_MODELS
-            | MOB_IDENTITY | DISTANT_TERRAIN_LOD;
+            | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES
+            | COMPACT_CHUNKS | STREAM_COMPRESSION | COMPACT_ENTITY_ANIMATION
+            | LOGICAL_BLOCK_MODELS | MOB_IDENTITY | DISTANT_TERRAIN_LOD;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {

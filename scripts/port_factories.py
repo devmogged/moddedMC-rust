@@ -68,7 +68,51 @@ def implementation(handle, methods):
     if len(nested) == 1:
         return dict(constructor=nested[0][4], descriptor=nested[0][6], shape="nested",
                     review="review enclosing builder")
+    if not nested and (site := return_evidence(handle, body, methods)):
+        return site
     return dict(review="unresolved factory body")
+
+
+def field_return(body, desc):
+    """A read is a source location, never proof of a constant or an initializer."""
+    if (body and len(body) == 3 and body[0] == ("STATIC",) and body[2] == ("ARETURN",)
+            and len(body[1]) == 4 and body[1][0] == "GETSTATIC" and "?" not in body[1]
+            and desc == "()" + body[1][3] and desc.startswith("()L") and desc.endswith(";")):
+        return body[1]
+
+
+def return_evidence(handle, body, methods):
+    """Explain an opaque Supplier.get without treating its result as a constructor."""
+    desc = handle[6]
+    if ("?" in handle or handle[1:3] != ("get", "()" + SUPPLIER)
+            or not desc.startswith("()L") or not desc.endswith(";")
+            or not 3 <= len(body) <= 32 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
+            or any("?" in op or op[0].endswith("RETURN") for op in body[1:-1])):
+        return None
+    review = "return site only; review factory behavior"
+    if field := field_return(body, desc):
+        return dict(shape="review-field", return_site=field, review=review)
+    last = body[-2]
+    # Follow only a single noncapturing callback returning exactly a static
+    # field. Its result belongs to that callback, not to the outer supplier.
+    if (len(body) == 3 and len(last) == 7 and last[0] == "LAMBDA" and last[2:4] == (desc, "STATIC")
+            and last[4] == handle[4] and (field := field_return(methods.get(last[4:]), last[6]))):
+        return dict(shape="review-callback", return_site=last, callback_field=field, review=review)
+    # Describe a terminal call and other instructions in the supplier. Do
+    # not infer the receiver type, argument flow or effects of a builder.
+    calls = {"INVOKESTATIC", "INVOKEVIRTUAL", "INVOKEINTERFACE"}
+    if (len(last) != 4 or last[0] not in calls or not last[3].startswith("(")
+            or last[3].partition(")")[2] != desc[2:]):
+        return None
+    prefix = body[1:-2]
+    # A fresh builder is an input, not a constructor for the result.
+    if (last[0] == "INVOKEVIRTUAL" and prefix[:3] == [
+            ("NEW", last[1]), ("DUP",), ("INVOKESPECIAL", last[1], "<init>", "()V")]):
+        prefix = prefix[3:]
+    allowed = {"GETSTATIC", "LAMBDA", "STRING", "INT", "ACONST_NULL", "ARRAY", "DUP", "CHECKCAST", "AASTORE"}
+    if all(op[0] in allowed or op[0] in calls for op in prefix):
+        return dict(shape="review-call", return_site=last, reads=inputs(body),
+                    preceding_calls=[op for op in body[1:-2] if op[0].startswith("INVOKE")], review=review)
 
 
 def discover(methods):
@@ -95,9 +139,19 @@ def discover(methods):
 
 
 def scan(jar, *, digest=None, owner=None):
+    from port_arch_factories import REGISTER_MARKER, links
+    from port_factory_block_entities import resolve as block_entity_evidence
+    from port_factory_components import resolve as component_evidence
+    from port_factory_compost import evidence as compost_evidence
+    from port_factory_item_guards import guarded_items
+    from port_factory_receivers import returned
+    from port_factory_serializers import resolve as serializer_evidence
+    from port_factory_variants import variant_families
+
     reader = Registrations()
     reader.markers = (owner.encode(),) if owner else (b"(Ljava/lang/String;Ljava/util/function/",
                                                       b"(Ljava/lang/String;Lcom/tterrag/registrate/")
+    reader.markers = (*reader.markers, REGISTER_MARKER)
     release = Release(jar, reader, normalize=False)
     if digest and digest != release.sha256:
         raise ValueError("release changed during factory analysis")
@@ -106,8 +160,25 @@ def scan(jar, *, digest=None, owner=None):
     for row in rows:
         if "constructor" in row:
             row["source"] = release.hashes.get(("class", row["constructor"] + ".class"))
+        if "constructor" in row or "return_site" in row:
             row["factory_source"] = release.hashes.get(("class", row["factory"][0] + ".class"))
-    return dict(jar=str(jar), sha256=release.sha256, factories=rows), reader.labels
+    report = dict(jar=str(jar), sha256=release.sha256, factories=rows)
+    if evidence := variant_families(reader, methods, release.hashes):
+        returned(evidence, release.source_path, release.hashes)
+        report["variant_families"] = evidence
+        if guards := guarded_items(evidence, methods, release.hashes):
+            report["item_guards"] = guards
+        if builders := block_entity_evidence(release, methods, rows, evidence):
+            report["block_entity_factory_links"] = builders
+    if components := component_evidence(release, methods, rows):
+        report["component_codec_fields"] = components
+    if serializers := serializer_evidence(release, rows):
+        report["serializer_holder_fields"] = serializers
+    if paired := links(rows, methods, release.hashes):
+        report["block_item_links"] = paired
+        if conditional := compost_evidence(release, methods, paired):
+            report["guarded_compost"] = conditional
+    return report, reader.labels
 
 
 def select(jar, port, *, digest=None):
@@ -357,6 +428,21 @@ def main(argv=None):
             if args.json:
                 reports.append(report)
             else:
+                if families := report.get("variant_families"):
+                    ids = sum(len(f["variants"]) for f in families)
+                    print(entry.get("port", entry["jar"]), f"{ids} forwarded block IDs at {len(families)} review sites")
+                if guards := report.get("item_guards"):
+                    print(entry.get("port", entry["jar"]), f"{len(guards)} guarded item-registration loops (review only)")
+                if serializers := report.get("serializer_holder_fields"):
+                    print(entry.get("port", entry["jar"]), f"{len(serializers)} serializer holder sources (review only)")
+                if components := report.get("component_codec_fields"):
+                    print(entry.get("port", entry["jar"]), f"{len(components)} component codec sets (review only)")
+                if pairs := report.get("block_item_links"):
+                    print(entry.get("port", entry["jar"]), f"{len(pairs)} exact block-item holder links (review only)")
+                if entities := report.get("block_entity_factory_links"):
+                    print(entry.get("port", entry["jar"]), f"{len(entities)} local block-entity suppliers (review only)")
+                if guarded := report.get("guarded_compost"):
+                    print(entry.get("port", entry["jar"]), f"{len(guarded)} platform-guarded compost calls (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
                 print(entry.get("port", entry["jar"]), dict(counts))
         if args.json:

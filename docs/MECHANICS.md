@@ -3,6 +3,7 @@
 The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-rust/#progress) counts the ticked boxes under each port. A port turns green (done) on its own once every box here is ticked and the chart's content bar is full. Tick a box only when the mechanic is on `main` and its scenarios pass; add a box when you find a mechanic the list is missing. Each heading must match the port's name in `docs/BACKLOG.md`.
 
 ## Alex's Caves
+- [ ] [Caramel Cube lifecycle](../tests/scenarios/alexscaves-caramel-cube-lifecycle.txt) implements the 2.0.2 size profiles and logical offspring in place of vanilla slime splitting. The Windows native case on the prior Candy development package verified the registered egg, a size-2 parent at 16 current/max health, its credited fatal hit, exactly two logical size-1 children with 10 current/max health, and both returning unchanged after normal restart. The independent patch retains those exact Caramel source and fixture bytes; unrelated Candy work is excluded. Grounded and aquatic goal parity, smallest-only loot, inherited child flags, visuals, and the timed Melted Caramel actor are not established by this case. Natural spawning stays review-only (weight 40, group 2–3, charge 0.9/budget 0.15; no importer/SDK support for the density cost). Cohort rollback is not crash-atomic.
 - [x] Magnetic Caves generation: Galena strata, Galena Iron Ore, Neodymium deposits, Metal Swarf
 - [x] Magnets: Azure and Scarlet magnet fields and range, Magnetic Activators
 - [x] Galena, Neodymium and Scrap Metal crafting, cooking and storage blocks
@@ -14,11 +15,23 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Breeding for seven dinosaur species, six regular clutches and [hatchling commands](../tests/scenarios/alexscaves-dinosaur-pet.txt) (#3600)
 - [ ] Primordial Caves generation and creatures. [Flytraps](../tests/scenarios/alexscaves-biome-patches.txt) generate on dirt. Mixed double-height ground cover remains open.
 - [x] Radiation and the Hazmat suit
+- [ ] Acid contact armor attenuation, corrosion and related effects
+- [ ] Purple Soda resets accumulated fall distance on living contact
 - [ ] Toxic Caves generation and nuclear machines. [Underweed](../tests/scenarios/alexscaves-biome-patches.txt) grows on Radrock and breaks when support is removed.
+- [ ] Geothermal vent neighbor-derived smoke state
+- [ ] Geothermal vent Radon bottling
+- [ ] Toxic Caves acid mixing and adjacent corrosion
+  The [combined reaction](../tests/scenarios/alexscaves-acid-mix-corrosion.txt) checks that water conversion does not suppress horizontal corrosion and that barrel facing is retained.
+- [ ] Marine Snow restoration and Abyssal shell support
+  [Native](../tests/scenarios/alexscaves-abyssal-shell-restoration.txt) and [real-client](../tests/client/alexscaves-abyssal-shell-restoration.txt) cases passed on Windows, including dry refusal, source and separately isolated waterlogged-fence revival, exact marked hand debit, four-to-five mussel growth, cold reconnect, and loss of backing. The graphical run used the pinned local 2.0.2 release assets; it does not verify that the package bundles those assets. Random coral duplication, natural mussel growth and the growth visual event are separate.
 - [ ] Abyssal Chasm generation and creatures
+  [Lanternfish](../tests/scenarios/alexscaves-lanternfish-baitball.txt): on the afde11fc host (Pumpkin 627586cc), all three marked fish moved from the higher daytime band to the lower midnight band; the isolated control stayed in its own enclosure. Natural spawning, client poses and exact daylight transitions remain open. [Tripodfish](../tests/scenarios/alexscaves-tripodfish-escape.txt): a marked fish took one damage and escaped the original position in water. Perch dimensions are implemented but not verified in game; the original path scorer and client pose are not claimed.
+- [ ] Abyssal Altar offerings and Deep One barter
+  The [offering checkpoint](../tests/scenarios/alexscaves-abyssal-altar-escrow.txt) targets one physical item, retained components, ordinary restart and withdrawal. The [close-range barter checkpoint](../tests/scenarios/alexscaves-deep-one-altar-barter.txt) uses the exact logical Mage and a separate rejected gold offering. The [loaded approach checkpoint](../tests/scenarios/alexscaves-deep-one-altar-approach.txt) adds native path selection within a 64-block offer index and guards against closer non-payment and farther valid payment. On the 8e491381 host (Pumpkin e9605e87), a marked Deep One crossed the room, claimed the nearer Pearl and returned clay; the closer Gold and farther Pearl remained untouched. This is not a claim about current-host chunk-load discovery. Unloaded POIs, saved target memory, full amphibious and Mage movement parity, original animations and crash recovery remain open. [Donor progression](../tests/scenarios/alexscaves-deep-one-donor-credit.txt) stages journaled settlement credit, accepted player-hit penalties, and proactive hostile player selection. The afde11fc host proved donor credits survived ordinary restart, the visiting UUID did not advance the donor, and attributed Thorns was ignored while normal hits crossed the Stalking and Aggressive bands. Actual proactive attacks, lethal penalties, occupied reward overflow, friendly reactions beyond the action bar and cross-dimension behavior are not verified.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
+- [ ] Grounded natural spawns in Magnetic and Toxic Caves
 - [ ] Tremorzilla and the other boss creatures
 - [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 
@@ -62,6 +75,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Crushing wheels crush living entities
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
+  - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
 - [x] Belts and item processing (press, mixer, millstone, saw, fans). [Spouts and drains](../tests/scenarios/create-bottling.txt) fill and empty honey bottles, turn dirt into grass and make sweet rolls with Create alone.
 - [x] Contraptions
 - [x] Boilers and steam engines
@@ -245,12 +259,22 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks
 - [x] Auto-walk, Back key and elytra indicator
+- [x] Improved Sponges: place a sponge in source water
+  - [Survival](../tests/scenarios/quark-water-sponge-normal.txt) consumes one sponge and drains past vanilla range. [Collision, flowing water and offhand checks](../tests/scenarios/quark-water-sponge-guards.txt) cover the hit and payment. [Recovery](../tests/scenarios/quark-water-sponge-before-transfer-retirement.txt) retries the native neighbour update, not the item use. Waterlogged slab drainage still follows the host, which leaves that water in place.
 - [x] Double doors and stacked gates
 - [x] Vine shearing, ladder extension, water petals, stool use and harvesting
   - [Shearing vines](../tests/scenarios/quark-cut-vines.txt), [extending ladders](../tests/scenarios/quark-ladder-extension.txt), [placing petals](../tests/scenarios/quark-water-petals.txt), [sitting on stools](../tests/scenarios/quark-stools.txt) and [harvesting crops](../tests/scenarios/quark-simple-harvest-crops.txt) have [release handler links](../mods/quark/hook-checks.json).
 - [x] Crabs and Endermosh
+  - An [expert fisherman](../tests/scenarios/quark-fisherman-legs.txt) rejects plain cod, accepts four crab legs for one emerald and remembers the sale after a restart. [Disabling the trade](../tests/scenarios/quark-fisherman-legs-disabled.txt) leaves only the control offer.
 - [x] [Stool seating and comparator output](../tests/scenarios/quark-stools.txt), [placement support](../tests/scenarios/quark-stool-shape.txt) and [stool and trough landings](../tests/scenarios/quark-stool-landing.txt)
+  - The 4.1-490 stool override halves the distance passed to its superclass. A filled trough multiplies fall damage by 0.2; an empty trough delegates with the original distance.
 - [x] [Piston push and sticky pull](../tests/scenarios/quark-stool-piston.txt) keep the original stool and rider together across a chunk boundary. The [26.3 client check](../tests/client/quark-stools.txt) covers both directions, dismount and comparator reset (#2092).
+- [ ] Stool rebound suppression and parity
+  - The existing landing scenario samples rebound for a pig and an item. The separate Java rebound override still needs checks for sneaking and exact velocity.
+- [ ] Thatch 4.1-490 landing and overlap parity
+  - The [release override](../tests/fixtures/port-import/quark-landings.json) reads the Thatch module's damage multiplier. Earlier native fixtures cover [default](../tests/scenarios/quark-thatch-landing.txt), [zero](../tests/scenarios/quark-thatch-landing-0.txt), [one](../tests/scenarios/quark-thatch-landing-1.txt), [disabled](../tests/scenarios/quark-thatch-disabled.txt) and [overlap](../tests/scenarios/quark-thatch-overlap.txt). They do not cover new 4.1-490 gameplay.
+- [ ] Scaffolding replacement and returned item
+  - The [release field](../tests/fixtures/port-import/quark-scaffold-settings/settings-rules.json) defaults to one bounce. The right-click handler reaches it through two private endpoint helpers. Native replacement still needs permission checks, an atomic held-item debit and displaced-scaffold return, plus sneak, tag and bounded-search controls.
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.
@@ -355,12 +379,15 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Packing Tape and Storage Tool
 - [x] Stack and filter upgrades
 - [x] [Upgrade conversion in both directions](../tests/scenarios/sophisticated-storage-backpack-recipes.txt) with Backpacks and [storage-only recipes](../tests/scenarios/sophisticated-storage-solo-recipes.txt) without it
+- [x] [Held tanks](../tests/client/sophisticated-storage-held-cauldron.txt) collect and dispense water and lava through vanilla cauldrons. [Survival checks](../tests/scenarios/sophisticated-storage-held-cauldron.txt) cover the 334 mB top step, offhand use, refused mixtures, an Adventure guard and Nether water. [Recovery cases](../tests/fixtures/sophisticated-storage-cauldron.toml) check the cauldron and one filled result in hand, in inventory or on the ground. With a full inventory, [plain water and lava sources](../tests/scenarios/sophisticated-storage-held-source.txt) can also pay one marked ground tank. [Offhand recovery](../tests/fixtures/sophisticated-storage-held-source.toml) checks all 36 occupied slots by total and both sides of the source transfer. Waterlogged blocks do not use the source-to-air fallback.
 - [x] Tanks and fluid routing. The [tank menu](../tests/scenarios/sophisticated-storage-tank-upgrade-menu.txt) edits upgrade slots on the column root. A [refused bucket](../tests/client/sophisticated-storage-tank-config.txt) keeps the held fluid and leaves adjacent blocks dry.
 - [x] Sorting
 - [x] [Tank columns](../tests/scenarios/sophisticated-storage-tank-columns.txt) share capacity, upgrade together and split on mining. [Packed columns](../tests/client/sophisticated-storage-non-player-tank-tnt.txt) retain their fluids and joined models through destruction, pickup, restart and relocation.
 - [x] The [Crafting Upgrade](../tests/scenarios/sophisticated-storage-crafting.txt) saves its 3×3 grid, refills from matching storage stacks before player stacks and recovers a committed craft after a crash. [Recipe selection](../tests/scenarios/sophisticated-storage-crafting-choice.txt) keeps the selected output, returns the bucket to its input cell and honors the shift-click destination.
 - [x] Workstation results can [refill from the other chest half and pay the cursor](../tests/scenarios/sophisticated-storage-crafting-pair.txt). With a full inventory, [stacked inputs return a container to the grid and drop the excess](../tests/scenarios/sophisticated-storage-crafting-overflow-normal.txt). [Recovery checks](../tests/fixtures/sophisticated-storage-crafting-overflow.toml) cover the transfer and the dropped item across two restarts.
 - [x] Feeding respects [filters and hunger settings](../tests/scenarios/sophisticated-storage-feeding.txt), reads [both chest halves and returns containers](../tests/scenarios/sophisticated-storage-feeding-pair.txt). When storage rejects a bowl, [recovery checks](../tests/fixtures/sophisticated-storage-feeding-return.toml) keep the meal, stew effect and one bowl in the player inventory or on the ground.
+- [x] [Cooking profiles](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt) use release defaults for six upgrades. Manual and automatic smelting resume a saved job with separate speed and fuel overrides.
+- [ ] [Basic and Advanced Jukeboxes](../tests/client/sophisticated-storage-jukebox.txt) on placed item storage. [Disc slots and controls](../tests/scenarios/sophisticated-storage-jukebox.txt) use managed inventory transactions. [Small profiles](../tests/scenarios/sophisticated-storage-jukebox-config.txt) keep older over-limit discs take-only. [Recovery](../tests/fixtures/sophisticated-storage-jukebox-disc.toml) checks both the marked upgrade and its nested item. Linked playback anchors and the original playback overlay remain open.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants, six [filter families](../tests/scenarios/sophisticated-storage-filter-counts.txt) and [both magnet ranges](../tests/scenarios/sophisticated-storage-magnet-range-config.txt). [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.
 
@@ -376,6 +403,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Rolling stock and schedules
   - [Folding Locometal doors](../tests/scenarios/railways-mounted-folding-doors.txt) move together, preserve the open state across restart and return both halves on disassembly.
   - [Chunk Loaded](../tests/scenarios/railways-chunk-waits.txt) waits across a restart, then releases the train when a player returns to simulation range. Use `powered | railways:loaded & delay 3s` for a [timed alternative](../tests/scenarios/railways-wait-alternatives.txt). Waypoints and the redstone link instruction remain open.
+
+## Veggies Delight
+- [ ] Wandering trader pool and payment
+  - The locked 1.9.3 Java release adds eight [fixed sales](../tests/fixtures/port-import/veggies-settings/wandering-sales.json) to the generic pool when its [trade flag](../tests/fixtures/port-import/veggies-settings/settings-rules.json) is on. A native package still needs to bind the items and test the disabled pool, Survival payment, offer usage and restart.
+- [ ] Farmer trades and payment
+  - The [farmer trade flag](../tests/fixtures/port-import/veggies-settings/settings-rules.json) guards a separate handler. Its profession-specific lists and offer factories still need review, native wiring and gameplay checks.
 
 ## Waystones
 - [x] Placement and travel

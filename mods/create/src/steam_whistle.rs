@@ -458,7 +458,7 @@ fn update_extension(world: World<'_>, states: &StateIds, pos: Pos, mut block: Ex
 pub(crate) fn event(
     world: World<'_>,
     states: &StateIds,
-    actors: &mut std::collections::HashMap<Pos, Whistle>,
+    actors: &mut rustc_hash::FxHashMap<Pos, Whistle>,
     event: &ContentEvent,
 ) {
     let pos = event.position;

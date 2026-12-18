@@ -134,6 +134,9 @@ public final class Companion implements ClientModInitializer {
         SoundVolumes.register();
         GlidingIndicator.register();
         DistantTerrain.register();
+        CompactChunk.register();
+        CompactEntityAnimation.register();
+        DisplaySpin.register();
         dev.moddedmc.companion.ponder.PonderIndex.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
@@ -172,6 +175,8 @@ public final class Companion implements ClientModInitializer {
         MeasurementTools.clear();
         LogicalBlockModels.clear();
         DistantTerrain.clear();
+        CompactEntityAnimation.clear();
+        DisplaySpin.clear();
     }
 
     public static boolean negotiated() {
@@ -204,6 +209,18 @@ public final class Companion implements ClientModInitializer {
 
     static boolean canUseDistantTerrainLod() {
         return negotiated && (capabilities & Protocol.DISTANT_TERRAIN_LOD) != 0;
+    }
+
+    static boolean canUseCompactChunks() {
+        return negotiated && (capabilities & Protocol.COMPACT_CHUNKS) != 0;
+    }
+
+    public static boolean canUseStreamCompression() {
+        return negotiated && (capabilities & Protocol.STREAM_COMPRESSION) != 0;
+    }
+
+    public static boolean canUseCompactEntityAnimation() {
+        return negotiated && (capabilities & Protocol.COMPACT_ENTITY_ANIMATION) != 0;
     }
 
     static boolean canUseBlockDisplays() {

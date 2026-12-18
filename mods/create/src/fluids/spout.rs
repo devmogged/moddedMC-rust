@@ -1,5 +1,6 @@
 //! Create 6.0.10 SpoutBlockEntity's timed container filling.
 
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -60,6 +61,7 @@ pub fn load_tank(world: World<'_>, pos: Pos) -> Option<TankInventory> {
 pub struct Spout {
     ticks: i32,
     filled_this_tick: bool,
+    visual: super::spout_visual::Visual,
 }
 
 impl Spout {
@@ -73,6 +75,7 @@ impl Spout {
         Self {
             ticks,
             filled_this_tick: false,
+            visual: super::spout_visual::Visual::default(),
         }
     }
 
@@ -158,28 +161,40 @@ impl Spout {
     }
 }
 
-pub fn event(world: World<'_>, spouts: &mut HashMap<Pos, Spout>, event: &ContentEvent) {
+pub fn event(world: World<'_>, spouts: &mut FxHashMap<Pos, Spout>, event: &ContentEvent) {
     let pos = event.position;
     if event.reason == content::UNLOADED || !super::runtime::is_spout(event.state) {
-        spouts.remove(&pos);
+        if let Some(mut spout) = spouts.remove(&pos) {
+            spout.visual.clear(world);
+        }
     } else if event.reason != content::NEIGHBOR_CHANGED {
         spouts.entry(pos).or_insert_with(|| Spout::load(world, pos));
     }
 }
 
-pub fn tick(world: World<'_>, spouts: &mut HashMap<Pos, Spout>) {
+pub fn tick(world: World<'_>, spouts: &mut FxHashMap<Pos, Spout>, time: u64) {
+    let show_tanks = crate::DISPLAYS.get().is_some();
     for (&pos, spout) in spouts {
         spout.filled_this_tick = false;
-        if spout.ticks < 0 {
-            continue;
-        }
-        if let Some(mut data) = smart_tank::read(world, pos) {
-            let next = spout.ticks - 1;
-            data.insert(PROCESSING_TICKS.to_owned(), Value::Int(next));
-            if smart_tank::write(world, pos, &data) {
-                spout.ticks = next;
+        let active = spout.ticks >= 0;
+        if active || spout.visual.needs_tank(pos, time) {
+            let mut data = smart_tank::read(world, pos);
+            if show_tanks {
+                let fluid = data
+                    .as_ref()
+                    .and_then(|data| smart_tank::load(data, TANK_CAPACITY))
+                    .and_then(|tank| tank.fluid().cloned());
+                spout.visual.set_fluid(fluid);
+            }
+            if active && let Some(data) = &mut data {
+                let next = spout.ticks - 1;
+                data.insert(PROCESSING_TICKS.to_owned(), Value::Int(next));
+                if smart_tank::write(world, pos, data) {
+                    spout.ticks = next;
+                }
             }
         }
+        spout.visual.render(world, pos, spout.ticks);
     }
 }
 
