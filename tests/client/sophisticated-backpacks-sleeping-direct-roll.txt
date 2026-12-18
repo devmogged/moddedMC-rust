@@ -26,18 +26,14 @@ cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:
 expect ^Test passed$
 client look_at {"pos":[5.5,149.98,5.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
-client-step 8 sneak {"phase":"hold"}
-client-step 8 use {"ticks":1}
-client-step 8 sneak {"phase":"release"}
-cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block
-expect ^Test passed$
-client look_at {"pos":[5.5,150.35,5.75]}
-client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
-client-step 10 use {"ticks":1}
+client open_screen {"screen":"inventory"}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":36}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":10,"button":0}
 client-step 8 close_screen
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
 cmd execute if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head]
 expect ^Test passed$
 client camera {"pos":[5.5,150,2.25],"yaw":0,"pitch":58}
