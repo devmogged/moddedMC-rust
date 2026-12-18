@@ -41,7 +41,22 @@ cmd setblock 2 150 1 alexscaves:stripped_candy_cane_pole
 cmd setblock 4 151 1 alexscaves:candy_cane_pole
 cmd setblock 4 150 1 alexscaves:candy_cane_pole
 cmd setblock 3 150 3 alexscaves:vanilla_ice_cream[type=1]
-cmd setblock 3 151 3 alexscaves:vanilla_ice_cream[type=0]
+client camera {"pos":[3.5,150,5.5],"yaw":180,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with alexscaves:vanilla_ice_cream[minecraft:custom_data={Marker:216}] 1
+client wait_ticks {"ticks":20}
+client hotbar_select {"slot":2}
+live 30000
+client look_at {"pos":[3.5,150.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,3]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:vanilla_ice_cream",count:1,components:{"minecraft:custom_data":{Marker:216}}}]
+expect ^Test passed
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 3 151 3 alexscaves:vanilla_ice_cream[type=0] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed
+freeze
 client camera {"pos":[3.5,150,-1.2],"yaw":0,"pitch":17}
 client wait_chunks
 live 30000
@@ -58,13 +73,41 @@ cmd execute if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if 
 expect ^Test passed
 client screenshot {"name":"candy-pole-two-arms-and-supported-cream","hide_hud":true}
 freeze
+# Use the genuine item against a dry support, then change only the exterior
+# cell below the ring. Its own liquid storage remains empty.
+cmd setblock -3 148 2 minecraft:smooth_stone
+client camera {"pos":[-2.5,150,-1.2],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with alexscaves:gummy_ring_red[minecraft:custom_data={Marker:215}] 2
+client wait_ticks {"ticks":20}
+client hotbar_select {"slot":1}
+live 30000
+client look_at {"pos":[-2.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,2]}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:gummy_ring_red",count:1,components:{"minecraft:custom_data":{Marker:215}}}]
+expect ^Test passed
+cmd setblock -3 149 2 minecraft:water[level=0]
+client wait_ticks {"ticks":10}
+cmd execute if block -3 149 2 minecraft:water[level=0] if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=true,liquid_logged=0]
+expect ^Test passed
+client look_at {"pos":[-2.5,150.2,2.35]}
+client screenshot {"name":"candy-ring-exterior-water"}
+cmd setblock -3 149 2 minecraft:smooth_stone
+client wait_ticks {"ticks":10}
+cmd execute if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:gummy_ring_red",count:1,components:{"minecraft:custom_data":{Marker:215}}}]
+expect ^Test passed
+freeze
 client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[3.5,150,-1.2],"yaw":0,"pitch":17}
 client wait_chunks
-cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}]
+cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed
+cmd execute if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:gummy_ring_red",count:1,components:{"minecraft:custom_data":{Marker:215}}}]
 expect ^Test passed
 client screenshot {"name":"candy-support-after-reconnect","hide_hud":true}
 # Spend the same surviving marked stack through normal input after cold reload.
@@ -74,9 +117,18 @@ client look_at {"pos":[3.5,149.99,-3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[3,149,-4]}
 client use
 client wait_ticks {"ticks":10}
-cmd execute if block 3 150 -4 alexscaves:block_of_frosted_chocolate if block 0 150 1 alexscaves:block_of_chocolate[axis=y] unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute if block 3 150 -4 alexscaves:block_of_frosted_chocolate if block 0 150 1 alexscaves:block_of_chocolate[axis=y] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:gummy_ring_red",count:1,components:{"minecraft:custom_data":{Marker:215}}}]
 expect ^Test passed
 client screenshot {"name":"candy-paid-after-reconnect"}
+client camera {"pos":[-4.5,150,-1.2],"yaw":0,"pitch":24}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[-4.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-5,149,2]}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block -5 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed
 client assert_no_render_errors
 freeze
 client disconnect

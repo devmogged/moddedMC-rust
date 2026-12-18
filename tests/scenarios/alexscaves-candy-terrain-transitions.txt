@@ -32,6 +32,8 @@ await-cmd 8 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_
 # Frozen ticks keep each exact liquid state in place while neighbor updates run.
 cmd tick freeze
 await 8 The game is frozen
+cmd setblock 1032 106 1029 minecraft:glass_pane[waterlogged=true]
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:glass_pane[waterlogged=true] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
 cmd setblock 1032 106 1029 minecraft:water[level=3]
 await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=3] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
 cmd setblock 1032 106 1029 minecraft:water[level=8]
