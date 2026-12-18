@@ -803,8 +803,16 @@ impl Blocks {
             let tank = tank_runtime::is_tank_id(&entry.name)
                 || entry.name == crate::item_vault::ID
                 || crate::addon_mounted_energy::registered(&entry.name);
+            let control = entry.name == crate::contraption_controls::ID;
             let inserted = self.push(local, entry, &mut palette);
             inserted.nbt.clone_from(&block.nbt);
+            if control && let Some(nbt) = &block.nbt {
+                inserted.settled_control_disabled = Some(
+                    block
+                        .settled_control_disabled
+                        .unwrap_or_else(|| other.disabled_actors.contains(nbt.get("Filter"))),
+                );
+            }
             if tank && let Some(tag) = &mut inserted.nbt {
                 mounted_tank::shift_controller(tag, [-origin.x, -origin.y, -origin.z]);
             }
@@ -1178,6 +1186,7 @@ impl Blocks {
             nbt: None,
             shapes: None,
             door_requested_open: None,
+            settled_control_disabled: None,
         });
         &mut self.block_list[index]
     }
@@ -1466,7 +1475,9 @@ impl Blocks {
                                 if entry.name == crate::contraption_controls::ID {
                                     let mut nbt = nbt.clone();
                                     let filter = nbt.get("Filter");
-                                    let disabled = self.disabled_actors.contains(filter);
+                                    let disabled = block
+                                        .settled_control_disabled
+                                        .unwrap_or_else(|| self.disabled_actors.contains(filter));
                                     nbt.insert("Disabled".into(), Value::Byte(i8::from(disabled)));
                                     crate::bracket::moved_nbt(&entry.name, &nbt, transform)
                                 } else {
@@ -3064,6 +3075,10 @@ pub struct StructureBlockInfo {
     pub shapes: Option<Vec<Collider>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     door_requested_open: Option<bool>,
+    // Only populated on a transient combined placement plan. This is the
+    // effective mode of this control's original moving body, not its neighbor's.
+    #[serde(skip)]
+    settled_control_disabled: Option<bool>,
 }
 
 impl StructureBlockInfo {
