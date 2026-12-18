@@ -1,0 +1,38 @@
+# A dry steam engine still tracks the direction of an externally driven Z shaft.
+# With no water the boiler contributes zero; the motor is the only rotation source.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1028.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1027 104 1026 if loaded 1030 105 1029
+cmd fill 1026 103 1025 1032 110 1030 minecraft:air
+cmd setblock 1027 103 1026 minecraft:magma_block
+cmd fill 1027 104 1026 1027 107 1026 create:fluid_tank
+cmd setblock 1030 105 1026 create:shaft[axis=z,waterlogged=false]
+cmd setblock 1030 105 1027 create:shaft[axis=z,waterlogged=false]
+cmd setblock 1030 105 1028 create:creative_motor[facing=north]
+cmd setblock 1028 105 1026 create:steam_engine[face=wall,facing=east,waterlogged=false]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 1030 105 1026 create:powered_shaft[axis=z,waterlogged=false] if block 1028 105 1026 create:steam_engine[face=wall,facing=east,waterlogged=false]
+await-cmd 12 create:shaft.*Speed=-16(?:\.0)?\b && kinetics 1030 105 1027
+await-cmd 12 1027, 104, 1026 .*block data: 0f$ && data get block 1027 104 1026 Boiler.Supply
+await-cmd 12 1030, 105, 1026 .*block data: -1$ && data get block 1030 105 1026 Direction
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute unless data block 1028 105 1026 {ScrollValue:1}
+# Reverse the actual external motor; the engine should now remember the opposite setting.
+await-cmd 12 create:creative_motor.*Speed= && kinetics 1030 105 1028 -16
+await-cmd 12 create:shaft.*Speed=16(?:\.0)?\b && kinetics 1030 105 1027
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f}
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 1029.5 105 1028.5
+await-cmd 12 create:shaft.*Speed=16(?:\.0)?\b && kinetics 1030 105 1027
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f}
+cmd setblock 1030 105 1028 minecraft:air
+await-cmd 12 create:shaft.*Speed=0(?:\.0)?\b && kinetics 1030 105 1027
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 1028 105 1026 {ScrollValue:1} if data block 1030 105 1026 {Direction:1,EnginePower:0f}
+reject (?i)panicked|trapped|\[bot\] error
+stop
