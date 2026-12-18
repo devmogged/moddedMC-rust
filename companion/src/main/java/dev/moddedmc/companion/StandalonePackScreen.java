@@ -903,7 +903,7 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         var map = layout.plot();
-        if (event.button() == 1 && terrain != null && map != null && map.explored()
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && terrain != null && map != null && map.explored()
                 && ExploredTerrain.available()
                 && hit(event.x() - left, event.y() - top, map.x(), map.y(), map.width(), map.height())) {
             panning = true;
@@ -911,7 +911,7 @@ final class StandalonePackScreen extends Screen {
             panZ = terrain.z();
             return true;
         }
-        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
         if (advanceDialogue()) return true;
         if (layout.dialogue() != null) {
             if (!nameInput()) for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
@@ -1027,7 +1027,7 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (panning && event.button() == 1 && terrain != null && layout.plot() != null) {
+        if (panning && event.button() == InputConstants.MOUSE_BUTTON_RIGHT && terrain != null && layout.plot() != null) {
             var plot = layout.plot();
             panX -= dx * terrain.columns() * terrain.step() / plot.width();
             panZ -= dy * terrain.rows() * terrain.step() / plot.height();
@@ -1039,7 +1039,7 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (panning && event.button() == 1) {
+        if (panning && event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             panning = false;
             return true;
         }
