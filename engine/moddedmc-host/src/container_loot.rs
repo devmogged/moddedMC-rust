@@ -243,7 +243,7 @@ fn select_integer_state(state: BlockStateId, key: &str, value: i32) -> Option<(B
         let mut max = i32::MIN;
         let mut target = None;
         for candidate in block.states {
-            let properties = &pumpkin_data::content::state(candidate.id.as_u32())?.properties;
+            let properties = pumpkin_data::content::state(candidate.id.as_u32())?.properties;
             let number = properties.get(key)?.parse::<i32>().ok()?;
             max = max.max(number);
             if number == value

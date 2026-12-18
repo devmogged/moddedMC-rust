@@ -86,7 +86,7 @@ fn state_id(block: &Block, props: Properties, previous: BlockStateId) -> BlockSt
             block,
             raw.iter()
                 .map(|prop| (prop.key_str(), prop.value_str()))
-                .chain([("windowed", windowed.as_str())]),
+                .chain([("windowed", windowed)]),
         )
         .unwrap_or(previous);
     }
