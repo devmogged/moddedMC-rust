@@ -1734,6 +1734,34 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// RecruitMountEntityGoal searches the recruit's collision box inflated by 32.
+fn overlaps_mount_search(
+    recruit: moddedmc_api::abi::EntityBody,
+    mount: moddedmc_api::abi::EntityBody,
+) -> bool {
+    (0..3).all(|axis| {
+        mount.max[axis] > recruit.min[axis] - 32.0 && mount.min[axis] < recruit.max[axis] + 32.0
+    })
+}
+
+fn in_mount_search(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    position: [f64; 3],
+    target_pos: [f64; 3],
+) -> bool {
+    let boxes = mob.body().zip(
+        ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, target, |mount| mount.body())?),
+    );
+    boxes.map_or_else(
+        || near(position, target_pos, 32.0),
+        |(recruit, mount)| overlaps_mount_search(recruit, mount),
+    )
+}
+
 fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(ai), Some(mobs), Some(owner)) = (MOB_AI.get(), MOBS.get(), state.owner) else {
         return false;
@@ -1755,7 +1783,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && let Some((id, target_pos)) =
                     crate::orders::mount_position(world, target, owner, state.class)
                 && let Some(view) = mob.view()
-                && near(view.position, target_pos, 32.)
+                && in_mount_search(world, mob, id, view.position, target_pos)
             {
                 if distance_squared(view.position, target_pos) < 50. {
                     ai.stop(mob);
@@ -3037,5 +3065,38 @@ mod hold_retry_tests {
             }
             assert!(advance_hold_retry(&mut remaining, mounted));
         }
+    }
+}
+
+#[cfg(test)]
+mod mount_search_tests {
+    use moddedmc_api::abi::EntityBody;
+
+    use super::overlaps_mount_search;
+
+    #[test]
+    fn mount_discovery_uses_inflated_boxes_not_center_distance() {
+        let body = |min, max| EntityBody {
+            min,
+            max,
+            ..EntityBody::default()
+        };
+        let recruit = body([-0.3, 0.0, -0.3], [0.3, 1.8, 0.3]);
+        assert!(overlaps_mount_search(
+            recruit,
+            body([29.5, 0.0, 29.5], [30.5, 1.6, 30.5])
+        ));
+        assert!(overlaps_mount_search(
+            recruit,
+            body([32.2, 0.0, -0.5], [33.2, 1.6, 0.5])
+        ));
+        assert!(!overlaps_mount_search(
+            recruit,
+            body([32.3, 0.0, -0.5], [33.3, 1.6, 0.5])
+        ));
+        assert!(!overlaps_mount_search(
+            recruit,
+            body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
+        ));
     }
 }
