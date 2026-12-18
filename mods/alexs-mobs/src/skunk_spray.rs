@@ -270,8 +270,8 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.stack.shrink(1);
     }
     ctx.give(&empty);
-    // ItemStinkBottle.java:18-28 delegates to BlockItem.place; the
-    // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39-41).
+    // ItemStinkBottle.java:18–28 delegates to BlockItem.place; the
+    // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39–41).
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
