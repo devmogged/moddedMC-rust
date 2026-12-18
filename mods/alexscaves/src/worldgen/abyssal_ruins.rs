@@ -267,21 +267,49 @@ fn runtime_state(state: &State, rotation: Rotation) -> Option<u32> {
     if state.name == MARKER {
         return content.state("minecraft:cave_air");
     }
+    let name = match state.name.as_str() {
+        "minecraft:chain" => "minecraft:iron_chain",
+        name => name,
+    };
+    let native = name.starts_with("alexscaves:");
     let selector = if state.properties.is_empty() {
-        state.name.clone()
+        name.to_owned()
     } else {
         let props = state
             .properties
             .iter()
-            .map(|(key, value)| format!("{key}={value}"))
+            .map(|(key, value)| {
+                if native {
+                    let direction_key = rotated_face(key, rotation);
+                    let value = if key == "facing" {
+                        rotated_face(value, rotation)
+                    } else {
+                        value
+                    };
+                    format!("{direction_key}={value}")
+                } else {
+                    format!("{key}={value}")
+                }
+            })
             .collect::<Vec<_>>()
             .join(",");
-        format!("{}[{props}]", state.name)
+        format!("{name}[{props}]")
     };
     let id = content.state(&selector)?;
+    if native {
+        return Some(id);
+    }
     structure_cells::require()
         .ok()?
         .transform_state(id, Mirror::None, rotation)
+}
+
+fn rotated_face(face: &str, rotation: Rotation) -> &str {
+    const SIDES: [&str; 4] = ["north", "east", "south", "west"];
+    let Some(index) = SIDES.iter().position(|&side| side == face) else {
+        return face;
+    };
+    SIDES[(index + rotation as usize) & 3]
 }
 
 pub(super) fn place(piece: &mut Piece<'_>, context: PieceContext<'_>) {
@@ -436,5 +464,13 @@ mod tests {
         assert_eq!(rotate(15, 16, Rotation::Clockwise90), (-16, 15));
         assert_eq!(rotate(15, 16, Rotation::Rotate180), (-15, -16));
         assert_eq!(rotate(15, 16, Rotation::CounterClockwise90), (16, -15));
+        assert_eq!(rotated_face("north", Rotation::Clockwise90), "east");
+        assert_eq!(rotated_face("west", Rotation::Rotate180), "east");
+        assert_eq!(rotated_face("south", Rotation::CounterClockwise90), "east");
+        assert_eq!(rotated_face("up", Rotation::Clockwise90), "up");
+        assert_eq!(
+            rotated_face("liquid_logged", Rotation::Clockwise90),
+            "liquid_logged"
+        );
     }
 }
