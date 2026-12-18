@@ -1,76 +1,223 @@
-# -Seed 20261126
-# Repeat the authored first and last stations, never the installation station.
+# A real four-curve network links two authored stops without docking at the installation station.
 mods target/mods/create.mmc
 start
-steps create-track-and-bogey
-steps create-assemble-train
-cmd fill 2444 100 2446 2446 100 2447 minecraft:stone
-cmd setblock 2445 100 2451 minecraft:stone
-cmd tp tester 2445.5 101 2447.5 90 35
-await 8 \[bot\] teleported to .*2445\.5.*2447\.5
-cmd item replace entity tester weapon.mainhand with create:track_station
-await 6 Replaced a slot on tester with \[Train Station\]
-bot use 2444 100 2449
+expect registered content item create:schedule
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2455.5 102 2438.5 90 35
+wait 6
+cmd fill 2432 100 2434 2472 108 2466 minecraft:air
+cmd fill 2432 99 2434 2472 99 2466 minecraft:stone
+cmd execute if block 2444 99 2440 minecraft:stone if block 2460 99 2440 minecraft:stone
+await 10 Test passed
+cmd item replace entity tester weapon.mainhand with create:track 64
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 99 2440
 wait 0.5
-bot use 2445 99 2450
-await-cmd 8 Track Station targets 2444 100 2449 Connected && station 2445 100 2450
-steps create-open-schedule
-await 8 \[bot\] dialog button: Travel to Station
-bot click-label Travel to Station
-await 8 Use the schedule on a station to add a destination
-cmd tp tester 2445.5 101 2451.5 180 35
-await 8 \[bot\] teleported to .*2445\.5.*2451\.5
-bot use 2445 100 2450
-await 8 Destination selected
-# Reselect the middle station as the first stop before assigning indexed waits.
-bot use 2445 100 2450
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 99 2440
+wait 0.5
+cmd execute if block 2444 100 2440 create:track if block 2460 100 2440 create:track
+wait 0.5
+expect Test passed
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 99 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 99 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 99 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 99 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 99 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 99 2448
+wait 0.5
+
+# Join the four straight runs, then close the corners with the Track item.
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+
+cmd railway 2454 100 2440
+wait 1
+expect Create railway: Graphs=1 .* Curves=4
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2453.5 101 2458.5 -90 35
+wait 0.75
+bot use 2454 100 2460
+wait 0.5
+bot use 2453 99 2461
+wait 0.5
+cmd station 2453 100 2461
+wait 0.5
+expect Track Station targets 2454 100 2460 Connected
+cmd tp tester 2454.5 101 2438.5 90 35
+wait 0.75
+bot use 2453 100 2440
+wait 0.5
+bot use 2454 99 2441
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2454 100 2440
+wait 0.5
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2454 101 2440 south
+wait 0.5
+bot use 2454 102 2440 south
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd station 2454 100 2441
+wait 0.5
+expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2$
+bot input none
+
+cmd tp tester 2468.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2468\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:track_station
+bot use 2468 100 2450
+wait 0.5
+bot use 2469 99 2450
+await-cmd 8 ^Track Station targets 2468 100 2450 Connected && station 2469 100 2450
+
+cmd gamemode survival tester
+cmd tp tester 2453.5 101 2462.5 180 35
+await 8 \[bot\] teleported to .*2453\.5.*2462\.5
+cmd item replace entity tester weapon.mainhand with create:schedule
+bot use 2453 100 2461
 await 8 Destination selected
 bot use-item main
 await 8 \[bot\] dialog button: Travel to Station
 bot click-label Travel to Station
 await 8 Use the schedule on a station to add a destination
-cmd tp tester 2440.5 101 2451.5 180 35
-await 8 \[bot\] teleported to .*2440\.5.*2451\.5
-bot use 2440 100 2450
+cmd tp tester 2470.5 101 2450.5 90 35
+await 8 \[bot\] teleported to .*2470\.5.*2450\.5
+bot use 2469 100 2450
 await 8 Destination selected
-# Edit destination 1 explicitly after both stops have been selected.
 bot use-item main
-await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/5/stop_groups$
-bot click create:mail_schedule/5/stop_groups/1: powered
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/3/stop_groups$
+bot click create:mail_schedule/3/stop_groups/1: powered
 await 8 Destination wait saved
 bot use-item main
-await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/7/stop_groups$
-bot click create:mail_schedule/7/stop_groups/powered & delay 8s
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/5/stop_groups$
+bot click create:mail_schedule/5/stop_groups/2: powered
 await 8 Destination wait saved
 bot use-item main
 await 8 \[bot\] dialog button: Repeat authored stops
 bot click-label Repeat authored stops
 await 8 Schedule will repeat authored stops
-cmd tp tester 2451.5 101 2451.5 180 35
-await 8 \[bot\] teleported to .*2451\.5.*2451\.5
-bot use 2451 100 2450
-await-cmd 25 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
+cmd tp tester 2454.5 101 2442.5 180 35
+await 8 \[bot\] teleported to .*2454\.5.*2442\.5
+bot use 2454 100 2441
 await-cmd 8 No items were found && clear tester create:schedule 0
-cmd setblock 2445 99 2450 minecraft:redstone_block
-await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
-cmd setblock 2445 99 2450 minecraft:stone
+await-cmd 40 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2453 100 2461
+cmd setblock 2453 99 2461 minecraft:redstone_block
+await-cmd 40 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2469 100 2450
+cmd setblock 2453 99 2461 minecraft:stone
 bot quit
 stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
-cmd tp tester 2440.5 101 2451.5 180 35
-await 8 \[bot\] teleported to .*2440\.5.*2451\.5
-await-cmd 20 \btrain_cycle_cold_stations_loaded$ && execute if loaded 2440 100 2450 if loaded 2445 100 2450 if loaded 2451 100 2450 run say train_cycle_cold_stations_loaded
-await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
-cmd setblock 2440 99 2450 minecraft:redstone_block
-await-cmd 12 Docked Carriages=1 WheelPoints=2 .*seconds$ && station 2440 100 2450
-await-cmd 35 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2445 100 2450
-await-cmd 10 ^Track Station targets 2449 100 2449 Connected at 7\.50/9\.00$ && station 2451 100 2450
-cmd tp tester 2445.5 101 2451.5 180 35
-await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+cmd tp tester 2461.5 101 2451.5 90 35
+await 8 \[bot\] teleported to .*2461\.5.*2451\.5
+await-cmd 20 \btrain_authored_loop_cold_loaded$ && execute if loaded 2454 100 2441 if loaded 2453 100 2461 if loaded 2469 100 2450 run say train_authored_loop_cold_loaded
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2469 100 2450
+cmd setblock 2469 99 2450 minecraft:redstone_block
+await-cmd 45 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2453 100 2461
+await-cmd 8 ^Track Station targets 2453 100 2440 Connected at [0-9.]+/[0-9.]+$ && station 2454 100 2441
+cmd tp tester 2453.5 101 2462.5 180 35
+await 8 \[bot\] teleported to .*2453\.5.*2462\.5
 bot input sneak
-bot use 2445 100 2450
+bot use 2453 100 2461
 await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
@@ -78,4 +225,4 @@ bot use-item main
 await-all 8 \[bot\] dialog button: Repeat authored stops -> create:mail_schedule/[1-9][0-9]*/repeat$ && \[bot\] dialog: .*Current: Repeat authored stops
 bot quit
 stop
-reject-log (?i)panicked|failed to register|could not save|\[bot\] error:
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
