@@ -566,6 +566,15 @@ const INSERT_INTERVAL: u64 = 10;
 // Create's CRecipes.maxFireworkIngredientsInCrafter default.
 const MAX_FIREWORK_INGREDIENTS: usize = 9;
 
+pub(crate) fn match_automation_recipe(
+    world: World<'_>,
+    width: u8,
+    height: u8,
+    grid: &[Vec<u8>],
+) -> Option<moddedmc_api::crafting::PlacementMatch> {
+    CRAFTING.get()?.match_placement(world, width, height, grid)
+}
+
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
     let [mut left, mut bottom] = items.first()?.position;
     let (mut right, mut top) = (left, bottom);

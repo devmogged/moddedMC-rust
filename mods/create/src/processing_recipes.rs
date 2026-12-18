@@ -31,7 +31,7 @@ mod crafter_recipes;
 #[path = "sequenced_assembly.rs"]
 mod sequenced_assembly;
 pub(crate) use crafter_recipes::MAX_GRID_SIDE as MAX_CRAFTER_SIDE;
-use crafter_recipes::MechanicalRecipe;
+use crafter_recipes::{AutomaticCraft, MechanicalRecipe};
 use sequenced_assembly::{Advance, Assembly, Step};
 
 static RECIPE_SETTINGS: OnceLock<RecipeSettings> = OnceLock::new();
@@ -45,6 +45,8 @@ struct ServerSettings {
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct RecipeSettings {
+    allow_shaped_square_in_press: bool,
+    allow_shapeless_in_mixer: bool,
     allow_stonecutting_on_saw: bool,
     bulk_cutting: bool,
     bulk_pressing: bool,
@@ -53,6 +55,8 @@ struct RecipeSettings {
 impl Default for RecipeSettings {
     fn default() -> Self {
         Self {
+            allow_shaped_square_in_press: crate::release_settings::ALLOW_SHAPED_SQUARE_IN_PRESS,
+            allow_shapeless_in_mixer: crate::release_settings::ALLOW_SHAPELESS_IN_MIXER,
             allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
             bulk_cutting: crate::release_settings::BULK_CUTTING,
             bulk_pressing: crate::release_settings::BULK_PRESSING,
@@ -128,6 +132,60 @@ fn assembly_products(advance: &Advance<'_>, inputs: i32, slots: usize) -> Option
         add_product(&mut products, &output, max, slots)?;
     }
     Some(products)
+}
+
+fn automatic_craft_route(recipe: &AutomaticCraft) -> Option<BasinProcess> {
+    let defaults;
+    let settings = if let Some(settings) = RECIPE_SETTINGS.get() {
+        settings
+    } else {
+        defaults = RecipeSettings::default();
+        &defaults
+    };
+    if settings.allow_shaped_square_in_press && recipe.square_compression? {
+        Some(BasinProcess::Compacting)
+    } else if settings.allow_shapeless_in_mixer
+        && !recipe.shaped
+        && recipe.cells.iter().flatten().count() > 1
+    {
+        Some(BasinProcess::Mixing)
+    } else {
+        None
+    }
+}
+
+fn stage_automatic_craft(
+    world: World<'_>,
+    recipe: &AutomaticCraft,
+    basin: &Basin,
+) -> Option<Basin> {
+    let mut staged = basin.clone();
+    let grid = recipe
+        .cells
+        .iter()
+        .map(|cell| {
+            let Some(accepted) = cell else {
+                return Some(Vec::new());
+            };
+            let stack = staged.take_ingredient(|item| accepted.contains(item))?;
+            fastnbt::to_bytes(&stack.nbt()).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let result =
+        crate::crafter::match_automation_recipe(world, recipe.width, recipe.height, &grid)?;
+    if result.recipe.id.as_deref() != Some(recipe.id.as_str())
+        || result.recipe.serializer != recipe.serializer
+    {
+        return None;
+    }
+    for stack in std::iter::once(result.recipe.result)
+        .chain(result.cells.into_iter().filter_map(|cell| cell.remainder))
+    {
+        if !fastnbt::from_bytes(&stack).is_ok_and(|item| staged.put_result(&item)) {
+            return None;
+        }
+    }
+    Some(staged)
 }
 
 pub enum FillingResult<'a> {
@@ -226,6 +284,8 @@ impl Process {
 pub struct RecipeBook {
     by_item: HashMap<(Process, String), Vec<Recipe>>,
     basin: Vec<BasinRecipe>,
+    auto_basin: Vec<(BasinProcess, AutomaticCraft)>,
+    auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
     filling: Vec<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
@@ -245,6 +305,15 @@ pub struct Recipe {
 pub enum BasinProcess {
     Mixing,
     Compacting,
+}
+
+impl BasinProcess {
+    const fn index(self) -> usize {
+        match self {
+            Self::Mixing => 0,
+            Self::Compacting => 1,
+        }
+    }
 }
 
 struct BasinRecipe {
@@ -372,6 +441,18 @@ pub(crate) fn load(
             continue;
         };
         match raw.recipe_type.as_str() {
+            "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
+                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
+                    && !tag_api.contains(
+                        "recipe_serializer",
+                        "create:automation_ignore",
+                        &recipe.serializer,
+                    )
+                    && let Some(route) = automatic_craft_route(&recipe)
+                {
+                    book.auto_basin.push((route, recipe));
+                }
+            }
             "create:mixing" => {
                 book.add_basin(path, BasinProcess::Mixing, raw, &mut values, tag_api)
             }
@@ -419,6 +500,16 @@ pub(crate) fn load(
     book.deploying.rotate_left(builtin_deploying);
     book.basin
         .sort_by_key(|recipe| std::cmp::Reverse(recipe.items.len()));
+    book.auto_basin
+        .sort_by_key(|(_, recipe)| std::cmp::Reverse(recipe.cells.iter().flatten().count()));
+    for (index, (route, recipe)) in book.auto_basin.iter().enumerate() {
+        if let Some(accepted) = recipe.cells.iter().flatten().next() {
+            let index_by_item = &mut book.auto_basin_inputs[route.index()];
+            for item in accepted {
+                index_by_item.entry(item.clone()).or_default().push(index);
+            }
+        }
+    }
     Some(book)
 }
 
@@ -574,14 +665,34 @@ impl RecipeBook {
 
     pub(crate) fn matching_basin(
         &self,
+        world: World<'_>,
         process: BasinProcess,
         basin: &Basin,
         heat: Heat,
     ) -> Option<&str> {
-        self.basin.iter().find_map(|recipe| {
-            (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
-                .then_some(recipe.id.as_str())
-        })
+        self.basin
+            .iter()
+            .find_map(|recipe| {
+                (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
+                    .then_some(recipe.id.as_str())
+            })
+            .or_else(|| {
+                let index = &self.auto_basin_inputs[process.index()];
+                let mut candidates: Vec<_> = basin
+                    .stacks()
+                    .filter_map(|stack| index.get(&stack.id))
+                    .flatten()
+                    .copied()
+                    .collect();
+                candidates.sort_unstable();
+                candidates.dedup();
+                candidates.into_iter().find_map(|id| {
+                    let recipe = &self.auto_basin[id].1;
+                    stage_automatic_craft(world, recipe, basin)
+                        .is_some()
+                        .then_some(recipe.id.as_str())
+                })
+            })
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
@@ -604,16 +715,44 @@ impl RecipeBook {
             .iter()
             .find(|recipe| recipe.id == id)
             .map(|recipe| recipe.recipe.duration)
+            .or_else(|| {
+                self.auto_basin
+                    .iter()
+                    .any(|(_, recipe)| recipe.id == id)
+                    .then_some(0)
+            })
     }
 
-    pub(crate) fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
+    pub(crate) fn can_continue_basin(
+        &self,
+        world: World<'_>,
+        id: &str,
+        basin: &Basin,
+        heat: Heat,
+    ) -> bool {
         self.basin
             .iter()
             .find(|recipe| recipe.id == id)
-            .is_some_and(|recipe| Self::can_process_basin(recipe, basin, heat))
+            .map_or_else(
+                || {
+                    self.auto_basin.iter().any(|(_, recipe)| {
+                        recipe.id == id && stage_automatic_craft(world, recipe, basin).is_some()
+                    })
+                },
+                |recipe| Self::can_process_basin(recipe, basin, heat),
+            )
     }
 
-    pub(crate) fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
+    pub(crate) fn apply_basin(
+        &self,
+        world: World<'_>,
+        id: &str,
+        basin: &Basin,
+        heat: Heat,
+    ) -> Option<Basin> {
+        if let Some((_, recipe)) = self.auto_basin.iter().find(|(_, recipe)| recipe.id == id) {
+            return stage_automatic_craft(world, recipe, basin);
+        }
         let recipe = self
             .basin
             .iter()

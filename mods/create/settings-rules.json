@@ -1,6 +1,8 @@
 {
   "owner": "com/simibubi/create/infrastructure/config/CRecipes",
   "catnip_bools": {
+    "allowShapedSquareInPress": "allowShapedSquareInPress",
+    "allowShapelessInMixer": "allowShapelessInMixer",
     "allowStonecuttingOnSaw": "allowStonecuttingOnSaw",
     "bulkCutting": "bulkCutting",
     "bulkPressing": "bulkPressing"

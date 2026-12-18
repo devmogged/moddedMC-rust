@@ -375,6 +375,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                 if let Some(recipe) = press.basin_recipe.as_deref()
                     && let Some(mut basin) = basin::Basin::load(world, below).and_then(|basin| {
                         recipes.apply_basin(
+                            world,
                             recipe,
                             &basin,
                             crate::basin_heat::at(world, above(below, -1)),
@@ -415,7 +416,7 @@ fn start_basin(
 ) -> bool {
     let heat = crate::basin_heat::at(world, above(pos, -1));
     let Some(recipe) = basin::Basin::load(world, pos)
-        .and_then(|basin| recipes.matching_basin(BasinProcess::Compacting, &basin, heat))
+        .and_then(|basin| recipes.matching_basin(world, BasinProcess::Compacting, &basin, heat))
     else {
         return false;
     };

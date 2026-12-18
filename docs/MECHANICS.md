@@ -104,6 +104,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
 - [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.
 - [x] [Upward Mechanical Saw `recipes.bulkCutting`](../tests/scenarios/create-bulk-machines.txt) admits an ordinary stack instead of one item, preserving the input stack limit and cutting results.
+- [ ] Mechanical Mixer can automate eligible ordinary shapeless recipes without stealing square compression recipes from the Mechanical Press.
+- [ ] Basin under the Mechanical Press can automate ordinary recipes with four or nine matching ingredients.
+  - [Pack recipe automation](../tests/scenarios/create-crafting-machine-pack-recipes.txt) uses shipped Create, Create Crafts & Additions, and Create: New Age recipes. Compiled vanilla crafting recipes still need a source-identity link in the host catalog.
+- [ ] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
