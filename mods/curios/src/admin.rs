@@ -3,7 +3,7 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, RegistrationError, Registry,
     block_output::ArchiveEdit,
-    commands::{self, Argument, Node},
+    commands::{self, Argument, Branch, Node},
     content::World,
 };
 
@@ -57,7 +57,18 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
         ]);
     }
-    commands.add(registry, "curios", "Manage Curios slot capacity", 2, &nodes)
+    let branches: Vec<_> = nodes
+        .into_iter()
+        .map(|node| Branch { node, op_level: 0 })
+        .collect();
+    commands.add_tree(
+        registry,
+        "curios",
+        "Manage Curios slot capacity",
+        2,
+        None,
+        &branches,
+    )
 }
 
 fn delta(tag: u64, old: i64, current: u32, amount: i32) -> Option<i64> {
