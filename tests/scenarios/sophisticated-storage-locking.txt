@@ -20,7 +20,7 @@ await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
 bot hotbar 0
 bot use 1025 100 1025 north
-await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {locked:1b} if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":"minecraft:diamond"}}
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {locked:1b} if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":{id:"minecraft:diamond",count:1}}}
 cmd data remove block 1027 100 1025 Items[0]
 bot quit
 stop
@@ -28,7 +28,7 @@ stop
 start
 await 15 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":"minecraft:diamond"}}
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":{id:"minecraft:diamond",count:1}}}
 cmd setblock 1026 101 1025 minecraft:hopper[facing=down]
 cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
 cmd item replace block 1026 101 1025 container.0 with minecraft:iron_ingot
