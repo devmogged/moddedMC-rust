@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import tomllib
 import unittest
@@ -8,11 +9,14 @@ import port_mob_cooldowns as checks
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "tests/fixtures/saints-dragons-feeding.toml"
+WITNESS_PROFILE = ROOT / "tests/fixtures/saints-dragons-feeding-tick-observations.toml"
 
 
 class CooldownTests(unittest.TestCase):
     def setUp(self):
         self.spec = tomllib.loads(PROFILE.read_text(encoding="utf-8"))
+        self.reviewed_spec = tomllib.loads(WITNESS_PROFILE.read_text(encoding="utf-8"))
+        self.reviewed_witness = self.reviewed_spec["witness"]
 
     def test_consumed_slot_and_total_are_checked_twice_without_a_refill(self):
         script = checks.render(self.spec).decode()
@@ -107,6 +111,64 @@ class CooldownTests(unittest.TestCase):
         for key in ("input", "kind", "counter", "state", "field", "refusal"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 checks.render(dict(self.spec, case=[dict(row, **{key: "x\ncmd kill @e"})]))
+
+    def test_default_render_preserves_pre_witness_bytes(self):
+        self.assertEqual(hashlib.sha256(checks.render(self.spec)).hexdigest(),
+                         "dc9436a3fe16865d071d9cc519bf29a14536c91407abc963e58a3a6b9cf23121")
+
+    def test_checked_in_witness_adds_readonly_observations_without_weakening_guards(self):
+        plain = checks.render(self.spec).decode()
+        spec = self.reviewed_spec
+        self.assertEqual({key: value for key, value in spec.items() if key not in ("name", "witness")},
+                         {key: value for key, value in self.spec.items() if key != "name"})
+        generated = checks.render(spec)
+        expected = checks.header(generated) + b"\n" + generated
+        scenario = ROOT / "tests/scenarios/saints-dragons-feeding-tick-observations.txt"
+        self.assertEqual(scenario.read_bytes().replace(b"\r\n", b"\n"), expected)
+        active = generated.decode()
+        restore = [checks.restore_actor(spec["carrier"], i, row, 1017 + i * 8)
+                   for i, row in enumerate(spec["case"])]
+        both = [line for side in ("before", "after")
+                for line in checks.clock_witness(side, spec["case"], [1])]
+        self.assertEqual(len(both), 12)
+        self.assertEqual(active.count("time query gametime"), 2)
+        self.assertEqual(active.count("limit=1] Tags"), 2)
+        for row in spec["case"]:
+            self.assertEqual(active.count(f'data."{row["counter"]}".remaining'),
+                             plain.count(f'data."{row["counter"]}".remaining') + 2)
+        self.assertTrue(all(active.count(line) == 1 for line in restore))
+        self.assertTrue(all(line.startswith("# ") or " && data get " in line
+                            or " && time query " in line for line in both))
+        for line in restore + both:
+            active = active.replace(line + "\n", "", 1)
+        self.assertEqual(active, plain)
+        self.assertLess(generated.find(b"Observation-only before"),
+                        generated.find(b"Observation-only after"))
+
+    def test_unrelated_carrier_can_opt_in_without_saints_defaults(self):
+        row = dict(kind="example:helper", counter="example:rest", ticks=2,
+                   state="example:trust", field="value", before=1, after=2,
+                   input="example:token", refusal="Still resting")
+        spec = dict(self.spec, name="care", mod="example", carrier="minecraft:cat",
+                    tame="example:badge", ack="Trusted", case=[row],
+                    witness=dict(restore_actors=True, sprint_end=[2], tag_cases=[0]))
+        text = checks.render(spec).decode()
+        self.assertIn('type=minecraft:cat,tag=care_0,distance=..1', text)
+        self.assertIn('mob:"example:helper"', text)
+        self.assertIn('data."example:rest".remaining', text)
+        self.assertNotIn("saintsdragons", text)
+
+    def test_witness_policy_rejects_unreachable_duplicate_or_untrusted_inputs(self):
+        for change in ({"sprint_end": [1]}, {"sprint_end": [25]}, {"sprint_end": [24, 24]},
+                       {"sprint_end": [40, 24]}, {"sprint_end": [True]}, {"sprint_end": "24"},
+                       {"tag_cases": [True]}, {"tag_cases": [3]}, {"tag_cases": [1, 1]},
+                       {"sprint_end": [], "tag_cases": [1]}, {"restore_actors": "on"},
+                       {"restore_actors": False, "sprint_end": [], "tag_cases": []},
+                       {"command": "stop"}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                checks.render(dict(self.spec, witness=dict(self.reviewed_witness, **change)))
+        with self.assertRaises(ValueError):
+            checks.render(dict(self.spec, witness=None))
 
     def test_check_mode_and_edited_output_guard(self):
         with tempfile.TemporaryDirectory() as directory:

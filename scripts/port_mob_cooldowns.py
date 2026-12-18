@@ -21,7 +21,8 @@ def string(value, pattern):
 
 
 def validate(spec):
-    if not isinstance(spec, dict) or spec.keys() != {"name", "mod", "carrier", "tame", "ack", "case"}:
+    required = {"name", "mod", "carrier", "tame", "ack", "case"}
+    if not isinstance(spec, dict) or not required <= spec.keys() <= required | {"witness"}:
         raise ValueError("expected a complete cooldown fixture")
     resource = r"[a-z0-9_.-]+:[a-z0-9_][a-z0-9_./-]*"
     field = r"[a-zA-Z_][a-zA-Z0-9_]*"
@@ -66,6 +67,26 @@ def validate(spec):
                     or string(seed["field"], field) == row["field"]
                     or type(seed["value"]) is not int or not 1 <= seed["value"] < 2**31):
                 raise ValueError("invalid auxiliary state")
+    if "witness" in spec:
+        witness = spec["witness"]
+        if not isinstance(witness, dict) or witness.keys() != {"restore_actors", "sprint_end", "tag_cases"}:
+            raise ValueError("expected explicit restore, sprint-end and tag witnesses")
+        if type(witness["restore_actors"]) is not bool:
+            raise ValueError("expected boolean restore witness")
+        end_ticks = {row["ticks"] + offset for row in cases for offset in (-1, 0, 1)} - {1}
+        validate_indices(witness["sprint_end"], end_ticks, "sprint-end")
+        validate_indices(witness["tag_cases"], set(range(len(cases))), "tag case")
+        if witness["tag_cases"] and not witness["sprint_end"]:
+            raise ValueError("tag observations need a sprint-end checkpoint")
+        if not (witness["restore_actors"] or witness["sprint_end"]):
+            raise ValueError("empty witness configuration")
+
+
+def validate_indices(values, allowed, label):
+    if (not isinstance(values, list) or len(values) > len(allowed)
+            or any(type(value) is not int or value not in allowed for value in values)
+            or values != sorted(set(values))):
+        raise ValueError(f"invalid {label} witness")
 
 
 def slot_for(index, row):
@@ -88,6 +109,8 @@ def render(spec):
     rows = spec["case"]
     carrier = spec["carrier"]
     short = carrier.removeprefix("minecraft:")
+    witness = spec.get("witness", {})
+    watched = set(witness.get("sprint_end", []))
     join = ["start", "botstart tester", r"await 45 \[bot\] joined as tester", "cmd op tester",
             "cmd tp tester 1025.5 100 1028.5", "cmd forceload add 1013 1013 1037 1037",
             "await-cmd 60 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037"
@@ -133,7 +156,10 @@ def render(spec):
         x = 1017 + slot * 8
         verify = [charges[slot]["after"], read(entity, row["state"], row["field"], row["after"]),
                   read(entity, row["counter"], "remaining", row["ticks"])]
-        steps.extend([*approach(carrier, x), *select(slot_for(slot, row)), *verify,
+        movement = approach(carrier, x)
+        if witness.get("restore_actors"):
+            movement.insert(1, restore_actor(carrier, slot, row, x))
+        steps.extend([*movement, *select(slot_for(slot, row)), *verify,
                       f"bot use-entity {short} {x}.5 100 1025.5 {row.get('hand', 'main')}",
                       f'await 15 {row["refusal"]}', *verify])
     steps.extend(["# Run only the counted gameplay ticks, checking one remaining and then zero.",
@@ -153,7 +179,11 @@ def render(spec):
     boundaries = {row["ticks"] + offset for row in rows for offset in (-1, 0, 1)}
     for tick in sorted(boundaries | {1}):
         if tick > previous:
+            if tick in watched:
+                steps.extend(clock_witness("before", rows, witness["tag_cases"]))
             steps.extend([f"cmd tick sprint {tick - previous}t", r"await 90 commands\.tick\.sprint\.report"])
+            if tick in watched:
+                steps.extend(clock_witness("after", rows, witness["tag_cases"]))
         for slot, row in enumerate(rows):
             if tick <= row["ticks"]:
                 active = remaining(row, row["ticks"] - tick)
@@ -167,6 +197,25 @@ def render(spec):
     steps.extend(["cmd tick unfreeze", "await 10 The game is running normally",
                   r"reject-log (?i)panicked|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(steps) + "\n").encode()
+
+
+def restore_actor(carrier, slot, row, x):
+    return (rf"await-cmd 15 ^Test passed\. Count: 1$ && execute positioned {x}.5 100 1025.5"
+            f" if entity @e[type={carrier},tag=care_{slot},distance=..1,nbt="
+            '{data:{moddedmc:{mob:"' + row["kind"] + '"}}}]')
+
+
+def clock_witness(side, rows, tag_cases):
+    # Read-only receipts, not inferred clock synchronization or relaxed boundaries.
+    steps = [f"# Observation-only {side} selected sprint; gameplay conditions unchanged.",
+             r"await-cmd 8 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime"]
+    for slot, row in enumerate(rows):
+        steps.append("await-cmd 8 has the following entity data: -?[0-9]+$"
+                     f' && data get entity @e[tag=care_{slot},limit=1] data."{row["counter"]}".remaining')
+    for slot in tag_cases:
+        steps.append(f"await-cmd 8 has the following entity data: .*care_{slot}"
+                     f" && data get entity @e[tag=care_{slot},limit=1] Tags")
+    return steps
 
 
 def select(slot):
