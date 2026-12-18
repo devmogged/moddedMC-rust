@@ -9,11 +9,15 @@ use moddedmc_api::{
     Pos,
     content::{EntitySnapshot, World},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    ops::{Deref, DerefMut},
+};
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_disks";
 const STORAGE_BLOCK_KEY: &str = "refinedstorage_storage_block";
+const MOUNTED_CARRIER: &str = "mounted_carrier";
 pub const DRIVE_SLOTS: usize = crate::release_layouts::DISK_DRIVE_SLOTS;
 const MAX_TYPES: usize = 1024;
 // shortcut: bounded tracked history travels with each cartridge; a shared
@@ -466,8 +470,94 @@ impl Disk {
 }
 
 #[derive(Clone, Debug)]
+pub struct MountedDisk {
+    contents: Disk,
+    /// Only the item envelope, never a second copy of the contents.
+    carrier: Option<Stack>,
+}
+
+impl MountedDisk {
+    fn from_cartridge(item: &Stack) -> Option<Self> {
+        let contents = load_cartridge(item)?;
+        let mut root = item.key.clone();
+        root.insert("count".into(), Value::Int(1));
+        if let Some(Value::Compound(components)) = root.get_mut("components")
+            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+        {
+            custom.remove("refinedstorage_disk");
+        }
+        let carrier = Stack::parse(&fastnbt::to_bytes(&root).ok()?)?;
+        Some(Self {
+            contents,
+            carrier: Some(carrier),
+        })
+    }
+
+    pub fn item(&self) -> Option<Vec<u8>> {
+        match &self.carrier {
+            Some(carrier) => Some(replace_cartridge_contents(carrier, &self.contents)?.raw),
+            None => cartridge_item(&self.contents),
+        }
+    }
+
+    pub fn into_contents(self) -> Disk {
+        self.contents
+    }
+
+    fn encode(&self) -> Option<Compound> {
+        let mut saved = self.contents.encode()?;
+        if let Some(carrier) = &self.carrier {
+            saved.insert(
+                MOUNTED_CARRIER.into(),
+                fastnbt::from_bytes(&carrier.raw).ok()?,
+            );
+        }
+        Some(saved)
+    }
+
+    fn decode(saved: &Compound) -> Option<Self> {
+        let contents = Disk::decode(saved)?;
+        let carrier = match saved.get(MOUNTED_CARRIER) {
+            None => None, // original v1 Drive slot
+            Some(Value::Compound(raw)) => {
+                let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
+                if load_cartridge(&item)?.tier != contents.tier
+                    || matches!(
+                        item.key.get("components"),
+                        Some(Value::Compound(components))
+                            if matches!(
+                                components.get("minecraft:custom_data"),
+                                Some(Value::Compound(custom)) if custom.contains_key("refinedstorage_disk")
+                            )
+                    )
+                {
+                    return None;
+                }
+                Some(item)
+            }
+            Some(_) => return None,
+        };
+        Some(Self { contents, carrier })
+    }
+}
+
+impl Deref for MountedDisk {
+    type Target = Disk;
+
+    fn deref(&self) -> &Disk {
+        &self.contents
+    }
+}
+
+impl DerefMut for MountedDisk {
+    fn deref_mut(&mut self) -> &mut Disk {
+        &mut self.contents
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Drive {
-    pub disks: Vec<Option<Disk>>,
+    pub disks: Vec<Option<MountedDisk>>,
 }
 impl Default for Drive {
     fn default() -> Self {
@@ -491,13 +581,13 @@ impl Drive {
             .iter()
             .filter_map(Option::as_ref)
             .filter(|disk| !disk.tier.fluid())
-            .map(Disk::used)
+            .map(|disk| disk.used())
             .fold(0u64, u64::saturating_add)
     }
-    pub fn install(&mut self, disk: Disk) -> bool {
-        if !disk.validate() {
+    pub fn install(&mut self, item: &Stack) -> bool {
+        let Some(disk) = MountedDisk::from_cartridge(item) else {
             return false;
-        }
+        };
         let Some(slot) = self.disks.iter_mut().find(|entry| entry.is_none()) else {
             return false;
         };
@@ -518,7 +608,7 @@ impl Drive {
             .filter(|disk| disk.tier.fluid())
             .fold(0u64, |sum, disk| sum.saturating_add(disk.used()))
     }
-    pub fn eject(&mut self, slot: usize) -> Option<Disk> {
+    pub fn eject(&mut self, slot: usize) -> Option<MountedDisk> {
         self.disks.get_mut(slot)?.take()
     }
     pub fn insert(&mut self, item: &Stack, requested: u32) -> u32 {
@@ -609,7 +699,7 @@ impl Drive {
             slots.push(if raw.is_empty() {
                 None
             } else {
-                Some(Disk::decode(raw)?)
+                Some(MountedDisk::decode(raw)?)
             });
         }
         Some(Self { disks: slots })
@@ -772,4 +862,51 @@ pub fn prepare_block<T>(
     root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
     let encoded = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, encoded, result))
+}
+
+#[cfg(test)]
+mod mounted_disk_tests {
+    use super::*;
+
+    #[test]
+    fn envelope_survives_stock_changes_without_a_second_content_copy() {
+        let carrier = fastnbt::nbt!({
+            "id": "refinedstorage:1k_storage_disk",
+            "count": 1i32,
+            "components": {
+                "minecraft:custom_data": {"mark": 443i32},
+                "minecraft:custom_name": {"text": "Recorded cartridge"}
+            }
+        });
+        let carrier = Stack::parse(&fastnbt::to_bytes(&carrier).unwrap()).unwrap();
+        let mut drive = Drive::default();
+        assert!(drive.install(&carrier));
+        assert_eq!(drive.insert(&Stack::of("minecraft:diamond").unwrap(), 7), 7);
+        let mut saved = Compound::new();
+        drive.encode(&mut saved).unwrap();
+        let mut reopened = Drive::decode(&saved).unwrap();
+        let mounted = reopened.eject(0).unwrap();
+        assert_eq!(mounted.carrier.as_ref().unwrap().key, carrier.key);
+        let returned = Stack::parse(&mounted.item().unwrap()).unwrap();
+        assert_eq!(load_cartridge(&returned).unwrap().used(), 7);
+        let Value::Compound(components) = &returned.key["components"] else {
+            panic!("missing components");
+        };
+        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("missing custom data");
+        };
+        assert_eq!(custom.get("mark"), Some(&Value::Int(443)));
+        assert!(components.contains_key("minecraft:custom_name"));
+    }
+
+    #[test]
+    fn legacy_slots_without_an_envelope_eject_the_original_tier() {
+        let saved = Disk::empty(Tier::OneK).encode().unwrap();
+        let mounted = MountedDisk::decode(&saved).unwrap();
+        assert!(mounted.carrier.is_none());
+        assert_eq!(
+            Stack::parse(&mounted.item().unwrap()).unwrap().id,
+            "refinedstorage:1k_storage_disk"
+        );
+    }
 }

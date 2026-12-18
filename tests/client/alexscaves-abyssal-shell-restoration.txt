@@ -1,0 +1,101 @@
+# Real input, saved custody and appearance for Marine Snow and mounted mussels.
+# Use the approved exact release-art cache to inspect original models locally.
+seed 12345
+area -6 149 -5 6 156 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -5 6 155 5 minecraft:air
+cmd fill -6 149 -5 6 149 5 minecraft:smooth_stone
+cmd setblock 0 150 1 minecraft:dead_tube_coral_block
+cmd setblock 0 151 1 minecraft:smooth_stone
+cmd setblock -1 150 1 minecraft:smooth_stone
+cmd setblock 1 150 1 minecraft:smooth_stone
+cmd setblock -1 150 2 minecraft:smooth_stone
+cmd setblock 1 150 2 minecraft:smooth_stone
+cmd setblock 0 150 3 minecraft:smooth_stone
+cmd setblock 2 150 2 minecraft:smooth_stone
+cmd setblock 2 150 1 alexscaves:mussel[facing=north,mussels=4,waterlogged=false]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-1.2],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:marine_snow[minecraft:custom_data={Marker:81}] 4
+client wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+live 30000
+client look_at {"pos":[0.5,150.55,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client screenshot {"name":"marine-snow-dry-before"}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 0 150 1 minecraft:dead_tube_coral_block if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+# Distinguish normal source water from water carried by a neighboring block.
+# All other faces are dry, including the reachable north face.
+cmd setblock 0 150 2 minecraft:water[level=0]
+cmd execute if block 0 150 1 minecraft:dead_tube_coral_block if block 0 150 2 minecraft:water[level=0] if block 0 150 0 minecraft:air
+expect ^Test passed
+client look_at {"pos":[0.5,150.55,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 0 150 1 minecraft:tube_coral_block
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+cmd setblock 0 150 2 minecraft:oak_fence[waterlogged=true]
+cmd setblock 0 150 1 minecraft:dead_tube_coral_block
+cmd execute if block 0 150 1 minecraft:dead_tube_coral_block if block 0 150 2 minecraft:oak_fence[waterlogged=true] if block 0 150 0 minecraft:air
+expect ^Test passed
+client look_at {"pos":[0.5,150.55,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 0 150 1 minecraft:tube_coral_block if block 0 150 2 minecraft:oak_fence[waterlogged=true]
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+client screenshot {"name":"marine-snow-restored"}
+freeze
+client camera {"pos":[2.5,150,-1.2],"yaw":0,"pitch":24}
+client wait_chunks
+cmd setblock 3 150 1 minecraft:oak_fence[waterlogged=true]
+live 30000
+client look_at {"pos":[2.5,150.55,1.76]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,1]}
+client screenshot {"name":"mounted-mussel-four"}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 2 150 1 alexscaves:mussel[facing=north,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+client screenshot {"name":"mounted-mussel-five"}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 2 150 1 alexscaves:mussel[facing=north,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-1.2],"yaw":0,"pitch":24}
+client wait_chunks
+client look_at {"pos":[2.5,150.55,1.76]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,1]}
+cmd execute if block 2 150 1 alexscaves:mussel[facing=north,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+client screenshot {"name":"mounted-mussel-after-reconnect"}
+live 30000
+cmd setblock 2 150 2 minecraft:air
+client wait_ticks {"ticks":10}
+cmd execute unless block 2 150 1 alexscaves:mussel
+expect ^Test passed
+client assert_no_render_errors
+freeze
+stop
