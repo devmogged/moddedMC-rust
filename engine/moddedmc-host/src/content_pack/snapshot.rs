@@ -5,14 +5,13 @@ use std::{
     collections::{BTreeSet, HashMap},
     fmt,
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
-use tempfile::NamedTempFile;
 use tracing::{
     Dispatch, Event, Level, Metadata, Subscriber,
     field::{Field, Visit},
@@ -23,7 +22,7 @@ use tracing::{
 use super::{
     ASSET_ROOTS, BLOB_INDEX_PREFIX, BlockAssets, CatalogFiles, FluidAssets, ItemAssets,
     MANIFEST_PREFIX, OverlayModel, OverlaySelector, PoisonError, archive::Archive,
-    blob_index_file_name, hex, manifest_file_name,
+    blob_index_file_name, hex, manifest_file_name, write_atomic_file,
 };
 use crate::content_walls::WallSelector;
 
@@ -557,11 +556,7 @@ pub(super) fn save(
     let name = file_name(key);
     let write = || -> io::Result<()> {
         let bytes = encode(archive, display_models, visibility_tags, catalog, warnings)?;
-        let mut temp = NamedTempFile::new_in(cache)?;
-        temp.write_all(&bytes)?;
-        temp.persist(cache.join(&name))
-            .map_err(|error| error.error)?;
-        Ok(())
+        write_atomic_file(cache, &cache.join(&name), &bytes)
     };
     if let Err(error) = write() {
         tracing::warn!("moddedmc: cannot save resource pack snapshot: {error}");
@@ -582,6 +577,64 @@ pub(super) fn save(
             let _ = fs::remove_file(entry);
         }
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn long_windows_snapshot_saves_and_restores_while_zip_fits() -> io::Result<()> {
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    fs::create_dir_all(&target)?;
+    let scratch = tempfile::tempdir_in(target)?;
+    let parent = fs::canonicalize(scratch.path())?;
+    // Set realistic depth: the archive fits in ordinary Win32 path length,
+    // while the longer hashed snapshot name does not.
+    let ordinary = parent
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\"))
+        .ok_or_else(|| io::Error::other("expected a local verbatim Windows path"))?;
+    let path_length = ordinary.encode_utf16().count();
+    let pad = 194usize
+        .checked_sub(path_length)
+        .filter(|&n| n > 0)
+        .ok_or_else(|| io::Error::other("snapshot test parent is too long"))?;
+    let cache = Path::new(ordinary).join("s".repeat(pad));
+    fs::create_dir_all(&cache)?;
+    let (archive, _) = Archive::prepare(&super::Pack::default(), &cache)?;
+    let first = key(&[], &[], &[]);
+    let second = hex(&[9; 32]);
+    let length = |path: &Path| {
+        path.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .encode_utf16()
+            .count()
+    };
+    assert!(length(&archive.path(&cache)) < 260);
+    assert!(length(&cache.join(file_name(&first))) > 260);
+    let overlays = OverlayTable::from_map(&HashMap::from([(
+        10,
+        OverlayModel {
+            id: super::ModelId::from("test:block/snapshot"),
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            bounded: true,
+            rescaled: false,
+            fixed_context: true,
+            static_display: false,
+            selector: None,
+            body: None,
+            position_tint: false,
+        },
+    )]))?;
+    let tags = BTreeSet::from(["test:kept".to_owned()]);
+    save(&cache, &first, &archive, &overlays, &tags, None, &[]);
+    assert!(fs::read(cache.join(file_name(&first)))?.starts_with(MAGIC));
+    let restored = load(&cache, &first).ok_or_else(|| io::Error::other("missing snapshot"))?;
+    assert_eq!(restored.visibility_tags, tags);
+    assert!(restored.display_models.get(10).is_some());
+    save(&cache, &second, &archive, &overlays, &tags, None, &[]);
+    assert!(load(&cache, &second).is_some());
+    assert!(!cache.join(file_name(&first)).exists());
+    assert!(archive.is_intact(&cache));
+    Ok(())
 }
 
 fn file_name(key: &str) -> String {
