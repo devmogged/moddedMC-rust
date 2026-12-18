@@ -362,19 +362,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 if mob.vehicle().is_some() {
                                     return false;
                                 }
-                                let Some((_, position)) =
+                                let Some((id, position)) =
                                     mount_position(world, target, owner, state.class)
                                 else {
                                     return false;
                                 };
-                                if view
-                                    .position
-                                    .iter()
-                                    .zip(position)
-                                    .map(|(a, b)| (a - b).powi(2))
-                                    .sum::<f64>()
-                                    > 32.0_f64.powi(2)
-                                {
+                                if !ai::in_mount_search(world, mob, id, view.position, position) {
                                     return false;
                                 }
                                 TargetOrder::Mount(target, 10)
