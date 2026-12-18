@@ -65,14 +65,24 @@ await-cmd 15 ^tester has 5 shell_ready$ && scoreboard players get tester shell_r
 wait 0.2
 await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false]
 await-cmd 10 ^Found 2 matching item && clear tester alexscaves:marine_snow 0
+cmd setblock 1029 201 1025 minecraft:smooth_stone
+cmd setblock 1029 201 1026 alexscaves:bone_worms[facing=south,waterlogged=true]
+await-cmd 10 ^Test passed$ && execute if block 1029 201 1026 alexscaves:bone_worms[facing=south,waterlogged=true]
 bot quit
 stop
 start
 await 30 moddedmc: loaded alexscaves
 cmd forceload add 1024 1024 1039 1039
-await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026 if loaded 1029 201 1026
 await-cmd 15 ^Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false]
+await-cmd 15 ^Test passed$ && execute if block 1029 201 1026 alexscaves:bone_worms[facing=south,waterlogged=true]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{Marker:82}}}]
 cmd setblock 1031 201 1025 minecraft:air
 await-cmd 10 ^Test passed$ && execute unless block 1031 201 1026 alexscaves:mussel
+cmd setblock 1029 201 1025 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless block 1029 201 1026 alexscaves:bone_worms
+bot quit
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 stop
