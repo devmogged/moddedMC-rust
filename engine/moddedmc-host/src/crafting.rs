@@ -406,6 +406,41 @@ fn emit_placement(
     )
 }
 
+static DUPLICATE_VANILLA_CRAFTING_IDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    let mut seen = HashSet::new();
+    CRAFTING_RECIPE_IDS
+        .iter()
+        .copied()
+        .filter(|id| !seen.insert(*id))
+        .collect()
+});
+
+fn vanilla_source_id(recipe: GenericRecipe<'_>) -> Option<&'static str> {
+    let GenericRecipe::Vanilla(recipe) = recipe else {
+        return None;
+    };
+    let recipes = &*RECIPES_CRAFTING;
+    if recipes.len() != CRAFTING_RECIPE_IDS.len() {
+        return None;
+    }
+    // The normal matcher borrows an element of this exact static slice.
+    // Its address locates that element only; an equal copied definition
+    // has no authority to claim the source ID.
+    let address = std::ptr::from_ref(recipe).addr();
+    let index = recipes
+        .binary_search_by_key(&address, |candidate| std::ptr::from_ref(candidate).addr())
+        .ok()?;
+    let source = CRAFTING_RECIPE_IDS[index];
+    (std::ptr::eq(
+        std::ptr::from_ref(&recipes[index]),
+        std::ptr::from_ref(recipe),
+    ) && !DUPLICATE_VANILLA_CRAFTING_IDS.contains(source)
+        && source.len() <= 256
+        && source.starts_with("minecraft:")
+        && crate::valid_resource_id(source))
+    .then_some(source)
+}
+
 fn placement_fields(
     input: &CraftingInventory,
     recipe: GenericRecipe<'_>,
@@ -445,6 +480,12 @@ fn placement_fields(
         output.push((1, id.into_bytes()));
     }
     output.push((2, serializer.as_bytes().to_vec()));
+    if let Some(source) = vanilla_source_id(recipe) {
+        output.push((
+            abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY,
+            source.as_bytes().to_vec(),
+        ));
+    }
     output.extend(fields);
     Some(output)
 }
@@ -2209,6 +2250,51 @@ fn placement_sink_remains_empty_after_native_recipe_revision_changes() {
     assert!(fields.is_empty());
     assert!(emit_placement_if_current(after, after, staged(), &sink));
     assert_eq!(fields, staged());
+}
+
+#[test]
+fn positioned_vanilla_match_reports_its_source_but_keeps_the_selection_id()
+-> Result<(), &'static str> {
+    use pumpkin_core::server::recipe::RecipeManager;
+
+    let provider = RecipeManager::new();
+    let input = CraftingInventory {
+        width: 2,
+        height: 1,
+        items: RwLock::new(vec![
+            ItemStack::new(1, &Item::RED_DYE),
+            ItemStack::new(1, &Item::YELLOW_DYE),
+        ]),
+    };
+    let fields = match_crafting_recipe_with(&input, Some(&provider), |recipe, result| {
+        assert_eq!(result.to_item_stack().item.id, Item::ORANGE_DYE.id);
+        placement_fields(&input, recipe, &result, None)
+    })
+    .flatten()
+    .ok_or("expected a live vanilla orange dye placement")?;
+    assert!(
+        fields
+            .iter()
+            .any(|(key, id)| { *key == 1 && id.starts_with(b"moddedmc:generated_crafting/v2/") })
+    );
+    let source = fields
+        .iter()
+        .find(|(key, _)| *key == abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY)
+        .map(|(_, bytes)| bytes.as_slice())
+        .ok_or("missing original vanilla source")?;
+    assert_eq!(source, b"minecraft:orange_dye_from_red_yellow");
+    provider.set_datapack_recipes(
+        Vec::new(),
+        HashSet::from(["minecraft:orange_dye_from_red_yellow"]),
+    );
+    assert!(
+        match_crafting_recipe_with(&input, Some(&provider), |recipe, _| vanilla_source_id(
+            recipe
+        ))
+        .flatten()
+        .is_none()
+    );
+    Ok(())
 }
 
 #[cfg(test)]
