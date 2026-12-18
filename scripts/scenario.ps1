@@ -529,6 +529,11 @@ enabled = $compressionSetting
 
 [networking.bedrock]
 enabled = false
+# Disabling the listener alone does not stop the offline fixture's OIDC bootstrap.
+online_mode = false
+
+[networking.bedrock.authentication]
+enabled = false
 
 # The operator's grant for test mods that keep files in their own data folder.
 [plugins]
