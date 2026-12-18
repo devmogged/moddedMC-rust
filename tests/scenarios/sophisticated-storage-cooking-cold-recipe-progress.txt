@@ -1,0 +1,33 @@
+# A real stamped furnace resumes its saved progress; identical unstamped legacy progress is not credited.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-cooking-provider/cooking.json sophisticated-storage/cooking.json
+start frozen
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:sand",count:1}],burn:1000,progress:0}}}}]}
+cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:sand",count:1}],burn:1000,progress:0}}}}]}
+cmd tick step 41
+await-cmd 15 following block data: (31|41)$ && data get block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:sand",count:1}] unless data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}]
+await-cmd 15 following block data: (31|41)$ && data get block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:sand",count:1}] unless data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}]
+cmd tick freeze
+cmd data remove block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match unless data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:sand",count:1}]
+stop
+start frozen
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match unless data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match
+await-cmd 10 following block data: (31|41)$ && data get block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+await-cmd 10 following block data: (31|41)$ && data get block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".progress
+cmd tick step 35
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:glass",count:1}] unless data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:sand",count:1}] unless data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipe_match
+cmd tick freeze
+cmd tick step 45
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:glass",count:1}] if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:glass",count:1}] unless data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}]
+reject-log (?i)panicked|failed to commit|failed to register|That position is not loaded
+stop

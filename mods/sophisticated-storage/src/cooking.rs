@@ -234,6 +234,7 @@ pub(crate) struct State {
     pub(crate) progress: u32,
     pub(crate) xp: f32,
     recipe: String,
+    recipe_match: Option<Compound>,
     pub(crate) disabled: bool,
 }
 
@@ -259,6 +260,9 @@ impl State {
                 _ => return None,
             },
             recipe: filters::string(data, "recipe", "").to_owned(),
+            recipe_match: filters::compound(data, "recipe_match")
+                .filter(|stamp| !stamp.is_empty())
+                .cloned(),
             disabled: filters::flag(data, "disabled"),
             ..Self::default()
         };
@@ -312,6 +316,10 @@ impl State {
                 ),
                 ("xp".into(), Value::Float(self.xp)),
                 ("recipe".into(), Value::String(self.recipe.clone())),
+                (
+                    "recipe_match".into(),
+                    Value::Compound(self.recipe_match.clone().unwrap_or_default()),
+                ),
                 ("disabled".into(), Value::Byte(i8::from(self.disabled))),
             ])),
         );
@@ -321,6 +329,7 @@ impl State {
     pub(crate) fn reset_input(&mut self) {
         self.progress = 0;
         self.recipe.clear();
+        self.recipe_match = None;
     }
 
     fn active(&self) -> bool {
@@ -341,16 +350,38 @@ impl State {
             return;
         }
         while ticks != 0 {
-            let Some(recipe) = self.slots[0].as_ref().and_then(&recipe) else {
+            let Some((input, recipe, result)) = self.slots[0].as_ref().and_then(|input| {
+                let matched = recipe(input)?;
+                let result = decode_stack(&matched.result)?;
+                Some((input, matched, result))
+            }) else {
                 self.burn = self.burn.saturating_sub(ticks);
                 self.reset_input();
                 return;
             };
-            if self.recipe != recipe.id {
+            // Datapack reload can preserve the ID while changing the cooking
+            // result, effective duration or XP. Only bank progress for the
+            // exact recipe and input resource under which it accrued.
+            let duration = Value::Long(i64::from(recipe.ticks.max(1)));
+            let experience = Value::Long(i64::from(recipe.experience.to_bits()));
+            let matching = self.recipe_match.as_ref().is_some_and(|stamp| {
+                filters::compound(stamp, "input")
+                    .is_some_and(|previous| same_resource(previous, input))
+                    && filters::compound(stamp, "result") == Some(&result)
+                    && stamp.get("ticks") == Some(&duration)
+                    && stamp.get("xp_bits") == Some(&experience)
+            });
+            if self.recipe != recipe.id || !matching {
                 self.recipe.clone_from(&recipe.id);
+                self.recipe_match = Some(Compound::from([
+                    ("input".into(), Value::Compound(input.clone())),
+                    ("result".into(), Value::Compound(result.clone())),
+                    ("ticks".into(), duration),
+                    ("xp_bits".into(), experience),
+                ]));
                 self.progress = 0;
             }
-            let output = decode_stack(&recipe.result).and_then(|mut result| {
+            let output = Some(result).and_then(|mut result| {
                 let n = count(&result)?;
                 let n = if let Some(old) = &self.slots[2] {
                     if !same_resource(old, &result) {
@@ -626,6 +657,67 @@ pub(crate) fn valid_replacement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_id_recipe_revision_cannot_spend_pre_reload_progress() {
+        let item = |id: &str| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ])
+        };
+        let mut upgrade = item("sophisticatedstorage:smelting_upgrade");
+        let mut state = State {
+            slots: [Some(item("minecraft:raw_iron")), None, None],
+            burn: 100,
+            ..State::default()
+        };
+        let recipe = |result: &str, ticks| CookingRecipe {
+            result: bytes(&item(result)).expect("encode result"),
+            id: "test:same_recipe".into(),
+            ticks,
+            experience: 0.5,
+        };
+        state.advance(
+            8,
+            |_| Some(recipe("minecraft:iron_ingot", 10)),
+            |_| None,
+            |_| Some(64),
+        );
+        state.write(&mut upgrade).expect("save active recipe");
+        let mut resumed = State::read(&upgrade).expect("read active recipe");
+        assert_eq!(resumed.progress, 8);
+        resumed.advance(
+            1,
+            |_| Some(recipe("minecraft:iron_ingot", 10)),
+            |_| None,
+            |_| Some(64),
+        );
+        assert_eq!(resumed.progress, 9);
+        resumed.advance(
+            1,
+            |_| Some(recipe("minecraft:gold_ingot", 10)),
+            |_| None,
+            |_| Some(64),
+        );
+        assert_eq!(resumed.progress, 1);
+        assert!(resumed.slots[0].is_some());
+        assert!(resumed.slots[2].is_none());
+        assert_eq!(resumed.burn, 90);
+        assert_eq!(resumed.xp, 0.0);
+        resumed.advance(
+            9,
+            |_| Some(recipe("minecraft:gold_ingot", 10)),
+            |_| None,
+            |_| Some(64),
+        );
+        assert!(resumed.slots[0].is_none());
+        assert_eq!(
+            resumed.slots[2].as_ref().and_then(filters::item_id),
+            Some("minecraft:gold_ingot")
+        );
+        assert_eq!(resumed.xp, 0.5);
+    }
 
     #[test]
     fn cooking_overrides_keep_unspecified_release_fields_and_other_tiers() {
