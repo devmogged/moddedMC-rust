@@ -21,7 +21,7 @@ use crate::{
 
 use super::{
     BUCKET, FLUID, MAX_AMOUNT, Tank, UPGRADE_SLOTS, bucket_effects, columns, fluid_effects, is_id,
-    is_state, partitions, targets, tier,
+    is_state, partitions, plan_transfer_to_columns, targets, tier,
 };
 
 mod cauldron;
@@ -151,44 +151,68 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Fail);
     };
     let snapshot = event.world.entity_snapshot(event.position)?;
+    if snapshot.state != event.state {
+        return Some(BlockUseResult::Fail);
+    }
+    if dispense {
+        let fluid = carried.fluid.clone();
+        let requested = carried.amount.min(BUCKET);
+        if requested == 0 {
+            return Some(BlockUseResult::Fail);
+        }
+        let (moved, edits) = plan_transfer_to_columns(
+            targets(event.world, event.position, snapshot),
+            &fluid,
+            requested,
+            true,
+        );
+        if moved == 0 || carried.exchange(&fluid, moved, false) != moved {
+            return Some(BlockUseResult::Fail);
+        }
+        return commit_transfer(event, &before, &held, (one, carried), (&fluid, true), &edits);
+    }
     for tank in targets(event.world, event.position, snapshot) {
         let Some((present, amount, _)) = tank.total() else {
             continue;
         };
-        let (fluid, quote) = if dispense {
-            (carried.fluid.as_str(), carried.amount.min(BUCKET))
-        } else {
-            (
-                present,
-                amount
-                    .min(BUCKET)
-                    .min(carried.capacity.saturating_sub(carried.amount)),
-            )
-        };
-        if quote == 0 || (!dispense && carried.amount != 0 && carried.fluid != fluid) {
+        let quote = amount
+            .min(BUCKET)
+            .min(carried.capacity.saturating_sub(carried.amount));
+        if quote == 0 || (carried.amount != 0 && carried.fluid != present) {
             continue;
         }
-        let fluid = fluid.to_owned();
-        let Some((moved, edits)) = tank.exchange(&fluid, quote, dispense) else {
+        let fluid = present.to_owned();
+        let Some((moved, edits)) = tank.exchange(&fluid, quote, false) else {
             continue;
         };
         if moved == 0 {
             continue;
         }
-        if carried.exchange(&fluid, moved, !dispense) != moved {
+        if carried.exchange(&fluid, moved, true) != moved {
             return Some(BlockUseResult::Fail);
         }
-        let next = encode(one, carried)?;
-        if !columns::exchange_hand(event, &before, &held, &next, &edits, false)? {
-            return Some(BlockUseResult::Fail);
-        }
-        for (pos, ..) in edits {
-            super::refresh_contents(event.world, pos);
-        }
-        bucket_effects(event, &fluid, dispense);
-        return Some(BlockUseResult::Success);
+        return commit_transfer(event, &before, &held, (one, carried), (&fluid, false), &edits);
     }
     Some(BlockUseResult::Fail)
+}
+
+fn commit_transfer(
+    event: &UseBlock<'_>,
+    before: &[u8],
+    held: &Compound,
+    (one, carried): (Compound, Carried),
+    (fluid, dispense): (&str, bool),
+    edits: &[columns::Change],
+) -> Option<BlockUseResult> {
+    let next = encode(one, carried)?;
+    if !columns::exchange_hand(event, before, held, &next, edits, false)? {
+        return Some(BlockUseResult::Fail);
+    }
+    for (pos, ..) in edits {
+        super::refresh_contents(event.world, *pos);
+    }
+    bucket_effects(event, fluid, dispense);
+    Some(BlockUseResult::Success)
 }
 
 struct Carried {
