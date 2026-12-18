@@ -20,6 +20,42 @@ LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 
 STRING = "Ljava/lang/String;"
 # JVM method descriptors allow 255 slots including the instance, builder, label and path.
 MAX_FORWARDED = 255 - 4
+CATNIP = "net/createmod/catnip/config/ConfigBase"
+CATNIP_BOOL = f"L{CATNIP}$ConfigBool;"
+
+
+def catnip_bools(methods, owner, writes):
+    """Read literal ConfigBase.b calls in a direct, straight-line constructor."""
+    code, fields = constructor(methods, owner, "()V")
+    if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
+            or any(name == "<init>" and desc != "()V" or name == "b"
+                   for declaring, name, desc in methods if declaring == owner)):
+        return {}
+    definition = ("INVOKEVIRTUAL", owner, "b", f"(Z{STRING}[{STRING}){CATNIP_BOOL}")
+    values = {}
+    for i, op in enumerate(code):
+        if op[:2] != ("PUTFIELD", owner) or op[3] != CATNIP_BOOL or code[i-1] != definition:
+            continue
+        field = op[2]
+        if fields.get(field) != CATNIP_BOOL or writes[(field, CATNIP_BOOL)] != 1:
+            continue
+        for count in range(17):
+            start = i - (7 + 4 * count)
+            if start < 3:
+                break
+            operands = code[start:i-1]
+            if (operands[:2] != [("LOAD", "0"), ("LOAD", "0")]
+                    or operands[2] not in (("INT", "0"), ("INT", "1"))
+                    or operands[3][0] != "STRING"
+                    or operands[4:6] != [("INT", str(count)), ("ARRAY", "java/lang/String")]
+                    or any(operands[6+4*n:8+4*n] != [("DUP",), ("INT", str(n))]
+                           or (operands[8+4*n][0] not in ("TEXT", "STRING")
+                               and operands[8+4*n] != ("GETSTATIC", owner + "$Comments", field, STRING))
+                           or operands[9+4*n] != ("AASTORE",) for n in range(count))):
+                continue
+            values[field] = (operands[3][1], operands[2][1] == "1")
+            break
+    return values
 
 
 def constructor(methods, owner, desc):
@@ -359,7 +395,8 @@ def scan(jar, expected=None):
     sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
-                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;"))
+                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
+                            CATNIP_BOOL.encode(),)
 
     def visit(kind, name, raw):
         if kind != "class":
@@ -402,6 +439,15 @@ def scan(jar, expected=None):
             raise ValueError(f"{owner}: ambiguous builder and annotated settings")
         owners[owner] = config
     port_config_static.attach(owners, jar, release.sha256, reg, methods, definition)
+    for declaring, name, desc in methods:
+        if name != "<init>" or desc != "()V" or declaring in owners:
+            continue
+        try:
+            literals = catnip_bools(methods, declaring, writes)
+        except ValueError:
+            continue
+        if literals:
+            owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -455,7 +501,7 @@ def select_forwarded(row, child, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
-            "additional_values", "forwarded", "additional_forwarded")
+            "additional_values", "forwarded", "additional_forwarded", "catnip_bools")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -470,6 +516,19 @@ def select(report, policy, *, proof=None):
     owner = policy["owner"]
     row = builder(owner)
     chosen = {}
+    if "catnip_bools" in row:
+        if set(policy) != {"owner", "catnip_bools"} or not policy["catnip_bools"]:
+            raise ValueError(f"{owner}: select exact Catnip field and key pairs")
+        keys = [key for key, _ in row["catnip_bools"].values()]
+        for field, key in policy["catnip_bools"].items():
+            if (not isinstance(key, str) or not re.fullmatch(r"[a-z][A-Za-z0-9]*", key)
+                    or keys.count(key) != 1 or row["catnip_bools"].get(field, (None,))[0] != key):
+                raise ValueError(f"{owner}.{field}: missing or ambiguous exact Catnip boolean {key}")
+            chosen[key] = dict(group=None, keys=[key], types=["bool"],
+                               defaults=[row["catnip_bools"][field][1]])
+        return chosen
+    if "catnip_bools" in policy:
+        raise ValueError(f"{owner}: missing Catnip constructor")
     for child, schema in policy.get("groups", {}).items():
         for error in row["review"].values():
             if error["type"] == f"L{child};":
