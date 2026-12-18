@@ -1,0 +1,54 @@
+# The pinned coil caches a fee while it holds an input, then selects output
+# from the live book, falling back to the cached recipe if the live one is gone.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/createaddition_motor_energy_fixture.mmc
+datapack tests/fixtures/createaddition-charge-old createaddition-charge-old
+datapack tests/fixtures/createaddition-charge-new createaddition-charge-new
+start
+cmd forceload add 2710 2704 2730 2704
+await-cmd 30 ^Test passed$ && execute if loaded 2710 102 2704 if loaded 2730 102 2704
+cmd datapack disable "file/createaddition-charge-new"
+await 30 Disabling data pack.*createaddition-charge-new
+cmd setblock 2710 100 2704 create:depot
+cmd setblock 2710 102 2704 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 2720 100 2704 create:depot
+cmd setblock 2720 102 2704 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 2730 100 2704 create:depot
+cmd setblock 2730 102 2704 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2710 102 2704 {energy:500}
+cmd data merge block 2730 102 2704 {energy:500}
+cmd summon minecraft:item 2710.5 101.5 2704.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2730.5 101.5 2704.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+await-cmd 15 ^Test passed$ && execute if data block 2710 102 2704 {energy:0,ChargingProgress:{Paid:500,Required:1000}}
+await-cmd 15 ^Test passed$ && execute if data block 2730 102 2704 {energy:0,ChargingProgress:{Paid:500,Required:1000}}
+cmd datapack enable "file/createaddition-charge-new" last
+await 30 Enabling data pack.*createaddition-charge-new
+# First witness a fresh hold using only 300 FE and producing the new result.
+cmd data merge block 2720 102 2704 {energy:301}
+cmd summon minecraft:item 2720.5 101.5 2704.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:lapis_lazuli"$ && data get block 2720 100 2704 HeldItem.Item.id
+await-cmd 8 block data: 1$ && data get block 2720 102 2704 energy
+# The original coil needs the other 500 FE but produces today's output.
+await-cmd 8 block data: "minecraft:amethyst_shard"$ && data get block 2710 100 2704 HeldItem.Item.id
+await-cmd 8 ^Test passed$ && execute if data block 2710 102 2704 {energy:0,ChargingProgress:{Paid:500,Required:1000}}
+# Use actual stationary FE admission. A changed /data merge would install a
+# different block entity and correctly invalidate its live paid contract.
+cmd motorenergyfixture 2710 102 2704 501 0
+await 12 ^motorfixture x=2710 simulate=false moved=501$
+await-cmd 15 block data: "minecraft:lapis_lazuli"$ && data get block 2710 100 2704 HeldItem.Item.id
+await-cmd 8 block data: 3$ && data get block 2710 100 2704 HeldItem.Item.count
+await-cmd 8 block data: 1$ && data get block 2710 102 2704 energy
+await-cmd 8 ^Test passed$ && execute unless data block 2710 102 2704 ChargingProgress
+cmd datapack disable "file/createaddition-charge-old"
+await 30 Disabling data pack.*createaddition-charge-old
+cmd datapack disable "file/createaddition-charge-new"
+await 30 Disabling data pack.*createaddition-charge-new
+await-cmd 8 block data: "minecraft:amethyst_shard"$ && data get block 2730 100 2704 HeldItem.Item.id
+await-cmd 8 ^Test passed$ && execute if data block 2730 102 2704 {energy:0,ChargingProgress:{Paid:500,Required:1000}}
+cmd motorenergyfixture 2730 102 2704 501 0
+await 12 ^motorfixture x=2730 simulate=false moved=501$
+await-cmd 15 block data: "minecraft:quartz"$ && data get block 2730 100 2704 HeldItem.Item.id
+await-cmd 8 block data: 2$ && data get block 2730 100 2704 HeldItem.Item.count
+await-cmd 8 block data: 1$ && data get block 2730 102 2704 energy
+await-cmd 8 ^Test passed$ && execute unless data block 2730 102 2704 ChargingProgress
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+stop
