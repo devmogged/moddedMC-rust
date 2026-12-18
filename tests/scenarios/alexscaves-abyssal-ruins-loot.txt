@@ -1,0 +1,46 @@
+# Exercise the ported Abyssal barrel loot independently of biome/structure placement.
+# A separate natural-ruin case must prove the terrain and marker wrote this table.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 2704 2704 2719 2719
+await-cmd 45 ^Test passed$ && execute if loaded 2708 105 2710 if loaded 2710 105 2710
+cmd fill 2705 104 2705 2714 104 2714 minecraft:smooth_stone
+cmd fill 2705 105 2705 2714 109 2714 minecraft:air
+cmd setblock 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L}
+cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L}
+await-cmd 10 ^Test passed$ && execute if block 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if block 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if data block 2708 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2708 105 2710 Items[0] unless data block 2710 105 2710 Items[0]
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 2708.5 105 2707.5 0 0
+await 20 \[bot\] teleported to .*2708\.5.*2707\.5
+bot use 2708 105 2710 north
+await-cmd 10 ^Test passed$ && execute if data block 2708 105 2710 Items[0] if data block 2708 105 2710 Items[1] unless data block 2708 105 2710 LootTable
+bot inventory-close
+cmd data modify storage alexscaves:ruins_proof opened set from block 2708 105 2710 Items
+await-cmd 10 ^Test passed$ && execute if data storage alexscaves:ruins_proof opened[0] if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 45 ^Test passed$ && execute if block 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if block 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if data storage alexscaves:ruins_proof opened[0] if data block 2708 105 2710 Items[0] unless data block 2708 105 2710 LootTable if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
+# Run the comparison only once; on a mismatch the command would overwrite its reference.
+cmd data modify storage alexscaves:ruins_proof opened set from block 2708 105 2710 Items
+await 10 Nothing changed\. The specified properties already have these values$
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 2710.5 105 2707.5 0 0
+await 20 \[bot\] teleported to .*2710\.5.*2707\.5
+bot use 2710 105 2710 north
+await-cmd 10 ^Test passed$ && execute if data block 2710 105 2710 Items[0] unless data block 2710 105 2710 LootTable
+cmd data modify storage alexscaves:ruins_proof opened set from block 2710 105 2710 Items
+await 10 Nothing changed\. The specified properties already have these values$
+bot inventory-close
+reject-log (?i)panicked|failed to register|unknown loot table|\[bot\] error
+bot quit
+stop
