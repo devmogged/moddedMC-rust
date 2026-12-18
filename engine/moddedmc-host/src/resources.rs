@@ -5,14 +5,14 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
 };
 
 use moddedmc_api::abi::{
     self, MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_STACK_BYTES,
     MAX_RESOURCE_STACK_ENTRIES, Sink, Str,
 };
-use pumpkin_core::data::datapack::LoadedDatapack;
+use pumpkin_core::data::datapack::{DatapackArchive, LoadedDatapack};
 use pumpkin_data::recipes::{
     CookingRecipe, CookingRecipeType, RECIPES_COOKING, RECIPES_STONECUTTING, RecipeCategoryTypes,
     RecipeIngredientTypes, RecipeResultStruct, StonecutterRecipe,
@@ -44,10 +44,26 @@ pub fn valid_namespace(namespace: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'))
 }
 
-/// Datapacks in priority order, highest last. `None` before they first load.
-fn packs() -> Option<Vec<LoadedDatapack>> {
+/// Do not give a sink a partial/stale result when a completed resource
+/// generation changes during a single list or read call.
+fn read_completed_generation<T>(
+    generation: impl Fn() -> u64,
+    resolve: impl FnOnce(u64) -> Option<T>,
+) -> Option<T> {
+    let started = generation();
+    if started == 0 {
+        return None;
+    }
+    let result = resolve(started)?;
+    (generation() == started).then_some(result)
+}
+
+fn read_current_resource<T>(resolve: impl FnOnce(&[LoadedDatapack]) -> Option<T>) -> Option<T> {
     let manager = &SERVER.get()?.datapack_manager;
-    (manager.generation() != 0).then(|| manager.get_loaded_packs())
+    read_completed_generation(
+        || manager.generation(),
+        |generation| resolve(&manager.get_loaded_packs_at(generation)?),
+    )
 }
 
 enum VanillaRecipe {
@@ -175,21 +191,57 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeSet<String>) {
 unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     // SAFETY: the directory is borrowed for this call.
     let directory = unsafe { directory.str() };
-    let (true, Some(packs)) = (valid_path(directory), packs()) else {
+    if !valid_path(directory) {
+        return false;
+    }
+    let Some(ids) = read_current_resource(|packs| {
+        let mut ids = BTreeSet::new();
+        if directory == "recipe" {
+            ids.extend(vanilla_recipes().keys().cloned());
+        }
+        for pack in packs {
+            if let Some(archive) = &pack.archive {
+                list_in_paths(&archive.paths(), directory, &mut ids);
+            } else {
+                list_in_root(&pack.root_path, directory, &mut ids);
+            }
+        }
+        Some(ids)
+    }) else {
         return false;
     };
-    let mut ids = BTreeSet::new();
-    if directory == "recipe" {
-        ids.extend(vanilla_recipes().keys().cloned());
-    }
-    for pack in &packs {
-        list_in_root(&pack.root_path, directory, &mut ids);
-    }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
     }
     true
+}
+
+pub fn list_in_paths<S: AsRef<str>>(paths: &[S], directory: &str, ids: &mut BTreeSet<String>) {
+    for path in paths {
+        if ids.len() >= MAX_LISTED {
+            return;
+        }
+        let Some(after_data) = path.as_ref().strip_prefix("data/") else {
+            continue;
+        };
+        let Some((namespace, rest)) = after_data.split_once('/') else {
+            continue;
+        };
+        if !valid_namespace(namespace) {
+            continue;
+        }
+        let Some(tail) = rest
+            .strip_prefix(directory)
+            .and_then(|s| s.strip_prefix('/'))
+        else {
+            continue;
+        };
+        if !valid_path(tail) || tail.matches('/').count() > MAX_DEPTH {
+            continue;
+        }
+        ids.insert(format!("{namespace}:{directory}/{tail}"));
+    }
 }
 
 pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
@@ -207,40 +259,67 @@ pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
     }
 }
 
-fn resolve(packs: &[LoadedDatapack], id: &str) -> Option<PathBuf> {
-    let (namespace, path) = id.split_once(':')?;
+/// An absent override permits a vanilla fallback. A selected override
+/// that is unreadable or oversized must not resurrect the vanilla recipe.
+fn read_pack_resource(packs: &[LoadedDatapack], id: &str) -> Result<Option<Vec<u8>>, ()> {
+    let (namespace, path) = id.split_once(':').ok_or(())?;
     if !valid_namespace(namespace) || !valid_path(path) {
-        return None;
+        return Err(());
     }
-    packs.iter().rev().find_map(|pack| {
+    let rel = format!("data/{namespace}/{path}");
+    for pack in packs.iter().rev() {
+        if let Some(archive) = &pack.archive {
+            if let Some(bytes) = archive.read(&rel) {
+                return if bytes.len() <= MAX_RESOURCE_BYTES {
+                    Ok(Some(bytes))
+                } else {
+                    Err(())
+                };
+            }
+            continue;
+        }
         let file = pack.root_path.join("data").join(namespace).join(path);
-        file.is_file().then_some(file)
-    })
+        match fs::metadata(&file) {
+            Ok(meta) if !meta.is_file() => continue,
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(()),
+        }
+        let handle = fs::File::open(file).map_err(|_| ())?;
+        let mut bytes = Vec::new();
+        let limit = u64::try_from(MAX_RESOURCE_BYTES).unwrap_or(u64::MAX);
+        handle
+            .take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| ())?;
+        return if bytes.len() <= MAX_RESOURCE_BYTES {
+            Ok(Some(bytes))
+        } else {
+            Err(())
+        };
+    }
+    Ok(None)
+}
+
+fn fallback_if_absent(
+    selected: Result<Option<Vec<u8>>, ()>,
+    fallback: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
+    selected.ok()?.or_else(fallback)
 }
 
 unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     // SAFETY: the id is borrowed for this call.
     let id = unsafe { id.str() };
-    let Some(packs) = packs() else {
+    let Some(bytes) = read_current_resource(|packs| {
+        fallback_if_absent(read_pack_resource(packs, id), || {
+            vanilla_recipes()
+                .get(id)
+                .map(|recipe| recipe.source().into_bytes())
+        })
+    }) else {
         return false;
     };
-    let Some(file) = resolve(&packs, id) else {
-        let Some(recipe) = vanilla_recipes().get(id) else {
-            return false;
-        };
-        let json = recipe.source();
-        // SAFETY: the bytes are live until the synchronous sink returns.
-        unsafe { (out.put)(out.ctx, 0, Str::new(json.as_bytes())) };
-        return true;
-    };
-    let Ok(handle) = fs::File::open(file) else {
-        return false;
-    };
-    let mut bytes = Vec::new();
-    let limit = u64::try_from(MAX_RESOURCE_BYTES).unwrap_or(u64::MAX);
-    if handle.take(limit + 1).read_to_end(&mut bytes).is_err() || bytes.len() > MAX_RESOURCE_BYTES {
-        return false;
-    }
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -273,7 +352,15 @@ fn collect_stack(packs: &[LoadedDatapack], id: &str) -> Option<Vec<(String, Vec<
     if let Some(recipe) = vanilla_recipes().get(id) {
         append("vanilla", recipe.source().into_bytes())?;
     }
+    let rel = format!("data/{namespace}/{path}");
     for pack in packs {
+        if let Some(archive) = &pack.archive {
+            let Some(bytes) = archive.read(&rel) else {
+                continue;
+            };
+            append(&pack.id, bytes)?;
+            continue;
+        }
         let file = pack.root_path.join("data").join(namespace).join(path);
         match fs::metadata(&file) {
             Ok(meta) if !meta.is_file() => continue,
@@ -427,4 +514,87 @@ pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
     };
     crate::pack_item_filter::materialize(source, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
+}
+
+pub fn filtered_archive(
+    mod_id: &str,
+    archive: Arc<crate::mmc_archive::MmcArchive>,
+) -> Result<Arc<dyn DatapackArchive>, String> {
+    let ids = PACK_FILTERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(mod_id)
+        .cloned();
+    let Some(filters) = ids else {
+        return Ok(archive);
+    };
+    crate::pack_item_filter::filter_archive(archive, &filters.items, &filters.resources)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod completed_resource_tests {
+    use super::{fallback_if_absent, read_completed_generation};
+    use std::cell::Cell;
+
+    #[test]
+    fn a_rejected_override_never_falls_back_to_a_builtin_recipe() {
+        let calls = Cell::new(0);
+        let vanilla = || {
+            calls.set(calls.get() + 1);
+            Some(vec![2])
+        };
+        assert_eq!(
+            fallback_if_absent(Ok(Some(vec![1])), vanilla),
+            Some(vec![1])
+        );
+        assert_eq!(fallback_if_absent(Err(()), vanilla), None);
+        assert_eq!(calls.get(), 0);
+        assert_eq!(fallback_if_absent(Ok(None), vanilla), Some(vec![2]));
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn lists_and_bytes_are_not_admitted_after_their_generation_changes() {
+        let generation = Cell::new(0);
+        let read_count = Cell::new(0);
+        let resolve_ids = |generation_at_start| {
+            read_count.set(read_count.get() + 1);
+            assert_eq!(generation_at_start, 2);
+            Some(["mod:recipe/test.json"])
+        };
+        assert_eq!(
+            read_completed_generation(|| generation.get(), resolve_ids),
+            None
+        );
+        assert_eq!(read_count.get(), 0);
+        generation.set(2);
+        assert_eq!(
+            read_completed_generation(|| generation.get(), resolve_ids),
+            Some(["mod:recipe/test.json"]),
+        );
+        assert_eq!(read_count.get(), 1);
+
+        // A completed reload and an unavailable publishing epoch both
+        // discard a payload gathered from the previous pack order.
+        for end in [0, 3] {
+            generation.set(2);
+            assert_eq!(
+                read_completed_generation(
+                    || generation.get(),
+                    |generation_at_start| {
+                        assert_eq!(generation_at_start, 2);
+                        generation.set(end);
+                        Some([1u8, 2, 3])
+                    }
+                ),
+                None,
+            );
+        }
+        generation.set(3);
+        assert_eq!(
+            read_completed_generation(|| generation.get(), |_| Some([4u8, 5])),
+            Some([4, 5]),
+        );
+    }
 }

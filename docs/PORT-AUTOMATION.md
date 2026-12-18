@@ -31,6 +31,50 @@ Keep the release digest, class or data path, signature, selector and arguments i
 
 A checked-in rule chooses what the generator owns. Generated modules are replaceable. Custom behavior, initialization, local fixes and dependency wiring live beside them. Compare against the previous release before writing. Refuse to overwrite edits, remove saved IDs, silently change ordering or turn a custom predicate into a default. Require an explicit migration decision for saved state. A missing rule, an unsupported shape and a tested handwritten implementation mean different things.
 
+The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
+
+For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
+
+The reviewed loader policy may also generate item ingredient dispatch. Charging and energising
+retain their strict item/tag unions: a malformed nested choice refuses the ingredient, and item
+IDs are not rewritten. Create processing retains legacy string and tag forms, default Minecraft
+namespaces, and skips unknown alternatives. The renderer does not pick candidate stacks, alter
+tag contents, debit power, or write the outputs. Result-field profiles preserve each family's original
+representation: wrapped or flat Create outputs with an optional fluid amount, charging's
+double-precision chance, or energising's single-precision chance. The native consumer still
+validates component semantics, counts, chance bounds and registration. Both selected profiles
+are visible beside the recipe family in the existing generated-module report.
+
+New reviewed machine ports select one `codec`: `create_processing`, `charging`, or
+`energising`. The codec binds the envelope, ingredients, and result shape to the pinned family.
+Create retains its singular and list forms and legacy aliases. Charging and energising borrow
+the source recipe's input and results without cloning them, but still distinguish required versus
+defaulted energy and keep their own result limits and chance widths. Older separately selected
+ingredient and result policies remain reproducible; they cannot be mixed with a named codec.
+
+The existing machine-reload scenario exercises those distinctions when its override pack is
+enabled. Create accepts bare IDs and tag strings with a wrapped result. Charging and energising
+must select a matching leaf from a nested strict union. The same three phases still assert the
+original exact outputs, empty buffers and remaining energy; this does not add a second scenario.
+
+The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
+The pinned block-entity class must load and write each selected primitive through a literal NBT key
+and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
+pair on both paths, or both operations must be unconditional on normal exits. A single, direct
+same-receiver/tag tail call may reach a verified private reader. Create tank shape,
+Quark trough RNG, and Alex's Caves furnace progress use the resulting Rust accessors. Unknown or
+changed keys require migration review; bounds, inventory, and machine transactions stay in the
+handwritten implementation. The native policy decides missing/wrong-type behavior, rather than
+copying Java's coercion rules into the Rust world format.
+
+A port can add a `profiles` map to the existing policy for additional block entities.
+Each named entry is another complete persisted-field policy, emitted in its own Rust module.
+The importer checks one release digest and batches all selected class reads. Create's gauge dial
+and Quark's bottled cloud lifetime now share their ports' existing generated file with the tank
+and trough; New Age uses the same pass for heater temperature. The native caller still owns
+finite-value checks and the distinction between a missing field and a malformed saved value.
+A profile or field change remains part of the saved-state migration review.
+
 ## Capture behavior once
 
 The static importer never runs a mod. For trusted releases with hard-to-read behavior, use the existing isolated reference harness and the same actions on both servers. Start with one reproducible action. Record release and engine digests, configuration, seed, initial state, ordered inputs, relative tick and observable changes. Compare inventory and cursor counts, block states, entity state, emitted events and failure results. Normalize only unstable identities such as generated UUIDs. Recheck random behaviors with controlled seeds or distributions. Keep opaque code under review when only one path was observed.
@@ -65,7 +109,70 @@ Omit `--fetch` for a cached replay. Compare against the same command with `--ass
 
 The factory scan on the same lock traced 124 direct supplier constructions in Veggies Delight, 69 in Storage Drawers and six in MoAnimals. It found nine further nested constructors in MoAnimals, including Duck. The broccoli crate resolves to a Block and a BlockItem, and the framed controller to BlockFramedController. The reader leaves the builder, properties and stateful gameplay for review. These are source locations only. Replay with `python scripts/port_factories.py cache/four/manifest.json --json`.
 
+The same command locates 13 non-constructor returns for review. Storage Drawers has seven terminal `build` calls (two block entity types and five components). MoAnimals reads four serializer fields. Veggies Delight builds a creative tab and returns a placement callback reading a codec field. `return_site` records the instruction just before the object return; `preceding_calls` and `reads` describe the supplier, not argument flow. A `callback_field` belongs to the returned callback, not the supplier itself. None of these rows can bind a constructor. The caller warning still applies outside an unconditional initializer.
+
+For block registrations forwarded through wrappers, inspect `variant_families` separately from `factories`. Each site lists the wrapper, captured arguments (zero-based wrapper positions), opaque config calls, allocation and any following method or cast. Its `variants` give literal caller values, destination field, assembled ID and matching blockstate hash. The reader checks a final block-registry holder, an optional forwarding overload and exact Java string joins or literal boolean choices. It never infers an ID from the field name, executes an initializer or binds these entries to Rust.
+
+Storage Drawers 13.11.4 adds **138 IDs at 17 review sites**. It traces 91 captured variants, including `oak`, `1`, `false` → `storagedrawers:oak_full_drawers_1`. It traces another 47 literal wrappers with no captures, including controllers, a framed trim, the framing table and 43 meta blocks. For those meta blocks, `side_list_append` records the name added to a previously initialized final list. The separate `item_guards` evidence follows those entries into the same block-to-item iteration, verifies the path-membership check, and records the matched item registry and bypassed helper. `matched_ids` includes only entries whose registered path equals the literal actually appended. In the locked Drawers release, that one verified pass skips all 43 names. It says nothing about other explicit registration sites or creative-tab contents.
+
+Return analysis proves that 84 of these suppliers return the allocation after a same-receiver setter; 54 return it directly. A declared superclass result must follow the exact class chain in the release. Missing methods, replacements, conditional paths and unknown casts stay review-only. Five other blockstates were already named by direct factory evidence. The lone asset with no matched registration in these scans is `keybutton_personel.json`; do not guess a binding from its spelling. These are Java source results, not loader behavior or native gameplay parity.
+
+The separate `block_entity_factory_links` section follows two of those builder sites to precise source inputs. In Storage Drawers 13.11.4, `trim` passes the actual `framed_trim` block holder and references `PlatformBlockEntityTrim`; `framing_table` passes the framing-table holder and references `BlockEntityFramingTable`. Each has a literal block array, an exact supplier method reference and a single hash-pinned local service declaration. This records the archive's declared provider, not which provider an external classpath selects. Dynamic drawer-block lists, persistence and native block-entity behavior remain unproven.
+
+A `component_codec_fields` witness identifies the actual final fields passed to a literal `DataComponentType.builder()` before `build()`. The same Drawers release has five persistent fields (`controller_binding`, `drawer_count`, `keyring_content`, `frame_data`, `detached_drawer_content`); only the first and fourth explicitly pass a network codec. Although the keyring class exports a stream codec, this builder does not pass it. This distinction is source-only: no codec schema, wire fallback, NBT compatibility or native behavior is inferred.
+
+The same reader handles direct NeoForge `DeferredRegister` component calls, including builders created with `new`. Fields outside the inspected archive are unresolved references. Cached Sophisticated Storage 1.5.140 (SHA-256 `e9fc8ad47089ed8603f4d26bf7fe080a2ced42d4b19e0d714d469a1b00048832`) has exact operands for all 25 sites: 15 local final fields, 33 unresolved external field reads, and two literal `Codec.intRange` calls. The tank height passes 1 and 5; the render capacity passes 0 and 2147483647. The two item-mode codecs are exact local enum-typed fields. This records the operands, not enforcement or wire encoding. Cached Sophisticated Core 1.5.48 (`121230fb0333a16c7007c6be177075cb57ca9515e138eaea207a347921b876ec`) has 58 of 63 sites, with 34 local and 82 unresolved external reads. Unrecognized or computed codec operands stay review-only.
+
+A separate `literal_read_defaults` witness records only whole scalar getters that return one exact `ItemStack.getOrDefault` result. In Storage, the absent `locked` component reads as false while absent `tier_visible` reads as true. These are source operands, not evidence about component writes, stored values, game behavior, or encoding.
+
+The locked archives retain all 221 original factory rows. Check the same IDs, methods, source hashes and refusal behavior on cached releases (no download):
+
+```sh
+python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.lock.json \
+  --jars cache/port-jars/updates --expect tests/fixtures/port-import/four-factory-evidence.json
+```
+
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
+
+The same offline factory audit can pair Architectury block and item wrappers by the actual final holder read by the item constructor. The locked MoAnimals release adds one exact source link: `moanimals:duckweed` is a `WaterlilyBlock` with a vanilla lily-pad property copy and `noCollission`, and the `PlaceOnWaterBlockItem` reads that exact holder. The three matching state/model assets are hash-pinned. This does not establish native water placement, loot or world generation. A property factory outside the understood shape remains review-only without invalidating the exact holder link.
+
+The MoAnimals `serializer_holder_fields` audit follows four exact NeoForge registrations through unchanged suppliers, `EntityDataSerializer.forValueType`, and a holder stream codec into the key's literal initializer. These are **writable** registry-key fields, each with one exact initializer write and no other directly observed writer or setter in the archive. The serializer ID `raccoon_variant` and initial holder registry `racoon_variant` are deliberately kept distinct; the four matching registry paths contain 16 pinned entries. The same reader verifies the concrete entity's `SynchedEntityData.defineId` and default invocation against that field and registry. The preferred entries are robin, monarch, mallard, and rusty for Bird, Butterfly, Duck, and Racoon respectively. If unavailable, the source calls `Registry.getAny` on the same captured registry, then throws if empty. No fallback order is assumed. This does not guarantee external immutability, runtime selection, a numeric serializer ID, or packet encoding.
+
+The duckweed holder also appears in one literal compost Invoker call (0.65f). The common mixin declaration and exact `ComposterBlock.add(float, ItemLike)` target match, but the observed lifecycle only calls it after `Platform.isFabric()`. The frozen release declares NeoForge, so the branch is inactive on that loader. `guarded_compost` reports that source evidence and its condition; it neither enables a compost entry nor guesses precedence over data maps.
+
+#### Isolated creature regression
+
+The [living entity reader](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs) also accepts Architectury registries and straight-line attribute tables wired to a loader event through a `BiConsumer`. For a platform-forwarded egg, the verified item registry supplies the namespace. The helper must preserve the name, holder, colors and item properties through to the constructor. Conditional calls, swapped arguments and ambiguous attribute bindings do not qualify.
+
+The later static replay on the same lock found eight supported MoAnimals entity and attribute definitions (previously none) and eight egg-to-holder mappings. The Seagull's static reference resolves to the nearest recorded superclass declaring the same method and descriptor. A conditional override stops resolution. The two sets differ: the crocodile's water movement efficiency needs review (2.0 versus the engine maximum of 1.0), and one bird egg color exceeds the RGB limit. The direct and nested factory reports for all four releases were unchanged.
+
+After the intake above, isolate the MoAnimals row in PowerShell. Set `$bin` to the directory containing matching `pack-dev` and `moddedmc-bot` binaries. Use a fresh run directory and replace `<trial>` with the output path printed by the pack command.
+
+```powershell
+$duck = Get-Content -Raw cache/four/manifest.json | ConvertFrom-Json | Where-Object port -eq "mods/moanimals"
+ConvertTo-Json -InputObject @($duck) | Set-Content -Encoding ascii cache/four/duck.json
+$fixture = "tests/fixtures/port-import/moanimals-duck"
+python scripts/port_pack.py cache/four/duck.json --creatures "$fixture.json" --creatures tests/fixtures/port-import/moanimals-seagull.json --verify --bin-dir $bin --port-number 26670
+$env:MODDEDMC_ASSET_JARS = (Resolve-Path $duck.jar).Path
+$trial = "<trial>"
+$attempt = (Get-Content -Raw "$trial/attempts.json" | ConvertFrom-Json)[-1].directory
+$crate = "$trial/$attempt/crates/generated-moanimals"
+python scripts/port_native.py $duck.jar --port $crate --entities "$crate/entity-rules.json" --entity-restart --scenario "$trial/reload.txt"
+$ext = if ($env:OS -eq "Windows_NT") { ".exe" } else { "" }
+foreach ($case in @("$fixture.txt", "$trial/reload.txt")) {
+    ./scripts/scenario.ps1 -Scenario $case -ModsDirectory "$trial/verified/mods" -Exe "$bin/pack-dev$ext" -BotExe "$bin/moddedmc-bot$ext" -RunDir run/duck-trial -Port 26671 -Compression -NoCache
+}
+```
+
+The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned mob and checks identity, release attributes and duplicate counts after an ordinary stop, without a manual save. Duck and Seagull both passed. The separate Survival check spent one egg and saw the tagged Duck move outside its spawn area and survive restart. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult duck eye height uses the inherited 85% of 0.55; custom baby scaling, original flocking AI and artwork are not covered. Only the native package runs; the Java release still needs Architectury to run upstream.
+
+#### Food helpers and independent returns
+
+On Farmer's Delight 1.3.4, recognizing short literal effect helpers and named food conversions raises the source scan from 46 to 73 food profiles. With the matching provider's reviewed drink class, 26 additional item registrations resolve without changing previously recognized items. Alex's Caves 2.0.2 is unchanged, and a source-only replay without external providers leaves all four locked holdouts unchanged (including 37 registered Veggies Delight foods).
+
+The native item and crafting probes also ran against a synthetic plain item with both returns. It refused use with a full hunger bar, and when eaten it gave one Bowl. The same item gave one Stick and no Bowl in a Survival table craft; a use-only variant had no crafting remainder. An intentionally wrong Bowl expectation failed after the craft succeeded. This checks the distinct return paths, not the upstream stew override or Nourishment gameplay.
+
+With the matching native Farmer's Delight package installed, two fresh server runs consumed the generated Beef Stew, Chicken Soup, Bone Broth and `RABBIT_STEW_BUFF` profiles under fixture IDs. All four yielded a Bowl and applied Nourishment. The shipped Beef Stew, Chicken Soup and Bone Broth item IDs separately passed the same assertions. `RABBIT_STEW_BUFF` is a source profile for a vanilla stew override, not a newly registered item; the override and client animation were not tested.
 
 ### Structure transfer check
 
@@ -101,11 +208,24 @@ The first replay replaced handwritten defaults with two reviewed module policies
 
 | Release pair or holdout | Generated Rust | Observed behavior |
 | --- | --- | --- |
-| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | 48 two-value profiles and three scalar defaults. Identical across the pair. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
+| Sophisticated Storage 26.3-1.5.137.2257 to 26.3-1.5.140.2274 | The original 66 fields (138 defaults) plus six provider-backed cooking profiles reproduce 72 fields (162 defaults) across the pair with Sophisticated Core 26.3-1.5.48.2535. | All 48 blocks matched the selected NBT fields on placement and kept larger saved counts after restart. Separate checks passed for general settings, inventory and upgrade overrides, limited barrel upgrades, tank configuration and tank columns. |
 | Sophisticated Backpacks 26.3-3.26.23.2266 to 26.3-3.26.29.2294 | Six two-value profiles. Identical across the pair. | A filled backpack retained its inventory when crafted into copper. The update also contains optional Comforts recipes outside the selection. |
-| Storage Drawers 13.11.4 | No matching constructor. Its drawer settings take a parent object, name, integer and string array. | The holdout interaction remains open. |
+| Storage Drawers 13.11.4 | A parent-bound constructor scan found eight `unitsPerSlot` and seven `storageMultiplier` defaults, previously none. | A temporary reviewed Rust module compiled, matched all 15 values and reproduced its receipt. Drawer interactions remain open. |
 
-Both BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
+The [cooking checkpoint](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt)
+starts each smelter with one stick and three sand. Under different speed
+and fuel overrides, the manual buffer yields two glass and automatic storage
+receives one. The server saves the first manual result and exits forcibly
+before finishing the batch. Six source row-width defaults describe the
+original screen and do not change the stock menu.
+
+To repeat the Storage Drawers scan, pass the locked JAR to `port_settings.py` and
+inspect `forwarded` on both declaring classes. The trial selected positive
+Java integers saved as `u32` in a separate directory, not a checked-in
+policy for the holdout. This change left the settings scans for the other
+three locked releases and all four registration-factory reports unchanged.
+
+Both original BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
 
 ### Accessory release checks
 

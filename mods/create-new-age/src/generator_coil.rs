@@ -88,6 +88,10 @@ impl GeneratorCoil {
             generate_energy(plain_stress, last_stress_applied, speed, su_to_energy);
     }
 
+    pub fn available_energy(&self) -> i32 {
+        self.generated_energy
+    }
+
     pub fn take_generated_energy(&mut self) -> i32 {
         std::mem::take(&mut self.generated_energy)
     }

@@ -1,5 +1,6 @@
 """Exercise adoption and release changes in real handwritten fixture ports."""
 
+import hashlib
 import io
 import json
 import tempfile
@@ -10,10 +11,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import port_batch
+import port_blocks
 import port_item_maps
 import port_modules
 import port_native
+import port_recipes
 import port_spawns
+from port_jar import Release
+from port_test_fixture import JavaFixture
 
 
 class ModuleUpdates(unittest.TestCase):
@@ -52,6 +57,100 @@ class ModuleUpdates(unittest.TestCase):
     def update(self, *ports, jar=None, against=None, write=True):
         entries = [dict(port=str(p), jar=jar or self.new, against=against or self.old) for p in ports]
         return port_modules.refresh(entries, write=write)
+
+    def test_adopt_reproducible_machine_wrapper_from_a_pinned_family(self):
+        jar = self.root / "charger.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            z.writestr("data/demo/recipe/charging/single.json", '{"type":"demo:charging"}')
+        rules = dict(rust_module="charging", book="Book", loader="items",
+                     return_generation=True, types=["demo:charging"])
+        (self.port / "machine-rules.json").write_text(json.dumps(rules))
+        module = self.port / port_recipes.MACHINE_MODULE
+        release = Release(jar, normalize=False)
+        module.write_bytes(port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, rules)))
+        result = port_modules.refresh([dict(jar=str(jar), port=str(self.port))],
+                                      ["machine"], write=True, explicit=True)
+        self.assertEqual(result[0]["modules"], ["machine"])
+        self.assertEqual(port_modules.read_lock(self.port)["sha256"], release.sha256)
+        self.assertIn("item_recipe_book::<Book>", module.read_text())
+        self.assertIn("Option<(u64, Arc<Book>)>", module.read_text())
+        with self.assertRaisesRegex(ValueError, "missing in pinned release"):
+            port_recipes.machine_recipe_policy(release, dict(rules, types=["demo:unobserved"]))
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, rust_module="other::arbitrary"))
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, ingredient="guess"))
+        plain = port_recipes.machine_recipe_module(rules)
+        strict = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, ingredient="item_tag_union")))
+        legacy = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, ingredient="legacy_create_union")))
+        self.assertTrue(strict.startswith(plain))
+        self.assertTrue(legacy.startswith(plain))
+        self.assertIn(b"append_ingredient(entry, tags, items)?;", strict)
+        self.assertIn(b'items.extend(tags(value.get("tag")?.as_str()?));', strict)
+        self.assertNotIn(b"strip_prefix", strict)
+        self.assertIn(b"append_ingredient(entry, tags, items);", legacy)
+        self.assertIn(b"strip_prefix('#')", legacy)
+        self.assertIn(b'format!("minecraft:{id}")', legacy)
+        with self.assertRaisesRegex(ValueError, "reviewed native"):
+            port_recipes.machine_recipe_policy(release, dict(rules, result="coerce"))
+        wrapped = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="legacy_wrapped")))
+        single = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="fields_f32")))
+        double = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(
+            release, dict(rules, result="fields_f64")))
+        self.assertIn(b"Wrapped { item: ResultItem }", wrapped)
+        self.assertIn(b'value.as_f64()? as f32', single)
+        self.assertIn(b'Option<(&str, i32, f64)>', double)
+        self.assertNotIn(b'as f32', double)
+        for emitted in (wrapped, single, double):
+            self.assertTrue(emitted.startswith(plain))
+
+    def test_unified_machine_codecs_are_pinned_and_legacy_output_is_stable(self):
+        jar = self.root / "codecs.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            for _, family, _, _ in port_recipes.MACHINE_CODECS.values():
+                ns, name = family.split(":")
+                z.writestr(f"data/{ns}/recipe/machine.json", json.dumps({"type": family}))
+        release = Release(jar, normalize=False)
+        for codec, (loader, family, ingredient, result) in port_recipes.MACHINE_CODECS.items():
+            with self.subTest(codec=codec):
+                old = dict(rust_module="recipes", book="Book", loader=loader,
+                           return_generation=False, types=[family], ingredient=ingredient, result=result)
+                new = {k: v for k, v in old.items() if k not in ("ingredient", "result")}
+                new["codec"] = codec
+                old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
+                rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
+                self.assertTrue(rendered.startswith(old_rust))
+                if codec == "create_processing":
+                    self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
+                    self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)
+                else:
+                    self.assertIn(f'== "{family}"'.encode(), rendered)
+                    self.assertIn(b'single_recipe_input(self.raw.get("ingredients")?.as_array()?, None)', rendered)
+                    cap = 16 if codec == "charging" else 4
+                    self.assertIn(f'bounded_recipe_results(results, {cap})'.encode(), rendered)
+                    self.assertEqual(b'None => Some(0)' in rendered, codec == "energising")
+                with self.assertRaisesRegex(ValueError, "one reviewed machine codec"):
+                    port_recipes.machine_recipe_policy(release, dict(new, ingredient=ingredient))
+                other = next(x[1] for x in port_recipes.MACHINE_CODECS.values() if x[1] != family)
+                with self.assertRaisesRegex(ValueError, "released recipe family"):
+                    port_recipes.machine_recipe_policy(release, dict(new, types=[other]))
+                native = codec == "create_processing"
+                profile = "exclude_manual_only" if native else "all"
+                policy = port_recipes.machine_recipe_policy(release, dict(new, file_policy=profile))
+                walk = port_recipes.machine_recipe_module(policy)
+                self.assertTrue(walk.endswith(port_recipes.machine_codec_module(new).encode()))
+                self.assertIn(b'_manual_only.json' if native else b'item_recipe_book_filtered', walk)
+                with self.assertRaisesRegex(ValueError, "resource policy"):
+                    port_recipes.machine_recipe_policy(
+                        release, dict(new, file_policy="all" if native else "exclude_manual_only"))
+                with self.assertRaisesRegex(ValueError, "resource policy"):
+                    port_recipes.machine_recipe_policy(release, dict(old, file_policy=profile))
 
     def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
         def release(name, ticks, remove):
@@ -211,3 +310,167 @@ class ModuleUpdates(unittest.TestCase):
                 self.update(self.port, second)
         self.assertEqual(self.output.read_text(), "// work in progress")
         self.assertIn("weight: 2,", (second / "src/release_spawns.rs").read_text())
+
+
+class PersistedModules(JavaFixture):
+    owner = "trial/Machine"
+    signature = "(Lnet/minecraft/nbt/CompoundTag;)V"
+
+    def fixture_jar(self, label, key="Height"):
+        self.compile_fixture({
+            "net/minecraft/nbt/CompoundTag": """
+                public class CompoundTag {
+                    public boolean getBoolean(String key) { throw new AssertionError(); }
+                    public void putBoolean(String key, boolean value) { throw new AssertionError(); }
+                    public int getInt(String key) { throw new AssertionError(); }
+                    public void putInt(String key, int value) { throw new AssertionError(); }
+                    public long getLong(String key) { throw new AssertionError(); }
+                    public void putLong(String key, long value) { throw new AssertionError(); }
+                }""",
+            self.owner: """
+                import net.minecraft.nbt.CompoundTag;
+                public class Machine {
+                    boolean window;
+                    int height;
+                    long seed;
+                    CompoundTag other;
+                    boolean controller() { return window; }
+                    boolean secondary() { return height > 0; }
+                    void load(CompoundTag nbt) {
+                        if (controller()) {
+                            window = nbt.getBoolean("Window");
+                            height = nbt.getInt("HEIGHT_KEY");
+                        }
+                        seed = nbt.getLong("Seed");
+                    }
+                    private void ownRead(CompoundTag nbt) { seed = nbt.getLong("Seed"); }
+                    void forwarding(CompoundTag nbt) { ownRead(nbt); }
+                    void replaceTag(CompoundTag nbt) { ownRead(other); }
+                    void branchOver(CompoundTag nbt) { if (controller()) return; ownRead(nbt); }
+                    void publicRead(CompoundTag nbt) { seed = nbt.getLong("Seed"); }
+                    void overridable(CompoundTag nbt) { publicRead(nbt); }
+                    void save(CompoundTag nbt) {
+                        if (controller()) {
+                            nbt.putBoolean("Window", window);
+                            nbt.putInt("HEIGHT_KEY", height);
+                        }
+                        nbt.putLong("Seed", seed);
+                    }
+                    void inverted(CompoundTag nbt) {
+                        if (!controller()) nbt.putInt("HEIGHT_KEY", height);
+                    }
+                    void nested(CompoundTag nbt) {
+                        if (controller() && secondary()) nbt.putInt("HEIGHT_KEY", height);
+                    }
+                    void wrongReceiver(CompoundTag nbt) {
+                        if (controller()) other.putInt("HEIGHT_KEY", height);
+                    }
+                    void wrongType(CompoundTag nbt) {
+                        if (controller()) nbt.putLong("HEIGHT_KEY", height);
+                    }
+                    void duplicate(CompoundTag nbt) {
+                        if (controller()) {
+                            nbt.putInt("HEIGHT_KEY", height);
+                            nbt.putInt("HEIGHT_KEY", 0);
+                        }
+                    }
+                    void replacedArgument(CompoundTag nbt) {
+                        nbt = other;
+                        if (controller()) nbt.putInt("HEIGHT_KEY", height);
+                    }
+                    void wrongKey(CompoundTag nbt) {
+                        if (controller()) nbt.putInt("Depth", height);
+                    }
+                }""".replace("HEIGHT_KEY", key),
+        })
+        jar = self.root / f"{label}.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"testmod"}')
+            z.writestr(self.owner + ".class", (self.root / (self.owner + ".class")).read_bytes())
+        return jar
+
+    def contract(self, write="save", field="height", **kwargs):
+        rules = dict(name=field, missing="required", **kwargs)
+        selected = dict(owner=self.owner, read=["load", self.signature], write=[write, self.signature],
+                        map="HashMap", fields={field: rules}, guard="controller")
+        if field == "seed":
+            selected.pop("guard")
+            rules["missing"] = "zero"
+        return selected
+
+    @staticmethod
+    def sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
+        jar = self.fixture_jar("profile")
+        base = self.contract()
+        options = dict(base, profiles={"cloud": self.contract(field="seed", expose_key=True)})
+        digest = self.sha(jar)
+        original = port_blocks.saved_module(port_blocks.select_saved_fields(jar, base, expected=digest), base)
+        selected = port_blocks.select_saved_fields(jar, options, expected=digest)
+        combined = port_blocks.saved_module(selected, options)
+        self.assertTrue(combined.startswith(original))
+        self.assertIn(b'pub(crate) mod cloud {', combined)
+        self.assertIn(b'pub(crate) const SEED_KEY: &str = "Seed";', combined)
+        self.assertIn(b'pub(crate) seed: i64', combined)
+        for profiles in ({"match": base}, {"nested": options}):
+            with self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, dict(base, profiles=profiles), expected=digest)
+
+    def test_paired_typed_field_adoption_and_release_key_migration_guard(self):
+        jar = self.fixture_jar("original")
+        policy = self.contract(setter=True)
+        policy["fields"]["window"] = {"name": "window", "missing": "zero"}
+        selection = port_blocks.select_saved_fields(jar, policy, expected=self.sha(jar))
+        self.assertEqual([(name, row["key"], row["kind"]) for name, row in selection.items()],
+                         [("height", "Height", "I"), ("window", "Window", "Z")])
+        rust = port_blocks.saved_module(selection, policy)
+        self.assertIn(b"return None", rust)
+        self.assertIn(b'nbt.get("Window"), Some(Value::Byte(1))', rust)
+        self.assertIn(b'fn set_height(nbt: &mut HashMap<String, Value>, value: i32)', rust)
+        port = self.root / "mods/testmod"
+        output = port / port_blocks.SAVED_FIELDS
+        output.parent.mkdir(parents=True)
+        output.write_bytes(rust)
+        (port / "Cargo.toml").write_text('[package]\nname="testmod"\n')
+        (port / "persisted-rules.json").write_text(json.dumps(policy))
+        original = dict(jar=str(jar), sha256=self.sha(jar), port=str(port))
+        _, pending, lock = port_modules.prepare(port, original, None, {"persisted"})
+        self.assertEqual(lock["modules"]["persisted"]["sha256"], self.sha(output))
+        for path, raw in pending.items():
+            path.write_bytes(raw)
+        renamed = self.fixture_jar("renamed", "Height2")
+        with self.assertRaisesRegex(ValueError, "review changed saved-field keys or types"):
+            port_modules.prepare(port, dict(original, jar=str(renamed), sha256=self.sha(renamed)),
+                                 original, set())
+        self.assertEqual(output.read_bytes(), rust)
+
+    def test_opaque_recipes_do_not_generate_fields_from_name_only(self):
+        jar = self.fixture_jar("control")
+        for reader in ("inverted", "nested", "wrongReceiver", "wrongType",
+                       "duplicate", "replacedArgument", "wrongKey"):
+            with self.subTest(reader=reader), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, self.contract(reader), expected=self.sha(jar))
+        guardless = self.contract()
+        guardless.pop("guard")
+        with self.assertRaisesRegex(ValueError, "scope"):
+            port_blocks.select_saved_fields(jar, guardless, expected=self.sha(jar))
+        unguarded = self.contract(field="seed", access="take")
+        selection = port_blocks.select_saved_fields(jar, unguarded, expected=self.sha(jar))
+        self.assertIn(b'Some(Value::Long(value)) => value', port_blocks.saved_module(selection, unguarded))
+        self.assertIn(b'nbt.remove("Seed")', port_blocks.saved_module(selection, unguarded))
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_blocks.select_saved_fields(jar, unguarded, expected="0" * 64)
+
+    def test_loaded_private_reader_requires_same_tag_and_unconditional_tail_call(self):
+        jar = self.fixture_jar("delegation")
+        seed = self.contract(field="seed")
+        seed["read"] = ["forwarding", self.signature]
+        seed["read_via"] = "ownRead"
+        digest = self.sha(jar)
+        self.assertEqual(port_blocks.select_saved_fields(jar, seed, expected=digest)["seed"]["key"], "Seed")
+        for caller, target in (("replaceTag", "ownRead"), ("branchOver", "ownRead"), ("overridable", "publicRead")):
+            with self.subTest(caller=caller), self.assertRaisesRegex(ValueError, "unproved private"):
+                port_blocks.select_saved_fields(jar, dict(seed, read=[caller, self.signature],
+                                                         read_via=target), expected=digest)

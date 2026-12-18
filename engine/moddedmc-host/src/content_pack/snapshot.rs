@@ -5,15 +5,13 @@ use std::{
     collections::{BTreeSet, HashMap},
     fmt,
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
-use axum::body::Bytes;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
-use tempfile::NamedTempFile;
 use tracing::{
     Dispatch, Event, Level, Metadata, Subscriber,
     field::{Field, Visit},
@@ -22,13 +20,14 @@ use tracing::{
 };
 
 use super::{
-    ASSET_ROOTS, BlobIndex, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, OverlayModel,
-    OverlaySelector, PoisonError, archive::Archive, hex, parse_sha256_hex,
+    ASSET_ROOTS, BLOB_INDEX_PREFIX, BlockAssets, CatalogFiles, FluidAssets, ItemAssets,
+    MANIFEST_PREFIX, OverlayModel, OverlaySelector, PoisonError, archive::Archive,
+    blob_index_file_name, hex, manifest_file_name, write_atomic_file,
 };
 use crate::content_walls::WallSelector;
 
 const PREFIX: &str = "resource-pack-snapshot-";
-const MAGIC: &[u8; 8] = b"mmcpack4";
+const MAGIC: &[u8; 8] = b"mmcpack5";
 const MAX_SNAPSHOT: u64 = 256 * 1024 * 1024;
 
 /// Borrowed view of a single block state overlay from [`OverlayTable`].
@@ -218,10 +217,6 @@ impl OverlayTable {
         })
     }
 
-    fn string_count(&self) -> usize {
-        self.string_offsets.len().saturating_sub(1)
-    }
-
     fn string(&self, index: u32) -> &str {
         let i = index as usize;
         let start = self.string_offsets[i] as usize;
@@ -307,13 +302,20 @@ pub(super) fn key(
         .all
         .clone();
     for root in &roots {
-        let _ = writeln!(digest, "root {}", root.display());
-        let addressed = root
-            .parent()
-            .and_then(Path::file_name)
-            .is_some_and(|name| name == ".cache");
-        if !addressed {
-            tree(&mut digest, root);
+        match root {
+            super::AssetRoot::Dir(dir) => {
+                let _ = writeln!(digest, "root {}", dir.display());
+                let addressed = dir
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|name| name == ".cache");
+                if !addressed {
+                    tree(&mut digest, dir);
+                }
+            }
+            super::AssetRoot::Mmc(archive) => {
+                let _ = writeln!(digest, "root-mmc {}", archive.key);
+            }
         }
     }
     let mut variables: Vec<_> = std::env::vars_os()
@@ -525,7 +527,7 @@ pub(super) fn load(cache: &Path, key: &str) -> Option<Restored> {
     let archive: Archive = serde_json::from_slice(input.bytes()?).ok()?;
     let visibility_tags = serde_json::from_slice(input.bytes()?).ok()?;
     let intact = || archive.is_intact(cache).then_some(());
-    let (intact, decoded) = rayon::join(intact, || decode(input));
+    let (intact, decoded) = rayon::join(intact, || decode(input, cache));
     intact?;
     let Decoded {
         display_models,
@@ -554,25 +556,85 @@ pub(super) fn save(
     let name = file_name(key);
     let write = || -> io::Result<()> {
         let bytes = encode(archive, display_models, visibility_tags, catalog, warnings)?;
-        let mut temp = NamedTempFile::new_in(cache)?;
-        temp.write_all(&bytes)?;
-        temp.persist(cache.join(&name))
-            .map_err(|error| error.error)?;
-        Ok(())
+        write_atomic_file(cache, &cache.join(&name), &bytes)
     };
     if let Err(error) = write() {
         tracing::warn!("moddedmc: cannot save resource pack snapshot: {error}");
         return;
     }
+    let keep_manifest = catalog.map(|c| manifest_file_name(&c.manifest_hash));
+    let keep_blobs = catalog.map(|c| blob_index_file_name(&c.manifest_hash));
     for entry in sorted_entries(cache) {
         let stale = entry
             .file_name()
             .and_then(|file| file.to_str())
-            .is_some_and(|file| file.starts_with(PREFIX) && file != name);
+            .is_some_and(|file| {
+                (file.starts_with(PREFIX) && file != name)
+                    || (file.starts_with(MANIFEST_PREFIX) && keep_manifest.as_deref() != Some(file))
+                    || (file.starts_with(BLOB_INDEX_PREFIX) && keep_blobs.as_deref() != Some(file))
+            });
         if stale {
             let _ = fs::remove_file(entry);
         }
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn long_windows_snapshot_saves_and_restores_while_zip_fits() -> io::Result<()> {
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    fs::create_dir_all(&target)?;
+    let scratch = tempfile::tempdir_in(target)?;
+    let parent = fs::canonicalize(scratch.path())?;
+    // Set realistic depth: the archive fits in ordinary Win32 path length,
+    // while the longer hashed snapshot name does not.
+    let ordinary = parent
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\"))
+        .ok_or_else(|| io::Error::other("expected a local verbatim Windows path"))?;
+    let path_length = ordinary.encode_utf16().count();
+    let pad = 194usize
+        .checked_sub(path_length)
+        .filter(|&n| n > 0)
+        .ok_or_else(|| io::Error::other("snapshot test parent is too long"))?;
+    let cache = Path::new(ordinary).join("s".repeat(pad));
+    fs::create_dir_all(&cache)?;
+    let (archive, _) = Archive::prepare(&super::Pack::default(), &cache)?;
+    let first = key(&[], &[], &[]);
+    let second = hex(&[9; 32]);
+    let length = |path: &Path| {
+        path.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .encode_utf16()
+            .count()
+    };
+    assert!(length(&archive.path(&cache)) < 260);
+    assert!(length(&cache.join(file_name(&first))) > 260);
+    let overlays = OverlayTable::from_map(&HashMap::from([(
+        10,
+        OverlayModel {
+            id: super::ModelId::from("test:block/snapshot"),
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            bounded: true,
+            rescaled: false,
+            fixed_context: true,
+            static_display: false,
+            selector: None,
+            body: None,
+            position_tint: false,
+        },
+    )]))?;
+    let tags = BTreeSet::from(["test:kept".to_owned()]);
+    save(&cache, &first, &archive, &overlays, &tags, None, &[]);
+    assert!(fs::read(cache.join(file_name(&first)))?.starts_with(MAGIC));
+    let restored = load(&cache, &first).ok_or_else(|| io::Error::other("missing snapshot"))?;
+    assert_eq!(restored.visibility_tags, tags);
+    assert!(restored.display_models.get(10).is_some());
+    save(&cache, &second, &archive, &overlays, &tags, None, &[]);
+    assert!(load(&cache, &second).is_some());
+    assert!(!cache.join(file_name(&first)).exists());
+    assert!(archive.is_intact(&cache));
+    Ok(())
 }
 
 fn file_name(key: &str) -> String {
@@ -589,9 +651,10 @@ const BODY: u16 = 1 << 6;
 const BODY_RESCALED: u16 = 1 << 7;
 const FIXED_CONTEXT: u16 = 1 << 8;
 
-/// Layout: magic, archive index JSON, visibility tag IDs, warnings, then a string table and one fixed-size record per
-/// state. Model ids repeat across states (74k distinct of 244k with BUJA), so records index the
-/// table instead of storing their text.
+/// Layout (`mmcpack5`): magic, archive index JSON, visibility tag IDs, disk-backed catalog
+/// metadata (49 bytes when present), warnings, then the compact [`OverlayTable`] arrays written
+/// directly (single UTF-8 string arena, string offsets, deduplicated orientations, sparse extras,
+/// and 12-byte state records).
 fn encode(
     archive: &Archive,
     display_models: &OverlayTable,
@@ -603,14 +666,11 @@ fn encode(
     put_bytes(&mut out, &serde_json::to_vec(archive)?)?;
     put_bytes(&mut out, &serde_json::to_vec(visibility_tags)?)?;
     match catalog {
-        Some((manifest, blob_index)) => {
+        Some(catalog) => {
             out.push(1);
-            put_bytes(&mut out, manifest)?;
-            put_len(&mut out, blob_index.len())?;
-            for (digest, path) in blob_index.iter() {
-                put_bytes(&mut out, hex(&digest).as_bytes())?;
-                put_bytes(&mut out, path.as_bytes())?;
-            }
+            out.extend_from_slice(&catalog.manifest_hash);
+            out.extend_from_slice(&catalog.manifest_size.to_le_bytes());
+            out.extend_from_slice(&catalog.blob_index_size.to_le_bytes());
         }
         None => out.push(0),
     }
@@ -618,37 +678,37 @@ fn encode(
     for warning in warnings {
         put_bytes(&mut out, warning.as_bytes())?;
     }
-    put_len(&mut out, display_models.string_count())?;
-    for pair in display_models.string_offsets.windows(2) {
-        put_bytes(
-            &mut out,
-            display_models.strings[pair[0] as usize..pair[1] as usize].as_bytes(),
-        )?;
+    put_bytes(&mut out, display_models.strings.as_bytes())?;
+    put_len(&mut out, display_models.string_offsets.len())?;
+    out.reserve(display_models.string_offsets.len() * 4);
+    for &offset in &display_models.string_offsets {
+        out.extend_from_slice(&offset.to_le_bytes());
+    }
+    put_len(&mut out, display_models.orientations.len())?;
+    out.reserve(display_models.orientations.len() * 16);
+    for &orientation in &display_models.orientations {
+        put_orientation(&mut out, orientation);
+    }
+    put_len(&mut out, display_models.extras.len())?;
+    out.reserve(display_models.extras.len() * EXTRA_RECORD);
+    for &extra in &display_models.extras {
+        out.extend_from_slice(&extra.selector.to_le_bytes());
+        out.extend_from_slice(&extra.body_id.to_le_bytes());
+        out.extend_from_slice(&extra.body_orientation.to_le_bytes());
     }
     put_len(&mut out, display_models.states.len())?;
-    out.reserve(display_models.states.len() * RECORD);
+    out.reserve(display_models.states.len() * STATE_RECORD);
     for (&state, &rec) in display_models.states.iter().zip(&display_models.records) {
-        let extra = (rec.extra != u32::MAX).then(|| display_models.extras[rec.extra as usize]);
-        let selector = extra.map_or(0, |e| e.selector);
-        let body_id = extra.map_or(0, |e| e.body_id);
-        let body_orientation = extra.map_or([0.0; 4], |e| {
-            display_models.orientations[usize::from(e.body_orientation)]
-        });
         out.extend_from_slice(&state.to_le_bytes());
-        out.extend_from_slice(&rec.flags.to_le_bytes());
         out.extend_from_slice(&rec.id.to_le_bytes());
-        put_orientation(
-            &mut out,
-            display_models.orientations[usize::from(rec.orientation)],
-        );
-        out.extend_from_slice(&selector.to_le_bytes());
-        out.extend_from_slice(&body_id.to_le_bytes());
-        put_orientation(&mut out, body_orientation);
+        out.extend_from_slice(&rec.flags.to_le_bytes());
+        out.extend_from_slice(&rec.orientation.to_le_bytes());
     }
     Ok(out)
 }
 
-const RECORD: usize = 4 + 2 + 4 + 16 + 8 + 4 + 16;
+const EXTRA_RECORD: usize = 8 + 4 + 2;
+const STATE_RECORD: usize = 4 + 4 + 2 + 2;
 
 struct Decoded {
     display_models: Arc<OverlayTable>,
@@ -657,73 +717,118 @@ struct Decoded {
 }
 
 /// Decodes what follows the archive index directly into a compact [`OverlayTable`].
-fn decode(mut input: Input<'_>) -> Option<Decoded> {
+fn decode(mut input: Input<'_>, cache: &Path) -> Option<Decoded> {
     let catalog = match input.take(1)?[0] {
         0 => None,
-        1 => {
-            let manifest = Bytes::from(input.bytes()?.to_vec());
-            let blob_count = input.len(8)?;
-            let mut paths = String::with_capacity(blob_count.saturating_mul(48).min(input.0.len()));
-            let mut entries = Vec::with_capacity(blob_count);
-            for _ in 0..blob_count {
-                let hash = std::str::from_utf8(input.bytes()?).ok()?;
-                let path = std::str::from_utf8(input.bytes()?).ok()?;
-                if let Some(digest) = parse_sha256_hex(hash) {
-                    let start = u32::try_from(paths.len()).ok()?;
-                    let len = u32::try_from(path.len()).ok()?;
-                    paths.push_str(path);
-                    entries.push((digest, start, len));
-                }
-            }
-            Some((manifest, Arc::new(BlobIndex::from_parts(entries, paths))))
-        }
+        1 => Some(decode_catalog_entry(&mut input, cache)?),
         _ => return None,
     };
     let warnings = (0..input.len(4)?)
         .map(|_| String::from_utf8(input.bytes()?.to_vec()).ok())
         .collect::<Option<Vec<_>>>()?;
-    let string_count = input.len(4)?;
-    let mut strings = String::with_capacity(string_count.saturating_mul(32).min(input.0.len()));
-    let mut string_offsets = Vec::with_capacity(string_count + 1);
-    string_offsets.push(0u32);
-    for _ in 0..string_count {
-        let text = std::str::from_utf8(input.bytes()?).ok()?;
-        strings.push_str(text);
-        string_offsets.push(u32::try_from(strings.len()).ok()?);
+    let display_models = Arc::new(decode_overlay_table(&mut input)?);
+    input.0.is_empty().then_some(Decoded {
+        display_models,
+        catalog,
+        warnings,
+    })
+}
+
+fn decode_catalog_entry(input: &mut Input<'_>, cache: &Path) -> Option<CatalogFiles> {
+    let manifest_hash: [u8; 32] = input.take(32)?.try_into().ok()?;
+    let manifest_size = input.u64()?;
+    let blob_index_size = input.u64()?;
+    let manifest_path = cache.join(manifest_file_name(&manifest_hash));
+    let blob_index_path = cache.join(blob_index_file_name(&manifest_hash));
+    if fs::metadata(&manifest_path).ok()?.len() != manifest_size
+        || fs::metadata(&blob_index_path).ok()?.len() != blob_index_size
+    {
+        return None;
     }
-    let count = input.len(RECORD)?;
+    Some(CatalogFiles {
+        manifest_hash,
+        manifest_size,
+        manifest_path,
+        blob_index_path,
+        blob_index_size,
+    })
+}
+
+fn decode_overlay_table(input: &mut Input<'_>) -> Option<OverlayTable> {
+    let strings = std::str::from_utf8(input.bytes()?).ok()?.to_owned();
+    let offset_count = input.len(4)?;
+    if offset_count == 0 {
+        return None;
+    }
+    let mut string_offsets = Vec::with_capacity(offset_count);
+    let mut prev_offset = 0u32;
+    for i in 0..offset_count {
+        let offset = input.u32()?;
+        if (i == 0 && offset != 0)
+            || offset < prev_offset
+            || (offset as usize) > strings.len()
+            || !strings.is_char_boundary(offset as usize)
+        {
+            return None;
+        }
+        prev_offset = offset;
+        string_offsets.push(offset);
+    }
+    if prev_offset as usize != strings.len() {
+        return None;
+    }
+    let string_count = offset_count - 1;
+
+    let orientation_count = input.len(16)?;
+    let mut orientations = Vec::with_capacity(orientation_count);
+    for _ in 0..orientation_count {
+        orientations.push(input.orientation()?);
+    }
+
+    let extra_count = input.len(EXTRA_RECORD)?;
+    let mut extras = Vec::with_capacity(extra_count);
+    for _ in 0..extra_count {
+        let selector = input.u64()?;
+        let body_id = input.u32()?;
+        let body_orientation = input.u16()?;
+        if usize::from(body_orientation) >= orientation_count {
+            return None;
+        }
+        extras.push(OverlayExtra {
+            selector,
+            body_id,
+            body_orientation,
+        });
+    }
+
+    let count = input.len(STATE_RECORD)?;
     let mut states = Vec::with_capacity(count);
     let mut records = Vec::with_capacity(count);
-    let mut orientations = Vec::<[f32; 4]>::new();
-    let mut extras = Vec::<OverlayExtra>::new();
+    let mut next_extra = 0usize;
     for _ in 0..count {
         let state = input.u32()?;
         if states.last().is_some_and(|&prev| state <= prev) {
             return None;
         }
-        let flags = u16::from_le_bytes(input.take(2)?.try_into().ok()?);
         let id = input.u32()?;
         if (id as usize) >= string_count {
             return None;
         }
-        let orientation = intern_orientation(&mut orientations, input.orientation()?)?;
-        let selector = input.u64()?;
-        let body_id = input.u32()?;
-        let body_orientation_raw = input.orientation()?;
-        if flags & WALL != 0 {
-            WallSelector::from_bits(u16::try_from(selector).ok()?)?;
+        let flags = input.u16()?;
+        let orientation = input.u16()?;
+        if usize::from(orientation) >= orientation_count {
+            return None;
         }
         let extra = if flags & (WALL | MULTIPART | BODY) != 0 {
-            if flags & BODY != 0 && (body_id as usize) >= string_count {
+            let entry = *extras.get(next_extra)?;
+            if flags & WALL != 0 {
+                WallSelector::from_bits(u16::try_from(entry.selector).ok()?)?;
+            }
+            if flags & BODY != 0 && (entry.body_id as usize) >= string_count {
                 return None;
             }
-            let body_orientation = intern_orientation(&mut orientations, body_orientation_raw)?;
-            let idx = u32::try_from(extras.len()).ok()?;
-            extras.push(OverlayExtra {
-                selector,
-                body_id,
-                body_orientation,
-            });
+            let idx = u32::try_from(next_extra).ok()?;
+            next_extra += 1;
             idx
         } else {
             u32::MAX
@@ -736,17 +841,13 @@ fn decode(mut input: Input<'_>) -> Option<Decoded> {
             extra,
         });
     }
-    input.0.is_empty().then_some(Decoded {
-        display_models: Arc::new(OverlayTable {
-            strings: strings.into_boxed_str(),
-            string_offsets: string_offsets.into_boxed_slice(),
-            orientations: orientations.into_boxed_slice(),
-            states: states.into_boxed_slice(),
-            records: records.into_boxed_slice(),
-            extras: extras.into_boxed_slice(),
-        }),
-        catalog,
-        warnings,
+    (next_extra == extras.len()).then_some(OverlayTable {
+        strings: strings.into_boxed_str(),
+        string_offsets: string_offsets.into_boxed_slice(),
+        orientations: orientations.into_boxed_slice(),
+        states: states.into_boxed_slice(),
+        records: records.into_boxed_slice(),
+        extras: extras.into_boxed_slice(),
     })
 }
 
@@ -776,6 +877,10 @@ impl<'a> Input<'a> {
         Some(head)
     }
 
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
+    }
+
     fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
     }
@@ -803,4 +908,114 @@ impl<'a> Input<'a> {
         let len = self.len(1)?;
         self.take(len)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn snapshot_mmcpack5_round_trips_overlays_and_disk_catalog() -> io::Result<()> {
+    use super::{ModelId, StaticBody};
+
+    let missing = |msg: &str| io::Error::other(msg);
+    let dir = tempfile::tempdir()?;
+    let manifest_bytes = br#"{"pack_version":"abc","assets":[]}"#;
+    let manifest_hash: [u8; 32] = Sha256::digest(manifest_bytes).into();
+    let manifest_path = dir.path().join(manifest_file_name(&manifest_hash));
+    let blob_index_path = dir.path().join(blob_index_file_name(&manifest_hash));
+    fs::write(&manifest_path, manifest_bytes)?;
+    fs::write(&blob_index_path, b"MMBLB01\0\0\0\0\0\0\0\0\0")?;
+    let catalog = CatalogFiles {
+        manifest_hash,
+        manifest_size: manifest_bytes.len() as u64,
+        manifest_path: manifest_path.clone(),
+        blob_index_path,
+        blob_index_size: 16,
+    };
+
+    let mut map = HashMap::new();
+    map.insert(
+        10,
+        OverlayModel {
+            id: ModelId::from("test:block/simple"),
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            bounded: true,
+            rescaled: false,
+            fixed_context: true,
+            static_display: false,
+            selector: None,
+            body: None,
+            position_tint: true,
+        },
+    );
+    map.insert(
+        25,
+        OverlayModel {
+            id: ModelId::from("test:block/part"),
+            orientation: [0.0, 0.707_106_77, 0.0, 0.707_106_77],
+            bounded: false,
+            rescaled: true,
+            fixed_context: false,
+            static_display: true,
+            selector: Some(OverlaySelector::Multipart(0x1234_5678)),
+            body: Some(Box::new(StaticBody {
+                id: ModelId::from("test:block/body"),
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                rescaled: true,
+            })),
+            position_tint: false,
+        },
+    );
+    let table = OverlayTable::from_map(&map)?;
+    let archive: Archive = serde_json::from_str(
+        r#"{"inputs":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"sha1":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"sha256":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"size":0}"#,
+    )?;
+    let tags = BTreeSet::from(["test:tag".to_owned()]);
+    let warnings = vec!["sample warning".to_owned()];
+
+    let encoded = encode(&archive, &table, &tags, Some(&catalog), &warnings)?;
+    let mut input = Input(
+        encoded
+            .strip_prefix(MAGIC)
+            .ok_or_else(|| missing("magic"))?,
+    );
+    let _archive_bytes = input.bytes().ok_or_else(|| missing("archive"))?;
+    let _tags_bytes = input.bytes().ok_or_else(|| missing("tags"))?;
+    let decoded = decode(input, dir.path()).ok_or_else(|| missing("decode"))?;
+    assert_eq!(decoded.warnings, warnings);
+    let decoded_cat = decoded.catalog.ok_or_else(|| missing("catalog"))?;
+    assert_eq!(decoded_cat.manifest_hash, manifest_hash);
+    assert_eq!(decoded_cat.manifest_size, manifest_bytes.len() as u64);
+    assert_eq!(decoded_cat.blob_index_size, 16);
+
+    let s10 = decoded
+        .display_models
+        .get(10)
+        .ok_or_else(|| missing("state 10"))?;
+    assert_eq!(s10.id, "test:block/simple");
+    assert!(s10.bounded && s10.fixed_context && s10.position_tint && !s10.rescaled);
+    assert!(s10.body.is_none() && s10.selector.is_none());
+
+    let s25 = decoded
+        .display_models
+        .get(25)
+        .ok_or_else(|| missing("state 25"))?;
+    assert_eq!(s25.id, "test:block/part");
+    assert!(s25.rescaled && s25.static_display && !s25.bounded);
+    assert!(matches!(
+        s25.selector,
+        Some(OverlaySelector::Multipart(0x1234_5678))
+    ));
+    let body = s25.body.ok_or_else(|| missing("body"))?;
+    assert_eq!(body.id, "test:block/body");
+    assert!(body.rescaled);
+
+    fs::remove_file(&manifest_path)?;
+    let mut input = Input(
+        encoded
+            .strip_prefix(MAGIC)
+            .ok_or_else(|| missing("magic"))?,
+    );
+    let _ = input.bytes().ok_or_else(|| missing("archive"))?;
+    let _ = input.bytes().ok_or_else(|| missing("tags"))?;
+    assert!(decode(input, dir.path()).is_none());
+    Ok(())
 }

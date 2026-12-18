@@ -1,0 +1,48 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {
+      "type": "neoforge:difference",
+      "base": {
+        "type": "neoforge:intersection",
+        "children": [
+          {
+            "tag": "cmr_test:granular"
+          },
+          {
+            "type": "neoforge:components",
+            "items": "#cmr_test:granular",
+            "components": {
+              "minecraft:custom_data": {
+                "Marker": 7701
+              }
+            }
+          }
+        ]
+      },
+      "subtracted": {
+        "type": "neoforge:components",
+        "items": "#cmr_test:granular",
+        "components": {
+          "minecraft:repair_cost": 4
+        }
+      }
+    },
+    {
+      "item": "minecraft:soul_campfire"
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:diamond",
+        "count": 2,
+        "components": {
+          "minecraft:custom_data": {
+            "Marker": 7801
+          }
+        }
+      }
+    }
+  ]
+}

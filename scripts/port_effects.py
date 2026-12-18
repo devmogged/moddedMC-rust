@@ -1,6 +1,9 @@
-"""Link literal NeoForge effect holders to explicitly provided native dependencies."""
+"""Link item behavior and literal effect holders to explicitly trusted dependencies."""
 
-from port_items import NEO, Registrations
+from collections import Counter
+
+import port_item_profiles
+from port_items import NEO, Registrations, method_groups
 from port_jar import Release, identifier
 
 HOLDER = "Lnet/minecraft/core/Holder;"
@@ -9,6 +12,14 @@ KEY = "Lnet/minecraft/resources/ResourceKey;"
 CREATE = ("INVOKESTATIC", NEO, "create", f"({KEY}Ljava/lang/String;){REGISTER}")
 ADD = ("INVOKEVIRTUAL", NEO, "register",
        "(Ljava/lang/String;Ljava/util/function/Supplier;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
+
+
+class Providers(dict):
+    """Effect fields retain their mapping interface; verified class profiles are separate."""
+
+    def __init__(self):
+        super().__init__()
+        self.drinks = {}
 
 
 def declarations(methods, namespaces):
@@ -37,21 +48,36 @@ def declarations(methods, namespaces):
 
 
 def providers(jars, packages):
-    """Only matching Java IDs and explicitly trusted native packages may supply effects."""
+    """Only matching Java IDs and explicitly trusted packages may supply evidence."""
     from port_probe import java_ids
 
     native = {p.stem for p in packages if p.suffix == ".mmc"} - {"minecraft"}
-    result, seen, fields, ids = {}, set(), set(), set()
+    result, seen, fields, ids = Providers(), set(), set(), set()
+    classes = Counter()
     for path in jars:
         reg = Registrations()
         reg.markers = (b"MOB_EFFECT",)
-        release = Release(path, reg, normalize=False)
+        candidates = port_item_profiles.Candidates()
+
+        def visit(kind, name, raw):
+            reg(kind, name, raw)
+            candidates(kind, name, raw)
+
+        release = Release(path, visit, normalize=False)
         matching = java_ids(path) & native
         if not matching:
             raise ValueError(f"{path} requires a matching native --dependency")
         if overlap := seen & matching:
             raise ValueError(f"ambiguous dependency releases for {sorted(overlap)}")
         seen.update(matching)
+        classes.update(name for kind, name in release.hashes if kind == "class")
+        if candidates.classes and release.hashes.get(
+                ("class", port_item_profiles.CONSUMABLE + ".class")) == port_item_profiles.REVIEWED_PARENT:
+            methods, = method_groups([candidates], "--tables")
+            profiles = port_item_profiles.reviewed(methods, release.hashes)
+            if conflict := result.drinks.keys() & profiles.keys():
+                raise ValueError(f"ambiguous dependency item class {min(conflict)}")
+            result.drinks.update(profiles)
         for key, effect, factory in declarations(reg.methods(), matching):
             if key in fields or effect in ids:
                 raise ValueError(f"ambiguous effect registration {key} or {effect}")
@@ -61,6 +87,12 @@ def providers(jars, packages):
                 continue
             result[key] = dict(id=effect, owner=key[0], field=key[1], descriptor=key[2],
                                factory=factory, sha256=release.sha256)
+    # A second trusted JAR can still shadow a supported class or its parent.
+    if classes[port_item_profiles.CONSUMABLE + ".class"] != 1:
+        result.drinks.clear()
+    else:
+        result.drinks = {name: profile for name, profile in result.drinks.items()
+                         if classes[name + ".class"] == 1}
     return result
 
 
@@ -69,6 +101,13 @@ def bindings(providers, release):
     return {key: row["id"] for key, row in providers.items()
             if ("class", key[0] + ".class") not in release.hashes
             and ("class", row["factory"] + ".class") not in release.hashes}
+
+
+def drink_bindings(providers, release):
+    if ("class", port_item_profiles.CONSUMABLE + ".class") in release.hashes:
+        return {}
+    return {name: profile for name, profile in getattr(providers, "drinks", {}).items()
+            if ("class", name + ".class") not in release.hashes}
 
 
 def used(providers, items):

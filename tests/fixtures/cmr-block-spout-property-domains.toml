@@ -1,0 +1,37 @@
+# A horizontal property and a six-way property are not the same property.
+name = "cmr-block-spout-property-domains"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1120 1120 1135 1135
+await-cmd 30 ^Test passed$ && execute if loaded 1122 202 1122 if loaded 1134 202 1122
+cmd fill 1120 199 1120 1135 199 1135 minecraft:stone
+cmd fill 1120 200 1120 1135 204 1135 minecraft:air
+cmd setblock 1122 200 1122 minecraft:observer[facing=west,powered=false]
+cmd setblock 1122 202 1122 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}}]}
+cmd setblock 1128 200 1122 minecraft:observer[facing=up,powered=false]
+cmd setblock 1128 202 1122 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]}
+cmd setblock 1134 200 1122 minecraft:observer[facing=east,powered=false]
+cmd setblock 1134 202 1122 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:249}}}]}
+'''
+
+[machine.fluid_recipe]
+owner = "cmr:block_spout"
+tank = "Tanks[0].TankContent.Fluid"
+clock = "ProcessingTicks"
+fluid = "minecraft:water"
+capacity = 1000
+cost = 250
+input = "minecraft:observer"
+output = "minecraft:spruce_stairs"
+stations = [
+  {pos = [1122, 202, 1122], target = [1122, 200, 1122], amount = 750, block = "minecraft:observer[facing=west,powered=false]", result = "minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]"},
+  {pos = [1128, 202, 1122], target = [1128, 200, 1122], amount = 250, block = "minecraft:observer[facing=up,powered=false]", result = "minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]"},
+  {pos = [1134, 202, 1122], target = [1134, 200, 1122], amount = 249, block = "minecraft:observer[facing=east,powered=false]"},
+]
+
+[machine.checkpoint]
+datapack = "cmr-block-spout-property-domains"
+ticks = [25, 130]
+intermediate = 76
+idle = -1

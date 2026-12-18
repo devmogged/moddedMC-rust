@@ -1,0 +1,8 @@
+{
+  "moanimals:duck": {
+    "class": "net/spookly/moanimals/entity/Duck",
+    "carrier": "minecraft:parrot",
+    "eyes": 0.4675,
+    "egg": "moanimals:duck_spawn_egg"
+  }
+}

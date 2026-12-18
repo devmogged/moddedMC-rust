@@ -1,0 +1,27 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "type": "neoforge:difference",
+      "base": {
+        "item": "minecraft:dark_oak_log"
+      },
+      "subtracted": {
+        "type": "cmr_test:unimplemented_guard",
+        "item": "minecraft:dark_oak_log"
+      }
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "minecraft:water",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:stripped_spruce_log"
+      }
+    }
+  ]
+}

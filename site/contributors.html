@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contributor Analytics | moddedMC-rust</title>
+  <meta name="description" content="Complete Git history contributor analytics for moddedMC-rust: commits, line velocity, codebase areas, mods touched, daily heatmaps and activity rhythms.">
+  <meta name="theme-color" content="#181a38">
+  <meta property="og:image" content="https://devmogged.github.io/moddedMC-rust/assets/banner.png">
+  <meta property="og:title" content="Contributor Analytics | moddedMC-rust">
+  <meta property="og:description" content="Full-history contributor telemetry for moddedMC-rust with custom time ranges, interactive charts and codebase breakdowns.">
+  <link rel="icon" href="assets/apple-touch-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="analytics.js"></script>
+  <script type="module" src="contributors.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#contrib-dashboard">Skip to contributor analytics</a>
+  <header class="bar">
+    <nav aria-label="Main" class="wrap">
+      <a class="brand" href="index.html#top"><img src="assets/apple-touch-icon.png" width="48" height="48" alt=""><img src="assets/wordmark.png" width="184" height="22" alt="moddedMC-rust"></a>
+      <a href="index.html#play">Setup</a>
+      <a href="index.html#progress">Mod progress</a>
+      <a href="index.html#performance">Performance</a>
+      <a href="index.html#activity">Activity</a>
+      <a href="contributors.html" aria-current="page">Contributors</a>
+      <a class="github" href="https://github.com/devmogged/moddedMC-rust">GitHub <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12 12 2M3 2h9v9" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="wrap contrib-page" id="contrib-dashboard">
+      <header class="contrib-hero">
+        <div class="contrib-hero-copy">
+          <a class="contrib-back" href="index.html">&larr; Back to project overview</a>
+          <h1>Contributor analytics</h1>
+          <p id="contrib-status" role="status">Loading complete Git history statistics…</p>
+        </div>
+        <div class="contrib-hero-actions">
+          <button id="contrib-export-csv" class="button secondary contrib-btn" type="button" disabled>Export CSV</button>
+          <a class="button contrib-btn" href="contributors.json" download>Download JSON</a>
+        </div>
+      </header>
+
+      <div id="contrib-app" hidden>
+        <section class="contrib-dock" aria-label="Time range and contributor filters">
+          <div class="contrib-dock-row">
+            <div class="contrib-presets" id="contrib-presets" role="group" aria-label="Time range presets">
+              <button type="button" class="contrib-pill" data-range="all" aria-pressed="true">All history</button>
+              <button type="button" class="contrib-pill" data-range="90" aria-pressed="false">90d</button>
+              <button type="button" class="contrib-pill" data-range="30" aria-pressed="false">30d</button>
+              <button type="button" class="contrib-pill" data-range="14" aria-pressed="false">14d</button>
+              <button type="button" class="contrib-pill" data-range="7" aria-pressed="false">7d</button>
+              <button type="button" class="contrib-pill" data-range="2" aria-pressed="false">48h</button>
+              <button type="button" class="contrib-pill" data-range="1" aria-pressed="false">Today</button>
+            </div>
+            <div class="contrib-dates">
+              <label><span>From</span><input id="contrib-from" type="date"></label>
+              <label><span>To</span><input id="contrib-to" type="date"></label>
+              <span class="contrib-span-badge" id="contrib-span-badge"></span>
+            </div>
+          </div>
+          <div class="contrib-dock-row contrib-authors-row">
+            <span class="contrib-filter-label">Contributors</span>
+            <div class="contrib-author-pills" id="contrib-author-pills" role="group" aria-label="Filter by contributor"></div>
+          </div>
+        </section>
+
+        <section aria-label="Key metrics">
+          <dl class="contrib-kpis" id="contrib-kpis"></dl>
+        </section>
+
+        <section class="contrib-panel" aria-labelledby="timeline-h">
+          <div class="contrib-panel-head">
+            <div>
+              <h2 id="timeline-h">Activity &amp; code velocity</h2>
+              <p class="contrib-sub" id="contrib-timeline-sub"></p>
+            </div>
+            <div class="contrib-switches">
+              <div class="contrib-seg" id="contrib-metric-seg" role="group" aria-label="Chart metric">
+                <button type="button" data-metric="lines" aria-pressed="true">Lines (+/-)</button>
+                <button type="button" data-metric="net" aria-pressed="false">Net lines</button>
+                <button type="button" data-metric="commits" aria-pressed="false">Commits</button>
+                <button type="button" data-metric="files" aria-pressed="false">Files</button>
+              </div>
+              <div class="contrib-seg" id="contrib-gran-seg" role="group" aria-label="Chart granularity">
+                <button type="button" data-gran="daily" aria-pressed="true">Daily</button>
+                <button type="button" data-gran="weekly" aria-pressed="false">Weekly</button>
+                <button type="button" data-gran="cumulative" aria-pressed="false">Cumulative</button>
+              </div>
+            </div>
+          </div>
+          <div class="contrib-chart-shell">
+            <div id="contrib-timeline" class="contrib-timeline"></div>
+            <div id="contrib-tooltip" class="contrib-tooltip" hidden></div>
+          </div>
+          <div class="contrib-legend" id="contrib-legend"></div>
+        </section>
+
+        <section aria-labelledby="spotlight-h">
+          <div class="contrib-section-head">
+            <h2 id="spotlight-h">Contributors</h2>
+            <p class="contrib-sub">Click any contributor card to isolate their timeline, codebase areas, mods and rhythm.</p>
+          </div>
+          <div class="contrib-cards" id="contrib-cards"></div>
+        </section>
+
+        <section class="contrib-split" aria-label="Codebase breakdown">
+          <div class="contrib-panel">
+            <div class="contrib-panel-head">
+              <div>
+                <h2>Codebase areas</h2>
+                <p class="contrib-sub" id="contrib-areas-sub"></p>
+              </div>
+              <div class="contrib-seg" id="contrib-area-mode" role="group" aria-label="Area metric">
+                <button type="button" data-mode="lines" aria-pressed="true">Lines</button>
+                <button type="button" data-mode="files" aria-pressed="false">Files</button>
+              </div>
+            </div>
+            <div id="contrib-areas" class="contrib-bars"></div>
+            <h3 class="contrib-mini-h">Languages &amp; file types</h3>
+            <div id="contrib-langs" class="contrib-bars"></div>
+          </div>
+
+          <div class="contrib-panel">
+            <div class="contrib-panel-head">
+              <div>
+                <h2>Mods touched</h2>
+                <p class="contrib-sub" id="contrib-mods-sub"></p>
+              </div>
+              <button type="button" id="contrib-mods-toggle" class="contrib-link-btn" hidden>Show all</button>
+            </div>
+            <div id="contrib-mods" class="contrib-bars"></div>
+          </div>
+        </section>
+
+        <section class="contrib-panel" aria-labelledby="calendar-h">
+          <div class="contrib-panel-head">
+            <div>
+              <h2 id="calendar-h">Daily activity calendar</h2>
+              <p class="contrib-sub" id="contrib-calendar-sub"></p>
+            </div>
+            <div class="contrib-seg" id="contrib-cal-mode" role="group" aria-label="Calendar intensity metric">
+              <button type="button" data-mode="commits" aria-pressed="true">Commits</button>
+              <button type="button" data-mode="lines" aria-pressed="false">Lines</button>
+            </div>
+          </div>
+          <div id="contrib-calendar" class="contrib-calendar-wrap"></div>
+          <div class="contrib-cal-legend" aria-hidden="true">
+            <span>Less</span>
+            <i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i>
+            <span>More</span>
+          </div>
+        </section>
+
+        <section class="contrib-rhythm-grid" aria-label="Activity rhythm and commit sizes">
+          <div class="contrib-panel">
+            <h2>Day of week (UTC)</h2>
+            <p class="contrib-sub" id="contrib-weekday-sub"></p>
+            <div id="contrib-weekdays" class="contrib-vbars"></div>
+          </div>
+          <div class="contrib-panel">
+            <h2>Hour of day (UTC)</h2>
+            <p class="contrib-sub" id="contrib-hour-sub"></p>
+            <div id="contrib-hours" class="contrib-hours"></div>
+          </div>
+          <div class="contrib-panel">
+            <h2>Commit size distribution</h2>
+            <p class="contrib-sub">Non-merge commits by total text lines changed</p>
+            <div id="contrib-sizes" class="contrib-bars"></div>
+          </div>
+        </section>
+
+        <section class="contrib-panel" aria-labelledby="leaderboard-h">
+          <div class="contrib-panel-head">
+            <div>
+              <h2 id="leaderboard-h">Detailed leaderboard</h2>
+              <p class="contrib-sub">Click any column header to sort. All metrics reflect the active time range.</p>
+            </div>
+          </div>
+          <div class="contributor-table" tabindex="0" role="region" aria-label="Detailed contributor statistics (scroll horizontally if needed)">
+            <table class="contrib-table">
+              <thead>
+                <tr id="contrib-table-head">
+                  <th scope="col"><button type="button" data-sort="author">Contributor</button></th>
+                  <th scope="col"><button type="button" data-sort="commits">Commits</button></th>
+                  <th scope="col"><button type="button" data-sort="non_merge_commits">Non-merge</button></th>
+                  <th scope="col"><button type="button" data-sort="merges">Merges</button></th>
+                  <th scope="col"><button type="button" data-sort="additions">Additions</button></th>
+                  <th scope="col"><button type="button" data-sort="deletions">Deletions</button></th>
+                  <th scope="col"><button type="button" data-sort="net">Net lines</button></th>
+                  <th scope="col"><button type="button" data-sort="files">Files</button></th>
+                  <th scope="col"><button type="button" data-sort="active_days">Active days</button></th>
+                  <th scope="col"><button type="button" data-sort="commits_per_day">Commits/day</button></th>
+                  <th scope="col"><button type="button" data-sort="avg_commit">Avg lines/commit</button></th>
+                  <th scope="col"><button type="button" data-sort="streak">Longest streak</button></th>
+                  <th scope="col"><button type="button" data-sort="share">Share</button></th>
+                </tr>
+              </thead>
+              <tbody id="contrib-table-body"></tbody>
+              <tfoot id="contrib-table-foot"></tfoot>
+            </table>
+          </div>
+        </section>
+
+        <details class="method contrib-method">
+          <summary>How these contributor statistics are counted</summary>
+          <p>Computed directly from the complete public <code>main</code> Git history, independent of GitHub's 10,000-commit Insights limit. Dates and hours use UTC author timestamps, and known public account aliases are merged without exposing email addresses.</p>
+          <p>Commit counts include merge commits; line additions, deletions, files touched, commit size buckets, and codebase area/mod breakdowns are computed strictly from non-merge diffs with 50% rename detection so merges never double-count work. Binary file diffs and submodule histories are excluded from text line totals. Generated data and repeated edits count as line churn rather than unique authored code or hours worked.</p>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/apple-touch-icon.png" width="48" height="48" alt="">Back to top</a>
+    <a href="index.html">Overview</a>
+    <a href="contributors.html">Contributor analytics</a>
+    <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+    <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/PORTS.md">Port a mod</a>
+    <a href="https://github.com/devmogged/moddedMC-rust/blob/main/CONTRIBUTING.md">Contribute</a>
+    <a href="https://github.com/devmogged/moddedMC-rust/actions/workflows/pages.yml">Pages builds</a>
+    <p>Independent community project built on <a href="https://github.com/devmogged/mmc-engine">mmc-engine</a>, a fork of Pumpkin. Minecraft is a trademark of Mojang Studios. No affiliation with Mojang, Microsoft or Pumpkin. Visits are counted with <a href="https://posthog.com/docs/privacy/data-collection#cookieless-tracking">PostHog</a> without cookies.</p>
+  </footer>
+</body>
+</html>

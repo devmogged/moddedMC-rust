@@ -1,0 +1,90 @@
+# The same recipe ID changes price and output; an already paid quote stays old.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/new-age-held-quote-old new-age-held-quote-old
+datapack tests/fixtures/new-age-held-quote-new new-age-held-quote-new
+start
+cmd forceload add 2656 2672 2687 2687
+await-cmd 30 ^Test passed && execute if loaded 2666 100 2672 if loaded 2678 103 2672
+cmd datapack disable "file/new-age-held-quote-new"
+await 30 Disabling data pack.*new-age-held-quote-new
+cmd setblock 2670 100 2672 create:depot
+cmd setblock 2670 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2669 102 2672 create:creative_motor[facing=east]
+cmd setblock 2675 100 2672 create:depot
+cmd setblock 2675 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2674 102 2672 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2669 102 2672 Speed=16(?:\.0)? Stress= && kinetics 2669 102 2672
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2674 102 2672 Speed=16(?:\.0)? Stress= && kinetics 2674 102 2672
+cmd kinetics 2669 102 2672 128
+cmd kinetics 2674 102 2672 128
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2669 102 2672 Speed=128(?:\.0)? Stress= && kinetics 2669 102 2672
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2674 102 2672 Speed=128(?:\.0)? Stress= && kinetics 2674 102 2672
+await-cmd 8 new_age_kinetics 2670 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2670 102 2672
+await-cmd 8 new_age_kinetics 2675 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2675 102 2672
+cmd data merge block 2670 102 2672 {Energy:1000L}
+cmd summon minecraft:item 2670.5 101.5 2672.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+await-cmd 15 block data: 2000L$ && data get block 2670 102 2672 needed
+await-cmd 8 block data: 1000L$ && data get block 2670 102 2672 charged
+await-cmd 8 block data: "minecraft:amethyst_shard"$ && data get block 2670 100 2672 HeldItem.Item.id
+cmd datapack enable "file/new-age-held-quote-new" last
+await 30 Enabling data pack.*new-age-held-quote-new
+# A fresh admission must witness the new resource before checking the old one.
+cmd data merge block 2675 102 2672 {Energy:501L}
+cmd summon minecraft:item 2675.5 101.5 2672.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:lapis_lazuli"$ && data get block 2675 100 2672 HeldItem.Item.id
+await-cmd 8 block data: 282$ && data get block 2675 100 2672 HeldItem.Item.components."minecraft:custom_data".Proof
+await-cmd 8 block data: 1L$ && data get block 2675 102 2672 Energy
+await-cmd 8 block data: "minecraft:amethyst_shard"$ && data get block 2670 100 2672 HeldItem.Item.id
+await-cmd 8 block data: 1000L$ && data get block 2670 102 2672 charged
+cmd save-all flush
+stop
+start
+cmd forceload add 2656 2672 2687 2687
+await-cmd 30 ^Test passed && execute if loaded 2666 100 2672 if loaded 2678 103 2672
+await-cmd 15 block data: 1000L$ && data get block 2670 102 2672 charged
+await-cmd 8 block data: 2000L$ && data get block 2670 102 2672 needed
+cmd data merge block 2670 102 2672 {Energy:1001L}
+await-cmd 15 block data: "minecraft:quartz"$ && data get block 2670 100 2672 HeldItem.Item.id
+await-cmd 8 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 8 block data: 181$ && data get block 2670 100 2672 HeldItem.Item.components."minecraft:custom_data".Proof
+await-cmd 8 block data: 1L$ && data get block 2670 102 2672 Energy
+await-cmd 8 block data: 0L$ && data get block 2670 102 2672 charged
+# Cancelling a second real transport claim must return its 1000 FE even
+# when the 10,000-FE basic machine's available tank is independently full.
+cmd setblock 2680 100 2672 create:depot
+cmd setblock 2680 102 2672 create_new_age:basic_energiser[facing=east]
+cmd setblock 2679 102 2672 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2679 102 2672 Speed=16(?:\.0)? Stress= && kinetics 2679 102 2672
+cmd kinetics 2679 102 2672 128
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2679 102 2672 Speed=128(?:\.0)? Stress= && kinetics 2679 102 2672
+await-cmd 8 new_age_kinetics 2680 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2680 102 2672
+cmd data merge block 2680 102 2672 {Energy:1000L}
+cmd summon minecraft:item 2680.5 101.5 2672.5 {Item:{id:"minecraft:amethyst_shard",count:32},PickupDelay:32767s}
+await-cmd 15 block data: 16000L$ && data get block 2680 102 2672 needed
+await-cmd 8 block data: 1000L$ && data get block 2680 102 2672 charged
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2680 100 2672 minecraft:air
+cmd data merge block 2680 102 2672 {Energy:10000L}
+await-cmd 8 block data: 10000L$ && data get block 2680 102 2672 Energy
+await-cmd 8 block data: 1000L$ && data get block 2680 102 2672 charged
+cmd tick step 20
+await-cmd 10 block data: 0L$ && data get block 2680 102 2672 charged
+await-cmd 8 block data: 10000L$ && data get block 2680 102 2672 Energy
+await-cmd 8 block data: 1000L$ && data get block 2680 102 2672 HeldEnergyRefund
+cmd save-all flush
+stop
+start
+cmd forceload add 2656 2672 2687 2687
+await-cmd 30 ^Test passed$ && execute if loaded 2666 100 2672 if loaded 2680 102 2672
+await-cmd 8 block data: 10000L$ && data get block 2680 102 2672 Energy
+await-cmd 8 block data: 1000L$ && data get block 2680 102 2672 HeldEnergyRefund
+await-cmd 8 ^Test passed$ && execute if block 2680 100 2672 minecraft:air
+# The first 750-FE room consumes only that part of saved credit; the
+# second drain receives the last 250 and cannot replay the retired credit.
+cmd data merge block 2680 102 2672 {Energy:9250L}
+await-cmd 12 ^Test passed$ && execute if data block 2680 102 2672 {Energy:10000L,HeldEnergyRefund:250L}
+cmd data merge block 2680 102 2672 {Energy:9000L}
+await-cmd 12 ^Test passed$ && execute if data block 2680 102 2672 {Energy:9250L,charged:0L} unless data block 2680 102 2672 HeldEnergyRefund
+reject (?i)panicked|trapped|failed to register|dependencies missing
+stop

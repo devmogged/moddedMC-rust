@@ -265,7 +265,7 @@ fn presentation_generation() -> u64 {
         .map_or(0, |resources| resources.generation())
 }
 
-fn item_is_upright(item: &Value) -> bool {
+pub(crate) fn item_is_upright(item: &Value) -> bool {
     directly_upright(item)
         || (UPRIGHT_REMAINDERS.load(Ordering::Relaxed)
             && upright_remainder(item).is_some_and(|remainder| directly_upright(&remainder)))

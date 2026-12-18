@@ -57,6 +57,70 @@ if ([Console]::ReadLine() -ne 'stop') { exit 1 }
             Write-Host "$mode/$name staged and reported SHA256 $actual"
         }
     }
+    $driver = Join-Path $PSScriptRoot 'survival-playthrough.ps1'
+    $artifacts = @{ Harness = $shell; ServerJar = $shell; Subject = $shell; Bot = $shell }
+    try {
+        & $driver @artifacts -Stage enchanting
+        throw 'Headless enchanting silently passed'
+    } catch {
+        if ($_.Exception.Message -notmatch 'enchanting requires -Client') { throw }
+    }
+
+    # Exercise an actual restart-stage dispatch outside the old allowlist.
+    # Intercept the child command here; the real scenario runner is tested below.
+    $dispatch = @{ folder = $null; count = 0 }
+    function powershell.exe {
+        $path = $args[[array]::IndexOf($args, '-Scenario') + 1]
+        $dispatch.folder = Split-Path $path -Parent
+        $dispatch.count = $args[[array]::IndexOf($args, '-RequiredMmcCount') + 1]
+        $global:LASTEXITCODE = 0
+    }
+    try {
+        & $driver @artifacts -Stage villager-trade -Mods $defaults
+        if ($dispatch.count -ne 2) { throw 'Restart stage omitted its two-package guard' }
+    } finally {
+        if ($dispatch.folder -and (Split-Path $dispatch.folder -Parent) -eq (Join-Path $root 'run/survival-playthrough') -and
+            (Split-Path $dispatch.folder -Leaf) -match '^\d{8}-\d{6}-[a-f0-9]{8}$') {
+            Remove-Item -LiteralPath $dispatch.folder -Recurse -Force
+        }
+    }
+
+    # A good first boot cannot cover a missing or substituted package on
+    # restart. Checking the package list must leave the fixture's cursor intact.
+    @('start', 'expect moddedmc: loaded sample ', 'stop') * 2 | Set-Content -LiteralPath $scenario
+    $stub = @'
+$second = Test-Path -LiteralPath 'booted'
+'yes' | Set-Content -LiteralPath 'booted'
+$mode = if ($second) { 'MODE' } else { 'pass' }
+[Console]::WriteLine('moddedmc: loaded sample 1.0 from mods/sample.mmc')
+if ($mode -ne 'missing') {
+    $file = if ($mode -eq 'wrong') { 'other.mmc' } else { 'extra.mmc' }
+    [Console]::WriteLine("moddedmc: loaded extra 1.0 from mods/$file")
+}
+$count = if ($mode -eq 'total') { 1 } else { 2 }
+[Console]::WriteLine("moddedmc: loaded $count mods in 1ms")
+[Console]::WriteLine('Started server; took 0s')
+if ([Console]::ReadLine() -ne 'stop') { exit 1 }
+if ($mode -eq 'inactive') { [Console]::WriteLine('moddedmc: extra failed to register (code 1); its content is disabled') }
+'@
+    $failures = @{
+        missing = 'Missing packages: extra\.mmc'
+        wrong = 'Unexpected or repeated package: other\.mmc'
+        total = 'Expected 2 loaded mods this boot'
+        inactive = 'moddedmc: extra failed to register'
+    }
+    foreach ($mode in 'pass', 'missing', 'wrong', 'total', 'inactive') {
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub.Replace('MODE', $mode)))
+        $options = @{
+            Scenario = $scenario; RunDir = "$relative/boot-$mode"; Exe = $shell
+            ExeArgs = "-NoProfile -EncodedCommand $encoded"; ModsDirectory = $defaults
+            RequiredMmcCount = 2; NoCache = $true
+        }
+        $report = @(& (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1)
+        if ($mode -eq 'pass' -and $LASTEXITCODE -eq 0 -and @($report -match 'ok: .*loaded sample ').Count -eq 2) { continue }
+        if ($mode -ne 'pass' -and $LASTEXITCODE -eq 1 -and ($report -match "FAIL: $($failures[$mode])")) { continue }
+        throw "Unexpected registration result for ${mode}: $report"
+    }
     Write-Host 'scenario mod staging test passed'
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

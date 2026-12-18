@@ -643,6 +643,14 @@ pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
     ensure_agent_locked(&app, &dir, false).await
 }
 
+/// Move the last agent log aside so the new run does not erase the output that explains a crash.
+/// Best effort: if the move fails, the new log simply replaces the old one as before.
+fn keep_previous_log(log: &Path) {
+    let mut old = log.as_os_str().to_owned();
+    old.push(".old");
+    let _ = std::fs::rename(log, old);
+}
+
 async fn ensure_agent_locked(app: &AppHandle, dir: &Path, replaced: bool) -> Result<(), String> {
     if agent_up().await {
         let Some(installed) = installed(dir).await else {
@@ -679,7 +687,9 @@ async fn ensure_agent_locked(app: &AppHandle, dir: &Path, replaced: bool) -> Res
     if !agent.is_file() {
         return Err("The server files aren't installed yet.".into());
     }
-    let log = std::fs::File::create(dir.join("agent.log")).map_err(|e| e.to_string())?;
+    let log_path = dir.join("agent.log");
+    keep_previous_log(&log_path);
+    let log = std::fs::File::create(&log_path).map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(&agent);
     command
@@ -720,4 +730,26 @@ pub async fn agent_shutdown() {
         .timeout(Duration::from_secs(3))
         .send()
         .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn previous_agent_log_is_kept_when_agent_restarts() {
+        let dir = std::env::temp_dir().join(format!("mmc-agent-log-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("agent.log");
+        std::fs::write(&log, "previous run: crash reason").unwrap();
+
+        keep_previous_log(&log);
+        std::fs::File::create(&log).unwrap();
+
+        let kept = std::fs::read_to_string(dir.join("agent.log.old")).unwrap();
+        let fresh = std::fs::read_to_string(&log).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(kept, "previous run: crash reason");
+        assert_eq!(fresh, "");
+    }
 }

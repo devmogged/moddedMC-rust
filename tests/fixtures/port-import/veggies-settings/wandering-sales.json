@@ -1,0 +1,86 @@
+{
+  "sha256": "0bc502a2aa6816ceadce6192f159e2472aced936fa2b6375d03fc609190f90d0",
+  "handlers": {
+    "net/mehdinoui/veggiesdelight/common/event/ModVillagerEvents.onWandererTrades(Lnet/neoforged/neoforge/event/village/WandererTradesEvent;)V": {
+      "method_sha256": "d2320f20be85e451fda22842d6f3b1ae591f8049286041827f928b5ea62a719f",
+      "pool": "common",
+      "source_pool": "getGenericTrades",
+      "guard": "net/mehdinoui/veggiesdelight/Configuration.ENABLE_WANDERING_TRADER_SELLS:Lnet/neoforged/neoforge/common/ModConfigSpec$BooleanValue;",
+      "requires": true,
+      "offers": [
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.BELLPEPPER_SEEDS:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.BROCCOLI_SEEDS:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.CAULIFLOWER_SEEDS:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.GARLIC_CLOVE:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.SWEET_POTATO:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.TURNIP_SEEDS:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.ZUCCHINI_SEEDS:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        },
+        {
+          "cost": "minecraft:emerald",
+          "cost_count": 1,
+          "result_field": "net/mehdinoui/veggiesdelight/common/registry/ModItems.DANDELION_LEAF:Lnet/neoforged/neoforge/registries/DeferredItem;",
+          "result_count": 1,
+          "max_uses": 12,
+          "xp": 1,
+          "price_multiplier": 0.05
+        }
+      ]
+    }
+  }
+}

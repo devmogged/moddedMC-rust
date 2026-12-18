@@ -1,0 +1,57 @@
+name = "cmr-fan-predicates"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd tp tester 2174.5 100 2172.5 0 0
+cmd forceload add 2167 2168 2184 2196
+await-cmd 30 Test passed && execute if loaded 2167 99 2168 if loaded 2184 104 2192
+cmd fill 2167 99 2168 2184 99 2192 minecraft:stone
+cmd fill 2167 100 2168 2184 104 2192 minecraft:air
+cmd setblock 2170 101 2172 create:creative_motor[facing=east]
+cmd setblock 2171 101 2172 create:encased_fan[facing=east]
+cmd setblock 2172 101 2172 minecraft:soul_campfire[lit=true]
+cmd setblock 2174 100 2172 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2172
+cmd setblock 2170 101 2176 create:creative_motor[facing=east]
+cmd setblock 2171 101 2176 create:encased_fan[facing=east]
+cmd setblock 2172 101 2176 minecraft:campfire[lit=true]
+cmd setblock 2174 100 2176 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2176
+cmd setblock 2170 101 2180 create:creative_motor[facing=east]
+cmd setblock 2171 101 2180 create:encased_fan[facing=east]
+cmd setblock 2172 101 2180 minecraft:campfire[lit=true]
+cmd setblock 2174 100 2180 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2180
+cmd setblock 2170 101 2184 create:creative_motor[facing=east]
+cmd setblock 2171 101 2184 create:encased_fan[facing=east]
+cmd setblock 2172 101 2184 minecraft:campfire[lit=true]
+cmd setblock 2174 100 2184 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2184
+cmd setblock 2170 101 2188 create:creative_motor[facing=east]
+cmd setblock 2171 101 2188 create:encased_fan[facing=east]
+cmd setblock 2172 101 2188 minecraft:campfire[lit=true]
+cmd setblock 2174 100 2188 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2188
+cmd setblock 2170 101 2192 create:creative_motor[facing=east]
+cmd setblock 2171 101 2192 create:encased_fan[facing=east]
+cmd setblock 2172 101 2192 minecraft:campfire[lit=true]
+cmd setblock 2174 100 2192 create:depot
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2192
+'''
+
+[machine.catalyst]
+carrier = "create:depot"
+held = "HeldItem.Item"
+buffer = "OutputBuffer.Items"
+datapack = "cmr-fan-predicates"
+# Unsupported predicate yields to haunting; strict extra component and
+# wrong marker retain. Partial allows extra repair cost, not extra
+# custom-data fields. Strict scales an exact match.
+stations = [
+  { pos=[2174,100,2172], site=[2172,101,2172], block="minecraft:soul_campfire[lit=true]", input="minecraft:sand", count=2, output="minecraft:soul_sand", per_input=1 },
+  { pos=[2174,100,2176], site=[2172,101,2176], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=1, marker=9001, repair=3, retain=true },
+  { pos=[2174,100,2180], site=[2172,101,2180], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=1, marker=9003, retain=true },
+  { pos=[2174,100,2184], site=[2172,101,2184], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=3, marker=9002, repair=4, output="minecraft:iron_ingot", per_input=1, result_marker=7202 },
+  { pos=[2174,100,2188], site=[2172,101,2188], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=1, marker=9002, detail=31, retain=true },
+  { pos=[2174,100,2192], site=[2172,101,2192], block="minecraft:campfire[lit=true]", input="minecraft:potato", count=2, marker=9001, output="minecraft:gold_ingot", per_input=2, result_marker=7201 },
+]

@@ -23,6 +23,7 @@ use serde_json::Value as Json;
 
 mod arm_deposit;
 mod particles;
+mod refuel;
 mod shared_tank;
 mod visuals;
 
@@ -379,6 +380,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::CompareState)?;
     api.require_extension(content::WorldExtension::ContentEntityReplacement)?;
     api.require_comparator_output()?;
+    refuel::require()?;
     let stacks = stacks::require()?;
     stacks.require_extension(StacksExtension::Fuel)?;
     interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
@@ -705,10 +707,10 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             consume = true;
             filled_bucket = true;
         } else {
-            let Some(held) = held else {
+            let Some(held) = held.as_deref() else {
                 return BlockUseResult::Pass;
             };
-            let Some(fuel) = solid_recipe(id, &held) else {
+            let Some(fuel) = solid_recipe(id, held) else {
                 return BlockUseResult::Pass;
             };
             if !burner.insert_fuel(fuel, true) {
@@ -716,42 +718,22 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             }
             remainder = CRAFTING
                 .get()
-                .and_then(|api| api.remainder(&held))
+                .and_then(|api| api.remainder(held))
                 .unwrap_or_default();
             spec.heat = burner.heat();
             consume = true;
             solid_fuel = true;
         }
     }
-    let mut expected = data.clone();
-    burner.save(&mut expected);
-    if !commit(args.world, args.position, &old, data, &burner, spec) {
-        return BlockUseResult::Fail;
-    }
     if consume && !args.creative {
-        let spent = if remainder.is_empty() {
-            args.stack.shrink(1);
-            true
-        } else if args.stack.count() == 1 {
-            args.stack.write(&remainder)
-        } else if args.give(&remainder) {
-            args.stack.shrink(1);
-            true
-        } else {
-            false
+        let Some(held) = held.as_deref() else {
+            return BlockUseResult::Fail;
         };
-        if !spent {
-            if let Some(current) = args.world.entity_snapshot(args.position)
-                && current.incarnation == old.incarnation
-                && Some(current.state) == spec.state()
-                && fastnbt::from_bytes::<Tag>(&current.nbt).ok().as_ref() == Some(&expected)
-                && args.world.compare_entity(args.position, &current, &old.nbt)
-            {
-                args.world
-                    .compare_state(args.position, current.state, old.state);
-            }
+        if refuel::commit(args, &old, data, &burner, spec, held, &remainder).is_none() {
             return BlockUseResult::Fail;
         }
+    } else if !commit(args.world, args.position, &old, data, &burner, spec) {
+        return BlockUseResult::Fail;
     }
     if id == "create:creative_blaze_cake" {
         let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);

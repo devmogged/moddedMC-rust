@@ -1,0 +1,15 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "andesite",
+    "#c:nuggets/iron"
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:quartz",
+        "count": 1
+      }
+    }
+  ]
+}

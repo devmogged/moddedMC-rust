@@ -12,7 +12,7 @@ use crate::{
     inventory::{Compound, decode_stack},
 };
 
-const DECORATION_TABLE: &str = "sophisticatedstorage:decoration_table";
+pub(crate) const DECORATION_TABLE: &str = "sophisticatedstorage:decoration_table";
 const TABLE_MODEL: &str = "sophisticatedstorage:block/decoration_table";
 const TABLE_TEMPLATE: &str = "minecraft:crafting_table";
 const TABLE_SHAPE: &[ShapeBox] = &[

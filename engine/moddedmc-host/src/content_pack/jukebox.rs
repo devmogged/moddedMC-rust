@@ -1,8 +1,8 @@
 //! Assets reachable from the jukebox song definitions in loaded native mods.
 
 use super::{
-    BTreeMap, BTreeSet, HashMap, HashSet, Pack, PathBuf, Value, io, read_shipped_asset,
-    shipped_asset, sound_id, sound_references,
+    AssetRoot, BTreeMap, BTreeSet, HashMap, HashSet, MAX_ASSET, Pack, Value, io,
+    read_shipped_asset, read_shipped_file, shipped_asset, sound_id, sound_references,
 };
 
 impl Pack {
@@ -23,7 +23,7 @@ impl Pack {
         )
     }
 
-    pub(super) fn jukebox_assets(&mut self, roots: &[PathBuf]) -> io::Result<()> {
+    pub(super) fn jukebox_assets(&mut self, roots: &[AssetRoot]) -> io::Result<()> {
         let songs = mod_songs(roots);
         let mut sounds = Vec::new();
         let mut descriptions = BTreeMap::<_, HashSet<_>>::new();
@@ -107,13 +107,18 @@ impl Pack {
     }
 }
 
-fn mod_songs(roots: &[PathBuf]) -> BTreeMap<(String, String), Value> {
+fn mod_songs(roots: &[AssetRoot]) -> BTreeMap<(String, String), Value> {
     let mut songs = BTreeMap::new();
     // Match Pumpkin's directory aliases and last-pack-wins order.
     for root in roots {
         for directory in ["jukebox_song", "jukebox_songs"] {
             let mut ids = BTreeSet::new();
-            crate::resources::list_in_root(root, directory, &mut ids);
+            match root {
+                AssetRoot::Dir(dir) => crate::resources::list_in_root(dir, directory, &mut ids),
+                AssetRoot::Mmc(archive) => {
+                    crate::resources::list_in_paths(archive.data_paths(), directory, &mut ids);
+                }
+            }
             for id in ids {
                 let Some((namespace, path)) = id.split_once(':') else {
                     continue;
@@ -124,10 +129,17 @@ fn mod_songs(roots: &[PathBuf]) -> BTreeMap<(String, String), Value> {
                 else {
                     continue;
                 };
-                let file = root.join("data").join(namespace).join(path);
-                if let Some(song) =
-                    read_shipped_asset(&file).and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                {
+                let bytes = match root {
+                    AssetRoot::Dir(dir) => {
+                        let file = dir.join("data").join(namespace).join(path);
+                        read_shipped_file(&file)
+                    }
+                    AssetRoot::Mmc(archive) => {
+                        let rel = format!("data/{namespace}/{path}");
+                        archive.read_entry_capped(&rel, MAX_ASSET)
+                    }
+                };
+                if let Some(song) = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
                     songs.insert((namespace.to_owned(), name.to_owned()), song);
                 }
             }

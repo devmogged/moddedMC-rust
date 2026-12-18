@@ -145,7 +145,7 @@ def module(chosen):
     return "\n".join(lines).encode()
 
 
-def scenario(package, chosen):
+def scenario(package, chosen, *, restart=False):
     """Exercise each reviewed egg, or use the registered species factory directly."""
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
         raise ValueError("invalid package name")
@@ -156,7 +156,7 @@ def scenario(package, chosen):
     lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty normal",
              "cmd gamerule minecraft:spawn_mobs false", "cmd time set midnight",
              f"cmd forceload add 1024 1024 {corner} {corner}"]
-    spawns, checks = [], []
+    spawns, checks, saved = [], [], []
     for i, (key, row) in enumerate(chosen.items()):
         x, z = 1031 + 16 * (i % width), 1032 + 16 * (i // width)
         lines.extend([f"# @case {key} spawn setup",
@@ -176,15 +176,25 @@ def scenario(package, chosen):
                          for name, value in row.get("release_attributes", {}).items())
         attributes = f",attributes:[{attrs}]" if attrs else ""
         carrier = f'type={row["carrier"]},' if "carrier" in row else ""
-        mob = (f'{carrier}x={x}.5,y=153,z={z}.5,distance=..5,'
-               f'nbt={{data:{{moddedmc:{{mob:"{key}"}}}}{attributes}}}')
+        species = f'data:{{moddedmc:{{mob:"{key}"}}}}'
+        identity = f'nbt={{{species}{attributes}}}'
+        mob = f'{carrier}x={x}.5,y=153,z={z}.5,distance=..5,{identity}'
         checks.extend([f"# @case {key} spawn check", f"await-cmd 5 ^Test passed && execute if entity @e[{mob}]"])
+        if restart:
+            # Pin the individual before unfreezing. The restored mob may have moved.
+            checks.extend([f"cmd tag @e[{mob}] add port_spawned", "await 5 Added tag"])
+            saved.extend([f"# @case {key} spawn reload",
+                          rf"await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=port_spawned,{carrier}{identity}]",
+                          rf"await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[nbt={{{species}}}]"])
         if row["fire_immune"]:
             checks.extend([f"cmd damage @e[{mob},limit=1] 5 minecraft:in_fire",
                            "await 5 ^Target is invulnerable to the given damage type"])
     lines.extend(["# @shared setup", "cmd tick freeze", "await 10 The game is frozen", *spawns,
-                  "# @shared setup", "cmd tick step 5", *checks, "# @shared cleanup", "cmd tick unfreeze",
-                  r"reject (?i)panicked|trapped|failed to register", "stop", ""])
+                  "# @shared setup", "cmd tick step 5", *checks, "# @shared cleanup", "cmd tick unfreeze"])
+    if restart:
+        lines.extend(["stop", "start", f"cmd forceload add 1024 1024 {corner} {corner}", *saved, "# @shared cleanup"])
+    reject = "reject-log" if restart else "reject"
+    lines.extend([f"{reject} (?i)panicked|trapped|failed to register", "stop", ""])
     return "\n".join(lines).encode()
 
 
@@ -219,7 +229,7 @@ def run(args):
     if args.scenario:
         if args.scenario.exists() or args.scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt scenario without --eat")
-        files[args.scenario] = scenario(args.port.name, chosen)
+        files[args.scenario] = scenario(args.port.name, chosen, restart=args.entity_restart)
     changes = port_jar.changed_files(files, previous, not args.check)
     if args.check:
         return int(bool(changes))

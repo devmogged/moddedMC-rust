@@ -1,17 +1,13 @@
 //! CMR 1.2.1-fix1 block-spouting recipe and timer behavior.
-use moddedmc_api::{content::Content, resources::Resources};
+use std::{collections::HashSet, sync::Arc};
+
+use super::{processing_ingredient::ItemInput, processing_output::ProcessingOutput};
+use moddedmc_api::{content::Content, resources::Resources, stacks::ItemStacks, tags::Tags};
 use serde_json::Value;
 
 pub const CAPACITY_MB: u32 = 1000;
 pub const PROCESSING_TICKS: i32 = 100;
 const RECIPE_DIRECTORY: &str = "recipe";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ItemIngredient {
-    Item(String),
-    Tag(String),
-    Items(Vec<String>),
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FluidIngredient {
@@ -22,96 +18,61 @@ pub enum FluidIngredient {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     pub id: String,
-    pub count: u32,
     pub chance: f32,
-    pub components: Option<Value>,
+    pub stack: Arc<[u8]>,
     pub is_block: bool,
 }
 
 impl Output {
-    fn roll(&self, random: &mut Random) -> Option<OutputStack> {
-        (random.next_float() < self.chance).then(|| OutputStack {
-            id: self.id.clone(),
-            count: self.count,
-            components: self.components.clone(),
-        })
+    fn roll(&self, random: &mut Random) -> Option<&Self> {
+        (random.next_float() < self.chance).then_some(self)
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct OutputStack {
-    pub id: String,
-    pub count: u32,
-    pub components: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
     pub id: String,
-    pub input: ItemIngredient,
+    input: Arc<HashSet<String>>,
     pub fluid: FluidIngredient,
     pub fluid_mb: u32,
     pub results: Vec<Output>,
 }
 
 impl Recipe {
-    pub fn parse(id: &str, bytes: &[u8], is_block: impl Fn(&str) -> bool) -> Option<Self> {
+    fn parse(
+        id: &str,
+        bytes: &[u8],
+        content: Content,
+        tags: Tags,
+        stacks: ItemStacks,
+    ) -> Option<Self> {
         let json: Value = serde_json::from_slice(bytes).ok()?;
         if json.get("type")?.as_str()? != "cmr:block_spouting" {
             return None;
         }
-        let ingredients = json.get("ingredients")?.as_array()?;
-        let mut input = None;
-        let mut fluid = None;
-        let mut fluid_mb = 0;
-        for ingredient in ingredients {
-            if ingredient.get("type").and_then(Value::as_str) == Some("fluid_stack") {
-                let amount = ingredient.get("amount")?.as_u64()?;
-                if amount == 0 || amount > u32::MAX as u64 {
-                    return None;
-                }
-                fluid_mb = amount as u32;
-                fluid = if let Some(id) = ingredient.get("fluid").and_then(Value::as_str) {
-                    Some(FluidIngredient::Fluid(id.to_owned()))
-                } else {
-                    ingredient
-                        .get("tag")
-                        .and_then(Value::as_str)
-                        .map(|tag| FluidIngredient::Tag(tag.to_owned()))
-                };
-            } else if input.is_none() {
-                input = parse_item_ingredient(ingredient);
-            }
-        }
-        let input = input?;
-        let fluid = fluid?;
+        let (raw_input, fluid, fluid_mb) = parse_ingredients(json.get("ingredients")?)?;
+        // The release's testBlock constructs the block item's default stack.
+        // Resolve its effective components once, not on every automatic tick.
+        let input = ItemInput::parse(
+            item_source(raw_input)?,
+            &|tag| tags.values("item", tag),
+            stacks,
+        )?
+        .matching_defaults(stacks)?
+        .into();
         let raw_results = json.get("results")?.as_array()?;
         if raw_results.is_empty() {
             return None;
         }
         let mut results = Vec::with_capacity(raw_results.len());
         for raw in raw_results {
-            let item = raw.get("item")?;
-            let item = if let Some(id) = item.as_str() {
-                (id, 1, None)
-            } else {
-                let id = item.get("id")?.as_str()?;
-                let count = item.get("count").and_then(Value::as_u64).unwrap_or(1);
-                if count == 0 || count > i32::MAX as u64 {
-                    return None;
-                }
-                (id, count as u32, item.get("components").cloned())
-            };
-            let chance = raw.get("chance").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-            if !chance.is_finite() || !(0.0..=1.0).contains(&chance) {
-                return None;
-            }
+            let output = ProcessingOutput::parse(raw)?;
+            let stack = output.encode(stacks)?;
             results.push(Output {
-                id: item.0.to_owned(),
-                count: item.1,
-                chance,
-                components: item.2,
-                is_block: is_block(item.0),
+                is_block: content.state(&output.id).is_some(),
+                id: output.id,
+                chance: output.chance,
+                stack: stack.into(),
             });
         }
         Some(Self {
@@ -129,11 +90,7 @@ impl Recipe {
         fluid: &Fluid,
         contains_tag: &impl Fn(&str, &str, &str) -> bool,
     ) -> bool {
-        let item_matches = match &self.input {
-            ItemIngredient::Item(id) => id == block_item,
-            ItemIngredient::Tag(tag) => contains_tag("item", tag, block_item),
-            ItemIngredient::Items(items) => items.iter().any(|id| id == block_item),
-        };
+        let item_matches = self.input.contains(block_item);
         let fluid_matches = match &self.fluid {
             FluidIngredient::Fluid(id) => id == &fluid.id,
             FluidIngredient::Tag(tag) => contains_tag("fluid", tag, &fluid.id),
@@ -142,20 +99,68 @@ impl Recipe {
     }
 }
 
-fn parse_item_ingredient(value: &Value) -> Option<ItemIngredient> {
-    if let Some(id) = value.get("item").and_then(Value::as_str) {
-        return Some(ItemIngredient::Item(id.to_owned()));
+// The released recipe takes one item and one sized fluid. Do not treat
+// a codec we cannot evaluate as an unconditional item or a free catalyst.
+fn parse_ingredients(raw: &Value) -> Option<(&Value, FluidIngredient, u32)> {
+    let [left, right] = raw.as_array()?.as_slice() else {
+        return None;
+    };
+    match (parse_fluid(left), parse_fluid(right)) {
+        (Some((fluid, amount)), None) => Some((right, fluid, amount)),
+        (None, Some((fluid, amount))) => Some((left, fluid, amount)),
+        _ => None,
     }
-    if let Some(tag) = value.get("tag").and_then(Value::as_str) {
-        return Some(ItemIngredient::Tag(tag.to_owned()));
+}
+
+fn parse_fluid(raw: &Value) -> Option<(FluidIngredient, u32)> {
+    if raw.as_object()?.len() != 3 {
+        return None;
     }
-    let items = value
-        .get("items")?
-        .as_array()?
-        .iter()
-        .map(|item| item.as_str().map(str::to_owned))
-        .collect::<Option<Vec<_>>>()?;
-    (!items.is_empty()).then_some(ItemIngredient::Items(items))
+    let amount = u32::try_from(raw.get("amount")?.as_u64()?).ok()?;
+    if !(1..=CAPACITY_MB).contains(&amount) {
+        return None;
+    }
+    let fluid = match raw.get("type")?.as_str()? {
+        "neoforge:single" | "fluid_stack" if raw.get("fluid").is_some() => {
+            FluidIngredient::Fluid(resource(raw.get("fluid")?.as_str()?)?)
+        }
+        "neoforge:tag" | "fluid_tag" | "fluid_stack" => {
+            FluidIngredient::Tag(resource(raw.get("tag")?.as_str()?)?)
+        }
+        _ => return None,
+    };
+    Some((fluid, amount))
+}
+
+fn resource(id: &str) -> Option<String> {
+    if id.is_empty() || matches!(id, "air" | "minecraft:air" | "minecraft:empty") {
+        return None;
+    }
+    Some(if id.contains(':') {
+        id.into()
+    } else {
+        format!("minecraft:{id}")
+    })
+}
+
+fn item_source(raw: &Value) -> Option<&Value> {
+    // Older native fixtures allowed {"items":[...]}. It stands for the
+    // list of literal IDs, not a NeoForge type or a component holder set.
+    if raw.as_object().is_some_and(|fields| fields.len() == 1)
+        && let Some(items) = raw.get("items")
+    {
+        let items = items.as_array()?;
+        if items.is_empty()
+            || !items.iter().all(|item| {
+                item.as_str()
+                    .is_some_and(|id| !id.is_empty() && !id.starts_with('#'))
+            })
+        {
+            return None;
+        }
+        return raw.get("items");
+    }
+    Some(raw)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -167,7 +172,12 @@ pub struct RecipeBook {
 impl RecipeBook {
     /// None means datapacks have not loaded yet. Invalid recipe files are skipped like
     /// Minecraft's recipe manager, while sorted resource order remains the match order.
-    pub fn load(resources: Resources, content: Content) -> Option<Self> {
+    pub fn load(
+        resources: Resources,
+        content: Content,
+        tags: Tags,
+        stacks: ItemStacks,
+    ) -> Option<Self> {
         let generation = resources.generation();
         if generation == 0 {
             return None;
@@ -177,7 +187,7 @@ impl RecipeBook {
             .into_iter()
             .filter_map(|id| {
                 let bytes = resources.read(&id)?;
-                Recipe::parse(&id, &bytes, |item| content.state(item).is_some())
+                Recipe::parse(&id, &bytes, content, tags, stacks)
             })
             .collect();
         Some(Self {
@@ -247,7 +257,7 @@ pub struct BlockSpout {
 pub struct Completed {
     /// None transforms the target to air; a block output uses its default state.
     pub block: Option<String>,
-    pub drops: Vec<OutputStack>,
+    pub drops: Vec<Arc<[u8]>>,
     /// Liquid actually consumed. Java can finish even if the tank was drained after matching.
     pub fluid_consumed_mb: u32,
 }
@@ -313,7 +323,7 @@ impl BlockSpout {
                 .first()
                 .and_then(|output| output.roll(random));
             let block = if first_is_block {
-                first.map(|output| output.id)
+                first.map(|output| output.id.clone())
             } else {
                 None
             };
@@ -322,6 +332,7 @@ impl BlockSpout {
                 .iter()
                 .skip(usize::from(first_is_block))
                 .filter_map(|output| output.roll(random))
+                .map(|output| Arc::clone(&output.stack))
                 .collect();
             let drained = fluid.amount_mb.min(recipe.fluid_mb);
             fluid.consume(recipe.fluid_mb);
@@ -343,5 +354,76 @@ impl BlockSpout {
             effect.started = true;
         }
         effect
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn sized_fluid_and_typed_item_roles_are_order_independent() {
+        let item = json!({"type":"neoforge:intersection","children":[
+            {"item":"cobblestone"},
+            {"type":"neoforge:components","items":["cobblestone"],"components":{"minecraft:max_stack_size":64}}
+        ]});
+        for kind in ["neoforge:single", "fluid_stack"] {
+            let water = json!({"type":kind,"fluid":"water","amount":250});
+            for row in [json!([item, water]), json!([water, item])] {
+                let (input, fluid, amount) = parse_ingredients(&row).unwrap();
+                assert_eq!(input, &item);
+                assert_eq!(fluid, FluidIngredient::Fluid("minecraft:water".into()));
+                assert_eq!(amount, 250);
+            }
+        }
+        for kind in ["neoforge:tag", "fluid_stack", "fluid_tag"] {
+            let row = json!([{"type":kind,"tag":"c:water","amount":1000}, "#c:stones"]);
+            let (input, fluid, amount) = parse_ingredients(&row).unwrap();
+            assert_eq!(input, &json!("#c:stones"));
+            assert_eq!(fluid, FluidIngredient::Tag("c:water".into()));
+            assert_eq!(amount, 1000);
+        }
+    }
+
+    #[test]
+    fn rejects_missing_duplicate_and_malformed_sized_fluids() {
+        let item = json!({"item":"stone"});
+        let fluid = json!({"type":"fluid_stack","fluid":"water","amount":500});
+        for invalid in [
+            json!([item, fluid, fluid]),
+            json!([item, item, fluid]),
+            json!([fluid, fluid]),
+            json!([item, item]),
+            json!([item,{"type":"neoforge:tag","fluid":"water","amount":1}]),
+            json!([item,{"type":"neoforge:single","tag":"c:water","amount":1}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1001}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":0}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1,"tag":"c:water"}]),
+            json!([item,{"type":"fluid_stack","fluid":"water","amount":1,"components":{}}]),
+        ] {
+            assert!(parse_ingredients(&invalid).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn legacy_holder_shorthand_cannot_launder_unknown_typed_inputs() {
+        let legacy = json!({"items":["stone","andesite"]});
+        assert_eq!(item_source(&legacy), legacy.get("items"));
+        for raw in [
+            json!({"item":"stone"}),
+            json!({"type":"neoforge:components","items":["stone"],"components":{}}),
+            json!({"type":"example:guard","items":["stone"]}),
+        ] {
+            assert_eq!(item_source(&raw), Some(&raw));
+        }
+        for raw in [
+            json!({"items":[]}),
+            json!({"items":"stone"}),
+            json!({"items":["#c:stones"]}),
+            json!({"items":[{"item":"stone"}]}),
+        ] {
+            assert!(item_source(&raw).is_none(), "{raw}");
+        }
     }
 }

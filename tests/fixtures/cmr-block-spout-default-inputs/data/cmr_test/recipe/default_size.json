@@ -1,0 +1,32 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "type": "neoforge:intersection",
+      "children": [
+        {
+          "tag": "cmr_test:stripper_inputs"
+        },
+        {
+          "type": "neoforge:components",
+          "items": "#cmr_test:stripper_inputs",
+          "components": {
+            "minecraft:max_stack_size": 64
+          }
+        }
+      ]
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "minecraft:water",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:stripped_spruce_log"
+      }
+    }
+  ]
+}

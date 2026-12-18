@@ -1,4 +1,5 @@
-//! Managed real slots for installed cooking upgrades.
+//! Shared live editor for installed upgrades with real menu slots.
+//! One session, reachability, stale-view, commit and refresh policy for all panels.
 use std::{
     collections::HashMap,
     sync::{
@@ -19,9 +20,9 @@ use crate::{
     API, MENU, STORAGE_ACCESS, View,
     cooking::{self, State},
     double_chests::Container,
-    filter_menu,
+    filter_menu, filters,
     inventory::{Compound, Inventory, decode_stack},
-    open_view,
+    jukebox, open_view,
     pages::{self, control_stack},
     stack_upgrades,
 };
@@ -44,19 +45,52 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::d
 static HAS_SESSIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Cooking(CookingKind),
+    Jukebox(jukebox::Tier),
+}
+
+impl Kind {
+    pub(crate) fn of(upgrade: &Compound) -> Option<Self> {
+        cooking::kind_for_upgrade(upgrade)
+            .map(Self::Cooking)
+            .or_else(|| jukebox::Tier::of(filters::item_id(upgrade)?).map(Self::Jukebox))
+    }
+}
+
+pub(crate) struct Panel {
+    pub(crate) title: &'static str,
+    pub(crate) slots: Vec<Option<Vec<u8>>>,
+    pub(crate) access: Vec<Access>,
+    pub(crate) buttons: &'static [usize],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Editor {
     view: View,
     index: u8,
-    kind: CookingKind,
+    kind: Kind,
     id: u64,
 }
 
 impl Editor {
+    fn anchor(self, tier: jukebox::Tier) -> jukebox::Anchor {
+        jukebox::Anchor {
+            view: self.view,
+            index: self.index,
+            tier,
+        }
+    }
+
     fn encode(self) -> [u8; View::CONTEXT_LEN + 10] {
         let mut bytes = [0; View::CONTEXT_LEN + 10];
         bytes[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
         bytes[View::CONTEXT_LEN] = self.index;
-        bytes[View::CONTEXT_LEN + 1] = self.kind as u8;
+        bytes[View::CONTEXT_LEN + 1] = match self.kind {
+            Kind::Cooking(kind) => kind as u8,
+            Kind::Jukebox(jukebox::Tier::Basic) => 3,
+            Kind::Jukebox(jukebox::Tier::Advanced) => 4,
+        };
         bytes[View::CONTEXT_LEN + 2..].copy_from_slice(&self.id.to_le_bytes());
         bytes
     }
@@ -67,9 +101,11 @@ impl Editor {
             return None;
         };
         let kind = match kind {
-            0 => CookingKind::Smelting,
-            1 => CookingKind::Smoking,
-            2 => CookingKind::Blasting,
+            0 => Kind::Cooking(CookingKind::Smelting),
+            1 => Kind::Cooking(CookingKind::Smoking),
+            2 => Kind::Cooking(CookingKind::Blasting),
+            3 => Kind::Jukebox(jukebox::Tier::Basic),
+            4 => Kind::Jukebox(jukebox::Tier::Advanced),
             _ => return None,
         };
         let id = u64::from_le_bytes(id.try_into().ok()?);
@@ -97,10 +133,7 @@ pub(crate) fn is_editor(id: u64) -> bool {
     id & FLAG == FLAG
 }
 
-fn load(
-    world: World<'_>,
-    editor: Editor,
-) -> Option<(Container, Inventory, Vec<Option<Compound>>, State)> {
+fn load(world: World<'_>, editor: Editor) -> Option<(Container, Inventory, Vec<Option<Compound>>)> {
     let container = Container::load(world, editor.view.position)?;
     if container.view(container.page(editor.view.page)?) != editor.view {
         return None;
@@ -111,11 +144,10 @@ fn load(
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
     )?;
     let upgrade = upgrades.get(usize::from(editor.index))?.as_ref()?;
-    if cooking::kind_for_upgrade(upgrade) != Some(editor.kind) {
+    if Kind::of(upgrade) != Some(editor.kind) {
         return None;
     }
-    let state = State::read(upgrade)?;
-    Some((container, inventory, upgrades, state))
+    Some((container, inventory, upgrades))
 }
 
 fn access() -> [Access; SLOTS] {
@@ -132,17 +164,21 @@ fn access() -> [Access; SLOTS] {
     access
 }
 
-fn render(
-    state: &State,
-    upgrades: &[Option<Compound>],
-    automatic: bool,
-) -> Option<Vec<Option<Vec<u8>>>> {
-    let mut slots = vec![None; SLOTS];
-    for (index, stack) in REAL.into_iter().zip(&state.slots) {
-        if let Some(stack) = stack {
-            slots[index] = Some(fastnbt::to_bytes(stack).ok()?);
+fn panel(world: World<'_>, editor: Editor, upgrades: &[Option<Compound>]) -> Option<Panel> {
+    let upgrade = upgrades.get(usize::from(editor.index))?.as_ref()?;
+    let mut panel = match editor.kind {
+        Kind::Jukebox(tier) => editor.anchor(tier).panel(world, upgrade)?,
+        Kind::Cooking(kind) => {
+            let automatic = cooking::automatic(upgrade);
+            Panel {
+                title: cooking::title(kind, automatic),
+                slots: render(&State::read(upgrade)?, automatic)?,
+                access: access().to_vec(),
+                buttons: &[ENABLED, XP, INPUT_FILTER, FUEL_FILTER],
+            }
         }
-    }
+    };
+    let slots = &mut panel.slots;
     slots[BACK] = Some(control_stack("minecraft:barrel", "Back to Storage")?);
     if upgrades
         .iter()
@@ -152,6 +188,16 @@ fn render(
     {
         slots[PREVIOUS] = Some(control_stack("minecraft:arrow", "Previous Upgrade")?);
         slots[NEXT] = Some(control_stack("minecraft:arrow", "Next Upgrade")?);
+    }
+    Some(panel)
+}
+
+fn render(state: &State, automatic: bool) -> Option<Vec<Option<Vec<u8>>>> {
+    let mut slots = vec![None; SLOTS];
+    for (index, stack) in REAL.into_iter().zip(&state.slots) {
+        if let Some(stack) = stack {
+            slots[index] = Some(fastnbt::to_bytes(stack).ok()?);
+        }
     }
     slots[1] = Some(control_stack("minecraft:raw_iron", "Cooking Input")?);
     slots[2] = Some(control_stack("minecraft:coal", "Fuel")?);
@@ -196,7 +242,7 @@ pub(crate) fn open(
     player: &Player<'_>,
     view: View,
     index: u8,
-    kind: CookingKind,
+    kind: Kind,
 ) -> bool {
     let open = || {
         let (api, &menu) = (API.get()?, MENU.get()?);
@@ -209,11 +255,11 @@ pub(crate) fn open(
         if !view.reachable(player) {
             return None;
         }
-        let (_, _, upgrades, state) = load(world, editor)?;
-        let automatic = cooking::automatic(upgrades.get(usize::from(index))?.as_ref()?);
-        let stacks = render(&state, &upgrades, automatic)?;
-        let controls: Vec<_> = [BACK, PREVIOUS, NEXT, ENABLED, XP, INPUT_FILTER, FUEL_FILTER]
+        let (_, _, upgrades) = load(world, editor)?;
+        let panel = panel(world, editor, &upgrades)?;
+        let controls: Vec<_> = [BACK, PREVIOUS, NEXT]
             .into_iter()
+            .chain(panel.buttons.iter().copied())
             .map(|slot| Control {
                 slot: slot as u8,
                 tag: slot as u64,
@@ -232,14 +278,14 @@ pub(crate) fn open(
             player,
             menu,
             editor.id,
-            cooking::title(kind, automatic),
+            panel.title,
             ManagedSlots {
                 world,
-                access: &access(),
+                access: &panel.access,
                 controls: &controls,
                 context: &editor.encode(),
             },
-            || Some(stacks),
+            || Some(panel.slots),
         );
         if !opened {
             SESSIONS.lock().ok()?.remove(&editor.id);
@@ -264,11 +310,15 @@ pub(crate) fn valid(event: &Validity<'_>) -> bool {
 pub(crate) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> Option<bool> {
     let editor = Editor::decode(context)?;
     let slot = usize::from(slot);
+    let kind = match editor.kind {
+        Kind::Cooking(kind) => kind,
+        Kind::Jukebox(tier) => return Some(tier.accepts(slot, stack)),
+    };
     Some(match slot {
         INPUT => true, // The actual world recipe is checked in the commit.
         FUEL => crafting::require()
             .ok()?
-            .cooking_fuel(editor.kind, stack)
+            .cooking_fuel(kind, stack)
             .is_some(),
         _ => false,
     })
@@ -276,9 +326,13 @@ pub(crate) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> Option<bool> {
 
 pub(crate) fn route(context: &[u8], stack: &[u8]) -> Option<u64> {
     let editor = Editor::decode(context)?;
+    let kind = match editor.kind {
+        Kind::Cooking(kind) => kind,
+        Kind::Jukebox(tier) => return Some(tier.route(stack)),
+    };
     let fuel = crafting::require()
         .ok()?
-        .cooking_fuel(editor.kind, stack)
+        .cooking_fuel(kind, stack)
         .is_some();
     Some(if fuel { 1 << FUEL } else { 1 << INPUT })
 }
@@ -287,11 +341,14 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let Some(editor) = Editor::decode(event.context) else {
         return;
     };
-    if editor.id != event.change.inventory || session(editor.id).is_none() {
+    if editor.id != event.change.inventory
+        || session(editor.id)
+            .is_none_or(|s| s.editor != editor || s.world != event.change.world.id())
+    {
         return;
     }
     let world = event.change.world;
-    let Some((container, mut inventory, mut upgrades, mut state)) = load(world, editor) else {
+    let Some((container, mut inventory, mut upgrades)) = load(world, editor) else {
         return;
     };
     let Some(before) = event.change.before_slots() else {
@@ -299,24 +356,54 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     };
     let before: Vec<_> = before.collect();
     let after: Vec<_> = event.change.slots().collect();
-    if before.len() != SLOTS || after.len() != SLOTS || event.change.overflow().len() != 0 {
+    if event.change.overflow().len() != 0 {
         return;
     }
+    let Some(upgrade) = upgrades[usize::from(editor.index)].as_mut() else {
+        return;
+    };
+    let applied = match editor.kind {
+        Kind::Cooking(kind) => replace_cooking(world, kind, upgrade, &inventory, &before, &after),
+        Kind::Jukebox(tier) => editor.anchor(tier).replace(upgrade, &before, &after),
+    };
+    if applied.is_none() {
+        return;
+    }
+    stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+    if event.commit_external(|| container.commit(world, inventory)) {
+        if matches!(editor.kind, Kind::Cooking(_)) {
+            cooking::changed(world, container.position);
+        }
+        pages::schedule_refresh(world, container.position);
+        // The current menu click publishes its own trial slots. Refresh all
+        // other views and status markers on the next world tick.
+        schedule_refresh(world, container.position);
+    }
+}
+
+fn replace_cooking(
+    world: World<'_>,
+    kind: CookingKind,
+    upgrade: &mut Compound,
+    inventory: &Inventory,
+    before: &[Option<&[u8]>],
+    after: &[Option<&[u8]>],
+) -> Option<()> {
+    if before.len() != SLOTS || after.len() != SLOTS {
+        return None;
+    }
+    let mut state = State::read(upgrade)?;
     let decode = |raw: Option<&[u8]>| match raw {
         Some(raw) => decode_stack(raw).map(Some),
         None => Some(None),
     };
-    let Some(upgrade) = upgrades[usize::from(editor.index)].as_ref() else {
-        return;
-    };
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
-            return;
+            return None;
         };
-        if state.slots[index] != old
-            || !cooking::valid_replacement(world, editor.kind, index, &old, &next)
+        if state.slots[index] != old || !cooking::valid_replacement(world, kind, index, &old, &next)
         {
-            return;
+            return None;
         }
         if index < 2
             && cooking::automatic(upgrade)
@@ -324,8 +411,8 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         {
             let adding = cooking::different_input(&old, &Some(next.clone()))
                 || old.as_ref().and_then(cooking::count) < cooking::count(next);
-            if adding && !crate::auto_cooking::matches(upgrade, index == 1, &inventory, next) {
-                return;
+            if adding && !crate::auto_cooking::matches(upgrade, index == 1, inventory, next) {
+                return None;
             }
         }
         if index == 0 && cooking::different_input(&old, &next) {
@@ -333,20 +420,7 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         }
         state.slots[index] = next;
     }
-    let Some(upgrade) = upgrades[usize::from(editor.index)].as_mut() else {
-        return;
-    };
-    if state.write(upgrade).is_none() {
-        return;
-    }
-    stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
-    if event.commit_external(|| container.commit(world, inventory)) {
-        cooking::changed(world, container.position);
-        pages::schedule_refresh(world, container.position);
-        // The current menu click publishes its own trial slots. Refresh all
-        // other views and status markers on the next world tick.
-        schedule_refresh(world, container.position);
-    }
+    state.write(upgrade)
 }
 
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -> Option<()> {
@@ -363,8 +437,9 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
     {
         return None;
     }
-    let (container, mut inventory, mut upgrades, mut state) = load(world, editor)?;
-    match usize::try_from(tag).ok()? {
+    let (container, mut inventory, mut upgrades) = load(world, editor)?;
+    let slot = usize::try_from(tag).ok()?;
+    match slot {
         BACK => {
             open_view(world, player, container.page(editor.view.page)?, &container);
             return Some(());
@@ -380,6 +455,22 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
             );
             return Some(());
         }
+        _ => {}
+    }
+    let upgrade = upgrades[usize::from(editor.index)].as_mut()?;
+    if let Kind::Jukebox(tier) = editor.kind {
+        if editor.anchor(tier).action(world, upgrade, slot)? {
+            stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+            if !container.commit(world, inventory) {
+                return None;
+            }
+            pages::schedule_refresh(world, container.position);
+        }
+        refresh(world, container.position);
+        return Some(());
+    }
+    let mut state = State::read(upgrade)?;
+    match slot {
         slot @ (INPUT_FILTER | FUEL_FILTER) => {
             return filter_menu::open_cooking_filter(
                 world,
@@ -500,22 +591,20 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         if !api.menus.is_open(world, menu, s.editor.id) {
             continue;
         }
-        let Some((container, _, upgrades, state)) = load(world, s.editor) else {
+        let Some((container, _, upgrades)) = load(world, s.editor) else {
             continue;
         };
-        let automatic = upgrades
-            .get(usize::from(s.editor.index))
-            .and_then(Option::as_ref)
-            .is_some_and(cooking::automatic);
-        let Some(stacks) = render(&state, &upgrades, automatic) else {
+        let Some(panel) = panel(world, s.editor, &upgrades) else {
             continue;
         };
-        if !api
-            .menus
-            .mutate(world, menu, s.editor.id, &access(), &stacks, || {
-                container.unchanged(world)
-            })
-        {
+        if !api.menus.mutate(
+            world,
+            menu,
+            s.editor.id,
+            &panel.access,
+            &panel.slots,
+            || container.unchanged(world),
+        ) {
             schedule_refresh(world, pos);
         }
     }

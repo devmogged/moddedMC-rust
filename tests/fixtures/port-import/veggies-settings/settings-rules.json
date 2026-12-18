@@ -1,0 +1,22 @@
+{
+  "owner": "net/mehdinoui/veggiesdelight/Configuration",
+  "static_specs": {
+    "ENABLE_VILLAGER_TRADES": {"path": ["Villager Settings", "enableVillagerTrades"], "rule": ["bool"]},
+    "ENABLE_WANDERING_TRADER_SELLS": {"path": ["Villager Settings", "enableWanderingTrades"], "rule": ["bool"]},
+    "GENERATE_VILLAGE_STRUCTURES": {"path": ["Structure Settings", "generateVeggiesDelightStructures"], "rule": ["bool"]},
+    "GENERATE_VANILLA_VS": {"path": ["Structure Settings", "Village Settings", "generateVanillaVillageStructures"], "rule": ["bool"]},
+    "GENERATE_COMPAT_ATMOSPHERIC_VS": {"path": ["Structure Settings", "Compat Settings", "generateAtmosphericVillageStructures"], "rule": ["bool"]},
+    "GENERATE_COMPAT_NATURESPIRIT_VS": {"path": ["Structure Settings", "Compat Settings", "generateNatureSpiritVillageStructures"], "rule": ["bool"]},
+    "GENERATE_COMPAT_REPURPOSED_STRUCTURES_VS": {"path": ["Structure Settings", "Compat Settings", "generateRepurposedStructuresVillageStructures"], "rule": ["bool"]},
+    "GENERATE_COMPAT_WINDSWEPT_VS": {"path": ["Structure Settings", "Compat Settings", "generateWindsweptVillageStructures"], "rule": ["bool"]},
+    "GENERATE_COMPAT_DARK_FOREST_SETTLEMENT_VS": {"path": ["Structure Settings", "Compat Settings", "generateExplorifyStructures"], "rule": ["bool"]},
+    "CHANCE_BELL_PEPPERS": {"path": ["Structure Settings", "Worldgen Settings", "chanceBellPeppers"], "rule": ["u16", 0, 512]},
+    "CHANCE_BROCCOLI": {"path": ["Structure Settings", "Worldgen Settings", "chanceBroccoli"], "rule": ["u16", 0, 512]},
+    "CHANCE_CAULIFLOWERS": {"path": ["Structure Settings", "Worldgen Settings", "chanceCauliflowers"], "rule": ["u16", 0, 512]},
+    "CHANCE_GARLIC": {"path": ["Structure Settings", "Worldgen Settings", "chanceGarlic"], "rule": ["u16", 0, 512]},
+    "CHANCE_SWEET_POTATOES": {"path": ["Structure Settings", "Worldgen Settings", "chanceSweetPotatoes"], "rule": ["u16", 0, 512]},
+    "CHANCE_TURNIPS": {"path": ["Structure Settings", "Worldgen Settings", "chanceTurnips"], "rule": ["u16", 0, 512]},
+    "CHANCE_ZUCCHINIS": {"path": ["Structure Settings", "Worldgen Settings", "chanceZucchinis"], "rule": ["u16", 0, 512]},
+    "CHANCE_MATURE_DANDELION": {"path": ["Structure Settings", "Worldgen Settings", "chanceMatureDandelion"], "rule": ["u16", 0, 512]}
+  }
+}

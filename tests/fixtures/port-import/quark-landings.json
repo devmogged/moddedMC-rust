@@ -1,0 +1,31 @@
+{
+  "sha256": "adb7445c1a7a0fdf27b5d5ab36e5b691303cbb477de274211935ab6cca912a29",
+  "overrides": {
+    "org/violetmoon/quark/content/automation/block/FeedingTroughBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+      "method_sha256": "296b03713ca82ba12bd640a48a3cc54bcaaf8b7d96e21aca39bc560dbcccb057",
+      "operation": "moddedmc:state_landing.set",
+      "distance": 1.0,
+      "damage": 0.2,
+      "state": {
+        "full": true
+      },
+      "superclass": "org/violetmoon/zeta/block/ZetaBlock"
+    },
+    "org/violetmoon/quark/content/building/block/StoolBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+      "method_sha256": "93f9891b46bbe6535d0b03c43f18b2fff5b55a7c8cfda5dd81e5f091792865df",
+      "operation": "moddedmc:state_landing.set",
+      "distance": 0.5,
+      "damage": 1.0,
+      "superclass": "org/violetmoon/zeta/block/ZetaBlock"
+    },
+    "org/violetmoon/quark/content/building/block/StoolBlock.updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V": {
+      "review": "Rebound is separate. Review sneak suppression and both entity classes."
+    },
+    "org/violetmoon/quark/content/building/block/ThatchBlock.fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V": {
+      "method_sha256": "5209fec1c74d708daf5edf3a7ce294103815e1129263c6a7c1ecdf476bfa4c81",
+      "operation": "moddedmc:block_physics.set_landing_damage_multiplier",
+      "distance": 1.0,
+      "damage_field": "org/violetmoon/quark/content/building/module/ThatchModule.fallDamageMultiplier:D"
+    }
+  }
+}

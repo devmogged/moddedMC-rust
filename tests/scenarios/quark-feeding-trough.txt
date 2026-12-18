@@ -41,8 +41,12 @@ await-cmd 5 No items were found && clear alice minecraft:wheat 0
 cmd setblock 132 151 132 minecraft:hopper[facing=down]
 cmd item replace block 132 151 132 container.0 with minecraft:iron_ingot
 await-cmd 5 block data: "minecraft:iron_ingot" && data get block 132 150 132 Items[0].id
+# The live hopper rewrites trough NBT; preserve this long before and after restart.
+cmd data merge block 132 150 132 {rng:43219012345L}
+await-cmd 5 ^132, 150, 132 has the following block data: 43219012345L$ && data get block 132 150 132 rng
 cmd item replace block 132 151 132 container.0 with minecraft:wheat 3
 await-cmd 6 block data: 3$ && data get block 132 150 132 Items[1].count
+await-cmd 5 ^132, 150, 132 has the following block data: 43219012345L$ && data get block 132 150 132 rng
 cmd setblock 132 151 132 minecraft:air
 bot quit
 botselect bob
@@ -53,6 +57,7 @@ botstart alice
 await 15 \[bot\] joined as alice
 await-cmd 15 Test passed && execute if block 132 150 132 quark:feeding_trough[full=true]
 await-cmd 5 block data: 3$ && data get block 132 150 132 Items[1].count
+await-cmd 5 ^132, 150, 132 has the following block data: 43219012345L$ && data get block 132 150 132 rng
 # Native temptation brings two cows in from beyond eating range. The iron is untouched.
 cmd fill 129 150 131 138 151 131 minecraft:glass
 cmd fill 129 150 139 138 151 139 minecraft:glass

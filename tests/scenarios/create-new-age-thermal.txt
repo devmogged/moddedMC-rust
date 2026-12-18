@@ -41,5 +41,18 @@ wait 3
 cmd new_age_state 2450 101 2450
 wait 0.5
 expect new_age_kinetics 2450 101 2450 rpm=32(?:\.0)? .*overstressed=false
+# The restored X-axis owner energizes only its actual attached shaft. A live
+# axis replacement must retire that network and publish only the Z-axis drive.
+await-cmd 12 ^create:shaft\[axis=x.*\] at 2451 101 2450 Speed=32(?:\.0)? Stress= && kinetics 2451 101 2450
+cmd setblock 2450 101 2451 create:shaft[axis=z]
+cmd setblock 2450 101 2450 create_new_age:stirling_engine[axis=z]
+await-cmd 12 ^create:shaft\[axis=x.*\] at 2451 101 2450 Speed=0(?:\.0)? Stress= && kinetics 2451 101 2450
+cmd data merge block 2450 101 2450 {heat:950.0f}
+await-cmd 12 ^new_age_kinetics 2450 101 2450 rpm=32(?:\.0)? .*overstressed=false faces=12$ && new_age_state 2450 101 2450
+await-cmd 12 ^create:shaft\[axis=z.*\] at 2450 101 2451 Speed=32(?:\.0)? Stress= && kinetics 2450 101 2451
+await-cmd 12 ^create:shaft\[axis=x.*\] at 2451 101 2450 Speed=0(?:\.0)? Stress= && kinetics 2451 101 2450
+cmd data merge block 2450 101 2450 {heat:0.0f}
+await-cmd 12 ^new_age_kinetics 2450 101 2450 rpm=0(?:\.0)? .*overstressed=false faces=12$ && new_age_state 2450 101 2450
+await-cmd 12 ^create:shaft\[axis=z.*\] at 2450 101 2451 Speed=0(?:\.0)? Stress= && kinetics 2450 101 2451
 reject (?i)panicked|trapped|ERROR
 stop

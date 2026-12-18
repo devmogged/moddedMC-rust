@@ -1,0 +1,69 @@
+{
+  "namespace": "createaddition",
+  "items": [
+    {
+      "path": "electrum_ingot",
+      "carrier": "minecraft:gold_ingot"
+    },
+    {
+      "path": "electrum_nugget",
+      "carrier": "minecraft:gold_nugget"
+    },
+    {
+      "path": "electrum_sheet",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "zinc_sheet",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "diamond_grit",
+      "carrier": "minecraft:gunpowder"
+    },
+    {
+      "path": "copper_wire",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "iron_wire",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "gold_wire",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "electrum_wire",
+      "carrier": "minecraft:iron_ingot"
+    },
+    {
+      "path": "copper_rod",
+      "carrier": "minecraft:stick"
+    },
+    {
+      "path": "iron_rod",
+      "carrier": "minecraft:stick"
+    },
+    {
+      "path": "gold_rod",
+      "carrier": "minecraft:stick"
+    },
+    {
+      "path": "electrum_rod",
+      "carrier": "minecraft:stick"
+    },
+    {
+      "path": "brass_rod",
+      "carrier": "minecraft:stick"
+    },
+    {
+      "path": "cake_base",
+      "carrier": "minecraft:paper"
+    },
+    {
+      "path": "cake_base_baked",
+      "carrier": "minecraft:paper"
+    }
+  ]
+}

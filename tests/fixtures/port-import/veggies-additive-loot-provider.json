@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "policy": {
+    "consumer": {
+      "id": "veggiesdelight",
+      "version": "1.9.3",
+      "sha512": "bd108223b38236c7cae2a02601e52c98d4f655a45f4f3a8c2f5d298aaa0ed0debbb2639bb08e11c5f33a0ae27242a3d4ff0aab9820915e3dadb1ce06a2763960"
+    },
+    "provider": {
+      "id": "farmersdelight",
+      "version": "1.3.4",
+      "sha512": "1f6f8796469f747cff36f477b4f589a3d69613882399f9ee7f86db36c7bca9aa4828731f43db15dc6c7f5a4c1bbe3d4092a232e8cef010b09cec0581848fda90"
+    },
+    "codec": {
+      "id": "farmersdelight:add_loot_table",
+      "entrypoint": "vectorwing/farmersdelight/FarmersDelight",
+      "registry": "vectorwing/farmersdelight/common/registry/ModLootModifiers",
+      "implementation": "vectorwing/farmersdelight/common/loot/modifier/FDAddTableLootModifier"
+    }
+  },
+  "expected": {
+    "provider_range": "[1.3.1,)",
+    "register": [
+      "vectorwing/farmersdelight/common/registry/ModLootModifiers",
+      "LOOT_MODIFIERS",
+      "Lnet/neoforged/neoforge/registries/DeferredRegister;"
+    ],
+    "constructor": [
+      "<init>",
+      "(Lnet/neoforged/bus/api/IEventBus;Lnet/neoforged/fml/ModContainer;)V"
+    ],
+    "contract": {
+      "required_field": "table",
+      "gate": [
+        "vectorwing/farmersdelight/common/Configuration",
+        "GENERATE_FD_CHEST_LOOT",
+        "Ljava/util/function/Supplier;"
+      ],
+      "gate_when": true,
+      "semantics": "append_on_gate"
+    },
+    "consumer": {
+      "veggiesdelight:add_loot_abandoned_mineshaft": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_pillager_outpost": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_shipwreck_supply": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_simple_dungeon": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_village_plains_house": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_village_taiga_house": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_village_snowy_house": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_village_desert_house": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      },
+      "veggiesdelight:add_loot_village_savanna_house": {
+        "status": "required_field_missing",
+        "fields": [
+          "lootTable"
+        ]
+      }
+    },
+    "other_codecs_review_only": {
+      "veggiesdelight:slicing_beetroot_brownie_tray": "farmersdelight:pastry_slicing",
+      "veggiesdelight:slicing_carrot_cake": "farmersdelight:pastry_slicing",
+      "veggiesdelight:slicing_vegan_pizza": "farmersdelight:pastry_slicing",
+      "veggiesdelight:slicing_sweet_potato_pie": "farmersdelight:pastry_slicing",
+      "veggiesdelight:slicing_zucchini_quiche": "farmersdelight:pastry_slicing"
+    },
+    "provider_controls": {
+      "farmersdelight:add_loot_abandoned_mineshaft": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_abandoned_mineshaft",
+        "target": "minecraft:chests/abandoned_mineshaft"
+      },
+      "farmersdelight:add_loot_bastion_hoglin_stable": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_bastion_hoglin_stable",
+        "target": "minecraft:chests/bastion_hoglin_stable"
+      },
+      "farmersdelight:add_loot_bastion_treasure": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_bastion_treasure",
+        "target": "minecraft:chests/bastion_treasure"
+      },
+      "farmersdelight:add_loot_end_city_treasure": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_end_city_treasure",
+        "target": "minecraft:chests/end_city_treasure"
+      },
+      "farmersdelight:add_loot_pillager_outpost": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_pillager_outpost",
+        "target": "minecraft:chests/pillager_outpost"
+      },
+      "farmersdelight:add_loot_ruined_portal": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_ruined_portal",
+        "target": "minecraft:chests/ruined_portal"
+      },
+      "farmersdelight:add_loot_shipwreck_supply": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_shipwreck_supply",
+        "target": "minecraft:chests/shipwreck_supply"
+      },
+      "farmersdelight:add_loot_simple_dungeon": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_simple_dungeon",
+        "target": "minecraft:chests/simple_dungeon"
+      },
+      "farmersdelight:add_loot_village_butcher": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_butcher",
+        "target": "minecraft:chests/village/village_butcher"
+      },
+      "farmersdelight:add_loot_village_desert_house": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_desert_house",
+        "target": "minecraft:chests/village/village_desert_house"
+      },
+      "farmersdelight:add_loot_village_plains_house": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_plains_house",
+        "target": "minecraft:chests/village/village_plains_house"
+      },
+      "farmersdelight:add_loot_village_savanna_house": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_savanna_house",
+        "target": "minecraft:chests/village/village_savanna_house"
+      },
+      "farmersdelight:add_loot_village_snowy_house": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_snowy_house",
+        "target": "minecraft:chests/village/village_snowy_house"
+      },
+      "farmersdelight:add_loot_village_taiga_house": {
+        "status": "required_field_matches_review_only",
+        "table": "farmersdelight:chests/fd_village_taiga_house",
+        "target": "minecraft:chests/village/village_taiga_house"
+      }
+    }
+  }
+}

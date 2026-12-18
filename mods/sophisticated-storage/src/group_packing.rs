@@ -356,6 +356,27 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     let Some(clicked) = event.world.entity_snapshot(event.position) else {
         return BreakDecision::Pass;
     };
+    if crate::decoration::is_state(event.state) {
+        let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
+            return BreakDecision::Denied;
+        };
+        if drops.is_empty() {
+            return BreakDecision::Pass;
+        }
+        if !event.allowed || event.state != clicked.state {
+            return BreakDecision::Denied;
+        }
+        let Some(is_creative) = creative(&event) else {
+            return BreakDecision::Denied;
+        };
+        if event.drop_block && !is_creative {
+            let Some(table) = crate::decoration::table_drop() else {
+                return BreakDecision::Denied;
+            };
+            drops.push(table);
+        }
+        return settle_removal(&event, &[(event.position, clicked)], &drops);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     let automatic = crate::general_config::drop_packed();
     let grouped = is_group(event.state, &clicked.nbt);
@@ -426,6 +447,24 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     };
     if clicked.state != event.state {
         return BreakDecision::Denied;
+    }
+    if crate::decoration::is_state(event.state) {
+        let Some(mut drops) = crate::decoration::break_contents(&clicked) else {
+            return BreakDecision::Denied;
+        };
+        if drops.is_empty() {
+            return BreakDecision::Pass;
+        }
+        if event.drop_items {
+            let Some(mut native) = event.drops_at(event.position, clicked.state) else {
+                return BreakDecision::Denied;
+            };
+            drops.append(&mut native);
+        } else {
+            drops.clear();
+        }
+        let cell = (event.position, clicked);
+        return settle_native_removal(&event, &cell.1, std::slice::from_ref(&cell), &drops);
     }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     if !packed && !crate::general_config::drop_packed() {

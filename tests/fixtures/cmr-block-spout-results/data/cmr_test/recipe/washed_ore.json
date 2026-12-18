@@ -1,0 +1,12 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {"tag":"cmr_test:washed_ore"},
+    {"type":"neoforge:single","amount":250,"fluid":"minecraft:water"}
+  ],
+  "results": [
+    {"id":"minecraft:smooth_stone"},
+    {"id":"minecraft:gold_ingot","count":2,"components":{"minecraft:custom_data":{"Marker":2688}}},
+    {"item":"minecraft:diamond","chance":0}
+  ]
+}
