@@ -1,0 +1,96 @@
+# With ordinary crafting disabled, a Survival-placed grid returns both inputs and still makes the original Potato Cannon.
+mods target/mods/create.mmc
+config-file ../fixtures/create-crafter-ordinary-disabled/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2499.5 106 2502.5 0 0
+await-cmd 20 ^Test passed && execute if loaded 2490 105 2495 if loaded 2502 113 2505
+cmd fill 2490 106 2495 2502 113 2505 minecraft:air
+cmd fill 2490 105 2495 2502 105 2505 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2499 105 2504 minecraft:barrel
+cmd setblock 2499 106 2505 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:mechanical_crafter 1
+await 10 Replaced a slot on tester
+bot place 2499 106 2505 north
+await-cmd 10 ^Test passed && execute if block 2499 106 2504 create:mechanical_crafter[facing=north,pointing=up]
+await-cmd 10 No items were found && clear tester create:mechanical_crafter 0
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 10 Replaced a slot on tester
+bot use 2499 106 2504 north
+wait 0.25
+bot use 2499 106 2504 north
+await-cmd 10 ^Test passed && execute if block 2499 106 2504 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2499 107 2504 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2498 106 2504 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2498 106 2505 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2498 106 2505 Speed=0(?:\.0)? Stress= && kinetics 2498 106 2505 0
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy[minecraft:custom_data={mark:"shaft-lower"}] 1
+await 10 Replaced a slot on tester
+bot use 2499 106 2504 north
+await-cmd 8 block data: "create:andesite_alloy"$ && data get block 2499 106 2504 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy[minecraft:custom_data={mark:"shaft-upper"}] 1
+await 10 Replaced a slot on tester
+bot use 2499 107 2504 north
+await-cmd 8 block data: "create:andesite_alloy"$ && data get block 2499 107 2504 Crafter.Slot.id
+cmd tp tester 2499.5 106 2501.5
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2498 106 2505 Speed=128(?:\.0)? Stress= && kinetics 2498 106 2505 128
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2499.5,y=106,z=2503.5,distance=..3,nbt={Item:{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{mark:"shaft-lower"}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2499.5,y=106,z=2503.5,distance=..3,nbt={Item:{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{mark:"shaft-upper"}}}}]
+await-cmd 8 ^Test passed$ && execute unless data block 2499 105 2504 Items[0]
+await-cmd 8 block data: "Idle"$ && data get block 2499 106 2504 Crafter.Phase
+cmd tp tester 2496.5 106 2498.5 0 0
+wait 1
+cmd setblock 2494 105 2500 minecraft:barrel
+cmd setblock 2494 107 2500 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2494 106 2500 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2495 106 2500 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2495 107 2500 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2496 107 2500 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2497 107 2500 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2498 107 2500 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2493 107 2500 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2493 107 2501 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2493 107 2501 Speed=0(?:\.0)? Stress= && kinetics 2493 107 2501 0
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy 1
+await 10 Replaced a slot on tester
+bot use 2494 107 2500 north
+await-cmd 8 block data: "create:andesite_alloy"$ && data get block 2494 107 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:precision_mechanism 1
+await 10 Replaced a slot on tester
+bot use 2495 107 2500 north
+await-cmd 8 block data: "create:precision_mechanism"$ && data get block 2495 107 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe 1
+await 10 Replaced a slot on tester
+bot use 2496 107 2500 north
+await-cmd 8 block data: "create:fluid_pipe"$ && data get block 2496 107 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe 1
+await 10 Replaced a slot on tester
+bot use 2497 107 2500 north
+await-cmd 8 block data: "create:fluid_pipe"$ && data get block 2497 107 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe 1
+await 10 Replaced a slot on tester
+bot use 2498 107 2500 north
+await-cmd 8 block data: "create:fluid_pipe"$ && data get block 2498 107 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with minecraft:copper_ingot 1
+await 10 Replaced a slot on tester
+bot use 2494 106 2500 north
+await-cmd 8 block data: "minecraft:copper_ingot"$ && data get block 2494 106 2500 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with minecraft:copper_ingot 1
+await 10 Replaced a slot on tester
+bot use 2495 106 2500 north
+await-cmd 8 block data: "minecraft:copper_ingot"$ && data get block 2495 106 2500 Crafter.Slot.id
+await-cmd 15 ^create:creative_motor\[facing=north\] at 2493 107 2501 Speed=128(?:\.0)? Stress= && kinetics 2493 107 2501 128
+await-cmd 20 ^Test passed$ && execute if data block 2494 105 2500 Items[{id:"create:potato_cannon",count:1}] unless data block 2494 105 2500 Items[1]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if data block 2494 105 2500 Items[{id:"create:potato_cannon",count:1}] unless data block 2494 105 2500 Items[1]
+await-cmd 10 ^Test passed$ && execute unless data block 2499 105 2504 Items[0]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

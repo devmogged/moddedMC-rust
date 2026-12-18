@@ -612,13 +612,16 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     let crafting = *CRAFTING.get()?;
-    let ordinary = crafting
-        .match_recipe(
-            world,
-            u8::try_from(width).ok()?,
-            u8::try_from(height).ok()?,
-            &input,
-        )
+    let ordinary = processing_recipes::allow_regular_crafting_in_crafter()
+        .then(|| {
+            crafting.match_recipe(
+                world,
+                u8::try_from(width).ok()?,
+                u8::try_from(height).ok()?,
+                &input,
+            )
+        })
+        .flatten()
         .filter(|recipe| {
             !recipe
                 .id
