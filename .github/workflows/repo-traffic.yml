@@ -1,0 +1,57 @@
+name: Repo Traffic
+
+# GitHub keeps repository traffic for 14 days only. Once a day this archives views, clones, referrers,
+# popular paths, stars, forks and release downloads on the traffic-history branch and sends them to
+# PostHog next to the Pages site's own visits.
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-traffic
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/repo_traffic.py
+          sparse-checkout-cone-mode: false
+      - name: Check out the traffic-history branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q archive && cd archive
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898233+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin traffic-history; then
+            git checkout -q -b traffic-history FETCH_HEAD
+          else
+            git checkout -q --orphan traffic-history
+            printf '%s\n' 'Repository traffic archived daily by .github/workflows/repo-traffic.yml, because GitHub keeps it for 14 days only.' > README.md
+          fi
+      - name: Archive traffic and send it to PostHog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+          POSTHOG_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+          POSTHOG_HOST: https://us.i.posthog.com
+        run: python3 scripts/repo_traffic.py archive
+      - name: Commit the archive
+        working-directory: archive
+        run: |
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -q -m "traffic: archive for $(date -u +%F)"
+          git push -q origin traffic-history
