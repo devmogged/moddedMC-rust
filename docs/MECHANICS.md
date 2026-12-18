@@ -110,7 +110,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Mechanical Mixer can automate eligible ordinary shapeless recipes without stealing square compression recipes from the Mechanical Press.
 - [ ] Basin under the Mechanical Press can automate ordinary recipes with four or nine matching ingredients.
   - [Pack recipe automation](../tests/scenarios/create-crafting-machine-pack-recipes.txt) uses shipped Create, Create Crafts & Additions, and Create: New Age recipes. The [vanilla recipe automation scenario](../tests/scenarios/create-crafting-machine-routes.txt) also covers source-identified vanilla orange dye in the Mixer, iron and honey blocks in the Press, and the four glass-bottle remainders after a cold restart. [Refusal coverage](../tests/scenarios/create-crafting-machine-vanilla-refusal.txt) checks a same-ID datapack replacement and a manual-only recipe without consuming inputs.
-- [ ] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
+- [x] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
