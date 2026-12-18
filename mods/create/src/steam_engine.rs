@@ -794,7 +794,9 @@ impl SteamDisplays {
             ),
         ]) {
             let shift = rotate_vector(base, model_offset);
-            display.show(
+            // The display field smooths position; the moving linkage and connector
+            // also need transform interpolation for their partial-tick rotations.
+            display.show_interpolated(
                 world,
                 model,
                 &moddedmc_api::stacks::ItemDisplay {
@@ -804,6 +806,7 @@ impl SteamDisplays {
                     context: 0,
                     interpolation: 1,
                 },
+                1,
             );
         }
         exhausted
