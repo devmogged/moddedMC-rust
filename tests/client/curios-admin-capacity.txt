@@ -1,0 +1,79 @@
+# Curios operator capacity across equipped and cosmetic views, paid marked
+# custody, cold restart, and exact one-time retirement from each visual layer.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/curios-grants.json curios/curios.json
+world-file ../fixtures/curios-test-slots/pack.mcmeta datapacks/curios-test-slots/pack.mcmeta
+world-file ../fixtures/curios-test-slots/data/curios_test/curios/entities/player.json datapacks/curios-test-slots/data/curios_test/curios/entities/player.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/charm.json datapacks/curios-test-slots/data/curios/tags/item/charm.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/back.json datapacks/curios-test-slots/data/curios/tags/item/back.json
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+client wait_chunks
+cmd curios set charm TestClient 2
+expect Curios slots for TestClient: charm = 2$
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={curios_admin:1},minecraft:custom_name="First equipment"]
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={curios_admin:2},minecraft:custom_name="Retired equipment"]
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={curios_admin:3},minecraft:custom_name="First cosmetic"]
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={curios_admin:4},minecraft:custom_name="Retired cosmetic"]
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Curios"}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Retired equipment"}
+client screenshot {"name":"admin-expanded-equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (Cosmetic)"}
+client-step 8 slot_click {"slot":39,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":40,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Retired cosmetic"}
+client screenshot {"name":"admin-expanded-cosmetic"}
+cmd clear TestClient minecraft:emerald 0
+expect No items were found on player TestClient$
+client-step 8 close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Retired equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Retired cosmetic"}
+client-step 8 close_screen
+cmd curios remove charm TestClient
+expect Curios slots for TestClient: charm = 1$
+tick 25
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+cmd execute if data entity TestClient {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{curios_admin:2}}},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{curios_admin:4}}}]} run say CURIOS_ADMIN_RETIRED_TWO
+expect \[Server\] CURIOS_ADMIN_RETIRED_TWO$
+cmd curios add charm TestClient
+expect Curios slots for TestClient: charm = 2$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"First equipment"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"First cosmetic"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client screenshot {"name":"admin-regrown-cosmetic"}
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+client assert_no_render_errors
+client-step 8 close_screen
+client disconnect
+stop
