@@ -199,6 +199,15 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn within_visit_radius(distance_squared: f64, mobile: bool) -> bool {
+    if mobile {
+        // RecruitUpkeepEntityGoal.tick uses a strict squared radius.
+        distance_squared < 50.0
+    } else {
+        distance_squared <= 9.0
+    }
+}
+
 fn block_at(at: [f64; 3]) -> Pos {
     Pos {
         x: at[0].floor() as i32,
@@ -1040,8 +1049,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let Some(target) = target_position(world, upkeep, Some(mob)) else {
         return false;
     };
-    let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
-    if distance(at, target) <= radius {
+    if within_visit_radius(distance(at, target), upkeep.entity.is_some()) {
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
         if let Some(vehicle) = mob.vehicle() {
@@ -1088,11 +1096,10 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: O
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|view| view.position)) else {
         return;
     };
-    let radius = if upkeep.entity.is_some() { 50. } else { 9. };
     if deferred_food.is_some_and(|pending| pending != upkeep)
         || mob.vehicle().is_some()
         || target_position(world, upkeep, Some(mob))
-            .is_none_or(|target| distance(at, target) > radius)
+            .is_none_or(|target| !within_visit_radius(distance(at, target), upkeep.entity.is_some()))
     {
         return;
     }
@@ -1142,6 +1149,15 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mobile_visit_excludes_the_exact_squared_boundary() {
+        let origin = [0.0; 3];
+        assert!(within_visit_radius(distance(origin, [7.0, 0.0, 0.0]), true));
+        assert!(!within_visit_radius(distance(origin, [5.0, 0.0, 5.0]), true));
+        assert!(!within_visit_radius(distance(origin, [7.0, 1.0, 1.0]), true));
+        assert!(within_visit_radius(distance(origin, [3.0, 0.0, 0.0]), false));
+    }
 
     #[test]
     fn upkeep_skips_a_reserved_armor_type_but_not_the_next_eligible_stack() {
