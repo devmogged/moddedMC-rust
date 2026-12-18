@@ -49,6 +49,7 @@ struct State {
     charging: bool,
     land_progress: u8,
     last_hurt: Option<i32>,
+    revenge_target: Option<[u8; 16]>,
     destination: Option<[f64; 3]>,
 }
 impl State {
@@ -175,6 +176,18 @@ fn prey_priority(kind: &str) -> Option<u8> {
         _ => None,
     }
 }
+fn retained_priority(kind: &str, revenge: bool) -> u8 {
+    if revenge {
+        1
+    } else {
+        prey_priority(kind).unwrap_or(1)
+    }
+}
+
+fn can_preempt(candidate: u8, retained: Option<u8>) -> bool {
+    retained.is_none_or(|priority| candidate < priority)
+}
+
 fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
     let (Ok(ai), Ok(es), Ok(m), Ok(g), Some(v)) = (
         mob_ai::require(),
@@ -203,19 +216,30 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
         if es.with_entity(world, id, |other| {
             revenge_allowed(kind(other)) && valid(other)
         }) == Some(true)
+            && ai.set_target(world, e, Some(id))
         {
-            ai.set_target(world, e, Some(id));
+            s.revenge_target = es.with_entity(world, id, |other| m.uuid(other)).flatten();
             return;
         }
     }
-    if ai
-        .target(e)
-        .is_some_and(|id| es.with_entity(world, id, valid) == Some(true))
-    {
-        return;
+    // The release gives revenge, player prey and dolphin prey distinct
+    // priorities. A lower-priority lock must not block a newly eligible player.
+    let retained = ai.target(e).and_then(|id| {
+        es.with_entity(world, id, |other| {
+            valid(other).then(|| {
+                let revenge = s
+                    .revenge_target
+                    .is_some_and(|uuid| m.uuid(other) == Some(uuid));
+                retained_priority(kind(other), revenge)
+            })
+        })
+        .flatten()
+    });
+    if retained.is_none() {
+        s.revenge_target = None;
+        ai.set_target(world, e, None);
     }
-    ai.set_target(world, e, None);
-    let rolls = [super::random(10) == 0, super::random(10) == 0];
+    let rolls = [2, 3].map(|priority| can_preempt(priority, retained) && super::random(10) == 0);
     if !rolls.iter().any(|&r| r) {
         return;
     }
@@ -242,8 +266,10 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
             .flatten()
         })
         .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
-    if let Some((_, _, id)) = best {
-        ai.set_target(world, e, Some(id));
+    if let Some((_, _, id)) = best
+        && ai.set_target(world, e, Some(id))
+    {
+        s.revenge_target = None;
     }
 }
 
@@ -594,4 +620,38 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod priority_tests {
+    use super::*;
+
+    #[test]
+    fn eligible_player_can_replace_dolphin_but_not_revenge_or_equal_priority() {
+        assert!(can_preempt(
+            2,
+            Some(retained_priority("minecraft:dolphin", false))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:dolphin", true))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:player", false))
+        ));
+        assert!(!can_preempt(
+            3,
+            Some(retained_priority("minecraft:player", false))
+        ));
+        assert!(!can_preempt(
+            3,
+            Some(retained_priority("minecraft:dolphin", false))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:pig", false))
+        ));
+        assert!(can_preempt(3, None));
+    }
 }
