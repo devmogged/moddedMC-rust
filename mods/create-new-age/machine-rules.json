@@ -6,5 +6,6 @@
   "types": [
     "create_new_age:energising"
   ],
-  "codec": "energising"
+  "codec": "energising",
+  "file_policy": "all"
 }

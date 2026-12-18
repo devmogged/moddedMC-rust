@@ -6,5 +6,6 @@
   "types": [
     "createaddition:charging"
   ],
-  "codec": "charging"
+  "codec": "charging",
+  "file_policy": "all"
 }
