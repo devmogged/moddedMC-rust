@@ -358,7 +358,7 @@ fn sand_below(
     unreachable!()
 }
 
-fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
+fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool) {
     let (Ok(modifiers), Ok(content), Ok(tags)) = (
         mobs::require_attribute_modifiers(),
         content::require(),
@@ -398,8 +398,8 @@ fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
             Some(false) => {}
         }
     }
-    // shortcut: world cadence substitutes for the unexposed player tickCount.
-    if now.is_multiple_of(25) {
+    // ServerEvents expires the bonus on this player's own tick counter.
+    if player.age().is_some_and(|age| age.rem_euclid(25) == 0) {
         modifiers.remove(player, SPEED_ATTRIBUTE, SAND_SPEED_MODIFIER);
     }
 }
@@ -443,7 +443,7 @@ pub fn tick_shells(
             let Some(armor) = equipment.living_armor(player) else {
                 return;
             };
-            tick_boots(world, player, armor[3] == BOOTS, now);
+            tick_boots(world, player, armor[3] == BOOTS);
             tick_frontier_cap(player, &armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL

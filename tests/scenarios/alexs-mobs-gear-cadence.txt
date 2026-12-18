@@ -1,0 +1,58 @@
+# Verify the release's per-player Roadrunner expiry and Frontier Cap crouch.
+# On this host player age advances during /tick freeze, so capture live ages instead.
+mods target/mods/alexs-mobs.mmc target/mods/alexs-mobs-gear-cadence.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart amber
+await 30 \[bot\] joined as amber
+cmd gamemode creative amber
+cmd tp amber 1025.5 185 1025.5
+cmd execute positioned 1025.5 185 1025.5 if entity @a[name=amber,distance=..0.25]
+await-all 25 \[bot\] teleported to .*x: 1025\.5, y: 185(?:\.0)?, z: 1025\.5 && ^Test passed\. Count: 1$
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 185 1024 if loaded 1039 185 1039
+cmd fill 1026 184 1026 1036 184 1030 minecraft:stone
+cmd setblock 1027 185 1027 minecraft:sand
+cmd setblock 1031 185 1027 minecraft:red_sand
+cmd setblock 1035 185 1027 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1027 185 1027 minecraft:sand if block 1031 185 1027 minecraft:red_sand if block 1035 185 1027 minecraft:stone
+wait 0.35
+botstart sienna
+await 30 \[bot\] joined as sienna
+cmd gamemode survival amber
+cmd gamemode survival sienna
+cmd attribute amber minecraft:movement_speed base set 1
+cmd attribute sienna minecraft:movement_speed base set 1
+cmd tp amber 1027.5 186 1027.5
+cmd tp sienna 1031.5 186 1027.5
+cmd item replace entity amber armor.feet with alexsmobs:roadrunner_boots
+cmd item replace entity sienna armor.feet with alexsmobs:roadrunner_boots
+await-cmd 15 ^am_gear armed$ && am_gear_arm
+# The first player leaves sand while still wearing boots. The other stays on
+# red sand and removes the boots; a shared world clock cannot expire both at
+# their own observed 25-tick boundary.
+cmd tp amber 1035.5 186 1027.5
+cmd item replace entity sienna armor.feet with minecraft:air
+await 15 am_gear cadence a_age=[0-9]+ a_tick=[0-9]+ b_age=[0-9]+ b_tick=[0-9]+ passed=true
+await-cmd 10 Speed for entity amber is 1(?:\.0+)?$ && attribute amber minecraft:movement_speed get
+await-cmd 10 Speed for entity sienna is 1(?:\.0+)?$ && attribute sienna minecraft:movement_speed get
+# Standing, crouch, uncrouch, then crouching with no cap. Hold the native client
+# input across the console observation rather than injecting a player flag.
+botselect amber
+cmd item replace entity amber armor.head with alexsmobs:frontier_cap
+await-cmd 10 Speed for entity amber is 1(?:\.0+)?$ && attribute amber minecraft:movement_speed get
+bot input sneak
+await-cmd 10 Speed for entity amber is 1\.100000001[0-9]*$ && attribute amber minecraft:movement_speed get
+bot input none
+await-cmd 10 Speed for entity amber is 1(?:\.0+)?$ && attribute amber minecraft:movement_speed get
+bot input sneak
+await-cmd 10 Speed for entity amber is 1\.100000001[0-9]*$ && attribute amber minecraft:movement_speed get
+cmd item replace entity amber armor.head with minecraft:air
+await-cmd 10 Speed for entity amber is 1(?:\.0+)?$ && attribute amber minecraft:movement_speed get
+bot input none
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+botselect sienna
+bot quit
+stop

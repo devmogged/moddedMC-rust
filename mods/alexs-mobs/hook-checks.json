@@ -72,6 +72,17 @@
       "Equipment and special items"
     ]
   },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingUpdateEvent(Lnet/minecraftforge/event/entity/living/LivingEvent$LivingTickEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "alexs-mobs-gear-cadence"
+    ],
+    "review": "Release 1.22.9 maintains Roadrunner Boots and Frontier Cap additive movement speed modifiers in this Forge handler. The selected paths use the existing attribute modifier SDK with Entity::age for the player's own 25-tick removal. The independent two-player witness separates leaving sand from taking off the boots and observes distinct phases; the bot crouch/release controls check the cap. Other effects in this Java handler are not covered.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
   "com/github/alexthe666/alexsmobs/event/ServerEvents.onLootLevelEvent(Lnet/minecraftforge/event/entity/living/LootingLevelEvent;)V": {
     "rust": "src/snow_leopard.rs",
     "scenarios": [
