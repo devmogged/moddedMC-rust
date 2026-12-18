@@ -283,7 +283,8 @@ def retain_partial_boot(row, log):
     row.update(boots=boots, boot_evidence=dict(status="partial", recorded=len(boots)))
 
 
-def audit_boot(boots, expected, *, require_process_exit=False, require_resource_pack_fetch=False):
+def audit_boot(boots, expected, *, require_process_exit=False, require_resource_pack_fetch=False,
+               require_clean_served_pack=False):
     """Validate after recording both launches, even when the first warning fails the run."""
     if len(boots) != 2:
         raise ValueError(f"expected two boots, recorded {len(boots)}")
@@ -311,6 +312,15 @@ def audit_boot(boots, expected, *, require_process_exit=False, require_resource_
                     or (shutdown is not None and fetched["line"] >= shutdown)
                     or (exited is not None and fetched["line"] >= exited["line"])):
                 raise ValueError(f"boot {index}, line {fetched['line']}: pack fetch outside the boot's offer/shutdown window")
+
+        if require_clean_served_pack:
+            if boot.get("placeholder_warning"):
+                raise ValueError(f"boot {index}: server reported placeholder assets")
+            review = boot.get("placeholder_refs", {})
+            if review.get("status") != "scanned" or not review.get("files"):
+                raise ValueError(f"boot {index}: missing, invalid or empty served asset scan")
+            if review.get("matches") != 0:
+                raise ValueError(f"boot {index}: verified served pack contains placeholder references")
 
 
 def discover(patterns, subjects):
@@ -500,6 +510,8 @@ def select(entries, args):
         report = dict(releases=releases, cases=[case], client=[], pack_boot=True, asset_mode=asset_mode)
         if getattr(args, "require_resource_pack_fetch", False):
             report["require_resource_pack_fetch"] = True
+        if getattr(args, "require_clean_served_pack", False):
+            report["require_clean_served_pack"] = True
         return report
     patterns = {p for p in args.scenario if "*" in p or p.startswith(("id:", "steps:"))}
     explicit = set(args.scenario) - patterns
@@ -699,9 +711,11 @@ def run(root, row, args, report):
             row["server_log_sha256"] = port_server.digest(server_log)
             row["boots"] = boot_receipts(server_log)
             if len(row["boots"]) == 2:
-                port_boot_assets.annotate(world, row["boots"])
+                port_boot_assets.annotate(world, row["boots"],
+                                          require_clean=report.get("require_clean_served_pack", False))
             audit_boot(row["boots"], row["hashes"], require_process_exit=True,
-                       require_resource_pack_fetch=report.get("require_resource_pack_fetch", False))
+                       require_resource_pack_fetch=report.get("require_resource_pack_fetch", False),
+                       require_clean_served_pack=report.get("require_clean_served_pack", False))
 
         capture = capture_boot if report.get("pack_boot") else None
         preflight = {}
@@ -869,6 +883,8 @@ def replay(args, report):
         command.append("--pack-boot")
         if report.get("require_resource_pack_fetch"):
             command.append("--require-resource-pack-fetch")
+        if report.get("require_clean_served_pack"):
+            command.append("--require-clean-served-pack")
         if report.get("asset_mode") == "packaged-only":
             command.append("--packaged-assets-only")
         elif report.get("asset_mode") == "pinned-sources-preflight":

@@ -46,6 +46,35 @@ class BootAssets(unittest.TestCase):
             port_checks.audit_boot(boots, expected)
         return [boot["placeholder_refs"] for boot in boots]
 
+    def test_opt_in_clean_served_gate_scans_without_warning_and_accepts_shared_snapshot(self):
+        name = "assets/demo/models/block/pie.json"
+        good = self.pack({name: b'{"textures":{"all":"demo:block/pie"}}'})
+        bad = self.pack({name: self.marker})
+        empty = self.pack({assets.BUILTIN: self.marker})
+        malformed = self.pack({name: b'{"textures":'})
+        escaped = self.pack({name: rb'{"all":"moddedmc:block\/placeholder"}'})
+        expected = {"demo": "a" * 64}
+
+        def verify(second, *, strict=True):
+            boots = [dict(packages=expected, loaded=["demo"], diagnostics=[], served_sha1=digest,
+                          served_line=1, pack_fetch=dict(sha1=digest, line=2),
+                          process_exit=dict(line=3, code=0)) for digest in (good, second)]
+            assets.annotate(self.world, boots, require_clean=strict)
+            port_checks.audit_boot(boots, expected, require_process_exit=True,
+                                   require_resource_pack_fetch=True, require_clean_served_pack=strict)
+            return boots
+
+        with patch.object(assets, "scan", wraps=assets.scan) as scan:
+            boots = verify(good)
+        scan.assert_called_once_with(self.world, good, strict=True)
+        self.assertEqual([boot["placeholder_refs"]["matches"] for boot in boots], [0, 0])
+        self.assertNotIn("placeholder_refs", verify(bad, strict=False)[1])
+        for digest, message in ((bad, "contains placeholder references"), (escaped, "contains placeholder references"),
+                                (malformed, "invalid or empty"), (empty, "invalid or empty"),
+                                ("f" * 40, "invalid or empty")):
+            with self.subTest(digest=digest), self.assertRaisesRegex(ValueError, f"boot 2: .*{message}"):
+                verify(digest)
+
     def test_only_the_served_archive_is_scanned_once_and_output_is_bounded(self):
         self.pack({"assets/stale/model.json": self.marker})
         files = {f"assets/demo/models/block/pie_{i}.json": self.marker for i in range(15)}

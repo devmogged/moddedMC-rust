@@ -21,7 +21,7 @@ def unavailable(reason):
     return {"status": "unavailable", "reason": reason}
 
 
-def scan(world, digest):
+def scan(world, digest, *, strict=False):
     """Inspect only the archive named by the server, never a stale neighbour."""
     if not re.fullmatch("[0-9a-f]{40}", digest):
         return unavailable("invalid SHA-1")
@@ -37,13 +37,24 @@ def scan(world, digest):
                 return unavailable("served archive hash mismatch")
             raw.seek(0)
             with zipfile.ZipFile(raw) as pack:
-                return scan_members(pack)
-    except (ValueError, OSError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
+                return scan_members(pack, strict=True) if strict else scan_members(pack)
+    except (ValueError, OSError, RuntimeError, EOFError, RecursionError, zipfile.BadZipFile, zlib.error):
         # Never echo arbitrary member names, exceptions, or resource bytes in a receipt.
         return unavailable("unreadable served archive")
 
 
-def scan_members(pack):
+def contains_placeholder(value):
+    # JSON nesting is capped by the decoder. Walk values, not key spellings.
+    if isinstance(value, str):
+        return value == "moddedmc:block/placeholder"
+    if isinstance(value, dict):
+        return any(contains_placeholder(child) for child in value.values())
+    if isinstance(value, list):
+        return any(contains_placeholder(child) for child in value)
+    return False
+
+
+def scan_members(pack, *, strict=False):
     entries = pack.infolist()
     if len(entries) > port_jar.MAX_ENTRIES:
         return unavailable("archive entry limit")
@@ -65,18 +76,19 @@ def scan_members(pack):
             return unavailable("asset JSON exceeds limit")
         if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
             return unavailable("unsupported asset compression")
-        if b'"moddedmc:block/placeholder"' in pack.read(info):
+        raw = pack.read(info)
+        if (contains_placeholder(json.loads(raw, object_pairs_hook=manifest_pairs)) if strict else b'"moddedmc:block/placeholder"' in raw):
             matches += 1
             if len(examples) < MAX_EXAMPLES:
                 examples.append(name)
     return {"status": "scanned", "files": len(seen), "matches": matches, "examples": examples}
 
 
-def annotate(world, boots):
+def annotate(world, boots, *, require_clean=False):
     """An absent hint or zero matches must never turn the warning into a pass."""
     reports = {}
     for boot in boots:
-        if not boot.get("placeholder_warning"):
+        if not require_clean and not boot.get("placeholder_warning"):
             continue
         if "served_sha1" not in boot:
             report = unavailable("no served SHA-1 in log")
@@ -84,7 +96,7 @@ def annotate(world, boots):
             report = unavailable("multiple served SHA-1s")
         else:
             if digest not in reports:
-                reports[digest] = scan(world, digest)
+                reports[digest] = scan(world, digest, strict=True) if require_clean else scan(world, digest)
             report = reports[digest]
         boot["placeholder_refs"] = report
 

@@ -82,7 +82,7 @@ six verified `.mmc` files and a host directory containing the verified
 common=(local-releases.json --verify-actions /local/six-mods --pack-boot
   --with-package compasses --with-package farmersdelight --with-package recruits
   --with-package saints-dragons --bin-dir /local/verified-host --port-number 26257
-  --require-resource-pack-fetch --no-cache)
+  --require-resource-pack-fetch --require-clean-served-pack --no-cache)
 
 # Missing packages/dependencies stop here; this listing does not scan live cache paths.
 python3 -B scripts/port_batch.py "${common[@]}" --pinned-asset-sources-only --list-scenarios --json
@@ -110,7 +110,11 @@ control.
    trusted dependency graph and hashes in `results.json`. Bot joins twice,
    saves three tagged emeralds and retrieves them after restart. Separately
    require each server-offered SHA-1 to equal that boot's single bot-verified
-   fetched SHA-1. A fetch is not evidence textures were rendered.
+   fetched SHA-1. `--require-clean-served-pack` also validates the actual ZIP by
+   SHA-1 and scans both boots for fallback references even without a server
+   warning. An absent, ambiguous, invalid, empty, or placeholder-bearing scan
+   cannot pass. This is a bounded JSON/served archive check, not evidence that
+   the client rendered textures. Snapshot reuse may share one verified ZIP.
 2. Record boot 1 and boot 2 individually. Check the split shutdown evidence:
    a save/stopped log entry is not process exit; require a runner-authored
    normal-stop exit-zero receipt after output drain for each boot. Join
