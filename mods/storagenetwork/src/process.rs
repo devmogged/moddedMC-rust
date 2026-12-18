@@ -373,7 +373,7 @@ fn deliver_escrow(
         return 0;
     };
     for link in targets {
-        if source.is_at(link.endpoint.target, link.dimension)
+        if source.is_at(link.endpoint.backing, link.dimension)
             || link.filter.is_some_and(|filter| !filter.allows(escrow))
         {
             continue;

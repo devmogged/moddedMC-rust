@@ -68,7 +68,10 @@ pub struct Node {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
     pub cable: Pos,
+    /// Actual adjacent block whose sided handler was admitted.
     pub target: Pos,
+    /// Canonical backing inventory identity, not a handler address.
+    pub backing: Pos,
     /// Which side of the target inventory the cable touches.
     pub face: u8,
     pub role: Role,
@@ -184,7 +187,7 @@ impl Segment {
         // view, while retaining distinct import/export automation endpoints.
         let mut linked = HashSet::new();
         self.endpoints
-            .retain(|endpoint| endpoint.role != Role::Link || linked.insert(endpoint.target));
+            .retain(|endpoint| endpoint.role != Role::Link || linked.insert(endpoint.backing));
     }
 }
 
@@ -369,4 +372,33 @@ pub fn extend(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod endpoint_identity_tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_links_keep_the_admitted_block_and_face() {
+        let canonical = Pos { x: 3, y: 64, z: 0 };
+        let other_half = Pos { x: 4, y: 64, z: 0 };
+        let winner = Endpoint {
+            cable: Pos { x: 2, y: 64, z: 0 },
+            target: other_half,
+            backing: canonical,
+            face: 4,
+            role: Role::Link,
+        };
+        let alias = Endpoint {
+            cable: Pos { x: 5, y: 64, z: 0 },
+            target: canonical,
+            backing: canonical,
+            face: 5,
+            role: Role::Link,
+        };
+        let mut segment = Segment::default();
+        segment.endpoints = vec![alias, winner];
+        segment.order_endpoints();
+        assert_eq!(segment.endpoints, [winner]);
+    }
 }
