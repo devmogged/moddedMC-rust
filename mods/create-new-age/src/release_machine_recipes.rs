@@ -9,9 +9,12 @@ static CACHE: RecipeCache<Book> = RecipeCache::new();
 
 pub(crate) fn current(resources: Resources) -> Option<Arc<Book>> {
     let (_, book) = CACHE.current(resources, |resources| {
-        resources.item_recipe_book::<Book>(|book, id, bytes, tags, valid| {
-            let _ = book.add(id, bytes, tags, valid);
-        })
+        resources.item_recipe_book_filtered::<Book>(
+            |_| true,
+            |book, id, bytes, tags, valid| {
+                let _ = book.add(id, bytes, tags, valid);
+            },
+        )
     })?;
     Some(book)
 }

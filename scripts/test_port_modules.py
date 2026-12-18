@@ -140,6 +140,17 @@ class ModuleUpdates(unittest.TestCase):
                 other = next(x[1] for x in port_recipes.MACHINE_CODECS.values() if x[1] != family)
                 with self.assertRaisesRegex(ValueError, "released recipe family"):
                     port_recipes.machine_recipe_policy(release, dict(new, types=[other]))
+                native = codec == "create_processing"
+                profile = "exclude_manual_only" if native else "all"
+                policy = port_recipes.machine_recipe_policy(release, dict(new, file_policy=profile))
+                walk = port_recipes.machine_recipe_module(policy)
+                self.assertTrue(walk.endswith(port_recipes.machine_codec_module(new).encode()))
+                self.assertIn(b'_manual_only.json' if native else b'item_recipe_book_filtered', walk)
+                with self.assertRaisesRegex(ValueError, "resource policy"):
+                    port_recipes.machine_recipe_policy(
+                        release, dict(new, file_policy="all" if native else "exclude_manual_only"))
+                with self.assertRaisesRegex(ValueError, "resource policy"):
+                    port_recipes.machine_recipe_policy(release, dict(old, file_policy=profile))
 
     def test_map_refresh_expands_local_fuel_tags_and_protects_removed_entries(self):
         def release(name, ticks, remove):

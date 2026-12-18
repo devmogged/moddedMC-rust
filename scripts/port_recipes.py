@@ -57,7 +57,7 @@ def selected_machine_codec(rules):
 
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types"}
+    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy"}
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
             or "result" in rules and rules["result"] not in ("legacy_wrapped", "fields_f64", "fields_f32")
@@ -73,7 +73,10 @@ def machine_recipe_policy(release, rules):
             or not all(isinstance(t, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", t) for t in kinds)
             or len(set(kinds)) != len(kinds)):
         raise ValueError("expected distinct exact Java recipe families")
-    selected_machine_codec(rules)
+    codec = selected_machine_codec(rules)
+    if "file_policy" in rules and (not codec or rules["file_policy"] != (
+            "exclude_manual_only" if codec[0] == "create_processing" else "all")):
+        raise ValueError("resource policy does not match the reviewed machine codec")
     found = {value.get("type") for name, (value, _) in release.data.items()
              if name.split("/")[1] == "recipe" and isinstance(value, dict)
              and isinstance(value.get("type"), str) and name not in release.issues}
@@ -323,11 +326,24 @@ def machine_codec_module(rules):
 def machine_recipe_module(rules):
     module, book = rules["rust_module"], rules["book"]
     ready = f"(u64, Arc<{book}>)" if rules["return_generation"] else f"Arc<{book}>"
-    if rules["loader"] == "items":
+    if rules["loader"] == "items" and rules.get("file_policy") == "all":
+        loader = f"""|resources| {{
+        resources.item_recipe_book_filtered::<{book}>(
+            |_| true,
+            |book, id, bytes, tags, valid| {{
+                let _ = book.add(id, bytes, tags, valid);
+            }},
+        )
+    }}"""
+    elif rules["loader"] == "items":
         loader = f"""|resources| {{
         resources.item_recipe_book::<{book}>(|book, id, bytes, tags, valid| {{
             let _ = book.add(id, bytes, tags, valid);
         }})
+    }}"""
+    elif rules.get("file_policy") == "exclude_manual_only":
+        loader = f"""|resources| {{
+        crate::{module}::load(resources, |id| !id.ends_with("_manual_only.json"))
     }}"""
     else:
         loader = f"crate::{module}::load"
