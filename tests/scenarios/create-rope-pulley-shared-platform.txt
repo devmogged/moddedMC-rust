@@ -35,7 +35,7 @@ cmd tp tester 2392.5 100 2392.5
 await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if data block 2390 105 2390 {Pulley:{Running:1b}} if data block 2391 105 2390 Pulley.MirrorParent unless data block 2391 105 2390 Pulley.Blocks.BlockList[0] if block 2391 101 2390 minecraft:air
 cmd tick rate 20
 await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=128\b && kinetics 2389 105 2390 128
-await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 98 2390 minecraft:slime_block if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if block 2391 97 2390 minecraft:obsidian if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} unless data block 2391 105 2390 Pulley.MirrorParent
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 98 2390 minecraft:slime_block if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if block 2391 97 2390 minecraft:obsidian if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} unless data block 2391 105 2390 Pulley.MirrorParent unless entity @e[type=minecraft:item,x=2391.5,y=100,z=2390.5,distance=..6]
 await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if block 2390 99 2390 create:pulley_magnet[waterlogged=false] if block 2391 99 2390 create:pulley_magnet[waterlogged=false] if block 2391 100 2390 create:rope[waterlogged=false] if block 2391 101 2390 create:rope[waterlogged=false] if block 2393 104 2390 create:pulley_magnet[waterlogged=false]
 await-cmd 8 create:creative_motor.*at 2389 105 2390 Speed=0\b && kinetics 2389 105 2390 0
 stop
@@ -44,6 +44,6 @@ start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2392.5 100 2392.5
-await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} if block 2390 99 2390 create:pulley_magnet if block 2391 99 2390 create:pulley_magnet if block 2393 104 2390 create:pulley_magnet unless data block 2391 105 2390 Pulley.MirrorParent unless data block 2390 105 2390 Pulley.RopeMirrors[0]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} if block 2390 99 2390 create:pulley_magnet if block 2391 99 2390 create:pulley_magnet if block 2393 104 2390 create:pulley_magnet unless data block 2391 105 2390 Pulley.MirrorParent unless data block 2390 105 2390 Pulley.RopeMirrors[0] unless entity @e[type=minecraft:item,x=2391.5,y=100,z=2390.5,distance=..6]
 reject (?i)panicked|trapped|\[bot\] error
 stop
