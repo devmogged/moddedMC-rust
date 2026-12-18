@@ -1,16 +1,17 @@
-# An ordinary Deep One never had a hit from the observed player. Two accepted
-# hits against a separate Mage establish authentic Aggressive reputation.
+# The observed player never hit the ordinary Deep One. Accepted hits against
+# two separate Mages establish authentic Aggressive reputation.
 # A closed stone lane blocks damage; a clear lane allows the mod's own attack.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
+cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
 cmd forceload add 3584 3584 3599 3599
 await-cmd 30 Test passed && execute if loaded 3588 100 3588
 cmd fill 3585 99 3585 3598 99 3598 minecraft:stone
 cmd fill 3585 100 3585 3598 108 3598 minecraft:air
-cmd fill 3589 100 3586 3589 103 3596 minecraft:stone
+cmd fill 3589 100 3585 3589 103 3598 minecraft:stone
 cmd fill 3594 100 3585 3594 103 3598 minecraft:stone
 cmd setblock 3586 100 3588 minecraft:dispenser[facing=east]
 cmd item replace block 3586 100 3588 container.0 with alexscaves:spawn_egg_deep_one
@@ -35,8 +36,13 @@ cmd tp diver 3590.5 100 3588.5
 await 15 \[bot\] teleported to .*3590\.5.*3588\.5
 cmd damage @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] 1 minecraft:player_attack by diver
 await 8 Applied 1 damage to Drowned
-wait 1
-cmd damage @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] 1 minecraft:player_attack by diver
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add first_mage
+cmd setblock 3597 100 3597 minecraft:dispenser[facing=west]
+cmd item replace block 3597 100 3597 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 3597 101 3597 minecraft:redstone_block
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}]
+cmd data merge entity @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] {NoAI:1b}
+cmd damage @e[type=minecraft:drowned,tag=!first_mage,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] 1 minecraft:player_attack by diver
 await-all 8 Applied 1 damage to Drowned && \[bot\] chat: .*(reaction_aggressive|The Deep Ones now regard you with aggression)
 wait 3
 await-cmd 10 data: 20(?:\.0)?f$ && data get entity diver Health
