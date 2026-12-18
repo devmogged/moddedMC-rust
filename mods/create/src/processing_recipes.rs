@@ -1,10 +1,12 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::Arc,
+    fs,
+    sync::{Arc, OnceLock},
 };
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
+use serde::Deserialize;
 use serde_json::Value as Json;
 
 use crate::{
@@ -31,6 +33,50 @@ mod sequenced_assembly;
 pub(crate) use crafter_recipes::MAX_GRID_SIDE as MAX_CRAFTER_SIDE;
 use crafter_recipes::MechanicalRecipe;
 use sequenced_assembly::{Advance, Assembly, Step};
+
+static RECIPE_SETTINGS: OnceLock<RecipeSettings> = OnceLock::new();
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ServerSettings {
+    recipes: RecipeSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct RecipeSettings {
+    allow_stonecutting_on_saw: bool,
+}
+
+impl Default for RecipeSettings {
+    fn default() -> Self {
+        Self {
+            allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
+        }
+    }
+}
+
+pub(crate) fn read_server_settings() {
+    RECIPE_SETTINGS.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("server.toml");
+        let result = match fs::read_to_string(&path) {
+            Ok(source) => {
+                toml::from_str::<ServerSettings>(&source).map_err(|error| error.to_string())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return RecipeSettings::default();
+            }
+            Err(error) => Err(error.to_string()),
+        };
+        match result {
+            Ok(config) => config.recipes,
+            Err(error) => {
+                moddedmc_api::warn(&format!("Create: cannot read {}: {error}", path.display()));
+                RecipeSettings::default()
+            }
+        }
+    });
+}
 
 pub enum FillingResult<'a> {
     Item(Value),
@@ -813,8 +859,12 @@ impl RecipeBook {
         let Some(item) = item_id(item) else {
             return Vec::new();
         };
-        [Process::Cutting, Process::Stonecutting]
-            .into_iter()
+        let include_stonecutting = RECIPE_SETTINGS.get().map_or(
+            crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
+            |settings| settings.allow_stonecutting_on_saw,
+        );
+        std::iter::once(Process::Cutting)
+            .chain(include_stonecutting.then_some(Process::Stonecutting))
             .filter_map(|kind| self.by_item.get(&(kind, item.to_owned())))
             .flatten()
             .filter(|recipe| {
