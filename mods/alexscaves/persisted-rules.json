@@ -28,5 +28,12 @@
       "missing": "zero"
     }
   },
-  "read_via": "loadAdditional"
+  "read_via": "loadAdditional",
+  "inventories": {
+    "NuclearInventory": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+      "field": "items",
+      "kind": "fixed_empty_list"
+    }
+  }
 }

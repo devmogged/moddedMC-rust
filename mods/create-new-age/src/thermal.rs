@@ -541,7 +541,12 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
+    automation.register_output(
+        registry,
+        FUEL,
+        crate::release_saved_fields::FUEL_INVENTORY_LEN as u32,
+        take_fuel,
+    )?;
     Ok(())
 }
 fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
@@ -790,8 +795,7 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
 }
 // Release 1.2.0 builds a three-slot SimpleContainer. Existing one-stack
 // native and compact release saves both fill the slots in list order.
-const FUEL_SLOTS: usize = 3;
-type FuelSlots = [Option<Tag>; FUEL_SLOTS];
+type FuelSlots = crate::release_saved_fields::FuelInventory<Tag>;
 
 fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
     let mut slots = FuelSlots::default();

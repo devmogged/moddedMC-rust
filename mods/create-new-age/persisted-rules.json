@@ -14,5 +14,13 @@
       "missing": "zero",
       "name": "heat"
     }
+  },
+  "inventories": {
+    "FuelInventory": {
+      "owner": "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity",
+      "field": "container",
+      "kind": "forwarded_container",
+      "delegate": "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity$FuelAcceptorContainer"
+    }
   }
 }

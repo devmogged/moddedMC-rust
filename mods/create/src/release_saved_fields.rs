@@ -56,3 +56,8 @@ pub(crate) mod gauge {
         }
     }
 }
+
+pub(crate) const MILLSTONE_INPUT_LEN: usize = 1;
+pub(crate) type MillstoneInput<T> = [Option<T>; MILLSTONE_INPUT_LEN];
+pub(crate) const MILLSTONE_OUTPUT_LEN: usize = 9;
+pub(crate) type MillstoneOutput<T> = [Option<T>; MILLSTONE_OUTPUT_LEN];
