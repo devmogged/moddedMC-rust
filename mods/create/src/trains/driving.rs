@@ -1093,7 +1093,9 @@ impl TrainRuntime {
                     }
                     let before = train.dock().cloned();
                     let runner = self.schedules.entry(train.id).or_default();
-                    let prepared = runner.prepare_mail(world, content, time, network, train);
+                    let prepared = runner
+                        .prepare_named(world, content, time, network, train, &docks)
+                        || runner.prepare_mail(world, content, time, network, train);
                     let available = train
                         .schedule
                         .as_ref()

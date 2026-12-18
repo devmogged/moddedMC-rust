@@ -163,6 +163,42 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
     Some(data)
 }
 
+pub(super) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
+    Some(
+        read(world)?
+            .at(world.dimension_id()?, position)?
+            .name
+            .clone(),
+    )
+}
+
+pub(super) fn rename_station(world: World<'_>, position: Pos, expected: &str, name: &str) -> bool {
+    crate::with_world(world, |kinetics| {
+        let Some(mut data) = read(world) else {
+            return false;
+        };
+        let Some(dimension) = world.dimension_id() else {
+            return false;
+        };
+        let Some(entry) = data
+            .stations
+            .iter_mut()
+            .find(|entry| entry.dimension == dimension && entry.position == coords(position))
+        else {
+            return false;
+        };
+        if entry.name != expected {
+            return false;
+        }
+        entry.name = name.to_owned();
+        if !write(world, &data) {
+            return false;
+        }
+        kinetics.train_runtime.refresh(world);
+        true
+    })
+}
+
 /// The current docked train's stable ID and persisted name component.
 pub(super) fn train_name_at(world: World<'_>, position: Pos) -> Option<(i32, String)> {
     let data = read(world)?;
@@ -228,6 +264,23 @@ pub(super) fn stops(world: World<'_>, dimension: &str) -> Vec<Selection> {
             .then_some(selection)
         })
         .collect()
+}
+
+/// The selected title can change before a new instruction, but the resolved
+/// depot ID stays stable while a train is already en route.
+pub(super) fn named_candidates(world: World<'_>, filter: &str) -> Option<Vec<Selection>> {
+    let dimension = world.dimension_id()?;
+    Some(
+        read(world)?
+            .stations
+            .iter()
+            .filter(|entry| {
+                entry.dimension == dimension
+                    && crate::logistics_address::wildcard(filter, &entry.name)
+            })
+            .map(Station::selection)
+            .collect(),
+    )
 }
 
 pub(super) fn mail_candidates(
@@ -552,6 +605,8 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             };
             let schedule = if let Some(program) = settings.program {
                 schedule::Schedule::new_mail(world, content, train, selection, program)
+            } else if let Some(filter) = settings.station_filter {
+                schedule::Schedule::new_named(world, content, train, selection, filter)
             } else if let Some(destination) = settings.station {
                 let destinations = std::iter::once(destination)
                     .chain(settings.following)
@@ -582,6 +637,10 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     return UseResult::Fail;
                 }
                 schedule.set_condition(condition);
+            }
+            if !schedule.set_stop_waits(settings.stop_waits) {
+                super::driving::message(player, "Invalid or unavailable destination wait");
+                return UseResult::Fail;
             }
             let status = schedule.status().to_owned();
             train.schedule = Some(schedule);

@@ -1,0 +1,86 @@
+# -Seed 20261126
+# Create 6.0.10: Fluid Cargo Wait copies a configured offhand List Filter.
+
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 create:fluid_tank
+cmd setblock 2451 101 2448 create:portable_fluid_interface[facing=north]
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2451 101 2449 && fluidpipe 2451 101 2449
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2451 101 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
+bot use 2451 101 2449 south
+wait 0.5
+bot use 2451 101 2448 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451.5,y=101,z=2449,distance=..0.25]
+
+cmd setblock 2451 101 2446 create:portable_fluid_interface[facing=south]
+cmd setblock 2451 102 2446 minecraft:redstone_block
+cmd setblock 2451 101 2444 create:fluid_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2451 101 2444 && fluidpipe 2451 101 2444
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 6 Replaced a slot on tester with \[Water Bucket\]
+bot use 2451 101 2444 up
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) at 2451 101 2444 && fluidpipe 2451 101 2444
+cmd setblock 2452 101 2445 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2452 101 2444 create:creative_motor[facing=south]
+await-cmd 8 at 2452 101 2444 Speed=16\b && kinetics 2452 101 2444
+cmd setblock 2451 101 2445 create:mechanical_pump[facing=south,waterlogged=false]
+cmd kinetics 2452 101 2444 128
+await-cmd 8 at 2451 101 2445 Speed=-?128\b && kinetics 2451 101 2445
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 101 2449 minecraft:air if block 2451 101 2448 minecraft:air
+bot input none
+# The protocol bot does not simulate gravity. Give its survival positions solid footing.
+cmd setblock 2440 100 2451 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot 1
+steps create-open-schedule
+await 10 \[bot\] dialog button: Fluid Cargo Condition from offhand -> create:mail_schedule/1/condition_sample/1$
+bot click create:mail_schedule/1/condition_sample_value/1/=1
+await 8 Invalid schedule condition settings
+cmd item replace entity tester weapon.offhand with create:filter[minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:water_bucket",count:1}],Deny:0b,RespectComponents:1b}}] 1
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+bot use-item main
+await 10 \[bot\] dialog button: Fluid Cargo Condition from offhand -> create:mail_schedule/2/condition_sample/1$
+bot click create:mail_schedule/2/condition_sample_value/1/=1
+await 8 Schedule condition saved
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Cargo: 0/1 Buckets$ && station 2451 100 2450
+cmd setblock 2451 102 2446 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2451 101 2446 create:portable_fluid_interface[facing=south,connected=true]
+await-cmd 12 Tank\(empty 0/8000 mB\) at 2451 101 2444 && fluidpipe 2451 101 2444
+await-cmd 35 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd setblock 2441 101 2446 create:portable_fluid_interface[facing=south]
+cmd setblock 2441 102 2446 minecraft:redstone_block
+cmd setblock 2441 101 2444 create:fluid_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2441 101 2444 && fluidpipe 2441 101 2444
+cmd setblock 2442 101 2445 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2442 101 2444 create:creative_motor[facing=south]
+await-cmd 8 at 2442 101 2444 Speed=16\b && kinetics 2442 101 2444
+cmd setblock 2441 101 2445 create:mechanical_pump[facing=north,waterlogged=false]
+cmd kinetics 2442 101 2444 128
+await-cmd 8 at 2441 101 2445 Speed=-?128\b && kinetics 2441 101 2445
+cmd setblock 2441 102 2446 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2441 101 2446 create:portable_fluid_interface[facing=south,connected=true]
+await-cmd 12 Tank\(minecraft:water 1000/8000 mB\) at 2441 101 2444 && fluidpipe 2441 101 2444
+steps create-reclaim-schedule
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error|kicked for floating
+bot quit
+stop

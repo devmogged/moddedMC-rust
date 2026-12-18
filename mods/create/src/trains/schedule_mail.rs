@@ -2,6 +2,7 @@
 //! The stock-client editor uses the shared text/dialog protocol; it does not
 //! require the released modded client's schedule screen.
 use super::{
+    schedule_cargo::Threshold,
     schedule_conditions::{self, Settings},
     schedule_groups::Waits,
     schedule_instructions::Instruction,
@@ -26,6 +27,7 @@ use std::{
 
 // Keep route validation and the held item's serialized data bounded.
 const MAX_DESTINATIONS: usize = 64;
+const MAX_SCHEDULE_FILTER_BYTES: usize = 8192;
 const PREFIX: &str = "create:mail_schedule/";
 static STACKS: OnceLock<PlayerStackData> = OnceLock::new();
 static NONCE: AtomicI64 = AtomicI64::new(1);
@@ -53,6 +55,21 @@ fn valid_filter(filter: &str) -> bool {
             .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b'/')
 }
 
+/// Create's destination text uses Catnip glob matching and at most three
+/// asterisks. Bound the native editor payload, not the matched station name.
+pub(super) fn valid_station_filter(pattern: &str) -> bool {
+    !pattern.is_empty()
+        && pattern.len() <= 128
+        && pattern.bytes().filter(|&b| b == b'*').count() <= 3
+        && !pattern.chars().any(char::is_control)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct StopWait {
+    pub(super) stop: usize,
+    pub(super) condition: Waits<Settings>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct ItemData {
     nonce: i64,
@@ -60,6 +77,8 @@ pub(super) struct ItemData {
     pub(super) program: Option<Program>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) station: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) station_filter: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) following: Vec<Selection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -68,6 +87,8 @@ pub(super) struct ItemData {
     pub(super) append: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) condition: Option<Waits<Settings>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) stop_waits: Vec<StopWait>,
 }
 
 impl ItemData {
@@ -80,7 +101,15 @@ impl ItemData {
                     data.following.len() + usize::from(data.station.is_some()),
                 )
                 && (data.following.is_empty() || data.station.is_some())
-                && (data.program.is_none() || (data.station.is_none() && !data.append))
+                && data.station_filter.as_deref().is_none_or(|filter| {
+                    valid_station_filter(filter)
+                        && data.station.is_none()
+                        && data.program.is_none()
+                        && !data.append
+                })
+                && (data.program.is_none()
+                    || (data.station.is_none() && !data.append && data.stop_waits.is_empty()))
+                && data.stop_waits_shape_valid()
             {
                 return Some(data);
             }
@@ -90,6 +119,69 @@ impl ItemData {
             station: Some(station),
             ..Self::default()
         })
+    }
+
+    fn current_stop(&self) -> Option<usize> {
+        (!self.append && (self.station.is_some() || self.station_filter.is_some()))
+            .then_some(self.following.len() + 1)
+    }
+
+    /// The stock dialog uses the latest destination by default, or an
+    /// explicit one-based "2: powered" prefix to edit an earlier stop.
+    fn stop_wait_input<'a>(&self, text: &'a str) -> Option<(usize, &'a str)> {
+        let last = self.current_stop()?;
+        let (stop, expression) = if let Some((prefix, expression)) = text.split_once(':')
+            && !prefix.is_empty()
+            && prefix.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            (prefix.parse::<usize>().ok()?, expression.trim())
+        } else {
+            (last, text.trim())
+        };
+        ((1..=last).contains(&stop) && !expression.is_empty()).then_some((stop, expression))
+    }
+
+    fn stop_waits_shape_valid(&self) -> bool {
+        let count = self.following.len()
+            + usize::from(self.station.is_some() || self.station_filter.is_some());
+        self.sample_bytes() <= MAX_SCHEDULE_FILTER_BYTES
+            && self.stop_waits.len() <= count
+            && self.stop_waits.iter().enumerate().all(|(i, entry)| {
+                entry.stop > 0
+                    && entry.stop <= count
+                    && !self.stop_waits[..i]
+                        .iter()
+                        .any(|previous| previous.stop == entry.stop)
+            })
+    }
+
+    fn sample_bytes(&self) -> usize {
+        self.condition.as_ref().map_or(0, Waits::sample_bytes)
+            + self
+                .stop_waits
+                .iter()
+                .map(|entry| entry.condition.sample_bytes())
+                .sum::<usize>()
+    }
+
+    fn sample_address(text: &str) -> Option<([usize; 3], bool)> {
+        if text.len() > 24 {
+            return None;
+        }
+        let text = text.trim();
+        let (address, clear) = text
+            .strip_suffix(" clear")
+            .map_or((text, false), |address| (address, true));
+        let mut fields = address.split(':');
+        let mut next = || -> Option<usize> {
+            let number = fields.next()?;
+            if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            number.parse::<usize>().ok()?.checked_sub(1)
+        };
+        let indexes = [next()?, next()?, next()?];
+        fields.next().is_none().then_some((indexes, clear))
     }
 
     pub(super) fn select(&mut self, destination: Selection) -> bool {
@@ -108,21 +200,27 @@ impl ItemData {
             self.station = Some(destination);
             self.following.clear();
             self.instructions.clear();
+            self.stop_waits.clear();
         }
         self.append = false;
         self.program = None;
+        self.station_filter = None;
         true
     }
 
     pub(super) fn reclaimed(
         program: Option<Program>,
         destinations: &[Selection],
+        station_filter: Option<String>,
         instructions: &[Instruction],
         condition: Option<Waits<Settings>>,
+        stop_waits: &[StopWait],
     ) -> Option<Vec<u8>> {
         if program.is_none()
+            && station_filter.is_none()
             && instructions.is_empty()
             && condition.is_none()
+            && stop_waits.is_empty()
             && let [station] = destinations
         {
             return fastnbt::to_bytes(station).ok();
@@ -131,10 +229,12 @@ impl ItemData {
             nonce: NONCE.fetch_add(1, Ordering::Relaxed),
             program,
             station: destinations.first().cloned(),
+            station_filter,
             following: destinations.get(1..).unwrap_or_default().to_vec(),
             append: false,
             instructions: instructions.to_vec(),
             condition,
+            stop_waits: stop_waits.to_vec(),
         })
         .ok()
     }
@@ -144,6 +244,12 @@ struct Session {
     nonce: i64,
     expires: u64,
     expected: Vec<u8>,
+    offhand: Option<Vec<i8>>,
+}
+
+fn offhand_sample(player: &Player<'_>) -> Option<Vec<i8>> {
+    player
+        .with_entity_context(|_, entity| Threshold::snapshot(entity.player_inventory_stack(40)?))?
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -178,6 +284,10 @@ pub(crate) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
     if !context.stack.set_data(&expected) {
         return ItemUseResult::Handled;
     }
+    let offhand = entity
+        .player_inventory_stack(40)
+        .and_then(Threshold::snapshot);
+    let has_offhand = offhand.is_some();
     let now = moddedmc_api::tick_count();
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     sessions.retain(|_, session| session.expires > now);
@@ -187,14 +297,15 @@ pub(crate) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
             nonce: data.nonce,
             expires: now.saturating_add(1200),
             expected,
+            offhand,
         },
     );
     drop(sessions);
-    show(&player, &data);
+    show(&player, &data, has_offhand);
     ItemUseResult::Handled
 }
 
-fn show(player: &Player<'_>, data: &ItemData) {
+fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
     let action = |op: &str| format!("{PREFIX}{}/{op}", data.nonce);
     let mut rows = Vec::new();
     let mut buttons = Vec::new();
@@ -221,6 +332,22 @@ fn show(player: &Player<'_>, data: &ItemData) {
             action: plain,
         });
     }
+    let destination_action = action("station_filter");
+    actions.insert(destination_action.clone(), true);
+    free_text_actions.push(destination_action.clone());
+    rows.push(serde_json::json!({
+        "label":"Destination name (for example Ore *)",
+        "icon":"create:track_station",
+        "free_text":true,
+        "action":destination_action,
+        "typed":destination_action,
+        "close":true
+    }));
+    buttons.push(MenuButton {
+        label: "Destination name".into(),
+        tooltip: "Enter a station name or Catnip glob".into(),
+        action: destination_action,
+    });
     let mut current = data.program.as_ref().map_or_else(
         || match &data.station {
             Some(_) => format!(
@@ -241,6 +368,9 @@ fn show(player: &Player<'_>, data: &ItemData) {
             _ => "Deliver packages".into(),
         },
     );
+    if let Some(filter) = &data.station_filter {
+        current = format!("Destination: {filter}");
+    }
     let definitions = schedule_conditions::definitions();
     if let Some(condition) = &data.condition {
         current = match condition {
@@ -252,7 +382,12 @@ fn show(player: &Player<'_>, data: &ItemData) {
                 if step.value.is_empty() {
                     label.to_owned()
                 } else {
-                    format!("{label}: {}", step.value)
+                    let sample = if step.sample.is_some() {
+                        " (saved offhand sample)"
+                    } else {
+                        ""
+                    };
+                    format!("{label}: {}{sample}", step.value)
                 }
             }
             Waits::Group { .. } => condition.text(),
@@ -266,7 +401,7 @@ fn show(player: &Player<'_>, data: &ItemData) {
             action: clear,
         });
     }
-    for (index, (_, def)) in definitions.iter().enumerate() {
+    for (index, (id, def)) in definitions.iter().enumerate() {
         let plain = action(&format!("condition/{index}"));
         if !def.accepts_text() {
             actions.insert(plain.clone(), false);
@@ -291,6 +426,67 @@ fn show(player: &Player<'_>, data: &ItemData) {
             label: def.label.clone(),
             tooltip: format!("Default: {}", def.defaults),
             action: plain,
+        });
+        if has_offhand && Threshold::accepts_sample(id) {
+            let sample = action(&format!("condition_sample/{index}"));
+            let typed = action(&format!("condition_sample_value/{index}"));
+            let label = format!("{} from offhand", def.label);
+            actions.insert(sample.clone(), false);
+            actions.insert(typed.clone(), true);
+            free_text_actions.push(typed.clone());
+            rows.push(serde_json::json!({
+                "label": label, "icon": def.icon, "free_text": true,
+                "action": sample, "typed": typed, "close": true
+            }));
+            buttons.push(MenuButton {
+                label,
+                tooltip: format!(
+                    "Copy the offhand filter without consuming it. Default: {}",
+                    def.defaults
+                ),
+                action: sample,
+            });
+        }
+    }
+    if let Some(stop) = data.current_stop() {
+        let edit = action("stop_groups");
+        let label = format!("Wait at destination {stop}");
+        actions.insert(edit.clone(), true);
+        free_text_actions.push(edit.clone());
+        rows.push(serde_json::json!({
+            "label": label, "icon": "create:schedule", "free_text": true,
+            "action": edit, "typed": edit, "close": true
+        }));
+        buttons.push(MenuButton {
+            label,
+            tooltip: "Example: 1: powered & delay 5s. Use 1: - to clear stop 1.".into(),
+            action: edit,
+        });
+        if let Some(entry) = data.stop_waits.iter().find(|entry| entry.stop == stop) {
+            let clear = action("clear_stop_wait");
+            let label = format!("Clear destination {stop} wait");
+            actions.insert(clear.clone(), false);
+            rows.push(serde_json::json!({"label":label,"action":clear,"close":true}));
+            buttons.push(MenuButton {
+                label,
+                tooltip: entry.condition.text(),
+                action: clear,
+            });
+        }
+    }
+    if data.current_stop().is_some() && !data.stop_waits.is_empty() {
+        let key = action("stop_sample");
+        let label = "Set destination cargo filter";
+        actions.insert(key.clone(), true);
+        free_text_actions.push(key.clone());
+        rows.push(serde_json::json!({
+            "label": label, "icon": "create:filter", "free_text": true,
+            "action": key, "typed": key, "close": true
+        }));
+        buttons.push(MenuButton {
+            label: label.into(),
+            tooltip: "Copy offhand to stop:alternative:condition (1:1:1). Add ' clear' to remove the sample.".into(),
+            action: key,
         });
     }
     for (op, label, hint) in [
@@ -382,8 +578,18 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 deliver: op == "both_filter",
             })
         }
-        ("condition" | "condition_value" | "groups", Some(_))
-        | ("clear_condition" | "append", None)
+        (
+            "condition"
+            | "condition_value"
+            | "condition_sample"
+            | "condition_sample_value"
+            | "groups"
+            | "stop_groups"
+            | "stop_sample"
+            | "station_filter",
+            Some(_),
+        )
+        | ("clear_condition" | "clear_stop_wait" | "append", None)
         | ("rename" | "throttle", _) => None,
         _ => return,
     };
@@ -401,11 +607,27 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     };
     let message = if let Some(program) = program {
         data.program = Some(program);
+        data.station_filter = None;
+        data.station = None;
+        data.following.clear();
+        data.instructions.clear();
+        data.stop_waits.clear();
+        data.append = false;
+        "Mail schedule saved"
+    } else if op == "station_filter" {
+        let Some(filter) = text.filter(|filter| valid_station_filter(filter)) else {
+            player.action_bar("Invalid station name pattern");
+            return;
+        };
+        if data.station_filter.replace(filter.to_owned()).is_none() {
+            data.stop_waits.clear();
+        }
+        data.program = None;
         data.station = None;
         data.following.clear();
         data.instructions.clear();
         data.append = false;
-        "Mail schedule saved"
+        "Destination name saved"
     } else if matches!(op, "rename" | "throttle") {
         if data.station.is_none()
             || data.append
@@ -427,7 +649,75 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         data.program = None;
         data.append = true;
+        if data.station_filter.take().is_some() {
+            data.stop_waits.clear();
+        }
         "Use the schedule on a station to add a destination"
+    } else if op == "stop_sample" {
+        let Some(([stop, column, row], clear)) = text.and_then(ItemData::sample_address) else {
+            player.action_bar("Enter a stop, alternative and condition (for example 1:1:1)");
+            return;
+        };
+        if data.current_stop().is_none() {
+            player.action_bar("Finish selecting the destination first");
+            return;
+        }
+        let sample = if clear {
+            None
+        } else if session.offhand.is_some() && offhand_sample(player) == session.offhand {
+            session.offhand
+        } else {
+            player.action_bar("The offhand filter changed or is not available");
+            return;
+        };
+        let Some(entry) = data
+            .stop_waits
+            .iter_mut()
+            .find(|entry| entry.stop == stop + 1)
+        else {
+            player.action_bar("This destination has no editable wait group");
+            return;
+        };
+        if !entry.condition.edit_cargo_sample(column, row, sample) || !data.stop_waits_shape_valid()
+        {
+            player.action_bar("Choose a cargo condition and a valid filter");
+            return;
+        }
+        if clear {
+            "Destination cargo filter cleared"
+        } else {
+            "Destination cargo filter saved"
+        }
+    } else if matches!(op, "stop_groups" | "clear_stop_wait") {
+        let (stop, next) = if op == "stop_groups" {
+            let Some((stop, expression)) = text.and_then(|text| data.stop_wait_input(text)) else {
+                player.action_bar("Choose a destination on this schedule");
+                return;
+            };
+            let condition = if expression == "-" {
+                None
+            } else {
+                let Some(condition) = Waits::parse(expression) else {
+                    player.action_bar("Invalid destination wait group");
+                    return;
+                };
+                Some(StopWait { stop, condition })
+            };
+            (stop, condition)
+        } else {
+            let Some(stop) = data.current_stop() else {
+                return;
+            };
+            (stop, None)
+        };
+        data.stop_waits.retain(|entry| entry.stop != stop);
+        if let Some(next) = next {
+            data.stop_waits.push(next);
+            data.stop_waits.sort_unstable_by_key(|entry| entry.stop);
+            "Destination wait saved"
+        } else {
+            "Destination wait cleared"
+        }
     } else if op == "clear_condition" {
         data.condition = None;
         "Schedule condition cleared"
@@ -442,7 +732,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(text) = text else {
             return;
         };
-        let (index, value) = if op == "condition_value" {
+        let (index, value) = if matches!(op, "condition_value" | "condition_sample_value") {
             let Some((index, value)) = text.split_once('/') else {
                 return;
             };
@@ -456,9 +746,25 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some((id, def)) = schedule_conditions::definitions().into_iter().nth(index) else {
             return;
         };
+        let sample = if matches!(op, "condition_sample" | "condition_sample_value") {
+            if !Threshold::accepts_sample(&id)
+                || session.offhand.is_none()
+                || offhand_sample(player) != session.offhand
+            {
+                player.action_bar("The offhand filter changed or is not available");
+                return;
+            }
+            session.offhand
+        } else {
+            None
+        };
         let settings = Settings {
             id,
-            value: value.unwrap_or(&def.defaults).into(),
+            value: value
+                .filter(|value| !value.trim().is_empty() || sample.is_none())
+                .unwrap_or(&def.defaults)
+                .into(),
+            sample,
         };
         if !settings.valid() {
             player.action_bar("Invalid schedule condition settings");
@@ -467,6 +773,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.condition = Some(Waits::Single(settings));
         "Schedule condition saved"
     };
+    if !data.stop_waits_shape_valid() {
+        player.action_bar("The total saved cargo filter data is too large");
+        return;
+    }
     data.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let changed = fastnbt::to_bytes(&data).ok().is_some_and(|next| {
         STACKS.get().is_some_and(|stacks| {
@@ -478,4 +788,74 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     } else {
         "Train Schedule changed or is no longer accessible"
     });
+}
+
+#[cfg(test)]
+mod name_destination_tests {
+    use super::{ItemData, valid_station_filter};
+
+    #[test]
+    fn name_filter_is_preserved_on_reclaim_and_exclusive_with_other_programs() {
+        let bytes = ItemData::reclaimed(None, &[], Some("Ore *".into()), &[], None, &[]).unwrap();
+        let mut data = ItemData::decode(&bytes).unwrap();
+        assert_eq!(data.station_filter.as_deref(), Some("Ore *"));
+        data.append = true;
+        assert!(ItemData::decode(&fastnbt::to_bytes(&data).unwrap()).is_none());
+        assert!(!valid_station_filter(""));
+        assert!(!valid_station_filter("****"));
+        assert!(!valid_station_filter("Ore\nWest"));
+        assert!(crate::logistics_address::wildcard("Ore *", "Ore West"));
+        assert!(!crate::logistics_address::wildcard("Ore *", "Central"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cargo_filter_addresses_are_bounded_and_one_based() {
+        assert_eq!(ItemData::sample_address("2:1:3"), Some(([1, 0, 2], false)));
+        assert_eq!(
+            ItemData::sample_address("2:1:3 clear"),
+            Some(([1, 0, 2], true))
+        );
+        for invalid in [
+            "0:1:1",
+            "1:1:0",
+            "1:2",
+            "1:2:3:4",
+            "1:+2:3",
+            "99999999999999999999999:1:1",
+        ] {
+            assert!(ItemData::sample_address(invalid).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn destination_wait_input_can_target_earlier_stops_without_redirecting_invalid_indices() {
+        let station = |x| Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [x, 70, 0],
+            front: true,
+            curve: None,
+        };
+        let mut data = ItemData {
+            station: Some(station(20)),
+            following: vec![station(30)],
+            ..ItemData::default()
+        };
+        assert_eq!(data.stop_wait_input("powered"), Some((2, "powered")));
+        assert_eq!(data.stop_wait_input("1: powered"), Some((1, "powered")));
+        assert_eq!(data.stop_wait_input("1: -"), Some((1, "-")));
+        assert_eq!(
+            data.stop_wait_input("create:powered"),
+            Some((2, "create:powered"))
+        );
+        assert!(data.stop_wait_input("0: powered").is_none());
+        assert!(data.stop_wait_input("3: powered").is_none());
+        assert!(data.stop_wait_input("1: ").is_none());
+        data.append = true;
+        assert!(data.stop_wait_input("1: powered").is_none());
+    }
 }

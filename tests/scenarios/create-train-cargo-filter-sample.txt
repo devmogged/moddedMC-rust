@@ -1,0 +1,59 @@
+# Create 6.0.10: a mounted-cargo wait can use a real configured List Filter.
+# A stale editor cannot copy a changed slot; the held sample is never consumed.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-cargo
+cmd item replace entity tester weapon.offhand with create:filter[minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainCargo:19}}}],Deny:0b,RespectComponents:1b}}] 1
+await-cmd 5 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+steps create-open-schedule
+await 10 \[bot\] dialog button: Item Cargo Condition from offhand
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot 2
+await-cmd 8 entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+bot click-label Item Cargo Condition from offhand
+await 8 The offhand filter changed or is not available
+cmd item replace entity tester weapon.offhand with create:filter[minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainCargo:19}}}],Deny:0b,RespectComponents:1b}}] 1
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+bot use-item main
+await 10 \[bot\] dialog button: Item Cargo Condition from offhand
+bot click-label Item Cargo Condition from offhand
+await 8 Schedule condition saved
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 8 entity data: 19$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."create:list_filter".Items[0].components."minecraft:custom_data".TrainCargo
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Cargo: 0/11 Items$ && station 2451 100 2450
+cmd setblock 2450 101 2446 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2451 101 2446 create:portable_storage_interface[facing=south,connected=true]
+await-cmd 12 block data: \[\]$ && data get block 2451 102 2446 Items
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 2451 100 2450
+# Same resource ID, different component: real mounted delivery must not satisfy the wait.
+cmd item replace block 2451 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:18}] 1
+await-cmd 12 block data: \[\]$ && data get block 2451 102 2446 Items
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 2451 100 2450
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 2451 102 2446
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 2451 100 2450
+cmd item replace block 2451 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:19}] 1
+await-cmd 12 block data: \[\]$ && data get block 2451 102 2446 Items
+await-cmd 35 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd setblock 2441 101 2446 create:portable_storage_interface[facing=south]
+cmd setblock 2441 102 2446 minecraft:redstone_block
+cmd setblock 2441 99 2446 minecraft:barrel
+cmd setblock 2441 100 2446 minecraft:hopper[facing=down]
+await-cmd 8 block data: \[\]$ && data get block 2441 99 2446 Items
+cmd setblock 2441 102 2446 minecraft:air
+await-cmd 12 block data: 11$ && data get block 2441 99 2446 Items[{components:{"minecraft:custom_data":{TrainCargo:19}}}].count
+await-cmd 12 block data: 1$ && data get block 2441 99 2446 Items[{components:{"minecraft:custom_data":{TrainCargo:18}}}].count
+steps create-reclaim-schedule
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error|kicked for floating
+bot quit
+stop

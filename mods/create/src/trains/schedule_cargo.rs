@@ -3,11 +3,15 @@ use std::cmp::Ordering;
 
 use super::{
     carriage::Train,
-    schedule_conditions::{Progress, resource_id},
+    schedule_conditions::{Progress, Settings, resource_id},
 };
 use crate::{
-    belt_inventory::count, filtering::Filter, fluids::mounted_tank, millstone::max_count,
+    belt_inventory::count,
+    filtering::Filter,
+    fluids::mounted_tank,
+    millstone::max_count,
     portable_storage,
+    release_factories::{FLUID_THRESHOLD, ITEM_THRESHOLD},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,7 +28,46 @@ pub(super) struct Threshold {
     filter: Filter,
 }
 
+const MAX_SAMPLE_BYTES: usize = 2048;
+
 impl Threshold {
+    pub(super) fn accepts_sample(id: &str) -> bool {
+        id == ITEM_THRESHOLD.0 || id == FLUID_THRESHOLD.0
+    }
+
+    pub(super) fn snapshot(bytes: Vec<u8>) -> Option<Vec<i8>> {
+        if bytes.is_empty() || bytes.len() > MAX_SAMPLE_BYTES {
+            return None;
+        }
+        Some(bytes.into_iter().map(u8::cast_signed).collect())
+    }
+
+    pub(super) fn from_settings(settings: &Settings, fluid: bool) -> Option<Self> {
+        let mut threshold = Self::parse(settings.value.trim(), fluid)?;
+        if let Some(bytes) = settings.sample.as_deref() {
+            if bytes.is_empty()
+                || bytes.len() > MAX_SAMPLE_BYTES
+                || threshold.filter.stack.is_some()
+            {
+                return None;
+            }
+            let bytes: Vec<_> = bytes.iter().copied().map(i8::cast_unsigned).collect();
+            let sample: fastnbt::Value = fastnbt::from_bytes(&bytes).ok()?;
+            let id = crate::processing_recipes::item_id(&sample)?;
+            if count(&sample) <= 0 || max_count(&sample) <= 0 || id == "minecraft:air" {
+                return None;
+            }
+            if fluid
+                && id != crate::list_filter::ID
+                && crate::fluids::item_drain::emptying(&sample).is_none()
+            {
+                return None;
+            }
+            threshold.filter.stack = Some(sample);
+        }
+        Some(threshold)
+    }
+
     /// Examples: >10, =3 stacks minecraft:copper_ingot, <5 minecraft:water_bucket.
     pub(super) fn parse(text: &str, fluid: bool) -> Option<Self> {
         let (op, rest) = text.split_at_checked(1)?;
@@ -117,6 +160,16 @@ impl Threshold {
         (ready, format!("Cargo: {}/{display} {unit}", amount / scale))
     }
 
+    // A stored item may contain nested components. On non-poll ticks, do not
+    // decode, validate, or reserialize it just to advance the existing clock.
+    pub(super) fn defer_sample_poll(progress: &mut Progress) -> bool {
+        let Some(ticks) = progress.counter().filter(|ticks| !ticks.is_multiple_of(20)) else {
+            return false;
+        };
+        progress.saved = (ticks % 20 + 1).to_string();
+        true
+    }
+
     pub(super) fn tick(&self, train: &Train, progress: &mut Progress) -> bool {
         let Some(ticks) = progress.counter() else {
             return progress.set_error("Invalid cargo wait");
@@ -137,6 +190,67 @@ impl Threshold {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[test]
+    fn cargo_sample_round_trips_with_saved_wait_and_refuses_invalid_input() {
+        let snapshot = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "create:filter", "count": 1i32,
+            "components": {"minecraft:custom_data": {"create:list_filter": {
+                "RespectComponents": 1i8, "Items": [
+                    {"id": "minecraft:copper_ingot", "count": 1i32,
+                     "components": {"minecraft:custom_data": {"Marker": 9i32}}}
+                ]
+            }}}
+        }))
+        .unwrap();
+        let parsed: fastnbt::Value = fastnbt::from_bytes(&snapshot).unwrap();
+        let mut filter = Filter::default();
+        let _ = filter.stack.replace(parsed);
+        assert!(filter.matches(&fastnbt::nbt!({
+            "id": "minecraft:copper_ingot", "count": 14i32,
+            "components": {"minecraft:custom_data": {"Marker": 9i32}}
+        })));
+        assert!(!filter.matches(&fastnbt::nbt!({
+            "id": "minecraft:copper_ingot", "count": 30i32,
+            "components": {"minecraft:custom_data": {"Marker": 8i32}}
+        })));
+
+        let step = Settings {
+            id: ITEM_THRESHOLD.0.into(),
+            value: ">10".into(),
+            sample: Threshold::snapshot(snapshot),
+        };
+        let wrapped = crate::trains::schedule_groups::Waits::Single(step.clone()).start();
+        let bytes = fastnbt::to_bytes(&wrapped).unwrap();
+        let recovered: crate::trains::schedule_groups::Waits<Progress> =
+            fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            recovered.settings(),
+            crate::trains::schedule_groups::Waits::Single(step)
+        );
+        let mut progress = Progress::new(Settings {
+            id: ITEM_THRESHOLD.0.into(),
+            value: ">10".into(),
+            sample: Some(vec![0]),
+        });
+        progress.saved = "19".into();
+        assert!(Threshold::defer_sample_poll(&mut progress));
+        assert_eq!(progress.saved, "20");
+        assert!(!Threshold::defer_sample_poll(&mut progress));
+        assert!(Threshold::snapshot(vec![0; MAX_SAMPLE_BYTES + 1]).is_none());
+        assert!(
+            Threshold::from_settings(
+                &Settings {
+                    id: ITEM_THRESHOLD.0.into(),
+                    value: ">10".into(),
+                    sample: Some(vec![0]),
+                },
+                false,
+            )
+            .is_none()
+        );
+    }
 
     #[test]
     fn fluid_comparison_precedes_display_rounding() {

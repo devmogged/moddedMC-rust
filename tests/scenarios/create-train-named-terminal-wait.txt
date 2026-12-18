@@ -1,0 +1,80 @@
+# Exact Create 6.0.10 named one-way leg with a destination-owned terminal wait.
+mods target/mods/create.mmc
+start
+steps create-long-train-route
+# The selected physical schedule is deliberately replaced with a name program.
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Ore ****
+await 8 Invalid station name pattern
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/2/station_filter$
+bot click create:mail_schedule/2/station_filter/Ore *
+await 8 Destination name saved
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 1 -> create:mail_schedule/4/stop_groups$
+bot click create:mail_schedule/4/stop_groups/1: powered
+await 8 Destination wait saved
+# The origin is explicitly powered: its state cannot satisfy a destination wait.
+cmd setblock 2481 99 2450 minecraft:redstone_block
+cmd tp tester 2481.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2481\.5.*2451\.5
+bot use 2481 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+# With no matching name, let native retry for at least one configured cycle.
+# The train must not silently send the selected physical legacy route.
+cmd tick sprint 120t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Named destination schedule$ && station 2481 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2440 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Ore West
+await 8 Station name saved
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await-cmd 18 Train display: .*"destination":"Ore West".*"ticks":[1-9][0-9]*.*"present":null,"station":"Ore West" && traindisplay 2440 100 2450
+cmd tick freeze
+await 8 The game is frozen
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
+cmd tick unfreeze
+await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+await 8 \[bot\] dialog button: Clear destination 1 wait
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop
