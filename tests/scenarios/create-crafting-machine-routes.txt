@@ -1,0 +1,49 @@
+# Ordinary fixed crafting recipes use the release machine routes, not a manual-only surcharge.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5
+await-cmd 30 ^Test passed && execute if loaded 1023 99 1023 if loaded 1042 105 1031
+cmd fill 1023 99 1023 1042 99 1031 minecraft:stone
+cmd fill 1023 100 1023 1042 105 1031 minecraft:air
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 1026 101 1026 Speed=128(?:\.0)? Stress= && kinetics 1026 101 1026 128
+cmd data merge block 1027 100 1026 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:red_dye",count:1},{Slot:1,id:"minecraft:yellow_dye",count:1}]}}
+await-cmd 20 ^1027, 100, 1026 has the following block data: "minecraft:orange_dye"$ && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1027, 100, 1026 has the following block data: 2$ && data get block 1027 100 1026 OutputItems.Items[0].count
+await-cmd 10 Found no elements matching && data get block 1027 100 1026 InputItems.Items[0]
+cmd setblock 1033 100 1026 create:basin
+cmd setblock 1033 102 1026 create:mechanical_press[facing=east]
+cmd setblock 1032 102 1026 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 1032 102 1026 Speed=128(?:\.0)? Stress= && kinetics 1032 102 1026 128
+cmd data merge block 1033 100 1026 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:iron_ingot",count:9}]}}
+await-cmd 20 ^1033, 100, 1026 has the following block data: "minecraft:iron_block"$ && data get block 1033 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1033, 100, 1026 has the following block data: 1$ && data get block 1033 100 1026 OutputItems.Items[0].count
+await-cmd 10 Found no elements matching && data get block 1033 100 1026 InputItems.Items[0]
+cmd setblock 1039 100 1026 create:basin
+cmd setblock 1039 102 1026 create:mechanical_press[facing=east]
+cmd setblock 1038 102 1026 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 1038 102 1026 Speed=128(?:\.0)? Stress= && kinetics 1038 102 1026 128
+cmd data merge block 1039 100 1026 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:honey_bottle",count:4}]}}
+await-cmd 20 ^1039, 100, 1026 has the following block data: "minecraft:honey_block"$ && data get block 1039 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1039, 100, 1026 has the following block data: 1$ && data get block 1039 100 1026 OutputItems.Items[0].count
+await-cmd 10 ^1039, 100, 1026 has the following block data: "minecraft:glass_bottle"$ && data get block 1039 100 1026 OutputItems.Items[1].id
+await-cmd 10 ^1039, 100, 1026 has the following block data: 4$ && data get block 1039 100 1026 OutputItems.Items[1].count
+await-cmd 10 Found no elements matching && data get block 1039 100 1026 InputItems.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^1027, 100, 1026 has the following block data: "minecraft:orange_dye"$ && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1033, 100, 1026 has the following block data: "minecraft:iron_block"$ && data get block 1033 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1039, 100, 1026 has the following block data: "minecraft:honey_block"$ && data get block 1039 100 1026 OutputItems.Items[0].id
+await-cmd 10 ^1039, 100, 1026 has the following block data: 4$ && data get block 1039 100 1026 OutputItems.Items[1].count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
