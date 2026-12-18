@@ -88,8 +88,7 @@ impl Template {
         } else {
             bytes
         };
-        if decoded.len() > MAX_TEMPLATE_BYTES || format!("{:x}", Sha256::digest(decoded)) != digest
-        {
+        if decoded.len() > MAX_TEMPLATE_BYTES || !matches_digest(decoded, digest) {
             return None;
         }
         Self::new(fastnbt::from_bytes(decoded).ok()?)
@@ -147,6 +146,17 @@ impl Template {
         }
         Some(Self { raw, loot })
     }
+}
+
+fn matches_digest(bytes: &[u8], expected: &str) -> bool {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let expected = expected.as_bytes();
+    let digest: [u8; 32] = Sha256::digest(bytes).into();
+    expected.len() == digest.len() * 2
+        && digest
+            .iter()
+            .zip(expected.chunks_exact(2))
+            .all(|(&byte, pair)| pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]])
 }
 
 type Catalog = [Template; DIGESTS.len()];
@@ -481,6 +491,15 @@ mod tests {
 
     fn pos(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn the_release_digest_rejects_a_truncation_or_different_template() {
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(matches_digest(b"abc", digest));
+        assert!(!matches_digest(b"abd", digest));
+        assert!(!matches_digest(b"abc", &digest[1..]));
+        assert!(Template::decode(b"abc", digest).is_none());
     }
 
     #[test]
