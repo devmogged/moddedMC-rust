@@ -33,14 +33,12 @@ await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 245
 cmd item replace block 2451 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:18}] 1
 await-cmd 12 block data: \[\]$ && data get block 2451 102 2446 Items
 await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 2451 100 2450
-cmd save-all flush
-await 20 Saved the game
 bot quit
 stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
-await-cmd 20 ^Test passed$ && execute if loaded 2451 102 2446
+await-cmd 20 \btrain_global_sample_cold_hopper_loaded$ && execute if loaded 2451 102 2446 if loaded 2451 100 2450 run say train_global_sample_cold_hopper_loaded
 await-cmd 12 Docked Carriages=1 WheelPoints=2 Cargo: 10/11 Items$ && station 2451 100 2450
 cmd item replace block 2451 102 2446 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainCargo:19}] 1
 await-cmd 12 block data: \[\]$ && data get block 2451 102 2446 Items
