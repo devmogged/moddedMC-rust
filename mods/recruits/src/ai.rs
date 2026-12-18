@@ -676,6 +676,15 @@ fn can_attack_recruit(
         && (state.owner.is_some() || source_team.is_some())
         && (other.owner.is_some() || target_team.is_some())
         && !(state.owner.is_some() && state.owner == other.owner)
+        // RecruitEvents.canAttackRecruit protects units escorting the same
+        // living subject, even when their owners or roster groups differ.
+        && !matches!(
+            (state.target_order, other.target_order),
+            (
+                Some(crate::orders::TargetOrder::Protect(a)),
+                Some(crate::orders::TargetOrder::Protect(b)),
+            ) if a == b
+        )
         && factions.can_harm_factions(
             source_team,
             target_team,
@@ -3098,5 +3107,36 @@ mod mount_search_tests {
             recruit,
             body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
         ));
+    }
+}
+
+#[cfg(test)]
+mod shared_escort_tests {
+    use super::{Aggression, Class, Factions, Order, Recruit, can_attack_recruit};
+    use crate::orders::TargetOrder::Protect;
+
+    #[test]
+    fn different_owners_cannot_attack_another_recruit_protecting_the_same_target() {
+        let factions = Factions::default();
+        let mut first = Recruit::new(Class::Recruit, [0.; 3]);
+        let mut second = Recruit::new(Class::Recruit, [0.; 3]);
+        first.owner = Some([1; 16]);
+        second.owner = Some([2; 16]);
+        first.aggression = Aggression::Aggressive;
+        second.aggression = Aggression::Aggressive;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+
+        first.order = Order::Protect;
+        first.target_order = Some(Protect([3; 16]));
+        second.order = Order::Protect;
+        second.target_order = Some(Protect([3; 16]));
+        assert!(!can_attack_recruit(&first, &second, &factions, 0, false));
+        assert!(!can_attack_recruit(&second, &first, &factions, 0, true));
+
+        second.target_order = Some(Protect([4; 16]));
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+        second.order = Order::Wander;
+        second.target_order = None;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, true));
     }
 }
