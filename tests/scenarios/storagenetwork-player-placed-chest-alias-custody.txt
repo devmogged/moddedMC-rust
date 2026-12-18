@@ -35,8 +35,11 @@ await Teleported tester
 bot hotbar 8
 bot use 1025 100 1025
 bot expect inventory-within 8 menu 90
+await 10 \[bot\] did: expect inventory-within 8 menu 90$
 bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
 bot inventory-close
+await 10 \[bot\] did: inventory-close$
 cmd setblock 1029 100 1025 minecraft:redstone_block
 await Changed the block at 1029, 100, 1025
 await-cmd 10 \bssn_power_connected$ && execute if block 1029 100 1025 minecraft:redstone_block if block 1028 100 1025 storagenetwork:filter_kabel[west=cable,south=inventory] run say ssn_power_connected
@@ -44,16 +47,24 @@ cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_
 await Replaced a slot on tester
 bot use 1025 100 1025
 bot expect inventory-within 8 menu 90
+await 10 \[bot\] did: expect inventory-within 8 menu 90$
 bot expect inventory-within 8 slot 0 minecraft:diamond 9
+await 10 \[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 9$
 bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
 bot expect inventory-within 8 slot 81 minecraft:diamond 3
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:diamond 3$
 bot inventory-click 81 shift-left
 bot expect inventory-within 8 slot 0 minecraft:diamond 12
+await 10 \[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 12$
 bot expect inventory-within 8 slot 81 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:air 0$
 await-cmd 8 \bssn_placed_alias_paid$ && execute if data block 1028 100 1026 {Items:[{Slot:0b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{SsnOwner:913}}}]} unless data entity tester Inventory[{Slot:0b}] run say ssn_placed_alias_paid
 bot inventory-click 0 shift-left
 bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
 bot inventory-close
+await 10 \[bot\] did: inventory-close$
 await-cmd 8 \bssn_placed_alias_withdrawn$ && execute unless data block 1027 100 1026 Items[0] unless data block 1028 100 1026 Items[0] if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{SsnOwner:913}}}]} run say ssn_placed_alias_withdrawn
 bot quit
 stop
