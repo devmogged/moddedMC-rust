@@ -606,7 +606,14 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             let schedule = if let Some(program) = settings.program {
                 schedule::Schedule::new_mail(world, content, train, selection, program)
             } else if let Some(filter) = settings.station_filter {
-                schedule::Schedule::new_named(world, content, train, selection, filter)
+                schedule::Schedule::new_named(
+                    world,
+                    content,
+                    train,
+                    selection,
+                    filter,
+                    settings.following_filters,
+                )
             } else if let Some(destination) = settings.station {
                 let destinations = std::iter::once(destination)
                     .chain(settings.following)
