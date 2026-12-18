@@ -541,7 +541,7 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, 1, take_fuel)?;
+    automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
     Ok(())
 }
 fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
@@ -788,14 +788,29 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
         moddedmc_api::warn("New Age thermal rollback rejected");
     }
 }
-// Source fuel acceptor's one-slot container holds saved ItemStack compounds.
-// Normal hopper/dropper admission and extraction use incarnation-guarded writes.
-fn fuel_stack(tag: &Tag) -> Option<Tag> {
+// Release 1.2.0 builds a three-slot SimpleContainer. Existing one-stack
+// native and compact release saves both fill the slots in list order.
+const FUEL_SLOTS: usize = 3;
+type FuelSlots = [Option<Tag>; FUEL_SLOTS];
+
+fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
+    let mut slots = FuelSlots::default();
     match tag.get("contents") {
-        Some(Value::List(stacks)) => match stacks.first()? {
-            Value::Compound(stack) => Some(stack.clone()),
-            _ => None,
-        },
+        None => Some(slots),
+        Some(Value::List(stacks)) if stacks.len() <= slots.len() => {
+            for (slot, entry) in slots.iter_mut().zip(stacks) {
+                let Value::Compound(stack) = entry else {
+                    return None;
+                };
+                if !stack.is_empty() {
+                    if count(stack) <= 0 || item_id(stack).is_none() {
+                        return None;
+                    }
+                    *slot = Some(stack.clone());
+                }
+            }
+            Some(slots)
+        }
         _ => None,
     }
 }
@@ -815,18 +830,34 @@ fn item_id(stack: &Tag) -> Option<&str> {
         _ => None,
     }
 }
-fn put_stack(tag: &mut Tag, stack: Option<Tag>) {
+fn put_fuel_slots(tag: &mut Tag, slots: FuelSlots) {
+    let end = slots.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
     tag.insert(
         "contents".into(),
         Value::List(
-            stack
-                .filter(|s| count(s) > 0)
-                .map(Value::Compound)
+            slots
                 .into_iter()
+                .take(end)
+                .map(|slot| Value::Compound(slot.unwrap_or_default()))
                 .collect(),
         ),
     );
 }
+
+fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
+    if max <= 0 {
+        return None;
+    }
+    slots
+        .iter()
+        .position(|entry| {
+            entry
+                .as_ref()
+                .is_some_and(|saved| count(saved) < max && with_count(saved.clone(), 1) == *one)
+        })
+        .or_else(|| slots.iter().position(Option::is_none))
+}
+
 fn accepted_fuel(stack: &Tag) -> bool {
     item_id(stack).is_some_and(|id| {
         TAGS.get()
@@ -852,26 +883,29 @@ fn offer_fuel(offer: Offer<'_>) -> u32 {
         return 0;
     };
     let max = info.max_count.min(i32::MAX as u32) as i32;
-    let existing = fuel_stack(&me.tag);
-    let n = existing.as_ref().map_or(0, count);
-    if n >= max || existing.is_some_and(|s| with_count(s, 1) != with_count(stack.clone(), 1)) {
+    let Some(mut slots) = fuel_slots(&me.tag) else {
         return 0;
-    }
+    };
+    let one = with_count(stack.clone(), 1);
+    let Some(slot) = fuel_insert_slot(&slots, &one, max) else {
+        return 0;
+    };
+    let n = slots[slot].as_ref().map_or(0, count);
     if offer.simulate {
         return 1;
     }
     let mut tag = me.tag.clone();
-    put_stack(&mut tag, Some(with_count(stack, n + 1)));
+    slots[slot] = Some(with_count(stack, n + 1));
+    put_fuel_slots(&mut tag, slots);
     u32::from(me.save(offer.world, &tag))
 }
 fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
     let content = *CONTENT.get()?;
-    if take.slot != 0 {
-        return None;
-    }
     let me = Saved::get(content, take.world, take.position)
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
-    let stack = fuel_stack(&me.tag).filter(|s| count(s) > 0)?;
+    let mut slots = fuel_slots(&me.tag)?;
+    let slot = slots.get_mut(usize::try_from(take.slot).ok()?)?;
+    let stack = slot.as_ref()?;
     let one = with_count(stack.clone(), 1);
     let bytes = fastnbt::to_bytes(&one).ok()?;
     if let Some(expected) = take.expected {
@@ -879,8 +913,9 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
             return None;
         }
         let mut tag = me.tag.clone();
-        let n = count(&stack) - 1;
-        put_stack(&mut tag, Some(with_count(stack, n)));
+        let n = count(stack) - 1;
+        *slot = (n > 0).then(|| with_count(stack.clone(), n));
+        put_fuel_slots(&mut tag, slots);
         if !me.save(take.world, &tag) {
             return None;
         }
@@ -909,24 +944,17 @@ fn find_rods(content: Content, world: World<'_>, pos: Pos) -> Vec<Saved> {
     }
     rods
 }
-fn distribute_fuel(existing: i64, rods: usize, count: i32, values: &[i32]) -> (i32, i32) {
-    if rods == 0 {
-        return (0, 0);
-    }
+fn consume_fuel(needed: &mut i64, count: i32, values: &[i32]) -> (i64, i32) {
     let mut added = 0_i64;
     let mut remaining = i64::from(count.max(0));
-    let mut needed = (i64::from(MAX_FUEL) * rods as i64 - existing).max(0);
     for &value in values.iter().filter(|&&v| v > 0) {
         let value = i64::from(value);
-        let consumed = remaining.min(needed / value);
+        let consumed = remaining.min(*needed / value);
         remaining -= consumed;
         added += consumed * value;
-        needed -= consumed * value;
+        *needed -= consumed * value;
     }
-    (
-        ((existing + added) / rods as i64).clamp(0, i64::from(MAX_FUEL)) as i32,
-        count.max(0) - remaining as i32,
-    )
+    (added, count.max(0) - remaining as i32)
 }
 // A synchronous group of guarded entity writes, with exact preimage rollback.
 // This guards ordinary rejected writes; chunk/player-file crash atomicity is not
@@ -964,18 +992,69 @@ fn journal_fuel_delivery(consumed: i32, participants: usize) -> bool {
 
 #[cfg(test)]
 mod fuel_delivery_tests {
-    use super::{distribute_fuel, journal_fuel_delivery};
+    use super::*;
 
     #[test]
     fn one_fuel_item_funds_two_rods_with_a_bounded_commit() {
-        let (per_rod, consumed) = distribute_fuel(0, 2, 1, &[28_800]);
-        assert_eq!((per_rod, consumed), (14_400, 1));
+        let mut needed = 2 * i64::from(MAX_FUEL);
+        let (total, consumed) = consume_fuel(&mut needed, 1, &[28_800]);
+        assert_eq!((total / 2, consumed), (14_400, 1));
         assert!(journal_fuel_delivery(consumed, 3));
         assert!(!journal_fuel_delivery(0, 3));
         let max = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
         assert!(journal_fuel_delivery(consumed, max));
         assert!(!journal_fuel_delivery(consumed, max + 1));
         assert!(!journal_fuel_delivery(consumed, 1));
+    }
+
+    fn marked(count: i32, marker: i32) -> Tag {
+        Tag::from([
+            (
+                "id".into(),
+                Value::String("create_new_age:nuclear_fuel".into()),
+            ),
+            ("count".into(), Value::Int(count)),
+            (
+                "components".into(),
+                Value::Compound(Tag::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Tag::from([("FuelCase".into(), Value::Int(marker))])),
+                )])),
+            ),
+        ])
+    }
+
+    #[test]
+    fn marked_stacks_use_separate_slots_and_round_trip_without_index_shift() {
+        let first = marked(64, 1);
+        let second = marked(1, 2);
+        let third = marked(1, 3);
+        let mut data = Tag::from([(
+            "contents".into(),
+            Value::List(vec![Value::Compound(first.clone())]),
+        )]);
+        let mut slots = fuel_slots(&data).unwrap();
+        assert_eq!(fuel_insert_slot(&slots, &second, 64), Some(1));
+        slots[1] = Some(second.clone());
+        assert_eq!(fuel_insert_slot(&slots, &third, 64), Some(2));
+        slots[2] = Some(third.clone());
+        assert_eq!(fuel_insert_slot(&slots, &marked(1, 4), 64), None);
+        assert_eq!(fuel_insert_slot(&slots, &second, 64), Some(1));
+        slots[0] = None;
+        put_fuel_slots(&mut data, slots);
+        assert_eq!(
+            fuel_slots(&data).unwrap(),
+            [None, Some(second), Some(third)]
+        );
+    }
+
+    #[test]
+    fn all_slots_share_capacity_without_per_slot_rounding() {
+        let mut remaining = 34_560;
+        assert_eq!(consume_fuel(&mut remaining, 1, &[28_800]), (28_800, 1));
+        assert_eq!(consume_fuel(&mut remaining, 1, &[28_800]), (0, 0));
+        assert_eq!(consume_fuel(&mut remaining, 1, &[5_760]), (5_760, 1));
+        assert_eq!(remaining, 0);
     }
 }
 
@@ -1046,34 +1125,40 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
     if rods.is_empty() {
         return;
     }
-    let existing = rods
+    let existing: i64 = rods
         .iter()
         .map(|r| i64::from(fuel_ticks(&r.tag).clamp(0, MAX_FUEL)))
         .sum();
-    let stack = fuel_stack(&me.tag);
-    let mut values = Vec::new();
-    if let Some(id) = stack
-        .as_ref()
-        .filter(|s| accepted_fuel(s))
-        .and_then(item_id)
-        && let Some(tags) = TAGS.get().and_then(|t| t.memberships("item", id))
-    {
-        values.extend(
-            tags.iter()
-                .filter_map(|t| {
-                    t.strip_prefix("create_new_age:nuclear/energy_")?
-                        .parse::<i32>()
-                        .ok()
-                })
-                .filter(|v| *v > 0),
-        );
+    let Some(mut slots) = fuel_slots(&me.tag) else {
+        return;
+    };
+    let mut needed = (i64::from(MAX_FUEL) * rods.len() as i64 - existing).max(0);
+    let mut added = 0;
+    let mut consumed = 0_i32;
+    for slot in &mut slots {
+        let Some(stack) = slot.as_ref().filter(|s| accepted_fuel(s)) else {
+            continue;
+        };
+        let Some(tags) = item_id(stack).and_then(|id| TAGS.get()?.memberships("item", id)) else {
+            continue;
+        };
+        let values: Vec<_> = tags
+            .iter()
+            .filter_map(|tag| {
+                tag.strip_prefix("create_new_age:nuclear/energy_")?
+                    .parse::<i32>()
+                    .ok()
+            })
+            .collect();
+        let (credited, spent) = consume_fuel(&mut needed, count(stack), &values);
+        added += credited;
+        consumed = consumed.saturating_add(spent);
+        if spent > 0 {
+            let remaining = count(stack) - spent;
+            *slot = (remaining > 0).then(|| with_count(stack.clone(), remaining));
+        }
     }
-    let (target, consumed) = distribute_fuel(
-        existing,
-        rods.len(),
-        stack.as_ref().map_or(0, count),
-        &values,
-    );
+    let target = ((existing + added) / rods.len() as i64).clamp(0, i64::from(MAX_FUEL)) as i32;
     let mut changes: Vec<_> = rods
         .iter()
         .map(|rod| {
@@ -1083,9 +1168,8 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
         })
         .collect();
     let mut tag = me.tag.clone();
-    if let Some(stack) = stack {
-        let remaining = count(&stack) - consumed;
-        put_stack(&mut tag, Some(with_count(stack, remaining)));
+    if consumed > 0 {
+        put_fuel_slots(&mut tag, slots);
     }
     changes.push((me, tag));
     commit_refill(world, changes, consumed);
@@ -1258,21 +1342,29 @@ pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(stack) = world
+    let Some(slots) = world
         .entity(event.position)
         .and_then(|nbt| fastnbt::from_bytes::<Tag>(&nbt).ok())
-        .and_then(|tag| fuel_stack(&tag))
-        .filter(|s| count(s) > 0)
+        .and_then(|tag| fuel_slots(&tag))
     else {
         return;
     };
-    if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+    let drops: Vec<_> = slots
+        .into_iter()
+        .flatten()
+        .filter_map(|stack| {
+            fastnbt::to_bytes(&stack)
+                .ok()
+                .map(|bytes| (event.position, bytes))
+        })
+        .collect();
+    if !drops.is_empty() {
         FUEL_DROPS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(world.id())
             .or_default()
-            .push((event.position, bytes));
+            .extend(drops);
         HAS_FUEL_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
