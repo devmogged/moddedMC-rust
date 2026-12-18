@@ -2,6 +2,7 @@
 seed 2091
 area 1 148 0 12 156 12
 gamerules deterministic
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
