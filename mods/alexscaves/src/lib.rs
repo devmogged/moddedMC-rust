@@ -123,6 +123,7 @@ impl Mod for AlexsCaves {
         content.require_glass_render()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        moddedmc_api::loaded_volume::require_cell_replace()?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;

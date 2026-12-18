@@ -1,0 +1,99 @@
+# Alex's Caves 2.0.2 Candy terrain: living placement, covered replacement and ice-cream support.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1029 105 1029 if loaded 1036 105 1033
+cmd fill 1026 104 1026 1037 104 1036 minecraft:smooth_stone
+cmd fill 1026 105 1026 1037 109 1036 minecraft:air
+botstart terrain
+await 25 \[bot\] joined as terrain
+bot physics manual
+cmd gamemode survival terrain
+cmd tp terrain 1029.5 105 1026.5
+await 12 \[bot\] teleported to .*1029\.5.*1026\.5
+cmd item replace entity terrain hotbar.0 with alexscaves:block_of_frosted_chocolate 3
+bot hotbar 0
+bot use 1029 104 1029 up
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1030 105 1029 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1029 106 1029 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1029 alexscaves:block_of_chocolate[axis=y] if block 1029 106 1029 minecraft:stone
+cmd setblock 1029 106 1029 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1029 alexscaves:block_of_chocolate[axis=y]
+# Native normal placement is accepted under a non-supporting partial cover.
+cmd tp terrain 1032.5 105 1026.5
+await 12 \[bot\] teleported to .*1032\.5.*1026\.5
+cmd setblock 1032 106 1029 minecraft:glass_pane
+bot use 1032 104 1029 up
+await-cmd 8 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_frosted_chocolate if block 1032 106 1029 minecraft:glass_pane
+# Frozen ticks keep each exact liquid state in place while neighbor updates run.
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 1032 106 1029 minecraft:water[level=3]
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=3] if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1032 106 1029 minecraft:water[level=8]
+await-cmd 5 ^Test passed$ && execute if block 1032 106 1029 minecraft:water[level=8] if block 1032 105 1029 alexscaves:block_of_chocolate[axis=y]
+cmd setblock 1032 106 1029 minecraft:air
+cmd setblock 1032 105 1029 alexscaves:block_of_frosted_chocolate
+await-cmd 5 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_frosted_chocolate
+cmd setblock 1032 106 1029 minecraft:water[level=0]
+await-cmd 5 ^Test passed$ && execute if block 1032 105 1029 alexscaves:block_of_chocolate[axis=y] if block 1032 106 1029 minecraft:water[level=0]
+cmd setblock 1032 106 1029 minecraft:air
+cmd tick unfreeze
+# Native placement with a full overhead cover converts without a second hand debit.
+cmd tp terrain 1035.5 105 1026.5
+await 12 \[bot\] teleported to .*1035\.5.*1026\.5
+cmd setblock 1035 106 1029 minecraft:stone
+bot use 1035 104 1029 up
+await-cmd 8 ^Test passed$ && execute if block 1035 105 1029 alexscaves:block_of_chocolate[axis=y] if block 1035 106 1029 minecraft:stone unless data entity terrain Inventory[{Slot:0b}]
+# Same flavor stacks; a different flavor still provides ordinary full support.
+cmd setblock 1034 105 1033 alexscaves:vanilla_ice_cream[type=1]
+cmd setblock 1036 105 1033 alexscaves:chocolate_ice_cream[type=1]
+cmd tp terrain 1035.5 105 1030.5
+await 12 \[bot\] teleported to .*1035\.5.*1030\.5
+cmd item replace entity terrain hotbar.1 with alexscaves:vanilla_ice_cream 2
+bot hotbar 1
+bot use 1034 105 1033 up
+await-cmd 8 ^Test passed$ && execute if block 1034 106 1033 alexscaves:vanilla_ice_cream[type=0]
+bot use 1036 105 1033 up
+await-cmd 8 ^Test passed$ && execute if block 1036 106 1033 alexscaves:vanilla_ice_cream[type=1]
+cmd setblock 1034 105 1033 alexscaves:chocolate_ice_cream[type=1]
+await-cmd 6 ^Test passed$ && execute if block 1034 106 1033 alexscaves:vanilla_ice_cream[type=1] if block 1034 105 1033 alexscaves:chocolate_ice_cream[type=1]
+cmd setblock 1034 105 1033 minecraft:air
+await-cmd 6 ^Test passed$ && execute if block 1034 106 1033 alexscaves:vanilla_ice_cream[type=2]
+cmd setblock 1034 105 1033 minecraft:stone
+await-cmd 6 ^Test passed$ && execute if block 1034 106 1033 alexscaves:vanilla_ice_cream[type=1]
+# Candy Cane Pole updates only the touched horizontal arm; an overhead pole
+# prevents that side connecting. A second existing arm survives the update.
+cmd setblock 1032 105 1034 alexscaves:candy_cane_pole
+cmd setblock 1031 105 1034 alexscaves:stripped_candy_cane_pole
+cmd setblock 1033 106 1034 alexscaves:candy_cane_pole
+cmd setblock 1033 105 1034 alexscaves:candy_cane_pole
+await-cmd 8 ^Test passed$ && execute if block 1032 105 1034 alexscaves:candy_cane_pole[west=true,east=false]
+cmd setblock 1033 106 1034 minecraft:air
+cmd setblock 1033 105 1034 minecraft:air
+cmd setblock 1033 105 1034 alexscaves:candy_cane_pole
+await-cmd 8 ^Test passed$ && execute if block 1032 105 1034 alexscaves:candy_cane_pole[west=true,east=true]
+cmd setblock 1031 105 1034 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1032 105 1034 alexscaves:candy_cane_pole[west=false,east=true]
+# Real upwards placement lands dry on a solid cell, then tracks the exact
+# below-cell liquid change without turning into an internally logged ring.
+cmd tp terrain 1028.5 105 1030.5
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd item replace entity terrain hotbar.2 with alexscaves:gummy_ring_red 1
+bot hotbar 2
+bot use 1028 104 1033 up
+await-cmd 8 ^Test passed$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] unless data entity terrain Inventory[{Slot:2b}]
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 1028 104 1033 minecraft:water[level=0]
+await-cmd 8 ^Test passed$ && execute if block 1028 104 1033 minecraft:water[level=0] if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=true,liquid_logged=0]
+cmd setblock 1028 104 1033 minecraft:smooth_stone
+await-cmd 8 ^Test passed$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0]
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|dependencies missing
+bot quit
+stop

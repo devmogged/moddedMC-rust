@@ -2,8 +2,10 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::{CollisionBox, UNLOADED_STATE},
     block_physics::BlockPhysics,
+    block_ticks::{self, ScheduledBlock},
     content::{Content, NeighborShape, World, placement},
     items::{self, BlockItemDefaults},
+    loaded_volume,
 };
 
 use crate::{
@@ -173,6 +175,9 @@ pub(crate) fn register(
         content.set_block_entityless(registry, &id)?;
         set_food(defaults, registry, &id, food)?;
     }
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<FrostedChocolate>(registry, FROSTED)?;
     content.set_glass_render(registry, "alexscaves:sugar_glass", true)?;
 
     for (path, name) in ICE_CREAM {
@@ -267,9 +272,113 @@ pub(crate) fn select(placement: &placement::Context<'_>) -> Option<u32> {
 }
 
 pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
-    if update.direction != 0 {
-        return None;
+    if update.direction == 1
+        && let Some(chocolate) = unfrosted_state(update.world, update.position, update.state)
+    {
+        return Some(chocolate);
     }
     supported_variant(update.world, update.position, update.state)
         .filter(|&state| state != update.state)
+}
+
+// The upstream placement/shape/random-tick hooks share this irreversible change.
+pub(crate) const FROSTED: &str = "alexscaves:block_of_frosted_chocolate";
+const FROSTING: &str = "alexscaves:block_of_frosting";
+const CHOCOLATE_DEFAULT: &str = "alexscaves:block_of_chocolate[axis=y]";
+
+fn is_frosted(content: Content, state: u32) -> bool {
+    content
+        .describe_state(state)
+        .is_some_and(|name| name.split('[').next() == Some(FROSTED))
+}
+
+fn loses_frost(full_down_face: bool, frosting: bool, full_liquid: bool) -> bool {
+    full_down_face || frosting || full_liquid
+}
+
+// LiquidBlock encodes source in row 0, amounts 7..1 in 1..=7, and
+// all eight falling rows in 8..=15 as amount 8, even for registered fluids.
+// Gate on the native liquid-block bit so waterlogged furniture never qualifies.
+fn full_liquid_cover(liquid_block: bool, source: bool, description: &str) -> bool {
+    liquid_block
+        && (source
+            || description
+                .split_once('[')
+                .and_then(|(_, properties)| properties.strip_suffix(']'))
+                .and_then(|properties| {
+                    properties
+                        .split(',')
+                        .find_map(|property| property.strip_prefix("level="))
+                })
+                .and_then(|level| level.parse::<u8>().ok())
+                .is_some_and(|level| (8..=15).contains(&level)))
+}
+
+fn unfrosted_state(world: World<'_>, pos: Pos, state: u32) -> Option<u32> {
+    let content = *CONTENT.get()?;
+    if !is_frosted(content, state) {
+        return None;
+    }
+    let above = pos.offset(0, 1, 0);
+    let cover = crate::FLUIDS.get()?.inspect(world, above)?;
+    let cover_state = content.describe_state(cover.state)?;
+    let frosting = cover_state.split('[').next() == Some(FROSTING);
+    let full_liquid = full_liquid_cover(cover.liquid_block, cover.source, &cover_state);
+    loses_frost(world.face_sturdy(above, 0), frosting, full_liquid)
+        .then(|| content.state(CHOCOLATE_DEFAULT))
+        .flatten()
+}
+
+struct FrostedChocolate;
+
+impl ScheduledBlock for FrostedChocolate {
+    // Placement selection can only return states of the placed block type.
+    // Commit the equivalent loaded-cell conversion from the successful placed
+    // callback, with inventory debit left to native placement.
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(unfrost_loaded);
+    fn tick(_: World<'_>, _: Pos, _: u32) {}
+}
+
+pub(crate) fn unfrost_loaded(world: World<'_>, pos: Pos, state: u32) {
+    if let (Some(chocolate), Ok(cells)) = (
+        unfrosted_state(world, pos, state),
+        loaded_volume::require_cell_replace(),
+    ) {
+        cells.replace_state(world, pos, state, chocolate);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{full_liquid_cover, loses_frost};
+
+    #[test]
+    fn amount_eight_includes_only_source_or_native_falling_rows() {
+        for level in 0..=16 {
+            let water = format!("minecraft:water[level={level}]");
+            assert_eq!(
+                full_liquid_cover(true, level == 0, &water),
+                level == 0 || (8..=15).contains(&level)
+            );
+            assert!(!full_liquid_cover(false, level == 0, &water));
+        }
+        assert!(full_liquid_cover(
+            true,
+            false,
+            "alexscaves:purple_soda[level=13]"
+        ));
+        assert!(!full_liquid_cover(
+            true,
+            false,
+            "alexscaves:purple_soda[level=broken]"
+        ));
+    }
+
+    #[test]
+    fn each_exact_cover_branch_converts_without_requiring_the_other_two() {
+        assert!(!loses_frost(false, false, false));
+        assert!(loses_frost(true, false, false));
+        assert!(loses_frost(false, true, false));
+        assert!(loses_frost(false, false, true));
+    }
 }
