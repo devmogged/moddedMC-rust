@@ -22,7 +22,7 @@ def string(value, pattern):
 
 def validate(spec):
     required = {"name", "mod", "carrier", "tame", "ack", "case"}
-    if not isinstance(spec, dict) or not required <= spec.keys() <= required | {"witness"}:
+    if not isinstance(spec, dict) or not required <= spec.keys() <= required | {"witness", "receipt"}:
         raise ValueError("expected a complete cooldown fixture")
     resource = r"[a-z0-9_.-]+:[a-z0-9_][a-z0-9_./-]*"
     field = r"[a-zA-Z_][a-zA-Z0-9_]*"
@@ -81,6 +81,32 @@ def validate(spec):
         if not (witness["restore_actors"] or witness["sprint_end"]):
             raise ValueError("empty witness configuration")
 
+    if "receipt" in spec:
+        validate_receipts(spec["receipt"], cases)
+
+
+def validate_receipts(receipts, cases):
+    if not isinstance(receipts, list) or not 1 <= len(receipts) <= 12:
+        raise ValueError("expected one to twelve correlated receipts")
+    boundaries = {row["ticks"] + offset for row in cases for offset in (-1, 0, 1)}
+    checkpoints, holders, scores = [], set(), set()
+    for row in receipts:
+        if not isinstance(row, dict) or row.keys() != {"tick", "case", "holder", "score"}:
+            raise ValueError("invalid correlated receipt")
+        tick, slot, holder, score = (row[key] for key in ("tick", "case", "holder", "score"))
+        if (type(slot) is not int or not 0 <= slot < len(cases)
+                or type(tick) is not int or tick not in boundaries or not 2 <= tick <= cases[slot]["ticks"]
+                or type(score) is not int or not 1 <= score <= 900):
+            raise ValueError("unreachable correlated receipt")
+        string(holder, r"sd_[a-z][a-z0-9_]{0,28}")
+        if holder in holders or holder == "sd_receipt_control" or score in scores:
+            raise ValueError("non-unique correlated receipt")
+        checkpoints.append((tick, slot))
+        holders.add(holder)
+        scores.add(score)
+    if checkpoints != sorted(set(checkpoints)):
+        raise ValueError("duplicate or unordered correlated receipt")
+
 
 def validate_indices(values, allowed, label):
     if (not isinstance(values, list) or len(values) > len(allowed)
@@ -111,6 +137,8 @@ def render(spec):
     short = carrier.removeprefix("minecraft:")
     witness = spec.get("witness", {})
     watched = set(witness.get("sprint_end", []))
+    receipts = {(row["tick"], row["case"]): (row["holder"], row["score"])
+                for row in spec.get("receipt", [])}
     join = ["start", "botstart tester", r"await 45 \[bot\] joined as tester", "cmd op tester",
             "cmd tp tester 1025.5 100 1028.5", "cmd forceload add 1013 1013 1037 1037",
             "await-cmd 60 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037"
@@ -162,8 +190,10 @@ def render(spec):
         steps.extend([*movement, *select(slot_for(slot, row)), *verify,
                       f"bot use-entity {short} {x}.5 100 1025.5 {row.get('hand', 'main')}",
                       f'await 15 {row["refusal"]}', *verify])
-    steps.extend(["# Run only the counted gameplay ticks, checking one remaining and then zero.",
-                  "cmd tick freeze", "await 10 The game is frozen"])
+    steps.append("# Run only the counted gameplay ticks, checking one remaining and then zero.")
+    if receipts:
+        steps.extend(receipt_setup(receipts))
+    steps.extend(["cmd tick freeze", "await 10 The game is frozen"])
     for entity in subjects:
         steps.append(f"cmd data merge entity {entity} {{NoAI:0b}}")
     # server_ai_step alternates full selection with running-goals-only ticks by
@@ -188,15 +218,39 @@ def render(spec):
             if tick <= row["ticks"]:
                 active = remaining(row, row["ticks"] - tick)
                 delayed = remaining(row, row["ticks"] - tick + 1)
-                steps.append(f"await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_{slot}] "
-                             f"unless entity @e[tag=care_{slot},tag=!care_warmup,nbt=!{active}] "
-                             f"unless entity @e[tag=care_{slot},tag=care_warmup,nbt=!{delayed}]")
+                query = (f"execute if entity @e[tag=care_{slot}] "
+                         f"unless entity @e[tag=care_{slot},tag=!care_warmup,nbt=!{active}] "
+                         f"unless entity @e[tag=care_{slot},tag=care_warmup,nbt=!{delayed}]")
+                receipt = receipts.get((tick, slot))
+                if receipt is None:
+                    steps.append(f"await-cmd 15 ^Test passed$ && {query}")
+                else:
+                    steps.append(receipt_query(*receipt, guard=query))
             elif tick == row["ticks"] + 1:
                 steps.append(read(subjects[slot], row["counter"], "remaining", 0))
         previous = tick
     steps.extend(["cmd tick unfreeze", "await 10 The game is running normally",
                   r"reject-log (?i)panicked|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(steps) + "\n").encode()
+
+
+def receipt_query(holder, score, *, guard=None):
+    query = f"scoreboard players get {holder} sd_timer"
+    if guard is not None:
+        query = f"{guard} run {query}"
+    return f"await-cmd 15 {holder}.*{score}.*sd_timer && {query}"
+
+
+def receipt_setup(receipts):
+    # This scoreboard belongs to the fresh fixture, not to game/runtime state.
+    # The getter is read-only; a failed, unrelated or stale sibling query cannot
+    # produce another configured checkpoint's unique marker.
+    yield "# Scratch-only correlated output controls; no gameplay state or timer writes."
+    yield "cmd scoreboard objectives add sd_timer dummy"
+    for holder, score in receipts.values():
+        yield f"cmd scoreboard players set {holder} sd_timer {score}"
+    yield "cmd scoreboard players set sd_receipt_control sd_timer 901"
+    yield receipt_query("sd_receipt_control", 901)
 
 
 def restore_actor(carrier, slot, row, x):

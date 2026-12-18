@@ -1,4 +1,5 @@
 import hashlib
+import re
 import tempfile
 import tomllib
 import unittest
@@ -169,6 +170,65 @@ class CooldownTests(unittest.TestCase):
                 checks.render(dict(self.spec, witness=dict(self.reviewed_witness, **change)))
         with self.assertRaises(ValueError):
             checks.render(dict(self.spec, witness=None))
+
+
+    def test_correlated_receipts_preserve_exact_guards_and_tick_schedule(self):
+        profile = ROOT / "tests/fixtures/saints-dragons-feeding-correlated-ack.toml"
+        spec = tomllib.loads(profile.read_text(encoding="utf-8"))
+        generated = checks.render(spec)
+        path = ROOT / "tests/scenarios/saints-dragons-feeding-correlated-ack.txt"
+        self.assertEqual(path.read_bytes().replace(b"\r\n", b"\n"),
+                         checks.header(generated) + b"\n" + generated)
+        plain = checks.render(self.spec).decode()
+        lines = generated.decode().splitlines()
+        sent = {}
+        for row in spec["receipt"]:
+            holder, score = row["holder"], row["score"]
+            matching = [idx for idx, line in enumerate(lines)
+                        if line.endswith(f" run scoreboard players get {holder} sd_timer")]
+            self.assertEqual(len(matching), 1)
+            idx = matching[0]
+            marker, query = lines[idx].removeprefix("await-cmd 15 ").split(" && ", 1)
+            sent[holder] = (re.compile(marker), score)
+            original = query.removesuffix(f" run scoreboard players get {holder} sd_timer")
+            lines[idx] = f"await-cmd 15 ^Test passed$ && {original}"
+        for holder, (regex, score) in sent.items():
+            self.assertRegex(f"{holder} has {score} sd_timer", regex)
+            self.assertNotRegex("Test passed", regex)
+            self.assertNotRegex(f"Set [sd_timer] for {holder} to {score}", regex)
+            self.assertNotRegex("sd_receipt_control has 901 sd_timer", regex)
+            for other, (_, other_score) in sent.items():
+                if other != holder:
+                    self.assertNotRegex(f"{other} has {other_score} sd_timer", regex)
+        setup = list(checks.receipt_setup(
+            {(row["tick"], row["case"]): (row["holder"], row["score"]) for row in spec["receipt"]}))
+        restored = [checks.restore_actor(spec["carrier"], i, row, 1017 + i * 8)
+                    for i, row in enumerate(spec["case"])]
+        for line in setup + restored:
+            lines.remove(line)
+        self.assertEqual("\n".join(lines) + "\n", plain)
+
+    def test_correlated_receipt_accepts_unrelated_actor_with_bounded_checkpoints(self):
+        row = dict(kind="example:helper", counter="example:rest", ticks=2,
+                   state="example:trust", field="value", before=1, after=2,
+                   input="example:token", refusal="Still resting")
+        case = dict(tick=2, case=0, holder="sd_other", score=9)
+        spec = dict(self.spec, name="care", mod="example", carrier="minecraft:cat",
+                    tame="example:badge", ack="Trusted", case=[row], receipt=[case])
+        text = checks.render(spec).decode()
+        self.assertIn("sd_other.*9.*sd_timer", text)
+        self.assertIn('example:rest":{remaining:0}', text)
+        self.assertNotIn("saintsdragons", text)
+        for change in ({"tick": 1}, {"tick": 3}, {"tick": True}, {"case": 1}, {"case": False},
+                       {"score": 0}, {"score": 901}, {"score": False},
+                       {"holder": "sd_receipt_control"}, {"holder": "sd_x.*"},
+                       {"holder": "sd_x\nstop"}, {"command": "stop"}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                checks.render(dict(spec, receipt=[dict(case, **change)]))
+        with self.assertRaises(ValueError):
+            checks.render(dict(spec, receipt=[]))
+        with self.assertRaises(ValueError):
+            checks.render(dict(spec, receipt=[case, dict(case, holder="sd_two", score=10)]))
 
     def test_check_mode_and_edited_output_guard(self):
         with tempfile.TemporaryDirectory() as directory:
