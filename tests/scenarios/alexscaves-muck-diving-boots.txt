@@ -16,12 +16,12 @@ cmd summon minecraft:zombie 1028.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Ta
 cmd summon minecraft:zombie 1032.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_boots"],equipment:{feet:{id:"alexscaves:diving_boots",count:1}}}
 cmd summon minecraft:drowned 1036.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_denizen"]}
 await-cmd 10 following entity data: "alexscaves:diving_boots"$ && data get entity @e[tag=muck_boots,limit=1] equipment.feet.id
-await-cmd 15 following entity data: 201.8125d$ && data get entity @e[tag=muck_ordinary,limit=1] Pos[1]
+await-cmd 15 following entity data: 201\.8125d$ && data get entity @e[tag=muck_ordinary,limit=1] Pos[1]
 await-cmd 15 following entity data: 202(?:\.0+)?d$ && data get entity @e[tag=muck_boots,limit=1] Pos[1]
 await-cmd 15 following entity data: 202(?:\.0+)?d$ && data get entity @e[tag=muck_denizen,limit=1] Pos[1]
 # Exchange only the footwear on the same identified mob; the block and type persist.
 cmd item replace entity @e[tag=muck_boots,limit=1] armor.feet with minecraft:iron_boots
 await-cmd 10 following entity data: "minecraft:iron_boots"$ && data get entity @e[tag=muck_boots,limit=1] equipment.feet.id
-await-cmd 15 following entity data: 201.8125d$ && data get entity @e[tag=muck_boots,limit=1] Pos[1]
+await-cmd 15 following entity data: 201\.8125d$ && data get entity @e[tag=muck_boots,limit=1] Pos[1]
 reject-log (?i)panicked|failed to register
 stop
