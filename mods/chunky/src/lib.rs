@@ -691,7 +691,26 @@ fn legacy_task_name(world: &str) -> Option<String> {
     {
         return None;
     }
-    Some(format!("{}.properties", world.replace(':', "_")))
+    if let Some((namespace, path)) = world.split_once(':')
+        && (namespace.is_empty()
+            || namespace.contains('/')
+            || path.is_empty()
+            || path.contains(':'))
+    {
+        return None;
+    }
+    let stem = world.replace(':', "_");
+    // Before the first '/', any interior underscore can be the old namespace
+    // separator. With no world identity in the checkpoint body, do not guess
+    // which of two possible dimensions owns it (including during cancellation).
+    let first = stem.split('/').next()?;
+    let possible_separators = first
+        .bytes()
+        .enumerate()
+        .filter(|&(i, byte)| byte == b'_' && i > 0 && i + 1 < first.len())
+        .count();
+    let expected = usize::from(world.contains(':'));
+    (possible_separators == expected).then(|| format!("{stem}.properties"))
 }
 
 fn legacy_task_file(world: &str) -> Option<PathBuf> {
@@ -924,20 +943,68 @@ fn checkpoint_rejects_duplicate_traversal_and_list_snapshot_fields() {
     assert_eq!(saved.owner, Some([9; 16]));
 }
 
-fn remove_saved_task(world: &str) -> std::io::Result<bool> {
-    let snapshot = read_task(world).and_then(|saved| saved.selection.snapshot);
-    let mut removed = false;
-    let mut paths = vec![task_file(world)];
-    if let Some(legacy) = legacy_task_file(world) {
-        paths.push(legacy);
+#[cfg(test)]
+#[test]
+fn ambiguous_legacy_checkpoint_is_not_promoted_or_removed_by_either_world() {
+    let base = std::env::temp_dir().join(format!(
+        "chunky-legacy-alias-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&base).unwrap();
+    let legacy = base.join("old_pack_survival.properties");
+    let text = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 3,
+        owner: Some([9; 16]),
+    });
+    fs::write(&legacy, &text).unwrap();
+    for world in ["old:pack_survival", "old_pack:survival"] {
+        let primary = base.join(task_file_name(world));
+        let candidate = || legacy_task_name(world).map(|name| base.join(name));
+        assert!(candidate().is_none());
+        assert!(read_task_at(&primary, candidate).is_none());
+        assert!(!primary.exists());
+        assert!(!remove_checkpoint_files(primary.clone(), candidate()).unwrap());
+
+        // A current encoded checkpoint remains readable and cancellable.
+        fs::write(&primary, &text).unwrap();
+        assert_eq!(read_task_at(&primary, candidate).unwrap().done, 3);
+        assert!(remove_checkpoint_files(primary.clone(), candidate()).unwrap());
+        assert!(!primary.exists());
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), text);
     }
-    for path in paths {
+    assert_eq!(
+        legacy_task_name("old:pack/survival_v2").as_deref(),
+        Some("old_pack/survival_v2.properties")
+    );
+    assert_eq!(
+        legacy_task_name("minecraft:overworld").as_deref(),
+        Some("minecraft_overworld.properties")
+    );
+    assert!(legacy_task_name("minecraft:the_nether").is_none());
+    assert!(legacy_task_name("minecraft:the_end").is_none());
+    fs::remove_dir_all(&base).unwrap();
+}
+
+fn remove_checkpoint_files(primary: PathBuf, legacy: Option<PathBuf>) -> std::io::Result<bool> {
+    let mut removed = false;
+    for path in std::iter::once(primary).chain(legacy) {
         match fs::remove_file(path) {
             Ok(()) => removed = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
     }
+    Ok(removed)
+}
+
+fn remove_saved_task(world: &str) -> std::io::Result<bool> {
+    let snapshot = read_task(world).and_then(|saved| saved.selection.snapshot);
+    let removed = remove_checkpoint_files(task_file(world), legacy_task_file(world))?;
     if let Some(snapshot) = snapshot {
         snapshot.remove(world);
     }
