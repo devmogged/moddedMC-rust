@@ -37,7 +37,8 @@ client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20.5}
+# The powered controller is now at (0,150,0), between the old camera and Interface.
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20.5}
 client wait_chunks
 client look_at {"pos":[0.5,150.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
