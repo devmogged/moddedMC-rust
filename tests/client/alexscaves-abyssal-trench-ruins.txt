@@ -18,11 +18,12 @@ client wait_chunks
 cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
 cmd item replace entity TestClient hotbar.0 with minecraft:nether_star[minecraft:custom_data={Marker:337}]
-client camera {"pos":[3426.5,-46,2402.5],"yaw":-50,"pitch":35}
+# The actual Survival client sinks to the natural 13/16-high Muck floor.
+client camera {"pos":[3426.5,-58.1875,2402.5],"yaw":-50,"pitch":-54}
 client wait_chunks
 tick 5
 client screenshot {"name":"naturally-flooded-abyssal-trench"}
-client camera {"pos":[3444.5,-45,2404.5],"yaw":90,"pitch":29}
+cmd tp TestClient 3444.5 -44.6 2404.5 90 29
 client wait_chunks
 tick 5
 client look_at {"pos":[3442.95,-44.54,2404.5]}
@@ -46,7 +47,7 @@ restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-client camera {"pos":[3444.5,-45,2404.5],"yaw":90,"pitch":29}
+cmd tp TestClient 3444.5 -44.6 2404.5 90 29
 client wait_chunks
 tick 5
 client look_at {"pos":[3442.95,-44.54,2404.5]}
