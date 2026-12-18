@@ -92,7 +92,52 @@ fn release_configs() -> [Config; 6] {
 }
 
 static CONFIG: OnceLock<[Config; 6]> = OnceLock::new();
-type Schedule = HashMap<usize, HashMap<Pos, Option<u64>>>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bank {
+    incarnation: u64,
+    partner: Option<(Pos, u64)>,
+}
+
+impl Bank {
+    fn read(container: &Container) -> Self {
+        Self {
+            incarnation: container.snapshot.incarnation,
+            partner: container
+                .other
+                .as_ref()
+                .map(|(pos, snapshot)| (*pos, snapshot.incarnation)),
+        }
+    }
+
+    fn touches(self, primary: Pos, pos: Pos) -> bool {
+        primary == pos || self.partner.is_some_and(|(other, _)| other == pos)
+    }
+}
+
+struct Clock {
+    bank: Bank,
+    last: Option<u64>,
+}
+
+impl Clock {
+    fn bind(&mut self, bank: Bank) {
+        if self.bank != bank {
+            self.bank = bank;
+            self.last = None;
+        }
+    }
+
+    fn advance(&mut self, now: u64) -> Option<u32> {
+        let elapsed = self.last.map_or(1, |last| now.saturating_sub(last));
+        if self.last.is_some() && elapsed < INTERVAL {
+            return None;
+        }
+        self.last = Some(now);
+        Some(elapsed.min(INTERVAL) as u32)
+    }
+}
+
+type Schedule = HashMap<usize, HashMap<Pos, Clock>>;
 static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(Mutex::default);
 static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 
@@ -464,6 +509,7 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         )?;
         Some((
             container.position,
+            Bank::read(&container),
             slots.iter().flatten().any(|upgrade| {
                 kind_for_upgrade(upgrade).is_some()
                     && State::read(upgrade).is_some_and(|state| {
@@ -475,14 +521,23 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
     if let Ok(mut schedule) = SCHEDULE.lock() {
         let positions = schedule.entry(world.id()).or_default();
         match active {
-            Some((owner, true)) => {
-                positions.entry(owner).or_insert(None);
+            Some((owner, bank, true)) => {
+                if let Some((partner, _)) = bank.partner {
+                    positions.remove(&partner);
+                }
+                positions
+                    .entry(owner)
+                    .or_insert(Clock { bank, last: None })
+                    .bind(bank);
             }
-            Some((owner, false)) => {
+            Some((owner, bank, false)) => {
                 positions.remove(&owner);
+                if let Some((partner, _)) = bank.partner {
+                    positions.remove(&partner);
+                }
             }
             None => {
-                positions.remove(&pos);
+                positions.retain(|owner, clock| !clock.bank.touches(*owner, pos));
             }
         }
         HAS_SCHEDULE.store(
@@ -499,7 +554,7 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 && let Ok(mut schedule) = SCHEDULE.lock()
             {
                 if let Some(positions) = schedule.get_mut(&world.id()) {
-                    positions.remove(&event.position);
+                    positions.retain(|owner, clock| !clock.bank.touches(*owner, event.position));
                 }
                 HAS_SCHEDULE.store(
                     schedule.values().any(|positions| !positions.is_empty()),
@@ -521,25 +576,21 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             Some(
                 positions
                     .iter_mut()
-                    .filter_map(|(&pos, last)| {
-                        let elapsed = last.map_or(1, |last| now.saturating_sub(last));
-                        if last.is_some() && elapsed < INTERVAL {
-                            return None;
-                        }
-                        *last = Some(now);
-                        Some((pos, elapsed.min(INTERVAL) as u32))
-                    })
+                    .filter_map(|(&pos, clock)| Some((pos, clock.bank, clock.advance(now)?)))
                     .collect::<Vec<_>>(),
             )
         })
         .unwrap_or_default();
-    for (pos, elapsed) in due {
-        process(world, pos, elapsed);
+    for (pos, bank, elapsed) in due {
+        process(world, pos, bank, elapsed);
     }
 }
 
-fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
+fn process(world: World<'_>, pos: Pos, bank: Bank, elapsed: u32) -> Option<()> {
     let container = Container::load(world, pos)?;
+    if container.position != pos || Bank::read(&container) != bank {
+        return None;
+    }
     let mut inventory = container.inventory()?;
     let mut upgrades = stack_upgrades::read_slots(
         inventory.entity_data(),
@@ -657,6 +708,38 @@ pub(crate) fn valid_replacement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cooker_clock_does_not_follow_a_replaced_partner() {
+        let primary = Pos {
+            x: 15,
+            y: 100,
+            z: 0,
+        };
+        let partner = Pos {
+            x: 16,
+            y: 100,
+            z: 0,
+        };
+        let bank = Bank {
+            incarnation: 71,
+            partner: Some((partner, 72)),
+        };
+        let mut clock = Clock { bank, last: None };
+        assert!(bank.touches(primary, primary));
+        assert!(bank.touches(primary, partner));
+        assert!(!bank.touches(primary, Pos { x: 17, ..partner }));
+        assert_eq!(clock.advance(100), Some(1));
+        clock.bind(bank);
+        assert_eq!(clock.advance(102), None);
+        assert_eq!(clock.advance(110), Some(10));
+        clock.bind(Bank {
+            partner: Some((partner, 73)),
+            ..bank
+        });
+        assert_eq!(clock.advance(118), Some(1));
+        assert_eq!(clock.advance(128), Some(10));
+    }
 
     #[test]
     fn same_id_recipe_revision_cannot_spend_pre_reload_progress() {
