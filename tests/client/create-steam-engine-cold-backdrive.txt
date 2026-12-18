@@ -2,14 +2,18 @@
 # Signed RPM and remembered modes come from synced server witnesses, not visual angle inference.
 seed 12345
 area 1025 99 1025 1032 113 1031
+properties gamemode=creative
 gamerules deterministic
 start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
+cmd setblock 1031 105 1031 minecraft:smooth_stone
+cmd execute if block 1031 105 1031 minecraft:smooth_stone run say steam_backdrive_camera_support
+expect \bsteam_backdrive_camera_support$
 client join
 client wait_resource_pack
-client camera {"pos":[1031.5,106.5,1030.5],"yaw":135,"pitch":12}
+client camera {"pos":[1031.5,106,1031.5],"yaw":149,"pitch":20}
 client wait_chunks
 cmd execute if loaded 1027 104 1026 if loaded 1030 105 1029 run say steam_backdrive_client_13
 expect \bsteam_backdrive_client_13$
@@ -45,9 +49,11 @@ client screenshot {"name":"externally-driven-positive","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 restart
+cmd execute if block 1031 105 1031 minecraft:smooth_stone run say steam_backdrive_camera_cold_support
+expect \bsteam_backdrive_camera_cold_support$
 client reconnect
 client wait_resource_pack
-client camera {"pos":[1031.5,106.5,1030.5],"yaw":135,"pitch":12}
+client camera {"pos":[1031.5,106,1031.5],"yaw":149,"pitch":20}
 client wait_chunks
 tick 12
 cmd kinetics 1030 105 1027
