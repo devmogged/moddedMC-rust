@@ -10,6 +10,7 @@ mod collector;
 mod comparator;
 mod cradle;
 mod craft;
+mod drawer;
 mod exchange;
 mod filter;
 mod filter_panel;
@@ -169,6 +170,7 @@ impl Mod for StorageNetwork {
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
@@ -329,7 +331,7 @@ impl Mod for StorageNetwork {
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, builder::select)?;
+            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
