@@ -209,7 +209,7 @@ mod tests {
             ("suToEnergy = -0.000001", 0.029296875),
             ("suToEnergy = inf", 0.029296875),
         ] {
-            let root: Value = toml.parse().unwrap();
+            let root: Value = toml::from_str(toml).unwrap();
             assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
         }
     }

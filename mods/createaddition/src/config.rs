@@ -561,7 +561,7 @@ mod tests {
             ("[alternator]\ngenerator_efficiency = 1.001", 0.75),
             ("[alternator]\ngenerator_efficiency = nan", 0.75),
         ] {
-            let root: Value = toml.parse().unwrap();
+            let root: Value = toml::from_str(toml).unwrap();
             assert_eq!(
                 parse(&root).generator_efficiency.to_bits(),
                 expected.to_bits()
