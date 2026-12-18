@@ -9,6 +9,7 @@ start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
+cmd scoreboard objectives add dive_reserve dummy
 cmd fill -5 150 -5 8 154 7 minecraft:air
 cmd fill -5 149 -5 8 149 7 minecraft:smooth_stone
 cmd fill 2 149 1 6 153 5 minecraft:glass hollow
@@ -38,22 +39,34 @@ client screenshot {"name":"diving-helmet-worn-with-reserve"}
 client close_screen
 client camera {"pos":[4.5,150,3.5],"yaw":0,"pitch":0}
 client wait_chunks
-tick 45
 cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",components:{"minecraft:custom_data":{Marker:221}}}}}]
 expect ^Test passed
-cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
-expect following entity data: 7[5-7][0-9]$
+# Live player ticks can continue during client RPCs. Measure an authoritative
+# delta around the 45 game ticks rather than budgeting time for screenshots.
+cmd execute store result score #wet_before dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+tick 45
+cmd execute store result score #wet_after dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+cmd scoreboard players operation #wet_delta dive_reserve = #wet_before dive_reserve
+cmd scoreboard players operation #wet_delta dive_reserve -= #wet_after dive_reserve
+cmd execute if score #wet_before dive_reserve matches 700..810 if score #wet_delta dive_reserve matches 45.. if score #wet_after dive_reserve matches 650..765
+expect ^Test passed
 client screenshot {"name":"diving-helmet-reserve-in-water"}
 client disconnect
 restart
 client reconnect
+cmd execute store result score #cold_entry dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}},active_effects:[{id:"minecraft:water_breathing",show_particles:0b,show_icon:1b}]}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+cmd execute if score #cold_entry dive_reserve matches 600..765 if score #cold_entry dive_reserve <= #wet_after dive_reserve
+expect ^Test passed
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 tick 5
-cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}}}] unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute store result score #cold_wet dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+cmd scoreboard players operation #cold_delta dive_reserve = #cold_entry dive_reserve
+cmd scoreboard players operation #cold_delta dive_reserve -= #cold_wet dive_reserve
+cmd execute if score #cold_delta dive_reserve matches 5.. if score #cold_wet dive_reserve matches 600..760
 expect ^Test passed
-cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
-expect following entity data: 7[4-7][0-9]$
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
 tick 1
