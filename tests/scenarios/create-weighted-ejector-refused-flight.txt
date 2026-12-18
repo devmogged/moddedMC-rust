@@ -6,7 +6,7 @@ botstart tester
 await 25 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 2460.5 104 2453.5
-await-cmd 20 ^Test passed && execute if loaded 2458 100 2448 if loaded 2463 105 2453
+await-cmd 20 \bejector_refusal_warm_area$ && execute if loaded 2458 100 2448 if loaded 2463 105 2453 run say ejector_refusal_warm_area
 cmd fill 2458 100 2448 2463 100 2453 minecraft:stone
 cmd fill 2458 101 2448 2463 106 2453 minecraft:air
 cmd setblock 2460 101 2449 create:creative_motor[facing=south]
@@ -36,20 +36,20 @@ bot use 2460 101 2450 up
 await-cmd 8 block data: 43$ && data get block 2460 101 2450 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
 await-cmd 5 block data: 2$ && data get block 2460 101 2450 WeightedEjector.HeldItem.Item.count
 await-cmd 5 No items were found && clear tester minecraft:iron_ingot 0
-await-cmd 5 \bejector_refusal_initial_owners$ && execute if data block 2460 101 2450 WeightedEjector{Target:{horizontal:1,vertical:0,facing:5b},LaunchedItems:[]} if data block 2461 101 2450 WeightedEjector{State:"CHARGED",Powered:1b,StackSize:2b,LaunchedItems:[]} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:43}}}}] run say ejector_refusal_initial_owners
+await-cmd 5 \bejector_refusal_initial_owners$ && execute if data block 2460 101 2450 {WeightedEjector:{Target:{horizontal:1,vertical:0,facing:5b},LaunchedItems:[]}} unless data block 2460 101 2450 WeightedEjector.LaunchedItems[0] if data block 2461 101 2450 {WeightedEjector:{State:"CHARGED",Powered:1b,StackSize:2b,LaunchedItems:[]}} unless data block 2461 101 2450 WeightedEjector.LaunchedItems[0] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:43}}}}] run say ejector_refusal_initial_owners
 cmd tick freeze
 cmd setblock 2459 101 2450 minecraft:air
 cmd tick step 2
 await-cmd 8 block data: 2$ && data get block 2460 101 2450 WeightedEjector.LaunchedItems[0].item.count
 cmd data merge block 2461 101 2450 {WeightedEjector:{StackSize:1b}}
 await-cmd 8 block data: 1b$ && data get block 2461 101 2450 WeightedEjector.StackSize
-await-cmd 5 \bejector_refusal_flight_and_cap$ && execute if data block 2460 101 2450 WeightedEjector.LaunchedItems[0]{item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:43}}}} if data block 2461 101 2450 WeightedEjector{StackSize:1b,HeldItem:{Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:43}}}}} unless data block 2460 101 2450 WeightedEjector.HeldItem unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:43}}}}] run say ejector_refusal_flight_and_cap
+await-cmd 5 \bejector_refusal_flight_and_cap$ && execute if data block 2460 101 2450 {WeightedEjector:{LaunchedItems:[{item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:43}}}}]}} unless data block 2460 101 2450 WeightedEjector.LaunchedItems[1] if data block 2461 101 2450 {WeightedEjector:{StackSize:1b,HeldItem:{Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:43}}}}}} unless data block 2460 101 2450 WeightedEjector.HeldItem unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:43}}}}] run say ejector_refusal_flight_and_cap
 cmd tick unfreeze
 await-cmd 8 block data: 1$ && data get block 2461 101 2450 WeightedEjector.HeldItem.Item.count
 await-cmd 5 block data: 43$ && data get block 2461 101 2450 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{ejector_proof:43}}}}]
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:43}}}}]
-await-cmd 5 ^Test passed && execute unless data block 2460 101 2450 WeightedEjector.HeldItem
+await-cmd 5 \bejector_refusal_warm_source_clear$ && execute unless data block 2460 101 2450 WeightedEjector.HeldItem run say ejector_refusal_warm_source_clear
 await-cmd 5 block data: \[\]$ && data get block 2460 101 2450 WeightedEjector.LaunchedItems
 await-cmd 5 block data: \[\]$ && data get block 2461 101 2450 WeightedEjector.LaunchedItems
 reject-log (?i)panicked|trapped|failed to register|dependencies missing
@@ -61,7 +61,7 @@ start
 botstart tester
 await 25 \[bot\] joined as tester
 await-cmd 20 \bejector_refusal_cold_area$ && execute if loaded 2458 100 2448 if loaded 2463 105 2453 run say ejector_refusal_cold_area
-await-cmd 8 \bejector_refusal_cold_ownership$ && execute if data block 2460 101 2450 WeightedEjector{LaunchedItems:[]} unless data block 2460 101 2450 WeightedEjector.HeldItem if data block 2461 101 2450 WeightedEjector{StackSize:1b,LaunchedItems:[],HeldItem:{Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:43}}}}} run say ejector_refusal_cold_ownership
+await-cmd 8 \bejector_refusal_cold_ownership$ && execute if data block 2460 101 2450 {WeightedEjector:{LaunchedItems:[]}} unless data block 2460 101 2450 WeightedEjector.LaunchedItems[0] unless data block 2460 101 2450 WeightedEjector.HeldItem if data block 2461 101 2450 {WeightedEjector:{StackSize:1b,LaunchedItems:[],HeldItem:{Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:43}}}}}} unless data block 2461 101 2450 WeightedEjector.LaunchedItems[0] run say ejector_refusal_cold_ownership
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ejector_proof:43}}}}]
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ejector_proof:43}}}}]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
