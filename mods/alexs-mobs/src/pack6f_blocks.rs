@@ -2,13 +2,14 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_output, block_physics,
+    containers,
     content::{
         self, Block, BlockMaterial, CollisionBox, ContentEvent, EntitySnapshot, Placement,
         ShapeBox, State, World, WorldExtension,
     },
     entities::{self, ENTITY_LIVING},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
-    item_input::{self, Offer},
+    item_input::{self, HopperTransfer, Offer},
     multi_entity_cas::{self, Participant},
     player_transactions::BlockEntityEdit,
     stacks, tags,
@@ -44,7 +45,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let physics = block_physics::require()?;
     physics.require_step()?;
     physics.require_land()?;
-    item_input::require()?;
+    item_input::require()?.require_hopper_transfer()?;
+    containers::require_ticking_mixed_item_transfer()?;
     moddedmc_api::resources::require()?;
     tags::require()?;
     Ok(())
@@ -111,9 +113,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     c.on_replaced(reg, replaced)?;
-    item_input::require()
-        .map_err(missing)?
-        .register(reg, &[CAPSID], receive)?;
+    let input = item_input::require().map_err(missing)?;
+    input.register(reg, &[CAPSID], |offer| receive(offer, None))?;
+    // Forge's Capsid admits items from a sided handler but never exposes an output.
+    input.register_hopper_transfer(reg, &[CAPSID], |transfer| {
+        transfer.dispatch(receive, |_, _| None)
+    })?;
     register_beak(reg)?;
     register_effigy(reg)?;
     register_residue(reg)?;
@@ -801,31 +806,88 @@ pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+fn plan_capsid_intake(
+    target: &Capsid,
+    incoming: super::MobNbt,
+    limit: u32,
+    matches_components: impl FnOnce(&super::MobNbt) -> bool,
+) -> Option<Capsid> {
+    if incoming.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    // A one-unit automation offer has the same admission rules as a Forge
+    // wrapper lift, not the distinct manual player's isSameItem/grow branch.
+    let source = Capsid {
+        stack: Some(incoming),
+        ..Capsid::default()
+    };
+    source
+        .lift_into(target, limit, matches_components)
+        .map(|(_, received)| received)
+}
+
+fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     let (Ok(st), Ok(item)) = (
         stacks::require(),
         fastnbt::from_bytes::<super::MobNbt>(offer.stack),
     ) else {
         return 0;
     };
-    let Some(info) = st.info(offer.stack) else {
+    let Some(info) = st.info(offer.stack).filter(|info| info.count == 1) else {
         return 0;
     };
-    let Some(snapshot) = offer.world.entity_snapshot(offer.position) else {
+    let Some(snapshot) = offer
+        .world
+        .entity_snapshot(offer.position)
+        .filter(|snapshot| snapshot.state == offer.state)
+    else {
         return 0;
     };
-    let mut capsid: Capsid = fastnbt::from_bytes(&snapshot.nbt).unwrap_or_default();
-    let maximum = capsid.stack_limit(st, info.max_count);
-    u32::from(
-        capsid.insert(item, maximum)
-            && capsid.bind_current_stack()
-            && (offer.simulate
-                || capsid.replacement(&snapshot).is_some_and(|bytes| {
-                    offer
-                        .world
-                        .compare_entity(offer.position, &snapshot, &bytes)
-                })),
-    )
+    let Ok(capsid) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
+        return 0;
+    };
+    let Some(mut received) = plan_capsid_intake(&capsid, item, info.max_count, |existing| {
+        fastnbt::to_bytes(existing).ok().is_some_and(|existing| {
+            st.matches_components(offer.stack, &existing, true, true) == Some(true)
+        })
+    }) else {
+        return 0;
+    };
+    if !received.bind_current_stack() {
+        return 0;
+    }
+    if offer.simulate {
+        return 1;
+    }
+    let Some(after) = received.replacement(&snapshot) else {
+        return 0;
+    };
+    let committed = if let Some(hopper) = hopper {
+        // The host owns the native slot debit and the exact replacement cell
+        // together. A stale or failed decision never falls back to a local save.
+        containers::require_ticking_mixed_item_transfer().is_ok_and(|transfer| {
+            transfer.compare_at(
+                offer.world,
+                hopper.hopper,
+                containers::NO_FACE,
+                hopper.hopper_slot,
+                hopper.hopper_state,
+                hopper.expected,
+                hopper.item,
+                false,
+                &[Participant {
+                    position: offer.position,
+                    expected: &snapshot,
+                    replacement: &after,
+                }],
+            )
+        })
+    } else {
+        offer
+            .world
+            .compare_entity(offer.position, &snapshot, &after)
+    };
+    u32::from(committed)
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -1176,6 +1238,25 @@ mod capsid_conservation_tests {
             transform: 121,
             capsid_recipe: None,
         }
+    }
+
+    #[test]
+    fn automation_admits_the_last_matching_unit_without_changing_manual_rules() {
+        let offered = input(1).stack.unwrap();
+        let mut target = input(2);
+        assert!(!target.insert(offered.clone(), 3));
+        assert_eq!(target.stack, input(2).stack);
+        let admitted = plan_capsid_intake(&target, offered.clone(), 3, |_| true).unwrap();
+        assert_eq!(admitted.stack, input(3).stack);
+        assert_eq!(admitted.transform, target.transform);
+        assert!(plan_capsid_intake(&admitted, offered.clone(), 3, |_| true).is_none());
+        assert!(plan_capsid_intake(&target, offered.clone(), 3, |_| false).is_none());
+
+        let mut different = offered;
+        different.insert("unmatched".into(), Value::Int(1));
+        assert!(plan_capsid_intake(&target, different, 3, |_| true).is_none());
+        assert!(plan_capsid_intake(&target, input(2).stack.unwrap(), 4, |_| true).is_none());
+        assert_eq!(target.stack, input(2).stack);
     }
 
     #[test]
