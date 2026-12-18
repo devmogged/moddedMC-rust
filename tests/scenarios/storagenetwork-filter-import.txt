@@ -103,12 +103,12 @@ cmd item replace block 1030 100 1027 container.16 with minecraft:bone 1
 cmd item replace block 1030 100 1027 container.17 with minecraft:redstone 1
 cmd item replace block 1030 100 1027 container.18 with minecraft:emerald 1
 cmd tp tester 1030.5 101 1024.5
-await-cmd 8 ^Test passed$ && execute if data block 1030 100 1027 Items[{Slot:17b,id:"minecraft:redstone"}] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald"}]
+await-cmd 8 \bfilter_width_seed$ && execute if data block 1030 100 1027 Items[{Slot:17b,id:"minecraft:redstone"}] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald"}] run say filter_width_seed
 bot use 1030 100 1026
 bot expect inventory-within 5 slot 52 minecraft:writable_book 1
 bot inventory-click 52 left
 bot expect inventory-within 5 slot 17 minecraft:redstone 1
 bot inventory-close
-await-cmd 8 ^Test passed$ && execute if data block 1030 100 1026 {storagenetwork_filter:{patterns:[{id:"minecraft:cobblestone"},{id:"minecraft:redstone"}]}} if data block 1030 100 1026 storagenetwork_filter.patterns[17] unless data block 1030 100 1026 storagenetwork_filter.patterns[18] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald",count:1}]
+await-cmd 8 \bfilter_width_exact$ && execute if data block 1030 100 1026 {storagenetwork_filter:{patterns:[{id:"minecraft:cobblestone"},{id:"minecraft:redstone"}]}} if data block 1030 100 1026 storagenetwork_filter.patterns[17] unless data block 1030 100 1026 storagenetwork_filter.patterns[18] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald",count:1}] run say filter_width_exact
 bot quit
 stop
