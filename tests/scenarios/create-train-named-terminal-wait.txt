@@ -73,7 +73,9 @@ await-cmd 8 Found 1 matching item && clear tester create:schedule 0
 bot use-item main
 # Reopening the reclaimed item allocates a fresh menu nonce. Check both
 # stop-1 actions belong to that same dialog, with the saved filter and wait.
-await-all 8 \[bot\] dialog button: Destination name -> create:mail_schedule/[1-9][0-9]*/station_filter$ && \[bot\] dialog button: Clear destination 1 wait -> create:mail_schedule/[1-9][0-9]*/clear_stop_wait$ && \[bot\] dialog: .*Destination: Ore \*\. Enter optional settings,.*create:mail_schedule/(?<nonce>[1-9][0-9]*)/station_filter\b.*label Wait at destination 1 action .*create:mail_schedule/\k<nonce>/stop_groups\b.*label Clear destination 1 wait action .*create:mail_schedule/\k<nonce>/clear_stop_wait tooltip powered\b
+# The bot prints unordered NBT fields. Match complete action records without
+# assuming label, action, tooltip or dialog-body order.
+await-all 8 \[bot\] dialog button: Destination name -> create:mail_schedule/[1-9][0-9]*/station_filter$ && \[bot\] dialog button: Clear destination 1 wait -> create:mail_schedule/[1-9][0-9]*/clear_stop_wait$ && ^\[bot\] dialog: (?=.*\bcontents \S*?Destination: Ore \*\. Enter optional settings, or leave blank for defaults\.)(?=.*\bcreate:mail_schedule/(?<nonce>[1-9][0-9]*)/station_filter\b)(?=.*(?<!\S)(?:(?:type minecraft:custom )?(?:(?<stopLabel>label Wait at destination 1)|(?<stopAction>action (?:type minecraft:custom )?\S*?create:mail_schedule/\k<nonce>/stop_groups)|(?<stopTip>tooltip \S*?Example: 1: powered & delay 5s\. Use 1: - to clear stop 1\.)) ){3}(?(stopLabel)|(?!))(?(stopAction)|(?!))(?(stopTip)|(?!))(?:type minecraft:custom )?(?:(?:type minecraft:custom )?(?:(?<clearLabel>label Clear destination 1 wait)|(?<clearAction>action (?:type minecraft:custom )?\S*?create:mail_schedule/\k<nonce>/clear_stop_wait)|(?<clearTip>tooltip powered)) ){3}(?(clearLabel)|(?!))(?(clearAction)|(?!))(?(clearTip)|(?!))).*\btitle Train Schedule\b
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
