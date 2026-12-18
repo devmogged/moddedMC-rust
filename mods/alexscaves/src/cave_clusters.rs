@@ -121,6 +121,10 @@ const CLUSTERS: &[Cluster] = &[
 ];
 
 impl Kind {
+    fn abyssal_mounted(self) -> bool {
+        matches!(self, Self::Mussel | Self::BoneWorms)
+    }
+
     fn count(self) -> Option<(&'static str, u8)> {
         match self {
             Self::Mussel => Some(("mussels", 5)),
@@ -276,7 +280,7 @@ pub(crate) fn register(
             if kind.liquid().contains(&1) {
                 placement.set_water_fill(registry, &selector, true)?;
             }
-            if matches!(kind, Kind::Sprinkles | Kind::CandyCane) {
+            if kind.abyssal_mounted() || matches!(kind, Kind::Sprinkles | Kind::CandyCane) {
                 physics.set_state_predicates(
                     registry,
                     &selector,
@@ -324,9 +328,16 @@ fn describe(state: u32) -> Option<(&'static Cluster, usize, u8, u8)> {
     Some((cluster, face, count, liquid))
 }
 
-fn supported(world: World<'_>, pos: Pos, kind: Kind, face: usize) -> bool {
+fn supported(world: World<'_>, pos: Pos, kind: Kind, face: usize) -> Option<bool> {
     let face = if kind == Kind::CandyCane { 1 } else { face };
-    world.face_sturdy(relative(pos, face ^ 1), face as u8)
+    let backing = relative(pos, face ^ 1);
+    if kind.abyssal_mounted() {
+        let state = world.block_state(backing)?;
+        if state == UNLOADED_STATE {
+            return None;
+        }
+    }
+    Some(world.face_sturdy(backing, face as u8))
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
@@ -355,7 +366,7 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
             };
             (face, 1, liquid)
         };
-    if !supported(context.world, context.hit.position, kind, face) {
+    if supported(context.world, context.hit.position, kind, face) != Some(true) {
         return Some(UNLOADED_STATE);
     }
     content.state(&format!(
@@ -379,7 +390,9 @@ pub(crate) fn can_replace(context: &placement::Context<'_>) -> bool {
 
 pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let (cluster, face, _, _) = describe(state)?;
-    Some(supported(world, pos, cluster.kind, face))
+    // The host calls the survival gate before deferred shape updates. Keep the
+    // existing cluster on an unknown chunk edge, but never place one there.
+    Some(supported(world, pos, cluster.kind, face) != Some(false))
 }
 
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
@@ -390,13 +403,51 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
         face
     };
     if usize::from(query.direction) != face ^ 1
-        || supported(query.world, query.position, cluster.kind, face)
+        || supported(query.world, query.position, cluster.kind, face) != Some(false)
     {
         return None;
     }
-    CONTENT.get()?.state(if liquid == 1 {
-        "minecraft:water[level=0]"
-    } else {
-        "minecraft:air"
-    })
+    CONTENT
+        .get()?
+        .state(if liquid == 1 && !cluster.kind.abyssal_mounted() {
+            "minecraft:water[level=0]"
+        } else {
+            "minecraft:air"
+        })
+}
+
+fn next_mussel(count: u8) -> Option<u8> {
+    (1..5).contains(&count).then(|| count + 1)
+}
+
+/// The Marine Snow transaction uses the same exact state/count/facing model as
+/// ordinary player placement, so the ecological paths cannot disagree on wet variants.
+pub(crate) fn mussel_growth(state: u32) -> Option<u32> {
+    let (cluster, face, count, liquid) = describe(state)?;
+    if cluster.kind != Kind::Mussel {
+        return None;
+    }
+    let properties = Kind::Mussel.properties(face, next_mussel(count)?, liquid);
+    CONTENT
+        .get()?
+        .state(&format!("alexscaves:mussel[{properties}]"))
+}
+
+#[cfg(test)]
+mod mussel_tests {
+    use super::{Kind, next_mussel};
+
+    #[test]
+    fn maturation_uses_the_registered_shape_facing_and_water_selector() {
+        assert_eq!(
+            Kind::Mussel.properties(0, next_mussel(4).unwrap(), 1),
+            "facing=down,mussels=5,waterlogged=true"
+        );
+        assert_eq!(
+            Kind::Mussel.properties(3, next_mussel(1).unwrap(), 0),
+            "facing=south,mussels=2,waterlogged=false"
+        );
+        assert_eq!(next_mussel(5), None);
+        assert_eq!(next_mussel(0), None);
+    }
 }

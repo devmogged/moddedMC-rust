@@ -259,24 +259,16 @@ pub fn current() -> Option<Arc<RecipeBook>> {
     crate::release_machine_recipes::current(*RESOURCES.get()?)
 }
 
-pub(crate) fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
+pub(crate) fn load(
+    resources: moddedmc_api::resources::Resources,
+    include: impl Fn(&str) -> bool,
+) -> Option<RecipeBook> {
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
-    let mut tags = HashMap::<String, Vec<String>>::new();
     let tag_api = *TAGS.get()?;
-    let mut values = |tag: &str| {
-        tags.entry(tag.to_owned())
-            .or_insert_with(|| tag_api.values("item", tag).unwrap_or_default())
-            .clone()
-    };
-    for path in resources.list("recipe")? {
-        if path.ends_with("_manual_only.json") {
-            continue;
-        }
-        let Some(bytes) = resources.read(&path) else {
-            continue;
-        };
+    let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
+    for (path, bytes) in resources.recipe_files(include)? {
         conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;

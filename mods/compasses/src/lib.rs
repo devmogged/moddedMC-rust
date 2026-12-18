@@ -2,6 +2,7 @@
 //! The original releases are CC BY-NC-SA 4.0; authorized art is staged at pack time.
 mod biome_search;
 mod biome_spiral;
+mod biome_tags;
 mod config;
 mod global_catalog;
 mod group_search;
@@ -247,6 +248,9 @@ struct Selection {
     filter: String,
     state: State,
     expected: Vec<u8>,
+    // Compute display labels once per dialog, not on each comparison or
+    // revalidation. Keep raw tag IDs for exact filters and stale-menu checks.
+    category_labels: HashMap<String, String>,
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
     tags: HashMap<String, Vec<String>>,
@@ -269,7 +273,10 @@ impl Selection {
     }
 
     fn displayed_targets(&self) -> Vec<&String> {
-        let matches = |value: &str| value.to_ascii_lowercase().contains(&self.filter);
+        // The release reserves $ for displayed categories, never raw tag IDs.
+        let category = self.filter.strip_prefix('$');
+        let matches =
+            |value: &str| category.is_none() && value.to_ascii_lowercase().contains(&self.filter);
         let group_id = |id: &str| group_search::group_for(&self.groups, id).map(|g| g.id.as_str());
         let mut targets: Vec<_> = self
             .targets
@@ -292,6 +299,10 @@ impl Selection {
                         .tags
                         .get(*id)
                         .is_some_and(|tags| tags.iter().any(|tag| matches(tag)))
+                    || self.category_labels.get(*id).is_some_and(|name| {
+                        name.to_ascii_lowercase()
+                            .contains(category.unwrap_or(&self.filter))
+                    })
                     || group_id(id).is_some_and(matches)
             })
             .collect();
@@ -302,7 +313,7 @@ impl Selection {
                 let source = |id: &str| id.find(':').unwrap_or(0);
                 a[..source(a)].cmp(&b[..source(b)])
             }),
-            TargetSort::Tags => targets.sort_by_key(|id| self.tags.get(*id)),
+            TargetSort::Tags => targets.sort_by_key(|id| self.category_labels.get(*id)),
             TargetSort::Dimension => targets.sort_by_key(|id| self.dimensions.get(*id)),
             TargetSort::Rainfall | TargetSort::Temperature => {
                 targets.sort_by(|a, b| self.climate_value(a).total_cmp(&self.climate_value(b)))
@@ -657,8 +668,8 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
                     ),
                     None => generation,
                 };
-                let generation = match selection.tags.get(id).filter(|tags| !tags.is_empty()) {
-                    Some(tags) => format!("{generation}. Tags: {}", tags.join(", ")),
+                let generation = match selection.category_labels.get(id) {
+                    Some(label) => format!("{generation}. Tags: {label}"),
                     None => generation,
                 };
                 if selection.unavailable.contains(id) {
@@ -948,6 +959,11 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         expected,
         targets: catalog.targets,
         dimensions: catalog.dimensions,
+        category_labels: catalog
+            .tags
+            .iter()
+            .map(|(id, tags)| (id.clone(), biome_tags::label(tags)))
+            .collect(),
         tags: catalog.tags,
         weather: catalog.weather,
         unavailable: catalog.unavailable,

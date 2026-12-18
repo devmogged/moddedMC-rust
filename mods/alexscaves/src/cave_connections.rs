@@ -192,7 +192,14 @@ pub(crate) fn register(
                         liquid == 1
                     )
                 };
-                let model = format!("moddedmc/connected/{}_{mask:x}", block.path);
+                // Poles use the release's multipart blockstate. The canonical
+                // straight model is the shared renderer's fallback when the
+                // operator has not supplied the original release assets.
+                let model = if kind == Kind::Pole {
+                    block.path.to_owned()
+                } else {
+                    format!("moddedmc/connected/{}_{mask:x}", block.path)
+                };
                 variants.push(whole_block(&model, &physical).with_properties(props));
                 keys.push(mask);
             }
@@ -207,6 +214,9 @@ pub(crate) fn register(
             block.material,
         )?;
         content.set_block_entityless(registry, &id)?;
+        if kind == Kind::Pole {
+            content.set_multipart_model(registry, &id)?;
+        }
         place.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         for (variant, mask) in variants.iter().zip(keys) {
             let key = format!("{id}[{}]", variant.properties);
@@ -371,6 +381,38 @@ fn connections(world: World<'_>, pos: Pos, kind: Kind) -> u8 {
     mask
 }
 
+fn horizontal_mask(props: &str) -> u8 {
+    ["north=true", "east=true", "south=true", "west=true"]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, property)| props.split(',').any(|entry| entry == *property))
+        .fold(0, |mask, (bit, _)| mask | (1 << bit))
+}
+
+fn pole_neighbor_mask(query: &NeighborShape<'_>, saved_mask: u8) -> Option<u8> {
+    let changed = HORIZONTAL
+        .iter()
+        .position(|&side| side == usize::from(query.direction))?;
+    let above_self = relative(query.position, 1);
+    let above_neighbor = relative(query.neighbor_position, 1);
+    let content = *CONTENT.get()?;
+    let connect = if block(query.neighbor_state).is_some_and(|(b, _)| b.kind == Kind::Pole) {
+        // Both overhead cells must be known to decide whether these are tips.
+        let overhead = [
+            query.world.block_state(above_self)?,
+            query.world.block_state(above_neighbor)?,
+        ];
+        !overhead
+            .into_iter()
+            .any(|state| block(state).is_some_and(|(b, _)| b.kind == Kind::Pole))
+    } else {
+        content.describe_state(query.neighbor_state)?;
+        false
+    };
+    let bit = 1 << changed;
+    Some((saved_mask & !bit) | if connect { bit } else { 0 })
+}
+
 fn rebar_axes(props: &str) -> u8 {
     ["connect_x=true", "connect_y=true", "connect_z=true"]
         .into_iter()
@@ -430,7 +472,11 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     if block.kind == Kind::Rebar || (block.kind == Kind::Fence && query.direction < 2) {
         return None;
     }
-    let mask = connections(query.world, query.position, block.kind);
+    let mask = if block.kind == Kind::Pole {
+        pole_neighbor_mask(query, horizontal_mask(&props))?
+    } else {
+        connections(query.world, query.position, block.kind)
+    };
     let liquid = u8::from(props.contains("waterlogged=true"));
     let key = format!(
         "alexscaves:{}[{}]",

@@ -1,0 +1,80 @@
+# Same-camera visual proof of paired moving cable and one shared cargo platform.
+# Native probes corroborate exact owners and block displays; screenshots must show both
+# cables and one platform before settlement. Real model probes cover both settled magnets.
+seed 345
+area 2386 95 2375 2395 108 2395
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 2386 96 2386 2395 96 2395 minecraft:stone
+cmd fill 2386 97 2386 2395 108 2395 minecraft:air
+cmd fill 2388 97 2392 2394 108 2392 minecraft:polished_deepslate
+cmd fill 2387 99 2375 2395 99 2383 minecraft:smooth_stone
+cmd fill 2387 100 2375 2395 103 2383 minecraft:air
+cmd execute if block 2387 99 2375 minecraft:smooth_stone if block 2395 99 2375 minecraft:smooth_stone if block 2387 99 2383 minecraft:smooth_stone if block 2395 99 2383 minecraft:smooth_stone if block 2391 99 2379 minecraft:smooth_stone if block 2391 100 2379 minecraft:air if block 2391 101 2379 minecraft:air run say pulley_client_camera_support
+expect \bpulley_client_camera_support$
+cmd setblock 2389 105 2390 create:creative_motor[facing=east]
+tick 10
+cmd kinetics 2389 105 2390 0
+expect create:creative_motor.*at 2389 105 2390 Speed=0\b
+cmd setblock 2390 105 2390 create:rope_pulley[axis=x]
+cmd setblock 2391 105 2390 create:rope_pulley[axis=z]
+cmd setblock 2393 105 2390 create:rope_pulley[axis=z]
+cmd fill 2390 103 2390 2391 104 2390 create:rope[waterlogged=false]
+cmd fill 2390 102 2390 2391 102 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2393 104 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2390 101 2390 minecraft:slime_block
+cmd setblock 2391 101 2390 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2391 101 2390 container.0 with minecraft:emerald 7
+cmd setblock 2391 97 2390 minecraft:obsidian
+client join
+client wait_resource_pack
+client camera {"pos":[2391.5,100,2379.5],"yaw":0,"pitch":-4}
+client wait_chunks
+client assert_model {"pos":[2390,102,2390],"expected":"create:block/rope_pulley/pulley_magnet"}
+client assert_model {"pos":[2391,102,2390],"expected":"create:block/rope_pulley/pulley_magnet"}
+client screenshot {"name":"rope-platform-before","hide_hud":true}
+cmd kinetics 2389 105 2390 32
+expect create:creative_motor.*at 2389 105 2390 Speed=32\b
+tick 24
+cmd execute if data block 2390 105 2390 {Pulley:{Running:1b}} if data block 2391 105 2390 Pulley.MirrorParent unless data block 2391 105 2390 Pulley.Blocks.BlockList[0] if block 2391 101 2390 minecraft:air if block 2391 102 2390 minecraft:air run say pulley_client_one_body
+expect \bpulley_client_one_body$
+cmd execute if entity @e[type=minecraft:block_display,x=2390.5,y=105.5,z=2390.5,distance=..0.1]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:block_display,x=2391.5,y=105.5,z=2390.5,distance=..0.1]
+expect ^Test passed\. Count: 2$
+cmd execute unless entity @e[type=minecraft:block_display,x=2393.5,y=105.5,z=2390.5,distance=..0.1] run say pulley_client_other_static
+expect \bpulley_client_other_static$
+client screenshot {"name":"rope-platform-both-moving","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+cmd execute if block 2387 99 2375 minecraft:smooth_stone if block 2395 99 2375 minecraft:smooth_stone if block 2387 99 2383 minecraft:smooth_stone if block 2395 99 2383 minecraft:smooth_stone if block 2391 99 2379 minecraft:smooth_stone if block 2391 100 2379 minecraft:air if block 2391 101 2379 minecraft:air run say pulley_client_camera_cold_support
+expect \bpulley_client_camera_cold_support$
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2391.5,100,2379.5],"yaw":0,"pitch":-4}
+client wait_chunks
+tick 6
+cmd execute if data block 2390 105 2390 {Pulley:{Running:1b}} if data block 2391 105 2390 Pulley.MirrorParent unless data block 2391 105 2390 Pulley.Blocks.BlockList[0] run say pulley_client_cold_owner
+expect \bpulley_client_cold_owner$
+cmd execute if entity @e[type=minecraft:block_display,x=2390.5,y=105.5,z=2390.5,distance=..0.1]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:block_display,x=2391.5,y=105.5,z=2390.5,distance=..0.1]
+expect ^Test passed\. Count: 2$
+client screenshot {"name":"rope-platform-cold-moving","hide_hud":true}
+cmd kinetics 2389 105 2390 128
+expect create:creative_motor.*at 2389 105 2390 Speed=128\b
+tick 22
+cmd execute if block 2390 98 2390 minecraft:slime_block if block 2391 98 2390 minecraft:barrel[facing=up,open=false] if data block 2391 98 2390 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]} if block 2390 99 2390 create:pulley_magnet if block 2391 99 2390 create:pulley_magnet if block 2393 104 2390 create:pulley_magnet unless data block 2391 105 2390 Pulley.MirrorParent unless entity @e[type=minecraft:block_display,x=2391.5,y=105.5,z=2390.5,distance=..0.1] run say pulley_client_settled_once
+expect \bpulley_client_settled_once$
+client assert_model {"pos":[2390,99,2390],"expected":"create:block/rope_pulley/pulley_magnet"}
+client assert_model {"pos":[2391,99,2390],"expected":"create:block/rope_pulley/pulley_magnet"}
+client assert_model {"pos":[2393,104,2390],"expected":"create:block/rope_pulley/pulley_magnet"}
+client screenshot {"name":"rope-platform-settled","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

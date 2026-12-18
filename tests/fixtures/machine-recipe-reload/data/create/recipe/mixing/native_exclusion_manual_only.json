@@ -1,0 +1,16 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "andesite",
+    "#c:nuggets/iron",
+    "stick"
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:gold_block",
+        "count": 1
+      }
+    }
+  ]
+}

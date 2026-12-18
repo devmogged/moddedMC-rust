@@ -47,13 +47,18 @@ cmd datapack enable "file/machine-recipe-reload" last
 await-cmd 30 Unlocked 1 recipe|already knows && recipe give tester moddedmc:machine_reload_sentinel
 cmd setblock 3027 302 3012 create:basin
 cmd setblock 3027 304 3012 create:mechanical_mixer
+# This eligible three-input recipe would outrank the two-input quartz recipe
+# if its manual-only filename leaked into the native book. Stage all inputs
+# before the motor can start; the ordinary recipe must leave the third intact.
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:stick",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 3027 302 3012 InputItems.Items[{id:"minecraft:andesite",count:1}] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:iron_nugget",count:1}] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:stick",count:1}]
 cmd setblock 3026 303 3012 create:creative_motor[facing=up]
 cmd setblock 3026 304 3012 create:cogwheel[axis=y,waterlogged=false]
 await-cmd 12 ^create:creative_motor\[facing=up\] at 3026 303 3012 Speed=16(?:\.0)? Stress= && kinetics 3026 303 3012
 cmd kinetics 3026 303 3012 128
 await-cmd 12 ^create:creative_motor\[facing=up\] at 3026 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3026 303 3012
-cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:andesite",count:1},PickupDelay:32767s}
-cmd summon minecraft:item 3027.5 303.6 3012.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
 cmd setblock 3031 302 3012 create:depot
 cmd setblock 3031 304 3012 createaddition:tesla_coil[facing=up,powered=false]
 cmd data merge block 3031 304 3012 {energy:4001}
@@ -67,7 +72,7 @@ await-cmd 12 ^create:creative_motor\[facing=east\] at 3034 304 3012 Speed=128(?:
 await-cmd 10 new_age_kinetics 3035 304 3012 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 3035 304 3012
 cmd data merge block 3035 304 3012 {Energy:10001L}
 cmd summon minecraft:item 3035.5 303.5 3012.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
-await-cmd 20 ^Test passed$ && execute if data block 3027 302 3012 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 3027 302 3012 OutputItems.Items[1] unless data block 3027 302 3012 InputItems.Items[0]
+await-cmd 20 ^Test passed$ && execute if data block 3027 302 3012 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 3027 302 3012 OutputItems.Items[1] if data block 3027 302 3012 InputItems.Items[{id:"minecraft:stick",count:1}] unless data block 3027 302 3012 InputItems.Items[1]
 await-cmd 20 ^Test passed$ && execute if data block 3031 302 3012 HeldItem.Item{id:"minecraft:iron_nugget",count:1} unless data block 3031 302 3012 OutputBuffer.Items[0] if data block 3031 304 3012 {energy:1}
 await-cmd 30 ^Test passed$ && execute if data block 3035 302 3012 HeldItem.Item{id:"minecraft:lapis_lazuli",count:1} unless data block 3035 302 3012 OutputBuffer.Items[0] if data block 3035 304 3012 {Energy:1L}
 
