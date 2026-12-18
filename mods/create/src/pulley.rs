@@ -178,6 +178,14 @@ pub struct PulleyData {
     elevator: Option<ElevatorMotion>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mirror_parent: Option<[i32; 3]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rope_mirrors: Vec<[i32; 3]>,
+}
+
+struct MirrorRope {
+    owner: Pos,
+    // A cell appears here only if it is a real existing cable segment.
+    cable: Vec<(Pos, bool)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -358,7 +366,7 @@ impl RopePulley {
             return false;
         };
         let rope_length = if is_elevator { 0 } else { initial };
-        let remove: Vec<_> = (1..=rope_length)
+        let mut remove: Vec<_> = (1..=rope_length)
             .rev()
             .map(|distance| {
                 let position = below(pos, distance);
@@ -373,6 +381,18 @@ impl RopePulley {
             })
             .chain(removals)
             .collect();
+        let mirrors = if is_elevator {
+            Vec::new()
+        } else {
+            Self::capture_rope_mirrors(world, states, kinetics, &blocks, anchor, pos, initial)
+        };
+        remove.extend(mirrors.iter().flat_map(|mirror| {
+            mirror.cable.iter().map(|&(position, wet)| BlockUpdate {
+                position,
+                state: if wet { water } else { air },
+                flags: content::UPDATE_MOVED | content::UPDATE_CLIENTS,
+            })
+        }));
         let mut data = PulleyData {
             running: true,
             offset: initial as f32,
@@ -382,6 +402,10 @@ impl RopePulley {
             blocks,
             elevator,
             mirror_parent: None,
+            rope_mirrors: mirrors
+                .iter()
+                .map(|m| [m.owner.x, m.owner.y, m.owner.z])
+                .collect(),
         };
         if !fastnbt::to_bytes(&data).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES)
             || (!remove.is_empty() && world.write(&remove) != remove.len())
@@ -396,8 +420,70 @@ impl RopePulley {
             motion.trigger_contact(world, states, motion.target, true);
             motion.report_floor(world, states, motion.target, &mut kinetics.display_links);
         }
+        for mirror in mirrors {
+            if let Some(be) = kinetics.get_mut(mirror.owner)
+                && let Some(pulley) = &mut be.pulley
+            {
+                pulley.data.mirror_parent = Some([pos.x, pos.y, pos.z]);
+                be.dirty = true;
+            }
+        }
         self.data = data;
         true
+    }
+
+    fn capture_rope_mirrors(
+        world: World<'_>,
+        states: &StateIds,
+        kinetics: &Kinetics,
+        blocks: &Blocks,
+        anchor: Pos,
+        pos: Pos,
+        initial: i32,
+    ) -> Vec<MirrorRope> {
+        let occupied: HashSet<_> = blocks.positions(anchor).collect();
+        let water = CONTENT
+            .get()
+            .and_then(|content| content.state("minecraft:water"));
+        let mut mirrors: Vec<_> = occupied
+            .iter()
+            .filter(|block| block.y == anchor.y && !occupied.contains(&offset(**block, [0, 1, 0])))
+            .filter_map(|block| {
+                let owner = Pos { y: pos.y, ..*block };
+                if owner == pos
+                    || !matches!(kinetics.kind(owner), Some(Kind::Pulley(_)))
+                    || !matches!(states.kind(state_at(world, owner)), Some(Kind::Pulley(_)))
+                    || !kinetics.get(owner)?.pulley.as_ref().is_some_and(|pulley| {
+                        !pulley.data.running && pulley.data.mirror_parent.is_none()
+                    })
+                {
+                    return None;
+                }
+                let mut cable = Vec::new();
+                let mut ended = false;
+                for distance in 1..=initial {
+                    let at = below(owner, distance);
+                    let state = state_at(world, at);
+                    if is_rope(states, state) {
+                        if ended {
+                            return None;
+                        }
+                        cable.push((at, world.fluid_id(at)? == "minecraft:water"));
+                    } else {
+                        // Only claim a clear, loaded column. An unrelated or
+                        // discontinuous cable stays wholly outside this motion.
+                        if !states.contraption_blocks.is_air(state) && Some(state) != water {
+                            return None;
+                        }
+                        ended = true;
+                    }
+                }
+                cable.reverse();
+                Some(MirrorRope { owner, cable })
+            })
+            .collect();
+        mirrors.sort_unstable_by_key(|m| (m.owner.x, m.owner.z));
+        mirrors
     }
 
     fn start_mirrors(blocks: &Blocks, anchor: Pos, pos: Pos, kinetics: &mut Kinetics) {
@@ -430,6 +516,7 @@ impl RopePulley {
         checks: &BlockMovementChecks,
         pos: Pos,
         removed: bool,
+        kinetics: &Kinetics,
     ) -> bool {
         if !self.data.running {
             return true;
@@ -440,45 +527,50 @@ impl RopePulley {
         } else {
             length
         };
-        let Some(rope) = (1..=rope)
-            .rev()
-            .map(|distance| {
-                let position = below(pos, distance);
-                let current = state_at(world, position);
-                let wet = world
-                    .fluid_id(position)
-                    .is_some_and(|id| id == "minecraft:water");
-                // shortcut: preserve the assembly if a new block obstructs the rope during motion.
-                if !checks.is_air(current) && !wet {
-                    return None;
-                }
-                let state = rope_state(if distance == length { MAGNET } else { ROPE }, wet)?;
-                Some(BlockUpdate {
-                    position,
-                    state,
-                    flags: content::UPDATE_MOVED | content::UPDATE_CLIENTS,
-                })
-            })
-            .collect::<Option<Vec<_>>>()
-        else {
+        let mut cable = Vec::new();
+        if !Self::settlement_cable(world, checks, pos, rope, &mut cable) {
             return false;
-        };
+        }
+        // A follower owns only its cable, never the platform or its cargo.
+        // An unloaded follower keeps the settlement pending rather than
+        // silently losing its rope. A removed follower must not grow one.
+        for &[x, y, z] in &self.data.rope_mirrors {
+            let follower = Pos { x, y, z };
+            let state = state_at(world, follower);
+            if state == UNLOADED_STATE {
+                return false;
+            }
+            if y != pos.y || follower == pos {
+                return false;
+            }
+            if !crate::states()
+                .is_some_and(|states| matches!(states.kind(state), Some(Kind::Pulley(_))))
+            {
+                continue;
+            }
+            let Some(pulley) = kinetics.get(follower).and_then(|be| be.pulley.as_ref()) else {
+                return false;
+            };
+            if pulley.data.mirror_parent == Some([pos.x, pos.y, pos.z])
+                && !Self::settlement_cable(world, checks, follower, length, &mut cable)
+            {
+                return false;
+            }
+        }
         let transform = StructureTransform {
             anchor: below(pos, length + 1),
             axis: 1,
             angle: 0.0,
         };
-        if !self.data.blocks.place(
+        if !self.data.blocks.place_with_auxiliary(
             world,
             checks,
             transform,
             None,
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
+            &cable,
         ) {
             return false;
-        }
-        if !rope.is_empty() {
-            world.write(&rope);
         }
         self.clear_displays(world);
         // Rope pulleys retain their last grid offset. ElevatorPulleyBlockEntity
@@ -493,6 +585,36 @@ impl RopePulley {
             extension_range: self.data.extension_range,
             ..PulleyData::default()
         };
+        true
+    }
+
+    fn settlement_cable(
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        column: Pos,
+        length: i32,
+        output: &mut Vec<BlockUpdate>,
+    ) -> bool {
+        let water = CONTENT
+            .get()
+            .and_then(|content| content.state("minecraft:water"));
+        for distance in (1..=length).rev() {
+            let position = below(column, distance);
+            let current = state_at(world, position);
+            let wet = Some(current) == water;
+            if !checks.is_air(current) && !wet {
+                return false;
+            }
+            let Some(state) = rope_state(if distance == length { MAGNET } else { ROPE }, wet)
+            else {
+                return false;
+            };
+            output.push(BlockUpdate {
+                position,
+                state,
+                flags: content::UPDATE_MOVED | content::UPDATE_CLIENTS,
+            });
+        }
         true
     }
 
@@ -701,13 +823,48 @@ impl RopePulley {
                     && rpm != 0.0
                     && self.assemble(world, states, pos, actuator_speed(rpm), kinetics);
             }
-            if clicked && self.disassemble(world, &states.contraption_blocks, pos, false) {
+            if clicked && self.disassemble(world, &states.contraption_blocks, pos, false, kinetics)
+            {
                 self.previous_elevator_speed = 0.0;
                 return true;
             }
             return self.tick_elevator(world, states, pos, rpm, &mut kinetics.display_links)
                 || used
                 || migrated;
+        }
+        if let Some([x, y, z]) = self.data.mirror_parent {
+            let parent = Pos { x, y, z };
+            self.previous_speed = rpm;
+            self.assemble_next_tick = false;
+            if parent != pos && y == pos.y {
+                let state = state_at(world, parent);
+                if state == UNLOADED_STATE {
+                    self.clear_displays(world);
+                    return false;
+                }
+                if matches!(states.kind(state), Some(Kind::Pulley(_))) {
+                    let Some(pulley) = kinetics.get(parent).and_then(|be| be.pulley.as_ref())
+                    else {
+                        self.clear_displays(world);
+                        return false;
+                    };
+                    if pulley.data.running
+                        && pulley.data.rope_mirrors.contains(&[pos.x, pos.y, pos.z])
+                    {
+                        self.data.offset = pulley.data.offset;
+                        self.data.extension_range = pulley.data.extension_range;
+                        self.show_cable(world, pos, self.data.offset);
+                        return false;
+                    }
+                }
+            }
+            self.clear_displays(world);
+            self.data.mirror_parent = None;
+            self.data.extension_range = extension_range(world, pos);
+            self.data.offset = (1..=self.data.extension_range)
+                .take_while(|&distance| is_rope(states, state_at(world, below(pos, distance))))
+                .count() as f32;
+            return true;
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
@@ -717,7 +874,7 @@ impl RopePulley {
         }
         let checks = &states.contraption_blocks;
         if speed == 0.0 {
-            if self.disassemble(world, checks, pos, false) {
+            if self.disassemble(world, checks, pos, false, kinetics) {
                 return true;
             }
             self.show(world, pos);
@@ -736,7 +893,8 @@ impl RopePulley {
             && next as i32 != self.data.offset as i32
         {
             let under = below(pos, next as i32 + 1);
-            if !checks.is_air(state_at(world, under)) && self.disassemble(world, checks, pos, false)
+            if !checks.is_air(state_at(world, under))
+                && self.disassemble(world, checks, pos, false, kinetics)
             {
                 self.assemble_next_tick = true;
                 return true;
@@ -776,7 +934,7 @@ impl RopePulley {
         );
         if !stalled
             && (collision || next == 0.0 || next == extent)
-            && self.disassemble(world, checks, pos, false)
+            && self.disassemble(world, checks, pos, false, kinetics)
         {
             return true;
         }
@@ -825,7 +983,7 @@ pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent)
 }
 
 pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    for (pos, mut pulley) in kinetics.dropped_pulleys.drain(..) {
+    for (pos, mut pulley) in std::mem::take(&mut kinetics.dropped_pulleys) {
         let rope = below(pos, 1);
         if pulley.data.elevator.is_none()
             && pulley.data.mirror_parent.is_none()
@@ -833,7 +991,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         {
             world.destroy(rope, true);
         }
-        if !pulley.disassemble(world, &states.contraption_blocks, pos, true) {
+        if !pulley.disassemble(world, &states.contraption_blocks, pos, true, kinetics) {
             pulley.clear_displays(world);
             pulley.data.blocks.drop_contents(world, pos, |item| item);
         }
