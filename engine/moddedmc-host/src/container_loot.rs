@@ -806,8 +806,11 @@ fn direct_roll_refuses_oversized_result_before_emitting_any_stack() {
         unsafe { *ctx.cast::<usize>() += 1 };
     }
 
-    let mut emitted = 0_usize;
-    let sink = Sink { ctx: std::ptr::from_mut(&mut emitted).cast(), put: count };
+    let mut emitted = 0usize;
+    let sink = Sink {
+        ctx: std::ptr::from_mut(&mut emitted).cast(),
+        put: count,
+    };
     let mut stacks = vec![ItemStack::new(1, &Item::STONE); abi::MAX_LOOT_RESULT_STACKS + 1];
     assert!(!emit_roll(&stacks, &sink));
     assert_eq!(emitted, 0);

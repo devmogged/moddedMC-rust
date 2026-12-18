@@ -58,9 +58,7 @@ fn read_completed_generation<T>(
     (generation() == started).then_some(result)
 }
 
-fn read_current_resource<T>(
-    resolve: impl FnOnce(&[LoadedDatapack]) -> Option<T>,
-) -> Option<T> {
+fn read_current_resource<T>(resolve: impl FnOnce(&[LoadedDatapack]) -> Option<T>) -> Option<T> {
     let manager = &SERVER.get()?.datapack_manager;
     read_completed_generation(
         || manager.generation(),
@@ -315,7 +313,9 @@ unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     let id = unsafe { id.str() };
     let Some(bytes) = read_current_resource(|packs| {
         fallback_if_absent(read_pack_resource(packs, id), || {
-            vanilla_recipes().get(id).map(|recipe| recipe.source().into_bytes())
+            vanilla_recipes()
+                .get(id)
+                .map(|recipe| recipe.source().into_bytes())
         })
     }) else {
         return false;
@@ -544,7 +544,10 @@ mod completed_resource_tests {
             calls.set(calls.get() + 1);
             Some(vec![2])
         };
-        assert_eq!(fallback_if_absent(Ok(Some(vec![1])), vanilla), Some(vec![1]));
+        assert_eq!(
+            fallback_if_absent(Ok(Some(vec![1])), vanilla),
+            Some(vec![1])
+        );
         assert_eq!(fallback_if_absent(Err(()), vanilla), None);
         assert_eq!(calls.get(), 0);
         assert_eq!(fallback_if_absent(Ok(None), vanilla), Some(vec![2]));
@@ -560,7 +563,10 @@ mod completed_resource_tests {
             assert_eq!(generation_at_start, 2);
             Some(["mod:recipe/test.json"])
         };
-        assert_eq!(read_completed_generation(|| generation.get(), resolve_ids), None);
+        assert_eq!(
+            read_completed_generation(|| generation.get(), resolve_ids),
+            None
+        );
         assert_eq!(read_count.get(), 0);
         generation.set(2);
         assert_eq!(
@@ -574,17 +580,20 @@ mod completed_resource_tests {
         for end in [0, 3] {
             generation.set(2);
             assert_eq!(
-                read_completed_generation(|| generation.get(), |generation_at_start| {
-                    assert_eq!(generation_at_start, 2);
-                    generation.set(end);
-                    Some([1_u8, 2, 3])
-                }),
+                read_completed_generation(
+                    || generation.get(),
+                    |generation_at_start| {
+                        assert_eq!(generation_at_start, 2);
+                        generation.set(end);
+                        Some([1u8, 2, 3])
+                    }
+                ),
                 None,
             );
         }
         generation.set(3);
         assert_eq!(
-            read_completed_generation(|| generation.get(), |_| Some([4_u8, 5])),
+            read_completed_generation(|| generation.get(), |_| Some([4u8, 5])),
             Some([4, 5]),
         );
     }

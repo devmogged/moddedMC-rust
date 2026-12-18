@@ -352,7 +352,9 @@ fn placement_versions(
     manager: Option<&DatapackManager>,
 ) -> PlacementVersions {
     (
-        provider.and_then(|provider| provider.recipe_revision()),
+        provider.and_then(
+            pumpkin_inventory::crafting::recipe_provider::RecipeProvider::recipe_revision,
+        ),
         manager.map(DatapackManager::generation),
     )
 }
@@ -396,7 +398,12 @@ fn emit_placement(
     .flatten() else {
         return false;
     };
-    emit_placement_if_current(before, versions_after_recipe_visit(provider, manager), fields, out)
+    emit_placement_if_current(
+        before,
+        versions_after_recipe_visit(provider, manager),
+        fields,
+        out,
+    )
 }
 
 fn placement_fields(
@@ -493,7 +500,12 @@ fn emit_selected_placement(
     let Some(fields) = found else {
         return false;
     };
-    emit_placement_if_current(before, versions_after_recipe_visit(provider, manager), fields, out)
+    emit_placement_if_current(
+        before,
+        versions_after_recipe_visit(provider, manager),
+        fields,
+        out,
+    )
 }
 
 unsafe extern "C" fn match_placement(
@@ -1339,9 +1351,9 @@ unsafe extern "C" fn stonecutting_results(raw: WorldRef, input: Str, limit: u16,
     let provider = server.recipe_manager.as_ref();
     // The native lookup reads blocked vanilla and dynamic recipes separately.
     // Do not emit a list gathered from two completed recipe revisions.
-    let Some(choices) = with_stonecutting_snapshot(provider, || {
-        get_stonecutter_recipes(&input, Some(provider))
-    }) else {
+    let Some(choices) =
+        with_stonecutting_snapshot(provider, || get_stonecutter_recipes(&input, Some(provider)))
+    else {
         return 0;
     };
     let mut emitted = 0;
@@ -1476,11 +1488,13 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     };
     // XP is looked up separately by recipe id. Never combine the old
     // result/duration with the replacement recipe's XP during a reload.
-    let Some((recipe, experience)) = cooking_at_one_revision(server.recipe_manager.as_ref(), || {
-        let recipe = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind)?;
-        let experience = server.recipe_manager.cooking_experience(&recipe.id)?;
-        Some((recipe, experience))
-    }) else {
+    let Some((recipe, experience)) =
+        cooking_at_one_revision(server.recipe_manager.as_ref(), || {
+            let recipe = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind)?;
+            let experience = server.recipe_manager.cooking_experience(&recipe.id)?;
+            Some((recipe, experience))
+        })
+    else {
         return false;
     };
     let Ok(ticks) = u32::try_from(recipe.ticks) else {
@@ -1904,7 +1918,10 @@ impl CraftResultSink {
                 remainder.get_or_insert_with(|| ItemStack::EMPTY.clone());
             }
         }
-        Some(RecipeResult::from_finished_stack(self.output?, self.remainders))
+        Some(RecipeResult::from_finished_stack(
+            self.output?,
+            self.remainders,
+        ))
     }
 }
 
@@ -1940,7 +1957,8 @@ unsafe extern "C" fn collect_craft_result(ctx: *mut std::ffi::c_void, key: u64, 
 
 #[cfg(test)]
 #[test]
-fn crafting_result_transport_rejects_ambiguous_or_oversized_replacements() -> Result<(), &'static str> {
+fn crafting_result_transport_rejects_ambiguous_or_oversized_replacements()
+-> Result<(), &'static str> {
     fn put(out: &mut CraftResultSink, key: u64, bytes: Str) {
         let sink = out.sink();
         // SAFETY: the collector is borrowed for this synchronous call.
@@ -1948,7 +1966,8 @@ fn crafting_result_transport_rejects_ambiguous_or_oversized_replacements() -> Re
     }
 
     let result = encode_grid_stack(&ItemStack::new(1, &Item::STONE)).ok_or("encode result")?;
-    let oversized = encode_grid_stack(&ItemStack::new(65, &Item::STONE)).ok_or("encode overstack")?;
+    let oversized =
+        encode_grid_stack(&ItemStack::new(65, &Item::STONE)).ok_or("encode overstack")?;
     let mut duplicate = CraftResultSink::new(1);
     put(&mut duplicate, 0, Str::new(&result));
     put(&mut duplicate, 0, Str::new(&result));
@@ -1967,7 +1986,15 @@ fn crafting_result_transport_rejects_ambiguous_or_oversized_replacements() -> Re
         let mut valid = CraftResultSink::new(2);
         put(&mut valid, 2, Str::new(&result));
         put(&mut valid, 0, Str::new(&result));
-        assert_eq!(valid.finish(exact).ok_or("valid result")?.to_item_stack().item.id, Item::STONE.id);
+        assert_eq!(
+            valid
+                .finish(exact)
+                .ok_or("valid result")?
+                .to_item_stack()
+                .item
+                .id,
+            Item::STONE.id
+        );
     }
     Ok(())
 }
@@ -2135,7 +2162,10 @@ fn cooking_answer_refuses_output_and_xp_across_native_recipe_revision() {
 
     let recipes = RecipeManager::new();
     let original = ("old_output", 120, 5);
-    assert_eq!(cooking_at_one_revision(&recipes, || Some(original)), Some(original));
+    assert_eq!(
+        cooking_at_one_revision(&recipes, || Some(original)),
+        Some(original)
+    );
     assert_eq!(
         cooking_at_one_revision(&recipes, || {
             recipes.set_datapack_recipes(Vec::new(), HashSet::new());
@@ -2144,7 +2174,10 @@ fn cooking_answer_refuses_output_and_xp_across_native_recipe_revision() {
         None,
     );
     let updated = ("new_output", 60, 8);
-    assert_eq!(cooking_at_one_revision(&recipes, || Some(updated)), Some(updated));
+    assert_eq!(
+        cooking_at_one_revision(&recipes, || Some(updated)),
+        Some(updated)
+    );
 }
 
 #[cfg(test)]
@@ -2165,7 +2198,10 @@ fn placement_sink_remains_empty_after_native_recipe_revision_changes() {
     let manager = DatapackManager::new();
     let before = placement_versions(Some(&recipes), Some(&manager));
     let mut fields = Vec::<(u64, Vec<u8>)>::new();
-    let sink = Sink { ctx: std::ptr::from_mut(&mut fields).cast(), put: collect };
+    let sink = Sink {
+        ctx: std::ptr::from_mut(&mut fields).cast(),
+        put: collect,
+    };
     let staged = || vec![(0, vec![1]), (1, vec![2])];
     recipes.set_datapack_recipes(Vec::new(), HashSet::new());
     let after = placement_versions(Some(&recipes), Some(&manager));

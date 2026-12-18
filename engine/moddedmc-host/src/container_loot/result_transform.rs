@@ -167,8 +167,8 @@ mod direct_roll_tests {
         unsafe {
             let stack = *context.stacks;
             (sink.put)(sink.ctx, 0, stack);
-            (sink.put)(sink.ctx, 1, stack);
-        }
+            (sink.put)(sink.ctx, 1, stack)
+        };
         true
     }
 
@@ -185,9 +185,17 @@ mod direct_roll_tests {
         let mut rng = Xoroshiro::from_seed(0x37);
         let mut rolled = vec![ItemStack::new(1, &Item::STONE)];
         // This is the existing native pipeline used by register_result_transform.
-        apply("test:fixture", &mut rolled, &mut rng, &[overflow, mirror_single]);
+        apply(
+            "test:fixture",
+            &mut rolled,
+            &mut rng,
+            &[overflow, mirror_single],
+        );
         let mut result = Vec::<(u64, ItemStack)>::new();
-        let sink = Sink { ctx: std::ptr::from_mut(&mut result).cast(), put: collect_final };
+        let sink = Sink {
+            ctx: std::ptr::from_mut(&mut result).cast(),
+            put: collect_final,
+        };
         assert!(super::super::emit_roll(&rolled, &sink));
         assert_eq!(result.len(), 2);
         for (expected, (key, stack)) in result.iter().enumerate() {
