@@ -71,8 +71,9 @@ await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
 bot use-item main
-await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
-await 8 \[bot\] dialog button: Clear destination 1 wait
+# Reopening the reclaimed item allocates a fresh menu nonce. Check both
+# stop-1 actions belong to that same dialog, with the saved filter and wait.
+await-all 8 \[bot\] dialog button: Destination name -> create:mail_schedule/[1-9][0-9]*/station_filter$ && \[bot\] dialog button: Clear destination 1 wait -> create:mail_schedule/[1-9][0-9]*/clear_stop_wait$ && \[bot\] dialog: .*Destination: Ore \*\. Enter optional settings,.*create:mail_schedule/(?<nonce>[1-9][0-9]*)/station_filter\b.*label Wait at destination 1 action .*create:mail_schedule/\k<nonce>/stop_groups\b.*label Clear destination 1 wait action .*create:mail_schedule/\k<nonce>/clear_stop_wait tooltip powered\b
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
