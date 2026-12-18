@@ -910,7 +910,109 @@ def saved_fields(methods, policy):
             for java, rule in fields.items()}
 
 
+_ITEM_HANDLER = "net/neoforged/neoforge/items/ItemStackHandler"
+_SIMPLE_CONTAINER = "net/minecraft/world/SimpleContainer"
+_NON_NULL_LIST = "net/minecraft/core/NonNullList"
+_ITEM_STACK = "net/minecraft/world/item/ItemStack"
+
+
+def _inventory_constant(alias):
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", alias).upper() + "_LEN"
+
+
+def _inventory_rules(rules):
+    if not isinstance(rules, dict) or not 1 <= len(rules) <= 12:
+        raise ValueError("expected bounded inventory constructor rules")
+    fields, constants = set(), set()
+    for alias, row in rules.items():
+        if (not re.fullmatch(r"[A-Z][A-Za-z0-9]{0,63}", alias) or not isinstance(row, dict)
+                or set(row) - {"owner", "field", "kind", "delegate"}
+                or not {"owner", "field", "kind"} <= row.keys()
+                or not isinstance(row["owner"], str)
+                or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", row["owner"])
+                or not isinstance(row["field"], str) or not re.fullmatch(_JAVA_NAME, row["field"])
+                or row["kind"] not in ("item_handler", "forwarded_container", "fixed_empty_list")):
+            raise ValueError("invalid inventory constructor rule")
+        if row["kind"] == "forwarded_container":
+            delegate = row.get("delegate")
+            if not isinstance(delegate, str) or not re.fullmatch(
+                    re.escape(row["owner"]) + r"\$" + _JAVA_NAME, delegate):
+                raise ValueError("expected exact nested inventory constructor")
+        elif "delegate" in row:
+            raise ValueError("unexpected inventory constructor delegate")
+        identity = (row["owner"], row["field"])
+        constant = _inventory_constant(alias)
+        if identity in fields or constant in constants:
+            raise ValueError("duplicate inventory constructor field or width name")
+        fields.add(identity)
+        constants.add(constant)
+    return rules
+
+
+def _inventory_constructor(methods, owner):
+    choices = [body for (declaring, name, _), body in methods.items()
+               if declaring == owner and name == "<init>"]
+    if len(choices) != 1:
+        raise ValueError("expected one inventory owner constructor")
+    body, edges, _ = _saved_method(choices[0])
+    if (body[-1] != ("RETURN",) or any(op[0].startswith(("IF", "GOTO")) for op in body)
+            or edges[:-1] != [(i + 1,) for i in range(len(body) - 1)]):
+        raise ValueError("inventory constructor must be straight-line")
+    return body
+
+
+def inventory_geometry(methods, rules):
+    """Extract a fixed slot width from a uniquely assigned constructor field."""
+    capacities = {}
+    for alias, rule in _inventory_rules(rules).items():
+        owner, field, kind = (rule[k] for k in ("owner", "field", "kind"))
+        body = _inventory_constructor(methods[owner], owner)
+        writes = [i for i, op in enumerate(body) if op[:3] == ("PUTFIELD", owner, field)]
+        if len(writes) != 1:
+            raise ValueError(f"expected one constructor assignment: {field}")
+        at = writes[0]
+        if kind == "fixed_empty_list":
+            prefix = [("LOAD", "0")]
+            tail = [
+                ("GETSTATIC", _ITEM_STACK, "f_41583_", f"L{_ITEM_STACK};"),
+                ("INVOKESTATIC", _NON_NULL_LIST, "m_122780_",
+                 f"(ILjava/lang/Object;)L{_NON_NULL_LIST};"),
+            ]
+            container = _NON_NULL_LIST
+        else:
+            allocate = rule.get("delegate", _ITEM_HANDLER)
+            prefix = [("LOAD", "0"), ("NEW", allocate), ("DUP",)]
+            descriptor = "(I)V"
+            container = _ITEM_HANDLER
+            if kind == "forwarded_container":
+                prefix.append(("LOAD", "0"))
+                descriptor = f"(L{owner};I)V"
+                delegate = methods[allocate]
+                actual = _inventory_constructor(delegate, allocate)
+                expected = [("LOAD", "0"), ("LOAD", "2"),
+                            ("INVOKESPECIAL", _SIMPLE_CONTAINER, "<init>", "(I)V"), ("RETURN",)]
+                if actual != expected or (allocate, "<init>", descriptor) not in delegate:
+                    raise ValueError("inventory constructor does not forward the same capacity")
+                container = _SIMPLE_CONTAINER
+            tail = [("INVOKESPECIAL", allocate, "<init>", descriptor)]
+        tail.append(("PUTFIELD", owner, field, f"L{container};"))
+        size_at = at - len(tail)
+        begin = size_at - len(prefix)
+        if (begin < 0 or body[begin:size_at] != prefix or body[size_at + 1:at + 1] != tail
+                or len(body[size_at]) != 2 or body[size_at][0] != "INT"):
+            raise ValueError(f"unproved inventory constructor operand: {field}")
+        count = int(body[size_at][1])
+        if not 1 <= count <= 127:
+            raise ValueError(f"inventory constructor capacity out of range: {field}")
+        capacities[alias] = count
+    return capacities
+
+
 def select_saved_fields(jar, policy, *, expected):
+    raw_geometry = policy.get("inventories") if isinstance(policy, dict) else None
+    if isinstance(policy, dict) and "inventories" in policy:
+        _inventory_rules(raw_geometry)
+        policy = {k: v for k, v in policy.items() if k != "inventories"}
     raw_profiles = policy.get("profiles", {}) if isinstance(policy, dict) else {}
     multiple = isinstance(policy, dict) and "profiles" in policy
     if multiple and (
@@ -927,6 +1029,12 @@ def select_saved_fields(jar, policy, *, expected):
             reg = Registrations()
             reg.markers = (owner.encode(),)
             by_path[owner + ".class"] = reg
+    for rule in (raw_geometry or {}).values():
+        for owner in filter(None, (rule["owner"], rule.get("delegate"))):
+            if owner + ".class" not in by_path:
+                reg = Registrations()
+                reg.markers = (owner.encode(),)
+                by_path[owner + ".class"] = reg
     release = Release(jar, normalize=False, visit=lambda kind, name, raw: by_path[name](kind, name, raw)
                       if kind == "class" and name in by_path else None)
     if release.sha256 != expected:
@@ -936,13 +1044,24 @@ def select_saved_fields(jar, policy, *, expected):
     methods = dict(zip(owners, method_groups([by_path[path] for path in owners], "--tables", *opts),
                        strict=True))
     selected = [saved_fields(methods[profile["owner"] + ".class"], profile) for profile in profiles]
-    if not multiple:
-        return selected[0]
-    return dict(primary=selected[0], profiles=dict(zip(sorted(raw_profiles), selected[1:], strict=True)))
+    saved = (dict(primary=selected[0], profiles=dict(zip(sorted(raw_profiles), selected[1:], strict=True)))
+             if multiple else selected[0])
+    if raw_geometry:
+        return dict(saved=saved, inventories=inventory_geometry(
+            {path.removesuffix(".class"): table for path, table in methods.items()}, raw_geometry))
+    return saved
 
 
 def saved_module(fields, policy):
     """Emit typed Rust; conversions, range constraints and inventory stay in the caller."""
+    if "inventories" in policy:
+        original = saved_module(fields["saved"], {k: v for k, v in policy.items() if k != "inventories"})
+        aliases = []
+        for name, count in sorted(fields["inventories"].items()):
+            width = _inventory_constant(name)
+            aliases.extend((f"pub(crate) const {width}: usize = {count};",
+                            f"pub(crate) type {name}<T> = [Option<T>; {width}];"))
+        return original + ("\n" + "\n".join(aliases) + "\n").encode()
     if "profiles" in policy:
         primary = {k: v for k, v in policy.items() if k != "profiles"}
         output = [saved_module(fields["primary"], primary).decode()]

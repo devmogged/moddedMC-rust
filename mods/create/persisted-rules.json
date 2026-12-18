@@ -43,5 +43,17 @@
         }
       }
     }
+  },
+  "inventories": {
+    "MillstoneInput": {
+      "owner": "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+      "field": "inputInv",
+      "kind": "item_handler"
+    },
+    "MillstoneOutput": {
+      "owner": "com/simibubi/create/content/kinetics/millstone/MillstoneBlockEntity",
+      "field": "outputInv",
+      "kind": "item_handler"
+    }
   }
 }

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{COMPONENT, CORE, core_at, states};
 use crate::{
-    release_saved_fields::SavedFields,
+    release_saved_fields::{NuclearInventory, SavedFields},
     workstations::{MENU, normalize_stack},
 };
 
@@ -57,7 +57,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = NuclearInventory<Stack>;
 
 #[derive(Deserialize, Serialize)]
 struct View {

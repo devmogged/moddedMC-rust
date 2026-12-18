@@ -44,3 +44,6 @@ impl SavedFields {
         nbt.insert("CookTime".into(), Value::Int(value));
     }
 }
+
+pub(crate) const NUCLEAR_INVENTORY_LEN: usize = 5;
+pub(crate) type NuclearInventory<T> = [Option<T>; NUCLEAR_INVENTORY_LEN];
