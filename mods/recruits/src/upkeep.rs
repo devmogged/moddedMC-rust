@@ -1098,8 +1098,9 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: O
     };
     if deferred_food.is_some_and(|pending| pending != upkeep)
         || mob.vehicle().is_some()
-        || target_position(world, upkeep, Some(mob))
-            .is_none_or(|target| !within_visit_radius(distance(at, target), upkeep.entity.is_some()))
+        || target_position(world, upkeep, Some(mob)).is_none_or(|target| {
+            !within_visit_radius(distance(at, target), upkeep.entity.is_some())
+        })
     {
         return;
     }
@@ -1154,9 +1155,18 @@ mod tests {
     fn mobile_visit_excludes_the_exact_squared_boundary() {
         let origin = [0.0; 3];
         assert!(within_visit_radius(distance(origin, [7.0, 0.0, 0.0]), true));
-        assert!(!within_visit_radius(distance(origin, [5.0, 0.0, 5.0]), true));
-        assert!(!within_visit_radius(distance(origin, [7.0, 1.0, 1.0]), true));
-        assert!(within_visit_radius(distance(origin, [3.0, 0.0, 0.0]), false));
+        assert!(!within_visit_radius(
+            distance(origin, [5.0, 0.0, 5.0]),
+            true
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [7.0, 1.0, 1.0]),
+            true
+        ));
+        assert!(within_visit_radius(
+            distance(origin, [3.0, 0.0, 0.0]),
+            false
+        ));
     }
 
     #[test]
