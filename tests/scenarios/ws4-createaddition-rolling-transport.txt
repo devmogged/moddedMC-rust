@@ -54,6 +54,18 @@ await-cmd 5 block data: "createaddition:copper_rod" && data get block 1028 103 1
 await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1027 104 1026 InputInventory.Items[0]
 await-cmd 5 Found no elements matching OutputInventory.Items\[0\] && data get block 1027 104 1026 OutputInventory.Items[0]
 await-cmd 5 block data: "minecraft:stick" && data get block 1027 105 1026 Items[0].id
+# In a stopped second mill, exercise every generated output slot through the
+# registered hopper provider. The marginal invalid input/output slots must
+# disappear on the same real save, not be returned as a tenth stack.
+cmd tick freeze
+cmd setblock 1030 104 1026 createaddition:rolling_mill[facing=east]
+cmd setblock 1030 103 1026 minecraft:hopper[facing=east]
+cmd setblock 1031 103 1026 minecraft:barrel
+cmd data merge block 1030 104 1026 {Timer:0,InputInventory:{Size:2,Items:[{Slot:1,id:"minecraft:stick",count:1}]},OutputInventory:{Size:10,Items:[{Slot:0,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9100}}},{Slot:1,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9101}}},{Slot:2,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9102}}},{Slot:3,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9103}}},{Slot:4,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9104}}},{Slot:5,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9105}}},{Slot:6,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9106}}},{Slot:7,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9107}}},{Slot:8,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9108}}},{Slot:9,id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9109}}}]}}
+await-cmd 8 ^Test passed$ && execute if data block 1030 104 1026 OutputInventory.Items[{Slot:8,components:{"minecraft:custom_data":{WidthMark:9108}}}] if data block 1030 104 1026 OutputInventory.Items[{Slot:9,components:{"minecraft:custom_data":{WidthMark:9109}}}] if data block 1030 104 1026 InputInventory.Items[{Slot:1,id:"minecraft:stick"}]
+cmd tick unfreeze
+await-cmd 30 ^Test passed$ && execute if data block 1031 103 1026 {Items:[{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9100}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9101}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9102}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9103}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9104}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9105}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9106}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9107}}},{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{WidthMark:9108}}}]} unless data block 1031 103 1026 Items[9]
+await-cmd 12 ^Test passed$ && execute if data block 1030 104 1026 {InputInventory:{Size:1},OutputInventory:{Size:9}} unless data block 1030 104 1026 InputInventory.Items[0] unless data block 1030 104 1026 OutputInventory.Items[0] unless data block 1030 103 1026 Items[0]
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 bot quit
 stop

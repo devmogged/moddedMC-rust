@@ -78,5 +78,37 @@ await-cmd 8 following block data: 4$ && data get block 1024 100 1027 Items[3].co
 await-cmd 8 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.patterns
 await-cmd 8 following block data: 6$ && data get block 1028 100 1026 storagenetwork_filter.patterns[0].count
 await-cmd 8 following block data: 6$ && data get block 1028 100 1027 Items[0].count
+# Import a full distinct set plus one extra through the same link-filter
+# action. The last sample persists at pattern 17; the source's nineteenth
+# stack is not consumed or stored as a nineteenth filter.
+cmd setblock 1030 100 1026 storagenetwork:filter_kabel[south=inventory]
+cmd setblock 1030 100 1027 minecraft:barrel
+cmd item replace block 1030 100 1027 container.0 with minecraft:cobblestone 1
+cmd item replace block 1030 100 1027 container.1 with minecraft:dirt 1
+cmd item replace block 1030 100 1027 container.2 with minecraft:gravel 1
+cmd item replace block 1030 100 1027 container.3 with minecraft:sand 1
+cmd item replace block 1030 100 1027 container.4 with minecraft:clay_ball 1
+cmd item replace block 1030 100 1027 container.5 with minecraft:copper_ingot 1
+cmd item replace block 1030 100 1027 container.6 with minecraft:iron_ingot 1
+cmd item replace block 1030 100 1027 container.7 with minecraft:gold_ingot 1
+cmd item replace block 1030 100 1027 container.8 with minecraft:coal 1
+cmd item replace block 1030 100 1027 container.9 with minecraft:charcoal 1
+cmd item replace block 1030 100 1027 container.10 with minecraft:lapis_lazuli 1
+cmd item replace block 1030 100 1027 container.11 with minecraft:quartz 1
+cmd item replace block 1030 100 1027 container.12 with minecraft:flint 1
+cmd item replace block 1030 100 1027 container.13 with minecraft:paper 1
+cmd item replace block 1030 100 1027 container.14 with minecraft:stick 1
+cmd item replace block 1030 100 1027 container.15 with minecraft:feather 1
+cmd item replace block 1030 100 1027 container.16 with minecraft:bone 1
+cmd item replace block 1030 100 1027 container.17 with minecraft:redstone 1
+cmd item replace block 1030 100 1027 container.18 with minecraft:emerald 1
+cmd tp tester 1030.5 101 1024.5
+await-cmd 8 ^Test passed$ && execute if data block 1030 100 1027 Items[{Slot:17b,id:"minecraft:redstone"}] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald"}]
+bot use 1030 100 1026
+bot expect inventory-within 5 slot 52 minecraft:writable_book 1
+bot inventory-click 52 left
+bot expect inventory-within 5 slot 17 minecraft:redstone 1
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 1030 100 1026 {storagenetwork_filter:{patterns:[{id:"minecraft:cobblestone"},{id:"minecraft:redstone"}]}} if data block 1030 100 1026 storagenetwork_filter.patterns[17] unless data block 1030 100 1026 storagenetwork_filter.patterns[18] if data block 1030 100 1027 Items[{Slot:18b,id:"minecraft:emerald",count:1}]
 bot quit
 stop
