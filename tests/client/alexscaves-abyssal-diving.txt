@@ -37,7 +37,7 @@ client close_screen
 client camera {"pos":[4.5,150,3.5],"yaw":0,"pitch":0}
 client wait_chunks
 tick 45
-cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexscaves:diving_helmet",components:{"minecraft:custom_data":{Marker:221}}}}}]
+cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",components:{"minecraft:custom_data":{Marker:221}}}}}]
 expect ^Test passed
 cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
 expect following entity data: 7[5-7][0-9]$
@@ -48,7 +48,7 @@ client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 tick 5
-cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}}}] unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}}}] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed
 cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
 expect following entity data: 7[4-7][0-9]$
