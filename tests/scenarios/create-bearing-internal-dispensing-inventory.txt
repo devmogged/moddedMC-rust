@@ -5,7 +5,7 @@ start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2277 279 2277 if loaded 2284 283 2285
+await-cmd 30 \bdispensing_custody_1_1$ && execute if loaded 2277 279 2277 if loaded 2284 283 2285 run say dispensing_custody_1_1
 cmd fill 2277 279 2277 2284 284 2285 minecraft:air
 cmd setblock 2280 279 2280 create:creative_motor[facing=up]
 await-cmd 8 Speed=16 && kinetics 2280 279 2280
@@ -17,48 +17,37 @@ cmd setblock 2281 281 2280 minecraft:dispenser[facing=east,triggered=false]
 cmd setblock 2282 281 2280 minecraft:dropper[facing=up,triggered=false]
 cmd item replace block 2281 281 2280 container.0 with minecraft:emerald[minecraft:custom_data={Marker:71}] 17
 cmd item replace block 2282 281 2280 container.8 with minecraft:gold_ingot[minecraft:custom_data={Marker:83}] 9
-await-cmd 6 block data: 17$ && data get block 2281 281 2280 Items[{Slot:0b}].count
-await-cmd 6 block data: 9$ && data get block 2282 281 2280 Items[{Slot:8b}].count
+await-cmd 8 \bdispensing_custody_1_2$ && execute if data block 2281 281 2280 {Items:[{Slot:0b,id:"minecraft:emerald",count:17,components:{"minecraft:custom_data":{Marker:71}}}]} if data block 2282 281 2280 {Items:[{Slot:8b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{Marker:83}}}]} unless data block 2281 281 2280 Items[1] unless data block 2282 281 2280 Items[1] run say dispensing_custody_1_2
 cmd kinetics 2280 279 2280 1
 await-cmd 8 has the following block data: 1b$ && data get block 2280 280 2280 Bearing.Running
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 8 \bdispensing_custody_1_3$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air run say dispensing_custody_1_3
 bot expect entity minecraft:item near 2280.5 281.5 2280.5 within 5 count 0
-await 6 ^\[bot\] expect entity ok
-cmd save-all flush
-await 10 Saved the game
+await 6 ^\[bot\] expect entity ok minecraft:item .*\(0 visible\)$
 stop
 
 start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2280 280 2280 if loaded 2282 281 2280
+await-cmd 30 \bdispensing_custody_2_4$ && execute if loaded 2280 280 2280 if loaded 2282 281 2280 run say dispensing_custody_2_4
 await-cmd 8 has the following block data: 1b$ && data get block 2280 280 2280 Bearing.Running
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 8 \bdispensing_custody_2_5$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air run say dispensing_custody_2_5
 cmd kinetics 2280 279 2280 5
 await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2280 280 2280 Bearing.Angle
 cmd kinetics 2280 279 2280 0
-await-cmd 8 ^Test passed && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false]
-await-cmd 8 block data: 17$ && data get block 2280 281 2279 Items[{Slot:0b}].count
-await-cmd 8 block data: 71$ && data get block 2280 281 2279 Items[{Slot:0b}].components."minecraft:custom_data".Marker
-await-cmd 8 block data: 9$ && data get block 2280 281 2278 Items[{Slot:8b}].count
-await-cmd 8 block data: 83$ && data get block 2280 281 2278 Items[{Slot:8b}].components."minecraft:custom_data".Marker
+await-cmd 8 \bdispensing_custody_2_6$ && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false] run say dispensing_custody_2_6
+await-cmd 8 \bdispensing_custody_2_7$ && execute if data block 2280 281 2279 {Items:[{Slot:0b,id:"minecraft:emerald",count:17,components:{"minecraft:custom_data":{Marker:71}}}]} if data block 2280 281 2278 {Items:[{Slot:8b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{Marker:83}}}]} unless data block 2280 281 2279 Items[1] unless data block 2280 281 2278 Items[1] run say dispensing_custody_2_7
 bot expect entity minecraft:item near 2280.5 281.5 2280.5 within 5 count 0
-await 6 ^\[bot\] expect entity ok
-cmd save-all flush
-await 10 Saved the game
+await 6 ^\[bot\] expect entity ok minecraft:item .*\(0 visible\)$
 stop
 
 start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2280 281 2279 if loaded 2280 281 2278
-await-cmd 8 ^Test passed && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false]
-await-cmd 8 block data: 17$ && data get block 2280 281 2279 Items[{Slot:0b}].count
-await-cmd 8 block data: 71$ && data get block 2280 281 2279 Items[{Slot:0b}].components."minecraft:custom_data".Marker
-await-cmd 8 block data: 9$ && data get block 2280 281 2278 Items[{Slot:8b}].count
-await-cmd 8 block data: 83$ && data get block 2280 281 2278 Items[{Slot:8b}].components."minecraft:custom_data".Marker
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 30 \bdispensing_custody_3_8$ && execute if loaded 2280 281 2279 if loaded 2280 281 2278 run say dispensing_custody_3_8
+await-cmd 8 \bdispensing_custody_3_9$ && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false] run say dispensing_custody_3_9
+await-cmd 8 \bdispensing_custody_3_10$ && execute if data block 2280 281 2279 {Items:[{Slot:0b,id:"minecraft:emerald",count:17,components:{"minecraft:custom_data":{Marker:71}}}]} if data block 2280 281 2278 {Items:[{Slot:8b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{Marker:83}}}]} unless data block 2280 281 2279 Items[1] unless data block 2280 281 2278 Items[1] run say dispensing_custody_3_10
+await-cmd 8 \bdispensing_custody_3_11$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air unless entity @e[type=minecraft:item,x=2280.5,y=281.5,z=2280.5,distance=..5] run say dispensing_custody_3_11
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 stop
