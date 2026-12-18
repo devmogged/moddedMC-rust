@@ -30,8 +30,8 @@ of files in the build. It does not replace a visual check with the client.
 
 Run `python -B mods/farmersdelight/tests/test_pie_assets.py` for the
 offline checks, including input/staging agreement and fallback rejection. The
-ordinary CI Scripts discovery runs the same suite via a loader in `scripts/`.
-No downloaded assets are needed.
+ordinary CI Scripts discovery is limited to `scripts/test_port_*.py`, so run
+this explicit command for release verification. No downloaded assets are needed.
 
 ## Compare placed blocks with release strength overrides
 
