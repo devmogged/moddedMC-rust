@@ -505,8 +505,14 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
         };
         assert!(matches_target(&legacy, &red));
         assert!(matches_target(&legacy, &canonical));
-        assert!(!matches_target(&legacy, "refinedstorage:blue_storage_block"));
-        assert!(!matches_target(&legacy, &format!("refinedstorage:fake_{base}")));
+        assert!(!matches_target(
+            &legacy,
+            "refinedstorage:blue_storage_block"
+        ));
+        assert!(!matches_target(
+            &legacy,
+            &format!("refinedstorage:fake_{base}")
+        ));
     }
     assert_ne!(
         configuration_type("refinedstorage:red_exporter"),
