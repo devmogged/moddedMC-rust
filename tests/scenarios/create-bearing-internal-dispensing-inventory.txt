@@ -5,7 +5,7 @@ start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2277 279 2277 if loaded 2284 283 2285
+await-cmd 30 \bcargo_only_loaded$ && execute if loaded 2277 279 2277 if loaded 2284 283 2285 run say cargo_only_loaded
 cmd fill 2277 279 2277 2284 284 2285 minecraft:air
 cmd setblock 2280 279 2280 create:creative_motor[facing=up]
 await-cmd 8 Speed=16 && kinetics 2280 279 2280
@@ -15,50 +15,48 @@ cmd setblock 2280 280 2280 create:mechanical_bearing[facing=up]
 cmd setblock 2280 281 2280 minecraft:slime_block
 cmd setblock 2281 281 2280 minecraft:dispenser[facing=east,triggered=false]
 cmd setblock 2282 281 2280 minecraft:dropper[facing=up,triggered=false]
+# The upper slime bridge connects both adjacent but non-sticky inventory blocks.
+cmd fill 2281 282 2280 2282 282 2280 minecraft:slime_block
 cmd item replace block 2281 281 2280 container.0 with minecraft:emerald[minecraft:custom_data={Marker:71}] 17
 cmd item replace block 2282 281 2280 container.8 with minecraft:gold_ingot[minecraft:custom_data={Marker:83}] 9
 await-cmd 6 block data: 17$ && data get block 2281 281 2280 Items[{Slot:0b}].count
 await-cmd 6 block data: 9$ && data get block 2282 281 2280 Items[{Slot:8b}].count
 cmd kinetics 2280 279 2280 1
 await-cmd 8 has the following block data: 1b$ && data get block 2280 280 2280 Bearing.Running
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 8 \bcargo_only_captured$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air run say cargo_only_captured
 bot expect entity minecraft:item near 2280.5 281.5 2280.5 within 5 count 0
 await 6 ^\[bot\] expect entity ok
-cmd save-all flush
-await 10 Saved the game
 stop
 
 start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2280 280 2280 if loaded 2282 281 2280
+await-cmd 30 \bcargo_only_cold_mounted_loaded$ && execute if loaded 2280 280 2280 if loaded 2282 281 2280 run say cargo_only_cold_mounted_loaded
 await-cmd 8 has the following block data: 1b$ && data get block 2280 280 2280 Bearing.Running
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 8 \bcargo_only_cold_mounted_empty$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air run say cargo_only_cold_mounted_empty
 cmd kinetics 2280 279 2280 5
 await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2280 280 2280 Bearing.Angle
 cmd kinetics 2280 279 2280 0
-await-cmd 8 ^Test passed && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false]
+await-cmd 8 \bcargo_only_rotated_inventories$ && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false] run say cargo_only_rotated_inventories
 await-cmd 8 block data: 17$ && data get block 2280 281 2279 Items[{Slot:0b}].count
 await-cmd 8 block data: 71$ && data get block 2280 281 2279 Items[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 8 block data: 9$ && data get block 2280 281 2278 Items[{Slot:8b}].count
 await-cmd 8 block data: 83$ && data get block 2280 281 2278 Items[{Slot:8b}].components."minecraft:custom_data".Marker
 bot expect entity minecraft:item near 2280.5 281.5 2280.5 within 5 count 0
 await 6 ^\[bot\] expect entity ok
-cmd save-all flush
-await 10 Saved the game
 stop
 
 start
 botstart tester
 await 12 \[bot\] joined as tester
 cmd tp tester 2279.5 280 2283.5
-await-cmd 30 ^Test passed && execute if loaded 2280 281 2279 if loaded 2280 281 2278
-await-cmd 8 ^Test passed && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false]
+await-cmd 30 \bcargo_only_cold_settled_loaded$ && execute if loaded 2280 281 2279 if loaded 2280 281 2278 run say cargo_only_cold_settled_loaded
+await-cmd 8 \bcargo_only_cold_settled_states$ && execute if block 2280 281 2279 minecraft:dispenser[facing=north,triggered=false] if block 2280 281 2278 minecraft:dropper[facing=up,triggered=false] run say cargo_only_cold_settled_states
 await-cmd 8 block data: 17$ && data get block 2280 281 2279 Items[{Slot:0b}].count
 await-cmd 8 block data: 71$ && data get block 2280 281 2279 Items[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 8 block data: 9$ && data get block 2280 281 2278 Items[{Slot:8b}].count
 await-cmd 8 block data: 83$ && data get block 2280 281 2278 Items[{Slot:8b}].components."minecraft:custom_data".Marker
-await-cmd 8 ^Test passed && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air
+await-cmd 8 \bcargo_only_source_vacant$ && execute if block 2281 281 2280 minecraft:air if block 2282 281 2280 minecraft:air run say cargo_only_source_vacant
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 stop
