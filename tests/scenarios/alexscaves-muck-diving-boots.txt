@@ -8,14 +8,24 @@ cmd forceload add 1024 1024 1039 1039
 await-cmd 60 ^Test passed$ && execute if loaded 1032 202 1032
 cmd fill 1025 200 1025 1038 200 1038 minecraft:glass
 cmd fill 1025 201 1025 1038 205 1038 minecraft:air
+# A nearby nonspectator keeps the test's entity simulation observable.
+botstart muckwatch
+await 25 \[bot\] joined as muckwatch
+bot physics manual
+cmd gamemode creative muckwatch
+cmd tp muckwatch 1032.5 201 1027.5
+await 15 \[bot\] teleported to .*1032\.5.*1027\.5
+cmd setblock 1026 201 1032 minecraft:stone
 cmd setblock 1028 201 1032 alexscaves:muck
 cmd setblock 1032 201 1032 alexscaves:muck
 cmd setblock 1036 201 1032 alexscaves:muck
-await-cmd 10 ^Test passed$ && execute if block 1028 201 1032 alexscaves:muck if block 1032 201 1032 alexscaves:muck if block 1036 201 1032 alexscaves:muck
+await-cmd 10 ^Test passed$ && execute if block 1026 201 1032 minecraft:stone if block 1028 201 1032 alexscaves:muck if block 1032 201 1032 alexscaves:muck if block 1036 201 1032 alexscaves:muck
+cmd summon minecraft:zombie 1026.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_stone_control"]}
 cmd summon minecraft:zombie 1028.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_ordinary"]}
 cmd summon minecraft:zombie 1032.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_boots"],equipment:{feet:{id:"alexscaves:diving_boots",count:1}}}
 cmd summon minecraft:drowned 1036.5 204 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["muck_denizen"]}
 await-cmd 10 following entity data: "alexscaves:diving_boots"$ && data get entity @e[tag=muck_boots,limit=1] equipment.feet.id
+await-cmd 15 following entity data: 202(?:\.0+)?d$ && data get entity @e[tag=muck_stone_control,limit=1] Pos[1]
 await-cmd 15 following entity data: 201\.8125d$ && data get entity @e[tag=muck_ordinary,limit=1] Pos[1]
 await-cmd 15 following entity data: 202(?:\.0+)?d$ && data get entity @e[tag=muck_boots,limit=1] Pos[1]
 await-cmd 15 following entity data: 202(?:\.0+)?d$ && data get entity @e[tag=muck_denizen,limit=1] Pos[1]
@@ -24,4 +34,5 @@ cmd item replace entity @e[tag=muck_boots,limit=1] armor.feet with minecraft:iro
 await-cmd 10 following entity data: "minecraft:iron_boots"$ && data get entity @e[tag=muck_boots,limit=1] equipment.feet.id
 await-cmd 15 following entity data: 201\.8125d$ && data get entity @e[tag=muck_boots,limit=1] Pos[1]
 reject-log (?i)panicked|failed to register
+bot quit
 stop
