@@ -184,6 +184,8 @@ fn scan_world(
     let mut partial = Vec::new();
     let mut ordered = Vec::new();
     let selection = task.selection;
+    // Freeze the source list at preparation, as upstream WorldChunkIterator does.
+    let force_existing = super::config::get().force_load_existing_chunks;
     let (cx, cz) = selection.center_chunk();
     let (rx, rz) = (cx >> 5, cz >> 5);
     let radius_x = (selection.radius_chunks() + 31) / 32;
@@ -201,12 +203,15 @@ fn scan_world(
             selection,
             ChunkPos(x, z),
             &status,
+            force_existing,
             &mut full,
             &mut partial,
             &mut ordered,
         )?;
     }
-    append_interior(selection, &full, &partial, &mut ordered);
+    if !force_existing {
+        append_interior(selection, &full, &partial, &mut ordered);
+    }
     Ok(ordered)
 }
 
@@ -214,6 +219,7 @@ fn collect_world_region(
     selection: Selection,
     ChunkPos(x, z): ChunkPos,
     status: &[u8; 1024],
+    force_existing: bool,
     full: &mut HashSet<ChunkPos>,
     partial: &mut Vec<ChunkPos>,
     ordered: &mut Vec<ChunkPos>,
@@ -222,6 +228,11 @@ fn collect_world_region(
         let (dx, dz) = hilbert_offset(index);
         let pos = ChunkPos(x * 32 + dx, z * 32 + dz);
         match status[(dz * 32 + dx) as usize] {
+            REGION_STATUS_FULL | REGION_STATUS_PARTIAL if force_existing => {
+                if selection.in_bounds(pos) {
+                    ordered.push(pos);
+                }
+            }
             REGION_STATUS_FULL => {
                 full.insert(pos);
                 if selection.in_bounds(pos) {
@@ -403,7 +414,7 @@ mod status_tests {
             ..Selection::default()
         };
         let region = ChunkPos(-1, 0);
-        let scan = |status: &[u8; 1024]| {
+        let scan = |status: &[u8; 1024], force_existing| {
             let mut full = HashSet::new();
             let mut partial = Vec::new();
             let mut ordered = Vec::new();
@@ -411,6 +422,7 @@ mod status_tests {
                 selection,
                 region,
                 status,
+                force_existing,
                 &mut full,
                 &mut partial,
                 &mut ordered,
@@ -419,18 +431,27 @@ mod status_tests {
         };
         let mut status = [REGION_STATUS_EMPTY; 1024];
         status[29] = REGION_STATUS_UNKNOWN; // (-3, 0), outside the selected bounds.
-        status[30] = REGION_STATUS_FULL; // (-2, 0), selected.
-        status[31] = REGION_STATUS_PARTIAL; // (-1, 0), selected.
-        let (full, partial, ordered) = scan(&status).unwrap();
-        assert_eq!(full, HashSet::from([ChunkPos(-2, 0)]));
-        assert_eq!(partial, [ChunkPos(-1, 0)]);
-        assert_eq!(ordered, [ChunkPos(-2, 0)]);
+        status[30] = REGION_STATUS_PARTIAL; // (-2, 0), selected exterior edge.
+        status[31] = REGION_STATUS_FULL; // (-1, 0), selected.
+        let (full, partial, ordered) = scan(&status, false).unwrap();
+        assert_eq!(full, HashSet::from([ChunkPos(-1, 0)]));
+        assert_eq!(partial, [ChunkPos(-2, 0)]);
+        assert_eq!(ordered, [ChunkPos(-1, 0)]);
+
+        // A partial on the selection edge is exterior under the default fill
+        // rule, but force retains it in the same regional Hilbert pass.
+        let (full, partial, forced) = scan(&status, true).unwrap();
+        assert!(full.is_empty() && partial.is_empty());
+        // The partial precedes the full entry on this curve, not afterward.
+        assert_eq!(forced, [ChunkPos(-2, 0), ChunkPos(-1, 0)]);
 
         for unreadable in [REGION_STATUS_UNKNOWN, u8::MAX - 1] {
-            status[31] = unreadable;
-            let error = scan(&status).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-            assert!(error.to_string().contains("(-1, 0)"));
+            status[30] = unreadable;
+            for force_existing in [false, true] {
+                let error = scan(&status, force_existing).unwrap_err();
+                assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+                assert!(error.to_string().contains("(-2, 0)"));
+            }
         }
     }
     use std::cell::Cell;
