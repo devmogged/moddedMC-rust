@@ -2,6 +2,8 @@
 seed 12345
 area -6 148 -5 7 156 7
 properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -14,6 +16,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-1.2],"yaw":0,"pitch":25}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={Marker:214}] 2
+client wait_ticks {"ticks":20}
 client hotbar_select {"slot":0}
 live 30000
 client look_at {"pos":[0.5,149.99,1.5]}
@@ -64,5 +67,17 @@ client wait_chunks
 cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}]
 expect ^Test passed
 client screenshot {"name":"candy-support-after-reconnect","hide_hud":true}
+# Spend the same surviving marked stack through normal input after cold reload.
+client hotbar_select {"slot":0}
+live 30000
+client look_at {"pos":[3.5,149.99,-3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,-4]}
+client use
+client wait_ticks {"ticks":10}
+cmd execute if block 3 150 -4 alexscaves:block_of_frosted_chocolate if block 0 150 1 alexscaves:block_of_chocolate[axis=y] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client screenshot {"name":"candy-paid-after-reconnect"}
 client assert_no_render_errors
+freeze
+client disconnect
 stop
