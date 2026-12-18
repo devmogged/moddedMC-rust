@@ -1744,7 +1744,7 @@ fn overlaps_mount_search(
     })
 }
 
-fn in_mount_search(
+pub(crate) fn in_mount_search(
     world: World<'_>,
     mob: Entity<'_>,
     target: i32,
