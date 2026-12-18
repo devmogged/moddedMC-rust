@@ -2604,7 +2604,7 @@ fn clear_hold_retry(id: i32) {
 
 // RecruitHoldPosGoal.java:20–23,38–46: reset on start and count only ticks
 // spent away from the post.
-fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
+fn hold_retry_due(id: i32, phase: u32, needs_move: bool, mounted: bool) -> bool {
     if phase == goal_phase::START {
         clear_hold_retry(id);
         return false;
@@ -2613,12 +2613,15 @@ fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
         return false;
     }
     let mut map = runtime();
-    let remaining = &mut map.entry(id).or_default().hold_retry;
+    advance_hold_retry(&mut map.entry(id).or_default().hold_retry, mounted)
+}
+
+fn advance_hold_retry(remaining: &mut u8, mounted: bool) -> bool {
     *remaining = remaining.saturating_sub(1);
     if *remaining != 0 {
         return false;
     }
-    *remaining = 10;
+    *remaining = if mounted { 5 } else { 10 };
     true
 }
 
@@ -2755,9 +2758,14 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 clear_hold_retry(mob.id());
                 phase == goal_phase::START || tick_count().is_multiple_of(10)
             } else {
-                hold_retry_due(mob.id(), phase, needs_move)
+                hold_retry_due(mob.id(), phase, needs_move, mob.vehicle().is_some())
             };
             if needs_move {
+                // RecruitHoldPosGoal jumps on horizontal collision while returning
+                // to its post, independently of the navigation refresh timer.
+                if state.order != Order::Return && mob.horizontal_collision() == Some(true) {
+                    ai.request_jump(mob);
+                }
                 if due && !finish_hold(*ai, mob, state, current) {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
@@ -3010,6 +3018,24 @@ mod tests {
                     .count();
                 assert_eq!(chances, 1, "entity {id}, spawn tick {spawned}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod hold_retry_tests {
+    use super::advance_hold_retry;
+
+    #[test]
+    fn mounted_hold_refreshes_in_half_the_walk_interval() {
+        for (mounted, interval) in [(false, 10), (true, 5)] {
+            let mut remaining = 0;
+            assert!(advance_hold_retry(&mut remaining, mounted));
+            assert_eq!(remaining, interval);
+            for _ in 1..interval {
+                assert!(!advance_hold_retry(&mut remaining, mounted));
+            }
+            assert!(advance_hold_retry(&mut remaining, mounted));
         }
     }
 }
