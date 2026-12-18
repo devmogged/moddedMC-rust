@@ -187,14 +187,22 @@ impl State {
         for (cell, key) in inputs.iter_mut().zip(kind.input_keys()) {
             *cell = read_item(data, key)?;
         }
-        Some(Self {
-            inputs,
-            selected: read_item(data, "selected")?,
-            selected_from: match data.get("selected_from") {
+        // Only Stonecutter owns persistent selection. Crafting recipe choices
+        // live in the open session and must not interpret opaque portable keys.
+        let (selected, selected_from) = if kind == Kind::Stonecutter {
+            let from = match data.get("selected_from") {
                 Some(Value::String(id)) => Some(id.clone()),
                 None => None,
                 _ => return None,
-            },
+            };
+            (read_item(data, "selected")?, from)
+        } else {
+            (None, None)
+        };
+        Some(Self {
+            inputs,
+            selected,
+            selected_from,
             refill: filters::flag(data, "refill"),
             shift_storage: data.get("shift_storage") != Some(&Value::Byte(0)),
         })
@@ -202,28 +210,34 @@ impl State {
 
     fn write(&self, upgrade: &mut Compound, kind: Kind) -> Option<()> {
         let custom = filters::make_compound(filters::make_compound(upgrade, "components")?, DATA)?;
-        let mut data = Compound::from([
-            ("refill".into(), Value::Byte(i8::from(self.refill))),
-            (
-                "shift_storage".into(),
-                Value::Byte(i8::from(self.shift_storage)),
-            ),
-        ]);
-        for (key, item) in kind
-            .input_keys()
-            .iter()
-            .copied()
-            .zip(&self.inputs)
-            .chain([("selected", &self.selected)])
-        {
+        // This compound travels with the upgrade when uninstalled. Change only
+        // the keys this editor owns, so editing or taking a result cannot erase
+        // extension data. An incompatible existing value is not an empty grid.
+        let data = filters::make_compound(custom, kind.key())?;
+        data.insert("refill".into(), Value::Byte(i8::from(self.refill)));
+        data.insert(
+            "shift_storage".into(),
+            Value::Byte(i8::from(self.shift_storage)),
+        );
+        for (&key, item) in kind.input_keys().iter().zip(&self.inputs) {
             if let Some(item) = item {
                 data.insert(key.into(), Value::Compound(item.clone()));
+            } else {
+                data.remove(key);
             }
         }
-        if let Some(id) = &self.selected_from {
-            data.insert("selected_from".into(), Value::String(id.clone()));
+        if kind == Kind::Stonecutter {
+            if let Some(item) = &self.selected {
+                data.insert("selected".into(), Value::Compound(item.clone()));
+            } else {
+                data.remove("selected");
+            }
+            if let Some(id) = &self.selected_from {
+                data.insert("selected_from".into(), Value::String(id.clone()));
+            } else {
+                data.remove("selected_from");
+            }
         }
-        custom.insert(kind.key().into(), Value::Compound(data));
         Some(())
     }
 
@@ -1087,5 +1101,111 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                 sessions.remove(&id);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::*;
+
+    #[test]
+    fn editing_both_workstations_keeps_extensions_and_clears_owned_cells()
+    -> Result<(), &'static str> {
+        for kind in [Kind::Stonecutter, Kind::Crafting] {
+            let stock = Compound::from([
+                (
+                    "id".into(),
+                    Value::String("minecraft:black_concrete".into()),
+                ),
+                ("count".into(), Value::Int(3)),
+            ]);
+            let marker = Value::Compound(Compound::from([("revision".into(), Value::Int(71))]));
+            let (choice, source) = if kind == Kind::Stonecutter {
+                (
+                    Value::Compound(stock.clone()),
+                    Value::String("minecraft:black_concrete".into()),
+                )
+            } else {
+                (Value::String("extension-choice".into()), Value::Int(73))
+            };
+            let mut upgrade = Compound::from([(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    DATA.into(),
+                    Value::Compound(Compound::from([
+                        ("carrier".into(), Value::Int(72)),
+                        (
+                            kind.key().into(),
+                            Value::Compound(Compound::from([
+                                ("extension".into(), marker.clone()),
+                                (kind.input_keys()[0].into(), Value::Compound(stock.clone())),
+                                ("selected".into(), choice.clone()),
+                                ("selected_from".into(), source.clone()),
+                            ])),
+                        ),
+                    ])),
+                )])),
+            )]);
+            let mut edited = State::read(&upgrade, kind).ok_or("portable fixture must decode")?;
+            assert_eq!(edited.inputs[0].as_ref(), Some(&stock));
+            if kind == Kind::Stonecutter {
+                assert_eq!(edited.selected.as_ref(), Some(&stock));
+                assert_eq!(
+                    edited.selected_from.as_deref(),
+                    Some("minecraft:black_concrete")
+                );
+            } else {
+                assert!(edited.selected.is_none());
+                assert!(edited.selected_from.is_none());
+            }
+            edited.inputs[0] = None;
+            edited.selected = None;
+            edited.selected_from = None;
+            edited.refill = true;
+            assert_eq!(edited.write(&mut upgrade, kind), Some(()));
+            let custom = filters::compound(&upgrade, "components")
+                .and_then(|components| filters::compound(components, DATA));
+            assert_eq!(
+                custom.and_then(|custom| custom.get("carrier")),
+                Some(&Value::Int(72))
+            );
+            let data = custom.and_then(|custom| filters::compound(custom, kind.key()));
+            assert_eq!(data.and_then(|data| data.get("extension")), Some(&marker));
+            assert!(
+                data.and_then(|data| data.get(kind.input_keys()[0]))
+                    .is_none()
+            );
+            if kind == Kind::Stonecutter {
+                assert!(data.and_then(|data| data.get("selected")).is_none());
+                assert!(data.and_then(|data| data.get("selected_from")).is_none());
+            } else {
+                assert_eq!(data.and_then(|data| data.get("selected")), Some(&choice));
+                assert_eq!(
+                    data.and_then(|data| data.get("selected_from")),
+                    Some(&source)
+                );
+            }
+            assert_eq!(State::read(&upgrade, kind), Some(edited));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_installed_payload_is_not_replaced() {
+        let kind = Kind::Stonecutter;
+        let mut upgrade = Compound::from([(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                DATA.into(),
+                Value::Compound(Compound::from([(
+                    kind.key().into(),
+                    Value::String("opaque payload".into()),
+                )])),
+            )])),
+        )]);
+        let original = upgrade.clone();
+        assert!(State::read(&upgrade, kind).is_none());
+        assert!(State::default().write(&mut upgrade, kind).is_none());
+        assert_eq!(upgrade, original);
     }
 }
