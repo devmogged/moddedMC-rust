@@ -14559,6 +14559,30 @@ fn dispatch_bonemeal_callbacks(
 mod carrier_tests {
     use super::*;
 
+    #[test]
+    fn overlay_registration_wakes_after_idle_and_after_last_unload() {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire};
+
+        let mut world = WorldState::default();
+        let pos = BlockPos(Vector3::new(0, 64, 0));
+        let state = Block::STONE.default_state.id;
+        let _ = HAS_OVERLAY_WORK.swap(false, AcqRel);
+        world.track_block(pos, state, false, false);
+        assert!(!HAS_OVERLAY_WORK.load(Acquire));
+
+        world.track_block(pos, state, true, false);
+        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
+        assert_eq!(world.overlay_blocks.get(&pos), Some(&state));
+        world.track_block(pos, state, true, false);
+        assert!(!HAS_OVERLAY_WORK.load(Acquire));
+
+        world.unload_block(pos, state);
+        assert!(world.overlay_blocks.is_empty());
+        assert!(world.overlays_dirty);
+        world.track_block(pos, state, true, false);
+        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
+    }
+
     #[allow(clippy::too_many_lines)]
     fn test_registration(
         id: &str,
