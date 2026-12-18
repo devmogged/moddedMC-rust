@@ -14,6 +14,7 @@ use moddedmc_api::{
     },
     interaction::{self, Interaction, InteractionExtension, PlayerDestroyed},
     item_input::{self, ItemInput, Offer, Take},
+    multi_entity_cas::{self, MultiEntityCas, Participant},
     services::create_heat::{self, BoilerHeatSources, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_wrench::{self, Wrench},
@@ -34,6 +35,7 @@ const SOLID_CORIUM: &str = "create_new_age:solid_corium";
 // The release binary uses 345600; the public source branch reduced it.
 const MAX_FUEL: i32 = 345600;
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
+static FUEL_DELIVERY: OnceLock<MultiEntityCas> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
@@ -245,6 +247,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     automation.require_output()?;
     let _ = AUTOMATION.set(automation);
     let _ = STACKS.set(stacks::require()?);
+    let _ = FUEL_DELIVERY.set(multi_entity_cas::require()?);
     let content = content::require()?;
     content.require_state_shapes()?;
     content.require_random_tick()?;
@@ -953,6 +956,66 @@ fn commit_group(world: World<'_>, changes: Vec<(&Saved, Tag)>) -> bool {
     }
     true
 }
+
+fn journal_fuel_delivery(consumed: i32, participants: usize) -> bool {
+    consumed > 0
+        && (2..=moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants)
+}
+
+#[cfg(test)]
+mod fuel_delivery_tests {
+    use super::{distribute_fuel, journal_fuel_delivery};
+
+    #[test]
+    fn one_fuel_item_funds_two_rods_with_a_bounded_commit() {
+        let (per_rod, consumed) = distribute_fuel(0, 2, 1, &[28_800]);
+        assert_eq!((per_rod, consumed), (14_400, 1));
+        assert!(journal_fuel_delivery(consumed, 3));
+        assert!(!journal_fuel_delivery(0, 3));
+        let max = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+        assert!(journal_fuel_delivery(consumed, max));
+        assert!(!journal_fuel_delivery(consumed, max + 1));
+        assert!(!journal_fuel_delivery(consumed, 1));
+    }
+}
+
+fn commit_refill(world: World<'_>, changes: Vec<(&Saved, Tag)>, consumed: i32) -> bool {
+    if !journal_fuel_delivery(consumed, changes.len()) {
+        // The released configuration admits banks larger than the host's
+        // bounded settlement. Preserve their prior semantics, and keep the
+        // ordinary no-input redistribution path off the disk journal.
+        return commit_group(world, changes);
+    }
+    let Some(settlement) = FUEL_DELIVERY.get() else {
+        return false;
+    };
+    let Some(replacements) = changes
+        .iter()
+        .map(|(old, next)| {
+            if old.tag == *next {
+                Some(old.snapshot.nbt.clone())
+            } else {
+                fastnbt::to_bytes(next).ok()
+            }
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let participants: Vec<_> = changes
+        .iter()
+        .zip(&replacements)
+        .map(|((old, _), replacement)| Participant {
+            position: old.pos,
+            expected: &old.snapshot,
+            replacement,
+        })
+        .collect();
+    // A stale rod or slot fails the entire delivery. In particular, do not
+    // retry through independent writes if the durable operation refused.
+    settlement.compare(world, &participants)
+}
+
 fn pump_tick(content: Content, world: World<'_>, me: &Saved, pump: PumpState) {
     let face = pump.facing();
     let peer =
@@ -1025,7 +1088,7 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
         put_stack(&mut tag, Some(with_count(stack, remaining)));
     }
     changes.push((me, tag));
-    commit_group(world, changes);
+    commit_refill(world, changes, consumed);
 }
 fn vent_extract(content: Content, world: World<'_>, me: &Saved) {
     let rods = find_rods(content, world, me.pos);
