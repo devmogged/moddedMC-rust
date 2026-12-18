@@ -20,7 +20,9 @@ cmd item replace entity diver hotbar.0 with alexscaves:diving_helmet
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt=!{active_effects:[{id:"minecraft:water_breathing"}]}]
 cmd item replace entity diver armor.head with alexscaves:diving_helmet
 await-cmd 10 following entity data: 80[7-9]$|following entity data: 810$ && data get entity diver active_effects[{id:"minecraft:water_breathing"}].duration
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={active_effects:[{id:"minecraft:water_breathing",ambient:0b,show_particles:0b,show_icon:1b}]}]
+# The adopted serializer omits ambient=false, but writes particle and icon flags.
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={active_effects:[{id:"minecraft:water_breathing",show_particles:0b,show_icon:1b}]}]
+await-cmd 10 ^Test passed$ && execute unless data entity diver active_effects[{id:"minecraft:water_breathing"}].ambient
 cmd tp diver 1029.5 201 1029.5
 await 15 \[bot\] teleported to .*1029\.5.*1029\.5
 await-cmd 10 ^Test passed$ && execute if block 1029 202 1029 minecraft:water
