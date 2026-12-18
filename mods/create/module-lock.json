@@ -28,9 +28,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "c089457d398d65851f0924928849955d2c5839cbffea28a79caa2cd61b9fabd6"
+        "settings-rules.json": "841aa703177411086096d494e18e7b94f47338986e26a7c2c690e365147a7042"
       },
-      "sha256": "33b12425882a6f3be945e920851c7f3d58e2cdc1d92c8ecff5b728d2670961c8"
+      "sha256": "a1d6eef16cc2e514d023faf3b248f6b6dd6b7bd889538c4ff0e5811f8f00a7fd"
     }
   },
   "package": "create",
