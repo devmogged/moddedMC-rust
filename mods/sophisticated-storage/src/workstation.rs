@@ -202,13 +202,15 @@ impl State {
 
     fn write(&self, upgrade: &mut Compound, kind: Kind) -> Option<()> {
         let custom = filters::make_compound(filters::make_compound(upgrade, "components")?, DATA)?;
-        let mut data = Compound::from([
-            ("refill".into(), Value::Byte(i8::from(self.refill))),
-            (
-                "shift_storage".into(),
-                Value::Byte(i8::from(self.shift_storage)),
-            ),
-        ]);
+        // This compound travels with the upgrade when uninstalled. Change only
+        // the keys this editor owns, so editing or taking a result cannot erase
+        // extension data. An incompatible existing value is not an empty grid.
+        let data = filters::make_compound(custom, kind.key())?;
+        data.insert("refill".into(), Value::Byte(i8::from(self.refill)));
+        data.insert(
+            "shift_storage".into(),
+            Value::Byte(i8::from(self.shift_storage)),
+        );
         for (key, item) in kind
             .input_keys()
             .iter()
@@ -218,12 +220,15 @@ impl State {
         {
             if let Some(item) = item {
                 data.insert(key.into(), Value::Compound(item.clone()));
+            } else {
+                data.remove(key);
             }
         }
         if let Some(id) = &self.selected_from {
             data.insert("selected_from".into(), Value::String(id.clone()));
+        } else {
+            data.remove("selected_from");
         }
-        custom.insert(kind.key().into(), Value::Compound(data));
         Some(())
     }
 
@@ -1087,5 +1092,82 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                 sessions.remove(&id);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::*;
+
+    #[test]
+    fn editing_both_workstations_keeps_extensions_and_clears_owned_cells()
+    -> Result<(), &'static str> {
+        for kind in [Kind::Stonecutter, Kind::Crafting] {
+            let stock = Compound::from([
+                ("id".into(), Value::String("minecraft:black_concrete".into())),
+                ("count".into(), Value::Int(3)),
+            ]);
+            let marker = Value::Compound(Compound::from([("revision".into(), Value::Int(71))]));
+            let mut upgrade = Compound::from([(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    DATA.into(),
+                    Value::Compound(Compound::from([
+                        ("carrier".into(), Value::Int(72)),
+                        (
+                            kind.key().into(),
+                            Value::Compound(Compound::from([
+                                ("extension".into(), marker.clone()),
+                                (kind.input_keys()[0].into(), Value::Compound(stock.clone())),
+                                ("selected".into(), Value::Compound(stock.clone())),
+                                (
+                                    "selected_from".into(),
+                                    Value::String("minecraft:black_concrete".into()),
+                                ),
+                            ])),
+                        ),
+                    ])),
+                )])),
+            )]);
+            let mut edited = State::read(&upgrade, kind).ok_or("portable fixture must decode")?;
+            assert_eq!(edited.inputs[0].as_ref(), Some(&stock));
+            edited.inputs[0] = None;
+            edited.selected = None;
+            edited.selected_from = None;
+            edited.refill = true;
+            assert_eq!(edited.write(&mut upgrade, kind), Some(()));
+            let custom = filters::compound(&upgrade, "components")
+                .and_then(|components| filters::compound(components, DATA));
+            assert_eq!(
+                custom.and_then(|custom| custom.get("carrier")),
+                Some(&Value::Int(72))
+            );
+            let data = custom.and_then(|custom| filters::compound(custom, kind.key()));
+            assert_eq!(data.and_then(|data| data.get("extension")), Some(&marker));
+            for key in [kind.input_keys()[0], "selected", "selected_from"] {
+                assert!(data.and_then(|data| data.get(key)).is_none());
+            }
+            assert_eq!(State::read(&upgrade, kind), Some(edited));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_installed_payload_is_not_replaced() {
+        let kind = Kind::Stonecutter;
+        let mut upgrade = Compound::from([(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                DATA.into(),
+                Value::Compound(Compound::from([(
+                    kind.key().into(),
+                    Value::String("opaque payload".into()),
+                )])),
+            )])),
+        )]);
+        let original = upgrade.clone();
+        assert!(State::read(&upgrade, kind).is_none());
+        assert!(State::default().write(&mut upgrade, kind).is_none());
+        assert_eq!(upgrade, original);
     }
 }
