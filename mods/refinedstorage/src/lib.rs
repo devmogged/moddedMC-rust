@@ -35,6 +35,7 @@ mod processing;
 mod regulator;
 mod relay;
 mod release_catalog;
+mod release_layouts;
 mod release_models;
 mod request;
 mod security_card;
