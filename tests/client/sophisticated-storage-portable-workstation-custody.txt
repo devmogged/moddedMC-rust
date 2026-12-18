@@ -43,9 +43,12 @@ client-step 16 slot_click {"slot":83,"button":0}
 client-step 16 slot_click {"slot":0,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
 client-step 16 slot_click {"slot":27,"button":0}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client screenshot {"name":"stonecutter-upgrade-cursor-custody"}
 client-step 16 slot_click {"slot":63,"button":0}
