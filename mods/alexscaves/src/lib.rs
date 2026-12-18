@@ -173,6 +173,7 @@ impl Mod for AlexsCaves {
         structures.require_block_entities()?;
         structures.require_terrain()?;
         moddedmc_api::structure_cells::require()?;
+        moddedmc_api::resources::require()?;
         let _ = STRUCTURES.set(structures);
         Ok(())
     }
