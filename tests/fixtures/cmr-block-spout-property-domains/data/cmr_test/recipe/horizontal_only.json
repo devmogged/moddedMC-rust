@@ -1,0 +1,20 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "item": "minecraft:observer"
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "minecraft:water",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:spruce_stairs"
+      }
+    }
+  ]
+}

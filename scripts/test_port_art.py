@@ -55,6 +55,100 @@ class ArtTest(unittest.TestCase):
                                         blocks=blocks or {}, items=items or {}, special=special or {}, chests=chests or {})))
         return path
 
+    def test_display_obj_traces_release_and_requires_emitted_mesh(self):
+        self.native("moddedmc/display_parts.json", {"rotor/body": {
+            "obj": "demo:models/block/rotor.obj",
+            "textures": {"rotor": "demo:textures/block/rotor.png"}}})
+        obj = "assets/demo/models/block/rotor.obj"
+        texture = "assets/demo/textures/block/rotor.png"
+        item = "assets/demo/items/moddedmc/parts/rotor/body.json"
+        mesh = "assets/demo/moddedmc/meshes/moddedmc/parts/rotor/body.json"
+        geometry = (b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+                    b"usemtl rotor\nf 1/1 2/2 3/3\n")
+        self.release({obj: geometry, texture: PIXEL})
+        report, staged = port_art.stage(self.port, [self.jar])
+        self.assertEqual(report["obj_display_parts"], 1)
+        self.assertEqual(set(staged), {obj, texture})
+        self.release({obj: geometry.replace(b"usemtl rotor", b"usemtl missing"), texture: PIXEL})
+        with self.assertRaisesRegex(ValueError, "undeclared OBJ material"):
+            port_art.stage(self.port, [self.jar])
+        item_json = {"model": {"type": "minecraft:model", "model": "moddedmc:block/empty"}}
+        served = {item: item_json, texture: PIXEL}
+        self.release(served)
+        with self.assertRaisesRegex(ValueError, "missing .*meshes"):
+            port_art.stage(self.port, [self.jar], served=True)
+        triangle = [[0, 0, 0, 0, 1], [1, 0, 0, 1, 1], [0, 1, 0, 0, 0], [0, 1, 0, 0, 0]]
+        layer = {"texture": "demo:textures/block/rotor.png", "quads": [triangle]}
+        served[mesh] = {"version": 1, "layers": [layer]}
+        self.release(served)
+        report, staged = port_art.stage(self.port, [self.jar], served=True)
+        self.assertEqual(report["obj_display_parts"], 1)
+        self.assertFalse(staged)
+        layer["texture"] = "minecraft:textures/block/stone.png"
+        self.release(served)
+        with self.assertRaisesRegex(ValueError, "substituted OBJ texture"):
+            port_art.stage(self.port, [self.jar], served=True)
+
+    def test_obj_item_mesh_keeps_vanilla_fallback_and_exact_release_transforms(self):
+        display = {"gui": {"rotation": [30, 225, 0], "scale": [0.45, 0.45, 0.45]},
+                   "fixed": {"rotation": [90, 0, 0], "scale": [0.45, 0.45, 0.45]}}
+        rows = {"rotor": {"part": "rotor", "source": "demo:block/release_rotor",
+                          "fallback": "demo:block/moddedmc/mesh_item/rotor"}}
+        fallback = {"parent": "minecraft:block/block", "display": display}
+        self.native("models/block/moddedmc/mesh_item/rotor.json", fallback)
+        self.native("moddedmc/item_meshes.json", rows)
+        self.native("moddedmc/display_parts.json", {"rotor": {
+            "obj": "demo:models/block/rotor.obj", "textures": {"rotor": "demo:textures/block/rotor.png"}}})
+        obj = "assets/demo/models/block/rotor.obj"
+        texture = "assets/demo/textures/block/rotor.png"
+        source = "assets/demo/models/block/release_rotor.json"
+        wrapper = "assets/demo/models/item/rotor.json"
+        mtl = "assets/demo/models/block/rotor.mtl"
+        parent = "assets/demo/models/block/rotor_materials.json"
+        release = {obj: b"mtllib rotor.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+                        b"usemtl rotor\nf 1/1 2/2 3/3\n",
+                   texture: PIXEL, wrapper: {"parent": "demo:block/release_rotor"},
+                   mtl: b"newmtl rotor\nmap_Kd #rotor\n",
+                   parent: {"textures": {"metal": "demo:block/rotor"}},
+                   source: {"loader": "neoforge:obj", "model": "demo:models/block/rotor.obj",
+                            "flip_v": True, "display": display, "parent": "demo:block/rotor_materials",
+                            "textures": {"rotor": "#metal"}}}
+        self.release(release)
+        report, staged = port_art.stage(self.port, [self.jar])
+        self.assertEqual(report["obj_items"], 1)
+        self.assertEqual(set(staged), {obj, texture})
+        registered = self.registered(items={"demo:rotor": "demo:block/moddedmc/mesh_item/rotor"})
+        scoped, _ = port_art.stage(self.port, [self.jar], registered=registered,
+                                   select=["demo:rotor"], only_registered=True)
+        self.assertEqual(scoped["obj_items"], 1)
+        release[parent]["textures"]["metal"] = "demo:block/wrong"
+        self.release(release)
+        with self.assertRaisesRegex(ValueError, "release OBJ item texture differs"):
+            port_art.stage(self.port, [self.jar])
+        release[parent]["textures"]["metal"] = "demo:block/rotor"
+        release[source]["display"] = {"gui": {"rotation": [30, 45, 0]}}
+        self.release(release)
+        with self.assertRaisesRegex(ValueError, "source or transforms differ"):
+            port_art.stage(self.port, [self.jar])
+        triangle = [[0, 0, 0, 0, 1], [1, 0, 0, 1, 1], [0, 1, 0, 0, 0], [0, 1, 0, 0, 0]]
+        served = {
+            "assets/demo/items/moddedmc/parts/rotor.json":
+                {"model": {"type": "minecraft:model", "model": "moddedmc:block/empty"}},
+            "assets/demo/items/rotor.json":
+                {"model": {"type": "minecraft:model", "model": "demo:block/moddedmc/mesh_item/rotor"}},
+            "assets/demo/models/block/moddedmc/mesh_item/rotor.json": fallback,
+            "assets/demo/moddedmc/meshes/moddedmc/parts/rotor.json":
+                {"version": 1, "layers": [{"texture": "demo:textures/block/rotor.png", "quads": [triangle]}]},
+            texture: PIXEL,
+        }
+        self.release(served)
+        report, _ = port_art.stage(self.port, [self.jar], served=True)
+        self.assertEqual(report["obj_items"], 1)
+        served["assets/demo/items/rotor.json"]["model"]["model"] = "minecraft:block/stone"
+        self.release(served)
+        with self.assertRaisesRegex(ValueError, "substituted OBJ item fallback"):
+            port_art.stage(self.port, [self.jar], served=True)
+
     def test_targeted_trial_still_requires_each_selected_parent(self):
         self.native("moddedmc/display_parts.json", {"unrelated": "other:missing"})
         self.native("models/unused.json", {"parent": "other:missing"})
@@ -423,6 +517,29 @@ class ArtTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             port_art.write_pack(first, {})
 
+    def test_item_context_checks_host_shape_and_does_not_silently_use_icon(self):
+        icon = {"type": "minecraft:model", "model": "demo:item/icon"}
+        worn = {"type": "minecraft:model", "model": "demo:block/head"}
+        valid = {
+            "type": "minecraft:select",
+            "property": "minecraft:display_context",
+            "cases": [{"when": ["head", "fixed"], "model": worn}],
+            "fallback": icon,
+        }
+        self.assertEqual(list(port_art.model_ids(valid)), ["demo:block/head", "demo:item/icon"])
+        for invalid in (
+            {key: value for key, value in valid.items() if key != "fallback"},
+            valid | {"extra": 0},
+            valid | {"cases": []},
+            valid | {"cases": [{"when": "HEAD", "model": worn}]},
+            valid | {"cases": [{"when": ["head", "head"], "model": worn}]},
+            valid | {"cases": [{"when": "head", "model": worn}, {"when": "head", "model": icon}]},
+            valid | {"cases": [{"when": ["head", None], "model": worn}]},
+            valid | {"cases": [{"when": "gui", "model": icon, "extra": 0}]},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "display_context"):
+                list(port_art.model_ids(invalid))
+
     def test_gui_and_atlas_roots_use_native_paths_and_sprite_references(self):
         self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/background.png",
                     "atlases": {"buttons": {"texture": "textures/gui/shared.png"}}}})
@@ -439,6 +556,24 @@ class ArtTest(unittest.TestCase):
         self.native("moddedmc/screens.json", {"table": {"texture": "textures/gui/../stray.png"}})
         with self.assertRaisesRegex(ValueError, "invalid screen texture"):
             port_art.stage(self.port, [self.jar], screens=True)
+
+    def test_virtual_fluid_sprite_catalog_traces_release_and_served_atlas(self):
+        self.native("moddedmc/fluid_sprites.json", ["demo:fluid/honey", "demo:block/water"])
+        raw = "assets/demo/textures/fluid/honey.png"
+        atlas = "assets/demo/textures/block/moddedmc/fluid/fluid/honey.png"
+        unchanged = "assets/demo/textures/block/water.png"
+        animation = {"animation": {"frametime": 2}}
+        self.release({raw: PIXEL, raw + ".mcmeta": animation, unchanged: PIXEL})
+        _, staged = port_art.stage(self.port, [self.jar])
+        self.assertEqual(set(staged), {raw, raw + ".mcmeta", unchanged})
+        with self.assertRaisesRegex(ValueError, "missing .*block/moddedmc/fluid"):
+            port_art.stage(self.port, [self.jar], served=True)
+        self.release({atlas: PIXEL, atlas + ".mcmeta": animation, unchanged: PIXEL})
+        report, _ = port_art.stage(self.port, [self.jar], served=True)
+        self.assertEqual(report["virtual_fluid_sprites"], 2)
+        self.native("moddedmc/fluid_sprites.json", ["other:fluid/honey"])
+        with self.assertRaisesRegex(ValueError, "fluid sprite"):
+            port_art.stage(self.port, [self.jar])
 
     def test_tile_composition_is_private_and_cannot_overwrite_or_escape(self):
         self.native("moddedmc/local_client_assets.json", {"textures": ["textures/gui/full.png"]})
@@ -504,5 +639,5 @@ class ArtTest(unittest.TestCase):
                 self.release({path: model})
                 port_art.stage(self.port, [self.jar])
         self.native("moddedmc/display_parts.json", {"head": {"obj": "demo:models/mesh.obj"}})
-        with self.assertRaisesRegex(ValueError, "head: unsupported display part"):
+        with self.assertRaisesRegex(ValueError, "head: invalid OBJ display part"):
             port_art.stage(self.port, [self.jar])

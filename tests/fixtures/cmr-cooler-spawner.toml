@@ -1,0 +1,30 @@
+name = "cmr-cooler-spawner"
+mods = ["create", "create-more-recipes"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 1031 1026
+await-cmd 30 ^Test passed$ && execute if loaded 1031 200 1026
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+cmd fill 1024 200 1024 1039 205 1039 minecraft:air
+cmd setblock 1031 201 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:snow_golem"}},RequiredPlayerRange:0s}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd clear tester
+'''
+trigger = '''
+# Click the visible south face once with the offhand after the login sync.
+wait 1
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+'''
+
+[delivery]
+pos = [1031, 201, 1026]
+unchanged_block = "minecraft:spawner"
+held = "cmr:empty_snowman_cooler"
+offhand = true
+item = "cmr:snowman_cooler"
+count = 1
+modes = ["hand", "inventory", "merge", "overflow"]

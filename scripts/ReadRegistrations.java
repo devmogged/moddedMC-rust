@@ -38,6 +38,9 @@ class ReadRegistrations {
     static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
     static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
     static final String ATTRIBUTE_BUILDER = "Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
+    static final String ARCH = "Ldev/architectury/registry/registries/";
+    static final String SUPPLIER = "Ljava/util/function/Supplier;";
+    static final String EGG_ARGS = SUPPLIER + "IILnet/minecraft/world/item/Item$Properties;";
     // One tab-delimited row per method. Unusual names and constants are opaque.
     static final Pattern SYMBOL = Pattern.compile("[A-Za-z0-9_.<>$/();\\[\\]-]{1,512}");
 
@@ -64,6 +67,9 @@ class ReadRegistrations {
                         && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
                         && pattern.length() <= 256 && pattern.matches("[a-z0-9_./-]*\\x01[a-z0-9_./-]*"))
                     yield "EGG_NAME " + pattern.replace((char) 1, '$');
+                if (typed && d.name().equalsString("accept")
+                        && d.type().stringValue().endsWith("/event/entity/EntityAttributeCreationEvent;)Ljava/util/function/BiConsumer;"))
+                    yield tableLambda(d);
                 boolean egg = typed && d.name().equalsString("get")
                         && d.type().equalsString("(Lnet/minecraftforge/registries/RegistryObject;II)Ljava/util/function/Supplier;");
                 // Keep a captured block holder distinct from an ordinary item supplier.
@@ -339,12 +345,13 @@ class ReadRegistrations {
             String fieldName = symbol(field.fieldName().stringValue());
             if (ai && (type.equals(TAG_KEY) || type.equals(INGREDIENT)) && !fieldName.equals("?"))
                 tagFields.put(fieldName, type);
-            if (entities && type.equals("Ljava/util/function/Supplier;")
+            if (entities && (type.equals(SUPPLIER) || type.equals(ARCH + "RegistrySupplier;"))
                     || type.equals("Lnet/minecraftforge/registries/RegistryObject;")
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredHolder;"))
                 emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(fieldName));
             if (ai && (type.equals("Lnet/minecraftforge/registries/DeferredRegister;")
-                    || (entities && type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister$Items;"))
+                    || (entities && (type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister$Items;")
+                        || type.equals(ARCH + "DeferredRegister;")))
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister;")))
                 emitGoal(new StringBuilder(owner).append("\t<register>\t").append(fieldName));
         }
@@ -371,6 +378,13 @@ class ReadRegistrations {
                 continue;
             }
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                // Keep exact local slots and lambda captures through the multi-argument egg helper.
+                if (entities && (descriptor.equals("(Ljava/lang/String;" + EGG_ARGS + ")" + SUPPLIER)
+                        || descriptor.equals("(" + EGG_ARGS + ")Lnet/minecraft/world/item/SpawnEggItem;")
+                        || descriptor.equals("(Ljava/lang/String;" + SUPPLIER + ")" + SUPPLIER))) {
+                    tableMethod(owner, method, name, descriptor);
+                    continue;
+                }
                 if (eggs && !name.equals("<clinit>") && descriptor.equals("()V") && method.code().isPresent()) {
                     registrationCode(owner, name, descriptor, method.code().orElseThrow(), false, java.util.Set.of(), true);
                     continue;
@@ -385,6 +399,8 @@ class ReadRegistrations {
                         || (entities && (descriptor.equals("()" + ENTITY + ";")
                             || descriptor.equals("(" + ENTITY + "$Builder;Ljava/lang/String;)" + ENTITY + ";")
                             || descriptor.equals("()" + ATTRIBUTE_BUILDER)
+                            || descriptor.equals("(Ljava/util/function/BiConsumer;)V")
+                            || descriptor.endsWith("/event/entity/EntityAttributeCreationEvent;" + ENTITY + ";" + ATTRIBUTE_BUILDER + ")V")
                             || descriptor.endsWith("/event/entity/EntityAttributeCreationEvent;)V")))
                         || (ai && descriptor.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
                             && (descriptor.endsWith(")Lnet/minecraftforge/registries/RegistryObject;")
@@ -418,15 +434,46 @@ class ReadRegistrations {
         }
     }
 
-    static void read(byte[] bytes, String mode) throws IOException {
+    static void read(byte[] bytes, String mode, boolean privateMembers) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
-            if (mode.equals("--settings")) throw new IOException("Unsupported settings class name");
+            if (mode.equals("--settings") || mode.startsWith("--config-"))
+                throw new IOException("Unsupported settings class name");
+            return;
+        }
+        if (mode.equals("--config-static-spec")) {
+            if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && f.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    && f.fieldType().stringValue().endsWith("$Builder;"))) return;
+            for (var method : model.methods()) {
+                if (method.methodName().equalsString("<clinit>"))
+                    tableMethod(owner, method, "<clinit>", symbol(method.methodType().stringValue()), true);
+            }
+            return;
+        }
+        if (mode.equals("--config-fields")) {
+            annotatedSettings(model, owner);
+            return;
+        }
+        if (mode.equals("--config-writes")) {
+            settingWrites(model, owner, true);
             return;
         }
         if (mode.equals("--tables") || mode.equals("--settings")) {
-            tables(model, owner, mode.equals("--settings"));
+            tables(model, owner, mode.equals("--settings"), privateMembers);
+            return;
+        }
+        if (mode.equals("--factory-receivers")) {
+            receiverSites(model, owner);
+            return;
+        }
+        if (mode.equals("--factory-variants")) {
+            variantSites(model, owner);
+            return;
+        }
+        if (mode.equals("--factory-services")) {
+            serviceFactorySites(model, owner);
             return;
         }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
@@ -596,15 +643,40 @@ class ReadRegistrations {
         }
     }
 
+    // Only index declarations and the initialization methods. Do not execute a
+    // class initializer or treat the current value of a mutable field as its default.
+    static void annotatedSettings(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var fields = new StringBuilder(owner).append("\t<config>\t-");
+        for (var field : model.fields()) {
+            var metadata = field.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations());
+            if (metadata.isEmpty() || field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+            for (var annotation : metadata.get().annotations()) {
+                String type = annotation.className().stringValue();
+                if (!type.endsWith("/Config;")) continue;
+                fields.append(field.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC " : "\tINSTANCE ")
+                        .append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue())).append(' ').append(symbol(type));
+                if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized config fields");
+            }
+        }
+        emitGoal(fields);
+        for (var method : model.methods()) {
+            var name = method.methodName().stringValue();
+            if (name.equals("<init>") || name.equals("<clinit>"))
+                tableMethod(owner, method, name, symbol(method.methodType().stringValue()), true);
+        }
+    }
+
     // Count writes even in helpers, other constructors and methods with exception handlers.
     // A constant-pool setter can write a field without emitting PUTFIELD in this class.
-    static void settingWrites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void settingWrites(java.lang.classfile.ClassModel model, String owner, boolean statics) throws IOException {
         var writes = new StringBuilder(owner).append("\t<writes>\t-");
         for (var method : model.methods()) {
             if (method.code().isEmpty()) continue;
             for (var element : method.code().get()) {
                 if (element instanceof FieldInstruction field
-                        && field.opcode() == java.lang.classfile.Opcode.PUTFIELD) {
+                        && (field.opcode() == java.lang.classfile.Opcode.PUTFIELD
+                        || statics && field.opcode() == java.lang.classfile.Opcode.PUTSTATIC)) {
                     writes.append('\t').append(describe(field, true));
                     if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
                 }
@@ -612,7 +684,8 @@ class ReadRegistrations {
         }
         for (var entry : model.constantPool()) {
             if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle
-                    && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField) {
+                    && (handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField
+                    || statics && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putStatic)) {
                 var ref = handle.reference();
                 writes.append("\tSETTER ").append(symbol(ref.owner().asInternalName())).append(' ')
                         .append(symbol(ref.name().stringValue())).append(' ').append(symbol(ref.type().stringValue()));
@@ -622,9 +695,21 @@ class ReadRegistrations {
         emitGoal(writes);
     }
 
+    // Erasure alone cannot distinguish an empty List<Integer> from List<String>.
+    static boolean stringListSetting(java.lang.classfile.FieldModel field) {
+        var type = field.fieldType().stringValue();
+        if (!type.endsWith("$ConfigValue;")) return false;
+        var signature = field.findAttribute(java.lang.classfile.Attributes.signature())
+                .map(a -> a.signature().stringValue()).orElse("");
+        var prefix = type.substring(0, type.length() - 1) + "<Ljava/util/List<";
+        return signature.equals(prefix + "Ljava/lang/String;>;>;")
+                || signature.equals(prefix + "+Ljava/lang/String;>;>;");
+    }
+
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
-    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
+    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings,
+                       boolean privateMembers) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -641,6 +726,7 @@ class ReadRegistrations {
         }
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        boolean stringLists = false;
         for (var field : model.fields()) {
             boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
             boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
@@ -648,16 +734,27 @@ class ReadRegistrations {
             fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
                     .append(symbol(field.fieldType().stringValue()));
+            if (settings && !isStatic && isFinal && stringListSetting(field)) {
+                fields.append("\tSTRING_LIST ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                stringLists = true;
+            }
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
-        if (settings) settingWrites(model, owner);
+        if (settings) settingWrites(model, owner, false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
+            if (privateMembers && !name.startsWith("<") && method.code().isPresent()
+                    && method.flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
+                emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
             if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
-                    && type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;"))) continue;
+                    && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
+                    || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
             tableMethod(owner, method, name, type, settings);
         }
     }
@@ -694,6 +791,14 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
+                // Keep display-label concatenation distinct from a computed key or default.
+                case InvokeDynamicInstruction d when settings
+                        && d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                        && d.bootstrapMethod().methodName().equals("makeConcatWithConstants")
+                        && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                        && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                        && pattern.length() <= 256 && pattern.indexOf(1) >= 0
+                        && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
@@ -724,8 +829,133 @@ class ReadRegistrations {
                 + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
     }
 
+    // Index exact dispatch candidates on a bounded set of allocation class
+    // frames. An opaque declaration must shadow the same signature in a parent.
+    static void receiverSites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        emitGoal(new StringBuilder(owner).append("\t<receiver>\t-\tSUPER ")
+                .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?")));
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String desc = symbol(method.methodType().stringValue());
+            if (name.equals("?") || desc.equals("?") || name.startsWith("<") || !desc.contains(")L")) continue;
+            if (method.flags().has(java.lang.reflect.AccessFlag.PUBLIC)
+                    && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                tableMethod(owner, method, name, desc);
+            } else {
+                emitGoal(new StringBuilder(owner).append('\t').append(name).append('\t').append(desc).append("\t?"));
+            }
+        }
+    }
+
+    // Sparse auxiliary evidence for captured suppliers. Offsets count the same
+    // instructions as --tables; other readers still see opaque computed names.
+    static void variantSites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        final String header = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;";
+        final String result = ")Ljava/lang/invoke/CallSite;";
+        final String concat = header + "Ljava/lang/String;[Ljava/lang/Object;" + result;
+        final String lambda = header + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                + "Ljava/lang/invoke/MethodType;" + result;
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()
+                    || !method.code().get().exceptionHandlers().isEmpty() || name.equals("?") || type.equals("?")) continue;
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+            int pc = -1;
+            for (var element : method.code().get()) {
+                if (!(element instanceof Instruction)) continue;
+                ++pc;
+                if (!(element instanceof InvokeDynamicInstruction d)) continue;
+                var bootstrap = d.bootstrapMethod();
+                if (bootstrap.kind() != DirectMethodHandleDesc.Kind.STATIC) continue;
+                if (bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                        && bootstrap.methodName().equals("makeConcatWithConstants")
+                        && bootstrap.lookupDescriptor().equals(concat)
+                        && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                        && pattern.length() <= 256 && pattern.matches("[a-z0-9_./\\x01-]+") && pattern.indexOf(1) >= 0) {
+                    row.append("\tJOIN ").append(pc).append(' ').append(symbol(d.type().stringValue()))
+                            .append(' ').append(pattern.replace((char) 1, '$'));
+                } else if (bootstrap.lookupDescriptor().equals(lambda) && tableLambda(d).startsWith("LAMBDA get ")
+                        && d.bootstrapArgs().get(0) instanceof java.lang.constant.MethodTypeDesc erased
+                        && erased.descriptorString().equals("()Ljava/lang/Object;")
+                        && d.bootstrapArgs().get(2) instanceof java.lang.constant.MethodTypeDesc target) {
+                    row.append("\tGET ").append(pc).append(' ').append(symbol(target.descriptorString()));
+                } else continue;
+                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized variant sites");
+            }
+            if (row.indexOf("\tJOIN ") >= 0 || row.indexOf("\tGET ") >= 0) emitGoal(row);
+        }
+    }
+
+
+    // Source-only witnesses for local ServiceLoader BlockEntityType suppliers.
+    // Keep class literals and verified lambda shapes out of existing table formats.
+    static void serviceFactorySites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        final String bootstrapType = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                + "Ljava/lang/invoke/CallSite;";
+        final String concatType = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                + "Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;";
+        final String access = model.flags().has(java.lang.reflect.AccessFlag.INTERFACE) ? "INTERFACE"
+                : model.flags().has(java.lang.reflect.AccessFlag.ABSTRACT) ? "ABSTRACT" : "CLASS";
+        var marker = new StringBuilder(owner).append("\t<factory-service>\t-\t").append(access)
+                .append(model.flags().has(java.lang.reflect.AccessFlag.PUBLIC) ? "\tPUBLIC" : "");
+        for (var field : model.fields()) {
+            if (field.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                    && !field.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    && field.fieldType().equalsString("Lnet/minecraft/resources/ResourceKey;"))
+                marker.append("\tMUTABLE_KEY ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(field.fieldType().stringValue());
+            if (marker.length() > 4 * 1024 * 1024) throw new IOException("Oversized service factory fields");
+        }
+        emitGoal(marker);
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (name.equals("?") || type.equals("?")) continue;
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+            boolean isPublic = method.flags().has(java.lang.reflect.AccessFlag.PUBLIC);
+            if (isPublic) row.append("\tPUBLIC");
+            int start = row.length();
+            if (method.code().isPresent() && method.code().get().exceptionHandlers().isEmpty()) {
+                int pc = -1;
+                for (var element : method.code().get()) {
+                    if (!(element instanceof Instruction)) continue;
+                    ++pc;
+                    if (element instanceof ConstantInstruction c && c.constantValue() instanceof ClassDesc cls) {
+                        row.append("\tLITERAL ").append(pc).append(' ').append(symbol(cls.descriptorString()));
+                    } else if (element instanceof InvokeDynamicInstruction d) {
+                        var bootstrap = d.bootstrapMethod();
+                        if (bootstrap.kind() == DirectMethodHandleDesc.Kind.STATIC
+                                && bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                                && bootstrap.methodName().equals("makeConcatWithConstants")
+                                && bootstrap.lookupDescriptor().equals(concatType)
+                                && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                                && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                                && pattern.length() <= 256 && pattern.indexOf(1) >= 0
+                                && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0) {
+                            row.append("\tTEXT_CONCAT ").append(pc);
+                        } else if (bootstrap.kind() == DirectMethodHandleDesc.Kind.STATIC
+                                && bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
+                                && bootstrap.methodName().equals("metafactory") && bootstrap.lookupDescriptor().equals(bootstrapType)
+                                && d.bootstrapArgs().size() == 3
+                                && d.bootstrapArgs().getFirst() instanceof java.lang.constant.MethodTypeDesc erased
+                                && d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc
+                                && d.bootstrapArgs().get(2) instanceof java.lang.constant.MethodTypeDesc target) {
+                            row.append("\tSAM ").append(pc).append(' ').append(symbol(erased.descriptorString()))
+                                    .append(' ').append(symbol(target.descriptorString()));
+                        }
+                    }
+                    if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized service factory sites");
+                }
+            }
+            if (isPublic || row.length() > start) emitGoal(row);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
+        boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
         for (int size; (size = input.readInt()) != 0; ) {
             // A frame boundary separates releases, including ones with no methods.
             if (size == -1) {
@@ -735,7 +965,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 ? args[0] : "");
+            read(bytes, args.length == 1 || privateMembers ? args[0] : "", privateMembers);
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Create 6.0.10 tank storage, capacity and controller NBT.
 
 use super::{network::FluidHandler, pipe_connection::FluidStack};
+use crate::release_saved_fields::SavedFields;
 
 /// Create's FluidTankBlockEntity.MAX_SIZE (horizontal dimensions).
 pub const MAX_WIDTH: u8 = 3;
@@ -166,14 +167,15 @@ impl TankInventory {
     /// Store the Create controller tank shape and single-fluid inventory as NBT.
     /// Boiler and positional state are owned by the enclosing block entity.
     pub fn write_controller_nbt(&self) -> std::collections::HashMap<String, fastnbt::Value> {
-        use fastnbt::Value;
-        use std::collections::HashMap;
-        HashMap::from([
-            ("Window".into(), Value::Byte(i8::from(self.window))),
-            ("Size".into(), Value::Int(i32::from(self.width))),
-            ("Height".into(), Value::Int(i32::from(self.height))),
-            ("TankContent".into(), self.content_nbt()),
-        ])
+        let mut data = std::collections::HashMap::new();
+        SavedFields {
+            window: self.window,
+            width: i32::from(self.width),
+            height: i32::from(self.height),
+        }
+        .write_to(&mut data);
+        data.insert("TankContent".into(), self.content_nbt());
+        data
     }
 
     pub(super) fn content_nbt(&self) -> fastnbt::Value {
@@ -198,19 +200,13 @@ impl TankInventory {
         &mut self,
         data: &std::collections::HashMap<String, fastnbt::Value>,
     ) -> Result<(), TankShapeError> {
-        use fastnbt::Value;
-        let width = match data.get("Size") {
-            Some(Value::Int(value)) => {
-                u8::try_from(*value).map_err(|_| TankShapeError::InvalidDimensions)?
-            }
-            _ => return Err(TankShapeError::InvalidDimensions),
-        };
-        let height = match data.get("Height") {
-            Some(Value::Int(value)) => {
-                u16::try_from(*value).map_err(|_| TankShapeError::InvalidDimensions)?
-            }
-            _ => return Err(TankShapeError::InvalidDimensions),
-        };
+        let SavedFields {
+            window,
+            width,
+            height,
+        } = SavedFields::read(data).ok_or(TankShapeError::InvalidDimensions)?;
+        let width = u8::try_from(width).map_err(|_| TankShapeError::InvalidDimensions)?;
+        let height = u16::try_from(height).map_err(|_| TankShapeError::InvalidDimensions)?;
         let capacity = capacity_for(width, height, self.max_height, self.millibuckets_per_block)?;
         let content = data
             .get("TankContent")
@@ -223,7 +219,7 @@ impl TankInventory {
         }
         self.width = width;
         self.height = height;
-        self.window = matches!(data.get("Window"), Some(Value::Byte(1)));
+        self.window = window;
         self.fluid = fluid;
         Ok(())
     }

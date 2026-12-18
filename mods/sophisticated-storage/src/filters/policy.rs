@@ -11,6 +11,14 @@ pub(crate) enum Primary {
 }
 
 impl Primary {
+    pub(crate) fn next(self) -> &'static str {
+        match self {
+            Self::Item => "mod",
+            Self::Mod => "tags",
+            Self::Tags => "item",
+        }
+    }
+
     pub(crate) fn read(settings: &Compound) -> Self {
         match string(settings, "primary_match", "item") {
             "mod" => Self::Mod,

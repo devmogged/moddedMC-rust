@@ -945,6 +945,25 @@ impl Content {
         })
     }
 
+    /// Opt a staged block out of chunk-load and tick-event observation tracking.
+    /// Overlays, registered doors, lazy block entities, and direct callbacks still apply.
+    pub fn skip_tick_events(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, skip_tick_events))
+        else {
+            return Ok(());
+        };
+        // SAFETY: the appended field exists and the registrar and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).skip_tick_events).read())(reg.reg, s(id))
+        })
+    }
+
     pub fn add_block(
         self,
         reg: &mut Registry<'_>,

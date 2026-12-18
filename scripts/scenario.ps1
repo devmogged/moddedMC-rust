@@ -53,7 +53,8 @@ param(
     [switch]$FailFast,     # stop after the first failed step in an isolated gameplay check
     [switch]$NoCache,       # rerun even if this exact experiment already passed (see Get-ScenarioKey)
     [long]$DefaultSeed,     # deterministic fallback for trials without a fixture seed
-    [ValidateRange(3, 32)] [int]$DefaultSimulationDistance
+    [ValidateRange(3, 32)] [int]$DefaultSimulationDistance,
+    [ValidateRange(1, 65535)] [int]$RequiredMmcCount # verify each staged .mmc on every normal boot
 )
 $ErrorActionPreference = 'Stop'
 
@@ -221,6 +222,7 @@ function Get-ScenarioKey {
     if ($Compression) { $parts.Add('Java packet compression enabled') }
     if ($ViewDistance -ne 4 -or $SimulationDistance) { $parts.Add("distance $ViewDistance $SimulationDistance") }
     if ($MaxPlayers) { $parts.Add("max players $MaxPlayers") }
+    if ($RequiredMmcCount) { $parts.Add("required mmc count $RequiredMmcCount") }
     foreach ($archive in Get-StagedModFiles) {
         $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName) explicit $($explicitArchives.Contains($archive.Name))")
     }
@@ -396,8 +398,36 @@ public sealed class ScenarioBootObserver {
 '@
 }
 
+# Check only this boot's lines without moving the scenario's expectation
+# cursor: e.g. corpse-history still needs to see its own registration line.
+function Assert-LoadedPackages($Archives, $Lines) {
+    $pending = [Collections.Generic.HashSet[string]]::new($nameComparer)
+    foreach ($file in $Archives) {
+        if ($file.Extension -eq '.mmc') { [void]$pending.Add($file.Name) }
+    }
+    if ($pending.Count -ne $RequiredMmcCount) {
+        throw "Expected $RequiredMmcCount staged .mmc packages, found $($pending.Count)"
+    }
+    $summary = $null
+    foreach ($line in $Lines) {
+        if ($line -match 'moddedmc: loaded \S+ \S+ from (.+)$') {
+            $name = [IO.Path]::GetFileName($Matches[1])
+            if (!$pending.Remove($name)) { throw "Unexpected or repeated package: $name" }
+        } elseif ($line -match 'moddedmc: loaded (\d+) mods in ') {
+            if ($summary -or [int]$Matches[1] -ne $RequiredMmcCount) {
+                throw "Expected $RequiredMmcCount loaded mods this boot; observed: $line"
+            }
+            $summary = $line
+        }
+    }
+    if (!$summary) { throw 'No package load summary this boot' }
+    if ($pending.Count) { throw "Missing packages: $($pending -join ', ')" }
+    Write-Host "  ok: $summary" -ForegroundColor Green
+}
+
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
-    foreach ($archive in Get-StagedModFiles) {
+    $archives = @(Get-StagedModFiles)
+    foreach ($archive in $archives) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
         $entry = "[mods] SHA256 $hash $($archive.Name)"
         $packageHashes.Add($entry)
@@ -467,6 +497,15 @@ public static class ScenarioCrashErrorMode {
         for ($i = 0; $i -lt $new.Count; $i++) {
             # Pumpkin, or a vanilla/Fabric server.
             if ($new[$i] -match 'Started server; took|Done \(') {
+                if ($RequiredMmcCount) {
+                    try { Assert-LoadedPackages $archives $new }
+                    catch {
+                        # Stop normally and apply the usual failed-world cleanup.
+                        Write-Host "  FAIL: $($_.Exception.Message)" -ForegroundColor Red
+                        $script:failures++
+                        $script:FailFast = $true
+                    }
+                }
                 if ($Benchmark) {
                     $seconds = ($bootObserver.ReadyAt - $startedAt) / [Diagnostics.Stopwatch]::Frequency
                     Write-Measurement @{ event = 'ready'; pid = $script:p.Id; seconds = $seconds }
@@ -528,6 +567,11 @@ view_distance = $ViewDistance$simulationSetting$playerSetting
 enabled = $compressionSetting
 
 [networking.bedrock]
+enabled = false
+# Disabling the listener alone does not stop the offline fixture's OIDC bootstrap.
+online_mode = false
+
+[networking.bedrock.authentication]
 enabled = false
 
 # The operator's grant for test mods that keep files in their own data folder.
@@ -820,7 +864,13 @@ try {
                     Write-Host '  FAIL: did not stop' -ForegroundColor Red
                     $failures++
                 }
-                elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
+                else {
+                    $script:p.WaitForExit() # drain asynchronous process output before stamping the receipt
+                    Get-NewLines | Out-Null
+                    $exitCode = $script:p.ExitCode
+                    $script:log.Enqueue("[scenario] normal-stop exit-code=$exitCode")
+                    if ($exitCode -ne 0) { Write-Host "  FAIL: server exited with $exitCode" -ForegroundColor Red; $failures++ }
+                }
                 Start-Sleep -Milliseconds 300
                 Get-NewLines | Out-Null
             }
@@ -847,6 +897,13 @@ try {
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
     Get-NewLines | Out-Null
     $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
+}
+if ($RequiredMmcCount) {
+    # Lazy registration may fail after the host logged the aggregate load count.
+    foreach ($line in ($script:all -match 'moddedmc: \S+(: registration failed| failed to register)')) {
+        Write-Host "  FAIL: $line" -ForegroundColor Red
+        $failures++
+    }
 }
 foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script:all.ToArray())) {
     Write-Host "  FAIL: bot $command (no successful acknowledgement)" -ForegroundColor Red

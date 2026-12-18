@@ -477,8 +477,11 @@ pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !ctx.main_hand || ctx.with_item || ctx.sneaking {
         return None;
     }
-    // The built-in creative motor does not require a wrench in the release.
-    if !matches!(crate::states()?.kind(ctx.state), Some(Kind::Motor(_))) {
+    // These released Create value boxes are also openable with an empty hand.
+    if !matches!(
+        crate::states()?.kind(ctx.state),
+        Some(Kind::Motor(_) | Kind::WeightedEjector(_))
+    ) {
         return None;
     }
     open(

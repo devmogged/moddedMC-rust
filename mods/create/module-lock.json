@@ -10,6 +10,20 @@
         "factory-rules.json": "b1cd733714b11593a0f967ad5c8e83a7979cb1f7adb229dd81051200ed2397b1"
       },
       "sha256": "ec62df9922ffcbbf450b5bb79f7442bd9609d6ef196b9391df560ed58b02df97"
+    },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "e2652e302699a714d0702d638a3fe674243c4806d746e20c1d04325f48dae457"
+      },
+      "sha256": "d6ea30f796575ef745992bc18d8e08011c24578e88ac4fc1d61c22b343b2c599"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
+      },
+      "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
     }
   },
   "package": "create",

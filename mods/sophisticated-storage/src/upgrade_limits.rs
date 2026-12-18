@@ -106,6 +106,9 @@ fn group(item: &Compound) -> Option<&'static str> {
     if stack_upgrades::factor(item).is_some() {
         return Some(STACK_GROUP);
     }
+    if crate::jukebox::Tier::of(filters::item_id(item)?).is_some() {
+        return Some("jukebox_upgrades");
+    }
     filters::item_id(item)
         .filter(|id| crate::cooking::kind(id).is_some())
         .map(|_| "furnace_upgrades")

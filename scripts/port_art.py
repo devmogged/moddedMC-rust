@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import port_model_report
+import port_obj_art
 import port_rig_art
 import port_screen_art
 import port_sign_art
@@ -16,6 +17,10 @@ from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, saf
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
 COMPASS_FRAMES = tuple(f"minecraft:item/compass_{n:02}" for n in range(32))
+DISPLAY_CONTEXTS = frozenset({
+    "none", "thirdperson_lefthand", "thirdperson_righthand", "firstperson_lefthand",
+    "firstperson_righthand", "head", "gui", "ground", "fixed", "on_shelf",
+})
 
 
 class ClientAssets:
@@ -95,9 +100,14 @@ def namespaces(archive):
     return {name.split("/", 2)[1] for name in names if name.startswith("assets/")}
 
 
-def resolve(report, sources, dependencies, library):
+def resolve(report, sources, dependencies, library, *, explicit_models=()):
     """Match the host's exact shipped-file lookup, then its first JAR per namespace."""
-    pending = sorted(set(roots(report)), reverse=True)
+    initial = set(roots(report))
+    for model in explicit_models:
+        if not (path := location(model)):
+            raise ValueError("expected an explicit non-vanilla model root")
+        initial.add(path)
+    pending = sorted(initial, reverse=True)
     if not pending:
         return []
     shipped = {}
@@ -163,6 +173,25 @@ def resolve(report, sources, dependencies, library):
     return selected
 
 
+def check_display_context(node, cases):
+    """Reject selectors the host would silently replace with the registered icon."""
+    if (node.keys() != {"type", "property", "cases", "fallback"}
+            or not 1 <= len(cases) <= len(DISPLAY_CONTEXTS)):
+        raise ValueError("display_context requires a selector with cases and a fallback")
+    seen = set()
+    for case in cases:
+        if case.keys() != {"when", "model"}:
+            raise ValueError("display_context cases require when and model")
+        when = case["when"]
+        contexts = [when] if isinstance(when, str) else when
+        if not isinstance(contexts, list) or not 1 <= len(contexts) <= len(DISPLAY_CONTEXTS):
+            raise ValueError("invalid display_context case")
+        for context in contexts:
+            if not isinstance(context, str) or context not in DISPLAY_CONTEXTS or context in seen:
+                raise ValueError(f"invalid or repeated display_context: {context!r}")
+            seen.add(context)
+
+
 def model_ids(node, depth=0):
     """Visit every branch. A selector's property, tint or case value is not a model ID."""
     if depth > 64 or not isinstance(node, dict) or not isinstance(node.get("type"), str):
@@ -183,6 +212,8 @@ def model_ids(node, depth=0):
         cases = node.get("cases" if kind == "select" else "entries")
         if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
             raise ValueError(f"invalid {kind} branches")
+        if kind == "select" and node.get("property") == "minecraft:display_context":
+            check_display_context(node, cases)
         children = [case.get("model") for case in cases]
         if "fallback" in node:
             children.append(node["fallback"])
@@ -200,6 +231,29 @@ def item_models(node, client=None):
     for model in model_ids(node):
         if name := location(model, client=client):
             yield name
+
+
+def fluid_sprite_roots(assets, resources, read, served, client):
+    """Follow virtual fluid sprites to the same block-atlas aliases as the host."""
+    roots = {}
+    for path in sorted(assets.glob("*/moddedmc/fluid_sprites.json")):
+        name = path.relative_to(resources).as_posix()
+        namespace = path.parent.parent.name
+        entries = decode(read(name, definition=True), name)[0]
+        if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
+            raise ValueError(f"invalid fluid sprite catalog {name}")
+        for sprite in entries:
+            if not isinstance(sprite, str) or not sprite.startswith(namespace + ":"):
+                raise ValueError(f"invalid fluid sprite namespace in {name}")
+            texture = sprite.split(":", 1)[1]
+            if served and not texture.startswith("block/"):
+                texture = f"block/moddedmc/fluid/{texture}"
+            target = location(f"{namespace}:{texture}", "textures", ".png", client=client)
+            if target is not None:
+                if target in roots:
+                    raise ValueError(f"duplicate fluid sprite in {name}: {target}")
+                roots[target] = name
+    return roots
 
 
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
@@ -220,6 +274,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
     active = set()
     size = 0
     parts = 0
+    obj_parts = 0
+    obj_items = 0
     roots = {}
     screen_roots, recipes = {}, {}
     chest_catalog = {}
@@ -339,6 +395,10 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     try:
                         if display and isinstance(part, str):
                             part = {"model": {"type": "minecraft:model", "model": part}}
+                        if display and isinstance(part, dict) and "obj" in part:
+                            port_obj_art.check(part, path.parent.parent.name, key, read, visit, served, client)
+                            obj_parts += 1
+                            continue
                         if not isinstance(part, dict) or "obj" in part:
                             raise ValueError("unsupported display part")
                         if served:
@@ -351,9 +411,15 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                             roots[root] = f"{name} {key}"
                     except ValueError as error:
                         raise ValueError(f"{name} {key}: {error}") from error
+        if assets is not None and not only_registered:
+            for path in sorted(assets.glob("*/moddedmc/item_meshes.json")):
+                obj_items += port_obj_art.check_items(path.parent.parent.name, read, visit, served, client)
         for value in models:
             if root := location(value, client=client):
                 roots[root] = "--model"
+        virtual_fluids = (fluid_sprite_roots(assets, resources, read, served, client)
+                          if assets is not None and not only_registered else {})
+        roots.update(virtual_fluids)
         if screens:
             screen_roots, recipes = port_screen_art.roots(resources, read)
             if not screen_roots:
@@ -431,6 +497,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                         for _, descriptor in descriptors:
                             port_rig_art.check(descriptor, read, visit, served, files, client)
                         rigs[key] = [model for model, _ in descriptors]
+                    if only_registered and key in row["items"]:
+                        obj_items += port_obj_art.check_items(ns, read, visit, served, client, selected=path)
                     roots.update(dict.fromkeys(names, key))
                     if (not chest and ids and all(value.startswith("minecraft:") for value in ids)
                             and key not in row["special"] and key not in rigs):
@@ -448,6 +516,12 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                     review[key] = str(error)
     report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
                   staged=len(files), bytes=sum(map(len, files.values())))
+    if virtual_fluids:
+        report["virtual_fluid_sprites"] = len(virtual_fluids)
+    if obj_parts:
+        report["obj_display_parts"] = obj_parts
+    if obj_items:
+        report["obj_items"] = obj_items
     if client:
         report["client"] = client.identity
     if screens:

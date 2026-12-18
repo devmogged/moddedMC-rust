@@ -7,7 +7,7 @@ use moddedmc_api::{
 };
 
 use crate::galena::{
-    GALENA, Material, Variant, register_block, slabs, stair_variants, whole_block,
+    GALENA, Material, Variant, register_passive_block, slabs, stair_variants, whole_block,
 };
 
 const LIMESTONE: Material = material(
@@ -325,7 +325,7 @@ pub(crate) fn register(
         items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     let register =
         |registry: &mut Registry<'_>, path: &str, name: &str, variants: &[Variant], material| {
-            register_block(
+            register_passive_block(
                 content,
                 physics,
                 registry,
@@ -445,7 +445,7 @@ pub(crate) fn register(
                     format!("{stripped}_horizontal"),
                 ),
             ] {
-                register_block(
+                register_passive_block(
                     content,
                     physics,
                     registry,
@@ -500,7 +500,7 @@ pub(crate) fn register(
         y,
         ..whole_block(chiseled, "minecraft:stone")
     });
-    register_block(
+    register_passive_block(
         content,
         physics,
         registry,
@@ -602,7 +602,7 @@ pub(crate) fn register(
         ),
     ] {
         let variants = axis_variants(path, model);
-        register_block(
+        register_passive_block(
             content,
             physics,
             registry,
@@ -735,17 +735,7 @@ pub(crate) fn register(
         defaults.set(registry, &format!("alexscaves:{path}"), &food.defaults()?)?;
     }
 
-    for (path, name) in [("pearl", "Pearl"), ("toxic_paste", "Toxic Paste")] {
-        items.add_item(
-            registry,
-            &Item {
-                id: &format!("alexscaves:{path}"),
-                display_name: name,
-                carrier: "minecraft:paper",
-                model: &format!("alexscaves:item/{path}"),
-            },
-        )?;
-    }
+    crate::release_item_catalog::register(registry, items)?;
 
     let item_defaults =
         items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

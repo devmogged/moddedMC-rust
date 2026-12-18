@@ -326,6 +326,7 @@ CRAFT_MENUS = {
         "bot use 4 152 3 north", "bot expect inventory-within 10 menu 90",
     )),
 }
+CRAFT_MARKER = "minecraft:barrier"
 
 
 def feeder_steps(grid, output, count, menu):
@@ -369,9 +370,9 @@ def feeder_steps(grid, output, count, menu):
     return steps
 
 
-def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE):
+def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE, *, debit=None):
     steps = ["", f"# {name}", "cmd clear crafter",
-             "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
+             f"cmd item replace entity crafter hotbar.8 with {CRAFT_MARKER}"]
     for slot, stack in grid.items():
         steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
     if menu is FEEDER:
@@ -404,6 +405,11 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph, menu=TABLE):
         f"await-cmd 10 ^Found {count} matching item && clear crafter {output} 0",
         "bot inventory-close", r"await 10 \[bot\] did: inventory-close",
     ])
+    if debit is not None:
+        # Closing the menu returns the remaining grid contents to the player.
+        # Count them after the server acknowledges the close, not in a carrier slot.
+        from port_craft_debit import checks
+        steps.extend(checks(debit, marker=CRAFT_MARKER))
     return steps
 
 
@@ -411,6 +417,10 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     target = getattr(args, "craft_at", None)
     menu = CRAFT_MENUS[target] if target else TABLE
+    debit_policy = None
+    if getattr(args, "craft_debit", False):
+        from port_craft_debit import Remainders
+        debit_policy = Remainders(release, args.craft_remainder)
     package = "storagenetwork" if menu is FEEDER else target
     if package and package not in mods:
         mods.insert(0, package)
@@ -565,15 +575,19 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 cases.append(case)
                 continue
             grids, output, count, serializer = crafting_cases(name, value, tags, loader)
+            if debit_policy is not None and serializer:
+                raise ValueError("crafting debit requires a plain shaped or shapeless recipe")
+            grids = [(grid, variation, debit_policy.expectations(grid, output, count) if debit_policy else None)
+                     for grid, variation in grids]
         except ValueError as error:
             if not args.partial:
                 raise ValueError(f"{name}: {error}") from error
             skipped.append({"path": name, "reason": str(error)})
             continue
-        for grid, variation in grids:
+        for grid, variation, debit in grids:
             if loader and len(cases) + len(matched) >= MAX_CRAFTS:
                 raise ValueError(f"more than {MAX_CRAFTS} crafting cases, narrow the selection")
-            steps = crafting_steps(name, grid, output, count, recipe_id, args.polymorph, menu)
+            steps = crafting_steps(name, grid, output, count, recipe_id, args.polymorph, menu, debit=debit)
             if prior is not None:
                 index = len(cases) + len(matched)
                 if index >= len(prior) or prior[index][0] != case_inputs(steps):
@@ -585,6 +599,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 # The two player commands each cost 20 ticks on a default server.
                 lines.append("wait 2")
             entry = {"path": name, "inputs": grid, "output": output, "count": count}
+            if debit is not None:
+                entry.update(debit)
             if target:
                 entry["menu"] = target
             if variation:
@@ -601,6 +617,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         raise ValueError("no supported recipes in selection")
     if unused := aliases.keys() - used:
         raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
+    if debit_policy:
+        debit_policy.check_used(cases)
     if smith:
         lines.extend(smithing_steps(cases, args.polymorph))
     if args.stonecut:

@@ -11,7 +11,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ENTITIES, ITEMS, STACKS, STONE, StateIds,
+    CRAFTING, ENTITIES, ITEMS, STACKS, STONE, StateIds,
     belt_inventory::{count, with_count},
     kinetics::{Kind, Kinetics},
     processing_recipes::{Process, RecipeBook},
@@ -74,6 +74,7 @@ pub struct Millstone {
     timer: i32,
     input: Option<Value>,
     output: [Option<Value>; OUTPUT_SLOTS],
+    pending_output: Vec<Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,6 +83,8 @@ pub struct MillstoneData {
     timer: i32,
     input_inventory: InventoryData,
     output_inventory: InventoryData,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_output: Vec<Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -138,6 +141,7 @@ impl Millstone {
             timer: data.timer,
             input,
             output: data.output_inventory.load(),
+            pending_output: data.pending_output,
         }
     }
 
@@ -146,6 +150,7 @@ impl Millstone {
             timer: self.timer,
             input_inventory: InventoryData::save(std::slice::from_ref(&self.input)),
             output_inventory: InventoryData::save(&self.output),
+            pending_output: self.pending_output.clone(),
         }
     }
 
@@ -200,10 +205,10 @@ impl Millstone {
         result
     }
 
-    fn insert_output(&mut self, product: Value, capacity: i32) {
-        let mut remaining = count(&product);
+    fn insert_output(&mut self, product: &Value, capacity: i32) -> Option<Value> {
+        let mut remaining = count(product);
         for slot in self.output.iter_mut().flatten() {
-            if with_count(slot, 1) == with_count(&product, 1) {
+            if with_count(slot, 1) == with_count(product, 1) {
                 let held = count(slot);
                 let moved = remaining.min((capacity - held).max(0));
                 remaining -= moved;
@@ -215,13 +220,36 @@ impl Millstone {
                 break;
             }
             let moved = capacity.min(remaining);
-            *slot = Some(with_count(&product, moved));
+            *slot = Some(with_count(product, moved));
             remaining -= moved;
         }
+        (remaining > 0).then(|| with_count(product, remaining))
+    }
+
+    fn flush_pending(&mut self, capacity: impl Fn(&Value) -> i32) -> bool {
+        let mut progressed = false;
+        let planned = std::mem::take(&mut self.pending_output);
+        for product in planned {
+            let left = self.insert_output(&product, capacity(&product));
+            if let Some(left) = left {
+                progressed |= left != product;
+                self.pending_output.push(left);
+            } else {
+                progressed = true;
+            }
+        }
+        progressed
     }
 
     fn tick(&mut self, speed: f32, recipes: &RecipeBook) -> bool {
-        if speed == 0.0 || self.output.iter().flatten().any(|item| count(item) == 64) {
+        if speed == 0.0 {
+            return false;
+        }
+        if !self.pending_output.is_empty() {
+            // Exact rolled stacks, not a second execution of the recipe.
+            return self.flush_pending(max_count);
+        }
+        if self.output.iter().flatten().any(|item| count(item) == 64) {
             return false;
         }
         if self.timer > 0 {
@@ -230,12 +258,17 @@ impl Millstone {
                 && let Some(item) = &self.input
                 && let Some(recipe) = recipes.find(Process::Milling, item)
             {
+                let remainder = fastnbt::to_bytes(&with_count(item, 1))
+                    .ok()
+                    .and_then(|input| CRAFTING.get()?.remainder(&input))
+                    .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+                    .filter(|item| count(item) > 0);
+                let mut products = recipe.roll_results(1);
+                products.extend(remainder);
                 let remaining = count(item) - 1;
                 self.input = (remaining > 0).then(|| with_count(item, remaining));
-                for result in recipe.roll_results(1) {
-                    let max = max_count(&result);
-                    self.insert_output(result, max);
-                }
+                self.pending_output = products;
+                self.flush_pending(max_count);
             }
             return true;
         }
@@ -254,6 +287,7 @@ impl Millstone {
             .input
             .into_iter()
             .chain(self.output.into_iter().flatten())
+            .chain(self.pending_output)
         {
             if let Ok(bytes) = fastnbt::to_bytes(&item) {
                 stacks.spawn(world, center(pos), [0.0, 0.1, 0.0], &bytes);
@@ -413,4 +447,33 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         be.dirty |= take_landed_items(world, pos, millstone, &recipes);
     }
     kinetics.recycle_positions(positions);
+}
+
+#[test]
+fn millstone_persists_rolled_overflow_without_reprocessing() {
+    let copper = fastnbt::nbt!({"id": "minecraft:copper_ingot", "count": 63i32});
+    let product = fastnbt::nbt!({"id": "minecraft:copper_ingot", "count": 3i32});
+    let bucket = fastnbt::nbt!({"id": "minecraft:bucket", "count": 1i32});
+    let mut machine = Millstone::default();
+    machine.output.fill(Some(
+        fastnbt::nbt!({"id": "minecraft:stone", "count": 64i32}),
+    ));
+    machine.output[0] = Some(copper);
+    machine.pending_output = vec![product, bucket.clone()];
+    assert!(machine.flush_pending(|_| 64));
+    assert_eq!(machine.output[0].as_ref().map(count), Some(64));
+    assert_eq!(
+        machine.pending_output.iter().map(count).collect::<Vec<_>>(),
+        vec![2, 1]
+    );
+    let saved = fastnbt::to_bytes(&machine.save()).unwrap();
+    let mut restored = Millstone::load(fastnbt::from_bytes(&saved).unwrap());
+    assert!(!restored.flush_pending(|_| 64));
+    restored.output[1] = None;
+    restored.output[2] = None;
+    assert!(restored.flush_pending(|_| 64));
+    assert!(restored.pending_output.is_empty());
+    assert_eq!(restored.output[1].as_ref().map(count), Some(2));
+    assert_eq!(restored.output[2].as_ref(), Some(&bucket));
+    assert!(!restored.flush_pending(|_| 64));
 }

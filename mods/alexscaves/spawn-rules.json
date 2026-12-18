@@ -1,4 +1,8 @@
 {
+  "alexscaves:teletor": { "from_release": true },
+  "alexscaves:boundroid": { "from_release": true },
+  "alexscaves:brainiac": { "from_release": true },
+  "alexscaves:nucleeper": { "from_release": true },
   "alexscaves:ferrouslime": { "from_release": true },
   "alexscaves:lanternfish": { "from_release": true },
   "alexscaves:trilocaris": {

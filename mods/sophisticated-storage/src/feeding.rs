@@ -17,12 +17,11 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API,
     blocks::storage,
     double_chests::Container,
     filters,
-    inventory::{Compound, decode_stack, stack_limit},
-    pages, stack_upgrades,
+    inventory::{Compound, decode_stack},
+    stack_upgrades,
 };
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:feeding_upgrade";
@@ -236,8 +235,6 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
         return Some(false);
     }
     let slots = filters::item_slots(filters::slot_count(filters::item_id(upgrade)?)?, settings);
-    let native = interaction::require_durable_consumable().ok()?;
-    let transaction = interaction::require_placed_consumable_cells().ok()?;
     for index in inventory.occupied().map(|slot| slot as usize) {
         let Some((_, bytes)) = inventory.preview(index) else {
             continue;
@@ -258,42 +255,17 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
         {
             continue;
         }
-        let Some(use_info) = native.describe(&bytes) else {
-            continue;
-        };
-        let mut updated = inventory.clone();
-        if updated.take_one(index, Some(&bytes)).is_none() {
-            continue;
-        }
-        let mut return_container = false;
-        if !use_info.remainder.is_empty() {
-            let Some(info) = API.get()?.stacks.info(&use_info.remainder) else {
-                continue;
-            };
-            let limit = stack_limit(
-                stack_upgrades::base_limit(container.storage, updated.entity_data()),
-                &use_info.remainder,
-                info.max_count,
-            );
-            // A failed insert can still have filled a partial stack. Return
-            // the whole container through the player ledger in that case.
-            let mut stored = updated.clone();
-            if crate::shulkers::accepts(container.storage, &use_info.remainder)
-                && stored.insert(&use_info.remainder, limit).is_some()
-            {
-                updated = stored;
-            } else {
-                return_container = true;
-            }
-        }
-        if container.commit_with(updated, |cells| {
-            transaction.finish(world, entity, &bytes, cells, return_container)
-        }) {
-            container.update_comparators(world);
-            pages::schedule_refresh(world, pos);
-            if container.storage.is_limited() {
-                crate::limited_visual::changed(world, pos);
-            }
+        if crate::consumable::settle(
+            world,
+            &container,
+            &inventory,
+            index,
+            entity,
+            &bytes,
+            crate::consumable::Remainder::FoodPlayerFallback,
+        )
+        .is_some()
+        {
             return Some(
                 inspection
                     .hunger(entity)

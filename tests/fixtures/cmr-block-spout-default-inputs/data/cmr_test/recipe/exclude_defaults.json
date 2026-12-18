@@ -1,0 +1,32 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "type": "neoforge:tag",
+      "tag": "cmr_test:lava",
+      "amount": 250
+    },
+    {
+      "type": "neoforge:difference",
+      "base": {
+        "item": "minecraft:stripped_oak_log"
+      },
+      "subtracted": {
+        "type": "neoforge:components",
+        "items": [
+          "minecraft:stripped_oak_log"
+        ],
+        "components": {
+          "minecraft:max_stack_size": 64
+        }
+      }
+    }
+  ],
+  "results": [
+    {
+      "item": {
+        "id": "minecraft:stripped_spruce_log"
+      }
+    }
+  ]
+}

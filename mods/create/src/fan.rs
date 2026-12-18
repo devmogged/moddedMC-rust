@@ -557,15 +557,7 @@ impl AirCurrent {
                     {
                         let distance = (view.position[axis] - near) * direction[axis];
                         let catalyst = || self.catalyst(world, &kind, distance);
-                        process_entity(
-                            world,
-                            entity,
-                            &kind,
-                            recipes,
-                            catalyst,
-                            view.position,
-                            motion,
-                        );
+                        process_entity(entity, &kind, recipes, catalyst, motion);
                     }
                     true
                 })
@@ -605,19 +597,17 @@ struct EntityProcessingTimer {
 }
 
 fn process_entity(
-    world: World<'_>,
     entity: Entity<'_>,
     kind: &FanProcessingType,
     recipes: &RecipeBook,
     catalyst: impl Fn() -> Option<Catalyst>,
-    pos: [f64; 3],
     motion: [f64; 3],
 ) {
     let Some(stacks) = STACKS.get() else { return };
-    let Some(item) = stacks
-        .entity_stack(entity)
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-    else {
+    let Some((source, item)) = stacks.entity_stack(entity).and_then(|bytes| {
+        let item = fastnbt::from_bytes::<Value>(&bytes).ok()?;
+        Some((bytes, item))
+    }) else {
         return;
     };
     let mut data = entity
@@ -645,26 +635,36 @@ fn process_entity(
         kind: kind.clone(),
         time: saved_time,
     });
-    if let Ok(bytes) = fastnbt::to_bytes(&data) {
-        entity.set_data("create", &bytes);
+    let Ok(timer_bytes) = fastnbt::to_bytes(&data) else {
+        return;
+    };
+    if !complete {
+        entity.set_data("create", &timer_bytes);
+        return;
     }
-    if complete && let Some(products) = kind.process(recipes, &item, catalyst().as_ref()) {
-        let mut products = products.into_iter();
-        let Some(first) = products.next() else {
-            stacks.set_entity_stack(entity, &[]);
-            return;
-        };
-        let Ok(bytes) = fastnbt::to_bytes(&first) else {
-            return;
-        };
-        if !stacks.set_entity_stack(entity, &bytes) {
-            return;
-        }
-        for product in products {
-            if let Ok(bytes) = fastnbt::to_bytes(&product) {
-                stacks.spawn(world, pos, motion, &bytes);
-            }
-        }
+    let Some(products) = kind.process(recipes, &item, catalyst().as_ref()) else {
+        entity.set_data("create", &timer_bytes);
+        return;
+    };
+    let Ok(products) = products
+        .iter()
+        .map(fastnbt::to_bytes)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return;
+    };
+    let Ok(outputs) = moddedmc_api::stacks::require_ground_item_outputs() else {
+        return;
+    };
+    let mut products = products.iter().map(Vec::as_slice);
+    let first = products.next().unwrap_or_default();
+    let drops: Vec<_> = products.map(|product| (product, motion)).collect();
+    // Settle the first output in the original live entity with every remaining
+    // drop from one exact source stack. Keep the release's completed timer
+    // marker on the source, even if the host refuses this single payout.
+    // Timer metadata itself is not part of the host output transaction.
+    if entity.set_data("create", &timer_bytes) {
+        outputs.replace(entity, &source, first, &drops);
     }
 }
 

@@ -11,6 +11,13 @@
       },
       "sha256": "fd2298e836e16a20aa13b4b3e03406d8a24caefeb6b6b2119dbb21fe8f52a895"
     },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "85806a6e466fa4bfcc5c12a0ca5cf5b9942f65e8f72e4195396e256b401380c6"
+      },
+      "sha256": "9e65b237108ca979f77d11ab8b4c2dc3c4a8c5c050e4fbe785bdef00b941b50a"
+    },
     "colors": {
       "path": "release-egg-colors.json",
       "rules": {},
@@ -37,6 +44,13 @@
         "goal-rules.json": "a1ea5b0fedeb188b183302f8788d0a7df7b228b7a7e04f4fad6c2c973412032f"
       },
       "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "a3340cf2034989ee9498d6fbe29431ba1253de6e5bb130914b595e2d8165db9d"
+      },
+      "sha256": "02d6983299644239de0b6e52e9639d422431b95f51e3a0e5aa90da3a222b9f48"
     },
     "sound": {
       "path": "src/release_sounds.rs",

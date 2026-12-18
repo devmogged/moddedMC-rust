@@ -1,0 +1,37 @@
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+botstart chemist
+await 25 \[bot\] joined as chemist
+bot physics manual
+cmd gamemode survival chemist
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1028 104 1028 1032 108 1032 minecraft:smooth_stone
+cmd fill 1030 105 1030 1030 107 1030 minecraft:air
+cmd fill 1032 105 1030 1032 107 1030 minecraft:air
+cmd tp chemist 1032.5 105 1030.5
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 8 following entity data: 20f$ && data get entity chemist Health
+cmd item replace entity chemist armor.feet with minecraft:leather_boots
+cmd setblock 1030 105 1030 alexscaves:acid
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 5 following entity data: 19\.9[0-9]*f$ && data get entity chemist Health
+cmd tp chemist 1032.5 105 1030.5
+await 10 \[bot\] teleported to .*1032\.5.*1030\.5
+cmd item replace entity chemist armor.feet with minecraft:air
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 8 following entity data: 20f$ && data get entity chemist Health
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 8 following entity data: (?:19(?:\.[0-5][0-9]*)?|1[0-8](?:\.\d+)?)f$ && data get entity chemist Health
+cmd tp chemist 1032.5 105 1030.5
+await 10 \[bot\] teleported to .*1032\.5.*1030\.5
+cmd item replace entity chemist armor.feet with minecraft:leather_boots[minecraft:unbreakable={}]
+await 8 Replaced a slot on chemist
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 8 following entity data: 20f$ && data get entity chemist Health
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 8 following entity data: (?:19(?:\.[0-5][0-9]*)?|1[0-8](?:\.\d+)?)f$ && data get entity chemist Health
+bot quit
+stop

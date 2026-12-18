@@ -26,12 +26,32 @@ pub(crate) const SPAWNS: &[Spawn<'static>] = &[
         carrier_rules: false,
     },
     Spawn {
+        kind: "alexscaves:boundroid",
+        biomes: "alexscaves:magnetic_caves",
+        category: SpawnCategory::Monster,
+        weight: 350,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::OnGroundDefaultMob,
+        carrier_rules: false,
+    },
+    Spawn {
         kind: "alexscaves:ferrouslime",
         biomes: "alexscaves:magnetic_caves",
         category: SpawnCategory::Monster,
         weight: 200,
         min_count: 1,
         max_count: 2,
+        location: SpawnLocation::OnGroundDefaultMob,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:teletor",
+        biomes: "alexscaves:magnetic_caves",
+        category: SpawnCategory::Monster,
+        weight: 225,
+        min_count: 1,
+        max_count: 1,
         location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
@@ -43,6 +63,26 @@ pub(crate) const SPAWNS: &[Spawn<'static>] = &[
         min_count: 1,
         max_count: 2,
         location: SpawnLocation::InWater,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:brainiac",
+        biomes: "alexscaves:toxic_caves",
+        category: SpawnCategory::Monster,
+        weight: 160,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::OnGroundDefaultMob,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:nucleeper",
+        biomes: "alexscaves:toxic_caves",
+        category: SpawnCategory::Monster,
+        weight: 45,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     Spawn {
@@ -81,11 +121,15 @@ pub(crate) fn register(
 #[rustfmt::skip]
 pub(crate) fn allows(world: content::World<'_>, spawn: &mobs::SpawnCheck<'_>) -> bool {
     match spawn.kind {
+        "alexscaves:boundroid" => world.monster_spawn_dark(spawn.position) == Some(true),
+        "alexscaves:brainiac" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:ferrouslime" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:lanternfish" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(30))
             && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
+        "alexscaves:nucleeper" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:radgill" => world.fluid_id(spawn.position).is_some_and(|id| matches!(id.as_str(), "alexscaves:acid" | "alexscaves:acid_flowing")),
         "alexscaves:sweetish_fish" => world.fluid_id(spawn.position).is_some_and(|id| matches!(id.as_str(), "alexscaves:purple_soda" | "alexscaves:purple_soda_flowing")),
+        "alexscaves:teletor" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:trilocaris" => world.sea_level().is_some_and(|level| spawn.position.y < level)
             && !world.can_see_sky(spawn.position)
             && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id)))

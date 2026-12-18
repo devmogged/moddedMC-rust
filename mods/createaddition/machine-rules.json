@@ -1,0 +1,10 @@
+{
+  "rust_module": "charging",
+  "book": "Book",
+  "loader": "items",
+  "return_generation": true,
+  "types": [
+    "createaddition:charging"
+  ],
+  "codec": "charging"
+}

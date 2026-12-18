@@ -27,6 +27,13 @@ ignored `cache/`; the launcher must reject paths outside it, including links
 that escape. The launcher is a long-running foreground supervisor, so spawn it
 as an owned child with captured stdout/stderr. It uses the pinned Loom toolchain
 and JDK, an offline profile, and `RunDir/game` as game directory, not `.minecraft`.
+For a provisioned offline validation, set `MMC_CLIENT_OFFLINE=1` in the harness
+process and `GRADLE_USER_HOME` to the approved isolated cache. The stock
+launcher then requires the already installed checksum-pinned distribution and
+uses Gradle's `--offline` for both tasks. It does not provision missing files.
+Do not point this mode at a personal Gradle home or assume the game profile
+alone prevents dependency resolution.
+
 The client writes `RunDir/ready.json` atomically once it can accept commands:
 `{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
 The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.

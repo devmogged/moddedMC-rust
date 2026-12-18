@@ -8,106 +8,6 @@ use moddedmc_api::{
     items::{self, Item, ItemDefaults, Items},
 };
 
-const ITEMS: [(&str, &str, &str, &str); 16] = [
-    (
-        "createaddition:electrum_ingot",
-        "Electrum Ingot",
-        "minecraft:gold_ingot",
-        "createaddition:item/electrum_ingot",
-    ),
-    (
-        "createaddition:electrum_nugget",
-        "Electrum Nugget",
-        "minecraft:gold_nugget",
-        "createaddition:item/electrum_nugget",
-    ),
-    (
-        "createaddition:electrum_sheet",
-        "Electrum Sheet",
-        "minecraft:iron_ingot",
-        "createaddition:item/electrum_sheet",
-    ),
-    (
-        "createaddition:zinc_sheet",
-        "Zinc Sheet",
-        "minecraft:iron_ingot",
-        "createaddition:item/zinc_sheet",
-    ),
-    // All of these are plain Item::new in CAItems.
-    (
-        "createaddition:diamond_grit",
-        "Diamond Grit",
-        "minecraft:gunpowder",
-        "createaddition:item/diamond_grit",
-    ),
-    (
-        "createaddition:copper_wire",
-        "Copper Wire",
-        "minecraft:iron_ingot",
-        "createaddition:item/copper_wire",
-    ),
-    (
-        "createaddition:iron_wire",
-        "Iron Wire",
-        "minecraft:iron_ingot",
-        "createaddition:item/iron_wire",
-    ),
-    (
-        "createaddition:gold_wire",
-        "Gold Wire",
-        "minecraft:iron_ingot",
-        "createaddition:item/gold_wire",
-    ),
-    (
-        "createaddition:electrum_wire",
-        "Electrum Wire",
-        "minecraft:iron_ingot",
-        "createaddition:item/electrum_wire",
-    ),
-    (
-        "createaddition:copper_rod",
-        "Copper Rod",
-        "minecraft:stick",
-        "createaddition:item/copper_rod",
-    ),
-    (
-        "createaddition:iron_rod",
-        "Iron Rod",
-        "minecraft:stick",
-        "createaddition:item/iron_rod",
-    ),
-    (
-        "createaddition:gold_rod",
-        "Gold Rod",
-        "minecraft:stick",
-        "createaddition:item/gold_rod",
-    ),
-    (
-        "createaddition:electrum_rod",
-        "Electrum Rod",
-        "minecraft:stick",
-        "createaddition:item/electrum_rod",
-    ),
-    (
-        "createaddition:brass_rod",
-        "Brass Rod",
-        "minecraft:stick",
-        "createaddition:item/brass_rod",
-    ),
-    (
-        "createaddition:cake_base",
-        "Cake Base",
-        "minecraft:paper",
-        "createaddition:item/cake_base",
-    ),
-    (
-        "createaddition:cake_base_baked",
-        "Baked Cake Base",
-        "minecraft:paper",
-        "createaddition:item/cake_base_baked",
-    ),
-];
-
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEM_API: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
@@ -187,18 +87,7 @@ impl Mod for CreateAddition {
         crate::shocking::register(registry)?;
         crate::capacitor::publish(registry)?;
         let items = ITEM_API.get().ok_or(RegistrationError::InvalidDefinition)?;
-        for &(id, display_name, carrier, model) in &ITEMS {
-            // All source entries are plain Item::new with 64-stack defaults.
-            items.add_item(
-                registry,
-                &Item {
-                    id,
-                    display_name,
-                    carrier,
-                    model,
-                },
-            )?;
-        }
+        crate::release_item_catalog::register(registry, *items)?;
         // Both release fluids have native world levels and distinct bucket identities.
         let native_fluids = moddedmc_api::fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
