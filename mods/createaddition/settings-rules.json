@@ -1,0 +1,9 @@
+{
+  "owner": "com/mrh0/createaddition/config/CommonConfig",
+  "ranged_static_specs": {
+    "ALTERNATOR_EFFICIENCY": {
+      "path": ["alternator", "generator_efficiency"],
+      "rule": ["f64", 0.01, 1.0]
+    }
+  }
+}

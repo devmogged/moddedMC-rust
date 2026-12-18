@@ -7,9 +7,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "911d16109a951f62a21403e6dea884bf400a61fe8a3c2a388d806775934e0c73"
+        "layouts-rules.json": "136dcc653cfefd39273b5257bd740936fe441a5f8950a80e913d0fdc79841e4b"
       },
-      "sha256": "c816f42ec63e5ff7825d4a34df81945524adcb3f0f554ea573d347a5360907f4"
+      "sha256": "a2682ceec4431190ed19d57c0e9de9b0824b820a60b1d9821530bded32d13cce"
     }
   },
   "package": "storagenetwork",

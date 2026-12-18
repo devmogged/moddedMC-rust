@@ -1,0 +1,131 @@
+# Real paid equipped and cosmetic clear/drop/reset, with closed-menu operator edits.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/curios-grants.json curios/curios.json
+world-file ../fixtures/curios-test-slots/pack.mcmeta datapacks/curios-test-slots/pack.mcmeta
+world-file ../fixtures/curios-test-slots/data/curios_test/curios/entities/player.json datapacks/curios-test-slots/data/curios_test/curios/entities/player.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/charm.json datapacks/curios-test-slots/data/curios/tags/item/charm.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/back.json datapacks/curios-test-slots/data/curios/tags/item/back.json
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd curios set charm TestClient 2
+expect Curios slots for TestClient: charm = 2$
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={custody:11},minecraft:custom_name="Clear equipment"]
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={custody:12},minecraft:custom_name="Clear cosmetic"]
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Clear equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client-step 8 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/title","equals":"Curios (Cosmetic)"}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Clear cosmetic"}
+client-step 8 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect No items were found on player TestClient$
+cmd curios drop TestClient nonexistent
+expect Curios operator edit refused$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Clear equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Clear cosmetic"}
+client-step 8 close_screen
+cmd curios clear TestClient charm
+expect Curios inventory cleared for TestClient$
+cmd curios add charm TestClient 0
+expect Curios slots for TestClient: charm = 2$
+cmd execute unless data entity TestClient {Inventory:[{id:"minecraft:emerald"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_CLIENT_CLEAR_NO_PAYOUT
+expect \[Server\] CURIOS_CLIENT_CLEAR_NO_PAYOUT$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screenshot {"name":"curios-clear-keeps-capacity"}
+client-step 8 close_screen
+
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={custody:21},minecraft:custom_name="Drop equipment"]
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={custody:22},minecraft:custom_name="Drop cosmetic"]
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Drop equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client-step 8 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Drop cosmetic"}
+client-step 8 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect No items were found on player TestClient$
+cmd gamemode spectator TestClient
+cmd execute if entity @a[name=TestClient,gamemode=spectator] run say CURIOS_CLIENT_DROP_OBSERVER_READY
+expect \[Server\] CURIOS_CLIENT_DROP_OBSERVER_READY$
+cmd curios drop TestClient charm
+expect Curios dropped for TestClient: 2$
+tick 20
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:21}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:22}}}}] run say CURIOS_CLIENT_DROP_TWO_MARKED
+expect \[Server\] CURIOS_CLIENT_DROP_TWO_MARKED$
+cmd gamemode survival TestClient
+tick 40
+cmd execute if data entity TestClient {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:21}}},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:22}}}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_CLIENT_DROP_PAID_ONCE
+expect \[Server\] CURIOS_CLIENT_DROP_PAID_ONCE$
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+cmd curios drop TestClient
+expect Curios dropped for TestClient: 0$
+cmd execute if data entity TestClient {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:21}}},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{custody:22}}}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_CLIENT_DROP_COLD_NO_REPEAT
+expect \[Server\] CURIOS_CLIENT_DROP_COLD_NO_REPEAT$
+cmd clear TestClient minecraft:emerald
+expect Removed 2 item
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={custody:31},minecraft:custom_name="Reset equipment"]
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={custody:32},minecraft:custom_name="Reset cosmetic"]
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Reset equipment"}
+client-step 8 slot_click {"slot":8,"button":0}
+client-step 8 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Reset cosmetic"}
+client-step 8 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect No items were found on player TestClient$
+cmd curios reset TestClient
+expect Curios inventory reset for TestClient$
+cmd curios add charm TestClient 0
+expect Curios slots for TestClient: charm = 0$
+cmd curios add charm TestClient 2
+expect Curios slots for TestClient: charm = 2$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 8 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client screenshot {"name":"curios-reset-empty-regrowth"}
+client-step 8 close_screen
+cmd execute unless data entity TestClient {Inventory:[{id:"minecraft:emerald"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say CURIOS_CLIENT_RESET_NO_PAYOUT
+expect \[Server\] CURIOS_CLIENT_RESET_NO_PAYOUT$
+client assert_no_render_errors
+client disconnect
+stop
