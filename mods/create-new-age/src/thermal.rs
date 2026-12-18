@@ -1125,7 +1125,7 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
     if rods.is_empty() {
         return;
     }
-    let existing = rods
+    let existing: i64 = rods
         .iter()
         .map(|r| i64::from(fuel_ticks(&r.tag).clamp(0, MAX_FUEL)))
         .sum();
