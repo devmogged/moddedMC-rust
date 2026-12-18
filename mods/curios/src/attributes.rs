@@ -221,7 +221,19 @@ pub(super) struct Worn {
 }
 
 pub(super) fn worn(current: &Archive, player: &[u8; UUID_BYTES], base: &[SlotType]) -> Worn {
-    let mut slots = base.to_vec();
+    let owner = super::hex(player);
+    let permanent = current.command_slots.get(&owner);
+    // A permanent command grant is available before following equipment chains.
+    // It does not change the original base used by multiplied-base modifiers.
+    let mut initial = base.to_vec();
+    if let Some(permanent) = permanent {
+        for slot in &mut initial {
+            if let Some(amount) = permanent.get(&slot.id) {
+                slot.size = resized(slot.size, &[(*amount as f64, AttributeOperation::AddValue)]);
+            }
+        }
+    }
+    let mut slots = initial.clone();
     // A granted cell can itself supply modifiers. Rebuild from the permanent
     // slots so an unrooted chain cannot hold itself open after its provider leaves.
     for _ in 0..MAX_GRANT_PASSES {
@@ -234,6 +246,14 @@ pub(super) fn worn(current: &Archive, player: &[u8; UUID_BYTES], base: &[SlotTyp
             }
             true
         });
+        if let Some(permanent) = permanent {
+            for (slot, amount) in permanent {
+                changes
+                    .entry(slot.clone())
+                    .or_default()
+                    .push((*amount as f64, AttributeOperation::AddValue));
+            }
+        }
         let mut changed = false;
         for (slot, original) in slots.iter_mut().zip(base) {
             let size = changes
@@ -247,10 +267,10 @@ pub(super) fn worn(current: &Archive, player: &[u8; UUID_BYTES], base: &[SlotTyp
         }
     }
     // Refuse cyclic or excessively deep grants without losing stored items.
-    let mut effects = modifiers(current, player, base, base);
+    let mut effects = modifiers(current, player, base, &initial);
     effects.retain(|(name, _), _| !name.starts_with("curios:"));
     Worn {
-        slots: base.to_vec(),
+        slots: initial,
         effects,
     }
 }
