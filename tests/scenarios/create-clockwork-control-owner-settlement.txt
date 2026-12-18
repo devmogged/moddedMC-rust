@@ -33,7 +33,9 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 18 \bclockwork_cold_owners_distinct$ && execute if loaded 2470 100 2470 unless data block 2470 100 2470 Bearing.Contraption.Blocks.DisabledActors if data block 2470 100 2470 Bearing.Clockwork.MinuteHand.Blocks.DisabledActors[0] if block 2471 101 2470 minecraft:air if block 2469 102 2470 minecraft:air run say clockwork_cold_owners_distinct
+await-cmd 18 ^create:creative_motor.*at 2470 99 2470 Speed=15\b && kinetics 2470 99 2470
 cmd kinetics 2470 99 2470 0
+await-cmd 12 ^create:creative_motor.*at 2470 99 2470 Speed=0\b && kinetics 2470 99 2470
 await-cmd 12 \bclockwork_settlement_positions$ && execute if block 2471 101 2470 create:contraption_controls if block 2469 102 2470 create:contraption_controls if data block 2470 100 2470 {Bearing:{Running:0b}} run say clockwork_settlement_positions
 await-cmd 12 \bclockwork_settlement_modes$ && execute if data block 2471 101 2470 {Disabled:0b,Powered:0b} if data block 2469 102 2470 {Disabled:1b,Powered:0b} run say clockwork_settlement_modes
 bot quit
