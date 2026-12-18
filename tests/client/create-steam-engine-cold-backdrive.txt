@@ -1,19 +1,20 @@
 # Live connector animation across external direction reversal, cold reconnect, and steam takeover.
 # Signed RPM and remembered modes come from synced server witnesses, not visual angle inference.
 seed 12345
-area 1025 99 1025 1032 113 1031
+area 1025 99 1025 1035 113 1039
 properties gamemode=creative
 gamerules deterministic
 start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
-cmd setblock 1031 105 1031 minecraft:smooth_stone
-cmd execute if block 1031 105 1031 minecraft:smooth_stone run say steam_backdrive_camera_support
+cmd fill 1027 105 1031 1035 105 1039 minecraft:smooth_stone
+cmd fill 1027 106 1031 1035 109 1039 minecraft:air
+cmd execute if block 1027 105 1031 minecraft:smooth_stone if block 1035 105 1031 minecraft:smooth_stone if block 1027 105 1039 minecraft:smooth_stone if block 1035 105 1039 minecraft:smooth_stone if block 1031 105 1035 minecraft:smooth_stone if block 1031 106 1035 minecraft:air if block 1031 107 1035 minecraft:air run say steam_backdrive_camera_support
 expect \bsteam_backdrive_camera_support$
 client join
 client wait_resource_pack
-client camera {"pos":[1031.5,106,1031.5],"yaw":149,"pitch":20}
+client camera {"pos":[1031.5,106,1035.5],"yaw":162,"pitch":13}
 client wait_chunks
 cmd execute if loaded 1027 104 1026 if loaded 1030 105 1029 run say steam_backdrive_client_13
 expect \bsteam_backdrive_client_13$
@@ -49,11 +50,11 @@ client screenshot {"name":"externally-driven-positive","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 restart
-cmd execute if block 1031 105 1031 minecraft:smooth_stone run say steam_backdrive_camera_cold_support
+cmd execute if block 1027 105 1031 minecraft:smooth_stone if block 1035 105 1031 minecraft:smooth_stone if block 1027 105 1039 minecraft:smooth_stone if block 1035 105 1039 minecraft:smooth_stone if block 1031 105 1035 minecraft:smooth_stone if block 1031 106 1035 minecraft:air if block 1031 107 1035 minecraft:air run say steam_backdrive_camera_cold_support
 expect \bsteam_backdrive_camera_cold_support$
 client reconnect
 client wait_resource_pack
-client camera {"pos":[1031.5,106,1031.5],"yaw":149,"pitch":20}
+client camera {"pos":[1031.5,106,1035.5],"yaw":162,"pitch":13}
 client wait_chunks
 tick 12
 cmd kinetics 1030 105 1027
