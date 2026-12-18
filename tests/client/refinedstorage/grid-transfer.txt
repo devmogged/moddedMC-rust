@@ -137,7 +137,8 @@ cmd data get entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_
 expect following entity data: 89$
 client open_screen {"screen":"inventory"}
 client read_screen
-client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:1k_storage_disk"}
+# Stock Java sees the registered vanilla carrier; the server check above proves the logical disk and marker.
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:music_disc_13"}
 client assert_result {"pointer":"/slots/36/count","equals":1}
 client screenshot {"name":"drive-refuses-ninth-disk"}
 client close_screen
