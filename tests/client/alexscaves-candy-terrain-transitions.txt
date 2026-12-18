@@ -1,4 +1,5 @@
 # Candy terrain placement and neighbor stages in the real client.
+# Use the original locally supplied 2.0.2 art for multipart pole rendering.
 seed 12345
 area -6 148 -5 7 156 7
 properties gamemode=survival
@@ -71,6 +72,8 @@ live 30000
 client wait_ticks {"ticks":10}
 cmd execute if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=false] if block 3 151 3 alexscaves:vanilla_ice_cream[type=0]
 expect ^Test passed
+client assert_item_displays {"pos":[3,150,1],"model":"alexscaves:moddedmc/multipart/candy_cane_pole","count":1}
+client assert_item_displays {"pos":[2,150,1],"model":"alexscaves:moddedmc/multipart/stripped_candy_cane_pole","count":1}
 client screenshot {"name":"candy-pole-one-arm-and-stacked-cream","hide_hud":true}
 cmd setblock 4 151 1 minecraft:air
 cmd setblock 4 150 1 minecraft:air
@@ -79,6 +82,8 @@ cmd setblock 3 150 3 alexscaves:chocolate_ice_cream[type=1]
 client wait_ticks {"ticks":10}
 cmd execute if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1]
 expect ^Test passed
+client assert_item_displays {"pos":[3,150,1],"model":"alexscaves:moddedmc/multipart/candy_cane_pole","count":1}
+client assert_item_displays {"pos":[2,150,1],"model":"alexscaves:moddedmc/multipart/stripped_candy_cane_pole","count":1}
 client screenshot {"name":"candy-pole-two-arms-and-supported-cream","hide_hud":true}
 freeze
 # Use the genuine item against a dry support, then change only the exterior
@@ -113,10 +118,13 @@ client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[3.5,150,-1.2],"yaw":0,"pitch":17}
 client wait_chunks
+client wait_ticks {"ticks":10}
 cmd execute if block 0 150 1 alexscaves:block_of_chocolate[axis=y] if block 3 150 1 alexscaves:candy_cane_pole[west=true,east=true] if block 3 151 3 alexscaves:vanilla_ice_cream[type=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_frosted_chocolate",count:1,components:{"minecraft:custom_data":{Marker:214}}}] unless data entity TestClient Inventory[{Slot:2b}]
 expect ^Test passed
 cmd execute if block -3 150 2 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:gummy_ring_red",count:1,components:{"minecraft:custom_data":{Marker:215}}}]
 expect ^Test passed
+client assert_item_displays {"pos":[3,150,1],"model":"alexscaves:moddedmc/multipart/candy_cane_pole","count":1}
+client assert_item_displays {"pos":[2,150,1],"model":"alexscaves:moddedmc/multipart/stripped_candy_cane_pole","count":1}
 client screenshot {"name":"candy-support-after-reconnect","hide_hud":true}
 # Spend the same surviving marked stack through normal input after cold reload.
 client hotbar_select {"slot":0}

@@ -192,7 +192,14 @@ pub(crate) fn register(
                         liquid == 1
                     )
                 };
-                let model = format!("moddedmc/connected/{}_{mask:x}", block.path);
+                // Poles use the release's multipart blockstate. The canonical
+                // straight model is the shared renderer's fallback when the
+                // operator has not supplied the original release assets.
+                let model = if kind == Kind::Pole {
+                    block.path.to_owned()
+                } else {
+                    format!("moddedmc/connected/{}_{mask:x}", block.path)
+                };
                 variants.push(whole_block(&model, &physical).with_properties(props));
                 keys.push(mask);
             }
@@ -207,6 +214,9 @@ pub(crate) fn register(
             block.material,
         )?;
         content.set_block_entityless(registry, &id)?;
+        if kind == Kind::Pole {
+            content.set_multipart_model(registry, &id)?;
+        }
         place.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         for (variant, mask) in variants.iter().zip(keys) {
             let key = format!("{id}[{}]", variant.properties);
