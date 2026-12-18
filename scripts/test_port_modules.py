@@ -128,11 +128,12 @@ class ModuleUpdates(unittest.TestCase):
                 self.assertTrue(rendered.startswith(old_rust))
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
-                    self.assertIn(b'[] => self.ingredient.as_ref()', rendered)
+                    self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)
                 else:
                     self.assertIn(f'== "{family}"'.encode(), rendered)
-                    self.assertIn(b'[one] => Some(one)', rendered)
-                    self.assertIn(b'(1..=16)' if codec == "charging" else b'(1..=4)', rendered)
+                    self.assertIn(b'single_recipe_input(self.raw.get("ingredients")?.as_array()?, None)', rendered)
+                    cap = 16 if codec == "charging" else 4
+                    self.assertIn(f'bounded_recipe_results(results, {cap})'.encode(), rendered)
                     self.assertEqual(b'None => Some(0)' in rendered, codec == "energising")
                 with self.assertRaisesRegex(ValueError, "one reviewed machine codec"):
                     port_recipes.machine_recipe_policy(release, dict(new, ingredient=ingredient))

@@ -134,10 +134,6 @@ impl RawRecipe {
     }
 
     pub(crate) fn single_input(&self) -> Option<&serde_json::Value> {
-        match self.ingredients.as_slice() {
-            [one] => Some(one),
-            [] => self.ingredient.as_ref(),
-            _ => None,
-        }
+        moddedmc_api::resources::single_recipe_input(&self.ingredients, self.ingredient.as_ref())
     }
 }
