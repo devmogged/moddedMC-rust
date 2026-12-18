@@ -1,5 +1,6 @@
 //! The server-side port of Curios API 17.0.2+26.3: accessory slots for players.
 
+mod admin;
 mod attributes;
 mod config;
 mod menu;
@@ -89,6 +90,9 @@ struct Archive {
     cosmetics: Inventories,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     returns: BTreeMap<String, Vec<ByteArray>>,
+    /// Permanent additive modifiers owned by the released `curios:command` key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    command_slots: BTreeMap<String, BTreeMap<String, i64>>,
 }
 
 impl Archive {
@@ -209,6 +213,7 @@ impl Mod for Curios {
         player_death::require_inventories()?;
         player_death::require_kept_inventory()?;
         services::require_host()?;
+        admin::require()?;
         Ok(())
     }
 
@@ -243,6 +248,7 @@ impl Mod for Curios {
         }
         services::curios::publish(registry, equipped, replace, slot_types)?;
         services::curios::storage::publish(registry, foreign_clear, exchange)?;
+        admin::register(registry)?;
         interfaces.content.on_tick(registry, attributes::tick)?;
         let _ = RUNTIME.set(Runtime {
             attributes: interfaces.attributes,
@@ -258,6 +264,10 @@ impl Mod for Curios {
             spawn: interfaces.spawn,
         });
         Ok(())
+    }
+
+    fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        admin::command(tag, &command)
     }
 }
 
