@@ -913,7 +913,7 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
             return None;
         }
         let mut tag = me.tag.clone();
-        let n = count(&stack) - 1;
+        let n = count(stack) - 1;
         *slot = (n > 0).then(|| with_count(stack.clone(), n));
         put_fuel_slots(&mut tag, slots);
         if !me.save(take.world, &tag) {
