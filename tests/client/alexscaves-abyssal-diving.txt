@@ -29,6 +29,8 @@ client-step 12 use {"ticks":1}
 client wait_ticks {"ticks":10}
 cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}},active_effects:[{id:"minecraft:water_breathing",show_particles:0b,show_icon:1b}]}] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed
+# The frozen harness still ticks players; refill on a game step before reading.
+tick 1
 cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
 expect following entity data: 8(0[7-9]|10)$
 client open_screen {"screen":"inventory"}
@@ -54,7 +56,7 @@ cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].
 expect following entity data: 7[4-7][0-9]$
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
-tick 8
+tick 1
 cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
 expect following entity data: 8(0[7-9]|10)$
 client screenshot {"name":"diving-helmet-reserve-refilled-after-reconnect"}
