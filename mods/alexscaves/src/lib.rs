@@ -5,6 +5,7 @@ mod ambersol;
 mod aquatic_goals;
 mod aquatic_life;
 mod attached_plants;
+mod barrels;
 mod bone;
 mod candy_decor;
 mod candy_shapes;
@@ -112,6 +113,7 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require()?;
         content.require_extension(WorldExtension::CollisionShape)?;
@@ -302,6 +304,7 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
     discovery::spelunkery::use_block(args)
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
+        .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
 

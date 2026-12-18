@@ -162,13 +162,13 @@ impl Cell {
 
 fn matches_digest(bytes: &[u8], expected: &str) -> bool {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    let expected = expected.as_bytes();
+    let (expected, tail) = expected.as_bytes().as_chunks::<2>();
     let digest: [u8; 32] = Sha256::digest(bytes).into();
-    expected.len() == digest.len() * 2
-        && digest
-            .iter()
-            .zip(expected.chunks_exact(2))
-            .all(|(&byte, pair)| pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]])
+    tail.is_empty()
+        && expected.len() == digest.len()
+        && digest.iter().zip(expected).all(|(&byte, &pair)| {
+            pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
+        })
 }
 
 type Catalog = [Template; DIGESTS.len()];
@@ -462,7 +462,7 @@ pub(super) fn place(piece: &mut Piece<'_>, context: PieceContext<'_>) {
         return;
     };
     origin.y = y;
-    let world_pos = |[x, y, z]| {
+    let world_pos = |[x, y, z]: [i32; 3]| {
         let (x, z) = rotate(x, z, rotation);
         Pos {
             x: origin.x + x,

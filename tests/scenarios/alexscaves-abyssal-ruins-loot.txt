@@ -9,6 +9,8 @@ cmd fill 2705 104 2705 2714 104 2714 minecraft:smooth_stone
 cmd fill 2705 105 2705 2714 109 2714 minecraft:air
 cmd setblock 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L}
 cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L}
+# Keep comparisons in inert NBT on a separate saved block, never its Items inventory.
+cmd setblock 2712 105 2710 alexscaves:metal_barrel[facing=north,open=false]{ProofOnly:1b}
 await-cmd 10 ^Test passed$ && execute if block 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if block 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if data block 2708 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2708 105 2710 Items[0] unless data block 2710 105 2710 Items[0]
 botstart diver
 await 30 \[bot\] joined as diver
@@ -16,20 +18,29 @@ bot physics manual
 cmd gamemode survival diver
 cmd tp diver 2708.5 105 2707.5 0 0
 await 20 \[bot\] teleported to .*2708\.5.*2707\.5
+cmd item replace entity diver hotbar.0 with minecraft:nether_star[minecraft:custom_data={Marker:707}]
+bot hotbar 8
 bot use 2708 105 2710 north
 await-cmd 10 ^Test passed$ && execute if data block 2708 105 2710 Items[0] if data block 2708 105 2710 Items[1] unless data block 2708 105 2710 LootTable
+cmd data modify block 2712 105 2710 LootWitness set from block 2708 105 2710 Items
+bot expect inventory-within 5 slot 54 minecraft:nether_star 1
+bot inventory-click 54 shift-left
+await-cmd 10 ^Test passed$ && execute if data block 2708 105 2710 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:707}}}] unless data entity diver Inventory[{id:"minecraft:nether_star"}]
 bot inventory-close
-cmd data modify storage alexscaves:ruins_proof opened set from block 2708 105 2710 Items
-await-cmd 10 ^Test passed$ && execute if data storage alexscaves:ruins_proof opened[0] if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
+cmd data modify block 2712 105 2710 DepositWitness set from block 2708 105 2710 Items
+await-cmd 10 ^Test passed$ && execute if data block 2712 105 2710 LootWitness[0] if data block 2712 105 2710 DepositWitness[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:707}}}] unless data block 2712 105 2710 Items[0] if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
 cmd save-all flush
 await 20 Saved the game
 bot quit
 stop
 
 start
-await-cmd 45 ^Test passed$ && execute if block 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if block 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if data storage alexscaves:ruins_proof opened[0] if data block 2708 105 2710 Items[0] unless data block 2708 105 2710 LootTable if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
+cmd forceload add 2704 2704 2719 2719
+await-cmd 35 ^Test passed$ && execute if loaded 2708 105 2710 if loaded 2710 105 2710
+await-cmd 10 ^Test passed$ && execute if block 2708 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if block 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false] if data block 2708 105 2710 Items[0] unless data block 2708 105 2710 LootTable if data block 2710 105 2710 {LootTable:"alexscaves:chests/abyssal_ruins",LootTableSeed:3L} unless data block 2710 105 2710 Items[0]
+await-cmd 10 ^Test passed$ && execute if data block 2712 105 2710 LootWitness[0] if data block 2712 105 2710 DepositWitness[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:707}}}] unless data block 2712 105 2710 Items[0]
 # Run the comparison only once; on a mismatch the command would overwrite its reference.
-cmd data modify storage alexscaves:ruins_proof opened set from block 2708 105 2710 Items
+cmd data modify block 2712 105 2710 DepositWitness set from block 2708 105 2710 Items
 await 10 Nothing changed\. The specified properties already have these values$
 botstart diver
 await 30 \[bot\] joined as diver
@@ -38,7 +49,7 @@ cmd tp diver 2710.5 105 2707.5 0 0
 await 20 \[bot\] teleported to .*2710\.5.*2707\.5
 bot use 2710 105 2710 north
 await-cmd 10 ^Test passed$ && execute if data block 2710 105 2710 Items[0] unless data block 2710 105 2710 LootTable
-cmd data modify storage alexscaves:ruins_proof opened set from block 2710 105 2710 Items
+cmd data modify block 2712 105 2710 LootWitness set from block 2710 105 2710 Items
 await 10 Nothing changed\. The specified properties already have these values$
 bot inventory-close
 reject-log (?i)panicked|failed to register|unknown loot table|\[bot\] error
