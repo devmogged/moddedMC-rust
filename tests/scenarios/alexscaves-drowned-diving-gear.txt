@@ -20,6 +20,7 @@ await-cmd 10 following entity data: "alexscaves:diving_helmet"$ && data get enti
 await-cmd 10 following entity data: "alexscaves:diving_chestplate"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.chest.id
 await-cmd 10 following entity data: "alexscaves:diving_leggings"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.legs.id
 await-cmd 10 following entity data: "alexscaves:diving_boots"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.feet.id
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.head.components."minecraft:custom_data"."alexscaves:abyssal_drowned_gear"
 # An existing native slot and another logical kind sharing the drowned carrier are excluded.
 cmd summon minecraft:drowned 3428.5 -32 2407.5 {NoAI:1b,PersistenceRequired:1b,Tags:["already_geared"],equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
 await-cmd 10 following entity data: "minecraft:iron_helmet"$ && data get entity @e[tag=already_geared,limit=1] equipment.head.id
@@ -42,6 +43,7 @@ await-cmd 10 following entity data: "alexscaves:diving_helmet"$ && data get enti
 await-cmd 10 following entity data: "alexscaves:diving_chestplate"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.chest.id
 await-cmd 10 following entity data: "alexscaves:diving_leggings"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.legs.id
 await-cmd 10 following entity data: "alexscaves:diving_boots"$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.feet.id
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=abyssal_geared,limit=1] equipment.head.components."minecraft:custom_data"."alexscaves:abyssal_drowned_gear"
 await-cmd 10 following entity data: "minecraft:iron_helmet"$ && data get entity @e[tag=already_geared,limit=1] equipment.head.id
 await-cmd 10 ^Test passed$ && execute if entity @e[tag=outsider] unless entity @e[tag=outsider,nbt={equipment:{head:{id:"alexscaves:diving_helmet"}}}]
 reject-log (?i)panicked|failed to register
