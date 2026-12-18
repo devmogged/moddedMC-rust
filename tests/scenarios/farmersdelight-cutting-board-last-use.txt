@@ -1,0 +1,55 @@
+# FD 1.3.4: failed tool selection costs nothing; a successful last-use player knife still produces output.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+# Both fills span four chunks; without the floor, freshly cut items fall away.
+cmd forceload add 1020 1020 1030 1030
+await-cmd 30 Test passed && execute if loaded 1020 104 1020
+await-cmd 30 Test passed && execute if loaded 1030 104 1020
+await-cmd 30 Test passed && execute if loaded 1020 104 1030
+await-cmd 30 Test passed && execute if loaded 1030 104 1030
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 104 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd setblock 1025 105 1027 farmersdelight:cutting_board[facing=north,waterlogged=false]
+await-cmd 5 Test passed && execute if block 1025 105 1027 farmersdelight:cutting_board
+cmd item replace entity tester hotbar.0 with minecraft:beef[minecraft:custom_data={FD:91}] 2
+cmd item replace entity tester hotbar.1 with minecraft:wooden_axe[minecraft:damage=7,minecraft:custom_data={FD:92}]
+cmd item replace entity tester hotbar.2 with farmersdelight:flint_knife[minecraft:damage=130,minecraft:custom_data={FD:93}]
+bot expect inventory-within 8 slot 36 minecraft:beef 2
+await 10 expect inventory ok slot 36 beef 2
+bot use 1025 105 1027 up
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.place_item
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:91}}}]
+bot hotbar 1
+bot use 1025 105 1027 up
+wait 1
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:91}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:wooden_axe",components:{"minecraft:damage":7,"minecraft:custom_data":{FD:92}}}] unless entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef"}}]
+await-cmd 5 No items were found && clear tester farmersdelight:minced_beef 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"farmersdelight:flint_knife",components:{"minecraft:damage":130,"minecraft:custom_data":{FD:93}}}]
+bot hotbar 2
+bot use 1025 105 1027 up
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.knife_cut
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{FD:91}}}] unless data entity tester Inventory[{id:"farmersdelight:flint_knife"}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2},OnGround:1b}]
+cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2}}] run tp @s tester
+await-cmd 10 Found 2 matching item && clear tester farmersdelight:minced_beef 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 105 1027
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{FD:91}}}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:wooden_axe",components:{"minecraft:damage":7,"minecraft:custom_data":{FD:92}}}] unless data entity tester Inventory[{id:"farmersdelight:flint_knife"}]
+await-cmd 10 Found 2 matching item && clear tester farmersdelight:minced_beef 0
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|openid-configuration|\[bot\] error
+bot quit
+stop
