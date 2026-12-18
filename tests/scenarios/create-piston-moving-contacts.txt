@@ -8,6 +8,7 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 2342.5 100 2342.5
 await 8 \[bot\] teleported to .*2342\.5.*2342\.5
+await-cmd 20 \bpiston_contact_loaded$ && execute if loaded 2335 98 2336 if loaded 2348 106 2346 run say piston_contact_loaded
 cmd fill 2335 98 2336 2348 98 2346 minecraft:stone
 cmd fill 2335 99 2336 2348 106 2346 minecraft:air
 cmd setblock 2342 99 2342 minecraft:stone
@@ -20,26 +21,23 @@ cmd setblock 2341 101 2340 minecraft:slime_block
 cmd setblock 2341 102 2340 create:redstone_contact[facing=south,powered=false]
 cmd setblock 2342 102 2341 create:redstone_contact[facing=south,powered=false]
 cmd setblock 2343 102 2341 create:redstone_contact[facing=north,powered=false]
-await-cmd 8 ^Test passed$ && execute if block 2342 102 2341 create:redstone_contact[facing=south,powered=false] if block 2343 102 2341 create:redstone_contact[facing=north,powered=false]
+await-cmd 8 \bpiston_contact_setup$ && execute if block 2342 102 2341 create:redstone_contact[facing=south,powered=false] if block 2343 102 2341 create:redstone_contact[facing=north,powered=false] run say piston_contact_setup
 cmd kinetics 2340 100 2340 -16
-await-cmd 10 ^Test passed$ && execute if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2341 102 2340 minecraft:air
-await-cmd 12 ^Test passed$ && execute if block 2343 102 2341 create:redstone_contact[facing=north,powered=true] if block 2342 102 2341 create:redstone_contact[facing=south,powered=false]
+await-cmd 10 \bpiston_contact_captured$ && execute if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2341 102 2340 minecraft:air run say piston_contact_captured
+await-cmd 12 \bpiston_contact_only_opposed$ && execute if block 2343 102 2341 create:redstone_contact[facing=north,powered=true] if block 2342 102 2341 create:redstone_contact[facing=south,powered=false] run say piston_contact_only_opposed
 # Slow without disassembling while inside the same admitted active cell.
 cmd kinetics 2340 100 2340 -1
 await-cmd 8 at 2340 100 2340 Speed=-1\b && kinetics 2340 100 2340
-cmd save-all flush
-await 12 Saved the game
-bot quit
 stop
 start
 botstart tester
 await 22 \[bot\] joined as tester
-await-cmd 12 ^Test passed$ && execute if loaded 2343 102 2341 if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2343 102 2341 create:redstone_contact[facing=north,powered=true]
+await-cmd 12 \bpiston_contact_cold_active$ && execute if loaded 2343 102 2341 if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2343 102 2341 create:redstone_contact[facing=north,powered=true] run say piston_contact_cold_active
 cmd kinetics 2340 100 2340 -128
-await-cmd 10 ^Test passed$ && execute if block 2344 102 2340 create:redstone_contact[facing=south,powered=false] if block 2343 102 2341 create:redstone_contact[facing=north,powered=false] if block 2342 102 2341 create:redstone_contact[facing=south,powered=false]
+await-cmd 10 \bpiston_contact_settled$ && execute if block 2344 102 2340 create:redstone_contact[facing=south,powered=false] if block 2343 102 2341 create:redstone_contact[facing=north,powered=false] if block 2342 102 2341 create:redstone_contact[facing=south,powered=false] run say piston_contact_settled
 # A static opposed pair still powers; timed moving-contact cleanup must not suppress it.
 cmd setblock 2343 102 2340 create:redstone_contact[facing=south,powered=false]
-await-cmd 8 ^Test passed$ && execute if block 2343 102 2340 create:redstone_contact[facing=south,powered=true] if block 2343 102 2341 create:redstone_contact[facing=north,powered=true]
+await-cmd 8 \bpiston_contact_static_pair$ && execute if block 2343 102 2340 create:redstone_contact[facing=south,powered=true] if block 2343 102 2341 create:redstone_contact[facing=north,powered=true] run say piston_contact_static_pair
 reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error
 bot quit
 stop
