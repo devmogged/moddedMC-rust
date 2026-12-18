@@ -169,7 +169,14 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if moved == 0 || carried.exchange(&fluid, moved, false) != moved {
             return Some(BlockUseResult::Fail);
         }
-        return commit_transfer(event, &before, &held, (one, carried), (&fluid, true), &edits);
+        return commit_transfer(
+            event,
+            &before,
+            &held,
+            (one, carried),
+            (&fluid, true),
+            &edits,
+        );
     }
     for tank in targets(event.world, event.position, snapshot) {
         let Some((present, amount, _)) = tank.total() else {
@@ -191,7 +198,14 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if carried.exchange(&fluid, moved, true) != moved {
             return Some(BlockUseResult::Fail);
         }
-        return commit_transfer(event, &before, &held, (one, carried), (&fluid, false), &edits);
+        return commit_transfer(
+            event,
+            &before,
+            &held,
+            (one, carried),
+            (&fluid, false),
+            &edits,
+        );
     }
     Some(BlockUseResult::Fail)
 }

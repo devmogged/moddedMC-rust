@@ -1388,7 +1388,8 @@ fn transfer_to_targets(
     if insert && port == Some(storage_io::OUTPUT) || !insert && port == Some(storage_io::INPUT) {
         return None;
     }
-    let (moved, changes) = plan_transfer_to_columns(targets(world, pos, saved), fluid, amount, insert);
+    let (moved, changes) =
+        plan_transfer_to_columns(targets(world, pos, saved), fluid, amount, insert);
     if moved == 0 || simulate {
         return Some(moved);
     }
