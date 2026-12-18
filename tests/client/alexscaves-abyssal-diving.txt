@@ -9,7 +9,6 @@ start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
-cmd scoreboard objectives add dive_reserve dummy
 cmd fill -5 150 -5 8 154 7 minecraft:air
 cmd fill -5 149 -5 8 149 7 minecraft:smooth_stone
 cmd fill 2 149 1 6 153 5 minecraft:glass hollow
@@ -37,36 +36,37 @@ expect following entity data: 8(0[7-9]|10)$
 client open_screen {"screen":"inventory"}
 client screenshot {"name":"diving-helmet-worn-with-reserve"}
 client close_screen
+# Refresh just before the move; scene/capture latency must not pick the baseline.
+tick 1
 client camera {"pos":[4.5,150,3.5],"yaw":0,"pitch":0}
-client wait_chunks
 cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",components:{"minecraft:custom_data":{Marker:221}}}}}]
 expect ^Test passed
-# Live player ticks can continue during client RPCs. Measure an authoritative
-# delta around the 45 game ticks rather than budgeting time for screenshots.
-cmd execute store result score #wet_before dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
-tick 45
-cmd execute store result score #wet_after dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
-cmd scoreboard players operation #wet_delta dive_reserve = #wet_before dive_reserve
-cmd scoreboard players operation #wet_delta dive_reserve -= #wet_after dive_reserve
-cmd execute if score #wet_before dive_reserve matches 700..810 if score #wet_delta dive_reserve matches 45.. if score #wet_after dive_reserve matches 650..765
-expect ^Test passed
+# Use nonoverlapping native readings: 790–810 to 710–745 proves a
+# drop of at least 45 ticks, even when player ticking continues on freeze.
+cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+expect following entity data: (79[0-9]|80[0-9]|810)$
+tick 65
+cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+expect following entity data: (71[0-9]|7[23][0-9]|74[0-5])$
+client wait_chunks
 client screenshot {"name":"diving-helmet-reserve-in-water"}
+# There is no active player countdown while disconnected. Put the saved
+# reserve measurably below the previous range before the cold reconnect.
+tick 45
 client disconnect
 restart
 client reconnect
-cmd execute store result score #cold_entry dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+expect following entity data: (62[5-9]|6[3-9][0-9]|70[0-9])$
 cmd execute if block 4 151 3 minecraft:water if entity @a[name=TestClient,x=4.5,y=150,z=3.5,distance=..0.6,nbt={equipment:{head:{id:"alexscaves:diving_helmet",count:1,components:{"minecraft:custom_data":{Marker:221}}}},active_effects:[{id:"minecraft:water_breathing",show_particles:0b,show_icon:1b}]}] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed
-cmd execute if score #cold_entry dive_reserve matches 600..765 if score #cold_entry dive_reserve <= #wet_after dive_reserve
-expect ^Test passed
+# 625–709 to 500–620 proves at least five further ticks of loss,
+# not disappearance, while still submerged after the restart.
+tick 90
+cmd data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
+expect following entity data: (5[0-9]{2}|6[01][0-9]|620)$
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-tick 5
-cmd execute store result score #cold_wet dive_reserve run data get entity TestClient active_effects[{id:"minecraft:water_breathing"}].duration
-cmd scoreboard players operation #cold_delta dive_reserve = #cold_entry dive_reserve
-cmd scoreboard players operation #cold_delta dive_reserve -= #cold_wet dive_reserve
-cmd execute if score #cold_delta dive_reserve matches 5.. if score #cold_wet dive_reserve matches 600..760
-expect ^Test passed
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
 tick 1
