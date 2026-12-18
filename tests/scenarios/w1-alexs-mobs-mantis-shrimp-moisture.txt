@@ -1,0 +1,58 @@
+# Alex's Mobs 1.22.9: dry-out belongs to the 60,000-tick shrimp moisture,
+# not the axolotl carrier's separate air counter. NoAI freezes moisture.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 40 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd weather clear
+cmd tp tester 1026.5 185 1026.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1028 184 1029 if loaded 1033 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 189 1039 minecraft:air
+cmd fill 1024 185 1024 1039 187 1024 minecraft:stone
+cmd fill 1024 185 1039 1039 187 1039 minecraft:stone
+cmd fill 1024 185 1025 1024 187 1038 minecraft:stone
+cmd fill 1039 185 1025 1039 187 1038 minecraft:stone
+await-cmd 20 ^Test passed$ && execute if block 1028 185 1029 minecraft:air if block 1033 185 1029 minecraft:air if block 1028 184 1029 minecraft:stone if block 1033 184 1029 minecraft:stone
+cmd tick freeze
+await 15 The game is frozen
+cmd summon alexsmobs:mantis_shrimp 1028.5 185 1029.5 {OnGround:1b,PersistenceRequired:1b,Tags:["ShrimpDryActive"]}
+cmd summon alexsmobs:mantis_shrimp 1033.5 185 1029.5 {NoAI:1b,OnGround:1b,PersistenceRequired:1b,Tags:["ShrimpDryStill"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mantis_shrimp,tag=ShrimpDryActive,nbt={Health:20f}] if entity @e[type=alexsmobs:mantis_shrimp,tag=ShrimpDryStill,nbt={NoAI:1b,Health:20f}]
+# Put just the carrier counter near its deterministic limit; leave species moisture stock.
+cmd data merge entity @e[tag=ShrimpDryActive,limit=1] {Air:1s}
+cmd data merge entity @e[tag=ShrimpDryStill,limit=1] {Air:1s}
+await-cmd 15 following entity data: 1s$ && data get entity @e[tag=ShrimpDryActive,limit=1] Air
+await-cmd 15 following entity data: 1s$ && data get entity @e[tag=ShrimpDryStill,limit=1] Air
+cmd tick sprint 22t
+await 60 commands\.tick\.sprint\.report
+wait 1
+# The active species clock drops by 22, without the carrier dry-out.
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=ShrimpDryActive,nbt={Health:20f}] if entity @e[tag=ShrimpDryStill,nbt={NoAI:1b,Health:20f}]
+await-cmd 15 following entity data: (?:299|300)s$ && data get entity @e[tag=ShrimpDryActive,limit=1] Air
+await-cmd 15 following entity data: (?:300|304)s$ && data get entity @e[tag=ShrimpDryStill,limit=1] Air
+await-cmd 15 34b, 109b, 111b, 105b, 115b, 116b, 117b, 114b, 101b, 34b, 58b, 53b, 57b, 57b, 55b, 56b, 44b && data get entity @e[tag=ShrimpDryActive,limit=1] data.moddedmc.state
+await-cmd 15 34b, 109b, 111b, 105b, 115b, 116b, 117b, 114b, 101b, 34b, 58b, 54b, 48b, 48b, 48b, 48b, 44b && data get entity @e[tag=ShrimpDryStill,limit=1] data.moddedmc.state
+# Resuming the same NoAI shrimp starts its species clock from 60,000.
+cmd data merge entity @e[tag=ShrimpDryStill,limit=1] {NoAI:0b}
+await-cmd 15 ^Test passed$ && execute unless data entity @e[tag=ShrimpDryStill,limit=1] {NoAI:1b}
+cmd tick sprint 5t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 34b, 109b, 111b, 105b, 115b, 116b, 117b, 114b, 101b, 34b, 58b, 53b, 57b, 57b, 57b, 53b, 44b && data get entity @e[tag=ShrimpDryStill,limit=1] data.moddedmc.state
+await-cmd 15 34b, 109b, 111b, 105b, 115b, 116b, 117b, 114b, 101b, 34b, 58b, 53b, 57b, 57b, 55b, 51b, 44b && data get entity @e[tag=ShrimpDryActive,limit=1] data.moddedmc.state
+# A real water contact still replenishes the active shrimp's moisture.
+cmd fill 1026 185 1027 1030 185 1031 minecraft:water
+cmd tp @e[tag=ShrimpDryActive,limit=1] 1028.5 185 1029.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute if block 1028 185 1029 minecraft:water positioned 1028.5 185 1029.5 if entity @e[tag=ShrimpDryActive,distance=..0.25]
+cmd tick sprint 5t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 34b, 109b, 111b, 105b, 115b, 116b, 117b, 114b, 101b, 34b, 58b, 54b, 48b, 48b, 48b, 48b, 44b && data get entity @e[tag=ShrimpDryActive,limit=1] data.moddedmc.state
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=ShrimpDryActive,nbt={Health:20f}] if entity @e[tag=ShrimpDryStill,nbt={Health:20f}]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop
