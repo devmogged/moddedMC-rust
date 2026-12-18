@@ -868,6 +868,233 @@ fn advance(position: f32, output_ready: bool) -> f32 {
     }
 }
 
+enum CheckedIntake {
+    NotApplicable,
+    Retained,
+    Committed(Value),
+}
+
+fn plain_native_container(world: World<'_>, position: Pos) -> Option<u32> {
+    let state = read(world, position);
+    let descriptor = crate::CONTENT.get()?.describe_state(state)?;
+    let (block, properties) = descriptor.split_once('[').unwrap_or((&descriptor, ""));
+    (block == "minecraft:barrel"
+        || (matches!(block, "minecraft:chest" | "minecraft:trapped_chest")
+            && properties
+                .trim_end_matches(']')
+                .split(',')
+                .any(|entry| entry == "type=single")))
+    .then_some(state)
+}
+
+fn resolved_native_tag(world: World<'_>, position: Pos) -> bool {
+    world
+        .block_entity(position)
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
+        .is_some_and(|tag| !tag.contains_key("LootTable"))
+}
+
+/// A normal chute can claim one native barrel/chest slot together with its
+/// full receiver image. Multi-slot batching and add-on handlers stay on
+/// their existing paths; rejected checked commits never fall through.
+fn checked_native_intake(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    chute: &ChuteBlockEntity,
+) -> CheckedIntake {
+    if chute.state.powered.is_some() || !chute.state.active() {
+        return CheckedIntake::NotApplicable;
+    }
+    let source = shift(pos, UP);
+    let Some(source_state) = plain_native_container(world, source) else {
+        return CheckedIntake::NotApplicable;
+    };
+    let Ok(transfer) = moddedmc_api::containers::require_mixed_item_transfer() else {
+        return CheckedIntake::NotApplicable;
+    };
+    if !resolved_native_tag(world, source) {
+        return CheckedIntake::Retained;
+    }
+    let Some(container) = CONTAINERS.get().and_then(|api| api.at(world, source, DOWN)) else {
+        return CheckedIntake::Retained;
+    };
+    let Some(batch) = extract_container_when(container, EXTRACTION_AMOUNT, true, |_| true) else {
+        return CheckedIntake::Retained;
+    };
+    let amount = count(&batch);
+    if amount <= 0 {
+        return CheckedIntake::Retained;
+    }
+    let Some(slots) = container.slots() else {
+        return CheckedIntake::Retained;
+    };
+    let Some((slot, expected)) = (0..slots).find_map(|slot| {
+        let full = container.stack(slot)?;
+        let offered = container.extract(slot, amount as u32, true)?;
+        let item = fastnbt::from_bytes::<Value>(&offered).ok()?;
+        (item == batch).then_some((slot, full))
+    }) else {
+        return CheckedIntake::NotApplicable;
+    };
+    if chute.dirty {
+        return CheckedIntake::Retained;
+    }
+    let Some(before) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| states.chutes.get(&snapshot.state) == Some(&chute.state))
+    else {
+        return CheckedIntake::Retained;
+    };
+    let (Ok(mut tag), Ok(port)) = (
+        fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt),
+        fastnbt::from_bytes::<ChuteData>(&before.nbt),
+    ) else {
+        return CheckedIntake::Retained;
+    };
+    if nonempty(&port.item) {
+        return CheckedIntake::Retained;
+    }
+    tag.insert("Item".into(), batch.clone());
+    tag.insert("ItemPosition".into(), Value::Float(1.0));
+    let (Ok(after), Ok(moved)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&batch)) else {
+        return CheckedIntake::Retained;
+    };
+    let participant = moddedmc_api::multi_entity_cas::Participant {
+        position: pos,
+        expected: &before,
+        replacement: &after,
+    };
+    if transfer.compare(
+        &container,
+        slot,
+        source_state,
+        &expected,
+        &moved,
+        false,
+        &[participant],
+    ) {
+        CheckedIntake::Committed(batch)
+    } else {
+        CheckedIntake::Retained
+    }
+}
+
+/// None means the existing output path applies; Some(0) cannot fall back after
+/// this guarded native route was identified and its transaction refused.
+fn checked_native_outlet(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    chute: &ChuteBlockEntity,
+    item: &TransportedItemStack,
+    simulate: bool,
+) -> Option<i32> {
+    if chute.state.powered.is_some() || chute.state.facing != DOWN || !chute.state.active() {
+        return None;
+    }
+    let target = shift(pos, DOWN);
+    let state = plain_native_container(world, target)?;
+    let transfer = moddedmc_api::containers::require_mixed_item_transfer().ok()?;
+    if !resolved_native_tag(world, target) {
+        return Some(0);
+    }
+    let Some(container) = CONTAINERS.get().and_then(|api| api.at(world, target, UP)) else {
+        return Some(0);
+    };
+    let (Some(bytes), Some(slots)) = (item.bytes(), container.slots()) else {
+        return Some(0);
+    };
+    let amount = count(&item.item);
+    let Some(rest) = container.insert_stacked(&bytes, true) else {
+        return Some(0);
+    };
+    let accepted = amount - stack_count(&rest);
+    if accepted <= 0 {
+        return Some(0);
+    }
+
+    // Match the normal handler's occupied-before-empty slot preference.
+    let mut candidate = None;
+    for empty in [false, true] {
+        for slot in 0..slots {
+            let expected = container.stack(slot).unwrap_or_default();
+            if expected.is_empty() != empty {
+                continue;
+            }
+            let Some(tail) = container.insert(slot, &bytes, true) else {
+                continue;
+            };
+            let fits = amount - stack_count(&tail);
+            if fits > 0 {
+                candidate = Some((slot, expected, fits));
+                break;
+            }
+        }
+        if candidate.is_some() {
+            break;
+        }
+    }
+    let Some((slot, expected, single_slot)) = candidate else {
+        return Some(0);
+    };
+    if single_slot != accepted {
+        return None;
+    }
+    if simulate {
+        return Some(accepted);
+    }
+    if chute.dirty {
+        return Some(0);
+    }
+    let Some(before) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| states.chutes.get(&snapshot.state) == Some(&chute.state))
+    else {
+        return Some(0);
+    };
+    let (Ok(mut tag), Ok(port)) = (
+        fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt),
+        fastnbt::from_bytes::<ChuteData>(&before.nbt),
+    ) else {
+        return Some(0);
+    };
+    if port.item != item.item {
+        return Some(0);
+    }
+    let left = amount - accepted;
+    if left == 0 {
+        tag.insert("Item".into(), Value::Compound(HashMap::new()));
+        tag.insert("ItemPosition".into(), Value::Float(1.0));
+    } else {
+        tag.insert("Item".into(), with_count(&item.item, left));
+    }
+    let (Ok(after), Ok(moved)) = (
+        fastnbt::to_bytes(&tag),
+        fastnbt::to_bytes(&with_count(&item.item, accepted)),
+    ) else {
+        return Some(0);
+    };
+    let participant = moddedmc_api::multi_entity_cas::Participant {
+        position: pos,
+        expected: &before,
+        replacement: &after,
+    };
+    if transfer.compare(
+        &container,
+        slot,
+        state,
+        &expected,
+        &moved,
+        true,
+        &[participant],
+    ) {
+        Some(accepted)
+    } else {
+        Some(0)
+    }
+}
+
 fn tick_items(
     world: World<'_>,
     states: &StateIds,
@@ -875,7 +1102,19 @@ fn tick_items(
     pos: Pos,
     chute: &mut ChuteBlockEntity,
 ) {
-    let Some(item) = &mut chute.item else {
+    let Some(item) = chute.item.as_ref() else {
+        match checked_native_intake(world, states, pos, chute) {
+            CheckedIntake::Committed(item) => {
+                chute.item = Some(TransportedItemStack::new(item));
+                chute.item_position = 1.0;
+                return;
+            }
+            CheckedIntake::Retained => {
+                landing_item(world, states, pos, chute);
+                return;
+            }
+            CheckedIntake::NotApplicable => {}
+        }
         if let Some(item) = extract_from_above(world, kinetics, pos, chute) {
             chute.item = Some(TransportedItemStack::new(item));
             chute.item_position = 1.;
@@ -887,10 +1126,18 @@ fn tick_items(
     };
     let old = chute.item_position;
     let can_output = advance(old, true) >= 0.5
-        || handle_downward_output(world, kinetics, pos, chute.state, item, true) > 0;
+        || checked_native_outlet(world, states, pos, chute, item, true).unwrap_or_else(|| {
+            handle_downward_output(world, kinetics, pos, chute.state, item, true)
+        }) > 0;
     let next = advance(old, can_output);
     if next < 0.0 {
-        let accepted = handle_downward_output(world, kinetics, pos, chute.state, item, false);
+        let checked = checked_native_outlet(world, states, pos, chute, item, false);
+        let accepted = checked.unwrap_or_else(|| {
+            handle_downward_output(world, kinetics, pos, chute.state, item, false)
+        });
+        let Some(item) = chute.item.as_mut() else {
+            return;
+        };
         let rest = count(&item.item) - accepted;
         if accepted > 0 {
             if rest == 0 {
@@ -900,7 +1147,7 @@ fn tick_items(
             } else {
                 item.resize(world, rest);
             }
-            chute.dirty = true;
+            chute.dirty = checked.is_none();
         }
     } else if next != old {
         chute.item_position = next;

@@ -579,23 +579,51 @@ fn reconcile(
     );
 }
 
-fn save_output(world: World<'_>, pos: Pos, incarnation: u64, output: i32) {
-    let Some(snapshot) = world
-        .entity_snapshot(pos)
-        .filter(|s| s.incarnation == incarnation)
-    else {
-        return;
+fn claim_output(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    brush: &Machine,
+    output: i32,
+) -> bool {
+    let Some(before) = world.entity_snapshot(pos).filter(|before| {
+        before.incarnation == brush.incarnation && kind(content, before.state) == Some(brush.kind)
+    }) else {
+        return false;
     };
-    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
-        return;
+    let Ok(mut data) = fastnbt::from_bytes::<Tag>(&before.nbt) else {
+        return false;
     };
-    if tag.get("lastOutput") == Some(&Value::Int(output)) {
-        return;
+    if data.get("lastOutput") == Some(&Value::Int(output)) {
+        return true;
     }
-    tag.insert("lastOutput".into(), Value::Int(output));
-    if let Ok(bytes) = fastnbt::to_bytes(&tag) {
-        world.compare_entity(pos, &snapshot, &bytes);
+    data.insert("lastOutput".into(), Value::Int(output));
+    fastnbt::to_bytes(&data).is_ok_and(|after| world.compare_entity(pos, &before, &after))
+}
+
+fn apply_brush_claim(
+    machines: &mut HashMap<Pos, Machine>,
+    pos: Pos,
+    claims: Vec<Pos>,
+    stored: i64,
+    output: i32,
+    accept: impl FnOnce(&Machine, i32) -> bool,
+) -> bool {
+    let Some(brush) = machines.get(&pos) else {
+        return false;
+    };
+    if !accept(brush, output) {
+        return false;
     }
+    for coil_pos in claims {
+        if let Some(coil) = machines.get_mut(&coil_pos) {
+            coil.coil.take_generated_energy();
+        }
+    }
+    let brush = machines.get_mut(&pos).expect("brush still loaded");
+    brush.brush_energy = stored;
+    brush.last_output = output;
+    true
 }
 
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
@@ -612,6 +640,15 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
     }
     let mut brushes = Vec::new();
     for (&pos, machine) in machines.iter_mut() {
+        if !world.entity_snapshot(pos).is_some_and(|current| {
+            current.incarnation == machine.incarnation
+                && kind(content, current.state) == Some(machine.kind)
+        }) {
+            // A previous sample is not a source for this tick. Invalidate it
+            // before checking any brush. Events reattach the replacement.
+            machine.coil.take_generated_energy();
+            continue;
+        }
         if !machine.registered {
             machine.registered = kinetics.register(
                 world,
@@ -656,27 +693,37 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         let capacity = i64::from(brush.last_output).max(0) * 20;
         let mut stored = brush.brush_energy.min(capacity);
         let mut output = 0_i32;
+        let mut claims = Vec::new();
         let mut left = crate::config::get().max_coils;
         for direction in [face, face ^ 1] {
             let mut next = pos;
             while left > 0 {
                 next = relative(next, direction);
                 let Some(coil) = machines
-                    .get_mut(&next)
+                    .get(&next)
                     .filter(|m| m.kind == Kind::Coil(face_axis(direction)) && m.registered)
+                    .filter(|m| {
+                        world.entity_snapshot(next).is_some_and(|current| {
+                            current.incarnation == m.incarnation
+                                && kind(content, current.state) == Some(m.kind)
+                        })
+                    })
                 else {
                     break;
                 };
-                let generated = coil.coil.take_generated_energy();
+                let generated = coil.coil.available_energy();
+                claims.push(next);
                 output = output.wrapping_add(generated);
                 stored = (stored + i64::from(generated.max(0))).min(capacity);
                 left -= 1;
             }
         }
-        let brush = machines.get_mut(&pos).expect("brush still loaded");
-        brush.brush_energy = stored;
-        brush.last_output = output;
-        save_output(world, pos, brush.incarnation, output);
+        // The temporary generator samples remain claimable if this brush
+        // disappeared or its saved output was refused. The next live brush
+        // may still collect them in the same tick.
+        apply_brush_claim(machines, pos, claims, stored, output, |brush, output| {
+            claim_output(content, world, pos, brush, output)
+        });
     }
     HAS_WORLDS.store(
         worlds.values().any(|entries| !entries.is_empty()),
@@ -783,5 +830,49 @@ fn push_brush(content: Content, world: World<'_>, source: Pos) {
                 service.transfer(world, target, face, amount, true, false)
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod claim_tests {
+    use super::*;
+
+    #[test]
+    fn refused_brush_does_not_take_shared_coil_or_change_its_own_reserve() {
+        let left = Pos { x: 0, y: 150, z: 0 };
+        let center = left.offset(1, 0, 0);
+        let right = left.offset(2, 0, 0);
+        let tag = Tag::new();
+        let mut machines = HashMap::from([
+            (left, Machine::new(Kind::Brush(5), 91, &tag, false, 0., 0)),
+            (center, Machine::new(Kind::Coil(0), 92, &tag, false, 48., 0)),
+            (right, Machine::new(Kind::Brush(4), 93, &tag, false, 0., 0)),
+        ]);
+        let coil = &mut machines.get_mut(&center).unwrap().coil;
+        coil.tick(24., 48., 64., 0.03);
+        let generated = coil.available_energy();
+        assert_eq!(generated, 46);
+        assert!(!apply_brush_claim(
+            &mut machines,
+            left,
+            vec![center],
+            10,
+            generated,
+            |_, _| false
+        ));
+        assert_eq!(machines[&center].coil.available_energy(), generated);
+        assert_eq!(machines[&left].last_output, 0);
+        assert_eq!(machines[&left].brush_energy, 0);
+        assert!(apply_brush_claim(
+            &mut machines,
+            right,
+            vec![center],
+            10,
+            generated,
+            |brush, output| { brush.incarnation == 93 && output == generated }
+        ));
+        assert_eq!(machines[&center].coil.available_energy(), 0);
+        assert_eq!(machines[&right].last_output, generated);
+        assert_eq!(machines[&right].brush_energy, 10);
     }
 }

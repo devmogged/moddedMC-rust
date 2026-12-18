@@ -5,6 +5,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
+import port_blocks
 import port_books
 import port_breeding
 import port_diets
@@ -18,12 +19,14 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_native
 import port_landings
 import port_layouts
 import port_menu_slots
 import port_mob_sounds
 import port_modules
 import port_motion
+import port_recipes
 import port_registry
 import port_settings
 import port_spawns
@@ -83,6 +86,32 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "persisted":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_blocks.saved_module(chosen, policy)
+                row.update(fields=len(chosen["primary"]) + sum(map(len, chosen["profiles"].values()))
+                           if "profiles" in policy else len(chosen), owner=policy["owner"])
+                if products is not None:
+                    products["persisted_source"] = chosen
+            elif name == "catalog":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_native.catalog_module(chosen)
+                row.update(registrations=len(chosen))
+            elif name == "machine":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during machine recipe analysis")
+                chosen = port_recipes.machine_recipe_policy(release, policy)
+                expected = port_recipes.machine_recipe_module(chosen)
+                row.update(families=chosen["types"])
+                if codec := chosen.get("codec"):
+                    _, _, ingredient, result = port_recipes.selected_machine_codec(chosen)
+                    row["profiles"] = dict(codec=codec, ingredient=ingredient, result=result)
+                elif profiles := {key: chosen[key] for key in ("ingredient", "result") if key in chosen}:
+                    row["profiles"] = profiles
             elif name == "trade":
                 policy, _ = decode(rules.read_bytes(), rules)
                 report, methods = port_trades.scan(entry["jar"], expected=entry["sha256"])

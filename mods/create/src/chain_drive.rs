@@ -3,8 +3,8 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{
-        Block, BlockUpdate, Content, State, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
-        UPDATE_KNOWN_SHAPE, World,
+        Block, BlockMaterial, BlockUpdate, Content, State, UNLOADED_STATE, UPDATE_ALL,
+        UPDATE_CLIENTS, UPDATE_KNOWN_SHAPE, World,
     },
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
@@ -321,6 +321,17 @@ pub(crate) fn register(
                 states: &states,
             },
             Some(crate::placed_state),
+        )?;
+        // Create's SharedProperties.stone uses andesite. Keep the non-conducting
+        // carrier above, but inherit mining, blast resistance and sounds separately.
+        content.set_block_material(
+            registry,
+            id,
+            &BlockMaterial {
+                template: "minecraft:andesite",
+                hardness: None,
+                map_color: Some(if gearshift { "nether" } else { "podzol" }),
+            },
         )?;
     }
     Ok(())

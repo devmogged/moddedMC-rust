@@ -9,6 +9,50 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $cache = Join-Path $root 'cache'
+$offlineGradleArgs = @()
+if ($env:MMC_CLIENT_OFFLINE -eq '1') {
+    $gradleHome = $env:GRADLE_USER_HOME
+    if (-not $gradleHome -or [IO.Path]::GetPathRoot($gradleHome) -notlike '[A-Za-z]:?' -or
+            -not (Test-Path -LiteralPath (Join-Path $gradleHome 'caches') -PathType Container)) {
+        throw 'Offline client requires an approved, provisioned GRADLE_USER_HOME.'
+    }
+    $gradleHome = [IO.Path]::GetFullPath($gradleHome)
+    foreach ($init in @('init.gradle', 'init.gradle.kts', 'init.d')) {
+        if (Test-Path -LiteralPath (Join-Path $gradleHome $init)) {
+            throw 'Offline client rejects Gradle initialization overrides.'
+        }
+    }
+    # The wrapper resolves its distribution before processing --offline.
+    # This is the wrapper's exact URL-derived install directory, not a mirror.
+    $wrapperProperties = Join-Path $root 'companion\gradle\wrapper\gradle-wrapper.properties'
+    $expected = @(
+        'distributionBase=GRADLE_USER_HOME',
+        'distributionPath=wrapper/dists',
+        'distributionUrl=https\://downloads.gradle.org/distributions/gradle-9.9.1-bin.zip',
+        'zipStoreBase=GRADLE_USER_HOME',
+        'zipStorePath=wrapper/dists',
+        'distributionSha256Sum=d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228'
+    )
+    $settings = @(Get-Content -LiteralPath $wrapperProperties)
+    foreach ($setting in $expected) {
+        $name = $setting.Split('=')[0]
+        $entriesForKey = @($settings | Where-Object { $_.StartsWith($name + '=', [StringComparison]::Ordinal) })
+        if ($entriesForKey.Count -ne 1 -or $entriesForKey[0] -cne $setting) {
+            throw "Offline client wrapper pin changed: $name."
+        }
+    }
+    $dist = Join-Path $gradleHome 'wrapper\dists\gradle-9.9.1-bin\3ls9ph24bttoftw55f7whsyo0'
+    $marker = Join-Path $dist 'gradle-9.9.1-bin.zip.ok'
+    $dirs = @(Get-ChildItem -LiteralPath $dist -Directory -Force -ErrorAction SilentlyContinue)
+    if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or $dirs.Count -ne 1 -or
+            $dirs[0].Name -cne 'gradle-9.9.1' -or
+            -not (Test-Path -LiteralPath (Join-Path $dirs[0].FullName 'lib\gradle-launcher-9.9.1.jar') -PathType Leaf)) {
+        throw 'Offline client requires the verified installed Gradle 9.9.1 wrapper distribution.'
+    }
+    $offlineGradleArgs = @('--gradle-user-home', $gradleHome, '--offline', '-Dorg.gradle.java.installations.auto-download=false')
+} elseif ($env:MMC_CLIENT_OFFLINE -and $env:MMC_CLIENT_OFFLINE -ne '0') {
+    throw 'MMC_CLIENT_OFFLINE must be 0 or 1.'
+}
 if (-not [IO.Path]::IsPathRooted($RunDir)) { $RunDir = Join-Path $root $RunDir }
 $RunDir = [IO.Path]::GetFullPath($RunDir).TrimEnd('\')
 if (-not $RunDir.StartsWith($cache.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or
@@ -32,6 +76,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot locate shared repository cache.' }
 $sharedCache = Join-Path (Split-Path $common -Parent) 'cache'
 $jdk = Join-Path $sharedCache 'jdk-25.0.5+8'
 if (-not (Test-Path -LiteralPath (Join-Path $jdk 'bin\javac.exe'))) {
+    if ($env:MMC_CLIENT_OFFLINE -eq '1') { throw 'Offline client requires the provisioned shared Java 25 JDK.' }
     $jdk = $env:JAVA_HOME
 }
 if (-not $jdk) { throw 'Minecraft 26.3 requires a Java 25 JDK.' }
@@ -115,7 +160,7 @@ $env:MODDEDMC_TESTKIT_UNCAPPED = if ($Uncapped) { '1' } else { '0' }
 $companion = Join-Path $root 'companion'
 $wrapper = Join-Path $companion 'gradle\wrapper\gradle-wrapper.jar'
 . (Join-Path $PSScriptRoot 'client-owned-job.ps1')
-$base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', '--no-daemon', '--console=plain')
+$base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', '--no-daemon', '--console=plain') + $offlineGradleArgs
 try {
     $code = [ModdedMc.ClientOwnedJob]::Run($java, ($base + @('-p', $companion, 'jar')), $root)
     if ($code -ne 0) { exit $code }

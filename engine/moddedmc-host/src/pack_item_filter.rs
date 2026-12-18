@@ -368,10 +368,10 @@ pub fn filter_archive(
     let mut excluded = HashSet::new();
     let mut candidate_paths = Vec::new();
     for path in archive.data_paths() {
-        if excluded_files.contains(path) {
-            excluded.insert(path.clone());
+        if excluded_files.contains(path.as_ref()) {
+            excluded.insert(path.to_string());
         } else {
-            candidate_paths.push(path.clone());
+            candidate_paths.push(path.to_string());
         }
     }
 

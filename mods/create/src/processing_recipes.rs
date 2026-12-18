@@ -1,11 +1,10 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
-use serde::Deserialize;
 use serde_json::Value as Json;
 
 use crate::{
@@ -17,6 +16,10 @@ use crate::{
     fluids::pipe_connection::FluidStack,
     kinetics::Kinetics,
     press,
+    release_machine_recipes::{
+        RawRecipe, ResultStack, append_ingredient as read_ingredient,
+        canonical_item_id as canonical_id,
+    },
 };
 
 #[path = "addon_emptying.rs"]
@@ -131,84 +134,6 @@ pub struct RecipeBook {
     applications: HashMap<String, Vec<ItemApplication>>,
     deploying: Vec<DeployingRecipe>,
     mechanical: Vec<MechanicalRecipe>,
-}
-
-#[derive(Deserialize)]
-struct RawRecipe {
-    #[serde(rename = "type")]
-    recipe_type: String,
-    #[serde(default)]
-    ingredients: Vec<Json>,
-    ingredient: Option<Json>,
-    #[serde(default)]
-    results: Vec<ResultStack>,
-    result: Option<ResultStack>,
-    #[serde(default, rename = "processing_time")]
-    duration: i32,
-    #[serde(alias = "heatRequirement")]
-    heat_requirement: Option<String>,
-    #[serde(default)]
-    keep_held_item: bool,
-    #[serde(default)]
-    wear_held_item: bool,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(from = "RawResultStack")]
-struct ResultStack {
-    id: String,
-    count: i32,
-    components: Option<Json>,
-    chance: f32,
-    amount: Option<u32>,
-}
-
-#[derive(Deserialize)]
-struct RawResultStack {
-    #[serde(flatten)]
-    identity: ResultIdentity,
-    #[serde(default = "certain")]
-    chance: f32,
-    amount: Option<u32>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ResultIdentity {
-    Flat(ResultItem),
-    Wrapped { item: ResultItem },
-}
-
-#[derive(Deserialize)]
-struct ResultItem {
-    id: String,
-    #[serde(default = "one")]
-    count: i32,
-    #[serde(default)]
-    components: Option<Json>,
-}
-
-impl From<RawResultStack> for ResultStack {
-    fn from(raw: RawResultStack) -> Self {
-        let item = match raw.identity {
-            ResultIdentity::Flat(item) | ResultIdentity::Wrapped { item } => item,
-        };
-        Self {
-            id: item.id,
-            count: item.count,
-            components: item.components,
-            chance: raw.chance,
-            amount: raw.amount,
-        }
-    }
-}
-
-const fn certain() -> f32 {
-    1.0
-}
-
-const fn one() -> i32 {
-    1
 }
 
 #[derive(Clone)]
@@ -330,28 +255,11 @@ impl Deployment<'_> {
     }
 }
 
-static BOOK: Mutex<Option<(u64, Arc<RecipeBook>)>> = Mutex::new(None);
-
 pub fn current() -> Option<Arc<RecipeBook>> {
-    let resources = *RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cached = BOOK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((previous, recipes)) = cached.as_ref()
-        && *previous == generation
-    {
-        return Some(Arc::clone(recipes));
-    }
-    let recipes = Arc::new(load(resources)?);
-    *cached = Some((generation, Arc::clone(&recipes)));
-    Some(recipes)
+    crate::release_machine_recipes::current(*RESOURCES.get()?)
 }
 
-fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
+pub(crate) fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
@@ -422,22 +330,6 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     book.basin
         .sort_by_key(|recipe| std::cmp::Reverse(recipe.items.len()));
     Some(book)
-}
-
-impl RawRecipe {
-    fn is_tag_input(&self) -> bool {
-        self.single_input().is_some_and(|input| {
-            input.as_str().is_some_and(|id| id.starts_with('#')) || input.get("tag").is_some()
-        })
-    }
-
-    fn single_input(&self) -> Option<&Json> {
-        match self.ingredients.as_slice() {
-            [one] => Some(one),
-            [] => self.ingredient.as_ref(),
-            _ => None,
-        }
-    }
 }
 
 impl RecipeBook {
@@ -1115,39 +1007,108 @@ pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
     }
 }
 
-fn canonical_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
+#[cfg(test)]
+mod ingredient_tests {
+    use super::*;
 
-fn read_ingredient(
-    value: &Json,
-    tag_values: &mut impl FnMut(&str) -> Vec<String>,
-    items: &mut HashSet<String>,
-) {
-    match value {
-        Json::String(id) => {
-            if let Some(tag) = id.strip_prefix('#') {
-                items.extend(tag_values(tag));
-            } else {
-                items.insert(canonical_id(id));
-            }
-        }
-        Json::Array(values) => {
-            for value in values {
-                read_ingredient(value, tag_values, items);
-            }
-        }
-        Json::Object(value) => {
-            if let Some(id) = value.get("item").and_then(Json::as_str) {
-                items.insert(canonical_id(id));
-            } else if let Some(tag) = value.get("tag").and_then(Json::as_str) {
-                items.extend(tag_values(tag));
-            }
-        }
-        _ => {}
+    #[test]
+    fn reload_override_reaches_the_native_legacy_codec() {
+        let raw: RawRecipe = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/machine-recipe-reload/data/create/recipe/mixing/andesite_alloy.json"
+        ))
+        .unwrap();
+        assert_eq!(raw.recipe_type, "create:mixing");
+        let [bare, tag] = raw.ingredients.as_slice() else {
+            panic!("expected both released override choices");
+        };
+        let mut bare_items = HashSet::new();
+        read_ingredient(
+            bare,
+            &mut |_| panic!("bare input is not a tag"),
+            &mut bare_items,
+        );
+        assert_eq!(bare_items, HashSet::from(["minecraft:andesite".into()]));
+        let mut tagged_items = HashSet::new();
+        read_ingredient(
+            tag,
+            &mut |key| {
+                assert_eq!(key, "c:nuggets/iron");
+                vec!["minecraft:iron_nugget".into()]
+            },
+            &mut tagged_items,
+        );
+        assert_eq!(
+            tagged_items,
+            HashSet::from(["minecraft:iron_nugget".into()])
+        );
+        let [output] = raw.results.as_slice() else {
+            panic!("expected one result");
+        };
+        let output = output.clone().into_nbt().unwrap();
+        assert_eq!(item_id(&output), Some("minecraft:quartz"));
+    }
+
+    #[test]
+    fn recipe_envelope_keeps_singular_fallback_and_explicit_tag_priority() {
+        let separate = serde_json::json!({
+            "type": "create:cutting",
+            "ingredient": "#demo:inputs",
+            "heatRequirement": "heated"
+        });
+        let raw: RawRecipe = serde_json::from_value(separate).unwrap();
+        assert_eq!(raw.single_input().unwrap(), "#demo:inputs");
+        assert!(raw.is_tag_input());
+        assert_eq!(raw.heat_requirement.as_deref(), Some("heated"));
+
+        let multiple = serde_json::json!({
+            "type": "create:cutting",
+            "ingredient": "#demo:ignored",
+            "ingredients": [{"item": "demo:first"}, {"item": "demo:second"}]
+        });
+        let raw: RawRecipe = serde_json::from_value(multiple).unwrap();
+        assert!(raw.single_input().is_none());
+    }
+
+    #[test]
+    fn result_codec_preserves_wrapped_identity_defaults_and_fluid_amount() {
+        let wrapped = serde_json::json!({
+            "item": {"id": "create:andesite_alloy", "components": {"demo:test": 17}},
+            "amount": 200
+        });
+        let result: ResultStack = serde_json::from_value(wrapped).unwrap();
+        assert_eq!(result.id, "create:andesite_alloy");
+        assert_eq!(result.count, 1);
+        assert_eq!(result.chance, 1.0);
+        assert_eq!(result.amount, Some(200));
+        assert_eq!(result.components.unwrap()["demo:test"], 17);
+        let malformed = serde_json::json!({"id": "create:andesite_alloy", "count": 1.5});
+        assert!(serde_json::from_value::<ResultStack>(malformed).is_err());
+    }
+
+    #[test]
+    fn legacy_union_preserves_ids_tags_and_valid_alternatives() {
+        let mut items = HashSet::new();
+        let mut calls = Vec::new();
+        let mut tags = |tag: &str| {
+            calls.push(tag.to_owned());
+            vec!["demo:tagged".to_owned()]
+        };
+        let input = serde_json::json!([
+            ["stone", "#demo:miners"],
+            false,
+            {"item": "demo:explicit", "tag": "demo:ignored"},
+            {"item": false, "tag": "demo:fallback"},
+            {"tag": 42}
+        ]);
+        read_ingredient(&input, &mut tags, &mut items);
+        assert_eq!(calls, ["demo:miners", "demo:fallback"]);
+        assert_eq!(
+            items,
+            HashSet::from([
+                "minecraft:stone".to_owned(),
+                "demo:tagged".to_owned(),
+                "demo:explicit".to_owned(),
+            ])
+        );
     }
 }

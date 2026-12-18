@@ -1,3 +1,4 @@
+mod abyssal_altar;
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
@@ -7,6 +8,7 @@ mod attached_plants;
 mod bone;
 mod candy_decor;
 mod candy_shapes;
+mod caramel_cube;
 mod catalog;
 mod cave_armor;
 mod cave_artifacts;
@@ -26,6 +28,8 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod deep_one_barter;
+mod deep_one_reputation;
 mod dinosaur_breeding;
 mod dinosaur_chops;
 mod discovery;
@@ -35,6 +39,7 @@ mod ferrouslime;
 mod formations;
 mod galena;
 mod heart;
+mod lanternfish_school;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
@@ -55,6 +60,8 @@ mod release_book;
 mod release_diets;
 mod release_entities;
 mod release_goals;
+mod release_item_catalog;
+mod release_saved_fields;
 mod release_sounds;
 mod release_spawns;
 mod sea_pig;
@@ -63,6 +70,7 @@ mod static_materials;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
+mod tripodfish_perch;
 mod vessels;
 mod wood_fixtures;
 mod workstations;
@@ -121,11 +129,13 @@ impl Mod for AlexsCaves {
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        caramel_cube::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
         dinosaur_chops::require(content)?;
         abyssmarine::require()?;
+        abyssal_altar::require(content)?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -213,6 +223,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
         nuclear_siren::register()?;
@@ -234,6 +245,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        caramel_cube::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
@@ -275,12 +287,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
+    abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
     discovery::tick(world);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }

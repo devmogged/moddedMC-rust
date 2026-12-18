@@ -1,0 +1,47 @@
+# Actual component-matched Placard pulse: exact sample, loaded signal, cold expiry.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 100 3005.5
+await-cmd 20 \bplacard_pulse_area_loaded$ && execute if loaded 2998 98 3002 if loaded 3007 105 3007 run say placard_pulse_area_loaded
+cmd fill 2998 100 3002 3007 105 3007 minecraft:air
+cmd fill 2998 99 3002 3007 99 3007 minecraft:stone
+cmd setblock 2999 100 3004 minecraft:redstone_wire
+cmd setblock 3000 98 3004 minecraft:redstone_lamp
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:placard
+bot hotbar 0
+await-cmd 8 \bplacard_pulse_shell_held$ && execute if data entity tester Inventory[{Slot:0b,id:"create:placard",count:1}] run say placard_pulse_shell_held
+bot use 3000 99 3004 up
+await-cmd 8 \bplacard_pulse_shell_placed$ && execute if block 3000 100 3004 create:placard[face=floor,powered=false] unless data entity tester Inventory[{Slot:0b,id:"create:placard"}] run say placard_pulse_shell_placed
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+await-cmd 8 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 3000 100 3004 up
+await-cmd 8 \bplacard_pulse_sample_owned$ && execute if data block 3000 100 3004 {Item:{id:"minecraft:shears",count:1,components:{"minecraft:damage":5}}} unless data entity tester Inventory[{Slot:0b,id:"minecraft:shears"}] run say placard_pulse_sample_owned
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=6]
+await-cmd 8 following entity data: 6$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 3000 100 3004 up
+await 8 \[bot\] sound: create:deny
+await-cmd 8 \bplacard_pulse_wrong_probe_unchanged$ && execute if block 3000 100 3004 create:placard[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0] if data entity tester Inventory[{Slot:0b,id:"minecraft:shears",count:1,components:{"minecraft:damage":6}}] run say placard_pulse_wrong_probe_unchanged
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+await-cmd 8 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 3000 100 3004 up
+await-cmd 8 \bplacard_pulse_matched_both_outputs$ && execute if block 3000 100 3004 create:placard[powered=true] if block 2999 100 3004 minecraft:redstone_wire[power=15] if block 3000 98 3004 minecraft:redstone_lamp[lit=true] if data entity tester Inventory[{Slot:0b,id:"minecraft:shears",count:1,components:{"minecraft:damage":5}}] run say placard_pulse_matched_both_outputs
+await-cmd 5 following block data: (?:[1-9]|1[0-9])$ && data get block 3000 100 3004 PoweredTicks
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 \bplacard_pulse_cold_area_loaded$ && execute if loaded 2998 98 3002 if loaded 3007 105 3007 run say placard_pulse_cold_area_loaded
+await-cmd 15 \bplacard_pulse_cold_expired_once$ && execute if block 3000 100 3004 create:placard[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0] if block 3000 98 3004 minecraft:redstone_lamp[lit=false] if data block 3000 100 3004 {Item:{id:"minecraft:shears",count:1,components:{"minecraft:damage":5}}} run say placard_pulse_cold_expired_once
+await-cmd 8 following block data: 0$ && data get block 3000 100 3004 PoweredTicks
+await-cmd 8 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

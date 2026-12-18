@@ -1,11 +1,20 @@
+mod alchemy;
 mod auto_cooking;
 mod automation;
+mod barrel_material;
+mod barrel_material_brush;
 mod blocks;
 mod compacting;
+mod compression;
+mod compression_ledger;
 mod connectors;
+mod consumable;
 mod controller;
 mod cooking;
+mod decoration;
+mod decoration_parts;
 mod double_chests;
+mod dye_crafting;
 mod feeding;
 mod filter_menu;
 mod filters;
@@ -25,6 +34,7 @@ mod magnets;
 mod names;
 mod packing;
 mod pages;
+mod paintbrush;
 mod release_catalog;
 mod release_settings;
 mod shulkers;
@@ -137,6 +147,7 @@ impl Mod for SophisticatedStorage {
         cooking::require()?;
         jukebox::require()?;
         workstation::require()?;
+        decoration::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
@@ -168,6 +179,7 @@ impl Mod for SophisticatedStorage {
         storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         release_catalog::register(api.content, registry)?;
+        dye_crafting::register(registry)?;
         packing::register(registry)?;
         group_packing::register(registry)?;
         tiers::register(registry)?;
@@ -180,6 +192,9 @@ impl Mod for SophisticatedStorage {
             double_chests::placed(event);
             storage_tool::placed(event);
             tanks::placed(event);
+            decoration::placed(event);
+            barrel_material::placed(event);
+            barrel_material_brush::placed_holder(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -208,12 +223,14 @@ impl Mod for SophisticatedStorage {
             pages::action,
             valid_menu,
             |context, slot, stack| {
-                workstation::accepts(context, slot, stack)
+                decoration::accepts(context, slot, stack)
+                    .or_else(|| workstation::accepts(context, slot, stack))
                     .or_else(|| upgrade_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
-                workstation::route(context)
+                decoration::routes(context, stack)
+                    .or_else(|| workstation::route(context))
                     .or_else(|| upgrade_menu::route(context, stack))
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
@@ -230,11 +247,13 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     feeding::tick(world, time, events);
+    alchemy::tick(world, time, events);
     cooking::tick(world, time, events);
     jukebox::tick(world);
     upgrade_menu::tick(world, time);
     workstation::tick(world, time);
     pages::tick(world, time, events);
+    decoration::tick(world, time);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
@@ -262,10 +281,11 @@ struct View {
     upgrade_slots: u8,
     primary_slots: u8,
     secondary_slots: u8,
+    compression: bool,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 38;
+    const CONTEXT_LEN: usize = 39;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -281,6 +301,7 @@ impl View {
         context[35] = self.upgrade_slots;
         context[36] = self.primary_slots;
         context[37] = self.secondary_slots;
+        context[38] = u8::from(self.compression);
         context
     }
 
@@ -303,6 +324,11 @@ impl View {
             upgrade_slots: *context.get(35)?,
             primary_slots: *context.get(36)?,
             secondary_slots: *context.get(37)?,
+            compression: match context[38] {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
         })
     }
 
@@ -330,7 +356,18 @@ impl View {
 
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
-        access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        if self.compression {
+            access.fill(Access {
+                take: false,
+                insert: false,
+            });
+            access[self.upgrade_range()].fill(Access {
+                take: true,
+                insert: false,
+            });
+        } else {
+            access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        }
         access
     }
 
@@ -362,20 +399,58 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return tanks::use_block(event).unwrap_or_else(|| controller::use_block(event));
+        return barrel_material_brush::use_holder(event)
+            .or_else(|| decoration::use_block(event))
+            .or_else(|| tanks::use_block(event))
+            .unwrap_or_else(|| controller::use_block(event));
     };
-    if !event.main_hand && !storage.is_limited() {
-        return BlockUseResult::Pass;
-    }
     let Some(snapshot) = event.world.entity_snapshot(event.position) else {
-        return BlockUseResult::Fail;
-    };
-    if packing::is_packed_bytes(&snapshot.nbt) {
-        return if event.with_item {
+        return if event.main_hand || storage.is_limited() {
             BlockUseResult::Fail
         } else {
             BlockUseResult::Pass
         };
+    };
+    if packing::is_packed_bytes(&snapshot.nbt) {
+        return if event.with_item && (event.main_hand || storage.is_limited()) {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    if compression::blocks_fallback(&snapshot.nbt) {
+        if event.with_item {
+            return BlockUseResult::TryEmptyHand;
+        }
+        let open = || {
+            let player = event.player?.as_player()?;
+            let container = Container::load(event.world, event.position)?;
+            let inventory = container.inventory()?;
+            if !compression::active(storage, inventory.entity_data()) || container.other.is_some() {
+                return None;
+            }
+            Some(open_view(
+                event.world,
+                &player,
+                container.page(0)?,
+                &container,
+            ))
+        };
+        return if open().unwrap_or(false) {
+            BlockUseResult::Consume
+        } else {
+            BlockUseResult::Fail
+        };
+    }
+    if let Some(result) = compression::install(event, storage, &snapshot) {
+        upgrade_visual::refresh(event.world, event.position);
+        return result;
+    }
+    if let Some(result) = paintbrush::apply(event, &snapshot) {
+        return result;
+    }
+    if !event.main_hand && !storage.is_limited() {
+        return BlockUseResult::Pass;
     }
     if let Some(result) = group_packing::seal(event, &snapshot) {
         return result;
@@ -445,7 +520,11 @@ fn open_view(
         return false;
     };
     let view = container.view(page);
-    let controls = page.controls(view.position);
+    let controls = if view.compression {
+        Vec::new()
+    } else {
+        page.controls(view.position)
+    };
     if !view.reachable(player) {
         return false;
     }
@@ -456,7 +535,11 @@ fn open_view(
         context: &view.encode(),
     };
     let name = names::menu_name(&container.snapshot.nbt);
-    let mut title = page.title(name.as_deref().unwrap_or(storage.name));
+    let mut title = if view.compression {
+        "Compression Upgrade (remove only)".to_owned()
+    } else {
+        page.title(name.as_deref().unwrap_or(storage.name))
+    };
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
@@ -468,10 +551,17 @@ fn open_view(
         slots,
         &view.limits(page),
         Some(menu_capacity),
-        Some(stack_upgrades::convert),
+        if view.compression {
+            None
+        } else {
+            Some(stack_upgrades::convert)
+        },
         load,
     );
-    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
+    opened
+        && (view.compression
+            || view.upgrade_slots < 2
+            || api.routes.enable(player, menu, view.menu_id()))
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -485,6 +575,9 @@ fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if decoration::is_menu(event.inventory) {
+        return decoration::valid(&event);
+    }
     if workstation::is_editor(event.inventory) {
         return workstation::valid(&event);
     }
@@ -508,10 +601,20 @@ fn valid_menu(event: Validity<'_>) -> bool {
             container
                 .page(view.page)
                 .is_some_and(|page| container.view(page) == view)
+                && (!view.compression
+                    || view.page == 0
+                        && container.other.is_none()
+                        && container.inventory().is_some_and(|inventory| {
+                            compression::active(container.storage, inventory.entity_data())
+                        }))
         })
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if decoration::is_menu(event.change.inventory) {
+        decoration::change(event);
+        return;
+    }
     if workstation::is_editor(event.change.inventory) {
         workstation::change(event);
         return;
@@ -540,6 +643,13 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(mut inventory) = container.inventory() else {
         return;
     };
+    if view.compression {
+        if compression::remove(&mut event, &container, page, view, inventory).is_some() {
+            upgrade_visual::refresh(world, container.position);
+            container.update_comparators(world);
+        }
+        return;
+    }
     let Some(before) = event.change.before_slots() else {
         return;
     };
@@ -552,10 +662,13 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         let Some(mut before) = event.change.before_slots() else {
             return;
         };
-        if !inventory.matches_page(page.range(), before.by_ref().take(page.item_count()))
-            || event.change.slots().len() != page.menu_slots()
+        if event.change.slots().len() != page.menu_slots()
             || inventory
-                .replace_page(page.range(), event.change.slots().take(page.item_count()))
+                .replace_exact_page(
+                    page.range(),
+                    before.by_ref().take(page.item_count()),
+                    event.change.slots().take(page.item_count()),
+                )
                 .is_none()
         {
             return;
@@ -600,6 +713,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
         feeding::changed(world, container.position);
+        alchemy::changed(world, container.position);
         cooking::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {

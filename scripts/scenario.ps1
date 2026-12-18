@@ -568,6 +568,11 @@ enabled = $compressionSetting
 
 [networking.bedrock]
 enabled = false
+# Disabling the listener alone does not stop the offline fixture's OIDC bootstrap.
+online_mode = false
+
+[networking.bedrock.authentication]
+enabled = false
 
 # The operator's grant for test mods that keep files in their own data folder.
 [plugins]
@@ -859,7 +864,13 @@ try {
                     Write-Host '  FAIL: did not stop' -ForegroundColor Red
                     $failures++
                 }
-                elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
+                else {
+                    $script:p.WaitForExit() # drain asynchronous process output before stamping the receipt
+                    Get-NewLines | Out-Null
+                    $exitCode = $script:p.ExitCode
+                    $script:log.Enqueue("[scenario] normal-stop exit-code=$exitCode")
+                    if ($exitCode -ne 0) { Write-Host "  FAIL: server exited with $exitCode" -ForegroundColor Red; $failures++ }
+                }
                 Start-Sleep -Milliseconds 300
                 Get-NewLines | Out-Null
             }

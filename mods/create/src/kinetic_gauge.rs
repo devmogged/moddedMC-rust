@@ -255,9 +255,8 @@ fn comparator(dial: f32) -> u8 {
 
 pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
     crate::advancements::block_data(world, pos)
-        .and_then(|fields| match fields.get("Value") {
-            Some(Value::Float(dial)) => Some(comparator(*dial)),
-            _ => None,
+        .map(|fields| {
+            comparator(crate::release_saved_fields::gauge::SavedFields::read(&fields).dial)
         })
         .unwrap_or(0)
 }
@@ -273,16 +272,14 @@ pub(crate) fn save_kinetics(
         return false;
     };
     let previous = crate::advancements::block_data(world, pos).unwrap_or_default();
-    let previous_signal = match previous.get("Value") {
-        Some(Value::Float(value)) => comparator(*value),
-        _ => 0,
-    };
+    let previous_signal =
+        comparator(crate::release_saved_fields::gauge::SavedFields::read(&previous).dial);
     let (dial, color) = gauge.dial(be);
     let color = color
         .map(Value::Int)
         .or_else(|| previous.get("Color").cloned())
         .unwrap_or(Value::Int(0));
-    fields.insert("Value".into(), Value::Float(dial));
+    crate::release_saved_fields::gauge::SavedFields { dial }.write_to(&mut fields);
     fields.insert("Color".into(), color);
     if !crate::advancements::write_block_data(world, pos, &fields) {
         return false;

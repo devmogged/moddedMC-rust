@@ -4,12 +4,26 @@
     "quark"
   ],
   "modules": {
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "1107b5db0ec8bb0ef1a681a85bf5e97e3a08a385ca74b65f1fab5a504ff218f3"
+      },
+      "sha256": "a7500ea7a0ed18405f515c48e5fe11eeba35d652314cfe2c16b1cb51783a8808"
+    },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
         "goal-rules.json": "ef032cf11703a7f525cbf98f161b78d6c855b12d581ec0cedd4719da0466d568"
       },
       "sha256": "e958e61ecea5c4a88e99b09e78407a4ee2bcc45814c33d5a2a1e35ef6e0c4fda"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "044866b0568be5469d62d94e86fe65b5dcfa522cf0e4eb7bd00dd9e296be8178"
+      },
+      "sha256": "877a3af122fd01214aa06d77a64193884962a34bfb18a5f917cd09fd164c2a68"
     },
     "settings": {
       "path": "src/release_settings.rs",

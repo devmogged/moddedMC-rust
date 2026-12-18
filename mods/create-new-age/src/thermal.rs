@@ -14,6 +14,7 @@ use moddedmc_api::{
     },
     interaction::{self, Interaction, InteractionExtension, PlayerDestroyed},
     item_input::{self, ItemInput, Offer, Take},
+    multi_entity_cas::{self, MultiEntityCas, Participant},
     services::create_heat::{self, BoilerHeatSources, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_wrench::{self, Wrench},
@@ -34,6 +35,7 @@ const SOLID_CORIUM: &str = "create_new_age:solid_corium";
 // The release binary uses 345600; the public source branch reduced it.
 const MAX_FUEL: i32 = 345600;
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
+static FUEL_DELIVERY: OnceLock<MultiEntityCas> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
@@ -139,6 +141,13 @@ impl Kind {
     fn same_type(self, other: Self) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
+    fn same_loaded_kind(self, other: Self) -> bool {
+        if matches!(self, Self::Stirling(_)) {
+            self == other
+        } else {
+            self.same_type(other)
+        }
+    }
 }
 fn kinds() -> impl Iterator<Item = Kind> {
     (0..64)
@@ -238,6 +247,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     automation.require_output()?;
     let _ = AUTOMATION.set(automation);
     let _ = STACKS.set(stacks::require()?);
+    let _ = FUEL_DELIVERY.set(multi_entity_cas::require()?);
     let content = content::require()?;
     content.require_state_shapes()?;
     content.require_random_tick()?;
@@ -531,7 +541,7 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
-    automation.register_output(registry, FUEL, 1, take_fuel)?;
+    automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
     Ok(())
 }
 fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
@@ -579,6 +589,11 @@ fn number(tag: &Tag, key: &str) -> f32 {
         _ => 0.,
     }
 }
+fn heater_saved_heat(tag: &Tag) -> f32 {
+    let heat = crate::release_saved_fields::SavedFields::read(tag).heat;
+    if heat.is_finite() { heat } else { 0.0 }
+}
+
 fn overheated(heat: f32, max: f64) -> bool {
     let multiplier = crate::config::get().overheating;
     multiplier > 0. && f64::from(heat) > max * multiplier
@@ -657,7 +672,11 @@ impl Saved {
         })
     }
     fn heat(&self) -> f32 {
-        number(&self.tag, "heat")
+        if matches!(self.kind, Kind::Heater(_)) {
+            heater_saved_heat(&self.tag)
+        } else {
+            number(&self.tag, "heat")
+        }
     }
     fn save(&self, world: World<'_>, tag: &Tag) -> bool {
         fastnbt::to_bytes(tag)
@@ -769,14 +788,29 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
         moddedmc_api::warn("New Age thermal rollback rejected");
     }
 }
-// Source fuel acceptor's one-slot container holds saved ItemStack compounds.
-// Normal hopper/dropper admission and extraction use incarnation-guarded writes.
-fn fuel_stack(tag: &Tag) -> Option<Tag> {
+// Release 1.2.0 builds a three-slot SimpleContainer. Existing one-stack
+// native and compact release saves both fill the slots in list order.
+const FUEL_SLOTS: usize = 3;
+type FuelSlots = [Option<Tag>; FUEL_SLOTS];
+
+fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
+    let mut slots = FuelSlots::default();
     match tag.get("contents") {
-        Some(Value::List(stacks)) => match stacks.first()? {
-            Value::Compound(stack) => Some(stack.clone()),
-            _ => None,
-        },
+        None => Some(slots),
+        Some(Value::List(stacks)) if stacks.len() <= slots.len() => {
+            for (slot, entry) in slots.iter_mut().zip(stacks) {
+                let Value::Compound(stack) = entry else {
+                    return None;
+                };
+                if !stack.is_empty() {
+                    if count(stack) <= 0 || item_id(stack).is_none() {
+                        return None;
+                    }
+                    *slot = Some(stack.clone());
+                }
+            }
+            Some(slots)
+        }
         _ => None,
     }
 }
@@ -796,18 +830,34 @@ fn item_id(stack: &Tag) -> Option<&str> {
         _ => None,
     }
 }
-fn put_stack(tag: &mut Tag, stack: Option<Tag>) {
+fn put_fuel_slots(tag: &mut Tag, slots: FuelSlots) {
+    let end = slots.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
     tag.insert(
         "contents".into(),
         Value::List(
-            stack
-                .filter(|s| count(s) > 0)
-                .map(Value::Compound)
+            slots
                 .into_iter()
+                .take(end)
+                .map(|slot| Value::Compound(slot.unwrap_or_default()))
                 .collect(),
         ),
     );
 }
+
+fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
+    if max <= 0 {
+        return None;
+    }
+    slots
+        .iter()
+        .position(|entry| {
+            entry
+                .as_ref()
+                .is_some_and(|saved| count(saved) < max && with_count(saved.clone(), 1) == *one)
+        })
+        .or_else(|| slots.iter().position(Option::is_none))
+}
+
 fn accepted_fuel(stack: &Tag) -> bool {
     item_id(stack).is_some_and(|id| {
         TAGS.get()
@@ -833,26 +883,29 @@ fn offer_fuel(offer: Offer<'_>) -> u32 {
         return 0;
     };
     let max = info.max_count.min(i32::MAX as u32) as i32;
-    let existing = fuel_stack(&me.tag);
-    let n = existing.as_ref().map_or(0, count);
-    if n >= max || existing.is_some_and(|s| with_count(s, 1) != with_count(stack.clone(), 1)) {
+    let Some(mut slots) = fuel_slots(&me.tag) else {
         return 0;
-    }
+    };
+    let one = with_count(stack.clone(), 1);
+    let Some(slot) = fuel_insert_slot(&slots, &one, max) else {
+        return 0;
+    };
+    let n = slots[slot].as_ref().map_or(0, count);
     if offer.simulate {
         return 1;
     }
     let mut tag = me.tag.clone();
-    put_stack(&mut tag, Some(with_count(stack, n + 1)));
+    slots[slot] = Some(with_count(stack, n + 1));
+    put_fuel_slots(&mut tag, slots);
     u32::from(me.save(offer.world, &tag))
 }
 fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
     let content = *CONTENT.get()?;
-    if take.slot != 0 {
-        return None;
-    }
     let me = Saved::get(content, take.world, take.position)
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
-    let stack = fuel_stack(&me.tag).filter(|s| count(s) > 0)?;
+    let mut slots = fuel_slots(&me.tag)?;
+    let slot = slots.get_mut(usize::try_from(take.slot).ok()?)?;
+    let stack = slot.as_ref()?;
     let one = with_count(stack.clone(), 1);
     let bytes = fastnbt::to_bytes(&one).ok()?;
     if let Some(expected) = take.expected {
@@ -860,8 +913,9 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
             return None;
         }
         let mut tag = me.tag.clone();
-        let n = count(&stack) - 1;
-        put_stack(&mut tag, Some(with_count(stack, n)));
+        let n = count(stack) - 1;
+        *slot = (n > 0).then(|| with_count(stack.clone(), n));
+        put_fuel_slots(&mut tag, slots);
         if !me.save(take.world, &tag) {
             return None;
         }
@@ -890,24 +944,17 @@ fn find_rods(content: Content, world: World<'_>, pos: Pos) -> Vec<Saved> {
     }
     rods
 }
-fn distribute_fuel(existing: i64, rods: usize, count: i32, values: &[i32]) -> (i32, i32) {
-    if rods == 0 {
-        return (0, 0);
-    }
+fn consume_fuel(needed: &mut i64, count: i32, values: &[i32]) -> (i64, i32) {
     let mut added = 0_i64;
     let mut remaining = i64::from(count.max(0));
-    let mut needed = (i64::from(MAX_FUEL) * rods as i64 - existing).max(0);
     for &value in values.iter().filter(|&&v| v > 0) {
         let value = i64::from(value);
-        let consumed = remaining.min(needed / value);
+        let consumed = remaining.min(*needed / value);
         remaining -= consumed;
         added += consumed * value;
-        needed -= consumed * value;
+        *needed -= consumed * value;
     }
-    (
-        ((existing + added) / rods as i64).clamp(0, i64::from(MAX_FUEL)) as i32,
-        count.max(0) - remaining as i32,
-    )
+    (added, count.max(0) - remaining as i32)
 }
 // A synchronous group of guarded entity writes, with exact preimage rollback.
 // This guards ordinary rejected writes; chunk/player-file crash atomicity is not
@@ -937,6 +984,117 @@ fn commit_group(world: World<'_>, changes: Vec<(&Saved, Tag)>) -> bool {
     }
     true
 }
+
+fn journal_fuel_delivery(consumed: i32, participants: usize) -> bool {
+    consumed > 0
+        && (2..=moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants)
+}
+
+#[cfg(test)]
+mod fuel_delivery_tests {
+    use super::*;
+
+    #[test]
+    fn one_fuel_item_funds_two_rods_with_a_bounded_commit() {
+        let mut needed = 2 * i64::from(MAX_FUEL);
+        let (total, consumed) = consume_fuel(&mut needed, 1, &[28_800]);
+        assert_eq!((total / 2, consumed), (14_400, 1));
+        assert!(journal_fuel_delivery(consumed, 3));
+        assert!(!journal_fuel_delivery(0, 3));
+        let max = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+        assert!(journal_fuel_delivery(consumed, max));
+        assert!(!journal_fuel_delivery(consumed, max + 1));
+        assert!(!journal_fuel_delivery(consumed, 1));
+    }
+
+    fn marked(count: i32, marker: i32) -> Tag {
+        Tag::from([
+            (
+                "id".into(),
+                Value::String("create_new_age:nuclear_fuel".into()),
+            ),
+            ("count".into(), Value::Int(count)),
+            (
+                "components".into(),
+                Value::Compound(Tag::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Tag::from([("FuelCase".into(), Value::Int(marker))])),
+                )])),
+            ),
+        ])
+    }
+
+    #[test]
+    fn marked_stacks_use_separate_slots_and_round_trip_without_index_shift() {
+        let first = marked(64, 1);
+        let second = marked(1, 2);
+        let third = marked(1, 3);
+        let mut data = Tag::from([(
+            "contents".into(),
+            Value::List(vec![Value::Compound(first.clone())]),
+        )]);
+        let mut slots = fuel_slots(&data).unwrap();
+        assert_eq!(fuel_insert_slot(&slots, &second, 64), Some(1));
+        slots[1] = Some(second.clone());
+        assert_eq!(fuel_insert_slot(&slots, &third, 64), Some(2));
+        slots[2] = Some(third.clone());
+        assert_eq!(fuel_insert_slot(&slots, &marked(1, 4), 64), None);
+        assert_eq!(fuel_insert_slot(&slots, &second, 64), Some(1));
+        slots[0] = None;
+        put_fuel_slots(&mut data, slots);
+        assert_eq!(
+            fuel_slots(&data).unwrap(),
+            [None, Some(second), Some(third)]
+        );
+    }
+
+    #[test]
+    fn all_slots_share_capacity_without_per_slot_rounding() {
+        let mut remaining = 34_560;
+        assert_eq!(consume_fuel(&mut remaining, 1, &[28_800]), (28_800, 1));
+        assert_eq!(consume_fuel(&mut remaining, 1, &[28_800]), (0, 0));
+        assert_eq!(consume_fuel(&mut remaining, 1, &[5_760]), (5_760, 1));
+        assert_eq!(remaining, 0);
+    }
+}
+
+fn commit_refill(world: World<'_>, changes: Vec<(&Saved, Tag)>, consumed: i32) -> bool {
+    if !journal_fuel_delivery(consumed, changes.len()) {
+        // The released configuration admits banks larger than the host's
+        // bounded settlement. Preserve their prior semantics, and keep the
+        // ordinary no-input redistribution path off the disk journal.
+        return commit_group(world, changes);
+    }
+    let Some(settlement) = FUEL_DELIVERY.get() else {
+        return false;
+    };
+    let Some(replacements) = changes
+        .iter()
+        .map(|(old, next)| {
+            if old.tag == *next {
+                Some(old.snapshot.nbt.clone())
+            } else {
+                fastnbt::to_bytes(next).ok()
+            }
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let participants: Vec<_> = changes
+        .iter()
+        .zip(&replacements)
+        .map(|((old, _), replacement)| Participant {
+            position: old.pos,
+            expected: &old.snapshot,
+            replacement,
+        })
+        .collect();
+    // A stale rod or slot fails the entire delivery. In particular, do not
+    // retry through independent writes if the durable operation refused.
+    settlement.compare(world, &participants)
+}
+
 fn pump_tick(content: Content, world: World<'_>, me: &Saved, pump: PumpState) {
     let face = pump.facing();
     let peer =
@@ -967,34 +1125,40 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
     if rods.is_empty() {
         return;
     }
-    let existing = rods
+    let existing: i64 = rods
         .iter()
         .map(|r| i64::from(fuel_ticks(&r.tag).clamp(0, MAX_FUEL)))
         .sum();
-    let stack = fuel_stack(&me.tag);
-    let mut values = Vec::new();
-    if let Some(id) = stack
-        .as_ref()
-        .filter(|s| accepted_fuel(s))
-        .and_then(item_id)
-        && let Some(tags) = TAGS.get().and_then(|t| t.memberships("item", id))
-    {
-        values.extend(
-            tags.iter()
-                .filter_map(|t| {
-                    t.strip_prefix("create_new_age:nuclear/energy_")?
-                        .parse::<i32>()
-                        .ok()
-                })
-                .filter(|v| *v > 0),
-        );
+    let Some(mut slots) = fuel_slots(&me.tag) else {
+        return;
+    };
+    let mut needed = (i64::from(MAX_FUEL) * rods.len() as i64 - existing).max(0);
+    let mut added = 0;
+    let mut consumed = 0_i32;
+    for slot in &mut slots {
+        let Some(stack) = slot.as_ref().filter(|s| accepted_fuel(s)) else {
+            continue;
+        };
+        let Some(tags) = item_id(stack).and_then(|id| TAGS.get()?.memberships("item", id)) else {
+            continue;
+        };
+        let values: Vec<_> = tags
+            .iter()
+            .filter_map(|tag| {
+                tag.strip_prefix("create_new_age:nuclear/energy_")?
+                    .parse::<i32>()
+                    .ok()
+            })
+            .collect();
+        let (credited, spent) = consume_fuel(&mut needed, count(stack), &values);
+        added += credited;
+        consumed = consumed.saturating_add(spent);
+        if spent > 0 {
+            let remaining = count(stack) - spent;
+            *slot = (remaining > 0).then(|| with_count(stack.clone(), remaining));
+        }
     }
-    let (target, consumed) = distribute_fuel(
-        existing,
-        rods.len(),
-        stack.as_ref().map_or(0, count),
-        &values,
-    );
+    let target = ((existing + added) / rods.len() as i64).clamp(0, i64::from(MAX_FUEL)) as i32;
     let mut changes: Vec<_> = rods
         .iter()
         .map(|rod| {
@@ -1004,12 +1168,11 @@ fn refill(content: Content, world: World<'_>, me: &Saved) {
         })
         .collect();
     let mut tag = me.tag.clone();
-    if let Some(stack) = stack {
-        let remaining = count(&stack) - consumed;
-        put_stack(&mut tag, Some(with_count(stack, remaining)));
+    if consumed > 0 {
+        put_fuel_slots(&mut tag, slots);
     }
     changes.push((me, tag));
-    commit_group(world, changes);
+    commit_refill(world, changes, consumed);
 }
 fn vent_extract(content: Content, world: World<'_>, me: &Saved) {
     let rods = find_rods(content, world, me.pos);
@@ -1179,21 +1342,29 @@ pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(stack) = world
+    let Some(slots) = world
         .entity(event.position)
         .and_then(|nbt| fastnbt::from_bytes::<Tag>(&nbt).ok())
-        .and_then(|tag| fuel_stack(&tag))
-        .filter(|s| count(s) > 0)
+        .and_then(|tag| fuel_slots(&tag))
     else {
         return;
     };
-    if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+    let drops: Vec<_> = slots
+        .into_iter()
+        .flatten()
+        .filter_map(|stack| {
+            fastnbt::to_bytes(&stack)
+                .ok()
+                .map(|bytes| (event.position, bytes))
+        })
+        .collect();
+    if !drops.is_empty() {
         FUEL_DROPS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(world.id())
             .or_default()
-            .push((event.position, bytes));
+            .extend(drops);
         HAS_FUEL_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
@@ -1236,6 +1407,48 @@ struct Loaded {
     drive: Option<Drive>,
     restore: bool,
     flywheel: Flywheel,
+}
+impl Loaded {
+    fn owns(&self, saved: &Saved) -> bool {
+        self.incarnation == saved.snapshot.incarnation && self.kind.same_loaded_kind(saved.kind)
+    }
+}
+
+fn reconcile_stirling_drive(
+    world: World<'_>,
+    me: &Saved,
+    loaded: &mut Loaded,
+    kinetics: Kinetics,
+) -> bool {
+    let Some(drive) = me.kind.drive(number(&me.tag, "gSpeed")) else {
+        return true;
+    };
+    if !loaded.owns(me) {
+        return false;
+    }
+    if loaded.drive == Some(drive) {
+        return true;
+    }
+    if !world.entity_snapshot(me.pos).is_some_and(|snapshot| {
+        snapshot.state == me.snapshot.state
+            && snapshot.incarnation == me.snapshot.incarnation
+            && fastnbt::from_bytes::<Tag>(&snapshot.nbt)
+                .is_ok_and(|tag| number(&tag, "gSpeed") == drive.generated_rpm)
+    }) {
+        return false;
+    }
+    let applied = if loaded.drive.is_none() {
+        kinetics.register(world, me.pos, drive, loaded.restore)
+    } else {
+        kinetics.update(world, me.pos, drive)
+    };
+    if applied {
+        loaded.drive = Some(drive);
+        loaded.restore = false;
+    }
+    // A loaded or unpublished saved drive gets its own reconciliation step,
+    // without charging for another thermal cycle on that same scheduled tick.
+    false
 }
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
@@ -1332,14 +1545,7 @@ fn process(
         }
         return;
     }
-    if let Some(drive) = me.kind.drive(number(&me.tag, "gSpeed"))
-        && loaded.drive.is_none()
-    {
-        if !kinetics.register(world, me.pos, drive, loaded.restore) {
-            return;
-        }
-        loaded.drive = Some(drive);
-        loaded.restore = false;
+    if !reconcile_stirling_drive(world, &me, loaded, kinetics) {
         return;
     }
     let phase = if me.kind.phased() {
@@ -1367,6 +1573,11 @@ fn process(
     let Some(me) = Saved::get(content, world, me.pos) else {
         return;
     };
+    if (matches!(me.kind, Kind::Stirling(_)) || matches!(loaded.kind, Kind::Stirling(_)))
+        && !loaded.owns(&me)
+    {
+        return;
+    }
     let mut heat = me.heat();
     let mut tag = me.tag.clone();
     let mut next = me.kind;
@@ -1417,7 +1628,11 @@ fn process(
         }
         return;
     }
-    tag.insert("heat".into(), Value::Float(heat));
+    if matches!(me.kind, Kind::Heater(_)) {
+        crate::release_saved_fields::SavedFields { heat }.write_to(&mut tag);
+    } else {
+        tag.insert("heat".into(), Value::Float(heat));
+    }
     let Some(target) = content.state(&next.selector()) else {
         return;
     };
@@ -1430,11 +1645,16 @@ fn process(
         world.compare_replace_entity(me.pos, &me.snapshot, target, Some(&bytes))
     };
     if success {
-        if let Some(drive) = drive
-            && loaded.drive != Some(drive)
-            && kinetics.update(world, me.pos, drive)
-        {
-            loaded.drive = Some(drive);
+        if let Some(drive) = drive {
+            if loaded.drive != Some(drive)
+                && let Some(saved) = Saved::get(content, world, me.pos)
+                && saved.kind == me.kind
+                && saved.snapshot.incarnation == me.snapshot.incarnation
+                && saved.kind.drive(number(&saved.tag, "gSpeed")) == Some(drive)
+            {
+                reconcile_stirling_drive(world, &saved, loaded, kinetics);
+            }
+            return;
         }
         if let Some(snapshot) = world.entity_snapshot(me.pos) {
             loaded.incarnation = snapshot.incarnation;
@@ -1505,11 +1725,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         let Some(me) = Saved::get(content, world, pos) else {
             continue;
         };
-        if loaded.get(&k).is_some_and(|l| {
-            l.incarnation == me.snapshot.incarnation
-                && l.kind.same_type(me.kind)
-                && (!matches!(l.kind, Kind::Stirling(_)) || l.kind == me.kind)
-        }) {
+        if loaded.get(&k).is_some_and(|l| l.owns(&me)) {
             continue;
         }
         let mut previous = loaded.remove(&k);
@@ -1582,7 +1798,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             }
             return false;
         };
-        if me.snapshot.incarnation != entry.incarnation || !entry.kind.same_type(me.kind) {
+        if !entry.owns(&me) {
             entry.flywheel.clear(world);
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
@@ -1614,4 +1830,50 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         worlds.values().any(|entries| !entries.is_empty()),
         std::sync::atomic::Ordering::Release,
     );
+}
+
+#[cfg(test)]
+mod saved_heat_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_same_stirling_axis_retains_a_loaded_kinetic_owner() {
+        assert!(Kind::Stirling(0).same_loaded_kind(Kind::Stirling(0)));
+        assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Stirling(2)));
+        assert!(!Kind::Stirling(0).same_loaded_kind(Kind::Pipe(0)));
+        assert!(Kind::Pipe(0).same_loaded_kind(Kind::Pipe(1)));
+        assert!(Kind::Heater(0).same_loaded_kind(Kind::Heater(3)));
+    }
+
+    #[test]
+    fn stirling_keeps_strict_release_tiers_and_axis_specific_shaft_faces() {
+        assert_eq!(stirling_step(50.), (50., 0.));
+        assert_eq!(stirling_step(51.), (1., 16.));
+        assert_eq!(stirling_step(100.), (50., 16.));
+        assert_eq!(stirling_step(101.), (1., 32.));
+        let x = Kind::Stirling(0).drive(32.).unwrap();
+        let z = Kind::Stirling(2).drive(32.).unwrap();
+        assert_eq!((x.shaft_faces, z.shaft_faces), (0b110000, 0b001100));
+        assert_eq!((x.generated_rpm, z.generated_rpm), (32., 32.));
+    }
+
+    #[test]
+    fn heater_preserves_exact_floats_and_rejects_wrong_or_nonfinite_values() {
+        let mut nbt = Tag::from([("unrelated".into(), Value::Int(17))]);
+        assert_eq!(heater_saved_heat(&nbt), 0.0);
+        for malformed in [
+            Value::Int(499),
+            Value::Float(f32::INFINITY),
+            Value::Float(f32::NAN),
+        ] {
+            nbt.insert("heat".into(), malformed);
+            assert_eq!(heater_saved_heat(&nbt), 0.0);
+        }
+        let heat = 499.125;
+        crate::release_saved_fields::SavedFields { heat }.write_to(&mut nbt);
+        let wire = fastnbt::to_bytes(&nbt).unwrap();
+        let restored = fastnbt::from_bytes::<Tag>(&wire).unwrap();
+        assert_eq!(heater_saved_heat(&restored).to_bits(), heat.to_bits());
+        assert_eq!(restored.get("unrelated"), Some(&Value::Int(17)));
+    }
 }

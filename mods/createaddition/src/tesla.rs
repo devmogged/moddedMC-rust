@@ -326,6 +326,7 @@ struct Live {
     zap: ZapClock,
     ambient: Option<crate::ambient::Source>,
 }
+#[derive(Clone, Copy)]
 struct ZapClock(u16);
 
 impl Default for ZapClock {
@@ -499,50 +500,142 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                         });
                     }
                     let l = entry.as_mut().expect("initialized live coil");
+                    let mut clock = l.clock;
+                    let mut zap = l.zap;
                     if charge_pulse {
-                        l.clock.powered_timer = 10;
+                        clock.powered_timer = 10;
                     }
-                    let (fire, powered) = l.clock.step(signal, store.energy, crate::config::get());
-                    let zap = l.zap.step(powered, || {
+                    let (fire, powered) = clock.step(signal, store.energy, crate::config::get());
+                    let play_zap = zap.step(powered, || {
                         100 + (RandomState::new().hash_one(p) % 200) as u16
                     });
-                    crate::ambient::update(
-                        world,
-                        p,
-                        &mut l.ambient,
-                        powered.then_some(crate::ambient::Source::Tesla),
-                    );
-                    (fire, powered, zap)
+                    (clock, zap, fire, powered, play_zap)
                 })
         };
-        let Some((fire, powered, zap)) = result else {
+        let Some((clock, zap, fire, powered, play_little_zap)) = result else {
             continue;
         };
         if fire || charge_pulse || recipe_zap {
             if fire {
                 store.consume_internal(crate::config::get().tesla_discharge);
             }
-            if save(world, p, &s, tag, store) {
-                if fire {
-                    discharge(world, p, spec.face);
-                }
-                if recipe_zap {
-                    play_zap(world, p, "createaddition:little_zap", 0.1);
-                }
+            // Charge markers and discharge debit belong to the observed coil.
+            // Refusal commits neither its clock nor any effects for this attempt.
+            if !save(world, p, &s, tag, store) {
+                continue;
+            }
+            if fire {
+                discharge(world, p, spec.face);
             }
         }
-        if zap {
-            play_zap(world, p, "createaddition:little_zap", 0.1);
+
+        // Commit time once the debit/marker step has been accepted (or
+        // there was no persistent write). A later projection refusal must
+        // not repeat a discharge that already spent FE.
+        {
+            let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(live) = live_coil(&mut all, world.id(), p, s.incarnation) else {
+                continue;
+            };
+            live.clock = clock;
+            live.zap = zap;
+        }
+        // Discharge invokes callbacks that can change this cell. POWERED is
+        // only a projection of the original coil, never a new placement.
+        if !is_current_coil(world.entity_snapshot(p).as_ref(), &s, s.state) {
+            continue;
         }
         if spec.powered != powered {
             spec.powered = powered;
-            if let Some(state) = spec.state() {
-                world.write(&[BlockUpdate {
+            let Some(state) = spec.state() else { continue };
+            if !world.compare_transition(
+                BlockUpdate {
                     position: p,
                     state,
                     flags: content::UPDATE_ALL,
-                }]);
+                },
+                s.state,
+                None,
+            ) || !is_current_coil(world.entity_snapshot(p).as_ref(), &s, state)
+            {
+                continue;
             }
         }
+        let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(live) = live_coil(&mut all, world.id(), p, s.incarnation) else {
+            continue;
+        };
+        crate::ambient::update(
+            world,
+            p,
+            &mut live.ambient,
+            powered.then_some(crate::ambient::Source::Tesla),
+        );
+        drop(all);
+        for _ in 0..(u8::from(recipe_zap) + u8::from(play_little_zap)) {
+            play_zap(world, p, "createaddition:little_zap", 0.1);
+        }
+    }
+}
+
+fn is_current_coil(
+    current: Option<&EntitySnapshot>,
+    observed: &EntitySnapshot,
+    state: u32,
+) -> bool {
+    current.is_some_and(|current| {
+        current.incarnation == observed.incarnation && current.state == state
+    })
+}
+
+fn live_coil(
+    all: &mut Option<HashMap<usize, WorldCoils>>,
+    world_id: usize,
+    pos: Pos,
+    incarnation: u64,
+) -> Option<&mut Live> {
+    all.as_mut()?
+        .get_mut(&world_id)?
+        .get_mut(&pos)?
+        .as_mut()
+        .filter(|live| live.incarnation == incarnation)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn projection_refuses_empty_changed_state_and_reincarnated_coil() {
+        let snapshot = |state, incarnation| EntitySnapshot {
+            state,
+            incarnation,
+            nbt: Vec::new(),
+        };
+        let observed = snapshot(12, 80);
+        assert!(!is_current_coil(None, &observed, 12));
+        assert!(!is_current_coil(Some(&snapshot(99, 80)), &observed, 12));
+        assert!(!is_current_coil(Some(&snapshot(12, 81)), &observed, 12));
+        assert!(!is_current_coil(Some(&snapshot(13, 81)), &observed, 13));
+        assert!(is_current_coil(Some(&observed), &observed, 12));
+        assert!(is_current_coil(Some(&snapshot(13, 80)), &observed, 13));
+    }
+
+    #[test]
+    fn proposed_pulse_does_not_advance_authoritative_clock_until_accepted() {
+        let cfg = crate::config::get();
+        let mut saved = DischargeClock {
+            tick: cfg.tesla_cooldown.max(1) - 1,
+            powered_timer: 0,
+        };
+        let mut proposal = saved;
+        assert_eq!(proposal.step(true, cfg.tesla_discharge, cfg), (true, true));
+        assert_eq!(saved.powered_timer, 0);
+        assert_eq!(saved.tick, cfg.tesla_cooldown.max(1) - 1);
+        saved = proposal;
+        for _ in 0..9 {
+            assert_eq!(saved.step(false, 0, cfg), (false, true));
+        }
+        assert_eq!(saved.step(false, 0, cfg), (false, false));
     }
 }
