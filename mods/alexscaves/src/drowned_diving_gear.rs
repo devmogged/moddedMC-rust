@@ -11,6 +11,12 @@ use moddedmc_api::{
 };
 use serde::Deserialize;
 
+use crate::release_settings::{
+    DROWNED_DIVING_GEAR_SPAWN_CHANCE as DEFAULT_CHANCE,
+    DROWNED_DIVING_GEAR_SPAWN_CHANCE_MAX as MAX_CHANCE,
+    DROWNED_DIVING_GEAR_SPAWN_CHANCE_MIN as MIN_CHANCE,
+};
+
 const DROWNED: &str = "minecraft:drowned";
 const ABYSSAL_CHASM: &str = "alexscaves:abyssal_chasm";
 const ORIGIN: &str = "alexscaves:abyssal_drowned_gear";
@@ -20,7 +26,6 @@ const GEAR: [(Slot, &str); 4] = [
     (Slot::Legs, "alexscaves:diving_leggings"),
     (Slot::Feet, "alexscaves:diving_boots"),
 ];
-const DEFAULT_CHANCE: f64 = 0.2;
 static CHANCE: OnceLock<f64> = OnceLock::new();
 
 #[derive(Deserialize)]
@@ -52,11 +57,15 @@ fn chance() -> f64 {
         return DEFAULT_CHANCE;
     };
     match serde_json::from_slice::<Config>(&bytes) {
-        Ok(config) if (0.0..=1.0).contains(&config.drowned_diving_gear_spawn_chance) => {
+        Ok(config)
+            if (MIN_CHANCE..=MAX_CHANCE).contains(&config.drowned_diving_gear_spawn_chance) =>
+        {
             config.drowned_diving_gear_spawn_chance
         }
         _ => {
-            moddedmc_api::warn("Invalid Alex's Caves drowned diving gear chance; using 0.2");
+            moddedmc_api::warn(&format!(
+                "Invalid Alex's Caves drowned diving gear chance; using {DEFAULT_CHANCE}"
+            ));
             DEFAULT_CHANCE
         }
     }
