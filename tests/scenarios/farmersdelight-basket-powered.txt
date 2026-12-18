@@ -1,0 +1,35 @@
+# FD 1.3.4 BasketBlock/BasketBlockEntity: redstone gates collection, not ordinary insertion or analog output.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 300 1027
+cmd fill 1024 298 1024 1031 299 1031 minecraft:stone
+cmd setblock 1027 300 1027 farmersdelight:wooden_basket[enabled=true,facing=north,waterlogged=false]
+cmd setblock 1027 300 1028 minecraft:comparator[facing=north]
+cmd setblock 1027 300 1029 minecraft:redstone_wire
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1029 minecraft:redstone_wire[power=0]
+cmd setblock 1026 300 1027 minecraft:redstone_block
+cmd setblock 1028 300 1027 minecraft:dropper[facing=west]
+cmd item replace block 1028 300 1027 container.0 with minecraft:amethyst_shard[minecraft:custom_data={FD:71}] 2
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:wooden_basket[enabled=false]
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1029 minecraft:redstone_wire[power=0]
+await-cmd 10 ^Test passed$ && execute if data block 1028 300 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:71}}}]
+cmd setblock 1029 300 1027 minecraft:redstone_block
+await-cmd 15 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:wooden_basket[enabled=false] if data block 1028 300 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:71}}}] if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:71}}}] unless data block 1027 300 1027 Items[1]
+cmd setblock 1029 300 1027 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1028 minecraft:comparator[powered=true] if block 1027 300 1029 minecraft:redstone_wire[power=1]
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 300 1027
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:wooden_basket[enabled=false] if block 1027 300 1029 minecraft:redstone_wire[power=1] if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:71}}}] unless data block 1027 300 1027 Items[1]
+cmd summon minecraft:item 1027.5 300.1 1026.5 {Item:{id:"minecraft:emerald",count:2},PickupDelay:300s}
+await-cmd 6 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:emerald"}}]
+wait 1
+await-cmd 6 Test passed && execute unless data block 1027 300 1027 Items[1] if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:emerald",count:2}}]
+cmd setblock 1026 300 1027 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:wooden_basket[enabled=true] if data block 1027 300 1027 Items[{Slot:1L,id:"minecraft:emerald",count:2}] if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:71}}}] unless entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:emerald"}}]
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|openid-configuration
+stop
