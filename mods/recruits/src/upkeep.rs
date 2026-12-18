@@ -317,7 +317,10 @@ fn check_upkeep_block(
         return false;
     };
     let Some((id, properties)) = description.split_once('[') else {
-        return !matches!(description.as_str(), "minecraft:chest" | "minecraft:trapped_chest");
+        return !matches!(
+            description.as_str(),
+            "minecraft:chest" | "minecraft:trapped_chest"
+        );
     };
     if !matches!(id, "minecraft:chest" | "minecraft:trapped_chest") {
         return true;
