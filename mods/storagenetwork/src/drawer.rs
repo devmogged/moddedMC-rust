@@ -9,7 +9,7 @@ use moddedmc_api::{
     Player, Pos,
     abi::SOUND_BLOCKS,
     containers::LinkedItemEnd,
-    content::World,
+    content::{EntitySnapshot, World},
     effects,
     entities::Entity,
     interaction::{BlockAttackStart, BlockUseResult, UseBlock},
@@ -20,7 +20,7 @@ use crate::{
     OPERATIONS, RUNTIME, Runtime, blocks, comparator, filter, graph, inventory, live, stack::Stack,
 };
 
-const ID: &str = "storagenetwork:drawer";
+pub(crate) const ID: &str = "storagenetwork:drawer";
 const SWING_TICKS: i64 = 6;
 const DOUBLE_CLICK_TICKS: i64 = 10;
 const FORGET_AFTER: i64 = 200;
@@ -61,6 +61,60 @@ fn repeats(clicks: &mut HashMap<GestureKey, i64>, key: GestureKey, now: i64) -> 
         .is_some_and(|last| (0..=DOUBLE_CLICK_TICKS).contains(&now.saturating_sub(last)))
 }
 
+fn change_imprint(
+    ctx: &UseBlock<'_>,
+    view: &EntitySnapshot,
+    policy: &filter::Filter,
+    imprint: Option<Stack>,
+) -> bool {
+    if imprint.is_some() || !policy.patterns.is_empty() {
+        let mut next = policy.clone();
+        next.patterns = imprint.into_iter().collect();
+        let Some(replacement) = filter::transaction_replacement(view, ID, policy, &next) else {
+            return false;
+        };
+        if !ctx.world.compare_entity(ctx.position, view, &replacement) {
+            return false;
+        }
+        crate::drawer_front::mark(ctx.world, ctx.position);
+    }
+    play(
+        ctx.world,
+        ctx.position,
+        "minecraft:block.note_block.bit",
+        0.4,
+        1.6,
+    );
+    true
+}
+
+pub(crate) fn use_empty(ctx: &UseBlock<'_>) -> BlockUseResult {
+    if !ctx.sneaking {
+        return if ctx
+            .world
+            .entity_snapshot(ctx.position)
+            .is_some_and(|view| view.state == ctx.state)
+        {
+            BlockUseResult::Consume
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return BlockUseResult::Fail;
+    };
+    let Some((policy, view)) = filter::load_snapshot(ctx.world, ctx.position, ID)
+        .filter(|(_, view)| view.state == ctx.state)
+    else {
+        return BlockUseResult::Pass;
+    };
+    if change_imprint(ctx, &view, &policy, None) {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
 pub(crate) fn use_held(
     api: Runtime,
     ctx: &UseBlock<'_>,
@@ -88,24 +142,16 @@ pub(crate) fn use_held(
             if !ctx.sneaking {
                 return BlockUseResult::Pass;
             }
-            ctx.action_bar("Storage Drawer only imprints stackable items");
-            return BlockUseResult::Success;
+            return BlockUseResult::Consume;
         }
         let Some(imprint) = held.with_count(1).and_then(|bytes| Stack::parse(&bytes)) else {
             return BlockUseResult::Fail;
         };
-        let mut next = policy.clone();
-        next.patterns = vec![imprint];
-        let Some(replacement) = filter::transaction_replacement(&view, ID, &policy, &next) else {
-            return BlockUseResult::Fail;
-        };
-        if !ctx.world.compare_entity(ctx.position, &view, &replacement) {
+        if !change_imprint(ctx, &view, &policy, Some(imprint)) {
             return BlockUseResult::Fail;
         }
-        crate::drawer_front::mark(ctx.world, ctx.position);
         if ctx.sneaking {
-            ctx.action_bar("Storage Drawer imprinted without consuming item");
-            return BlockUseResult::Success;
+            return BlockUseResult::Consume;
         }
     } else if policy
         .patterns
@@ -117,7 +163,7 @@ pub(crate) fn use_held(
     }
     let Ok(net) = graph(api, ctx.world, ctx.position) else {
         ctx.action_bar("Connect drawer to a unique root and storage link");
-        return BlockUseResult::Success;
+        return BlockUseResult::Consume;
     };
     let Some(hand_slot) = (if ctx.main_hand {
         entity
@@ -127,16 +173,16 @@ pub(crate) fn use_held(
     } else {
         Some(40)
     }) else {
-        return BlockUseResult::Success;
+        return BlockUseResult::Consume;
     };
     let Some(now) = ctx.world.game_time() else {
-        return BlockUseResult::Success;
+        return BlockUseResult::Consume;
     };
     let Ok(mobs) = mobs::require() else {
-        return BlockUseResult::Success;
+        return BlockUseResult::Consume;
     };
     let Some(owner) = mobs.uuid(entity) else {
-        return BlockUseResult::Success;
+        return BlockUseResult::Consume;
     };
     let key = GestureKey {
         world: ctx.world.id(),
@@ -202,10 +248,14 @@ pub(crate) fn use_held(
     }
     play_pickup(ctx.world, ctx.position);
     ctx.action_bar(&format!("Drawer stored {accepted} items"));
-    BlockUseResult::Success
+    BlockUseResult::Consume
 }
 
 fn play_pickup(world: World<'_>, pos: Pos) {
+    play(world, pos, "minecraft:entity.item.pickup", 0.25, 1.0);
+}
+
+fn play(world: World<'_>, pos: Pos, sound: &str, volume: f32, pitch: f32) {
     if let Ok(effects) = effects::require() {
         effects.play_sound(
             world,
@@ -214,10 +264,10 @@ fn play_pickup(world: World<'_>, pos: Pos) {
                 f64::from(pos.y) + 0.5,
                 f64::from(pos.z) + 0.5,
             ],
-            "minecraft:entity.item.pickup",
+            sound,
             SOUND_BLOCKS,
-            0.25,
-            1.0,
+            volume,
+            pitch,
         );
     }
 }
