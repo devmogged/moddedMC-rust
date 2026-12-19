@@ -319,7 +319,7 @@ impl Mod for StorageNetwork {
             if is_remote_item(id) {
                 early
                     .item_defaults
-                    .add_item(registry, &item, &remote_defaults()?)?;
+                    .add_item(registry, &item, &remote_defaults(id)?)?;
             } else {
                 early.items.add_item(registry, &item)?;
             }
@@ -1255,7 +1255,7 @@ fn is_remote_item(id: &str) -> bool {
     )
 }
 
-fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
+fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
     // All six released tools call stacksTo(1); inheriting the compass carrier's
     // stack size would leave a crafted stack that cannot be bound individually.
@@ -1263,10 +1263,13 @@ fn remote_defaults() -> Result<Vec<u8>, RegistrationError> {
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
-            Value::Compound(HashMap::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(1),
-            )])),
+            Value::Compound(HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(remote::tooltip_lines(id, None)),
+                ),
+            ])),
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
@@ -1760,10 +1763,11 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Fail;
         };
         let previous = ctx.stack.data();
-        let Some(encoded) = encode_binding(previous.as_deref(), dimension, ctx.position) else {
+        let Some(encoded) = remote::bind_item(held, previous.as_deref(), dimension, ctx.position)
+        else {
             return BlockUseResult::Fail;
         };
-        if ctx.stack.set_data(&encoded) {
+        if ctx.stack.write(&encoded) {
             ctx.action_bar("Storage remote bound to network root");
             return BlockUseResult::Success;
         }

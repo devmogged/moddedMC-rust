@@ -475,6 +475,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Receiver Exchange and Picker Remote](../tests/scenarios/storagenetwork-receiver-exchange.txt) with conflicting master detection and [remote Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-crash.txt)
 - [x] [Receiver import and export](../tests/scenarios/storagenetwork-receiver-cables.txt) for native slots and [mounted boxes](../tests/scenarios/storagenetwork-receiver-cradle.txt), with restart-safe [furnace processing](../tests/scenarios/storagenetwork-receiver-processing-crash.txt) and [shaped Crafter feeding](../tests/scenarios/storagenetwork-receiver-crafter.txt)
 - [x] [Builder and Collector Remotes](../tests/scenarios/storagenetwork-receiver-remotes.txt) across dimensions, with split pickups, exact block states and [Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-remotes-crash.txt)
+- [x] [Inspect the Network Root empty-handed](../tests/client/storagenetwork-network-inspection.txt) to see potential empty linked slots and counts grouped by connected block type, without counting a double chest twice.
+- [ ] Network Root inspection uses the original translated, color-coded chat presentation.
+- [x] [Storage Remote tooltips](../tests/client/storagenetwork-remote-tooltips.txt) report the active bound address after binding or re-binding, the Builder Remote's selected block and the Collector Remote's on/off state, and retain these values after reconnect.
+- [ ] Previously saved Storage Network Remotes that lack tooltip lines show their saved binding and selection without needing to use or rebind them.
 - [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [ ] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
 - [x] Drawer Silk Touch pickup and placement restore the saved item imprint without moving network contents.
