@@ -27,6 +27,7 @@ mod receiver;
 mod release_layouts;
 mod remote;
 mod search;
+mod settings;
 mod stack;
 mod topology;
 
@@ -181,6 +182,7 @@ impl Mod for StorageNetwork {
         panel::start();
         cradle::require()?;
         drawer_front::require()?;
+        settings::load();
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
@@ -1350,6 +1352,17 @@ fn open_remote(
         return false;
     };
     let root = remote.target.pos;
+    let threshold = settings::active().remote_threshold;
+    if threshold != -1
+        && player.with_entity_context(|_, entity| {
+            entity
+                .view()
+                .is_some_and(|view| settings::in_remote_range(view.position, root, threshold))
+        }) != Some(true)
+    {
+        player.action_bar("Storage remote is out of range");
+        return false;
+    }
     let expanded = item.id == "storagenetwork:expanded_remote";
     let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote), expanded)
@@ -2854,7 +2867,11 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             else {
                 continue;
             };
-            due_once(next, tick, policy.interval())
+            let base_ticks = match definition.role {
+                Role::Import | Role::Export => settings::active().io_ticks,
+                _ => settings::DEFAULT_IO_TICKS,
+            };
+            due_once(next, tick, policy.interval(base_ticks))
         };
         if !should_run {
             continue;

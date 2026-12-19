@@ -1,0 +1,86 @@
+# Released remote range, Exchange provider visibility and import cable timing.
+mods target/mods/storagenetwork.mmc
+config-file ../fixtures/storagenetwork-network-settings.toml storagenetwork/server.toml
+start frozen
+await 20 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1016 1055 1040
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1018 if loaded 1026 100 1025 if loaded 1040 100 1025
+cmd fill 1024 99 1016 1050 99 1033 minecraft:stone
+cmd fill 1024 100 1016 1050 105 1033 minecraft:air
+cmd setblock 1025 100 1025 storagenetwork:exchange
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 5
+cmd item replace block 1028 100 1025 container.1 with minecraft:emerald 3
+cmd fill 1024 98 1024 1028 98 1033 minecraft:stone
+cmd setblock 1025 99 1025 minecraft:hopper[facing=south,enabled=true]
+cmd item replace block 1025 99 1025 container.0 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.1 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.2 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.3 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.4 with minecraft:emerald 16
+cmd tick step 20
+wait 2
+# A later compatible item cannot bypass the configured one visible slot.
+await-cmd 8 ^Test passed$ && execute if data block 1025 99 1025 Items[{Slot:4b,id:"minecraft:emerald",count:16}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:emerald",count:3}]
+cmd item replace block 1028 100 1025 container.0 with minecraft:air
+cmd tick step 35
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 1025 99 1025 Items[{Slot:4b,id:"minecraft:emerald",count:19}] unless data block 1028 100 1025 Items[0]
+
+# Runtime cable cycles are independent of the vanilla hopper below.
+cmd setblock 1040 100 1025 storagenetwork:master
+cmd setblock 1041 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1042 100 1025 minecraft:barrel
+cmd setblock 1040 100 1026 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1040 100 1027 minecraft:barrel
+cmd item replace block 1040 100 1027 container.0 with minecraft:redstone[minecraft:custom_data={NetworkMarker:4021}] 24
+cmd tick step 5
+await-cmd 10 ^Test passed$ && execute if data block 1042 100 1025 Items[{Slot:0b,id:"minecraft:redstone",count:4,components:{"minecraft:custom_data":{NetworkMarker:4021}}}]
+cmd tick step 35
+wait 2.25
+await-cmd 8 ^Test passed$ && execute if data block 1042 100 1025 Items[{Slot:0b,id:"minecraft:redstone",count:4}] if data block 1040 100 1027 Items[{Slot:0b,id:"minecraft:redstone",count:20}]
+cmd tick step 90
+wait 4.85
+await-cmd 10 ^Test passed$ && execute if data block 1042 100 1025 Items[{Slot:0b,id:"minecraft:redstone",count:8,components:{"minecraft:custom_data":{NetworkMarker:4021}}}] if data block 1040 100 1027 Items[{Slot:0b,id:"minecraft:redstone",count:16}]
+
+# One Speed overrides one Slow; the 90-tick base becomes 45 for export.
+cmd setblock 1046 100 1025 storagenetwork:master
+cmd setblock 1047 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1048 100 1025 minecraft:barrel
+cmd setblock 1046 100 1026 storagenetwork:export_kabel[south=inventory]
+cmd setblock 1046 100 1027 minecraft:barrel
+cmd item replace block 1048 100 1025 container.0 with minecraft:copper_ingot[minecraft:custom_data={NetworkMarker:2}] 24
+cmd data merge block 1046 100 1026 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:copper_ingot",count:1}],upgrades:["storagenetwork:speed_upgrade","storagenetwork:slow_upgrade"]}}
+cmd tick step 5
+await-cmd 10 ^Test passed$ && execute if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{NetworkMarker:2}}}]
+cmd tick step 20
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:copper_ingot",count:4}]
+cmd tick step 25
+await-cmd 10 ^Test passed$ && execute if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:copper_ingot",count:8,components:{"minecraft:custom_data":{NetworkMarker:2}}}] if data block 1048 100 1025 Items[{Slot:0b,id:"minecraft:copper_ingot",count:16}]
+
+# Java compares squared distance to the configured number (not 16 blocks).
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1022.5 0 22
+await 10 \[bot\] teleported to .*1026\.5.*1022\.5
+cmd item replace entity tester hotbar.0 with storagenetwork:inventory_remote
+bot hotbar 0
+bot use 1026 100 1025 north
+await 10 Storage remote bound to network root
+cmd item replace block 1028 100 1025 container.0 with minecraft:lapis_lazuli 3
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:lapis_lazuli 3
+await 10 expect inventory ok slot 0 lapis_lazuli 3
+bot inventory-close
+cmd tp tester 1026.5 100 1018.5 0 0
+await 10 \[bot\] teleported to .*1026\.5.*1018\.5
+bot use-item main
+await 10 Storage remote is out of range
+await-cmd 6 ^Test passed$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:3}]
+reject-log (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop
