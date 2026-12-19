@@ -1,0 +1,71 @@
+# The stock Java owner picks the target; an untouched cow on the edge of the
+# charge must take separate damage. The horse body is the native carrier.
+seed 12345
+area 1025 149 1026 1054 155 1036
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient 1032.5 153 1034.5 180 28
+client wait_chunks
+cmd fill 1025 149 1026 1054 155 1036 minecraft:smooth_quartz hollow
+cmd fill 1026 149 1027 1053 149 1035 minecraft:smooth_quartz
+cmd execute if loaded 1041 150 1031 if block 1032 149 1034 minecraft:smooth_quartz if block 1041 149 1029 minecraft:smooth_quartz
+expect ^Test passed$
+cmd tp TestClient 1032.5 150 1034.5 180 28
+client wait_chunks
+client camera {"pos":[1032.5,150,1034.5],"yaw":180,"pitch":28}
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_candicorn
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[1032.5,150,1034.5],"tolerance":0.2}
+client look_at {"pos":[1032.5,149.99,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client-step 6 use {"ticks":1}
+cmd tag @e[type=alexscaves:candicorn,limit=1] add candy_charge
+cmd clear TestClient alexscaves:spawn_egg_candicorn
+# Match the same offline TestClient UUID as the established animal-food case.
+# Set up only ownership and position; the goal gets its target from the hit.
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*1711893172,\s*-1234175405,\s*-1871870499,\s*1545431262\]
+cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:1b,Tame:1b,PersistenceRequired:1b,Owner:[I;1711893172,-1234175405,-1871870499,1545431262]}
+cmd tp @e[tag=candy_charge,limit=1] 1032.5 150 1031.5
+cmd summon minecraft:cow 1041.5 150 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_far"]}
+cmd attribute @e[tag=candy_far,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=candy_far,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=candy_far,limit=1] {Health:80f}
+cmd summon minecraft:cow 1040.5 150 1033.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_bystander"]}
+cmd attribute @e[tag=candy_bystander,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=candy_bystander,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=candy_bystander,limit=1] {Health:80f}
+cmd gamemode survival TestClient
+cmd tp TestClient 1041.5 150 1029.5 0 23
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[1041.5,150,1029.5],"tolerance":0.2}
+cmd execute positioned 1032.5 150 1031.5 if entity @e[tag=candy_charge,distance=..1,nbt={NoAI:1b,Tame:1b}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=candy_far,limit=1] Health
+expect following entity data: 80f$
+cmd data get entity @e[tag=candy_bystander,limit=1] Health
+expect following entity data: 80f$
+client look_at {"pos":[1041.5,150.9,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:0b}
+client-step 4 attack {"ticks":1}
+tick 14
+cmd execute positioned 1041.5 150 1031.5 if entity @e[tag=candy_charge,distance=..3]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=candy_far,limit=1] Health
+expect following entity data: (?:[1-6][0-9])(?:\.\d+)?f$
+cmd data get entity @e[tag=candy_bystander,limit=1] Health
+expect following entity data: (?:[1-7][0-9])(?:\.\d+)?f$
+client look_at {"pos":[1042.75,151.0,1031.75]}
+client screenshot {"name":"candicorn-owner-charge-and-collateral"}
+client assert_no_render_errors
+stop
