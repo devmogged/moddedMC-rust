@@ -12,9 +12,14 @@ await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 0.5 150 2.5 180 0
 await 8 \[bot\] teleported to .*2\.5
-cmd item replace entity tester hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:46},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:98,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:375L}]}}}}}]
+cmd item replace entity tester hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:46},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:20L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:98,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:375L}]}}}}}]
 cmd item replace entity tester hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:72}]
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:72}}}]
+# A typed Shift deposit edits an exact physical source, disk and battery.
+# Its click is the first explicit player checkpoint in the faulted boot.
+cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:71}]
+cmd save-all flush
+await 25 Saved the game
 bot quit
 stop
 
@@ -24,25 +29,36 @@ await 30 \[bot\] joined as tester
 bot hotbar 0
 bot use-item main
 bot expect inventory-within 8 slot 0 minecraft:bucket 1
-bot inventory-click 83 left
-bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
-await 8 \[bot\] expect inventory ok cursor empty_paint_pitcher 1
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",amount:375L}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:15L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",amount:375L}]
 cmd save-all flush
 await 25 Saved the game
-bot inventory-click 0 left
+bot inventory-click 82 shift-left
 await-crash
 expect injected process termination at player_before_save_replace
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:15L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",amount:375L}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,Marker:71}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:72}}}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+await-cmd 8 following entity data: 10L$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+# Keep the vanilla pickup's committed cursor, without graceful close moving
+# it to ordinary inventory before the next session's separate result cut.
+crash
 
 start-crash host_after_durable_commit
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",amount:375L}] unless data entity tester Inventory[{id:"railways:red_paint_pitcher"}]
 bot hotbar 0
 bot use-item main
 bot expect inventory-within 8 slot 0 minecraft:bucket 1
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
-await 8 \[bot\] expect inventory ok cursor empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
 await-cmd 8 following entity data: 5L$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
 bot inventory-click 0 left
 await-crash
@@ -51,28 +67,35 @@ expect injected process termination at host_after_durable_commit
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:46},"minecraft:block_entity_data":{stored:0L}}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}] unless data entity tester Inventory[{id:"railways:red_paint_pitcher"}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:46},"minecraft:block_entity_data":{stored:0L}}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}] unless data entity tester Inventory[{id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{Marker:72}}}]
 bot hotbar 0
 bot use-item main
+bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
-await 8 \[bot\] expect inventory ok cursor red_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?red_paint_pitcher 1
 bot expect slot 0 minecraft:air 0
 bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}]
-await-cmd 8 Found 1 matching item && clear tester railways:red_paint_pitcher 0
+await-cmd 8 Found 2 matching item && clear tester railways:red_paint_pitcher 0
 bot quit
 stop
 
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 Found 1 matching item && clear tester railways:red_paint_pitcher 0
+await-cmd 8 Found 2 matching item && clear tester railways:red_paint_pitcher 0
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskMarker unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}]
 bot hotbar 0
 bot use-item main
 bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90
+await-cmd 8 following entity data: 0L$ && data get entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
 bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
 bot inventory-close
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:
 bot quit

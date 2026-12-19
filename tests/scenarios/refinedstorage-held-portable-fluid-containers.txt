@@ -51,7 +51,7 @@ bot use-item main
 bot expect inventory-within 8 slot 0 minecraft:bucket 1
 bot inventory-click 85 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
-await 8 \[bot\] expect inventory ok cursor empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
 cmd tick freeze
 await 8 The game is frozen
 cmd item replace entity tester hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:48},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:100,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:250L}]}}}}}]
@@ -68,18 +68,23 @@ await 30 \[bot\] joined as offhand
 cmd gamemode survival offhand
 cmd tp offhand 2.5 150 2.5
 await 8 \[bot\] teleported to .*2\.5
-cmd item replace entity offhand weapon.offhand with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:49},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:10L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:89,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:250L}]}}}}}]
-cmd item replace entity offhand hotbar.3 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:82}]
+cmd item replace entity offhand weapon.offhand with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:49},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:89,refinedstorage_disk:{tier:"64b",fluids:[]}}}}}]
+cmd item replace entity offhand hotbar.3 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:82}]
 bot hotbar 8
 bot use-item off
-bot expect inventory-within 8 slot 0 minecraft:bucket 1
-await 8 \[bot\] expect inventory ok slot 0 bucket 1
-await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity offhand Inventory[{Slot:8b}]
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 0 air 0
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] unless data entity offhand Inventory[{Slot:8b}]
 bot inventory-click 84 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot inventory-click 0 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
 bot inventory-click 0 left
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
-await 8 \[bot\] expect inventory ok cursor red_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor (?:railways:)?red_paint_pitcher 1
 bot inventory-click 84 left
 await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:49},"minecraft:block_entity_data":{stored:0L}}}] if data entity offhand Inventory[{Slot:3b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,Marker:82}}}] unless data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}] unless data entity offhand Inventory[{Slot:8b}]
 bot quit
