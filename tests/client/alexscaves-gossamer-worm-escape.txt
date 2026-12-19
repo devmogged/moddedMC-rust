@@ -1,0 +1,58 @@
+# Companion-assisted melee on a real 26.3 Survival client. The original Forge
+# worm mesh is not bundled; the Cod is the native visible carrier.
+seed 12345
+area 4097 158 4097 4110 168 4110
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 4096 4096 4111 4111
+cmd fill 4097 159 4097 4110 159 4110 minecraft:stone
+cmd fill 4097 160 4097 4110 168 4110 minecraft:air
+cmd fill 4097 160 4097 4110 165 4110 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd tp TestClient 4100.5 160 4102.5 -90 7
+client wait_chunks
+client camera {"pos":[4100.5,160,4102.5],"yaw":-90,"pitch":7}
+cmd setblock 4102 161 4107 minecraft:dispenser[facing=east]
+cmd item replace block 4102 161 4107 container.0 with alexscaves:spawn_egg_gossamer_worm
+cmd setblock 4102 162 4107 minecraft:redstone_block
+tick 6
+cmd tag @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:gossamer_worm"}}},limit=1] add witnessed_gossamer
+cmd data merge entity @e[tag=witnessed_gossamer,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f,Pos:[4103.5d,161d,4107.5d],Rotation:[0f,0f],Motion:[0d,0d,0d]}
+cmd setblock 4102 161 4107 minecraft:water
+cmd setblock 4102 162 4107 minecraft:water
+cmd gamemode survival TestClient
+# Stabilize the shared yaw trail; the negative sight line runs one block
+# behind the tip, while the body itself is beyond the player's reach.
+tick 32
+cmd execute if entity @a[name=TestClient,gamemode=survival] if entity @e[tag=witnessed_gossamer,x=4103.5,y=161,z=4107.5,distance=..0.15]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[4103.5,161.25,4102.5]}
+client-step 3 attack {"ticks":1}
+cmd data get entity @e[tag=witnessed_gossamer,limit=1] Health
+expect data: 10(?:\.0)?f$
+cmd tp TestClient 4100.5 160 4103.5 -90 7
+client wait_chunks
+client camera {"pos":[4100.5,160,4103.5],"yaw":-90,"pitch":7}
+cmd execute as TestClient at @s if block ~ ~ ~ minecraft:water[level=0] if block ~ ~-1 ~ minecraft:stone
+expect ^Test passed$
+client look_at {"pos":[4103.5,161.25,4103.5]}
+# The same ray passes through the native fifth region only: 4 blocks behind
+# the marked fish, whose unexpanded head cannot possibly intersect it.
+tick 4
+client-step 3 attack {"ticks":1}
+cmd data get entity @e[tag=witnessed_gossamer,limit=1] Health
+expect data: 9(?:\.0)?f$
+client assert_sound {"id":"alexscaves:gossamer_worm_hurt","since_tick":0}
+cmd tp TestClient 4100.5 160 4107.5 -90 7
+client wait_chunks
+client camera {"pos":[4100.5,160,4107.5],"yaw":-90,"pitch":7}
+client look_at {"pos":[4103.5,161.25,4107.5]}
+client screenshot {"name":"gossamer-survival-native-carrier"}
+client assert_no_render_errors
+stop

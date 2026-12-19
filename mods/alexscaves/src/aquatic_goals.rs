@@ -54,7 +54,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         None,
     )?;
     let physics = mobs::require_physics().map_err(missing)?;
-    for kind in [crate::sea_pig::ID, TRILOCARIS, SWEETISH] {
+    for kind in [crate::sea_pig::ID, TRILOCARIS, SWEETISH, crate::gossamer_worm::ID] {
         physics.configure(registry, kind, travel)?;
     }
     Ok(())
@@ -337,8 +337,8 @@ fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     let Some(view) = mob.view() else { return true };
     mob.move_by(view.motion);
     let mut motion = view.motion;
-    if kind == SWEETISH {
-        if mob.view().is_some_and(|v| !v.on_ground) {
+    if matches!(kind, SWEETISH | crate::gossamer_worm::ID) {
+        if kind == SWEETISH && mob.view().is_some_and(|v| !v.on_ground) {
             motion[1] -= 0.009;
         }
         motion = motion.map(|v| v * 0.9);

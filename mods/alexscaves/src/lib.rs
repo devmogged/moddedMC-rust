@@ -43,6 +43,7 @@ mod face_decor;
 mod ferrouslime;
 mod formations;
 mod galena;
+mod gossamer_worm;
 mod heart;
 mod lanternfish_school;
 mod magnet;

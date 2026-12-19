@@ -1,0 +1,58 @@
+# Release 2.0.2: accepted injury displaces the same free-swimming Gossamer Worm.
+# The separately injured NoAI worm checks that damage itself does not move it.
+# This high enclosed pool has no water in the regular swim goal's band
+# (20 below the starting cell, plus at most 5), so idle roaming cannot pass.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 4096 4096 4143 4111
+await-cmd 30 ^Test passed$ && execute if loaded 4104 166 4104 if loaded 4136 166 4104
+cmd fill 4097 157 4097 4110 178 4110 minecraft:glass hollow
+cmd fill 4098 158 4098 4109 177 4109 minecraft:water
+cmd fill 4129 157 4097 4142 178 4110 minecraft:glass hollow
+cmd fill 4130 158 4098 4141 177 4109 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 4104.5 170 4104.5
+
+cmd setblock 4102 167 4104 minecraft:dispenser[facing=east]
+cmd item replace block 4102 167 4104 container.0 with alexscaves:spawn_egg_gossamer_worm
+cmd setblock 4102 168 4104 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[type=minecraft:cod,x=4104,y=167,z=4104,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:gossamer_worm"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:cod,x=4104,y=167,z=4104,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:gossamer_worm"}}},limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f,Pos:[4104.5d,165d,4104.5d],Motion:[0d,0d,0d],Tags:["escaping_gossamer"]}
+cmd setblock 4102 167 4104 minecraft:water
+cmd setblock 4102 168 4104 minecraft:water
+
+cmd setblock 4134 167 4104 minecraft:dispenser[facing=east]
+cmd item replace block 4134 167 4104 container.0 with alexscaves:spawn_egg_gossamer_worm
+cmd setblock 4134 168 4104 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[type=minecraft:cod,x=4136,y=167,z=4104,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:gossamer_worm"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:cod,x=4136,y=167,z=4104,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:gossamer_worm"}}},limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f,Pos:[4136.5d,165d,4104.5d],Motion:[0d,0d,0d],Tags:["still_gossamer"]}
+cmd setblock 4134 167 4104 minecraft:water
+cmd setblock 4134 168 4104 minecraft:water
+
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=escaping_gossamer,limit=1] Health
+await-cmd 8 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=escaping_gossamer,x=4104.5,y=165,z=4104.5,distance=..0.25,limit=1] data.moddedmc.mob
+cmd data merge entity @e[tag=escaping_gossamer,limit=1] {NoAI:0b}
+cmd damage @e[tag=escaping_gossamer,limit=1] 1 minecraft:magic
+cmd damage @e[tag=still_gossamer,limit=1] 1 minecraft:magic
+await-cmd 8 following entity data: 9(?:\.0)?f$ && data get entity @e[tag=escaping_gossamer,limit=1] Health
+await-cmd 8 following entity data: 9(?:\.0)?f$ && data get entity @e[tag=still_gossamer,limit=1] Health
+await-cmd 16 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=escaping_gossamer,x=4104.5,y=165,z=4104.5,distance=3..15,limit=1] data.moddedmc.mob
+await-cmd 8 ^Test passed && execute as @e[tag=escaping_gossamer,limit=1] at @s if block ~ ~ ~ minecraft:water
+await-cmd 8 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=still_gossamer,x=4136.5,y=165,z=4104.5,distance=..0.25,limit=1] data.moddedmc.mob
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 4096 4096 4143 4111
+await-cmd 30 following entity data: 9(?:\.0)?f$ && data get entity @e[tag=escaping_gossamer,limit=1] Health
+await-cmd 15 following entity data: 9(?:\.0)?f$ && data get entity @e[tag=still_gossamer,x=4136.5,y=165,z=4104.5,distance=..0.25,limit=1] Health
+await-cmd 8 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=escaping_gossamer,limit=1] data.moddedmc.mob
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

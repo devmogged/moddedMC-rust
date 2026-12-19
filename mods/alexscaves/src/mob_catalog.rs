@@ -18,6 +18,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
+        Some(crate::gossamer_worm::ID) => crate::gossamer_worm::tick(world, mob),
         _ => {}
     }
 }
@@ -31,6 +32,7 @@ pub(crate) fn move_control(
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
+        crate::gossamer_worm::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.8, 4.),
         crate::deep_one_combat::ID | crate::deep_one_knight::ID
             if mob.water_contact().is_some_and(|water| water.0) =>
         {
@@ -142,6 +144,7 @@ pub(crate) fn accepted_hurt(
         "alexscaves:tripodfish" => {
             crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
         }
+        crate::gossamer_worm::ID => crate::gossamer_worm::accepted_hit(world, mob),
         _ => {}
     }
 }
