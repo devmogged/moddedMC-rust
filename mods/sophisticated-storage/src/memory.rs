@@ -174,7 +174,6 @@ fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container,
     (view.reachable(player)
         && !view.compression
         && container.view(page) == view
-        && !container.storage.is_limited()
         && !container.blocked(world)
         && !crate::locking::is_locked(container.inventory()?.entity_data())
         && container.other.as_ref().is_none_or(|(_, other)| {
@@ -234,17 +233,21 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
         "Clear all remembered slots",
     )?);
     stacks[NEXT] = Some(control_stack("minecraft:arrow", "Next storage page")?);
-    stacks[MODE] = Some(control_stack(
-        "minecraft:comparator",
-        if exact(&inv) {
-            "Match components"
-        } else {
-            "Match item only"
-        },
-    )?);
+    if !container.storage.is_limited() {
+        stacks[MODE] = Some(control_stack(
+            "minecraft:comparator",
+            if exact(&inv) {
+                "Match components"
+            } else {
+                "Match item only"
+            },
+        )?);
+    }
     stacks[BACK] = Some(control_stack("minecraft:barrel", "Back to storage")?);
     let controls = (0..page.range().len())
-        .chain(REMEMBER_ALL..=BACK)
+        .chain(
+            (REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || !container.storage.is_limited()),
+        )
         .map(|slot| Control {
             slot: slot as u8,
             tag: slot as u64,
@@ -292,10 +295,10 @@ fn select(inv: &Inventory, slot: usize, exact: bool) -> Option<Option<Value>> {
     }))
 }
 
-fn remember_all(inv: &mut Inventory) -> Option<bool> {
+fn remember_all(inv: &mut Inventory, match_components: bool) -> Option<bool> {
     let mut updated = slots(inv.entity_data()).cloned().unwrap_or_default();
     for slot in 0..inv.capacity() {
-        if let Some(sample) = select(inv, slot, exact(inv))? {
+        if let Some(sample) = select(inv, slot, match_components)? {
             updated.insert(slot.to_string(), sample);
         }
     }
@@ -322,6 +325,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
     }
     let (container, page) = load(world, player, view)?;
     let mut inv = container.inventory()?;
+    let match_components = container.storage.is_limited() || exact(&inv);
     match usize::try_from(slot).ok()? {
         BACK => return crate::open_view(world, player, page, &container).then_some(()),
         NEXT => {
@@ -336,7 +340,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
             );
         }
         REMEMBER_ALL => {
-            if !remember_all(&mut inv)? {
+            if !remember_all(&mut inv, match_components)? {
                 return Some(());
             }
         }
@@ -350,7 +354,10 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
                 .insert(KEY.into(), Value::Compound(Compound::new()));
         }
         MODE => {
-            let next = !exact(&inv);
+            if container.storage.is_limited() {
+                return None;
+            }
+            let next = !match_components;
             let old = slots(inv.entity_data()).cloned().unwrap_or_default();
             let mut updated = Compound::new();
             for (key, value) in old {
@@ -384,7 +391,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
             let next = if before {
                 None
             } else {
-                Some(select(&inv, slot, exact(&inv))??)
+                Some(select(&inv, slot, match_components)??)
             };
             let Value::Compound(slots) = inv
                 .entity_data_mut()
@@ -452,8 +459,8 @@ mod tests {
         );
         assert_eq!(tail.insert(&fastnbt::to_bytes(&left).unwrap(), 64), Some(0));
         head.append(tail.clone());
-        assert_eq!(remember_all(&mut head), Some(true));
-        assert_eq!(remember_all(&mut head), Some(false));
+        assert_eq!(remember_all(&mut head, true), Some(true));
+        assert_eq!(remember_all(&mut head, true), Some(false));
         assert!(allows(head.entity_data(), 0, &right));
         assert!(!allows(head.entity_data(), 0, &left));
         assert!(reserved(head.entity_data(), 1));

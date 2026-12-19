@@ -423,6 +423,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Barrels, chests and shulker boxes in all tiers
 - [x] Shulker boxes always reject other shulkers. Setting [`containerItemsDisallowed`](../tests/scenarios/sophisticated-storage-nesting-restricted.txt) in `sophisticated-storage/shulker.json` also rejects backpacks unless [`canBePlacedInContainerItems`](../tests/scenarios/sophisticated-storage-nesting-override.txt) is enabled in `sophisticated-backpacks/storage.json`.
 - [x] Limited Barrels
+  In a [stock Survival check](../tests/client/sophisticated-storage-limited-unlocked-memory.txt), the side menu remembers exact components without locking the barrel. An empty compartment can then restock from the matching carried stack, leaving the other variant alone. [Native checks](../tests/scenarios/sophisticated-storage-limited-unlocked-memory.txt) cover the front gesture and a component-matching hopper offer across restart.
 - [x] Controllers and storage I/O
 - [x] Packing Tape and Storage Tool
 - [ ] Placed barrels render the material assigned to each of their seven individual surfaces.
