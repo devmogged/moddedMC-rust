@@ -147,12 +147,8 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn spin(world: World<'_>, mage: Entity<'_>, tick: u8, victim: Option<&Victim>) {
-    let (Some(view), Some(body), Ok(entities), Ok(mobs)) = (
-        mage.view(),
-        mage.body(),
-        entities::require(),
-        mobs::require(),
-    ) else {
+    let (Some(view), Some(body), Ok(entities)) = (mage.view(), mage.body(), entities::require())
+    else {
         return;
     };
     let mut motion = view.motion.map(|v| v * f64::from(0.6_f32));
@@ -177,7 +173,7 @@ fn spin(world: World<'_>, mage: Entity<'_>, tick: u8, victim: Option<&Victim>) {
     let max = std::array::from_fn(|i| body.max[i] + margin[i]);
     for id in entities.entities_matching(world, min, max, mage.id(), ENTITY_NON_LIVING) {
         entities.with_entity(world, id, |victim| {
-            if abyssal_waves::is_deep_one(victim) || mobs.allied(mage, victim) {
+            if crate::deep_one_reputation::friendly_to(world, mage, victim) {
                 return;
             }
             let (Some(v), Some(a), Some(b)) = (

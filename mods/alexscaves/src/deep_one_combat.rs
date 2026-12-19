@@ -270,8 +270,11 @@ pub(crate) fn strike_scaled(
     // Original uses the live computed attack attribute and applies its
     // own knockback even when vanilla hurt immunity refuses repeat damage.
     let amount = amount as f32 * scale;
-    ai.attack(world, mob, id, amount);
     entities.with_entity(world, id, |entity| {
+        if crate::deep_one_reputation::friendly_to(world, mob, entity) {
+            return;
+        }
+        ai.attack(world, mob, id, amount);
         if let Ok(mobs) = mobs::require() {
             mobs.projectile_knockback(entity, f64::from(knockback * scale), direction, None);
         }
