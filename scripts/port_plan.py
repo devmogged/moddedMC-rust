@@ -374,7 +374,7 @@ def goal_report(row, port, gaps, outputs):
 
 
 def factory_checks(outputs, events):
-    """Join constructor owners to exact override sites. A linked test has not necessarily run."""
+    """Use shared triage for each exact factory override. Links are not test runs."""
     by_owner = defaultdict(list)
     for hook in events["hooks"]:
         if hook["kind"] == "override":
@@ -382,7 +382,6 @@ def factory_checks(outputs, events):
     for output in outputs:
         if output.get("family") != "factory" or "sources" not in output:
             continue
-        mapping = port_hooks.aliases()
         checks = {}
         for key, path in output["sources"].items():
             sites = by_owner[path]
@@ -392,11 +391,29 @@ def factory_checks(outputs, events):
                 continue
             hook, = sites
             handler = port_actions.key(hook)
-            action = events.get("actions", {}).get(handler, {})
-            sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
-            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
-                      else "linked" if action.get("scenarios") else "unlinked")
-            checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
+            triage = events.get("triage", {}).get(handler)
+            if not triage:
+                checks[key] = dict(status="unobserved", handler=handler, sdk=[])
+                continue
+            activity = "client_only" if hook["client_only"] else triage["activity"]
+            evidence = triage["evidence"]
+            sdk = triage["operations"]
+            sdk_review = triage.get("sdk_review")
+            if activity in {"client_only", "disabled", "ambiguous", "load"}:
+                status = activity
+            elif triage["kinds"] != ["override"] or sdk_review == "ambiguous":
+                status = "ambiguous"
+            elif evidence == "stale":
+                status = "stale"
+            elif sdk_review or len(sdk) != 1:
+                status = "unmapped"
+            else:
+                status = evidence
+            action = (events.get("actions", {}).get(handler, {})
+                      if evidence != "stale" and status != "ambiguous" else {})
+            module = events.get("modules", {}).get(hook["owner"])
+            checks[key] = dict(status=status, handler=handler, sdk=sdk, activity=activity, evidence=evidence,
+                               module_default=port_hooks.module_default(module), **action)
         output["checks"] = checks
 
 
