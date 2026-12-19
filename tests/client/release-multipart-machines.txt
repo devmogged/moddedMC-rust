@@ -30,17 +30,27 @@ client wait_chunks
 cmd tp TestClient 0.5 150 -2.5
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":9}
 client assert_model {"pos":[-4,150,2],"expected":"createaddition:block/moddedmc/release_layers/connector/11"}
-client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/copper_push"]}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/girder","createaddition:block/connector/copper_push"]}
 client assert_model {"pos":[-1,151,2],"expected":"createaddition:block/moddedmc/release_layers/large_connector/25"}
-client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/gold_none"]}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/girder","createaddition:block/connector/gold_none"]}
 client assert_model {"pos":[1,150,2],"expected":"createaddition:block/moddedmc/release_layers/small_light_connector/29"}
-client assert_result {"pointer":"/quad_sprites","equals":["create:block/andesite_casing","create:block/girder","createaddition:block/connector/bulb_off","createaddition:block/connector/copper_pull"]}
+client assert_result {"pointer":"/quad_sprites","equals":["create:block/girder","createaddition:block/connector/bulb_off","createaddition:block/connector/copper_pull"]}
 client assert_model {"pos":[3,150,2],"expected":"createaddition:block/connector/large/passive"}
 client screenshot {"name":"released-connector-layers","hide_hud":true}
 cmd execute if block -3 150 5 create:encased_fluid_pipe[north=true,south=true] if block -1 150 5 create:encased_fluid_pipe[down=true,up=true]
 expect Test passed
 client assert_item_displays {"pos":[-3,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
 client assert_item_displays {"pos":[-1,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
+# In 6.0.10, layer 0 is the down=false flat face and layer 6 down=true.
+# Both rotate around X by -90 degrees; a copper fallback has no layer flags.
+cmd data get entity @e[type=minecraft:item_display,x=-2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=-2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 1b$
 client assert_model {"pos":[2,150,5],"expected":"create_new_age:block/heat_pipe/native_32"}
 client assert_model {"pos":[3,150,5],"expected":"create_new_age:block/heat_pipe/native_16"}
 client assert_model {"pos":[6,150,5],"expected":"create_new_age:block/heat_pipe/native_0"}

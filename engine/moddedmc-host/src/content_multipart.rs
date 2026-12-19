@@ -51,14 +51,20 @@ pub struct ModelVariant {
 impl Multipart {
     pub fn read(bytes: &[u8]) -> Option<Self> {
         let document: Value = serde_json::from_slice(bytes).ok()?;
-        let parts: Vec<Part> = serde_json::from_value(document.get("multipart")?.clone()).ok()?;
-        if !(1..=64).contains(&parts.len())
-            || parts.iter().any(|part| {
-                ![0, 90, 180, 270].contains(&part.apply.x)
-                    || ![0, 90, 180, 270].contains(&part.apply.y)
-            })
-        {
+        let mut parts: Vec<Part> =
+            serde_json::from_value(document.get("multipart")?.clone()).ok()?;
+        if !(1..=64).contains(&parts.len()) {
             return None;
+        }
+        // Released blockstates also express cardinal rotations with signed angles.
+        // Keep one canonical form for the fixed display transform below.
+        for part in &mut parts {
+            for angle in [&mut part.apply.x, &mut part.apply.y] {
+                if !(-360..=360).contains(angle) || *angle % 90 != 0 {
+                    return None;
+                }
+                *angle = angle.rem_euclid(360);
+            }
         }
         Some(Self { parts })
     }
@@ -135,4 +141,38 @@ pub fn fixed_angles(x: i16, y: i16) -> [f64; 3] {
         [sx.atan2(cy * cx), sin_y.asin(), (-sy * sx).atan2(cy)]
     };
     rotation.map(|value| value.to_degrees().round())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Multipart, fixed_angles};
+
+    #[test]
+    fn signed_cardinal_layers_match_their_canonical_rotations() {
+        let signed = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":-90,"y":-180}}]}"#;
+        let canonical = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":270,"y":180}}]}"#;
+        let signed = Multipart::read(signed).expect("a signed cardinal rotation is valid");
+        let canonical =
+            Multipart::read(canonical).expect("the equivalent canonical rotation is valid");
+        let signed = &signed.parts[0].apply;
+        let canonical = &canonical.parts[0].apply;
+        assert_eq!((signed.x, signed.y), (270, 180));
+        assert_eq!(
+            fixed_angles(signed.x, signed.y),
+            fixed_angles(canonical.x, canonical.y)
+        );
+    }
+
+    #[test]
+    fn fractional_and_noncardinal_rotations_stay_out_of_the_pack() {
+        for invalid in [-45.0, 45.0, 90.5, 450.0] {
+            let json = format!(
+                r#"{{"multipart":[{{"apply":{{"model":"demo:block/open","x":{invalid}}}}}]}}"#
+            );
+            assert!(
+                Multipart::read(json.as_bytes()).is_none(),
+                "{invalid} was accepted"
+            );
+        }
+    }
 }
