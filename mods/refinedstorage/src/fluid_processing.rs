@@ -3,7 +3,7 @@
 use crate::{
     Runtime,
     autocrafting::{self, Resource},
-    chaining_root, loaded_node, network, sink_id, storage_policy,
+    blocks, chaining_root, interface, loaded_node, network, sink_id, storage_policy,
     task::{Layout, SinkDetails, SinkResult, Sinks, Storage, Task, TaskState},
 };
 use moddedmc_api::{
@@ -39,8 +39,8 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
     }
     matches!(&task.patterns[..], [pattern]
         if pattern.root && pattern.layout.external
-        && matches!(&pattern.layout.ingredients[..], [ingredient]
-            if matches!(&ingredient.inputs[..], [Resource::Fluid(_)])))
+        && pattern.layout.ingredients.iter().any(|ingredient|
+            matches!(&ingredient.inputs[..], [Resource::Fluid(_)])))
 }
 
 struct Cell {
@@ -61,6 +61,7 @@ impl Cell {
 
 enum Staged {
     Storage(Cell),
+    Interface(Cell),
     Vessel {
         pos: Pos,
         side: u8,
@@ -134,15 +135,9 @@ struct Machines<'a, 'w> {
 }
 
 impl Machines<'_, '_> {
-    fn predict(
-        &self,
-        site: Pos,
-        resource: &crate::fluid_storage::Resource,
-        qty: u32,
-    ) -> Option<Staged> {
+    fn predict(&self, root: Pos, inputs: &[(Resource, u64)]) -> Option<Staged> {
         let api = self.patterns.api;
         let world = self.patterns.world;
-        let root = chaining_root(api, world, site)?;
         let node = loaded_node(api, world, root).ok()??;
         let pos = network::neighbor(root, node.face)?;
         let side = node.face ^ 1;
@@ -150,6 +145,21 @@ impl Machines<'_, '_> {
         if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
             return None;
         }
+        if blocks::node(api.content, state[0])
+            .is_some_and(|node| node.role == crate::Role::Interface)
+        {
+            let before = world
+                .entity_snapshot(pos)
+                .filter(|before| before.state == state[0])?;
+            let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
+            return Some(Staged::Interface(Cell { pos, before, after }));
+        }
+        // Unrelated providers still need to admit the whole batch. The shared
+        // generic handler is exact for just one typed fluid, never a subset.
+        let [(Resource::Fluid(resource), amount)] = inputs else {
+            return None;
+        };
+        let qty = u32::try_from(*amount).ok().filter(|amount| *amount > 0)?;
         let fluid = item_fluid::Fluid {
             id: resource.id.clone(),
             components: if resource.components.is_empty() {
@@ -201,12 +211,6 @@ impl Machines<'_, '_> {
         if self.staged.borrow().is_some() {
             return SinkResult::Rejected;
         }
-        let [(Resource::Fluid(resource), amount)] = resources else {
-            return SinkResult::Rejected;
-        };
-        let Ok(qty) = u32::try_from(*amount) else {
-            return SinkResult::Rejected;
-        };
         let Some(site) = self.patterns.sink(layout, sink) else {
             return SinkResult::Skipped;
         };
@@ -220,7 +224,7 @@ impl Machines<'_, '_> {
         if crafter.locked || crafter.lock_mode != autocrafting::LockMode::Never {
             return SinkResult::Locked;
         }
-        let Some(prepared) = self.predict(site, resource, qty) else {
+        let Some(prepared) = self.predict(root, resources) else {
             return SinkResult::Rejected;
         };
         if !simulate {
@@ -323,6 +327,14 @@ pub(crate) fn tick(
                 let _ = api
                     .multi_entity_cas
                     .compare(world, &[task.participant(), cell.participant()]);
+            }
+            Some(Staged::Interface(cell)) if cell.pos != site => {
+                if api
+                    .multi_entity_cas
+                    .compare(world, &[task.participant(), cell.participant()])
+                {
+                    interface::menu::queue(world, cell.pos);
+                }
             }
             Some(Staged::Vessel {
                 pos,
