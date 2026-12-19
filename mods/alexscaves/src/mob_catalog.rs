@@ -33,6 +33,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
@@ -108,6 +109,7 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
+    crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
     crate::release_goals::require()?;
@@ -128,6 +130,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
+    crate::grottoceratops::register(registry)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
