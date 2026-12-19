@@ -166,7 +166,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
 - [x] Belts and item processing (press, mixer, millstone, saw, fans). [Spouts and drains](../tests/scenarios/create-bottling.txt) fill and empty honey bottles, turn dirt into grass and make sweet rolls with Create alone.
-- [ ] An Item Drain uses a matching emptying recipe before a held fluid handler; without a recipe it drains at most one bucket per item and waits if that full amount will not fit.
+- [x] An Item Drain uses a matching emptying recipe before a held fluid handler; without a recipe it drains at most one bucket per item and waits if that full amount will not fit.
+  The [Survival client](../tests/client/held-fluid-plans.txt) compares an explicit emptying recipe with a capped pitcher. The [native case](../tests/scenarios/held-fluid-plans.txt) waits at 999 mB of space, pays at 1,000, then checks the tank again after restart.
 - [x] An Item Drain gives its matching pulling belt funnel priority, retaining containers while that outlet refuses; without it, an adjacent Basin can accept the output directly.
   - The [cold native case](../tests/scenarios/create-item-drain-routed-containers.txt) confirms powered refusal, one chest payout after unpower, and one Basin payout when the funnel is absent. The [stock Java case](../tests/client/create-item-drain-routed-containers.txt) collects the Basin bottle and opens the paid chest.
 - [x] A Basin sends item outputs to a lower adjacent Basin via its open side outlet. A full receiver leaves the output upstream until it has room.
@@ -437,7 +438,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Tesla coil and liquid burner
 - [x] The Liquid Blaze Burner accepts datapack fuel recipes by type regardless of directory, testing a direct fluid or a sized fluid tag against a plain 1,000 mB stack while spending 100 mB per burn.
   The [Survival client](../tests/client/createaddition-sized-fluid-fuel.txt) pays a lava bucket, gets an empty bucket back and checks the saved tank after each datapack reload.
-- [ ] The Liquid Blaze Burner empties a compatible held fluid container through its handler and returns the correct remainder, not just the three hard-coded buckets.
+- [x] The Liquid Blaze Burner empties a compatible held fluid container through its handler and returns the correct remainder, not just the three hard-coded buckets.
+  The [Survival client](../tests/client/held-fluid-plans.txt) checks the marked remainder, fuel debit, and independent volume and color refusals. The [mechanical arm](../tests/scenarios/ws4-createaddition-arm-burner.txt) still pays and returns the bucket through its own settlement.
 - [x] Native fluids and bioethanol
 - [x] Food and stuck integration
 - [x] Advancements
