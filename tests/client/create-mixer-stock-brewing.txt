@@ -39,6 +39,10 @@ cmd clear TestClient minecraft:nether_wart 0
 expect No items were found
 client look_at {"pos":[4.5,149.6,2.5]}
 cmd kinetics 3 150 2 128
+tick 100
+cmd execute if data block 4 149 2 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 4 149 2 InputItems.Items[{id:"minecraft:nether_wart",count:1}] unless data block 4 149 2 OutputTanks[0].TankContent.Fluid
+expect ^Test passed$
+cmd setblock 4 148 2 create:blaze_burner[blaze=kindled,facing=north]
 tick 200
 client-step 20 wait_ticks {"ticks":20}
 cmd data get block 4 149 2 OutputTanks[0].TankContent.Fluid.components."minecraft:potion_contents".potion

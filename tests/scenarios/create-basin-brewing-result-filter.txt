@@ -9,6 +9,7 @@ await-cmd 30 ^Test passed$ && execute if loaded 1022 103 1022 if loaded 1031 108
 cmd fill 1022 103 1022 1031 108 1029 minecraft:air
 cmd fill 1022 103 1022 1031 103 1029 minecraft:stone
 cmd setblock 1027 104 1026 create:basin
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
 cmd setblock 1027 106 1026 create:mechanical_mixer
 cmd setblock 1026 105 1026 create:creative_motor[facing=up]
 cmd setblock 1026 106 1026 create:cogwheel[axis=y,waterlogged=false]
