@@ -12,12 +12,13 @@ use moddedmc_api::{
     },
     content::{self, Content, ContentEvent, World},
     entities::Entity,
+    interaction::PreUseRay,
     mobs::{self, Mobs, MobsExtension},
     stacks::ItemDisplay,
 };
 
 use super::{
-    carriage::{CarriageDisplays, Train},
+    carriage::{CarriageDisplays, MountedCab, Train},
     couplers, fuel,
     graph::{TrackEdge, TrackGraph},
     observer::ObserverRuntime,
@@ -83,6 +84,7 @@ struct Driver {
     player: i32,
     seat: i32,
     carriage: usize,
+    cab: Option<MountedCab>,
     speed: f64,
     forward: bool,
     reversing: bool,
@@ -115,7 +117,7 @@ struct RemoteInput {
     horn: bool,
 }
 
-fn live_nonplayer(rider: Entity<'_>) -> bool {
+pub(super) fn live_nonplayer(rider: Entity<'_>) -> bool {
     rider.view().is_some_and(|view| {
         view.kind & (moddedmc_api::entities::ENTITY_PLAYER | moddedmc_api::entities::ENTITY_LIVING)
             == moddedmc_api::entities::ENTITY_LIVING
@@ -683,6 +685,7 @@ impl TrainRuntime {
             player: id,
             seat: carrier,
             carriage,
+            cab: None,
             speed: 0.0,
             forward: input.cab_forward,
             reversing: false,
@@ -798,7 +801,7 @@ impl TrainRuntime {
         }) {
             return false;
         }
-        self.mount_driver(world, train, player)
+        self.mount_driver(world, train, player, None)
     }
 
     /// The portable controls inherit Create's click-to-release and
@@ -817,23 +820,37 @@ impl TrainRuntime {
         }
         // Mount the new controller before releasing the old one. This keeps
         // the current controller and speed intact if the new mount fails.
-        if self.mount_driver(world, train, player) {
+        if self.mount_driver(world, train, player, None) {
             message(player, "Drive with W/S and steer with A/D");
         }
     }
 
-    fn mount_driver(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
-        if self
-            .schedules
-            .get(&train.id)
-            .is_some_and(ScheduleRunner::moving)
-        {
+    fn mount_driver(
+        &mut self,
+        world: World<'_>,
+        train: &Train,
+        player: Entity<'_>,
+        mounted: Option<(usize, MountedCab)>,
+    ) -> bool {
+        if game_mode(player) == Some(3) || !self.flush_dock_cargo(world) {
             return false;
         }
-        let (Some(displays), Some(carriage)) = (DISPLAYS.get(), train.cab()) else {
+        let take_over = train
+            .schedule
+            .as_ref()
+            .is_some_and(|schedule| schedule.running());
+        let current_speed = self
+            .schedules
+            .get(&train.id)
+            .map_or(0.0, ScheduleRunner::speed);
+        let (Some(displays), Some(carriage)) = (
+            DISPLAYS.get(),
+            mounted.map(|(index, _)| index).or_else(|| train.cab()),
+        ) else {
             return false;
         };
-        let position = train.carriages[carriage].driver_position();
+        let cab = mounted.map(|(_, cab)| cab);
+        let position = train.carriages[carriage].driver_position_for(cab);
         // The empty-scale display is a mount with no saved entity or visible item.
         let nbt = fastnbt::nbt!({ "id": "minecraft:stone", "count": 1i32 });
         let Ok(stack) = fastnbt::to_bytes(&nbt) else {
@@ -846,11 +863,35 @@ impl TrainRuntime {
             displays.remove(world, seat_id);
             return false;
         }
+        if take_over {
+            let paused = station::read(world).is_some_and(|mut data| {
+                let Some(schedule) = data
+                    .trains
+                    .iter_mut()
+                    .find(|saved| saved.id == train.id)
+                    .and_then(|saved| saved.schedule.as_mut())
+                    .filter(|schedule| schedule.running())
+                else {
+                    return false;
+                };
+                schedule.paused = true;
+                schedule.clear_reservations();
+                station::write(world, &data)
+            });
+            if !paused {
+                player.stop_riding();
+                displays.remove(world, seat_id);
+                return false;
+            }
+            self.schedules.remove(&train.id);
+            self.refresh(world);
+        }
         let mut driver = Driver {
             player: player.id(),
             seat: seat_id,
             carriage,
-            speed: 0.0,
+            cab,
+            speed: current_speed,
             forward: true,
             reversing: false,
             remote: None,
@@ -862,6 +903,116 @@ impl TrainRuntime {
             driver.forward = old.forward;
         }
         self.drivers.insert(train.id, driver);
+        true
+    }
+
+    /// A vanilla mob mounted in a captured conductor seat is the released
+    /// schedule interaction target. Nearby seats/mobs cannot resume a train.
+    pub(super) fn resume_from_conductor(&mut self, world: World<'_>, carrier: i32) -> Option<bool> {
+        if !self.flush_dock_cargo(world) {
+            return None;
+        }
+        let mut data = station::read(world)?;
+        let train = data.trains.iter_mut().find(|train| {
+            train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.active() && schedule.paused)
+                && train
+                    .carriages
+                    .iter()
+                    .any(|carriage| carriage.seated_cabs(world, carrier).is_some())
+        })?;
+        let id = train.id;
+        if self.has_driver(world, id) {
+            return Some(false);
+        }
+        train.schedule.as_mut()?.paused = false;
+        if !station::write(world, &data) {
+            return Some(false);
+        }
+        self.reset_schedule_runner(id);
+        self.refresh(world);
+        Some(true)
+    }
+
+    fn operate_cab(
+        &mut self,
+        world: World<'_>,
+        train: &Train,
+        carriage: usize,
+        local: [i32; 3],
+        player: Entity<'_>,
+    ) {
+        let Some(cab) = train
+            .carriages
+            .get(carriage)
+            .and_then(|car| car.mounted_cab(local))
+        else {
+            return;
+        };
+        if let Some(driver) = self.drivers.get_mut(&train.id)
+            && driver.remote.is_none()
+            && (driver.speed != 0.0 || driver.keys(world).is_some())
+        {
+            if driver.carriage == carriage
+                && driver.cab == Some(cab)
+                && driver.player == player.id()
+                && player.vehicle() == Some(driver.seat)
+            {
+                driver.stop_driving(world);
+            }
+            return;
+        }
+        if self.mount_driver(world, train, player, Some((carriage, cab))) {
+            message(player, "Drive with W/S and steer with A/D");
+        }
+    }
+
+    /// Companion's advertised empty-hand use produces an ordinary server ray
+    /// even on an air miss. Only a loaded, unobstructed, aligned Controls
+    /// block at the nearest carriage hit can take over; this does not add a
+    /// general client display allowlist.
+    pub(super) fn use_cab_ray(&mut self, ctx: &PreUseRay<'_>) -> bool {
+        let Some((id, carriage, local, fraction)) = self
+            .loaded_trains()
+            .iter()
+            .filter(|train| self.shown.contains_key(&train.id))
+            .flat_map(|train| {
+                train
+                    .carriages
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(index, car)| {
+                        let (fraction, local) =
+                            car.first_mounted_hit(ctx.world, ctx.eye, ctx.end)?;
+                        Some((
+                            train.id,
+                            index,
+                            local,
+                            fraction,
+                            car.mounted_cab(local).is_some(),
+                        ))
+                    })
+            })
+            .min_by(|a, b| a.3.total_cmp(&b.3))
+            .and_then(|(id, index, local, fraction, cab)| {
+                cab.then_some((id, index, local, fraction))
+            })
+        else {
+            return false;
+        };
+        let hit = std::array::from_fn(|i| ctx.eye[i] + (ctx.end[i] - ctx.eye[i]) * fraction);
+        if ctx.world.raycast(ctx.eye, hit, Some(ctx.player.id())) != Some((None, None)) {
+            return false;
+        }
+        let Some(data) = station::read(ctx.world) else {
+            return false;
+        };
+        let Some(train) = data.trains.iter().find(|train| train.id == id) else {
+            return false;
+        };
+        self.operate_cab(ctx.world, train, carriage, local, ctx.player);
         true
     }
 
@@ -941,14 +1092,20 @@ impl TrainRuntime {
         let mut dirty = Vec::new();
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
+        let mut cab_uses = Vec::new();
         for train in trains.iter_mut() {
             let Some(shown) = self.shown.get_mut(&train.id) else {
                 continue;
             };
             let mut used = false;
             let mut door_toggles = Vec::new();
-            for (carriage, display) in train.carriages.iter_mut().zip(shown) {
-                used |= display.apply_clicks(world, carriage, &mut door_toggles);
+            for (index, (carriage, display)) in train.carriages.iter_mut().zip(shown).enumerate() {
+                let mut cabs = Vec::new();
+                used |= display.apply_clicks(world, carriage, &mut door_toggles, &mut cabs);
+                cab_uses.extend(
+                    cabs.into_iter()
+                        .map(|(local, player)| (train.id, index, local, player)),
+                );
             }
             for (filter, disabled) in door_toggles {
                 for carriage in &mut train.carriages {
@@ -964,7 +1121,7 @@ impl TrainRuntime {
             train
                 .schedule
                 .as_ref()
-                .is_some_and(|schedule| schedule.active())
+                .is_some_and(|schedule| schedule.running())
         });
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
@@ -1099,7 +1256,7 @@ impl TrainRuntime {
                     if !train
                         .schedule
                         .as_ref()
-                        .is_some_and(|schedule| schedule.active())
+                        .is_some_and(|schedule| schedule.running())
                     {
                         continue;
                     }
@@ -1362,7 +1519,23 @@ impl TrainRuntime {
                 && let Some(displays) = DISPLAYS.get()
                 && let Some(carriage) = train.carriages.get(driver.carriage)
             {
-                displays.update(world, driver.seat, &seat(carriage.driver_position()));
+                displays.update(
+                    world,
+                    driver.seat,
+                    &seat(carriage.driver_position_for(driver.cab)),
+                );
+            }
+        }
+        if !cab_uses.is_empty()
+            && let Some(entities) = ENTITIES.get()
+            && let Some(data) = station::read(world)
+        {
+            for (id, carriage, local, actor) in cab_uses {
+                if let Some(train) = data.trains.iter().find(|train| train.id == id) {
+                    entities.with_entity(world, actor, |player| {
+                        self.operate_cab(world, train, carriage, local, player);
+                    });
+                }
             }
         }
         occupancy_changed
@@ -1381,9 +1554,16 @@ fn tick_driver(
     signals: &SignalPlan<'_>,
 ) -> bool {
     driver.reversing = false;
-    let throttle = f64::from(
-        i32::from(keys & PLAYER_INPUT_FORWARD != 0) - i32::from(keys & PLAYER_INPUT_BACKWARD != 0),
-    );
+    let cab_sign = if driver.cab.is_some_and(|cab| cab.reversed) {
+        -1.0
+    } else {
+        1.0
+    };
+    let throttle = cab_sign
+        * f64::from(
+            i32::from(keys & PLAYER_INPUT_FORWARD != 0)
+                - i32::from(keys & PLAYER_INPUT_BACKWARD != 0),
+        );
     let jump = keys & PLAYER_INPUT_JUMP != 0;
     if driver.speed == 0.0 && (jump || throttle == 0.0) && train.dock().is_some() {
         return false;
@@ -1399,9 +1579,10 @@ fn tick_driver(
         driver.speed = 0.0;
         return false;
     };
-    let steer = f64::from(
-        i32::from(keys & PLAYER_INPUT_RIGHT != 0) - i32::from(keys & PLAYER_INPUT_LEFT != 0),
-    );
+    let steer = cab_sign
+        * f64::from(
+            i32::from(keys & PLAYER_INPUT_RIGHT != 0) - i32::from(keys & PLAYER_INPUT_LEFT != 0),
+        );
     let forward = if driver.speed != 0.0 {
         driver.speed > 0.0
     } else if throttle != 0.0 {

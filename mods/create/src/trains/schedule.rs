@@ -75,6 +75,8 @@ pub(super) struct Schedule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cycle_choice: Option<bool>,
     finished: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,6 +345,7 @@ impl Schedule {
             cyclic,
             cycle_choice: None,
             finished: false,
+            paused: false,
             mail: None,
             named: None,
             condition: None,
@@ -413,6 +416,7 @@ impl Schedule {
             cyclic: false,
             cycle_choice: None,
             finished: false,
+            paused: false,
             named: None,
             mail: Some(MailProgress {
                 program,
@@ -463,6 +467,7 @@ impl Schedule {
             cyclic: false,
             cycle_choice: None,
             finished: false,
+            paused: false,
             mail: None,
             named: Some(NamedDestination {
                 filter,
@@ -509,6 +514,10 @@ impl Schedule {
         had_claims
     }
 
+    pub(super) fn running(&self) -> bool {
+        self.active() && !self.paused
+    }
+
     /// Add the front train's carriage count when adopting a rear schedule.
     pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
         self.holder = self.holder.checked_add(count)?;
@@ -534,6 +543,9 @@ impl Schedule {
     }
 
     pub(super) fn destination(&self) -> Option<&Selection> {
+        if self.paused {
+            return None;
+        }
         if let Some(named) = &self.named {
             return (!self.finished && !named.arrived)
                 .then_some(named.destination.as_ref())
@@ -671,6 +683,8 @@ impl Schedule {
     pub(super) fn status(&self) -> &str {
         if self.finished {
             "Schedule complete"
+        } else if self.paused {
+            "Schedule paused for manual control"
         } else if self.named.as_ref().is_some_and(|named| !named.arrived) {
             "Named destination schedule"
         } else if let Some(condition) = &self.condition
@@ -693,7 +707,7 @@ impl Schedule {
     }
 
     pub(super) fn waiting_for_condition(&self) -> bool {
-        !self.finished
+        self.running()
             && self.should_wait_at_stop()
             && self
                 .condition
@@ -871,6 +885,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         cyclic: false,
         cycle_choice: None,
         finished: false,
+        paused: false,
         mail: None,
         named: Some(NamedDestination {
             filter: "Ore *".into(),
@@ -887,8 +902,15 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         automatic: false,
         reserved_signals: Vec::new(),
     };
+    schedule.paused = true;
     let saved = fastnbt::to_bytes(&schedule).unwrap();
     schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert!(schedule.active());
+    assert!(!schedule.running());
+    assert_eq!(schedule.status(), "Schedule paused for manual control");
+    assert!(schedule.destination().is_none());
+    schedule.paused = false;
+    assert!(schedule.running());
     assert_eq!(schedule.destination(), Some(&selected));
     assert!(schedule.set_stop_waits(vec![StopWait {
         stop: 1,
@@ -1413,10 +1435,6 @@ impl ScheduleRunner {
         } else {
             Some(geometric)
         }
-    }
-
-    pub(super) fn moving(&self) -> bool {
-        self.speed != 0.0
     }
 
     pub(super) fn speed(&self) -> f64 {

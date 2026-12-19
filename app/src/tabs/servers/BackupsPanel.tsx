@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { Archive, History, Trash2 } from "lucide-react";
-import { api, type BackupSchedule, type Device, type ServerInfo } from "~/api";
+import { api, type Backup, type BackupSchedule, type Device, type ServerInfo } from "~/api";
 import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { errorText, formatBytes, usePoll } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
@@ -20,6 +28,7 @@ export function BackupsPanel({ device, server }: { device: Device; server: Serve
     server.name,
   ]);
   const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<{ action: "restore" | "delete"; backup: Backup } | null>(null);
   const stopped = server.state === "stopped" || server.state === "crashed";
 
   const run = async (work: () => Promise<unknown>, done: string) => {
@@ -92,7 +101,7 @@ export function BackupsPanel({ device, server }: { device: Device; server: Serve
               variant="outline"
               disabled={busy || !stopped}
               title={stopped ? undefined : "Stop the server to restore"}
-              onClick={() => run(() => api.restoreBackup(device.id, server.name, b.id), "Restored.")}
+              onClick={() => setConfirm({ action: "restore", backup: b })}
             >
               Restore
             </Button>
@@ -101,7 +110,7 @@ export function BackupsPanel({ device, server }: { device: Device; server: Serve
               variant="ghost-destructive"
               aria-label="Delete backup"
               disabled={busy}
-              onClick={() => run(() => api.removeBackup(device.id, server.name, b.id), "Backup deleted.")}
+              onClick={() => setConfirm({ action: "delete", backup: b })}
             >
               <Trash2 />
             </Button>
@@ -109,6 +118,44 @@ export function BackupsPanel({ device, server }: { device: Device; server: Serve
         ))}
       </div>
       {backups.error && <p className="text-destructive-foreground text-sm">{backups.error}</p>}
+      <Dialog open={!!confirm} onOpenChange={(open) => !busy && !open && setConfirm(null)}>
+        <DialogPopup showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>
+              {confirm?.action === "restore" ? "Restore this backup?" : "Delete this backup?"}
+            </DialogTitle>
+            <DialogDescription>
+              {confirm && new Date(confirm.backup.created * 1000).toLocaleString()}.{" "}
+              {confirm?.action === "restore"
+                ? `${server.name}'s files go back to this backup. The current files are backed up first, so you can undo it from this list.`
+                : "This backup is removed for good."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirm(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={confirm?.action === "delete" ? "destructive" : "default"}
+              disabled={busy}
+              onClick={async () => {
+                if (!confirm) return;
+                const { action, backup } = confirm;
+                await run(
+                  () =>
+                    action === "restore"
+                      ? api.restoreBackup(device.id, server.name, backup.id)
+                      : api.removeBackup(device.id, server.name, backup.id),
+                  action === "restore" ? "Restored." : "Backup deleted.",
+                );
+                setConfirm(null);
+              }}
+            >
+              {confirm?.action === "restore" ? "Restore" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
     </div>
   );
 }
