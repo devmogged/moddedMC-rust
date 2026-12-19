@@ -7,6 +7,7 @@ gamerules deterministic
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd time set noon
 cmd forceload add 1024 1024 1055 1039
 client join
@@ -55,6 +56,8 @@ cmd data get entity @e[tag=candy_far,limit=1] Health
 expect following entity data: 80f$
 cmd data get entity @e[tag=candy_bystander,limit=1] Health
 expect following entity data: 80f$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
 client look_at {"pos":[1041.5,150.9,1031.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:0b}
@@ -66,6 +69,9 @@ cmd data get entity @e[tag=candy_far,limit=1] Health
 expect following entity data: (?:[1-6][0-9])(?:\.\d+)?f$
 cmd data get entity @e[tag=candy_bystander,limit=1] Health
 expect following entity data: (?:[1-7][0-9])(?:\.\d+)?f$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+client wait_position {"pos":[1041.5,150,1029.5],"tolerance":0.2}
 client look_at {"pos":[1042.75,151.0,1031.75]}
 client screenshot {"name":"candicorn-owner-charge-and-collateral"}
 client assert_no_render_errors

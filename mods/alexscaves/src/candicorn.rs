@@ -130,9 +130,11 @@ impl StatefulGoal for Defense {
         else {
             return false;
         };
+        let Some(owner) = registry.pet_owner(mob) else {
+            return false;
+        };
         // Do not take over rider inputs, wild herd protection or immobile baby combat.
         if crate::mob_catalog::logical_entity_id(mob) != ID
-            || registry.pet_owner(mob).is_none()
             || !registry.passengers(mob).is_empty()
             || mob.age().is_none_or(|age| age < 0)
             || mob.flags() & abi::ENTITY_PASSENGER != 0
@@ -144,7 +146,9 @@ impl StatefulGoal for Defense {
         }
         self.target = ai.target(mob).filter(|&id| {
             api.with_entity(world, id, |other| {
-                other.flags() & abi::ENTITY_ALIVE != 0 && !registry.allied(mob, other)
+                other.flags() & abi::ENTITY_ALIVE != 0
+                    && registry.uuid(other) != Some(owner)
+                    && !registry.allied(mob, other)
             })
             .unwrap_or(false)
         });
@@ -210,6 +214,10 @@ impl StatefulGoal for Defense {
 
         if let Some(mut charge) = self.charge.take() {
             ai.stop(mob);
+            let Some(owner) = registry.pet_owner(mob) else {
+                self.set_running(mob, false);
+                return;
+            };
             charge.ticks += 1;
             // Host wall overlap is conservative; exact wide eye-plane wall checks
             // for the Java model are not claimed by this first server subset.
@@ -244,6 +252,9 @@ impl StatefulGoal for Defense {
                     api.with_entity(world, candidate, |other| {
                         if other.flags() & (abi::ENTITY_ALIVE | abi::ENTITY_NON_LIVING)
                             != abi::ENTITY_ALIVE
+                            // CandicornEntity is a TamableAnimal in the release.
+                            // The horse carrier doesn't include its saved owner in allied().
+                            || registry.uuid(other) == Some(owner)
                             || registry.allied(mob, other)
                             || crate::mob_catalog::logical_entity_id(other) == ID
                             || matches!(registry.game_mode(other), Some(1 | 3))

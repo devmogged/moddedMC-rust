@@ -4,6 +4,7 @@ start
 cmd difficulty normal
 cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd forceload add 1024 1024 1055 1039
 await-cmd 45 ^Test passed$ && execute if loaded 1031 150 1031 if loaded 1047 150 1031
 cmd fill 1025 149 1026 1054 155 1036 minecraft:stone
@@ -68,6 +69,7 @@ cmd tp keeper 1041.5 150 1029.5 0 0
 await 15 \[bot\] teleported to .*1041\.5.*1029\.5
 wait 1
 await-cmd 5 following entity data: 80f$ && data get entity @e[tag=candy_far,limit=1] Health
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 cmd tick freeze
 await-cmd 5 ^Test passed\. Count: 1$ && execute positioned 1032.5 150 1031.5 if entity @e[type=minecraft:horse,tag=candy_charge,distance=..1,nbt={NoAI:1b}]
 cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:0b}
@@ -87,6 +89,7 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1041.5 150 1031.5 if
 # Direct health on both the owner-selected target and untouched collateral.
 await-cmd 10 following entity data: (?:[1-6][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_far,limit=1] Health
 await-cmd 10 following entity data: (?:[1-7][0-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_charge_bystander,limit=1] Health
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
