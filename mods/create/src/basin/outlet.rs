@@ -14,7 +14,9 @@ use moddedmc_api::{
 
 use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin, max_stack};
 use crate::{
-    STACKS, StateIds, belt_inventory, depot,
+    STACKS, StateIds,
+    belt_inventory::{self, BasinOutlet},
+    depot,
     kinetics::{Kind, Kinetics, offset},
 };
 
@@ -136,9 +138,9 @@ fn outlet_choice(
     policy: Policy,
 ) -> Option<(&'static str, Receiver)> {
     let (side, target) = policy.choose(|side| {
-        let target = receiver(world, states, pos, SIDES[side].1)?;
-        if let Receiver::Belt(target) = target
-            && !belt_inventory::accepts_basin_outlet(kinetics, target, OUTLET_FACES[side])
+        let target = receiver(world, states, pos, side)?;
+        if let Receiver::Belt(target, aperture) = target
+            && !belt_inventory::accepts_basin_outlet(kinetics, target, OUTLET_FACES[side], aperture)
         {
             return None;
         }
@@ -147,8 +149,8 @@ fn outlet_choice(
     Some((SIDES[side].0, target))
 }
 
-fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> Option<Receiver> {
-    let across = offset(pos, delta);
+fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Option<Receiver> {
+    let across = offset(pos, SIDES[side].1);
     let below = offset(across, [0, -1, 0]);
     let mut cells = [content::UNLOADED_STATE; 2];
     if !world.read(&[across, below], &mut cells) {
@@ -163,10 +165,22 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> O
     {
         Receiver::Depot(below)
     } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
-        Receiver::Belt(below)
+        Receiver::Belt(below, BasinOutlet::Open)
     } else {
         return None;
     };
+    // A funnel along the outlet explicitly blocks it. Other orientations
+    // use the lower receiver's direct-input predicate, not collision.
+    if let Some(funnel) = states.funnels.get(&cells[0]) {
+        if funnel.faces(OUTLET_FACES[side]) {
+            return None;
+        }
+        return match target {
+            Receiver::Depot(_) => Some(target),
+            Receiver::Belt(below, _) => Some(Receiver::Belt(below, BasinOutlet::ThroughFunnel)),
+            Receiver::Basin(_) => None,
+        };
+    }
     world
         .collision_shape(across)
         .is_some_and(|boxes| boxes.is_empty())
@@ -177,7 +191,7 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> O
 enum Receiver {
     Basin(Pos),
     Depot(Pos),
-    Belt(Pos),
+    Belt(Pos, BasinOutlet),
 }
 
 pub(super) fn tick(
@@ -203,9 +217,17 @@ pub(super) fn tick(
         match target {
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
-            Receiver::Belt(target) => {
+            Receiver::Belt(target, aperture) => {
                 if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
-                    forward_to_belt(world, states, kinetics, pos, target, OUTLET_FACES[side]);
+                    forward_to_belt(
+                        world,
+                        states,
+                        kinetics,
+                        pos,
+                        target,
+                        OUTLET_FACES[side],
+                        aperture,
+                    );
                 }
             }
         }
@@ -339,14 +361,14 @@ pub(super) fn active_receiver_capabilities(
         return (false, false);
     }
     let policy = Policy::load(data);
-    let active = SIDES.iter().enumerate().find_map(|(side, &(face, delta))| {
+    let active = SIDES.iter().enumerate().find_map(|(side, &(face, _))| {
         if (policy.preferred == Some(side) || policy.disabled & (1 << side) == 0)
             && state
                 .selector
                 .strip_suffix(']')
                 .is_some_and(|selector| selector.ends_with(face))
         {
-            receiver(world, states, pos, delta)
+            receiver(world, states, pos, side)
         } else {
             None
         }
@@ -606,6 +628,7 @@ fn forward_to_belt(
     pos: Pos,
     target: Pos,
     outlet: u8,
+    aperture: BasinOutlet,
 ) {
     let Some(before) = world.entity_snapshot(pos) else {
         return;
@@ -621,8 +644,10 @@ fn forward_to_belt(
         expected: &before,
         replacement: &saved,
     };
-    if belt_inventory::settle_basin_arrival(world, kinetics, target, outlet, output, source)
-        .is_some()
+    if belt_inventory::settle_basin_arrival(
+        world, kinetics, target, outlet, aperture, output, source,
+    )
+    .is_some()
     {
         world.update_comparator_output(pos);
     }
