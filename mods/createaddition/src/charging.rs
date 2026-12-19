@@ -647,8 +647,8 @@ mod ingredient_tests {
     fn tesla_pays_partial_marked_stacks_from_live_or_saved_recipe() {
         let mut book = super::Book::default();
         let data = serde_json::json!({"type":"createaddition:charging","ingredients":[{"item":"minecraft:book"}],
-            "energy":100,"max_charge_rate":50,"results":[{"id":"minecraft:enchanted_book","count":4,
-            "chance":0.5,"components":{"minecraft:stored_enchantments":{"levels":{"minecraft:channeling":1}}}}]});
+            "energy":100,"max_charge_rate":50,"results":[{"id":"minecraft:iron_nugget","count":4,
+            "chance":0.5,"components":{"minecraft:enchantments":{"levels":{"minecraft:unbreaking":1}}}}]});
         book.add(
             "test:mixed".into(),
             data.to_string().as_bytes(),
@@ -669,8 +669,8 @@ mod ingredient_tests {
             assert_eq!(
                 fastnbt::from_bytes::<super::Value>(&out[0]).unwrap(),
                 fastnbt::nbt!({
-                "id":"minecraft:enchanted_book","count":2i32,
-                "components":{"minecraft:stored_enchantments":{"minecraft:channeling":1i32}}})
+                "id":"minecraft:iron_nugget","count":2i32,
+                "components":{"minecraft:enchantments":{"minecraft:unbreaking":1i32}}})
             );
             assert!(
                 super::finish_standalone(current, "minecraft:book", &cached, || 0.99)
