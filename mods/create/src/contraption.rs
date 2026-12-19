@@ -825,6 +825,10 @@ impl Blocks {
     }
 
     fn first_hit(&self, from: [f64; 3], to: [f64; 3]) -> Option<usize> {
+        self.first_hit_distance(from, to).map(|(index, _)| index)
+    }
+
+    pub(crate) fn first_hit_distance(&self, from: [f64; 3], to: [f64; 3]) -> Option<(usize, f64)> {
         self.block_list
             .iter()
             .enumerate()
@@ -838,7 +842,6 @@ impl Blocks {
                     .filter_map(move |shape| Some((index, shape.translate(local).clip(from, to)?)))
             })
             .min_by(|(_, left), (_, right)| left.total_cmp(right))
-            .map(|(index, _)| index)
     }
 
     fn toggle_trapdoor(&mut self, index: usize) -> Option<(u32, bool)> {

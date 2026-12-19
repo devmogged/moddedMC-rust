@@ -106,7 +106,7 @@ expect No items were found
 cmd tp tester 2450.5 101 2451.5 180 0
 await 8 \[bot\] teleported to .*2450\.5.*2451\.5
 bot look-at 2450.5 102.5 2449.5
-bot use-display 2450.5 101.5 2449.5 create:controls[facing=east,open=false,waterlogged=false]
+bot use-item main
 await 8 Drive with W/S
 bot expect riding minecraft:item_display
 await 8 \[bot\] expect riding ok minecraft:item_display

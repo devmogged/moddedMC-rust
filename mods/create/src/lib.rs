@@ -761,6 +761,7 @@ impl Mod for Create {
                 || logistics_chain::pre_use_ray(context)
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
+                || trains::pre_use_cab_ray(context)
         })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;

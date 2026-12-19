@@ -52,6 +52,17 @@ pub(crate) use railway::{
 };
 pub(super) use runtime::{describe_state, placed_state, register};
 
+pub(crate) fn pre_use_cab_ray(context: &moddedmc_api::interaction::PreUseRay<'_>) -> bool {
+    context.main_hand
+        && !context.sneaking
+        && context.may_build
+        && context.stack_nbt.is_empty()
+        && matches!(driving::game_mode(context.player), Some(0 | 1))
+        && crate::with_world(context.world, |kinetics| {
+            kinetics.train_runtime.use_cab_ray(context)
+        })
+}
+
 pub(crate) fn use_conductor(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {

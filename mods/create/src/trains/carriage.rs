@@ -1101,6 +1101,23 @@ impl Carriage {
         )
     }
 
+    pub(super) fn first_mounted_hit(
+        &self,
+        world: World<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<(f64, [i32; 3])> {
+        let (transform, translation) = self.transform();
+        super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0]))?;
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        let (index, distance) = self
+            .blocks
+            .first_hit_distance(frame.to_local(from), frame.to_local(to))?;
+        Some((distance, self.blocks.block_list.get(index)?.local_pos()))
+    }
+
     pub(super) fn driver_position(&self) -> [f64; 3] {
         self.driver_position_for(None)
     }

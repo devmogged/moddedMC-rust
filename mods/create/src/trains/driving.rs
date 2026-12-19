@@ -12,6 +12,7 @@ use moddedmc_api::{
     },
     content::{self, Content, ContentEvent, World},
     entities::Entity,
+    interaction::PreUseRay,
     mobs::{self, Mobs, MobsExtension},
     stacks::ItemDisplay,
 };
@@ -966,6 +967,53 @@ impl TrainRuntime {
         if self.mount_driver(world, train, player, Some((carriage, cab))) {
             message(player, "Drive with W/S and steer with A/D");
         }
+    }
+
+    /// Companion's advertised empty-hand use produces an ordinary server ray
+    /// even on an air miss. Only a loaded, unobstructed, aligned Controls
+    /// block at the nearest carriage hit can take over; this does not add a
+    /// general client display allowlist.
+    pub(super) fn use_cab_ray(&mut self, ctx: &PreUseRay<'_>) -> bool {
+        let Some((id, carriage, local, fraction)) = self
+            .loaded_trains()
+            .iter()
+            .filter(|train| self.shown.contains_key(&train.id))
+            .flat_map(|train| {
+                train
+                    .carriages
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(index, car)| {
+                        let (fraction, local) =
+                            car.first_mounted_hit(ctx.world, ctx.eye, ctx.end)?;
+                        Some((
+                            train.id,
+                            index,
+                            local,
+                            fraction,
+                            car.mounted_cab(local).is_some(),
+                        ))
+                    })
+            })
+            .min_by(|a, b| a.3.total_cmp(&b.3))
+            .and_then(|(id, index, local, fraction, cab)| {
+                cab.then_some((id, index, local, fraction))
+            })
+        else {
+            return false;
+        };
+        let hit = std::array::from_fn(|i| ctx.eye[i] + (ctx.end[i] - ctx.eye[i]) * fraction);
+        if ctx.world.raycast(ctx.eye, hit, Some(ctx.player.id())) != Some((None, None)) {
+            return false;
+        }
+        let Some(data) = station::read(ctx.world) else {
+            return false;
+        };
+        let Some(train) = data.trains.iter().find(|train| train.id == id) else {
+            return false;
+        };
+        self.operate_cab(ctx.world, train, carriage, local, ctx.player);
+        true
     }
 
     pub(super) fn tick(
