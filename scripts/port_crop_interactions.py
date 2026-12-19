@@ -89,6 +89,17 @@ def harvest_arm(owner, ops, max_age):
                 immature="delegates to CropBlock.useWithoutItem", write_result="discarded")
 
 
+def versioned_classes(hashes):
+    return {parts[3].removesuffix(".class") for kind, name in hashes if kind == "class"
+            and len(parts := name.split("/", 3)) == 4 and parts[:2] == ["META-INF", "versions"]}
+
+
+def exact_class_set(shadows, owner, factory, block_registry, item_holder, item_registry):
+    """Do not compare a base callback or holder against a JVM's possible override."""
+    return not shadows.intersection((owner, factory, block_registry[0], block_registry[1], item_holder,
+                                     item_registry, crops.CROP, crops.BLOCK, LEVEL, STACK, RANDOM))
+
+
 def scan(path):
     reg = BlockRegistrations()
     release = Release(path, reg, normalize=False)
@@ -99,8 +110,10 @@ def scan(path):
         return dict(sha256=release.sha256, interactions=report)
     tables, = method_groups([reg], "--tables")
     typed = list(declarations(list(discover(tables)), tables))
-    items = {field: item_id for _, (kind, item_id, field, _) in typed if kind == "item"}
-    registered = {(row["factory"], block_id) for row, (kind, block_id, _, _) in typed if kind == "block"}
+    items = {field: (item_id, registry[0]) for _, (kind, item_id, field, registry) in typed if kind == "item"}
+    registered = {(row["factory"], block_id): (field[0], registry[0])
+                  for row, (kind, block_id, field, registry) in typed if kind == "block"}
+    shadows = versioned_classes(release.hashes)
     blocks = list(crops.block_declarations(methods))
     seen = Counter((ns, name) for ns, name, *_ in blocks)
     for ns, name, supplier, paired, _ in blocks:
@@ -124,8 +137,10 @@ def scan(path):
             proof = harvest_arm(owner, method, maximum)
             if (supplier, block_id) not in registered or not proof or proof["produce_field"] not in items:
                 continue
-            produce = items[proof["produce_field"]]
-            if not produce.startswith(ns + ":"):
+            produce, item_registry = items[proof["produce_field"]]
+            if (not produce.startswith(ns + ":") or
+                    not exact_class_set(shadows, owner, supplier[0], registered[supplier, block_id],
+                                        proof["produce_field"][0], item_registry)):
                 continue
             report[block_id] = dict(proof, produce=produce, callback=callback, class_sha256=class_hash,
                                     candidate_checks=["try empty hand at mature age and count produce",

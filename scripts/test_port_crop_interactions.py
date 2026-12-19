@@ -71,3 +71,13 @@ class GuardedCropInteraction(unittest.TestCase):
             with self.subTest(edit=wrong):
                 self.assertIsNone(harvest.harvest_arm(owner, [*ops[:i], wrong, *ops[i+1:]], 7))
         self.assertIsNone(harvest.harvest_arm(owner, ops, 5))
+
+    def test_versioned_callback_holder_and_parent_are_not_selected(self):
+        args = ("demo/Crop", "demo/Factory", ("demo/CropHolder", "demo/BlockRegistry"),
+                "demo/ItemHolder", "demo/ItemRegistry")
+        for name in ("demo/Crop", "demo/Factory", "demo/CropHolder", "demo/BlockRegistry",
+                     "demo/ItemHolder", "demo/ItemRegistry", harvest.crops.CROP, harvest.crops.BLOCK):
+            with self.subTest(versioned_class=name):
+                hashes = {("class", f"META-INF/versions/25/{name}.class"): "shadow"}
+                self.assertFalse(harvest.exact_class_set(harvest.versioned_classes(hashes), *args))
+        self.assertTrue(harvest.exact_class_set({"demo/Unrelated"}, *args))
