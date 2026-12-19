@@ -89,7 +89,21 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
     };
     let requested = if ctx.sneaking { info.max_count } else { 1 };
     let mut remaining = requested;
-    for entry in entries.iter().filter(|entry| entry.item.same_item(imprint)) {
+    // The Drawer starts with an item-ID matcher. Each provider then combines
+    // only the exact components of its first eligible withdrawal. Preserve
+    // those variants across providers instead of rewriting earlier items to
+    // the final provider's components as the Java aggregate can do.
+    let mut provider = None;
+    let mut sample: Option<&crate::stack::Stack> = None;
+    for entry in entries.iter().filter(|entry| entry.item.id == imprint.id) {
+        let source = (entry.dimension, entry.endpoint);
+        if provider != Some(source) {
+            provider = Some(source);
+            sample = None;
+        }
+        if sample.is_some_and(|first| !entry.item.same_item(first)) {
+            continue;
+        }
         if remaining == 0
             || !ctx.world.entity_snapshot(ctx.position).is_some_and(|live| {
                 live.state == view.state
@@ -101,6 +115,7 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
         }
         let delivered = inventory::deliver_entry(api, ctx.world, &player, entry, remaining);
         if delivered != 0 {
+            sample.get_or_insert(&entry.item);
             remaining = remaining.saturating_sub(delivered);
             comparator::mark_root(&network.root);
         }
