@@ -121,4 +121,56 @@ mod tests {
             limits("[trains]\nmaxTrackPlacementLength=129\nmaxAssemblyLength=9\nmaxBogeyCount=-1");
         assert_eq!((value.track, value.assembly, value.bogeys), (32, 9, 20));
     }
+
+    #[test]
+    fn configured_reach_is_applied_to_straight_and_curved_geometry() {
+        use crate::trains::{
+            item::{self, Reject},
+            math::Vec3,
+            placement::curve_placement,
+            track::TrackShape,
+        };
+        use moddedmc_api::{Pos, services::create_tracks::Gauge};
+        let max = limits("[trains]\nmaxTrackPlacementLength=16").track;
+        let origin = Pos { x: 0, y: 100, z: 0 };
+        let along_x = Vec3 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let along_z = Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        };
+        let source = item::select(origin, TrackShape::XOrtho, along_x).unwrap();
+        let straight = |x| {
+            item::straight(
+                source,
+                Pos { x, ..origin },
+                TrackShape::XOrtho,
+                TrackShape::XOrtho,
+                max,
+                |_| true,
+            )
+        };
+        assert_eq!(straight(16).unwrap().cost, 15);
+        assert!(matches!(straight(17), Err(Reject::TooFar)));
+        let curve = |side: i32, limit| {
+            let end = item::select(
+                Pos {
+                    x: side,
+                    z: side,
+                    ..origin
+                },
+                TrackShape::ZOrtho,
+                along_z,
+            )
+            .unwrap();
+            curve_placement(source, end, Gauge::Standard, limit)
+        };
+        assert!(curve(8, max).is_some());
+        assert!(curve(12, max).is_none());
+        assert!(curve(12, BuildLimits::default().track).is_some());
+    }
 }
