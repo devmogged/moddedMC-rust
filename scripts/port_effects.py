@@ -3,7 +3,8 @@
 from collections import Counter
 
 import port_item_profiles
-from port_items import NEO, Registrations, method_groups
+from port_classfile import constructor
+from port_items import NEO, PROPS, Registrations, method_groups
 from port_jar import Release, identifier
 
 HOLDER = "Lnet/minecraft/core/Holder;"
@@ -20,6 +21,7 @@ class Providers(dict):
     def __init__(self):
         super().__init__()
         self.drinks = {}
+        self.plain_properties = {}
 
 
 def declarations(methods, namespaces):
@@ -58,10 +60,13 @@ def providers(jars, packages):
         reg = Registrations()
         reg.markers = (b"MOB_EFFECT",)
         candidates = port_item_profiles.Candidates()
+        props = Registrations()
+        props.markers = (f"()L{PROPS};".encode(),)
 
         def visit(kind, name, raw):
             reg(kind, name, raw)
             candidates(kind, name, raw)
+            props(kind, name, raw)
 
         release = Release(path, visit, normalize=False)
         matching = java_ids(path) & native
@@ -78,6 +83,12 @@ def providers(jars, packages):
             if conflict := result.drinks.keys() & profiles.keys():
                 raise ValueError(f"ambiguous dependency item class {min(conflict)}")
             result.drinks.update(profiles)
+        prop_methods, = method_groups([props], "--plain-properties")
+        for method, code in prop_methods.items():
+            class_hash = release.hashes.get(("class", method[0] + ".class"))
+            if (class_hash and method[2] == f"()L{PROPS};" and
+                    code == [("STATIC",), *constructor(PROPS), ("ARETURN",)]):
+                result.plain_properties[method] = dict(jar_sha256=release.sha256, class_sha256=class_hash)
         for key, effect, factory in declarations(reg.methods(), matching):
             if key in fields or effect in ids:
                 raise ValueError(f"ambiguous effect registration {key} or {effect}")
@@ -88,6 +99,8 @@ def providers(jars, packages):
             result[key] = dict(id=effect, owner=key[0], field=key[1], descriptor=key[2],
                                factory=factory, sha256=release.sha256)
     # A second trusted JAR can still shadow a supported class or its parent.
+    result.plain_properties = {method: proof for method, proof in result.plain_properties.items()
+                               if classes[method[0] + ".class"] == 1}
     if classes[port_item_profiles.CONSUMABLE + ".class"] != 1:
         result.drinks.clear()
     else:
@@ -115,3 +128,9 @@ def used(providers, items):
                for action in item["components"].get("minecraft:consumable", {}).get("on_consume_effects", ())
                for effect in action["effects"]}
     return [row for _, row in sorted(providers.items()) if row["id"] in effects]
+
+
+def plain_property_bindings(providers, release):
+    """Never substitute a dependency for a class also supplied by the consumer."""
+    return {method: proof for method, proof in getattr(providers, "plain_properties", {}).items()
+            if ("class", method[0] + ".class") not in release.hashes}
