@@ -86,10 +86,8 @@ bot hotbar 4
 bot dig start 1030 100 1028 north
 wait 2
 bot dig finish
-cmd scoreboard objectives add pipe_probe dummy
 await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 minecraft:air
-cmd execute store result score loose pipe_probe if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
-await-cmd 10 ^loose has 1 pipe_probe$ && scoreboard players get loose pipe_probe
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
 cmd tp plumber 1030.5 100 1028.5
 await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
 bot hotbar 1
