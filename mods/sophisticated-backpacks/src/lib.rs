@@ -7008,7 +7008,9 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
         return;
     }
     if action == "sophisticatedbackpacks:inventory_interaction" {
-        restock::key_interact(world, player);
+        if !restock::key_interact(world, player) {
+            let _ = sleeping::key_roll(world, player);
+        }
         return;
     }
     if action == "sophisticatedbackpacks:tool_swap" {
