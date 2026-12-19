@@ -519,6 +519,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Constructor places stored lava into an eligible cell and plays the released lava-empty sound.
 - [ ] Constructor waterlogs an eligible block without replacing it or changing its other state properties.
 - [ ] Constructor handles replaceable blocks as in the release, including the drops when it displaces a replaceable non-liquid.
+- [ ] A Constructor with the Autocrafting Upgrade requests one whole measure of its missing fluid from a matching Processing Pattern and indicates the running or unavailable task.
 - [ ] Constructor launches a stored Firework Rocket through its facing side, preserving the selected stack flight and explosion components
 - [ ] Remaining client parity, including the original Grid screen artwork, controls and history display tracked in [#46](https://github.com/devmogged/moddedMC-rust/issues/46)
 
