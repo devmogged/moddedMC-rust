@@ -362,6 +362,12 @@ fn admission_count(item: &Value) -> i32 {
     }
 }
 
+fn packed_data(data: &SawData) -> Option<Value> {
+    // Match the ordinary kinetic save writer. FastNBT's direct Value
+    // serializer does not support the idle timer's None.
+    fastnbt::from_bytes(&fastnbt::to_bytes(data).ok()?).ok()
+}
+
 pub(crate) fn prepare_basin_arrival(
     live: Option<&Processing>,
     before: &EntitySnapshot,
@@ -380,9 +386,7 @@ pub(crate) fn prepare_basin_arrival(
     let mut next = if let Some(live) = live {
         // A player or another transport can have modified the slot or filter
         // before the next kinetic save. Never overwrite that live change.
-        if !live.data.items.is_empty()
-            || fastnbt::to_value(&live.data).ok()? != fastnbt::to_value(&saved).ok()?
-        {
+        if !live.data.items.is_empty() || packed_data(&live.data)? != packed_data(&saved)? {
             return None;
         }
         live.clone()
@@ -391,7 +395,7 @@ pub(crate) fn prepare_basin_arrival(
     };
     next.reset_cycle();
     next.data.items.push(with_count(item, taken));
-    fields.insert("SawProcessing".into(), fastnbt::to_value(&next.data).ok()?);
+    fields.insert("SawProcessing".into(), packed_data(&next.data)?);
     Some((taken, fastnbt::to_bytes(&fields).ok()?, next))
 }
 
