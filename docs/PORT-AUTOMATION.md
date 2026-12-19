@@ -74,7 +74,9 @@ For machine inputs, the emitted decoder indexes candidates by item ID but retain
 typed ingredient as a predicate on the actual stack. Strict components compare complete
 component sets; non-strict predicates compare just the requested components. A legacy enchantment
 predicate retains its own tooltip flag without comparing unrelated hidden components. The shared
-evaluator also composes unions, intersections and differences. A plain item/tag recipe
+evaluator also composes unions, intersections and differences. Original 1.21.1 accepts
+level-zero enchantment entries but stock Java 26.3 cannot represent them. A recipe with
+such an entry is rejected in full, not broadened to its remaining entries. A plain item/tag recipe
 uses its existing release-specific decoder and does not read components at selection time.
 A burner that matches a normalized fluid stack or a block recipe that matches a default
 item is not an instance of a paid live-stack predicate.

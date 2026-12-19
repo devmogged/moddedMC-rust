@@ -54,7 +54,8 @@ pub fn item_template(id: &str, patch: Option<&Json>) -> Option<ItemTemplate> {
 }
 
 fn component_patch(patch: &Json) -> Option<HashMap<String, Nbt>> {
-    // Minecraft 1.21.1 ItemEnchantments.LEVEL_CODEC uses Codec.intRange(0, 255).
+    // 1.21.1 can encode 0..255, but the stock 26.3 ItemEnchantments codec only
+    // accepts 1..255. Reject a zero-bearing recipe rather than dropping that entry.
     let mut parts = HashMap::new();
     let mut hidden = Vec::new();
     for (raw, value) in patch.as_object()? {
@@ -94,7 +95,7 @@ fn component_patch(patch: &Json) -> Option<HashMap<String, Nbt>> {
             let mut out = HashMap::new();
             for (ench, level) in levels {
                 let n = i32::try_from(level.as_i64()?).ok()?;
-                if !(0..=255).contains(&n) || out.insert(identifier(ench)?, Nbt::Int(n)).is_some() {
+                if !(1..=255).contains(&n) || out.insert(identifier(ench)?, Nbt::Int(n)).is_some() {
                     return None;
                 }
             }
@@ -236,7 +237,17 @@ mod tests {
         assert!(
             item_template("paper", Some(&json!({"enchantments":{"unbreaking":-1}})),).is_none()
         );
-        assert!(item_template("paper", Some(&json!({"enchantments":{"unbreaking":0}})),).is_some());
+        assert!(item_template("paper", Some(&json!({"enchantments":{"unbreaking":0}}))).is_none());
+        assert!(
+            predicate_component(
+                "stored_enchantments",
+                &json!({"levels":{"mending":1,"efficiency":0}})
+            )
+            .is_none()
+        );
+        assert!(
+            predicate_component("enchantments", &json!({"levels":{"unbreaking":255}})).is_some()
+        );
     }
 
     #[test]
