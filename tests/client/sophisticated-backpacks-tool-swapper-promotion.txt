@@ -18,9 +18,13 @@ cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:tool_swa
 client hotbar_select {"slot":0}
 client look_at {"pos":[5.5,156,7.5]}
 client-step 12 use {"ticks":1}
-client-step 12 slot_click {"slot":49,"button":0}
-client-step 12 slot_click {"slot":82,"button":0}
-client-step 12 slot_click {"slot":0,"button":0}
+client-step 24 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Iron Backpack - Upgrades"}
+client-step 24 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
 client-step 12 slot_click {"slot":30,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
@@ -71,9 +75,13 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[5.5,156,7.5]}
 client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
-client-step 12 slot_click {"slot":49,"button":0}
-client-step 12 slot_click {"slot":82,"button":0}
-client-step 12 slot_click {"slot":0,"button":0}
+client-step 24 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Iron Backpack - Upgrades"}
+client-step 24 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
 client read_screen
 client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
 client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
