@@ -1161,7 +1161,7 @@ pub fn settle_placement(
     )
 }
 
-/// Settle one plain water source with its digital debits. Only this destination
+/// Settle one plain water or lava source with its digital debits. Only this destination
 /// is marked for native flow in the existing recoverable cell transfer.
 pub fn settle_fluid_source(
     world: &World,

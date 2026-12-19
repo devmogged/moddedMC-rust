@@ -56,7 +56,7 @@ client-step 100 wait_ticks {"ticks":85}
 cmd execute if block 2 150 0 minecraft:lava[level=0] if block 3 150 0 minecraft:lava unless block 3 150 0 minecraft:lava[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
 expect Test passed
 client assert_sound {"id":"minecraft:item.bucket.empty_lava","since_tick":0}
-client camera {"pos":[3.5,151,2.5],"yaw":180,"pitch":39}
+client camera {"pos":[3.5,150,2.5],"yaw":180,"pitch":39}
 client look_at {"pos":[2.7,150.7,0.5]}
 client screenshot {"name":"constructor-paid-lava-source-and-flow"}
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
@@ -67,7 +67,7 @@ client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[3.5,151,2.5],"yaw":180,"pitch":39}
+client camera {"pos":[3.5,150,2.5],"yaw":180,"pitch":39}
 client wait_chunks
 cmd execute if block 2 150 0 minecraft:lava[level=0] if block 5 150 0 minecraft:lava if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
 expect Test passed
