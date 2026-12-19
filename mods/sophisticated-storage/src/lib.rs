@@ -241,6 +241,11 @@ impl Mod for SophisticatedStorage {
                 decoration::routes(context, stack)
                     .or_else(|| workstation::route(context))
                     .or_else(|| upgrade_menu::route(context, stack))
+                    .or_else(|| {
+                        let view = View::decode(context)?;
+                        (!view.is_tank()).then_some(())?;
+                        compression::routes(view, &inventory::decode_stack(stack)?)
+                    })
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
@@ -356,6 +361,11 @@ impl View {
         }
         self.incarnation * pages::ID_STRIDE
             + u64::from(self.page)
+            + if self.compression {
+                pages::COMPRESSION_OFFSET
+            } else {
+                0
+            }
             + if self.partner == 0 {
                 0
             } else {
@@ -512,7 +522,10 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             let player = event.player?.as_player()?;
             let container = Container::load(event.world, event.position)?;
             let inventory = container.inventory()?;
-            if !compression::active(storage, inventory.entity_data()) || container.other.is_some() {
+            if !compression::active(storage, inventory.entity_data())
+                || container.other.is_some()
+                || container.lid_blocked(event.world)
+            {
                 return None;
             }
             Some(open_view(
@@ -708,16 +721,26 @@ fn valid_menu(event: Validity<'_>) -> bool {
             && tanks::upgrade_view(event.world, view.position)
                 .is_some_and(|(current, ..)| current == view);
     }
-    view.reachable(&event.player)
+    view.menu_id() == event.inventory
+        && view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
-            container
-                .page(view.page)
-                .is_some_and(|page| container.view(page) == view)
-                && (!view.compression
-                    || container.other.is_none()
-                        && container.inventory().is_some_and(|inventory| {
-                            compression::active(container.storage, inventory.entity_data())
-                        }))
+            let Some(page) = container.page(view.page) else {
+                return false;
+            };
+            let current = container.view(page);
+            if current != view {
+                return current.incarnation == view.incarnation
+                    && current.partner == 0
+                    && view.partner == 0
+                    && current.compression != view.compression
+                    && !container.lid_blocked(event.world)
+                    && pages::switching_mode(event.world, &event.player, view);
+            }
+            !view.compression
+                || container.other.is_none()
+                    && container.inventory().is_some_and(|inventory| {
+                        compression::active(container.storage, inventory.entity_data())
+                    })
         })
 }
 
@@ -758,7 +781,10 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if compression::change(&mut event, &container, page, view, inventory).is_some() {
+        if let Some(removed) = compression::change(&mut event, &container, page, view, inventory) {
+            if removed {
+                pages::schedule_view_mode(world, event.change.player_uuid, view);
+            }
             upgrade_visual::refresh(world, container.position);
             container.update_comparators(world);
         }
@@ -789,7 +815,8 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         }
         if view.upgrade_slots != 0
             && stack_upgrades::change_menu(
-                container.storage,
+                world,
+                &container,
                 &mut inventory,
                 before.take(usize::from(view.upgrade_slots)),
                 event
@@ -822,7 +849,18 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             }
         }
     }
-    if event.commit_external(|| container.commit(world, inventory)) {
+    let installed_compression = compression::has_mode(inventory.entity_data());
+    let committed = if installed_compression {
+        inventory.encode().is_some_and(|bytes| {
+            event.commit_block_entity(container.position, &container.snapshot, &bytes)
+        })
+    } else {
+        event.commit_external(|| container.commit(world, inventory))
+    };
+    if committed {
+        if installed_compression {
+            pages::schedule_view_mode(world, event.change.player_uuid, view);
+        }
         hopper_upgrades::changed(world, container.position);
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);

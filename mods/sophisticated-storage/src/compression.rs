@@ -1,4 +1,4 @@
-//! Bounded reversible compression for an unpaired regular barrel.
+//! Bounded reversible compression for one partition in standalone Storage.
 //! The removal view exposes read-only physical stock, not overlapping calculated amounts.
 use std::{collections::BTreeMap, sync::OnceLock};
 
@@ -151,7 +151,6 @@ pub(crate) fn has_mode(data: &Compound) -> bool {
 
 pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
     !storage.is_limited()
-        && storage.family == crate::blocks::Family::Barrel
         && data.get(PHYSICAL_MODE) == Some(&Value::Byte(1))
         && width(data).is_some()
         && matches!(
@@ -161,18 +160,98 @@ pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool 
         )
 }
 
+pub(crate) fn is_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack) == Some(STORAGE_UPGRADE)
+}
+
+pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
+    (is_upgrade(stack)
+        && !view.compression
+        && view.partner == 0
+        && view.upgrade_slots != 0
+        && view.kind != crate::upgrade_limits::Kind::Limited)
+        .then(|| {
+            view.upgrade_range()
+                .fold(0, |mask, slot| mask | (1 << slot))
+        })
+}
+
+/// Validate the bounded partition against the actual post-click cargo and Memory.
+/// Only the caller's ordinary hand/menu transaction pays for the physical item.
+fn prepare(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    inventory: &mut Inventory,
+    before: &[Option<Compound>],
+    after: &[Option<Compound>],
+) -> Option<()> {
+    let width = config().width;
+    if storage.is_limited()
+        || before.iter().any(Option::is_some)
+        || inventory.capacity() < width
+        || has_mode(inventory.entity_data())
+        || crate::locking::is_locked(inventory.entity_data())
+        || (0..width).any(|slot| crate::locking::reserved(inventory.entity_data(), slot).is_some())
+    {
+        return None;
+    }
+    let mut installed = after.iter().flatten();
+    if !installed.next().is_some_and(is_upgrade)
+        || installed.next().is_some()
+        || !crate::upgrade_limits::allows_transition(
+            crate::upgrade_limits::Kind::of(storage).name(),
+            before,
+            after,
+        )
+    {
+        return None;
+    }
+    let craft = crafting::require().ok()?;
+    craft.require_match_placement().ok()?;
+    let bank = inventory.page_stacks(0..width)?;
+    if let Some(anchor) = bank_anchor(inventory, &bank)? {
+        let chain = resolve(craft, world, anchor)?;
+        validate_memory(inventory, &chain, width)?;
+        projected(&chain, &bank)?;
+    }
+    inventory
+        .entity_data_mut()
+        .insert(PHYSICAL_MODE.into(), Value::Byte(1));
+    inventory
+        .entity_data_mut()
+        .insert(BANK_SIZE.into(), Value::Byte(width as i8));
+    Some(())
+}
+
+pub(crate) fn install_menu(
+    world: World<'_>,
+    container: &crate::double_chests::Container,
+    inventory: &mut Inventory,
+    before: &[Option<Compound>],
+    after: &[Option<Compound>],
+) -> Option<()> {
+    if container.other.is_some()
+        || container.shared_bank().is_some()
+        || crate::double_chests::is_double(container.snapshot.state)
+        || crate::links::controller_of(&container.snapshot.nbt).is_some()
+    {
+        return None;
+    }
+    prepare(world, container.storage, inventory, before, after)
+}
+
 pub(crate) fn install(
     event: &moddedmc_api::interaction::UseBlock<'_>,
     storage: &crate::blocks::Storage,
     snapshot: &moddedmc_api::content::EntitySnapshot,
 ) -> Option<moddedmc_api::interaction::BlockUseResult> {
     use moddedmc_api::interaction::BlockUseResult;
-    if !event.with_item {
+    if !event.with_item || storage.family != crate::blocks::Family::Barrel {
         return None;
     }
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
-    if crate::filters::item_id(&upgrade) != Some(STORAGE_UPGRADE) {
+    if !is_upgrade(&upgrade) {
         return None;
     }
     let install = || {
@@ -180,13 +259,10 @@ pub(crate) fn install(
             || !event.main_hand
             || event.player?.as_player().is_none()
             || event.face != crate::limited::Direction::read(event.state)?.front
-            || storage.is_limited()
-            || storage.family != crate::blocks::Family::Barrel
             || snapshot.state != event.state
         {
             return None;
         }
-        crafting::require().ok()?.require_match_placement().ok()?;
         let Value::Int(count) = upgrade.insert("count".into(), Value::Int(1))? else {
             return None;
         };
@@ -195,32 +271,14 @@ pub(crate) fn install(
         }
         let mut inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
         let configured = crate::upgrade_slots::count(storage, inventory.entity_data());
-        let width = config().width;
-        if configured == 0
-            || inventory.capacity() < width
-            || crate::locking::is_locked(inventory.entity_data())
-            || (0..width)
-                .any(|slot| crate::locking::reserved(inventory.entity_data(), slot).is_some())
-            || crate::links::controller_of(&snapshot.nbt).is_some()
-            || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
-        {
+        if configured == 0 || crate::links::controller_of(&snapshot.nbt).is_some() {
             return None;
         }
-        let bank = inventory.page_stacks(0..width)?;
-        if let Some(anchor) = bank_anchor(&inventory, &bank)? {
-            let chain = resolve(crafting::require().ok()?, event.world, anchor)?;
-            validate_memory(&inventory, &chain, width)?;
-            projected(&chain, &bank)?;
-        }
+        let before = crate::stack_upgrades::read_slots(inventory.entity_data(), configured)?;
         let mut slots = vec![None; configured];
         slots[0] = Some(upgrade);
+        prepare(event.world, storage, &mut inventory, &before, &slots)?;
         crate::stack_upgrades::write_slots(inventory.entity_data_mut(), slots);
-        inventory
-            .entity_data_mut()
-            .insert(PHYSICAL_MODE.into(), Value::Byte(1));
-        inventory
-            .entity_data_mut()
-            .insert(BANK_SIZE.into(), Value::Byte(width as i8));
         let remainder = crate::limited::remainder(&hand, count - 1)?;
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
     };
@@ -239,7 +297,7 @@ pub(crate) fn change(
     page: crate::pages::Page,
     view: crate::View,
     mut inventory: Inventory,
-) -> Option<()> {
+) -> Option<bool> {
     if !active(container.storage, inventory.entity_data())
         || container.other.is_some()
         || event.change.slots().len() != page.menu_slots()
@@ -308,7 +366,8 @@ pub(crate) fn change(
             .take(ordinary.len()),
         event.change.slots().skip(width).take(ordinary.len()),
     )?;
-    if after != before {
+    let removed = after != before;
+    if removed {
         if after.iter().any(Option::is_some) || before.iter().flatten().count() != 1 {
             return None;
         }
@@ -319,7 +378,7 @@ pub(crate) fn change(
     let replacement = inventory.encode()?;
     event
         .commit_block_entity(container.position, &container.snapshot, &replacement)
-        .then_some(())
+        .then_some(removed)
 }
 
 // Match position candidates against the open incarnation, as page controls do.
