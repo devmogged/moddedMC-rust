@@ -88,11 +88,123 @@ client-step 24 use {"ticks":1}
 cmd execute if block 2 150 3 sophisticatedstorage:gold_barrel if block 3 150 3 sophisticatedstorage:gold_chest[type=left] if block 4 150 3 sophisticatedstorage:gold_chest[type=right] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed$
 client screenshot {"name":"controller-gold-partition-and-linked-pair"}
+# The Storage Tool edits the actual endpoint; the Controller does not buy or move cargo in either mode.
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd gamemode adventure TestClient
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute unless data block 3 150 3 {locked:1b} unless data block 4 150 3 {locked:1b} if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+cmd gamemode survival TestClient
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 3 150 3 {locked:1b} if data block 4 150 3 {locked:1b} unless data block 9 150 3 {locked:1b} if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute unless data block 3 150 3 {locked:1b} unless data block 4 150 3 {locked:1b} if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 3 150 3 {locked:1b} if data block 4 150 3 {locked:1b} unless data block 9 150 3 {locked:1b} if data block 2 150 3 {locked:1b} if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute unless data block 3 150 3 {locked:1b} unless data block 4 150 3 {locked:1b} unless data block 2 150 3 {locked:1b} if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+# Pay for both 216-slot Diamond bodies directly, then both 264-slot Netherite bodies via the Controller.
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:gold_to_diamond_tier_upgrade[minecraft:custom_data={Wide:1}] 2
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:diamond_chest[type=left] if block 4 150 3 sophisticatedstorage:diamond_chest[type=right] if block 9 150 3 sophisticatedstorage:copper_chest[type=single] unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:diamond_to_netherite_tier_upgrade[minecraft:custom_data={Wide:1}] 2
+client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,3.06]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:netherite_chest[type=left] if block 4 150 3 sophisticatedstorage:netherite_chest[type=right] if block 9 150 3 sophisticatedstorage:copper_chest[type=single] unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+# Pay marked supplies into logical slots 256 and 263 on the physically paired bank.
+cmd item replace entity TestClient hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={PageSix:256}] 17
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={PageSix:263}] 11
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Chest (6/6)"}
+client-step 14 slot_click {"slot":31,"button":0,"mode":"swap"}
+client-step 14 slot_click {"slot":38,"button":1,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/31/count","equals":17}
+client assert_result {"pointer":"/slots/38/count","equals":11}
+client screenshot {"name":"linked-netherite-final-page-paid"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Chest (6/6)"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:diamond"}
+client screenshot {"name":"copper-remote-cold-netherite-last-page"}
+client-step 14 slot_click {"slot":31,"button":0}
+client-step 14 slot_click {"slot":84,"button":0}
+client-step 14 slot_click {"slot":38,"button":0}
+client-step 14 slot_click {"slot":85,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:amethyst_shard",count:17,components:{"minecraft:custom_data":{PageSix:256}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{PageSix:263}}}] if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0]
+expect ^Test passed$
+# The actual primary agrees that the remote payout removed both stacks.
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.06]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Chest (6/6)"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:air"}
+client close_screen
 client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
 client look_at {"pos":[9.5,150.53,3.06]}
 client hotbar_select {"slot":8}
