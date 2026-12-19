@@ -1,4 +1,4 @@
-//! Decoder for negotiated `moddedmc:compact_chunk` v4 batches.
+//! Decoder for negotiated `moddedmc:compact_chunk` v4 and v5 batches.
 
 use pumpkin_data::{BlockStateId, packet::CURRENT_MC_VERSION};
 use pumpkin_protocol::ser::{NetworkReadExt as _, NetworkReadSliceExt as _};
