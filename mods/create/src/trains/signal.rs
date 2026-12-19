@@ -6,6 +6,7 @@ use super::{
     railway, runtime,
     save::RailwayData,
     sections::{self, Cut, Sections},
+    signal_intersections::{Links, Section},
     station,
     targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
@@ -336,16 +337,12 @@ struct GraphSignals<'a> {
 }
 
 impl GraphSignals<'_> {
-    fn section_closed(&self, index: usize, ignore: Option<i32>) -> bool {
-        let [before, after] = self.sections.adjacent[index];
-        before != after
-            && (self.powered[index]
-                || self
-                    .occupied
-                    .get(&after)
-                    .into_iter()
-                    .chain(self.reserved.get(&after))
-                    .any(|ids| ids.iter().any(|&id| Some(id) != ignore)))
+    fn group_busy(&self, group: usize, ignore: Option<i32>) -> bool {
+        self.occupied
+            .get(&group)
+            .into_iter()
+            .chain(self.reserved.get(&group))
+            .any(|ids| ids.iter().any(|&id| Some(id) != ignore))
     }
 
     fn section_after(&self, target: &Selection) -> Option<usize> {
@@ -407,7 +404,7 @@ impl GraphSignals<'_> {
         true
     }
 
-    fn aspects(&self, ignore: Option<i32>) -> Vec<Aspect> {
+    fn aspects(&self, closed: impl Fn(usize) -> bool) -> Vec<Aspect> {
         let initial: Vec<_> = self
             .sections
             .adjacent
@@ -416,7 +413,7 @@ impl GraphSignals<'_> {
             .map(|(index, &[before, after])| {
                 if before == after {
                     Aspect::Invalid
-                } else if self.section_closed(index, ignore) {
+                } else if closed(index) {
                     Aspect::Red
                 } else {
                     Aspect::Green
@@ -454,6 +451,7 @@ impl GraphSignals<'_> {
 
 pub(super) struct SignalPlan<'a> {
     graphs: Vec<GraphSignals<'a>>,
+    crossing: Links,
 }
 
 #[derive(Default)]
@@ -471,7 +469,10 @@ impl<'a> SignalPlan<'a> {
         trains: &[Train],
     ) -> Self {
         let Some(dimension) = world.dimension_id() else {
-            return Self { graphs: Vec::new() };
+            return Self {
+                graphs: Vec::new(),
+                crossing: Links::default(),
+            };
         };
         let mut groups = HashMap::<_, Vec<_>>::new();
         for (i, signal) in data
@@ -495,10 +496,31 @@ impl<'a> SignalPlan<'a> {
             }
         }
 
+        if groups.is_empty() {
+            return Self {
+                graphs: Vec::new(),
+                crossing: Links::default(),
+            };
+        }
+
+        let crossings: Vec<_> = network
+            .crossings()
+            .iter()
+            .filter(|crossing| crossing.ends[0].from.dimension == dimension)
+            .collect();
+        let crossing_graphs: HashSet<_> = crossings
+            .iter()
+            .flat_map(|crossing| crossing.ends.iter().map(|end| end.graph))
+            .collect();
         let mut graphs = Vec::new();
-        for graph in &network.graphs {
-            let Some(points) = groups.remove(&graph.uuid) else {
-                continue;
+        let mut active = HashMap::new();
+        for (graph_index, graph) in network.graphs.iter().enumerate() {
+            let points = match groups.remove(&graph.uuid) {
+                Some(points) => points,
+                // The release uses a fallback signal group for a graph with
+                // no explicit boundary; its physical trains can still foul a crossing.
+                None if crossing_graphs.contains(&graph_index) => Vec::new(),
+                None => continue,
             };
             let (indices, cuts): (Vec<_>, Vec<_>) = points.into_iter().unzip();
             let forced: HashSet<_> = indices
@@ -547,9 +569,48 @@ impl<'a> SignalPlan<'a> {
                     signals.replace_reservations(train.id, &schedule.reserved_signals);
                 }
             }
+            active.insert(graph_index, graphs.len());
             graphs.push(signals);
         }
-        Self { graphs }
+        let crossing = Links::new(crossings.iter().flat_map(|intersection| {
+            let groups = intersection.ends.each_ref().map(|end| -> Vec<Section> {
+                let Some(&i) = active.get(&end.graph) else {
+                    return Vec::new();
+                };
+                let signals = &graphs[i];
+                let Some(edge) = signals.graph.edge(&end.from, &end.to) else {
+                    return Vec::new();
+                };
+                let mut groups = HashSet::new();
+                signals
+                    .sections
+                    .occupy(edge, end.distance, end.distance, &mut groups);
+                groups.into_iter().map(|group| (i, group)).collect()
+            });
+            let [left, right] = groups;
+            left.into_iter()
+                .flat_map(move |a| right.clone().into_iter().map(move |b| [a, b]))
+        }));
+        Self { graphs, crossing }
+    }
+
+    fn section_closed(&self, graph: usize, index: usize, ignore: Option<i32>) -> bool {
+        let local = &self.graphs[graph];
+        let [before, after] = local.sections.adjacent[index];
+        before != after
+            && (local.powered[index]
+                || local.group_busy(after, ignore)
+                || self
+                    .crossing
+                    .members((graph, after))
+                    .iter()
+                    .any(|&(g, group)| {
+                        (g, group) != (graph, after) && self.graphs[g].group_busy(group, ignore)
+                    }))
+    }
+
+    fn aspects(&self, graph: usize, ignore: Option<i32>) -> Vec<Aspect> {
+        self.graphs[graph].aspects(|index| self.section_closed(graph, index, ignore))
     }
 
     pub(super) fn load(
@@ -599,17 +660,18 @@ impl<'a> SignalPlan<'a> {
         train: i32,
         forward: bool,
     ) -> Vec<(&'a TrackEdge, f64)> {
-        let Some(signals) = self
+        let Some(i) = self
             .graphs
             .iter()
-            .find(|signals| std::ptr::eq(signals.graph, graph))
+            .position(|signals| std::ptr::eq(signals.graph, graph))
         else {
             return Vec::new();
         };
+        let signals = &self.graphs[i];
         signals
             .cuts
             .iter()
-            .zip(signals.aspects(Some(train)))
+            .zip(self.aspects(i, Some(train)))
             .filter_map(|(cut, aspect)| {
                 if aspect != Aspect::Red {
                     return None;
@@ -636,13 +698,14 @@ impl<'a> SignalPlan<'a> {
         spans: impl IntoIterator<Item = (&'a TrackEdge, f64, f64)>,
         reserve_distance: f64,
     ) -> ScheduledApproach {
-        let Some(signals) = self
+        let Some(graph_index) = self
             .graphs
             .iter()
-            .find(|signals| std::ptr::eq(signals.graph, graph))
+            .position(|signals| std::ptr::eq(signals.graph, graph))
         else {
             return ScheduledApproach::default();
         };
+        let signals = &self.graphs[graph_index];
         let mut result = ScheduledApproach::default();
         let mut chain_entry = None;
         let mut pending = Vec::new();
@@ -660,7 +723,7 @@ impl<'a> SignalPlan<'a> {
                 if before == after {
                     continue;
                 }
-                if signals.section_closed(index, Some(train)) {
+                if self.section_closed(graph_index, index, Some(train)) {
                     result.block = chain_entry.or(Some(distance));
                     return result;
                 }
@@ -705,8 +768,8 @@ fn aspects(world: World<'_>, content: Content, data: &Signals) -> Option<Vec<Asp
     let trains = station::read(world)?.trains;
     let mut result = vec![Aspect::Invalid; data.signals.len()];
     let plan = SignalPlan::new(world, content, data, &network, &trains);
-    for graph in &plan.graphs {
-        for (&index, aspect) in graph.indices.iter().zip(graph.aspects(None)) {
+    for (i, graph) in plan.graphs.iter().enumerate() {
+        for (&index, aspect) in graph.indices.iter().zip(plan.aspects(i, None)) {
             result[index] = aspect;
         }
     }
@@ -937,10 +1000,11 @@ mod tests {
                 powered: vec![false, false, false, true],
                 chained: vec![Some(vec![1, 2]), None, None, None],
             }],
+            crossing: Links::default(),
         };
         let full = |edge: &TrackEdge| (0.0, edge.length());
         let (start, end) = full(approach);
-        assert_eq!(plan.graphs[0].aspects(None)[0], Aspect::Yellow);
+        assert_eq!(plan.aspects(0, None)[0], Aspect::Yellow);
         let blocked = [(approach, start, end), (closed, 0.0, closed.length())];
         assert_eq!(plan.first_scheduled_block(&graph, 13, blocked), Some(2.0));
         assert_eq!(plan.first_scheduled_block(&graph, 17, blocked), None);
@@ -969,8 +1033,8 @@ mod tests {
             Some(2.0)
         );
         assert_eq!(plan.first_scheduled_block(&graph, 13, open_route), None);
-        assert_eq!(plan.graphs[0].aspects(None)[2], Aspect::Red);
-        assert_eq!(plan.graphs[0].aspects(Some(13))[2], Aspect::Green);
+        assert_eq!(plan.aspects(0, None)[2], Aspect::Red);
+        assert_eq!(plan.aspects(0, Some(13))[2], Aspect::Green);
         let mut held = request.reserve;
         let entry_group = plan.graphs[0].sections.adjacent[0][1];
         plan.graphs[0]
@@ -981,7 +1045,7 @@ mod tests {
         plan.retain_ahead_claims(13, &mut held);
         assert_eq!(held, [targets[2].clone()]);
         assert!(plan.replace_reservations(13, &held));
-        assert_eq!(plan.graphs[0].aspects(None)[2], Aspect::Red);
+        assert_eq!(plan.aspects(0, None)[2], Aspect::Red);
         plan.graphs[0].occupied.remove(&entry_group);
         assert!(plan.replace_reservations(13, &[]));
         assert_eq!(plan.first_scheduled_block(&graph, 19, open_route), None);
