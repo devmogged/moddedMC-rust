@@ -1877,7 +1877,7 @@ fn build_pack(
                     state.id.as_u32(),
                     OverlayModel {
                         id: id.clone(),
-                        // Java's item-display renderer turns the baked item 180Â°
+                        // Java's item-display renderer turns the baked item 180Ã‚Â°
                         // around Y. Wall parts are already in block coordinates.
                         orientation: [0.0, 1.0, 0.0, 0.0],
                         bounded: true,
@@ -2743,6 +2743,27 @@ fn cached_variant(
     keys.entry(state)
         .or_insert_with(|| block_variant(state.to_block(), state).map(Arc::from))
         .clone()
+}
+
+fn valid_fixed_tripwire_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
+    paths.len() <= 256
+        && paths
+            .iter()
+            .all(|path| valid_model(&format!("{namespace}:{path}")))
+}
+
+/// Only registered native logical states with an explicitly reserved wire need the prediction override.
+fn record_fixed_tripwire(
+    states: &mut BTreeSet<u32>,
+    declared: bool,
+    entry: &pumpkin_data::content::StateEntry<'_>,
+) {
+    if declared
+        && entry.carrier.to_block() == &Block::TRIPWIRE
+        && entry.carrier.vanilla_view() != entry.carrier
+    {
+        states.insert(entry.state.id.as_u32());
+    }
 }
 
 type ShapeBoxes = Vec<[f64; 6]>;
@@ -3989,10 +4010,7 @@ impl Pack {
                     .is_some_and(|ext| ext == "png")
                 && valid_model(&format!("{namespace}:{texture}"))
         };
-        if fixed_tripwire_blocks.len() > 256
-            || fixed_tripwire_blocks
-                .iter()
-                .any(|path| !valid_model(&format!("{namespace}:{path}")))
+        if !valid_fixed_tripwire_blocks(namespace, &fixed_tripwire_blocks)
             || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
@@ -5380,12 +5398,7 @@ impl Pack {
                     index
                 };
                 if let Some(index) = index {
-                    if fixed_wire
-                        && entry.carrier.to_block() == &Block::TRIPWIRE
-                        && entry.carrier.vanilla_view() != entry.carrier
-                    {
-                        fixed_tripwire_states.insert(state.id.as_u32());
-                    }
+                    record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
