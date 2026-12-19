@@ -36,7 +36,7 @@ await 10 Replaced a slot on tester
 await-cmd 12 ^create:creative_motor\[facing=east\] at 1021 102 1023 Speed=64(?:\.0)? Stress= && kinetics 1021 102 1023 64
 await-cmd 30 block data: 250$ && data get block 1024 104 1024 TankContent.Fluid.amount
 await-cmd 10 block data: "splash"$ && data get block 1024 104 1024 TankContent.Fluid.components."create:potion_fluid_bottle_type"
-await-cmd 10 Found no elements matching TankContent.Fluid && data get block 1022 104 1024 Tanks[0].TankContent.Fluid
+await-cmd 10 ^Test passed$ && execute unless data block 1022 104 1024 Tanks[0].TankContent.Fluid
 await-cmd 12 ^create:creative_motor\[facing=east\] at 1021 102 1023 Speed=0(?:\.0)? Stress= && kinetics 1021 102 1023 0
 bot quit
 stop
@@ -50,7 +50,7 @@ cmd setblock 1022 102 1024 create:depot
 cmd setblock 1023 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
 await-cmd 12 ^create:creative_motor\[facing=east\] at 1021 102 1023 Speed=64(?:\.0)? Stress= && kinetics 1021 102 1023 64
 await-cmd 30 block data: 250$ && data get block 1022 104 1024 Tanks[0].TankContent.Fluid.amount
-await-cmd 12 Found no elements matching TankContent.Fluid && data get block 1024 104 1024 TankContent.Fluid
+await-cmd 12 ^Test passed$ && execute unless data block 1024 104 1024 TankContent.Fluid
 cmd fill 1020 101 1020 1028 101 1022 minecraft:stone
 cmd tp tester 1022.5 102 1022.5 0 35
 cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
@@ -60,7 +60,7 @@ await-cmd 18 block data: "minecraft:splash_potion"$ && data get block 1022 102 1
 await-cmd 12 block data: "roundtrip_witness"$ && data get block 1022 102 1024 HeldItem.Item.components."minecraft:potion_contents".custom_name
 await-cmd 12 block data: 137$ && data get block 1022 102 1024 HeldItem.Item.components."minecraft:potion_contents".custom_color
 await-cmd 12 block data: 244$ && data get block 1022 102 1024 HeldItem.Item.components."minecraft:potion_contents".custom_effects[0].duration
-await-cmd 12 Found no elements matching TankContent.Fluid && data get block 1022 104 1024 Tanks[0].TankContent.Fluid
+await-cmd 12 ^Test passed$ && execute unless data block 1022 104 1024 Tanks[0].TankContent.Fluid
 bot use 1022 102 1024 up
 await-cmd 12 Found 1 matching item && clear tester minecraft:splash_potion 0
 await-cmd 12 No items were found && clear tester minecraft:glass_bottle 0
