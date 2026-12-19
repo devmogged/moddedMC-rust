@@ -18,9 +18,10 @@ use moddedmc_api::{
 
 use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
-    flameborn_guard, flameborn_warrior, fractured, fractured_apostle, frostbitten_golem,
-    haunted_guard, haunted_knight, hovering_hurricane, lava_eater, shulker_mimic, skeletosaurus,
-    wandering_eye, warped_fungussus, wilds,
+    flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
+    frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
+    overgrown_colossus, resurrected_knight, shulker_mimic, skeletosaurus, wandering_eye,
+    warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -608,6 +609,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
+        _ if flame_drifter::owns_goal(key) => flame_drifter::goal(phase, key, world, mob),
         _ if wandering_eye::owns_goal(key) => wandering_eye::goal(phase, key, world, mob),
         _ if warped_fungussus::owns_goal(key) => warped_fungussus::goal(phase, key, world, mob),
         _ if fractured::owns_goal(key) => fractured::goal(phase, key, world, mob),
@@ -616,6 +618,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if ancient_guardian::owns_goal(key) => ancient_guardian::goal(phase, key, world, mob),
         _ if endersent::owns_goal(key) => endersent::goal(phase, key, world, mob),
         _ if lava_eater::owns_goal(key) => lava_eater::goal(phase, key, world, mob),
+        _ if overgrown_colossus::owns_goal(key) => overgrown_colossus::goal(phase, key, world, mob),
         _ if frostbitten_golem::owns_goal(key) => frostbitten_golem::goal(phase, key, world, mob),
         _ if shulker_mimic::owns_goal(key) => shulker_mimic::goal(phase, key, world, mob),
         _ if skeletosaurus::owns_goal(key) => skeletosaurus::goal(phase, key, world, mob),
@@ -626,6 +629,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
+        _ if resurrected_knight::owns_goal(key) => resurrected_knight::goal(phase, key, world, mob),
         _ if flameborn_guard::owns_goal(key) => flameborn_guard::goal(phase, key, world, mob),
         _ if crate::companions::owns_goal(key) => crate::companions::goal(phase, world, mob),
         _ => wilds::goal(phase, key, world, mob),
@@ -637,11 +641,15 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(ancient_guardian::ID) => ancient_guardian::spawned_from_structure(mob, nbt),
         Some(endersent::ID) => endersent::spawned_from_structure(mob, nbt),
         Some(lava_eater::ID) => lava_eater::spawned_from_structure(mob, nbt),
+        Some(overgrown_colossus::ID) => overgrown_colossus::spawned_from_structure(mob, nbt),
         Some(frostbitten_golem::ID) => frostbitten_golem::spawned_from_structure(mob, nbt),
         Some(shulker_mimic::ID) => shulker_mimic::spawned_from_structure(mob, nbt),
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::spawned_from_structure(kind, mob, nbt)
+        }
         _ => {
             if let Ok(fields) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt) {
                 match fields.get("id") {
@@ -654,6 +662,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     Some(fastnbt::Value::String(id)) if id == lava_eater::ID => {
                         lava_eater::spawned_from_structure(mob, nbt)
                     }
+                    Some(fastnbt::Value::String(id)) if id == overgrown_colossus::ID => {
+                        overgrown_colossus::spawned_from_structure(mob, nbt)
+                    }
                     Some(fastnbt::Value::String(id)) if id == frostbitten_golem::ID => {
                         frostbitten_golem::spawned_from_structure(mob, nbt)
                     }
@@ -665,6 +676,14 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_knight::ID => {
                         haunted_knight::spawned_from_structure(mob, nbt)
+                    }
+                    Some(fastnbt::Value::String(id))
+                        if matches!(
+                            id.as_str(),
+                            resurrected_knight::ID | resurrected_knight::BEHEADED_ID
+                        ) =>
+                    {
+                        resurrected_knight::spawned_from_structure(id, mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_guard::ID => {
                         haunted_guard::spawned_from_structure(mob, nbt)
@@ -681,9 +700,11 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
         Some(ancient_guardian::ID) => !ancient_guardian::sleeping(mob),
         Some(endersent::ID) => !endersent::sleeping(mob),
         Some(lava_eater::ID) => !lava_eater::sleeping(mob),
+        Some(overgrown_colossus::ID) => !overgrown_colossus::sleeping(mob),
         Some(frostbitten_golem::ID) => !frostbitten_golem::sleeping(mob),
         Some(shulker_mimic::ID) => !shulker_mimic::sleeping(mob),
         Some(skeletosaurus::ID) => !skeletosaurus::sleeping(mob),
+        Some(resurrected_knight::BEHEADED_ID) => !resurrected_knight::beheaded_asleep(mob),
         _ => true,
     }
 }
@@ -693,7 +714,15 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
     // by persisted mob identity; registering a second Rust function for
     // Ambusher previously silently reused Spiky Bug's fall-only immunity.
     match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
-        Some(AMBUSHER) => ambusher_hurt(damage),
+        Some(AMBUSHER) => {
+            if !ambusher_hurt(damage) {
+                return false;
+            }
+            if let Some((attacker, _)) = MOB_AI.get().and_then(|ai| ai.damage_source()) {
+                reflect_cactus(world, attacker, 4.0);
+            }
+            true
+        }
         Some(wilds::CHORUSLING | wilds::BOMBER) => wilds::damage_allowed(
             MOBS.get()
                 .and_then(|mobs| mobs.kind(mob))
@@ -701,14 +730,20 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
             damage,
         ),
         Some(SPIKY_BUG) => damage != "minecraft:fall",
-        Some(wandering_eye::ID) => wandering_eye::damage_allowed(damage),
+        Some(wandering_eye::ID | flame_drifter::ID) => wandering_eye::damage_allowed(damage),
         Some(warped_fungussus::ID) => warped_fungussus::damage_allowed(damage),
         Some(fractured::ID) => fractured::damage_allowed(damage),
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::damage_allowed(kind, world, mob, damage, amount)
+        }
         Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
+        Some(overgrown_colossus::ID) => {
+            overgrown_colossus::damage_allowed(world, mob, damage, amount)
+        }
         Some(frostbitten_golem::ID) => frostbitten_golem::damage_allowed(world, mob, damage),
         Some(shulker_mimic::ID) => shulker_mimic::damage_allowed(mob, damage),
         Some(skeletosaurus::ID) => skeletosaurus::damage_allowed(world, mob, damage),
@@ -718,6 +753,20 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(haunted_knight::ID) => haunted_knight::damage_allowed(world, mob),
         Some(flameborn_guard::ID) => flameborn_guard::damage_allowed(world, mob, damage, amount),
         _ => true,
+    }
+}
+
+// Both released incoming-damage subscribers roll against getSource().getEntity()
+// (the causing entity, not the projectile). Cactus damage is unattributed:
+// two retaliating mobs must not bounce the hit back and forth.
+pub(super) fn reflect_cactus(world: World<'_>, attacker: i32, amount: f32) {
+    if attacker >= 0
+        && world.random_int(2) == Some(0)
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, attacker, |source| {
+            source.hurt("minecraft:cactus", amount)
+        });
     }
 }
 
@@ -768,6 +817,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, endersent::ID, hurt)?;
     lava_eater::register(registry)?;
     ai.on_hurt(registry, lava_eater::ID, hurt)?;
+    overgrown_colossus::register(registry)?;
+    ai.on_hurt(registry, overgrown_colossus::ID, hurt)?;
     frostbitten_golem::register(registry)?;
     ai.on_hurt(registry, frostbitten_golem::ID, hurt)?;
     shulker_mimic::register(registry)?;
@@ -777,6 +828,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::stratling::register(registry)?;
     wilds::register(registry)?;
     wandering_eye::register(registry)?;
+    flame_drifter::register(registry)?;
     warped_fungussus::register(registry)?;
     fractured::register(registry)?;
     flameborn_warrior::register(registry)?;
@@ -784,12 +836,14 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     dune_sentinel::register(registry)?;
     haunted_guard::register(registry)?;
     haunted_knight::register(registry)?;
+    resurrected_knight::register(registry)?;
     flameborn_guard::register(registry)?;
     ai.on_hurt(registry, SPIKY_BUG, hurt)?;
     ai.on_hurt(registry, AMBUSHER, hurt)?;
     ai.on_hurt(registry, wilds::CHORUSLING, hurt)?;
     ai.on_hurt(registry, wilds::BOMBER, hurt)?;
     ai.on_hurt(registry, wandering_eye::ID, hurt)?;
+    ai.on_hurt(registry, flame_drifter::ID, hurt)?;
     ai.on_hurt(registry, warped_fungussus::ID, hurt)?;
     ai.on_hurt(registry, fractured::ID, hurt)?;
     ai.on_hurt(registry, flameborn_warrior::ID, hurt)?;

@@ -1,0 +1,23 @@
+{
+  "owner": "net/miauczel/legendary_monsters/config/ModConfig$MobConfig",
+  "reviewed_leaves": {
+    "AllowBossNatureHeal": {
+      "key": "Allow Bosses Natural Healing",
+      "factory": [
+        "net/neoforged/neoforge/common/ModConfigSpec$Builder",
+        "define",
+        "(Ljava/lang/String;Z)Lnet/neoforged/neoforge/common/ModConfigSpec$BooleanValue;"
+      ],
+      "expected": true
+    },
+    "canBossesTeleportBackToSpawn": {
+      "key": "Allow Bosses and Mini Bosses teleport back to their spawn Position",
+      "factory": [
+        "net/neoforged/neoforge/common/ModConfigSpec$Builder",
+        "define",
+        "(Ljava/lang/String;Z)Lnet/neoforged/neoforge/common/ModConfigSpec$BooleanValue;"
+      ],
+      "expected": true
+    }
+  }
+}

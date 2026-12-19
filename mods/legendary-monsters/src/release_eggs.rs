@@ -33,6 +33,10 @@ pub(crate) const EGGS: &[Egg] = &[
         id: "legendary_monsters:shulker_mimic_spawn_egg", display_name: "Shulker Mimic Spawn Egg",
         carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",
     } },
+    Egg { kind: "legendary_monsters:overgrown_colossus", rarity: "common", item: Item {
+        id: "legendary_monsters:overgrown_colossus_spawn_egg", display_name: "Overgrown Colossus Spawn Egg",
+        carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",
+    } },
     Egg { kind: "legendary_monsters:ancient_guardian", rarity: "common", item: Item {
         id: "legendary_monsters:ancient_guardian_spawn_egg", display_name: "Ancient Guardian Spawn Egg",
         carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",
@@ -63,6 +67,10 @@ pub(crate) const EGGS: &[Egg] = &[
     } },
     Egg { kind: "legendary_monsters:wandering_eye", rarity: "common", item: Item {
         id: "legendary_monsters:wandering_eye_spawn_egg", display_name: "Wandering Eye Spawn Egg",
+        carrier: "minecraft:blaze_spawn_egg", model: "minecraft:item/blaze_spawn_egg",
+    } },
+    Egg { kind: "legendary_monsters:flame_drifter", rarity: "common", item: Item {
+        id: "legendary_monsters:flame_drifter_spawn_egg", display_name: "Flame Drifter Spawn Egg",
         carrier: "minecraft:blaze_spawn_egg", model: "minecraft:item/blaze_spawn_egg",
     } },
     Egg { kind: "legendary_monsters:warped_fungussus", rarity: "common", item: Item {

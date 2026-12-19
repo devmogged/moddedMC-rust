@@ -1,0 +1,25 @@
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart watcher
+await 20 \[bot\] joined as watcher
+cmd gamemode creative watcher
+cmd tp watcher 1025.5 160 1023.5
+await 20 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1019 159 1019 if loaded 1047 159 1019 if loaded 1019 159 1031 if loaded 1047 159 1031
+cmd fill 1019 159 1019 1047 159 1031 minecraft:stone
+cmd fill 1019 160 1019 1047 169 1031 minecraft:air
+cmd item replace entity watcher hotbar.0 with legendary_monsters:flame_drifter_spawn_egg
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:blaze_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 blaze_spawn_egg 1
+bot use 1025 159 1025 up
+await-cmd 10 following entity data: 60f$ && data get entity @e[type=minecraft:blaze,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:flame_drifter"}}}] Health
+cmd tag @e[type=minecraft:blaze,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:flame_drifter"}}}] add drifter
+cmd damage @e[tag=drifter,limit=1] 8 minecraft:fall
+cmd damage @e[tag=drifter,limit=1] 8 minecraft:in_wall
+await-cmd 8 following entity data: 60f$ && data get entity @e[tag=drifter,limit=1] Health
+cmd tp watcher 1021.5 160 1023.5
+await 20 \[bot\] teleported to .*1021\.5.*1023\.5
+bot use 1021 159 1025 up
+await-cmd 10 ^Test passed[.] Count: 2$ && execute if entity @e[type=minecraft:blaze,nbt={data:{moddedmc:{mob:"legendary_monsters:flame_drifter"}}}]
+await-cmd 8 ^Found 1 matching item\(s\) on player watcher$ && clear watcher legendary_monsters:flame_drifter_spawn_egg 0

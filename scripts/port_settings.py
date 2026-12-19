@@ -70,7 +70,7 @@ def constructor(methods, owner, desc):
     return code, {name: kind for name, kind in fields if writes[name] == 1}
 
 
-def definition(code, i, spec, *, parameter=False, receiver=None):
+def definition(code, i, spec, *, parameter=False, receiver=None, reviewed=False):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
@@ -96,15 +96,17 @@ def definition(code, i, spec, *, parameter=False, receiver=None):
         bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < minimum or code[i-1] != call or len(code[start]) != 2 or code[start][0] != "STRING"
-            or receiver is None and not double and code[start][1] != name
+    if (start < minimum or code[i-1] != call or len(code[start]) < 2 or (not reviewed and len(code[start]) != 2) or code[start][0] != "STRING"
+            or receiver is None and not double and not reviewed and code[start][1] != name
             or len(code[start+1]) != 2
             or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
-    key, value = code[start][1], (float if double else int)(code[start+1][1])
+    key, value = " ".join(code[start][1:]), (float if double else int)(code[start+1][1])
     if double and (not all(math.isfinite(n) for n in (value, *bounds))
-                   or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key)):
+                   or (not reviewed and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key))):
         raise ValueError(f"{name}: expected finite bounds and a literal key")
+    if reviewed and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?: [A-Za-z0-9_]+)*", key):
+        raise ValueError(f"{name}: unsupported reviewed key")
     while start >= 2:
         if code[start-1] in (
                 ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
@@ -215,6 +217,7 @@ def profiles(methods, owner, spec, writes):
     except ValueError as error:
         result["review"][owner] = str(error)
         return result
+    scalars = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
             continue
@@ -237,7 +240,8 @@ def profiles(methods, owner, spec, writes):
                     continue
                 if (child, "<init>", pair) not in methods:
                     continue
-            if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
+            mutable = scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]
+            if mutable:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
                 result["initializers"][name] = definition(code, i, spec)
@@ -246,7 +250,15 @@ def profiles(methods, owner, spec, writes):
                                             and writes[name, kind] != 1):
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
-                result["values"][name] = definition(code, i, spec)
+                try:
+                    value = definition(code, i, spec)
+                    strict = True
+                except ValueError:
+                    if mutable or kind not in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;"):
+                        raise
+                    value = definition(code, i, spec, reviewed=True)
+                    strict = False
+                scalars[name] = (kind, mutable, value, list(code[i-1][1:]), strict)
                 continue
             if child not in result["groups"]:
                 result["groups"][child] = group(methods, child, spec, pair)
@@ -263,6 +275,19 @@ def profiles(methods, owner, spec, writes):
             row["fields"][name] = dict(label=" ".join(code[i-4][1:]), defaults=values)
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
+    # Only the original, field-matched Boolean/Int contract can feed select().
+    # These are leaf keys, not resolved config paths: refuse duplicates even
+    # if separate push/pop scopes might disambiguate them at runtime.
+    counts = Counter(value["key"] for _, _, value, _, _ in scalars.values())
+    for name, (kind, mutable, value, factory, strict) in scalars.items():
+        key = value["key"]
+        if counts[key] != 1:
+            result["review"][name] = dict(type=kind, reason=f"{name}: ambiguous settings key {key!r}")
+        elif not strict:
+            result["review"][name] = dict(type=kind, reason=f"{name}: review literal key and type",
+                                          literal=dict(factory=factory, **value))
+        else:
+            result["initializers" if mutable else "values"][name] = value
     return result
 
 
@@ -498,10 +523,32 @@ def select_forwarded(row, child, schema):
         yield name, dict(keys=keys, types=types, **arg)
 
 
+def select_reviewed_leaves(owner, row, schema):
+    """Opt in to exact, uniquely proved direct boolean defaults with display keys."""
+    for name, rule in schema.items():
+        if (not isinstance(rule, dict) or set(rule) != {"key", "factory", "expected"}
+                or not isinstance(rule["key"], str) or not rule["key"]
+                or not isinstance(rule["factory"], list) or len(rule["factory"]) != 3
+                or not all(isinstance(value, str) for value in rule["factory"])
+                or type(rule["expected"]) is not bool):
+            raise ValueError(f"{owner}.{name}: expected reviewed boolean key, factory and default")
+        value = row["review"].get(name, {}).get("literal")
+        spec = next((s for s in SPECS if row["descriptor"] == f"(L{s}$Builder;)V"), None)
+        if (not value or spec is None or not isinstance(value.get("operand"), bool)
+                or value["bounds"] or value["key"] != rule["key"]
+                or value["factory"] != rule["factory"]
+                or value["factory"] != [f"{spec}$Builder", "define",
+                                        f"({STRING}Z)L{spec}$BooleanValue;"]
+                or value["operand"] is not rule["expected"]):
+            raise ValueError(f"{owner}.{name}: missing or changed reviewed boolean leaf")
+        yield name, dict(group=None, keys=[name], types=["bool"], defaults=[value["operand"]],
+                         label=value["key"], descriptor=row["descriptor"], factory=value["factory"])
+
+
 def select(report, policy, *, proof=None):
     import port_config_fields
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
-            "additional_values", "forwarded", "additional_forwarded", "catnip_bools")
+            "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "reviewed_leaves")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -582,6 +629,10 @@ def select(report, policy, *, proof=None):
                                     bounds=value["bounds"], declaring=declaring)
                 continue
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for name, field in select_reviewed_leaves(owner, row, policy.get("reviewed_leaves", {})):
+        if name in chosen:
+            raise ValueError(f"{owner}.{name}: duplicate settings field")
+        chosen[name] = field
     for source in ("static_specs", "ranged_static_specs"):
         for name, field in port_config_static.select(owner, row, policy.get(source, {}), native_type, source=source):
             if name in chosen:

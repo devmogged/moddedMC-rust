@@ -1,0 +1,59 @@
+# Ordinary solid fallback palette, stock native DLL. No wall, powered or licensed model claim.
+seed 461
+area -5 145 -7 16 158 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -7 16 149 7 minecraft:stone
+cmd fill -5 150 -7 16 157 7 minecraft:air
+cmd setblock 0 150 0 legendary_monsters:ancient_dripstone_block
+cmd setblock 3 150 0 legendary_monsters:chiseled_enderstone_bricks
+cmd setblock 6 150 0 legendary_monsters:enderitium_block
+cmd setblock 9 150 0 legendary_monsters:indestructible_block
+cmd setblock 12 150 0 legendary_monsters:enderstone[axis=z]
+cmd execute if block 0 150 0 legendary_monsters:ancient_dripstone_block if block 3 150 0 legendary_monsters:chiseled_enderstone_bricks if block 6 150 0 legendary_monsters:enderitium_block if block 9 150 0 legendary_monsters:indestructible_block if block 12 150 0 legendary_monsters:enderstone[axis=z]
+expect ^Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":26}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/dripstone_block"}
+client assert_model {"pos":[3,150,0],"expected":"minecraft:block/chiseled_sandstone"}
+client assert_model {"pos":[6,150,0],"expected":"minecraft:block/netherite_block"}
+client assert_model {"pos":[9,150,0],"expected":"minecraft:block/reinforced_deepslate"}
+client assert_model {"pos":[12,150,0],"expected":"minecraft:block/sandstone"}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"}}
+client camera {"pos":[3.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[3,150,0],"face":"north"}}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,0],"face":"north"}}
+client camera {"pos":[9.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[9,150,0],"face":"north"}}
+client camera {"pos":[12.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[12,150,0],"face":"north"}}
+client camera {"pos":[11.5,150,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":null}
+cmd gamemode creative TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"}}
+client-step 10 key_press {"mapping":"key.pickItem","ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient legendary_monsters:ancient_dripstone_block 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:dripstone_block 0
+expect No items were found
+cmd clear TestClient
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,0],"face":"north"}}
+client-step 10 key_press {"mapping":"key.pickItem","ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient legendary_monsters:enderitium_block 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:netherite_block 0
+expect No items were found
+client disconnect
+stop

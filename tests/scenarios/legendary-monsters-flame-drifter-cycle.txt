@@ -1,0 +1,48 @@
+# No debug goal selectors or force-attack commands. Restrict distance to
+# exercise the mutually exclusive close spin and long dash. The golems
+# resist damage so the test checks movement and sounds, not damage rolls.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-drifter-arena
+cmd kill @e[type=minecraft:blaze,tag=!drifter]
+await-cmd 20 isolated && execute unless entity @e[type=minecraft:blaze,tag=!drifter] run say isolated
+cmd attribute @e[tag=drifter,limit=1] minecraft:movement_speed base set 0
+cmd tp watcher 1025.5 160 1021.5
+await 20 \[bot\] teleported to .*1025\.5.*1021\.5
+cmd tick freeze
+# A ranged cast before the first dash applies 0.75 recoil even at zero
+# movement speed. Back the 1.5-wide Drifter against a wall exactly at
+# x=1024.75, so its saved origin is stable regardless of cast rolls.
+cmd fill 1023 160 1023 1023 164 1027 minecraft:glass
+cmd tp @e[tag=drifter,limit=1] 1024.75 160 1025.5
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1024.75 160 1025.5 if entity @e[tag=drifter,distance=..0.01]
+cmd fill 1031 159 1023 1035 163 1027 minecraft:glass hollow
+cmd fill 1031 160 1024 1031 162 1026 minecraft:air
+cmd summon minecraft:iron_golem 1033.5 160 1025.5 {NoAI:1b,Tags:["far"]}
+cmd effect give @e[tag=far] minecraft:resistance 300 4 true
+cmd tick unfreeze
+await 70 \[bot\] sound: legendary_monsters:cannon_shoot_1
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 3t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[tag=drifter,limit=1] Pos
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1024.75 160 1025.5 if entity @e[tag=drifter,distance=2..]
+cmd tick sprint 20t
+await-all 30 \[bot\] sound: entity[.]shulker[.]teleport && \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[tag=drifter,limit=1] Pos
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1024.75 160 1025.5 if entity @e[tag=drifter,distance=..0.25]
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=far,limit=1] Health
+cmd kill @e[tag=far]
+cmd tick sprint 90t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd fill 1023 159 1023 1029 164 1027 minecraft:glass hollow
+cmd summon minecraft:iron_golem 1027.5 160 1025.5 {NoAI:1b,Tags:["near"]}
+cmd effect give @e[tag=near] minecraft:resistance 300 4 true
+cmd tick sprint 1600t
+await-all 90 \[bot\] sound: entity[.]player[.]attack[.]sweep && \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=near,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

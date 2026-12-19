@@ -494,7 +494,13 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn body_clear(world: World<'_>, position: [f64; 3], half_x: f64, height: f64, half_z: f64) -> bool {
+pub(super) fn body_clear(
+    world: World<'_>,
+    position: [f64; 3],
+    half_x: f64,
+    height: f64,
+    half_z: f64,
+) -> bool {
     let low = [position[0] - half_x, position[1], position[2] - half_z];
     let high = [
         position[0] + half_x,
@@ -539,7 +545,7 @@ fn body_clear(world: World<'_>, position: [f64; 3], half_x: f64, height: f64, ha
     true
 }
 
-fn entity_clear(
+pub(super) fn entity_clear(
     world: World<'_>,
     mob: Entity<'_>,
     position: [f64; 3],

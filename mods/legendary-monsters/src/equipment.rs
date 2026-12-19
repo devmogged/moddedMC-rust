@@ -135,7 +135,8 @@ fn worn_hurt(
 /// The released armor handlers inspect the worn slots, not carried stacks.
 /// MossyChestplateItem and WitheredRibcageItem extend ArmorItem directly:
 /// their instanceof ModArmorItem tests are false for these registered
-/// items, so the night-vision branches are unreachable. ChorusHelmetItem
+/// items, so their night-vision and pre-damage cure branches are unreachable.
+/// Their PlayerTickEvent.Pre cures are *outside* that check. ChorusHelmetItem
 /// has no registered tick/damage handler; do not invent infection removal.
 fn passive_effects(head: Option<&str>, chest: Option<&str>) -> [Option<&'static str>; 2] {
     [
@@ -154,21 +155,13 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
-            if !player.age().is_some_and(|age| age % TRAIL_CADENCE == 0) {
-                return;
-            }
             if player.player_has_item_prefix("legendary_monsters:") == Some(false) {
                 return;
             }
+            // Three 2.2.4 pre-tick subscribers, not part of the boot trail.
+            // A five-tick gate here allowed four extra poison/wither frames.
             let head = player.player_inventory_item(39);
             let chest = player.player_inventory_item(38);
-            let feet = player.player_inventory_item(36);
-            if feet.as_deref() == Some(FIERY_BOOTS)
-                && BOOT_TRAILS.with(player, |until| moddedmc_api::tick_count() < *until)
-                    == Some(true)
-            {
-                super::terrain_attacks::boot_column(world, player);
-            }
             for effect in passive_effects(head.as_deref(), chest.as_deref())
                 .into_iter()
                 .flatten()
@@ -176,6 +169,16 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 if effects.has_effect(player, effect) == Some(true) {
                     player.remove_effect(effect);
                 }
+            }
+            if !player.age().is_some_and(|age| age % TRAIL_CADENCE == 0) {
+                return;
+            }
+            let feet = player.player_inventory_item(36);
+            if feet.as_deref() == Some(FIERY_BOOTS)
+                && BOOT_TRAILS.with(player, |until| moddedmc_api::tick_count() < *until)
+                    == Some(true)
+            {
+                super::terrain_attacks::boot_column(world, player);
             }
             // AnnihilatorArmorItem.inventoryTick: weakness takes priority
             // over slowness when both are present.

@@ -12,10 +12,10 @@
     "egg": {
       "path": "src/release_eggs.rs",
       "rules": {
-        "egg-rules.json": "65d57d9fc7461a58d858e7ebe18a6a8321fdd96b6a63d56195424404c753ed05",
+        "egg-rules.json": "44603eb41569e2e415243465b67842288aad64719f4393c12304d8e66cb9aea4",
         "entity-rules.json": "4a2fad1ee51e6fe55d642df7cf8ea3b235ff40d845cdf389e58c3d265a76b9b2"
       },
-      "sha256": "3114729dcd18d981658796a137a487267b19202fb4b1a7cb93133f8ddb955bfa"
+      "sha256": "538c4d2ad8c2713acb1c64438427abc716d6dc829ca4272ccba8a3ddd48ac737"
     },
     "entity": {
       "path": "src/release_entities.rs",
@@ -23,6 +23,13 @@
         "entity-rules.json": "4a2fad1ee51e6fe55d642df7cf8ea3b235ff40d845cdf389e58c3d265a76b9b2"
       },
       "sha256": "0d36d2cc8e0786257c2c7c928c92c36e4696e55322564f001564ccd2c49f297f"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "a77466564ae7a9894415383a47e12ebde4ffd10d3ddc6ca0d4db41eaf1500d30"
+      },
+      "sha256": "4ff6faa048b8c27cb92a330df1a8ec6ee7cc626e04a192d44fbe640f4c0f45df"
     },
     "spawn": {
       "path": "src/release_spawns.rs",
