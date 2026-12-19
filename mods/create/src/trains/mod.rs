@@ -2,6 +2,7 @@
 mod bezier;
 pub(super) mod bogey;
 mod buffer;
+mod build_limits;
 mod carriage;
 pub(super) mod controls;
 mod couplers;
