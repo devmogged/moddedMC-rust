@@ -113,6 +113,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_catalog;
 mod release_factories;
+mod release_fluids;
 mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;

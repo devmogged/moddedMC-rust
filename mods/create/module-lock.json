@@ -11,6 +11,13 @@
       },
       "sha256": "ec62df9922ffcbbf450b5bb79f7442bd9609d6ef196b9391df560ed58b02df97"
     },
+    "fluids": {
+      "path": "src/release_fluids.rs",
+      "rules": {
+        "fluids-rules.json": "32210bc748fc8042b5c68f22df6caeed6234248cff1e1ddb82f706dea106fd31"
+      },
+      "sha256": "80bd4fc53fbbbc3be841372318e3d35013481a8b6ee082cd24cb849234f1d54f"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {

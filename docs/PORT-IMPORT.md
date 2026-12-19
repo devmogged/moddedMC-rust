@@ -159,6 +159,12 @@ python scripts/port_fluids.py cache/addon.jar --port mods/demo --check --scenari
 python scripts/port_batch.py cache/addon.jar --port-dir mods/demo --modules --adopt fluids --write
 ```
 
+The same module can emit native world-fluid definitions instead of a dyed family. The Create, Create Crafts & Additions, and Alex's Caves policies name the reviewed Java fields. The pass follows the registered source/flow relationship, bucket and block, extracts literal density, viscosity and flow-builder values, and confirms each referenced release resource. It writes Rust definitions only, never copies art.
+
+Loader and SDK choices are independent. For example, an Alex's Caves fluid type's light argument is not the light of the placed block. Its native projection retains the released Acid block's emission, existing bucket display names, and current placement settings explicitly. Forge path and sound callbacks, custom reactions and Create renderer-specific tint/transparency are not generated. Dynamic property setters, duplicate fields and unproven supplier links fail before write.
+
+Run the same `--check` command with the pinned JAR. On a release update use `--against` or the normal guarded module refresh; source, flow, bucket, resource or ABI changes require review. Run the port's ordinary bucket placement, flow, recovery and reaction scenarios after regeneration.
+
 Wire the generated table into the native fluid and item registries, then run the generated scenario with Create and the addon installed. It drives powered mixers and checks that the inputs disappear and the exact outputs appear. The module lock covers the Rust table, recipes and tags. Use [module updates](#update-generated-modules-inside-a-handwritten-port) for later releases. Changed factory or helper bytecode requires another review. Contact effects, pipe interactions and feature configuration need separate gameplay work.
 
 ## Generate release settings and verify saved slots
