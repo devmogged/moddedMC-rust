@@ -51,10 +51,31 @@ cmd setblock 2600 102 2613 minecraft:barrel[facing=north]{Items:[{Slot:0b,id:"mi
 await-cmd 8 ^Test passed && execute if block 2606 101 2614 minecraft:rail[shape=south_west] if block 2600 101 2614 create:cart_assembler[powered=true,backwards=true] if data block 2600 101 2614 {ScrollValue:2}
 cmd summon minecraft:minecart 2598.5 101.0625 2614.5 {Tags:["lock_body"],Motion:[0.4d,0d,0d]}
 await-cmd 14 ^Test passed && execute if block 2600 102 2601 minecraft:air if block 2600 102 2600 minecraft:air if entity @e[type=minecraft:minecart,tag=turn_body,x=2605.5,y=101,z=2607,dx=1.5,dy=1,dz=3]
-cmd data get entity @e[type=minecraft:minecart,tag=turn_body,limit=1]
-cmd data get entity @e[type=minecraft:block_display,x=2605,y=102,z=2607,dx=3,dy=2,dz=3,limit=1]
 await-cmd 14 ^Test passed && execute if block 2600 102 2614 minecraft:air if block 2600 102 2613 minecraft:air if entity @e[type=minecraft:minecart,tag=lock_body,x=2605.5,y=101,z=2620,dx=1.5,dy=1,dz=3]
-cmd data get entity @e[type=minecraft:minecart,tag=lock_body,limit=1]
-cmd data get entity @e[type=minecraft:block_display,x=2605,y=102,z=2620,dx=3,dy=2,dz=3,limit=1]
+# At the brake the two rotating block displays have turned a quarter, while the locked pair is still aligned to its source.
+
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0f,0f,1f]}}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=turn_body,nbt={data:{"create:mounted_cart_orientation":{orientation:{yaw:0.0f}}}}] if entity @e[type=minecraft:minecart,tag=lock_body]
+
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2608,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0.70710677f,0f,-0.70710677f]}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2605.5,y=102,z=2621,dx=2,dy=2,dz=1,nbt={transformation:{left_rotation:[0f,0f,0f,1f]}}]
+# A normal player damage source settles each real carrier. The separate stock case uses an actual attack ray.
+cmd tp tester 2608.3 101 2608.4
+await 6 \[bot\] teleported to .*2608\.3.*2608\.4
+cmd damage @e[type=minecraft:minecart,tag=turn_body,limit=1] 12 minecraft:player_attack by tester
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:minecart,tag=turn_body] if entity @e[type=minecraft:minecart,tag=lock_body]
+await-cmd 8 ^Test passed && execute if block 2606 102 2608 minecraft:slime_block if block 2607 102 2608 minecraft:barrel[facing=east] if data block 2607 102 2608 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartBend:41}}}] if block 2606 102 2607 minecraft:air
+cmd tp tester 2608.3 101 2621.4
+await 6 \[bot\] teleported to .*2608\.3.*2621\.4
+cmd damage @e[type=minecraft:minecart,tag=lock_body,limit=1] 12 minecraft:player_attack by tester
+await-cmd 8 ^Test passed && execute if loaded 2606 102 2621 unless entity @e[type=minecraft:minecart,tag=lock_body]
+await-cmd 8 ^Test passed && execute if block 2606 102 2621 minecraft:slime_block if block 2606 102 2620 minecraft:barrel[facing=north] if data block 2606 102 2620 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{CartBend:41}}}] if block 2607 102 2621 minecraft:air
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
