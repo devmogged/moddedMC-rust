@@ -57,19 +57,26 @@ pub(crate) fn blocks_break(
     {
         return false;
     }
-    // The future writer supports standalone banks only. Do not guess which half
-    // may pay if an out-of-profile saved pair containing one comes back.
-    here == Access::ReadOnly
-        || crate::double_chests::packing_pair(
-            world,
-            position,
-            crate::packing::is_packed_bytes(&snapshot.nbt),
-        )
-        .is_some_and(|cells| {
-            cells
-                .iter()
-                .any(|(p, cell)| *p != position && classify(&cell.nbt) != Access::Ordinary)
-        })
+    let Some(cells) = crate::double_chests::packing_pair(
+        world,
+        position,
+        crate::packing::is_packed_bytes(&snapshot.nbt),
+    ) else {
+        return here != Access::Ordinary;
+    };
+    let [(_, main), (_, side)] = cells.as_slice() else {
+        return true;
+    };
+    let (Ok(main), Ok(side)) = (
+        fastnbt::from_bytes::<Compound>(&main.nbt),
+        fastnbt::from_bytes::<Compound>(&side.nbt),
+    ) else {
+        return true;
+    };
+    if access(storage, &main) == Access::Ordinary && access(storage, &side) == Access::Ordinary {
+        return false;
+    }
+    !super::joined_ranges(storage, &main, &side)
 }
 
 pub(super) fn paid_ranges(

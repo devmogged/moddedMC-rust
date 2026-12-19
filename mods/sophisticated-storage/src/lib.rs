@@ -540,6 +540,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
+    if let Some(result) = packing::pack_chest(event, storage, &snapshot) {
+        return result;
+    }
     if let Some(result) = compression::install(event, storage, &snapshot) {
         upgrade_visual::refresh(event.world, event.position);
         return result;
@@ -593,10 +596,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
     }
-    if let Some(result) = group_packing::seal(event, &snapshot) {
-        return result;
-    }
-    if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
+    if storage.family != Family::Chest
         && let Some(result) = packing::pack(event, storage, &snapshot)
     {
         upgrade_visual::refresh(event.world, event.position);
