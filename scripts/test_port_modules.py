@@ -126,6 +126,11 @@ class ModuleUpdates(unittest.TestCase):
                 old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
                 rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
                 self.assertTrue(rendered.startswith(old_rust))
+                # Only named release codecs adopt the shared runtime dependency.
+                self.assertNotIn(b"moddedmc_processing_results", old_rust)
+                self.assertEqual(rendered.count(b"moddedmc_processing_results::item_template("), 1)
+                level_policy = "Positive" if codec == "charging" else "NonNegative"
+                self.assertIn(f"EnchantmentLevels::{level_policy},".encode(), rendered)
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
                     self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)
