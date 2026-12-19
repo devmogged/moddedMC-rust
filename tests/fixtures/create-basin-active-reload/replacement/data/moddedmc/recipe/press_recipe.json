@@ -1,0 +1,13 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "minecraft:phantom_membrane"
+  ],
+  "results": [
+    {
+      "id": "minecraft:diamond",
+      "count": 1
+    }
+  ],
+  "processing_time": 100
+}

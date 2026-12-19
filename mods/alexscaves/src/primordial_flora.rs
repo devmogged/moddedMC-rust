@@ -416,6 +416,9 @@ fn decay_leaves(world: World<'_>, pos: Pos, state: u32) {
 }
 
 fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, state: u32) -> bool {
+    if let Some(result) = crate::licoroot_growth::bonemeal(world, pos, state) {
+        return result;
+    }
     let Some(states) = states() else {
         return false;
     };

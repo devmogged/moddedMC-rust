@@ -202,6 +202,12 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `shutdown` | none | exiting=true |
 
 Use `screen_click` with `"control":true` for a Control-click on a rendered cell.
+`read_screen {"button_above":{"upper":"First","lower":"Second"}}` compares two distinct exact
+labels in the same screen read. Each must identify exactly one visible widget; missing or
+ambiguous matches fail the read. The `button_above` boolean is true only when both widgets
+have positive height and the upper widget's bottom edge is at or above the lower widget's
+top edge. This checks row order without testing clickability; use `button_label` for that.
+
 `read_screen {"include_focused_edit":true}` reports `focused_edit` as the active text field's value,
 or null when no text field has focus. With JEI installed, use `{"include_jei_filter":true}` to read
 the current `jei_filter` text independently of the screen's search box.

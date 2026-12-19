@@ -1,0 +1,82 @@
+# Real Survival placement and pickup from three released component-specific fills.
+seed 605
+area -8 96 -8 16 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 16 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 16 112 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 0 102 1 create:spout
+cmd setblock 0 100 -1 minecraft:smooth_stone
+cmd setblock 4 100 1 create:depot
+cmd setblock 4 102 1 create:spout
+cmd setblock 4 100 -1 minecraft:smooth_stone
+cmd setblock 8 100 1 create:depot
+cmd setblock 8 102 1 create:spout
+cmd setblock 8 100 -1 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client-step 20 wait_ticks {"ticks":20}
+cmd data merge block 0 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:potion",amount:250,components:{"create:potion_fluid_bottle_type":"regular","minecraft:potion_contents":{potion:"minecraft:night_vision"}}}}}]}
+cmd item replace entity TestClient hotbar.0 with create:cinder_flour
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use {"ticks":1}
+client-step 50 wait_ticks {"ticks":50}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "minecraft:glowstone_dust"$
+cmd data get block 0 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 225$
+client screenshot {"name":"spout-pays-glowstone_dust","hide_hud":true}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:glowstone_dust 0
+expect Found 1 matching item
+cmd execute unless data block 0 100 1 HeldItem.Item
+expect ^Test passed$
+cmd data merge block 4 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:potion",amount:250,components:{"create:potion_fluid_bottle_type":"regular","minecraft:potion_contents":{potion:"minecraft:harming"}}}}}]}
+cmd item replace entity TestClient hotbar.0 with create:cinder_flour
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 5 use {"ticks":1}
+client-step 50 wait_ticks {"ticks":50}
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "minecraft:gunpowder"$
+cmd data get block 4 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 225$
+client screenshot {"name":"spout-pays-gunpowder","hide_hud":true}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:gunpowder 0
+expect Found 1 matching item
+cmd execute unless data block 4 100 1 HeldItem.Item
+expect ^Test passed$
+cmd data merge block 8 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:potion",amount:250,components:{"create:potion_fluid_bottle_type":"regular","minecraft:potion_contents":{potion:"minecraft:strength"}}}}}]}
+cmd item replace entity TestClient hotbar.0 with create:cinder_flour
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[8.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,100,1]}
+client-step 5 use {"ticks":1}
+client-step 50 wait_ticks {"ticks":50}
+cmd data get block 8 100 1 HeldItem.Item.id
+expect block data: "minecraft:redstone"$
+cmd data get block 8 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 225$
+client screenshot {"name":"spout-pays-redstone","hide_hud":true}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:redstone 0
+expect Found 1 matching item
+cmd execute unless data block 8 100 1 HeldItem.Item
+expect ^Test passed$
+client disconnect
+stop

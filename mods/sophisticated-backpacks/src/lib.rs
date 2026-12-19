@@ -33,6 +33,7 @@ mod sleeping;
 mod stack_effects;
 mod storage_config;
 mod tank;
+mod templates;
 mod tier_config;
 mod tool_mappings;
 mod tool_swapper;
@@ -150,6 +151,8 @@ const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
 const SORT_MODE: u64 = 323;
+const SETTINGS_SELECT_ALL: u64 = 324;
+const SETTINGS_CLEAR_ALL: u64 = 325;
 const DISPLAY_PAGE: u8 = 147;
 const DISPLAY_SLOT: u64 = 7100;
 const DISPLAY_ROTATE_LEFT: u64 = 7150;
@@ -539,6 +542,8 @@ struct Store {
     groups: BTreeMap<u64, linked::Group>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     access: BTreeMap<u64, recovery::Access>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    templates: BTreeMap<String, templates::PlayerTemplates>,
 }
 
 /// Retain the exact item stack, not just its storage id: the placed wrapper
@@ -1166,7 +1171,7 @@ impl Store {
             let Some((child_tier, identity)) = carrier(raw) else {
                 return false;
             };
-            if !bag.has_inception() {
+            if !inception::active(bag) {
                 return false;
             }
             // An unopened bag has no identity yet. An initialized child must be
@@ -1334,6 +1339,7 @@ struct ActiveView {
     choices: Option<Vec<processing::Choice>>,
     anvil_preview: Option<crafting::AnvilResult>,
     projection: Vec<Stack>,
+    templates: Option<templates::Screen>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -1420,6 +1426,7 @@ static ACTIVE: TrackedMap<u64, ActiveView> = TrackedMap::new();
 enum Destination {
     Page(u8),
     RefreshFilter(u8),
+    Templates(templates::View),
     Child(usize),
     HoveredChild(usize, u64),
     Parent,
@@ -1532,6 +1539,7 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
+        Destination::Templates(_) => true,
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
@@ -2346,6 +2354,9 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 return None;
             }
             let bag = view.bag.as_ref()?;
+            if ctx.inception && carrier(stack).is_some() && !inception::active(bag) {
+                return Some(false);
+            }
             Some(
                 !mob_catcher::blocked(
                     bag,
@@ -3000,6 +3011,13 @@ fn open(
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
+                Destination::Templates(_) => Ok((
+                    context.bag,
+                    context.carrier_tier(),
+                    templates::PAGE,
+                    context.parent,
+                    false,
+                )),
                 Destination::Page(page) | Destination::RefreshFilter(page) => Ok((
                     context.bag,
                     context.link.map_or(context.tier, |link| link.carrier_tier),
@@ -3451,6 +3469,13 @@ fn open(
         player.action_bar(message);
         return false;
     }
+    let template_view = match request {
+        OpenRequest::From {
+            destination: Destination::Templates(view),
+            ..
+        } => Some(view),
+        _ => None,
+    };
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let catcher_page = mob_catcher::menu_page(page);
     let choice_page = processing::is_choice_page(page);
@@ -3482,6 +3507,7 @@ fn open(
         page
     };
     if page > UPGRADES
+        && template_view.is_none()
         && !selector
         && page != processing::PAGE
         && !choice_page
@@ -3519,6 +3545,10 @@ fn open(
     if link.is_some() && parent.is_some() {
         return false;
     }
+    let owner_templates = template_view
+        .and_then(|_| store.templates.get(&templates::player_key(owner.uuid)))
+        .cloned()
+        .unwrap_or_default();
     let canonical = store.canonical(bag_id);
     let Some(bag) = store.bags.get_mut(&canonical) else {
         return false;
@@ -3550,7 +3580,8 @@ fn open(
         return false;
     }
     if !bag.grow(tier)
-        || (jukebox_index.is_none()
+        || (template_view.is_none()
+            && jukebox_index.is_none()
             && tank_slot.is_none()
             && battery_slot.is_none()
             && xp_slot.is_none()
@@ -3620,7 +3651,11 @@ fn open(
     if pump_slot.is_some() && pump_state.is_none() {
         return false;
     }
-    let contents = if xp_slot.is_some() || pump_slot.is_some() || catcher_page.is_some() {
+    let contents = if template_view.is_some()
+        || xp_slot.is_some()
+        || pump_slot.is_some()
+        || catcher_page.is_some()
+    {
         &[][..]
     } else if let Some((_, state)) = &smelting_state {
         state.slots.as_slice()
@@ -3723,7 +3758,11 @@ fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if let Some(choices) = &choices {
+    let template_screen =
+        template_view.map(|v| templates::Screen::new(v, &owner_templates, bag.items.len()));
+    if let Some(screen) = &template_screen {
+        screen.draw(bag.items.len(), &mut stacks, &mut controls);
+    } else if let Some(choices) = &choices {
         for (slot, choice) in choices.iter().enumerate() {
             stacks[slot] = Some(choice.result.clone());
             controls.push(Control {
@@ -3865,6 +3904,14 @@ fn open(
             tag if (u64::from(DISPLAY_PAGE)..u64::from(DISPLAY_PAGE + UPGRADES)).contains(&tag) => {
                 linked::control_icon(icon, "Item display settings")
             }
+            inception::TOGGLE => linked::control_icon(
+                icon,
+                if inception::active(&bag) {
+                    "Inception automation enabled - click to disable"
+                } else {
+                    "Inception automation disabled - click to enable"
+                },
+            ),
             SORT_MODE => linked::control_icon(
                 icon,
                 &format!(
@@ -3874,6 +3921,18 @@ fn open(
             ),
             SORT_COUNT => {
                 linked::control_icon(icon, &format!("Sort by {}", bag.settings.sort_mode.label()))
+            }
+            tag if (tool_swapper::TOGGLE..tool_swapper::TOGGLE + u64::from(MAX_UPGRADES))
+                .contains(&tag) =>
+            {
+                linked::control_icon(
+                    icon,
+                    if icon == "minecraft:lime_dye" {
+                        "Tool Swapper active - click to pause"
+                    } else {
+                        "Tool Swapper paused - click to resume"
+                    },
+                )
             }
             _ => marker(icon),
         };
@@ -4085,6 +4144,8 @@ fn open(
         } else {
             control(49, SORT_MODE, "minecraft:comparator");
         }
+    } else if template_screen.is_some() {
+        // The template screen supplies its own controls.
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if tank_slot.is_some()
@@ -4099,10 +4160,35 @@ fn open(
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES {
+            if link.is_none() && parent.is_none() && bag.has_inception() {
+                control(
+                    51,
+                    inception::TOGGLE,
+                    if inception::active(&bag) {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:gray_dye"
+                    },
+                );
+            }
             for (slot, raw) in bag.upgrades.iter().enumerate() {
+                if link.is_none()
+                    && let Some(enabled) = raw.as_deref().and_then(tool_swapper::upgrade_enabled)
+                {
+                    control(
+                        MAX_UPGRADES * 3 + slot as u8,
+                        tool_swapper::TOGGLE + slot as u64,
+                        if enabled {
+                            "minecraft:lime_dye"
+                        } else {
+                            "minecraft:gray_dye"
+                        },
+                    );
+                }
                 if link.is_none()
                     && parent.is_none()
                     && inception::inventories_enabled()
+                    && inception::active(&bag)
                     && raw.as_deref().is_some_and(is_inception)
                 {
                     control(
@@ -4272,6 +4358,7 @@ fn open(
         && catcher_page.is_none()
         && filter.is_none()
         && ctx.settings_page().is_none()
+        && template_screen.is_none()
         && tank_slot.is_none()
         && battery_slot.is_none()
         && xp_slot.is_none()
@@ -4287,6 +4374,30 @@ fn open(
         if link.is_some_and(|view| view.canonical != bag_id) {
             control(48, linked::UNLINK, "minecraft:shears");
         }
+    }
+    if let Some((memory, _)) = ctx.settings_page().filter(|_| !ctx.display_page()) {
+        let (select, clear) = if memory {
+            ("Remember all occupied slots", "Clear all remembered slots")
+        } else {
+            (
+                "Exclude all slots from sorting",
+                "Include all slots in sorting",
+            )
+        };
+        for (slot, tag, item, label) in [
+            (46, SETTINGS_SELECT_ALL, "minecraft:lime_dye", select),
+            (47, SETTINGS_CLEAR_ALL, "minecraft:red_dye", clear),
+        ] {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
+    }
+    if ctx.settings_page().is_some() && !ctx.display_page() {
+        controls.push(Control {
+            slot: 48,
+            tag: templates::OPEN,
+        });
+        stacks[48] = processing::icon("minecraft:bookshelf", "Personal settings templates");
     }
     if let Some((_, settings, (filters::Kind::Magnet, advanced, _))) = &filter {
         for (slot, tag, item, label) in [
@@ -4660,6 +4771,8 @@ fn open(
                 |preview| format!("{} levels", preview.levels)
             )
         )
+    } else if let Some(screen) = &template_screen {
+        screen.title()
     } else if ctx.display_page() {
         let display = &bag.settings.display;
         format!(
@@ -4756,6 +4869,7 @@ fn open(
             .or_else(|| smith_preview.map(|preview| vec![preview])),
         anvil_preview,
         projection: stacks.clone(),
+        templates: template_screen.clone(),
         // The visible controls stand in for saved upgrades or nested bags.
         selector: if let Some((raw, _, _)) = &filter {
             Some(vec![Some(raw.to_vec())])
@@ -4965,6 +5079,18 @@ fn open(
                 rename_from_screen,
             );
         }
+        if let Some(view) = screen
+            && template_screen
+                .as_ref()
+                .is_some_and(templates::Screen::allows_name)
+        {
+            moddedmc_api::native_screen::text_input(
+                &player,
+                view,
+                "",
+                templates::save_named_from_screen,
+            );
+        }
         if let Ok(mut active) = ACTIVE.lock()
             && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
         {
@@ -5062,6 +5188,14 @@ fn action(event: Action<'_>) {
         queue(event.world, ctx.owner, request);
         return;
     }
+    if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (tool_swapper::TOGGLE..tool_swapper::TOGGLE + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
+    {
+        tool_swapper::toggle_from_menu(&event, ctx, (event.tag - tool_swapper::TOGGLE) as usize);
+        return;
+    }
     if ctx.page == UPGRADES && event.tag == sleeping::TOGGLE {
         queue(
             event.world,
@@ -5084,7 +5218,7 @@ fn action(event: Action<'_>) {
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
         && ctx.link.is_none()
-        && event.tag == inception::ORDER
+        && matches!(event.tag, inception::ORDER | inception::TOGGLE)
     {
         inception::toggle(&event, ctx);
         return;
@@ -5232,8 +5366,14 @@ fn action(event: Action<'_>) {
         }
         return;
     }
+    if ctx.page == templates::PAGE {
+        templates::action(&event, ctx);
+        return;
+    }
     if let Some((memory, page)) = ctx.settings_page() {
-        if !ctx.display_page() && event.tag == u64::from(DISPLAY_PAGE + page) {
+        if !ctx.display_page() && event.tag == templates::OPEN {
+            templates::navigate(event.world, ctx, templates::View::List(0));
+        } else if !ctx.display_page() && event.tag == u64::from(DISPLAY_PAGE + page) {
             queue(
                 event.world,
                 ctx.owner,
@@ -5562,6 +5702,12 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
         }
         SORT_MODE if !memory && ctx.settings_page().is_some() => {
             bag.settings.sort_mode = bag.settings.sort_mode.next();
+        }
+        SETTINGS_SELECT_ALL | SETTINGS_CLEAR_ALL if !ctx.display_page() => {
+            let select = event.tag == SETTINGS_SELECT_ALL;
+            if !bag.settings.select_all(memory, select, &bag.items) {
+                return;
+            }
         }
         MEMORY_COMPONENTS if memory => {
             bag.settings.ignore_components = !bag.settings.ignore_components;
@@ -6959,6 +7105,9 @@ const TOGGLE_KEYS: [&str; 5] = [
 
 fn toggle_key_upgrade(bag: &mut Bag, index: usize) -> Option<bool> {
     let raw = bag.upgrades.get_mut(index)?.as_mut()?;
+    if is_inception(raw) {
+        return inception::toggle_enabled(raw);
+    }
     let mut filter = filters::Filter::read(raw)?;
     filter.enabled = !filter.enabled;
     *raw = filter.write(raw)?;
@@ -6995,7 +7144,13 @@ fn toggle_upgrade_action(world: World<'_>, player: Entity<'_>, index: usize) {
         {
             return None;
         }
-        let enabled = toggle_key_upgrade(store.bags.get_mut(&canonical)?, index)?;
+        let bag = store.bags.get_mut(&canonical)?;
+        let raw = bag.upgrades.get_mut(index)?.as_mut()?;
+        let enabled = if tool_swapper::upgrade_enabled(raw).is_some() {
+            tool_swapper::toggle_key(raw)?
+        } else {
+            toggle_key_upgrade(bag, index)?
+        };
         write(world, &store).then_some(enabled)
     })();
     if let (Some(requester), Some(enabled)) = (player.as_player(), result) {

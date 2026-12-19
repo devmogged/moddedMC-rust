@@ -1,5 +1,7 @@
 //! Create 6.0.10's MechanicalMixerBlock and the basin mixing cycle.
 
+use std::sync::Arc;
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_displays::BlockDisplay,
@@ -11,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     BLOCK_DISPLAYS, CONTENT, ITEMS, STONE, StateIds, basin,
     kinetics::{Kinetics, offset},
-    processing_recipes::{BasinProcess, RecipeBook},
+    processing_recipes::{BasinProcess, BoundBasinRecipe, RecipeBook},
 };
 
 pub const ID: &str = "create:mechanical_mixer";
@@ -119,6 +121,7 @@ pub struct MixerData {
 #[derive(Clone, Debug, Default)]
 pub struct Mixer {
     pub data: MixerData,
+    active_recipe: Option<BoundBasinRecipe>,
     displays: [i32; 2],
     angle: f32,
     shown: Option<(f32, f32)>,
@@ -217,7 +220,10 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
         let speed = rpm.abs();
         let mixer = be.mixer.get_or_insert_with(Default::default);
         if mixer.data.recipe.is_some() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
-            be.dirty |= mixer.data.advance(world, pos, states, speed, &book);
+            be.dirty |=
+                mixer
+                    .data
+                    .advance(world, pos, states, speed, &book, &mut mixer.active_recipe);
         }
         mixer.show(world, pos, rpm);
     }
@@ -231,7 +237,8 @@ impl MixerData {
         pos: Pos,
         states: &StateIds,
         speed: f32,
-        book: &RecipeBook,
+        book: &Arc<RecipeBook>,
+        active: &mut Option<BoundBasinRecipe>,
     ) -> bool {
         let basin_pos = offset(pos, [0, -2, 0]);
         let mut state = [content::UNLOADED_STATE];
@@ -239,21 +246,24 @@ impl MixerData {
             let changed = self.recipe.is_some() || self.ticks != 0 || self.processing_ticks != 0;
             if changed {
                 *self = Self::default();
+                *active = None;
             }
             return changed;
         }
         let Some(recipe) = self.recipe.as_deref() else {
             let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
-            if let Some(recipe) = basin::Basin::load(world, basin_pos)
+            if let Some(recipe) = basin::Basin::load_for_processing(world, basin_pos)
                 .and_then(|basin| book.matching_basin(world, BasinProcess::Mixing, &basin, heat))
             {
-                self.recipe = Some(recipe.to_owned());
+                self.recipe = Some(recipe.id().to_owned());
+                *active = Some(recipe);
                 return true;
             }
             return false;
         };
         if self.ticks >= STROKE_END {
             *self = Self::default();
+            *active = None;
             return true;
         }
         if speed < MINIMUM_RPM && self.ticks <= PROCESSING_STROKE {
@@ -267,10 +277,14 @@ impl MixerData {
             self.ticks += 1;
             return true;
         }
-        let Some(duration) = book.basin_duration(recipe) else {
+        if active.is_none() {
+            *active = book.restore_basin(BasinProcess::Mixing, recipe);
+        }
+        let Some(bound) = active.as_ref() else {
             self.ticks += 1;
             return true;
         };
+        let duration = bound.duration();
         if self.processing_ticks == 0 {
             let speed_factor = if duration > 0 {
                 duration as f32 / 100.0
@@ -290,10 +304,10 @@ impl MixerData {
         }
         self.ticks += 1;
         let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
-        if let Some(mut basin) = basin::Basin::load(world, basin_pos)
-            .and_then(|basin| book.apply_basin(world, recipe, &basin, heat))
+        if let Some(mut basin) = basin::Basin::load_for_processing(world, basin_pos)
+            .and_then(|basin| bound.apply(book, world, &basin, heat))
             && basin.save(world, basin_pos)
-            && book.can_continue_basin(world, recipe, &basin, heat)
+            && bound.can_continue(book, world, &basin, heat)
         {
             self.ticks = PROCESSING_STROKE;
         }

@@ -1,0 +1,13 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    "minecraft:phantom_membrane"
+  ],
+  "results": [
+    {
+      "id": "minecraft:emerald",
+      "count": 1
+    }
+  ],
+  "processing_time": 100
+}

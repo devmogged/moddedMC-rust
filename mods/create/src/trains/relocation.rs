@@ -535,6 +535,7 @@ pub(super) fn relocate(
     }
     let train = &mut data.trains[index];
     train.install_relocation(world, graph, wheels)?;
+    train.derailed = false;
     train.stopped_at = dock;
     if let Some(schedule) = &mut train.schedule {
         schedule.clear_reservations();

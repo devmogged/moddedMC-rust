@@ -59,6 +59,10 @@ pub struct FunnelState {
 }
 
 impl FunnelState {
+    pub(crate) const fn faces(self, face: u8) -> bool {
+        self.facing == face
+    }
+
     pub(crate) const fn extends_towards(self, facing: u8) -> bool {
         matches!(self.shape, Some(Shape::Extended)) && self.facing == facing
     }
@@ -443,6 +447,7 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
                     _ => None,
                 };
                 let valid = belt.is_some()
+                    || crate::fluids::runtime::is_item_drain(below_state)
                     || matches!(states.kind(below_state), Some(Kind::Saw(saw)) if saw.facing == UP)
                     || crate::addon_stationary_item_output::supports_funnel(below_state);
                 (belt, valid)
