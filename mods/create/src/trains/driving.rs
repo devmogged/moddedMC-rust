@@ -1259,6 +1259,9 @@ impl TrainRuntime {
             });
             if scheduled && let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
             {
+                let parked = super::schedule::ParkedRouteCosts::snapshot(network, trains, |id| {
+                    self.drivers.contains_key(&id)
+                });
                 let mut docks: HashMap<_, _> = trains
                     .iter()
                     .filter_map(|train| train.dock().map(|dock| (dock.clone(), train.id)))
@@ -1277,9 +1280,17 @@ impl TrainRuntime {
                     }
                     let before = train.dock().cloned();
                     let runner = self.schedules.entry(train.id).or_default();
-                    let prepared = runner
-                        .prepare_named(world, content, time, network, train, &docks)
-                        || runner.prepare_mail(world, content, time, network, train);
+                    let prepared = runner.prepare_named(
+                        world,
+                        content,
+                        time,
+                        network,
+                        train,
+                        super::schedule::NamedRouteTraffic {
+                            docks: &docks,
+                            endpoints: &parked,
+                        },
+                    ) || runner.prepare_mail(world, content, time, network, train);
                     let available = train
                         .schedule
                         .as_ref()
@@ -1296,7 +1307,7 @@ impl TrainRuntime {
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
                     let (mut changed, travelled) = runner.tick(
-                        world, content, time, network, signals, train, available, station,
+                        world, content, time, network, signals, train, available, station, &parked,
                     );
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
