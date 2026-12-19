@@ -4,6 +4,7 @@ use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
 };
+use pumpkin_core::item::items::bucket::{BucketWaterlogging, bucket_waterlogging};
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
@@ -54,23 +55,49 @@ pub static PLAYER_FLUID_TRANSFER: abi::MixedFluidTransferV3 = abi::MixedFluidTra
     compare_player,
 };
 
-pub static SOURCE_PLACEMENT: abi::MixedFluidTransferV4 = abi::MixedFluidTransferV4 {
-    base: abi::MixedFluidTransferV3 {
-        base: abi::MixedFluidTransferV2 {
-            base: abi::MixedFluidTransferV1 {
-                size: size_of::<abi::MixedFluidTransferV4>(),
-                compare: compare_mixed,
-            },
-            plan: plan_provider_exchange,
-        },
-        compare_player,
-    },
-    place_source,
+pub static SOURCE_PLACEMENT: abi::MixedFluidTransferV4 =
+    source_placement(size_of::<abi::MixedFluidTransferV4>());
+pub static MACHINE_SOURCE_PLACEMENT: abi::MixedFluidTransferV5 = abi::MixedFluidTransferV5 {
+    base: source_placement(size_of::<abi::MixedFluidTransferV5>()),
+    place_machine_source: place_source::<true>,
 };
 
-/// The exact postimage identifies the admitted plain source in both live
-/// settlement and cold replay. Liquid containers and plants are separate.
+const fn source_placement(size: usize) -> abi::MixedFluidTransferV4 {
+    abi::MixedFluidTransferV4 {
+        base: abi::MixedFluidTransferV3 {
+            base: abi::MixedFluidTransferV2 {
+                base: abi::MixedFluidTransferV1 {
+                    size,
+                    compare: compare_mixed,
+                },
+                plan: plan_provider_exchange,
+            },
+            compare_player,
+        },
+        place_source: place_source::<false>,
+    }
+}
+
+fn machine_waterlogging(before: BlockStateId) -> Option<BucketWaterlogging> {
+    // A block with its own live entity cannot be rewritten as a plain cell.
+    if before.to_state().has_block_entity() || pumpkin_core::world::is_protected_cell(before) {
+        return None;
+    }
+    bucket_waterlogging(before).filter(|fill| {
+        fill.state != before
+            && fill.state.is_waterlogged()
+            && fill.state.to_block().id == before.to_block().id
+    })
+}
+
+/// Replay recognizes only source placements and the exact native same-block
+/// water transition, not an arbitrary supplied replacement state or entity.
 pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
+    plain_source(before, after)
+        || machine_waterlogging(before).is_some_and(|fill| fill.state == after)
+}
+
+fn plain_source(before: BlockStateId, after: BlockStateId) -> bool {
     if after != Block::WATER.default_state.id && after != Block::LAVA.default_state.id {
         return false;
     }
@@ -80,7 +107,7 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
     state.is_air() || (state.is_liquid() && fluid.matches_type(wanted) && !contents.is_source)
 }
 
-unsafe extern "C" fn place_source(
+unsafe extern "C" fn place_source<const MACHINE: bool>(
     raw: WorldRef,
     position: Pos,
     expected_state: u32,
@@ -108,7 +135,7 @@ unsafe extern "C" fn place_source(
         return false;
     };
     let pos = block_pos(position);
-    let after = match id {
+    let source = match id {
         WATER => Block::WATER.default_state.id,
         LAVA => Block::LAVA.default_state.id,
         _ => return false,
@@ -120,11 +147,20 @@ unsafe extern "C" fn place_source(
         return false;
     };
     if before.as_u32() != expected_state
-        || !admitted_machine_source(before, after)
-        || (id == WATER && world.water_evaporates(&pos))
+        || (!MACHINE && id == WATER && world.water_evaporates(&pos))
     {
         return false;
     }
+    let fill = (MACHINE && id == WATER)
+        .then(|| machine_waterlogging(before))
+        .flatten();
+    let after = if let Some(fill) = fill {
+        fill.state
+    } else if plain_source(before, source) {
+        source
+    } else {
+        return false;
+    };
     let Some(cells) = entities
         .iter()
         .map(decode_participant)
@@ -147,6 +183,9 @@ unsafe extern "C" fn place_source(
         .insert(pos.chunk_position());
     for change in changes {
         change.publish(world);
+    }
+    if let Some(fill) = fill {
+        fill.publish(world, &pos);
     }
     true
 }

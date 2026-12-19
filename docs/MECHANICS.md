@@ -642,6 +642,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [Native placement](../tests/scenarios/refinedstorage-constructor-lava-placement.txt), [Nether recovery](../tests/scenarios/refinedstorage-constructor-lava-recovery.txt), and [stock Java](../tests/client/refinedstorage/constructor-lava-placement.txt) cover paid vanilla source/flow into loaded air and the independent falling-lava case, exact cue, no double payment, and cold reload. Waterlogging and replaceable block callbacks are separate.
 - [ ] Constructor waterlogs an eligible block without replacing it or changing its other state properties.
 - [ ] Constructor handles replaceable blocks as in the release, including the drops when it displaces a replaceable non-liquid.
+- [ ] Constructor places a paid water source in an ultra-warm dimension rather than applying the player bucket's vaporization.
 - [x] A Constructor with the Autocrafting Upgrade requests one whole measure of its missing fluid from a matching Processing Pattern and indicates the running or unavailable task.
   The [stock Survival workflow](../tests/client/refinedstorage/constructor-fluid-autorequest.txt) and [native lifecycle](../tests/scenarios/refinedstorage-constructor-fluid-autorequest.txt) prove one paid upgrade, a single pending whole-water task through restart, and one real source after the player returns the matching bucket.
 - [ ] Constructor launches a stored Firework Rocket through its facing side, preserving the selected stack flight and explosion components

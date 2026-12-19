@@ -600,11 +600,17 @@ struct FluidDestination<'a> {
 /// postimage. The family-specific delay and deduplication also apply on replay.
 fn seed_source_tick(world: &World, position: BlockPos, chunk: &SyncChunk, after: BlockStateId) {
     let (source, _) = pumpkin_data::fluid::Fluid::fluid_state_of(after);
-    let fluid = source.to_flowing();
+    // Native LiquidBlockContainer.placeLiquid schedules water itself after
+    // five ticks. A plain source seeds its dimension-specific flowing family.
+    let (fluid, delay) = if after.is_waterlogged() {
+        (&pumpkin_data::fluid::Fluid::WATER, 5)
+    } else {
+        let fluid = source.to_flowing();
+        (fluid, fluid.flow_in(world.dimension.fast_lava).tick_delay)
+    };
     if chunk.fluid_ticks.is_scheduled(position, fluid) {
         return;
     }
-    let delay = fluid.flow_in(world.dimension.fast_lava).tick_delay;
     let order =
         order::next_entity_order().unwrap_or_else(|| world.level.reserve_entity_tick_orders(1));
     chunk.fluid_ticks.schedule_tick(

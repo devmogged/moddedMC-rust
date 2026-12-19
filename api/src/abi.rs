@@ -6484,16 +6484,32 @@ pub struct MixedFluidTransferV3 {
     ) -> bool,
 }
 
+/// Pay native-selected machine fluid placement from exact digital source images.
+pub type PlaceFluidSource =
+    unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool;
+
 /// Adds opt-in ordinary fluid-source placement with exact digital source edits.
 #[repr(C)]
 pub struct MixedFluidTransferV4 {
     pub base: MixedFluidTransferV3,
     /// Place one whole supported bucket into this exact loaded world cell.
-    pub place_source:
-        unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit, usize) -> bool,
+    pub place_source: PlaceFluidSource,
+}
+
+/// Appends released machine placement into native water containers; older
+/// operations keep their original source-only and evaporation rules.
+#[repr(C)]
+pub struct MixedFluidTransferV5 {
+    pub base: MixedFluidTransferV4,
+    pub place_machine_source: PlaceFluidSource,
 }
 
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV5, place_machine_source)
+            == size_of::<MixedFluidTransferV4>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV4, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV4, place_source)
