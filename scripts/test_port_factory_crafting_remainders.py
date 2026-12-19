@@ -5,6 +5,7 @@ from port_factory_holdout import summarize
 
 OWNER = "fixture/CopyRemainderRecipe"
 FIELD = ("fixture/IngredientTags", "REUSABLE", TAG)
+PUBLIC = {(OWNER, METHOD, d): [("PUBLIC",)] for d in (BRIDGE, TYPED)}
 
 
 def tables():
@@ -32,8 +33,8 @@ def tables():
 
 class CraftingRemainderProof(unittest.TestCase):
     def test_exact_slot_and_original_stack_are_source_review_only(self):
-        self.assertEqual(retained_tag_field(OWNER, tables()), FIELD)
-        row = review(OWNER, tables(), {("class", OWNER + ".class"): "source-sha"}, set())
+        self.assertEqual(retained_tag_field(OWNER, tables(), PUBLIC), FIELD)
+        row = review(OWNER, tables(), PUBLIC, {("class", OWNER + ".class"): "source-sha"}, set())
         self.assertEqual(row["tag_field"], FIELD)
         self.assertEqual(row["returned"], "copy_of_original_stack")
         self.assertEqual(row["destination"], "same_input_slot")
@@ -49,7 +50,16 @@ class CraftingRemainderProof(unittest.TestCase):
                 del methods[key]
             else:
                 methods[key][4] = ("INVOKEVIRTUAL", OWNER, "differentRemainder", TYPED)
-            self.assertIsNone(retained_tag_field(OWNER, methods))
+            self.assertIsNone(retained_tag_field(OWNER, methods, PUBLIC))
+
+    def test_private_or_missing_declaration_cannot_claim_public_recipe_dispatch(self):
+        for descriptor in (BRIDGE, TYPED):
+            with self.subTest(descriptor=descriptor):
+                other_public = {k: v for k, v in PUBLIC.items() if k[2] != descriptor}
+                self.assertIsNone(retained_tag_field(OWNER, tables(), other_public))
+                # Auxiliary bytecode facts do not imply this method is public.
+                unrelated = {**other_public, (OWNER, METHOD, descriptor): [("LITERAL", "1", TAG)]}
+                self.assertIsNone(retained_tag_field(OWNER, tables(), unrelated))
 
     def test_no_guessing_past_changed_branch_slot_or_payload(self):
         for at, op in (
@@ -65,14 +75,14 @@ class CraftingRemainderProof(unittest.TestCase):
             with self.subTest(operation=at, replacement=op):
                 methods = tables()
                 methods[(OWNER, METHOD, TYPED)][at] = op
-                self.assertIsNone(retained_tag_field(OWNER, methods))
+                self.assertIsNone(retained_tag_field(OWNER, methods, PUBLIC))
 
     def test_avoid_shadowed_classes_and_replaced_minecraft_stack_semantics(self):
         hashes = {("class", OWNER + ".class"): "source-sha"}
         for shadow in (OWNER, FIELD[0], STACK, INPUT, LIST):
-            self.assertIsNone(review(OWNER, tables(), hashes, {shadow}))
-        self.assertIsNone(review(OWNER, tables(), hashes | {("class", STACK + ".class"): "replacement"}, set()))
-        self.assertIsNone(review(OWNER, tables(), {}, set()))
+            self.assertIsNone(review(OWNER, tables(), PUBLIC, hashes, {shadow}))
+        self.assertIsNone(review(OWNER, tables(), PUBLIC, hashes | {("class", STACK + ".class"): "replacement"}, set()))
+        self.assertIsNone(review(OWNER, tables(), PUBLIC, {}, set()))
 
     def test_fingerprint_tracks_remainder_separately_from_existing_binding(self):
         basic = dict(sha256="release", factories=[])

@@ -134,7 +134,7 @@ def resolve(release):
                        registration_source=release.hashes["class", site],
                        constructor_source=release.hashes["class", target_path],
                        status="source_only")
-            if remainder := remainder_review(target[0], tables, release.hashes, shadows):
+            if remainder := remainder_review(target[0], tables, sites, release.hashes, shadows):
                 row["retained_remainder"] = remainder
             result.append(row)
         return sorted(result, key=lambda row: row["id"])

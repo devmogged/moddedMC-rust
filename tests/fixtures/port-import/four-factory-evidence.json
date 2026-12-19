@@ -106,7 +106,7 @@
       "prior_sha256": "eb9b88e8f962319b091174f6a8c0a9b138cb2bb5b744cd981e95bdc5a2d629f6",
       "release_sha512": "bd108223b38236c7cae2a02601e52c98d4f655a45f4f3a8c2f5d298aaa0ed0debbb2639bb08e11c5f33a0ae27242a3d4ff0aab9820915e3dadb1ce06a2763960",
       "retained_crafting_remainders": 1,
-      "retained_crafting_sha256": "3055bf4dee97cda9a124769b84f9c4683c6a647c7192a06173ac6a2dde7d21da",
+      "retained_crafting_sha256": "bd8b08985e72135b537fd333b19e6b28fea8e5b43b40afa8abec80c13b75c675",
       "return_results": {},
       "serializer_consumer_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "serializer_consumers": 0,

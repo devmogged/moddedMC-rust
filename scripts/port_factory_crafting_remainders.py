@@ -15,8 +15,11 @@ METHOD = "getRemainingItems"
 BUILTINS = {INPUT, RECIPE_INPUT, STACK, LIST, TAG_NAME}
 
 
-def retained_tag_field(owner, methods):
-    """Require the complete one-tag, one-loop source path and its erased dispatch."""
+def retained_tag_field(owner, methods, sites):
+    """Require both public declarations, exact dispatch and the whole one-tag loop."""
+    if any(("PUBLIC",) not in sites.get((owner, METHOD, descriptor), ())
+           for descriptor in (BRIDGE, TYPED)):
+        return None
     bridge = methods.get((owner, METHOD, BRIDGE))
     if bridge != [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("CHECKCAST", INPUT),
                   ("INVOKEVIRTUAL", owner, METHOD, TYPED), ("ARETURN",)]:
@@ -48,8 +51,8 @@ def retained_tag_field(owner, methods):
     return None
 
 
-def review(owner, methods, hashes, shadows):
-    if not (field := retained_tag_field(owner, methods)):
+def review(owner, methods, sites, hashes, shadows):
+    if not (field := retained_tag_field(owner, methods, sites)):
         return None
     # This is evidence for ordinary Minecraft stack operations, not classes
     # substituted inside the release or version-specific callback/tag paths.

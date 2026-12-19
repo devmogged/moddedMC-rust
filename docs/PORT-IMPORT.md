@@ -2482,7 +2482,7 @@ In the factory report, `crafting_serializer_factories` links an owned recipe res
 
 This is source evidence only. A same-key registration in the inspected initializer, a versioned class shadow or a computed factory leaves the case in review. The report records the packaged recipe and class bytes; it does not decide whether the recipe loads, infer its ingredients or payment, or generate a native recipe.
 
-A `retained_remainder` review entry identifies a tag-guarded copy of the original input to the same remainder slot. It requires the exact typed callback loop and its forwarding bridge, and records a tag field reference rather than assuming which items are in the tag. This spots cases like Veggies Delight's filled catalyst that must not be tested as an empty-bucket remainder. First supply a compatible native recipe and verify a single marked catalyst, actual ingredient debit and output. Match rules, stacked inputs and live conservation stay in review.
+A `retained_remainder` review entry identifies a tag-guarded copy of the original input to the same remainder slot. It requires the exact public typed callback loop and its public forwarding method, and records a tag field reference rather than assuming which items are in the tag. This spots cases like Veggies Delight's filled catalyst that must not be tested as an empty-bucket remainder. First supply a compatible native recipe and verify a single marked catalyst, actual ingredient debit and output. Match rules, stacked inputs and live conservation stay in review.
 
 ## Generate crafting finishers that keep a paid ingredient's state
 
