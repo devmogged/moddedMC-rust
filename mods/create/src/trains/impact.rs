@@ -29,6 +29,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) struct Step {
     pub train_id: i32,
     driver: Option<i32>,
+    controlled_carriage: Option<usize>,
     before: Vec<Frame>,
 }
 
@@ -52,7 +53,11 @@ impl Contacts {
 }
 
 impl Step {
-    pub(super) fn capture(train: &Train, driver: Option<i32>) -> Option<Self> {
+    pub(super) fn capture(
+        train: &Train,
+        driver: Option<i32>,
+        controlled_carriage: Option<usize>,
+    ) -> Option<Self> {
         if train.derailed
             || train.portable_definition().is_some()
             || !super::build_limits::train_impacts_enabled()
@@ -62,6 +67,7 @@ impl Step {
         Some(Self {
             train_id: train.id,
             driver,
+            controlled_carriage,
             before: train
                 .carriages
                 .iter()
@@ -84,6 +90,10 @@ impl Step {
             if length(movement) <= MIN_SPEED {
                 continue;
             }
+            let controller = self
+                .driver
+                .filter(|_| self.controlled_carriage == Some(car));
+            let mut fatal = false;
             collider::grounded_train_contacts(world, &carriage.blocks, before, after, |body| {
                 let Some(view) = body.view() else { return };
                 if Some(body.id()) == self.driver
@@ -102,7 +112,12 @@ impl Step {
                 if !struck.insert(body.id()) {
                     return;
                 }
-                body.hurt(DAMAGE, damage);
+                // Test the effect of real damage, not the nominal amount before
+                // armor, immunity or a surviving totem.
+                let alive =
+                    controller.is_some() && driving::health(body).is_some_and(|hp| hp > 0.0);
+                let hurt = body.hurt(DAMAGE, damage);
+                fatal |= alive && hurt && driving::health(body) == Some(0.0);
                 body.change(&EntityChange {
                     mask: SET_MOTION,
                     motion,
@@ -119,6 +134,9 @@ impl Step {
                     );
                 }
             });
+            if fatal && let Some(player) = controller {
+                driving::award_roadkill(world, player);
+            }
         }
     }
 }

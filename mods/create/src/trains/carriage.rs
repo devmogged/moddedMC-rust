@@ -531,7 +531,7 @@ impl Train {
         self.derailed = true;
         self.stopped_at = None;
         if let Some(schedule) = self.schedule.as_mut() {
-            schedule.clear_reservations();
+            schedule.interrupt_navigation();
         }
     }
 

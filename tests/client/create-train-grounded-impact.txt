@@ -84,6 +84,11 @@ cmd data get entity TestClient Health
 expect following entity data: 20(?:\.0+)?f$
 client look_at {"pos":[10.5,152.8,1.5]}
 client screenshot {"name":"grounded-player-before-train-arrives"}
+cmd summon minecraft:iron_golem 2.5 151 1.5 {Tags:["fatal_carriage_contact"],Health:1.0f,OnGround:1b,NoAI:1b,Silent:1b,PersistenceRequired:1b}
+cmd data get entity @e[tag=fatal_carriage_contact,limit=1] Health
+expect following entity data: 1(?:\.0+)?f$
+cmd execute if entity @a[name=Builder,advancements={create:train_roadkill=false}] if entity @a[name=TestClient,advancements={create:train_roadkill=false}] run say neither_player_started_with_credit
+expect neither_player_started_with_credit$
 bot Builder use 11 151 2 south
 tick 5
 bot Builder input forward
@@ -97,5 +102,8 @@ cmd data get entity Builder Health
 expect following entity data: 20(?:\.0+)?f$
 client assert_sound {"id":"minecraft:entity.player.attack.crit","since_tick":0}
 client screenshot {"name":"grounded-player-after-moving-train-contact"}
+tick 25
+cmd execute unless entity @e[tag=fatal_carriage_contact] if entity @a[name=Builder,advancements={create:train_roadkill=true}] if entity @a[name=TestClient,advancements={create:train_roadkill=false}] run say only_controlling_player_earned_roadkill
+expect only_controlling_player_earned_roadkill$
 client assert_no_render_errors
 stop
