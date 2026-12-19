@@ -232,11 +232,11 @@ pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
 }
 
 pub fn close_archive_readers() {
-    let roots = ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .clone();
+    let roots = {
+        let mut guard = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.by_namespace = BTreeMap::new();
+        guard.all.clone()
+    };
     for root in roots {
         if let AssetRoot::Mmc(archive) = root {
             archive.close_reader();
