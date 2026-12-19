@@ -81,22 +81,23 @@ fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
 }
 
-fn acquire_target(
+pub(crate) fn acquire_target(
     world: World<'_>,
     player: Entity<'_>,
     view: EntityView,
     eyes: f64,
+    sight: f64,
 ) -> Option<[u8; 16]> {
     let entities = entities::require().ok()?;
     let mobs = mobs::require().ok()?;
     let eye = [view.position[0], view.position[1] + eyes, view.position[2]];
     let direction = look(view.yaw, view.pitch);
-    let far = std::array::from_fn(|i| eye[i] + direction[i] * SIGHT);
+    let far = std::array::from_fn(|i| eye[i] + direction[i] * sight);
     // The release centers its candidate scan on the traced endpoint, not on
     // the shooter. The SDK currently offers collision-based rather than
     // distinct visual-shape clipping; these differ on some mod geometry.
     let sight_end = world.clip_colliders(eye, far)?.location.0;
-    let margin = SIGHT + 15.5;
+    let margin = sight + 15.5;
     entities
         .entities_matching(
             world,
@@ -156,7 +157,7 @@ pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseRe
     };
     let enchantments = enchantments(&before);
     let position = origin(view, eyes, width, click.main_hand);
-    let target = acquire_target(click.world, entity, view, eyes);
+    let target = acquire_target(click.world, entity, view, eyes, SIGHT);
     let headings: &[f32] = if enchantments.triple {
         &[0., -50., 50.]
     } else {
