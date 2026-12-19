@@ -171,10 +171,13 @@ fn stage_automatic_craft(
             fastnbt::to_bytes(&stack.nbt()).ok()
         })
         .collect::<Option<Vec<_>>>()?;
-    let result =
+    let matched =
         crate::crafter::match_automation_recipe(world, recipe.width, recipe.height, &grid)?;
-    if result.recipe.id.as_deref() != Some(recipe.id.as_str())
-        || result.recipe.serializer != recipe.serializer
+    let result = matched.placement;
+    if !recipe.matches_source(
+        matched.vanilla_source_id.as_deref(),
+        result.recipe.id.as_deref(),
+    ) || result.recipe.serializer != recipe.serializer
     {
         return None;
     }
@@ -433,9 +436,16 @@ pub(crate) fn load(
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
+    let mut explicit_ids = HashSet::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
     for (path, bytes) in resources.recipe_files(include)? {
+        if let Some(path) = path
+            .strip_prefix("minecraft:recipe/")
+            .and_then(|path| path.strip_suffix(".json"))
+        {
+            explicit_ids.insert(format!("minecraft:{path}"));
+        }
         conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;
@@ -481,6 +491,19 @@ pub(crate) fn load(
             // recipe must stay reachable when a recycling tag also covers it.
             "create:crushing" if raw.is_tag_input() => crushing_tags.push(raw),
             _ => book.add(raw, &mut values),
+        }
+    }
+    for entry in crate::crafter::automation_catalog().into_iter().flatten() {
+        if !explicit_ids.contains(&entry.recipe.id)
+            && let Some(recipe) = AutomaticCraft::vanilla_catalog(entry)
+            && !tag_api.contains(
+                "recipe_serializer",
+                "create:automation_ignore",
+                &recipe.serializer,
+            )
+            && let Some(route) = automatic_craft_route(&recipe)
+        {
+            book.auto_basin.push((route, recipe));
         }
     }
     for raw in crushing_tags {

@@ -11,6 +11,7 @@ pub(crate) const MAX_GRID_SIDE: usize = 9;
 pub(super) struct AutomaticCraft {
     pub id: String,
     pub serializer: String,
+    pub from_vanilla_catalog: bool,
     pub shaped: bool,
     pub width: u8,
     pub height: u8,
@@ -20,6 +21,78 @@ pub(super) struct AutomaticCraft {
 }
 
 impl AutomaticCraft {
+    pub(super) fn matches_source(&self, vanilla: Option<&str>, selected: Option<&str>) -> bool {
+        if self.from_vanilla_catalog {
+            vanilla == Some(&self.id)
+        } else {
+            vanilla.is_none()
+                && selected.is_some_and(|id| {
+                    !id.starts_with("moddedmc:generated_crafting/") && id == self.id
+                })
+        }
+    }
+
+    pub(super) fn vanilla_catalog(
+        entry: moddedmc_api::crafting::RecipeCatalogEntry,
+    ) -> Option<Self> {
+        use moddedmc_api::crafting::RecipeKind;
+        let recipe = entry.recipe;
+        if recipe.kind != RecipeKind::Crafting
+            || entry.output.is_none()
+            || !recipe.id.starts_with("minecraft:")
+            || recipe.id.ends_with("_manual_only")
+            || !(1..=9).contains(&recipe.ingredients.len())
+        {
+            return None;
+        }
+        let shaped = recipe.shape.is_some();
+        let size = recipe.ingredients.len();
+        let (width, height) = recipe
+            .shape
+            .unwrap_or((size.min(3) as u8, size.div_ceil(3) as u8));
+        if !(1..=3).contains(&width)
+            || !(1..=3).contains(&height)
+            || (shaped && usize::from(width) * usize::from(height) != size)
+        {
+            return None;
+        }
+        let mut cells: Vec<_> = recipe
+            .ingredients
+            .into_iter()
+            .map(|cell| cell.map(|items| items.into_iter().collect::<HashSet<_>>()))
+            .collect();
+        if cells.iter().flatten().any(HashSet::is_empty) {
+            return None;
+        }
+        // The SDK normalizes alternative order. It proves identity for singletons,
+        // but is not authority for Java's ordered equality of multi-item alternatives.
+        let square_compression = if !matches!(size, 4 | 9)
+            || cells.iter().any(|cell| cell.is_none() || *cell != cells[0])
+        {
+            Some(false)
+        } else if cells[0].as_ref()?.len() == 1 {
+            Some(true)
+        } else {
+            None
+        };
+        cells.resize(usize::from(width) * usize::from(height), None);
+        Some(Self {
+            id: recipe.id,
+            from_vanilla_catalog: true,
+            serializer: if shaped {
+                "minecraft:crafting_shaped"
+            } else {
+                "minecraft:crafting_shapeless"
+            }
+            .into(),
+            shaped,
+            width,
+            height,
+            cells,
+            square_compression,
+        })
+    }
+
     pub(super) fn parse(
         path: &str,
         bytes: &[u8],
@@ -92,6 +165,7 @@ impl AutomaticCraft {
         cells.resize(width * height, None);
         Some(Self {
             id: format!("{namespace}:{path}"),
+            from_vanilla_catalog: false,
             serializer: serializer.into(),
             shaped,
             width: width as u8,
@@ -221,6 +295,26 @@ impl MechanicalRecipe {
 #[cfg(test)]
 mod automation_tests {
     use super::*;
+
+    #[test]
+    fn automation_proves_origin_before_same_id_can_debit() {
+        let mut tags = |_: &str| Vec::new();
+        let id = "minecraft:orange_dye_from_red_yellow";
+        let synthetic = "moddedmc:generated_crafting/v2/opaque";
+        let mut recipe = AutomaticCraft::parse(
+            "minecraft:recipe/orange_dye_from_red_yellow.json",
+            br#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:red_dye","minecraft:yellow_dye"]}"#,
+            &mut tags,
+        ).unwrap();
+        assert!(recipe.matches_source(None, Some(id)));
+        assert!(!recipe.matches_source(Some(id), Some(synthetic)));
+        assert!(!recipe.matches_source(None, Some(synthetic)));
+        recipe.from_vanilla_catalog = true;
+        assert!(recipe.matches_source(Some(id), Some(synthetic)));
+        assert!(!recipe.matches_source(None, Some(id)));
+        assert!(!recipe.matches_source(Some("minecraft:another_recipe"), Some(id)));
+        assert!(!recipe.matches_source(None, Some(synthetic)));
+    }
 
     #[test]
     fn automation_keeps_shape_holes_and_exact_compression_operands() {
