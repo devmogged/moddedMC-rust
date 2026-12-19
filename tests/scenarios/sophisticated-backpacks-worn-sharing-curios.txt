@@ -1,0 +1,55 @@
+# A guest can use a fresh Curios-worn bag before the wearer has opened it.
+mods target/mods/curios.mmc target/mods/sophisticated-backpacks.mmc
+start
+await-all 30 sophisticated_backpacks ready && moddedmc: loaded curios
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd scoreboard objectives add worn_curios dummy
+cmd scoreboard players set curio_paid worn_curios 1
+botstart wearer
+await 20 \[bot\] joined as wearer
+cmd gamemode survival wearer
+cmd tp wearer 1028.5 100 1026.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity wearer hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CurioBag:39}]
+# The accessible accessory has priority over the physical chest slot.
+cmd item replace entity wearer armor.chest with sophisticatedbackpacks:backpack
+bot action curios:open_curios pressed
+wait 0.75
+bot inventory-click 36 shift-left
+wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 No items were found on player wearer && clear wearer sophisticatedbackpacks:copper_backpack 0
+botstart guest
+await 20 \[bot\] joined as guest
+cmd gamemode survival guest
+cmd tp guest 1028.5 100 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+cmd item replace entity guest hotbar.0 with minecraft:emerald[minecraft:custom_data={CurioShare:17}] 5
+wait 1.5
+bot expect entity minecraft:player near 1028.5 100 1026.5 within 1 count 1
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 81 minecraft:emerald 5
+bot inventory-click 81 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:emerald 5
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+botselect wearer
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+bot expect inventory-within 8 slot 0 minecraft:emerald 5
+bot inventory-click 0 left
+bot inventory-click 81 left
+await-cmd 10 ^curio_paid has 1 worn_curios$ && execute if data entity wearer Inventory[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CurioShare:17}}}] if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack"}] unless data entity guest Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CurioShare:17}}}] run scoreboard players get curio_paid worn_curios
+botselect guest
+bot quit
+botselect wearer
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

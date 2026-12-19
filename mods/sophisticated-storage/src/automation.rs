@@ -23,6 +23,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     input.require_hopper_transfer()?;
     containers::require_ticking_mixed_item_transfer()?;
     containers::require_guarded_item_debit()?;
+    containers::require_guarded_archive_transfer()?;
     input.require_output()?;
     input.require_output_candidates()?;
     input.require_output_view()
@@ -91,6 +92,8 @@ fn plan_inventory(
     let storage = storage(state)?;
     if crate::double_chests::is_double(state)
         || crate::packing::is_packed_bytes(entity)
+        // A single-cell producer cannot settle the linked archive atomically.
+        || crate::linked_storage::has_marker(entity)
         || compression::blocks_fallback(entity)
     {
         return None;
@@ -163,7 +166,8 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     }
     let accept = || {
         let api = API.get()?;
-        let storage = storage(offer.state)?;
+        let container = container(offer.world, offer.position, offer.state)?;
+        let storage = container.storage;
         if !shulkers::accepts(storage, offer.stack) {
             return None;
         }
@@ -171,14 +175,14 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         if info.count != 1 {
             return None;
         }
-        let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
         if compression::blocks_fallback(&container.snapshot.nbt) {
             if !compression::active(storage, inventory.entity_data()) {
                 return None;
             }
             let width = compression::width(inventory.entity_data())?;
-            let slot = compression::quote_offer(offer.world, &mut inventory, offer.stack)
+            let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
+            let slot = compression::quote_offer(offer.world, &mut inventory, base, offer.stack)
                 .map(|(slot, _)| slot)
                 .or_else(|| {
                     let limit = stack_limit(
@@ -228,16 +232,18 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
             return None;
         }
         if slot < compression::width(inventory.entity_data())? {
+            let base =
+                crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
             let preview;
             let expected = match take.expected {
                 Some(item) => item,
                 None => {
-                    let stacks = compression::output_stacks(take.world, &inventory)?;
+                    let stacks = compression::output_stacks(take.world, &inventory, base)?;
                     preview = crate::limited::remainder(stacks.get(slot)?.as_deref()?, 1)?;
                     &preview
                 }
             };
-            let item = compression::quote_take(take.world, &mut inventory, slot, expected)?;
+            let item = compression::quote_take(take.world, &mut inventory, base, slot, expected)?;
             return (take.expected.is_none()
                 || hopper.is_some()
                     && persist(take.world, &container, inventory, slot, hopper, false)?)
@@ -298,7 +304,8 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
             return;
         }
         let width = compression::width(inventory.entity_data()).unwrap_or(0) as u32;
-        if let Some(stacks) = compression::output_stacks(query.world, &inventory) {
+        let base = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+        if let Some(stacks) = compression::output_stacks(query.world, &inventory, base) {
             for (index, _) in stacks.iter().enumerate().filter(|(_, slot)| slot.is_some()) {
                 emit(index as u32);
             }
@@ -335,7 +342,9 @@ fn output_page(
             let width = compression::width(inventory.entity_data())?;
             let covered = (end as usize).min(width).saturating_sub(start as usize);
             if covered != 0 {
-                if let Some(projected) = compression::output_stacks(query.world, &inventory) {
+                let base =
+                    crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+                if let Some(projected) = compression::output_stacks(query.world, &inventory, base) {
                     stacks[..covered]
                         .clone_from_slice(&projected[start as usize..start as usize + covered]);
                 } else {
@@ -381,10 +390,16 @@ fn controller_containers(
         .map_or_else(Vec::new, |(controller_pos, root)| {
             controller::network(world, controller_pos, &root.nbt)
         });
+    let mut shared_banks = std::collections::BTreeSet::new();
     positions
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
-        .filter(|container| !compression::blocks_fallback(&container.snapshot.nbt))
+        .filter(move |container| {
+            !compression::blocks_fallback(&container.snapshot.nbt)
+                && container
+                    .shared_bank_id()
+                    .is_none_or(|id| shared_banks.insert(id))
+        })
 }
 
 fn controller_slot(
@@ -563,6 +578,12 @@ fn compare_transfer(
     let Some(request) = hopper else {
         return container.commit(world, inventory);
     };
+    if container.shared_bank_id().is_some() {
+        // The ordinary native move settles the exact receiver and the
+        // canonical archive, using the physical member as an unchanged guard.
+        // Destructive Void transfers need a separate explicit archive edit.
+        return !voided && container.commit_shared_native(world, inventory, request.into());
+    }
     let api = if voided {
         containers::require_guarded_item_debit()
     } else {

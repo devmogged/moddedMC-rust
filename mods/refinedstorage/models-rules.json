@@ -1,5 +1,6 @@
 {
   "refinedstorage:*controller": {
+    "domain": "enum",
     "states": ["energy_type=off", "energy_type=nearly_off", "energy_type=nearly_on", "energy_type=on"],
     "item_range": {
       "property": "refinedstorage:controller_energy_level",
@@ -15,5 +16,5 @@
       }
     }
   },
-  "refinedstorage:*network_transmitter": ["state=inactive", "state=error", "state=active"]
+  "refinedstorage:*network_transmitter": {"domain": "enum", "states": ["state=inactive", "state=error", "state=active"]}
 }

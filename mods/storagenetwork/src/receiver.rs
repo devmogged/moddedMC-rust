@@ -303,8 +303,8 @@ fn seeds(root: &Address) -> Vec<Address> {
     sites
 }
 
-pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    if events.is_empty() && !tick.is_multiple_of(20) {
+pub fn tick(api: Runtime, world: World<'_>, refresh: bool, events: &[ContentEvent]) {
+    if events.is_empty() && !refresh {
         return;
     }
     let Some(dimension) = world.dimension_id() else {
@@ -337,9 +337,7 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
                 positions.remove(&event.position);
             }
         }
-        tick.is_multiple_of(20)
-            .then(|| index.pending.remove(dimension))
-            .flatten()
+        refresh.then(|| index.pending.remove(dimension)).flatten()
     };
     for pos in due.into_iter().flatten() {
         if let Some(root) = at(api, world, pos)

@@ -7,7 +7,12 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-use moddedmc_api::{Pos, RegistrationError, Registry, abi, content::World, services};
+use fastnbt::Value;
+use moddedmc_api::{
+    Pos, RegistrationError, Registry, abi,
+    content::{EntitySnapshot, World},
+    services,
+};
 
 type Offer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
 
@@ -106,6 +111,10 @@ pub(crate) fn present(world: World<'_>, pos: Pos) -> bool {
     at(world, pos).is_some()
 }
 
+pub(crate) fn accepts_state(state: u32) -> bool {
+    handler(state).is_some()
+}
+
 unsafe extern "C" fn receive(ctx: *mut std::ffi::c_void, _: u64, bytes: abi::Str) {
     // SAFETY: ctx and bytes are live for this synchronous callback.
     unsafe { (*ctx.cast::<Vec<u8>>()).extend_from_slice(bytes.bytes()) };
@@ -128,9 +137,29 @@ pub(crate) fn insert(
     if !std::ptr::fn_addr_eq(offer, current) {
         return Some(0);
     }
-    let Some(bytes) = item.bytes() else {
+    let Some((accepted, next)) = propose(offer, &snapshot, face, &item.item) else {
         return Some(0);
     };
+    if simulate || world.compare_entity(pos, &snapshot, &next) {
+        Some(accepted)
+    } else {
+        Some(0)
+    }
+}
+
+/// Stage one item admission against the exact destination snapshot. The
+/// caller can include this pure proposal in a transaction with its source.
+pub(crate) fn prepare(snapshot: &EntitySnapshot, face: u8, item: &Value) -> Option<(i32, Vec<u8>)> {
+    propose(handler(snapshot.state)?, snapshot, face, item)
+}
+
+fn propose(
+    offer: Offer,
+    snapshot: &EntitySnapshot,
+    face: u8,
+    item: &Value,
+) -> Option<(i32, Vec<u8>)> {
+    let bytes = fastnbt::to_bytes(item).ok()?;
     let mut next = Vec::<u8>::new();
     let sink = abi::Sink {
         ctx: (&raw mut next).cast(),
@@ -145,15 +174,7 @@ pub(crate) fn insert(
             sink,
         )
     };
-    let Ok(accepted) = i32::try_from(accepted) else {
-        return Some(0);
-    };
-    if accepted <= 0 || accepted > crate::belt_inventory::count(&item.item) || next.is_empty() {
-        return Some(0);
-    }
-    if simulate || world.compare_entity(pos, &snapshot, &next) {
-        Some(accepted)
-    } else {
-        Some(0)
-    }
+    let accepted = i32::try_from(accepted).ok()?;
+    (accepted > 0 && accepted <= crate::belt_inventory::count(item) && !next.is_empty())
+        .then_some((accepted, next))
 }

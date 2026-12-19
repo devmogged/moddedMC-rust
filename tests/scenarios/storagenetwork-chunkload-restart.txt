@@ -25,28 +25,23 @@ expect Storage cable upgrade installed
 bot use 1026 100 1027
 wait 1
 expect Storage cable upgrade installed
-cmd clear tester storagenetwork:chunkload_upgrade 0
-expect No items were found
+await-cmd 10 No items were found && clear tester storagenetwork:chunkload_upgrade 0
 cmd tp tester 2048.5 200 2048.5
 cmd forceload remove 1024 1024
 bot quit
 wait 12
-cmd execute if loaded 1026 100 1027
-expect ^Test passed$
+await-cmd 10 ^Test passed$ && execute if loaded 1026 100 1027
 cmd item replace block 1026 100 1028 container.0 with minecraft:diamond 8
 wait 5
-cmd data get block 1028 100 1026 Items[0].count
-expect following block data: 8\b
+await-cmd 10 following block data: 8\b && data get block 1028 100 1026 Items[0].count
 stop
 start
 # No player or forceload command: bootstrap hint must reload the saved cable.
 await-cmd 60 ^Test passed$ && execute if loaded 1026 100 1027
-cmd data get block 1028 100 1026 Items[0].count
-expect following block data: 8\b
+await-cmd 10 following block data: 8\b && data get block 1028 100 1026 Items[0].count
 cmd item replace block 1026 100 1028 container.0 with minecraft:diamond 4
 wait 5
-cmd data get block 1028 100 1026 Items[0].count
-expect following block data: 12\b
+await-cmd 10 following block data: 12\b && data get block 1028 100 1026 Items[0].count
 botstart tester
 wait 3
 cmd tp tester 1026.5 100 1029.5
@@ -59,8 +54,7 @@ bot inventory-close
 cmd tp tester 2048.5 200 2048.5
 bot quit
 wait 12
-cmd execute if loaded 1026 100 1027
-expect ^Test passed$
+await-cmd 10 ^Test passed$ && execute if loaded 1026 100 1027
 # Remove the entire cable and its remaining upgrade; the lease must be dropped.
 cmd setblock 1026 100 1027 minecraft:air
 await-cmd 60 ^Test passed$ && execute unless loaded 1026 100 1027

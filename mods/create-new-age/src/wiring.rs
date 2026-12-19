@@ -316,16 +316,21 @@ pub fn register(
             map_color: None,
         },
     )?;
-    let light_properties: Vec<_> = (0..=15)
-        .flat_map(|level| {
-            ["inert", "pull"].map(move |mode| format!("light_level={level},mode={mode}"))
+    let light_properties: Vec<_> = crate::release_models::light_level_domain::VALUES
+        .into_iter()
+        .map(|value| {
+            let selector = crate::release_models::light_level_domain::property(value)?;
+            Some(["inert", "pull"].map(|mode| (format!("{selector},mode={mode}"), selector, value)))
         })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .into_iter()
+        .flatten()
         .collect();
     let light_states: Vec<_> = light_properties
         .iter()
-        .map(|properties| {
+        .map(|(properties, level, _)| {
             // Mode affects energy transfer only. The release selects art by light level.
-            let (level, _) = properties.split_once(',')?;
             Some(State {
                 properties,
                 // Keep the release's nonoccluding, nonreplaceable physics.
@@ -353,7 +358,7 @@ pub fn register(
     )?;
     let exact_light_shape = light_shape();
     let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for (index, properties) in light_properties.iter().enumerate() {
+    for (properties, _, value) in &light_properties {
         let selector = format!("{LIGHT}[{properties}]");
         content.set_state_shapes(
             registry,
@@ -362,7 +367,7 @@ pub fn register(
             &exact_light_shape,
             None,
         )?;
-        light.set_emission(registry, &selector, (index / 2) as u8)?;
+        light.set_emission(registry, &selector, *value)?;
     }
     content.set_block_material(
         registry,
@@ -726,14 +731,17 @@ fn light_states() -> Option<&'static LightStates> {
         let mut by_state = HashMap::with_capacity(32);
         let mut inert = [None; 16];
         let mut pull = [None; 16];
-        for level in 0..16usize {
-            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=inert]")) {
+        for level in crate::release_models::light_level_domain::VALUES {
+            let Some(property) = crate::release_models::light_level_domain::property(level) else {
+                continue;
+            };
+            if let Some(id) = content.state(&format!("{LIGHT}[{property},mode=inert]")) {
                 by_state.insert(id, false);
-                inert[level] = Some(id);
+                inert[usize::from(level)] = Some(id);
             }
-            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=pull]")) {
+            if let Some(id) = content.state(&format!("{LIGHT}[{property},mode=pull]")) {
                 by_state.insert(id, true);
-                pull[level] = Some(id);
+                pull[usize::from(level)] = Some(id);
             }
         }
         LightStates {

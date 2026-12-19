@@ -32,8 +32,6 @@ use super::{
 };
 use crate::{DISPLAYS, ENTITIES, door_control::DoorControl, offset};
 
-// The stock driver's straight throttle is three quarters of train top speed.
-const MANUAL_SPEED_SCALE: f64 = 0.75;
 const ARRIVAL_EPSILON: f64 = 1.0e-6;
 const SWITCH_UPDATE_INTERVAL: u64 = 10;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
@@ -48,6 +46,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     mobs.require_extension(MobsExtension::Taming)?;
     mobs.require_extension(MobsExtension::Advancements)?;
     super::handcar_collision::require()?;
+    super::impact::require()?;
     relocation::require()?;
     let _ = INPUT.set(mobs);
     Ok(())
@@ -62,8 +61,14 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 #[derive(Default)]
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
+    impact_contacts: super::impact::Contacts,
     stations: HashMap<Selection, Pos>,
     station_names: HashMap<Selection, String>,
+    dock_outputs: HashSet<Pos>,
+    last_template_flush: Option<u64>,
+    station_template_docks: HashMap<i32, Selection>,
+    pub(super) station_template_changed: bool,
+    pub(super) retry_station_templates: bool,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -76,6 +81,7 @@ pub(crate) struct TrainRuntime {
     switch_requests: switches::SwitchRequests,
     relocations: HashMap<i32, relocation::Session>,
     leashed_seat_uses: HashMap<i32, (i32, usize, [i32; 3], Pos)>,
+    mounted_world_contacts: HashSet<crate::mounted_contacts::Owner>,
 }
 
 struct Driver {
@@ -470,6 +476,21 @@ impl TrainRuntime {
             message(player, "Select a track to relocate the train");
         }
         true
+    }
+
+    pub(super) fn station_template_docks_changed(&mut self) -> bool {
+        let docks = || {
+            self.loaded_trains()
+                .iter()
+                .filter_map(|train| train.dock().map(|dock| (train.id, dock)))
+        };
+        let changed = self.station_template_docks.len() != docks().count()
+            || docks().any(|(id, dock)| self.station_template_docks.get(&id) != Some(dock));
+        if changed {
+            let current = docks().map(|(id, dock)| (id, dock.clone())).collect();
+            self.station_template_docks = current;
+        }
+        changed
     }
 
     pub(super) fn loaded_trains(&self) -> &[Train] {
@@ -876,6 +897,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
+                schedule.signal_wait_seconds = 0;
                 schedule.clear_reservations();
                 station::write(world, &data)
             });
@@ -1037,6 +1059,7 @@ impl TrainRuntime {
         if !self.flush_dock_cargo(world) {
             return false;
         }
+        self.impact_contacts.begin_tick(time);
         // A selection is a live gesture, not a saved train capability.
         // Drop it when the player disconnects, switches away from the wrench,
         // or the selected carriage moves before the next click.
@@ -1096,10 +1119,23 @@ impl TrainRuntime {
                     .collect(),
             );
         }
+        for &position in self.stations.values() {
+            self.station_template_changed |= station::collect_landed_templates(
+                world,
+                position,
+                content,
+                time,
+                &mut self.last_template_flush,
+            );
+        }
         let Some(trains) = self.trains.as_mut() else {
             return false;
         };
+        for carriage in trains.iter_mut().flat_map(|train| &mut train.carriages) {
+            carriage.prepare_mounted_world_actors();
+        }
         let mut moved = Vec::new();
+        let mut impact_steps = Vec::new();
         let mut dirty = Vec::new();
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
@@ -1233,6 +1269,15 @@ impl TrainRuntime {
                     driver.update_horn(world, train);
                 }
                 let fuel_before = train.fuel_ticks;
+                let impact_step = if driver.speed != 0.0
+                    || keys.is_some_and(|keys| {
+                        keys & (PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD | PLAYER_INPUT_JUMP)
+                            != 0
+                    }) {
+                    super::impact::Step::capture(train, Some(driver.player))
+                } else {
+                    None
+                };
                 if let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
                     && tick_driver(
                         world,
@@ -1250,6 +1295,7 @@ impl TrainRuntime {
                         switches::request_from_train(&mut self.switch_requests, network, train);
                     }
                     moved.push(*id);
+                    impact_steps.extend(impact_step);
                     dirty.push(*id);
                 } else if train.fuel_ticks != fuel_before {
                     dirty.push(*id);
@@ -1261,9 +1307,12 @@ impl TrainRuntime {
             });
             if scheduled && let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
             {
-                let parked = super::schedule::ParkedRouteCosts::snapshot(network, trains, |id| {
-                    self.drivers.contains_key(&id)
-                });
+                let traffic = super::schedule::RouteTrafficCosts::snapshot(
+                    network,
+                    trains,
+                    |id| self.drivers.contains_key(&id),
+                    &self.schedules,
+                );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
                     .filter_map(|train| train.dock().map(|dock| (dock.clone(), train.id)))
@@ -1290,7 +1339,7 @@ impl TrainRuntime {
                         train,
                         super::schedule::NamedRouteTraffic {
                             docks: &docks,
-                            endpoints: &parked,
+                            endpoints: &traffic,
                         },
                     ) || runner.prepare_mail(world, content, time, network, train);
                     let available = train
@@ -1308,8 +1357,9 @@ impl TrainRuntime {
                         .as_ref()
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
+                    let impact_step = super::impact::Step::capture(train, None);
                     let (mut changed, travelled) = runner.tick(
-                        world, content, time, network, signals, train, available, station, &parked,
+                        world, content, time, network, signals, train, available, station, &traffic,
                     );
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
@@ -1337,6 +1387,7 @@ impl TrainRuntime {
                     }
                     if travelled {
                         moved.push(train.id);
+                        impact_steps.extend(impact_step);
                         if automatic_switches {
                             switches::request_from_train(&mut self.switch_requests, network, train);
                         }
@@ -1460,6 +1511,28 @@ impl TrainRuntime {
             }
             train.move_operator(world);
         }
+        let mut mounted_contacts = HashSet::new();
+        for train in trains.iter_mut() {
+            let mut changed = false;
+            for (index, carriage) in train.carriages.iter_mut().enumerate() {
+                let owner = crate::mounted_contacts::Owner::TrainCarriage(train.id, index);
+                let (owns_contact, actor_changed) =
+                    carriage.tick_mounted_world_actors(world, owner, train.derailed);
+                if owns_contact {
+                    mounted_contacts.insert(owner);
+                }
+                changed |= actor_changed;
+            }
+            if changed {
+                dirty.push(train.id);
+            }
+        }
+        // Coupling, disassembly, relocation, and unloaded carriages must not
+        // leave a receiver powered by an actor which no longer owns it.
+        for owner in self.mounted_world_contacts.difference(&mounted_contacts) {
+            crate::mounted_contacts::clear_owner(world, *owner);
+        }
+        self.mounted_world_contacts = mounted_contacts;
         if !dirty.is_empty()
             && !station::save_running_trains(
                 world,
@@ -1484,6 +1557,14 @@ impl TrainRuntime {
             self.schedules.clear();
             return false;
         }
+        if !impact_steps.is_empty() {
+            let mut struck = HashSet::new();
+            for step in impact_steps {
+                if let Some(train) = trains.iter().find(|train| train.id == step.train_id) {
+                    step.resolve(world, train, &mut self.impact_contacts, &mut struck, time);
+                }
+            }
+        }
         if let Some(entities) = ENTITIES.get() {
             for player in crash_players {
                 entities.with_entity(world, player, |player| {
@@ -1494,6 +1575,31 @@ impl TrainRuntime {
         for (point, power) in crash_effects {
             if let Some(power) = power {
                 super::handcar_collision::explode(world, point, power);
+            }
+        }
+        // Notify after the dock state has been saved. A comparator looks up
+        // that same authoritative state; approach/path claims never power it.
+        if reload || !dirty.is_empty() || events.iter().any(|event| event.reason == content::LOADED)
+        {
+            let occupied: HashSet<_> = trains
+                .iter()
+                .filter_map(|train| self.stations.get(train.dock()?).copied())
+                .collect();
+            let changes: Vec<_> = self
+                .dock_outputs
+                .symmetric_difference(&occupied)
+                .copied()
+                .collect();
+            for position in changes {
+                // Remember the last notification for an unloaded station.
+                // Its subsequent LOADED event retries against the current dock owner.
+                if world.update_comparator_output(position) {
+                    if occupied.contains(&position) {
+                        self.dock_outputs.insert(position);
+                    } else {
+                        self.dock_outputs.remove(&position);
+                    }
+                }
             }
         }
         // The released train checks its station periodically and on arrival.
@@ -1600,6 +1706,24 @@ impl TrainRuntime {
     }
 }
 
+/// Released manual control applies the current itinerary throttle to the
+/// configured straight limit, then caps it by the cab's local turn/slow limit.
+fn manual_speed_cap(straight: f64, turn: Option<f64>, throttle: f64, slow: bool) -> f64 {
+    let cap = turn.unwrap_or(straight) * if slow { 0.25 } else { 1.0 };
+    cap.min(straight * throttle)
+}
+
+#[cfg(test)]
+#[test]
+fn manual_motion_caps_curves_reverse_and_carried_throttle_independently() {
+    assert_eq!(manual_speed_cap(0.0, Some(0.5), 1.0, false), 0.0);
+    assert_eq!(manual_speed_cap(0.5, None, 0.5, false), 0.25);
+    assert_eq!(manual_speed_cap(0.125, Some(0.25), 1.0, false), 0.125);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, false), 0.5);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 1.0, true), 0.125);
+    assert_eq!(manual_speed_cap(2.0, Some(0.5), 0.03125, true), 0.0625);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn tick_driver(
     world: World<'_>,
@@ -1648,10 +1772,17 @@ fn tick_driver(
     } else {
         driver.forward
     };
-    let on_turn = [train.end_wheel(true), train.end_wheel(false)]
+    // The cab follows its own carriage's leading and trailing edges. A trailer
+    // still in the bend does not keep a different cab at the turn limit.
+    let on_turn = train.carriages.get(driver.carriage).is_some_and(|cab| {
+        [
+            cab.wheels.first().and_then(|wheels| wheels.first()),
+            cab.wheels.last().and_then(|wheels| wheels.last()),
+        ]
         .into_iter()
         .flatten()
-        .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()));
+        .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()))
+    });
     if throttle != 0.0 {
         fuel::burn(train, !forward);
     }
@@ -1665,18 +1796,19 @@ fn tick_driver(
             vehicle.exhaust_driver(player, driver.speed);
         });
     }
-    let mut top_speed = if on_turn {
-        fuel::speed_limit(train, true)
-    } else {
-        fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE
-    };
-    if driver
+    let straight = fuel::speed_limit(train, false) * super::build_limits::manual_speed_modifier();
+    let slow = driver
         .remote
-        .map_or(throttle < 0.0, |remote| remote.input.slow)
-    {
-        top_speed *= 0.25;
+        .map_or(throttle * cab_sign < 0.0, |remote| remote.input.slow);
+    let top_speed = manual_speed_cap(
+        straight,
+        on_turn.then(|| fuel::speed_limit(train, true)),
+        train.throttle,
+        slow,
+    );
+    if slow {
         driver.reversing =
-            driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed <= 0.0;
+            driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed * cab_sign <= 0.0;
     }
     let braking_distance = fuel::braking_distance(train, driver.speed);
     let stop = if jump {
@@ -1760,7 +1892,7 @@ fn tick_driver(
         target = 0.0;
     }
     if let Some((_, distance)) = buffer {
-        let slowdown = fuel::speed_limit(train, false) * MANUAL_SPEED_SCALE * distance / 10.0;
+        let slowdown = straight * distance / 10.0;
         if distance < 10.0 && slowdown < driver.speed.abs() {
             driver.speed += (slowdown - driver.speed.abs()) * 0.5 * driver.speed.signum();
         } else if distance <= braking_distance {

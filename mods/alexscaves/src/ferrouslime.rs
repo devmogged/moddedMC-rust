@@ -13,8 +13,6 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::magnet::MAGNETIZING;
-
 pub(crate) const ID: &str = "alexscaves:ferrouslime";
 const MELEE: u64 = 1;
 const FORM: u64 = 2;
@@ -182,7 +180,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs.on_death(registry, ID, death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;
     let fx = effects::require().map_err(missing)?;
-    fx.on_effect(registry, ID, |_, _, effect, _, _| effect != MAGNETIZING)?;
+    fx.on_effect(registry, ID, crate::mob_catalog::effect_allowed)?;
     fx.mob_sounds(
         registry,
         ID,

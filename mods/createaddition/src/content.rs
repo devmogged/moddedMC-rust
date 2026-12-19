@@ -102,74 +102,21 @@ impl Mod for CreateAddition {
             ),
         ]))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-        for (
-            source,
-            flowing,
-            bucket,
-            name,
-            model,
-            still_texture,
-            flow_texture,
-            viscosity,
-            density,
-        ) in [
-            (
-                "createaddition:seed_oil",
-                "createaddition:flowing_seed_oil",
-                "createaddition:seed_oil_bucket",
-                "Bucket of Seed Oil",
-                "createaddition:item/seed_oil_bucket",
-                "createaddition:fluid/seed_oil_still",
-                "createaddition:fluid/seed_oil_flow",
-                2000,
-                1400,
-            ),
-            (
-                "createaddition:bioethanol",
-                "createaddition:flowing_bioethanol",
-                "createaddition:bioethanol_bucket",
-                "Bucket of Biofuel",
-                "createaddition:item/bioethanol_bucket",
-                "createaddition:fluid/bioethanol_still",
-                "createaddition:fluid/bioethanol_flow",
-                2500,
-                1600,
-            ),
-        ] {
+        for (fluid, _, model, display_name) in crate::release_fluids::RELEASE_FLUIDS {
             DEFAULTS
                 .get()
                 .ok_or(RegistrationError::InvalidDefinition)?
                 .add_item(
                     registry,
                     &Item {
-                        id: bucket,
-                        display_name: name,
+                        id: fluid.bucket,
+                        display_name,
                         carrier: "minecraft:paper",
                         model,
                     },
                     &bucket_defaults,
                 )?;
-            native_fluids.register(
-                registry,
-                moddedmc_api::fluid_world::NativeFluidDefinition {
-                    source,
-                    flowing,
-                    block: source,
-                    bucket,
-                    still_texture,
-                    flow_texture,
-                    properties: moddedmc_api::fluid_world::NativeFluidProperties {
-                        viscosity,
-                        density,
-                        blast_resistance: 100.0,
-                        tint_rgb: 0xffffff,
-                        tick_delay: 15,
-                        level_decrease: 2,
-                        slope_find_distance: 6,
-                        source_conversion: false,
-                    },
-                },
-            )?;
+            native_fluids.register(registry, fluid)?;
         }
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:paper".into())),

@@ -11,12 +11,26 @@
       },
       "sha256": "ec62df9922ffcbbf450b5bb79f7442bd9609d6ef196b9391df560ed58b02df97"
     },
+    "fluids": {
+      "path": "src/release_fluids.rs",
+      "rules": {
+        "fluids-rules.json": "32210bc748fc8042b5c68f22df6caeed6234248cff1e1ddb82f706dea106fd31"
+      },
+      "sha256": "80bd4fc53fbbbc3be841372318e3d35013481a8b6ee082cd24cb849234f1d54f"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
         "machine-rules.json": "0bd733cd2ebad332a8b83346d55368992aed488088ccdba6bbbf0432e8c802b9"
       },
       "sha256": "1f4333133b015e406543611b2634516f2b30141c949bb402f0268804afacced3"
+    },
+    "models": {
+      "path": "src/release_models.rs",
+      "rules": {
+        "models-rules.json": "eced309a35eb05e0ce109274cf70eba988b7d0a0160fd7757e05ba0f703187cf"
+      },
+      "sha256": "af6747b6def9b04a0354adbf0dc8414e3b12041df2ed84791527abc9d68e7d99"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
@@ -28,9 +42,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "6dde5b8d0065986ca3e8bf22729e2fc23edb9bc947da61b46e0f4779fa641425"
+        "settings-rules.json": "ea5e38e49d608f373647ef1a37fe969387639fd092ad3ac004343c17c51444cf"
       },
-      "sha256": "d19e4ae14327be102e59429f54ea8785c791d5518f487e1b6281d58b5567f9bf"
+      "sha256": "730b1b84c5b67d523107b8806703566afbe28a5e645926e4ddd22e452ccbd7a8"
     }
   },
   "package": "create",

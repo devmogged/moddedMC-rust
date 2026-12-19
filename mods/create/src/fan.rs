@@ -29,7 +29,7 @@ const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 2
 const FAN_ROTATION_ARGMAX: f32 = 256.0;
 const FAN_DISTANCE: usize = 20;
 const FAN_PROCESSING_TIME: i32 = 150;
-const FAN_BLOCK_CHECK_RATE: u8 = 30;
+pub(crate) const FAN_BLOCK_CHECK_RATE: u8 = 30;
 const ENTITY_SEARCH_COOLDOWN: u8 = 5;
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -358,6 +358,66 @@ fn find_max_depth(shape: &[CollisionBox], face: u8) -> Option<f64> {
     Some(max_depth)
 }
 
+fn flow_limit(
+    world: World<'_>,
+    range: f32,
+    face: u8,
+    positions: &[Pos],
+    selectors: &[String],
+    transparent: &HashSet<String>,
+) -> f32 {
+    for (i, (&pos, selector)) in positions.iter().zip(selectors).enumerate() {
+        if transparent.contains(selector.split('[').next().unwrap_or_default()) {
+            continue;
+        }
+        let Some(shape) = world.collision_shape(pos) else {
+            return i as f32;
+        };
+        if matches!(shape.as_slice(), [one] if one.min == [0.0; 3] && one.max == [1.0; 3]) {
+            return i as f32;
+        }
+        if let Some(depth) = find_max_depth(&shape, face) {
+            return range.min(i as f32 + depth as f32 + 1.0 / 32.0);
+        }
+    }
+    range
+}
+
+/// A Chute inherits the fan's transparent blocks and partial-shape obstruction rule.
+pub(crate) fn chute_pull_limit(world: World<'_>, origin: Pos, range: f32) -> f32 {
+    const BELOW: u8 = 0;
+    let len = range.ceil() as usize;
+    let positions: [Pos; 3] = std::array::from_fn(|i| offset(origin, [0, -(i as i32 + 1), 0]));
+    let Some(positions) = positions.get(..len) else {
+        return 0.0;
+    };
+    let (Some(content), Some(resources)) = (CONTENT.get(), RESOURCES.get()) else {
+        return 0.0;
+    };
+    let mut states = [UNLOADED_STATE; 3];
+    world.read(positions, &mut states[..len]);
+    let selectors = states[..len]
+        .iter()
+        .map(|&state| content.describe_state(state).unwrap_or_default())
+        .collect::<Vec<_>>();
+    let mut cache = CATALYSTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refresh_catalysts(&mut cache, resources.generation());
+    cache.as_ref().map_or(0.0, |cat| {
+        flow_limit(world, range, BELOW, positions, &selectors, &cat.transparent)
+    })
+}
+
+fn refresh_catalysts(cache: &mut Option<Catalysts>, generation: u64) {
+    if cache
+        .as_ref()
+        .is_none_or(|cache| cache.generation != generation)
+    {
+        *cache = Catalysts::load(generation);
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AirCurrent {
     origin: Pos,
@@ -391,25 +451,14 @@ impl AirCurrent {
                     .unwrap_or_default()
             })
             .collect::<Vec<_>>();
-        let mut distance = range;
-        for i in 0..len {
-            let id = selectors[i].split('[').next().unwrap_or_default();
-            if catalysts.transparent.contains(id) {
-                continue;
-            }
-            let Some(shape) = world.collision_shape(positions[i]) else {
-                distance = i as f32;
-                break;
-            };
-            if matches!(shape.as_slice(), [one] if one.min == [0.0; 3] && one.max == [1.0; 3]) {
-                distance = i as f32;
-                break;
-            }
-            if let Some(depth) = find_max_depth(&shape, face) {
-                distance = range.min(i as f32 + depth as f32 + 1.0 / 32.0);
-                break;
-            }
-        }
+        let distance = flow_limit(
+            world,
+            range,
+            face,
+            &positions[..len],
+            &selectors,
+            &catalysts.transparent,
+        );
         let pushing = speed.is_sign_positive() == positive(face);
         let mut types: Vec<_> = selectors[..distance.ceil() as usize]
             .iter()
@@ -748,12 +797,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let mut catalysts = CATALYSTS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if catalysts
-        .as_ref()
-        .is_none_or(|cache| cache.generation != resources.generation())
-    {
-        *catalysts = Catalysts::load(resources.generation());
-    }
+    refresh_catalysts(&mut catalysts, resources.generation());
     let Some(catalysts) = catalysts.as_ref() else {
         return;
     };

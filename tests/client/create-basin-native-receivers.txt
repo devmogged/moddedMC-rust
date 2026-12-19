@@ -1,0 +1,119 @@
+# Two separate Survival lines take actual Basin products into a Chute and into a powered Millstone.
+seed 12345
+area -8 144 -8 16 161 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 148 -8 16 158 12 minecraft:air
+cmd fill -8 147 -8 16 147 12 minecraft:smooth_stone
+cmd fill -8 148 -8 16 148 12 minecraft:smooth_stone
+cmd fill 4 148 -1 6 148 1 minecraft:air
+cmd setblock 4 150 2 create:basin
+cmd setblock 5 149 2 create:chute
+cmd setblock 6 150 2 minecraft:redstone_block
+cmd setblock 5 150 2 create:andesite_funnel[facing=east,extracting=false,powered=true,waterlogged=false]
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 9 150 2 create:basin
+cmd setblock 10 149 2 create:millstone
+cmd setblock 9 152 2 create:mechanical_press[facing=east]
+cmd setblock 8 152 2 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 3 151 2 128
+cmd kinetics 8 152 2 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:andesite 0
+expect No items were found
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+tick 90
+cmd execute if block 4 150 2 create:basin[facing=down] if data block 4 150 2 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 5 149 2 Item.id
+expect ^Test passed$
+cmd setblock 5 150 2 create:andesite_funnel[facing=north,extracting=false,powered=true,waterlogged=false]
+tick 30
+cmd execute if block 4 150 2 create:basin[facing=east] if block 5 150 2 create:andesite_funnel[facing=north,extracting=false,powered=true,waterlogged=false] if data block 5 149 2 Item{id:"create:andesite_alloy",count:1} unless data block 4 150 2 OutputItems.Items[0] unless data block 4 150 2 Overflow[0]
+expect ^Test passed$
+cmd setblock 5 148 2 minecraft:barrel
+tick 80
+cmd execute if data block 5 148 2 Items[{id:"create:andesite_alloy",count:1}] unless data block 5 149 2 Item.id unless data block 5 148 2 Items[1]
+expect ^Test passed$
+cmd tp TestClient 5.5 148 0.5
+client look_at {"pos":[5.5,148.42,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,148,2]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:andesite_alloy"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"basin-chute-single-alloy-in-barrel","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+tick 10
+cmd clear TestClient create:andesite_alloy 0
+expect Found 1 matching item
+cmd execute unless data block 5 148 2 Items[0] unless data block 5 149 2 Item.id
+expect ^Test passed$
+cmd tp TestClient 9.5 150 0.5
+cmd item replace entity TestClient hotbar.0 with minecraft:lava_bucket
+client look_at {"pos":[9.5,150.68,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,2]}
+client-step 5 use
+tick 20
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute if data block 9 150 2 InputTanks[0].TankContent.Fluid{id:"minecraft:lava",amount:1000}
+expect ^Test passed$
+cmd tp TestClient 9.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:flint 2
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 9.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:flint 0
+expect No items were found
+cmd tp TestClient 9.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:gravel 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 9.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:gravel 0
+expect No items were found
+tick 100
+cmd execute if block 9 150 2 create:basin[facing=east] if data block 9 150 2 InputTanks[0].TankContent.Fluid{id:"minecraft:lava",amount:900} if data block 10 149 2 InputInventory.Items[{id:"minecraft:andesite",count:1}] unless data block 10 149 2 OutputInventory.Items[0] unless data block 9 150 2 Overflow[0]
+expect ^Test passed$
+cmd setblock 10 148 2 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 10 148 2 128
+tick 150
+cmd execute if data block 10 149 2 OutputInventory.Items[{id:"minecraft:cobblestone",count:1}] unless data block 10 149 2 InputInventory.Items[0]
+expect ^Test passed$
+cmd tp TestClient 10.5 149 0.5
+client look_at {"pos":[10.5,149.42,2.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 1 matching item
+cmd execute unless data block 10 149 2 OutputInventory.Items[0] unless data block 9 150 2 Overflow[0]
+expect ^Test passed$
+client screenshot {"name":"basin-millstone-paid-cobblestone","hide_hud":false}
+client assert_no_render_errors
+stop

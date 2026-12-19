@@ -1,0 +1,67 @@
+# A value of 16 is a strict squared-distance threshold, not sixteen blocks.
+seed 47
+area -8 145 -8 12 158 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/storagenetwork-network-settings.toml storagenetwork/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 10 149 10 minecraft:stone
+cmd fill -6 150 -6 10 155 10 minecraft:air
+cmd setworldspawn 4 150 2
+cmd setblock 4 150 4 storagenetwork:master
+cmd setblock 5 150 4 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 6 150 4 minecraft:barrel
+cmd item replace block 6 150 4 container.0 with minecraft:lapis_lazuli 3
+client join
+client wait_chunks
+client wait_resource_pack
+cmd item replace entity TestClient hotbar.0 with storagenetwork:inventory_remote
+cmd item replace entity TestClient hotbar.1 with storagenetwork:crafting_remote
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,150.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+client hotbar_select {"slot":1}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect moddedmc:data
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":-45}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client screenshot {"name":"remote-refused-beyond-configured-range"}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":-55}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client screenshot {"name":"remote-open-inside-configured-range"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_chunks
+client wait_resource_pack
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":-45}
+client hotbar_select {"slot":1}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":-55}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/title","equals":"Crafting Remote"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

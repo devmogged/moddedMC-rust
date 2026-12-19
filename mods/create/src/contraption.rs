@@ -383,6 +383,14 @@ pub struct Blocks {
     breakers: Vec<BlockBreakingMovementBehaviour>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
+    #[serde(
+        default,
+        alias = "LinearContacts",
+        skip_serializing_if = "crate::mounted_contacts::Actors::is_empty"
+    )]
+    moving_contacts: crate::mounted_contacts::Actors,
     #[serde(
         default,
         skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
@@ -414,7 +422,53 @@ fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     Some(occupied)
 }
 
+/// Create's released landing can displace a normal liquid; it only carries
+/// the source-water state into a SimpleWaterloggedBlock. Keep the existing
+/// conservative refusal for solids, flooded blocks and existing entities.
+fn landing_in_vanilla_liquid(world: World<'_>, position: Pos, expected: u32) -> Option<bool> {
+    let fluid = moddedmc_api::fluid_world::require()
+        .ok()?
+        .inspect(world, position)?;
+    let id = fluid.fluid.as_deref()?;
+    if fluid.state != expected
+        || !fluid.liquid_block
+        || fluid.waterlogged
+        || fluid.blocks_motion
+        || !matches!(
+            id,
+            "minecraft:water"
+                | "minecraft:flowing_water"
+                | "minecraft:lava"
+                | "minecraft:flowing_lava"
+        )
+        || !world.collision_shape(position)?.is_empty()
+        || world.block_movement_properties(position)?.has_block_entity
+    {
+        return None;
+    }
+    Some(fluid.source && id == "minecraft:water")
+}
+
 impl Blocks {
+    /// Travel snapshots persist actors without replacing the carriage's cargo.
+    pub(crate) fn copy_mounted_world_actor_state(&mut self, source: &Self) {
+        self.moving_contacts.clone_from(&source.moving_contacts);
+        self.bell_actors.clone_from(&source.bell_actors);
+    }
+
+    pub(crate) fn tick_moving_contacts(
+        &mut self,
+        world: World<'_>,
+        owner: crate::mounted_contacts::Owner,
+        frame: Frame,
+        cancelled: bool,
+    ) -> bool {
+        let mut contacts = std::mem::take(&mut self.moving_contacts);
+        let changed = contacts.tick(world, owner, self, frame, cancelled);
+        self.moving_contacts = contacts;
+        changed
+    }
+
     pub(crate) fn tick_bells(
         &mut self,
         world: World<'_>,
@@ -433,6 +487,14 @@ impl Blocks {
             elevator,
             &self.disabled_actors,
         )
+    }
+
+    pub(crate) fn tick_dispensing(&mut self, world: World<'_>, before: Frame, after: Frame) {
+        let mut actors = std::mem::take(&mut self.dispensing_actors);
+        for actor in &mut actors {
+            actor.tick(world, self, before, after);
+        }
+        self.dispensing_actors = actors;
     }
 
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
@@ -460,7 +522,7 @@ impl Blocks {
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
-        let (mut stalled, storage_changed) =
+        let (mut stalled, mut storage_changed) =
             crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
@@ -469,9 +531,11 @@ impl Blocks {
             }
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
-                drill::Tick::Broke(blocks) => {
-                    for (pos, drops) in blocks {
-                        self.collect_or_drop_items(world, pos, drops);
+                drill::Tick::Broke { drops, settling } => {
+                    stalled |= settling;
+                    storage_changed |= settling;
+                    for (pos, drops) in drops {
+                        storage_changed |= self.collect_or_drop_items(world, pos, drops);
                     }
                 }
                 drill::Tick::Travel => {}
@@ -523,8 +587,16 @@ impl Blocks {
         }
     }
 
-    fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
-        let Some(stacks) = STACKS.get() else { return };
+    fn collect_or_drop_items(
+        &mut self,
+        world: World<'_>,
+        position: Pos,
+        drops: Vec<Vec<u8>>,
+    ) -> bool {
+        let Some(stacks) = STACKS.get() else {
+            return false;
+        };
+        let mut stored = false;
         let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
         for drop in drops {
             let Some(info) = stacks.info(&drop) else {
@@ -534,6 +606,7 @@ impl Blocks {
                 continue;
             };
             let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
+            stored |= remaining < info.count as i32;
             if remaining == info.count as i32 {
                 stacks.spawn(world, at, [0.0; 3], &drop);
             } else if remaining > 0
@@ -542,6 +615,7 @@ impl Blocks {
                 stacks.spawn(world, at, [0.0; 3], &rest);
             }
         }
+        stored
     }
 
     pub(crate) fn insert_mounted_items(
@@ -1012,6 +1086,7 @@ impl Blocks {
     ) -> Option<()> {
         let mut moving_doors = Vec::new();
         self.disabled_actors = Default::default();
+        self.dispensing_actors.clear();
         for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
@@ -1111,6 +1186,10 @@ impl Blocks {
                 || entry.name == crate::fluids::cei_lantern::ID
             {
                 block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
+            } else if crate::mounted_dispensing::is_dispensing_storage(&entry.name) {
+                block.nbt = Some(crate::mounted_dispensing::capture(world, position, entry)?);
+                self.dispensing_actors
+                    .push(crate::mounted_dispensing::Actor::new(index as u32));
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -1370,6 +1449,7 @@ impl Blocks {
         };
         let mut tilted_doors = Vec::new();
         let mut addon_settlements = Vec::new();
+        let mut liquid_landing = false;
         let Some((mut place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
@@ -1377,13 +1457,12 @@ impl Blocks {
                 let entry = self.palette.get(block.palette_index())?;
                 let waterlog = entry.can_waterlog_on_placement();
                 let air = checks.is_air(previous);
-                if !air
-                    && (!waterlog
-                        || CONTENT.get()?.describe_state(previous)?.split('[').next()
-                            != Some("minecraft:water"))
-                {
-                    return None;
-                }
+                let still_water = if air {
+                    false
+                } else {
+                    liquid_landing = true;
+                    landing_in_vanilla_liquid(world, position, previous)?
+                };
                 if tank_runtime::is_tank_id(&entry.name) {
                     let (state, data) = tanks.remove(&position)?;
                     return Some((
@@ -1457,10 +1536,9 @@ impl Blocks {
                     state.properties.insert("powered".into(), "false".into());
                 }
                 if waterlog {
-                    let wet = !air && world.fluid_id(position)? == "minecraft:water";
                     state
                         .properties
-                        .insert("waterlogged".into(), wet.to_string());
+                        .insert("waterlogged".into(), still_water.to_string());
                 }
                 let mut flags = content::UPDATE_ALL;
                 if sliding_door::is_door(&entry.name) {
@@ -1541,7 +1619,21 @@ impl Blocks {
         // Cargo NBT remains aligned with the prefix; auxiliary cells have no
         // block entities and are never restored by the loop below.
         place.extend_from_slice(auxiliary);
-        if world.write_with_neighbor_shapes(&place) != place.len() {
+        // Keep the air-only hot path unchanged. For a liquid landing,
+        // re-read all actual cells after planning shapes and spawning glue;
+        // never feed an observed stale destination to the ordered writer.
+        let unchanged = |cells: &[Pos], expected: &[u32]| {
+            if cells.is_empty() {
+                return true;
+            }
+            let mut current = vec![UNLOADED_STATE; cells.len()];
+            world.read(cells, &mut current) && current == expected
+        };
+        if (liquid_landing
+            && !(unchanged(&positions, &destination)
+                && unchanged(&auxiliary_positions, &auxiliary_before)))
+            || world.write_with_neighbor_shapes(&place) != place.len()
+        {
             for id in glue_placed {
                 glue::discard(world, id);
             }
@@ -3122,7 +3214,9 @@ impl PaletteEntry {
     }
 
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace" || self.is_simple_mounted_storage()
+        self.name == "minecraft:furnace"
+            || self.is_simple_mounted_storage()
+            || crate::mounted_dispensing::is_dispensing_storage(&self.name)
     }
 }
 

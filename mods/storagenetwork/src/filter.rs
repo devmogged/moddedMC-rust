@@ -518,7 +518,7 @@ impl Filter {
         }
     }
 
-    pub fn interval(&self) -> u64 {
+    pub fn interval(&self, base: u64) -> u64 {
         let speeds = self
             .upgrades
             .iter()
@@ -530,9 +530,9 @@ impl Filter {
             .filter(|upgrade| upgrade.id == Upgrade::Slow.id())
             .count();
         if speeds > 0 {
-            30 / (speeds as u64 + 1)
+            (base / (speeds as u64 + 1)).max(1)
         } else {
-            30 * (slows as u64 + 1)
+            base * (slows as u64 + 1)
         }
     }
 
@@ -1212,6 +1212,7 @@ fn upgrade_slots_preserve_legacy_contents_and_reject_overfull_stacks() {
     });
     let mut root = Compound::from([(KEY.into(), saved)]);
     let mut rack = Filter::decode(BLOCK, &root).unwrap();
+    assert_eq!(rack.interval(90), 180);
     let marked = fastnbt::nbt!({"id": "storagenetwork:speed_upgrade", "count": 4,
         "components": {"minecraft:custom_data": {"Marker": 47}}});
     let speed = Stack::parse(&fastnbt::to_bytes(&marked).unwrap()).unwrap();
@@ -1219,7 +1220,9 @@ fn upgrade_slots_preserve_legacy_contents_and_reject_overfull_stacks() {
     assert!(!rack.install(Some(3), &speed));
     rack.encode(&mut root).unwrap();
     let cable = Filter::decode(BLOCK, &root).unwrap();
-    assert_eq!(cable.interval(), 15);
+    assert_eq!(cable.interval(30), 15);
+    assert_eq!(cable.interval(90), 45);
+    assert_eq!(cable.interval(1), 1);
     assert!(cable.upgrade(1).is_none());
     let drops = Filter::contents(BLOCK, &fastnbt::to_bytes(&root).unwrap()).unwrap();
     assert_eq!(drops.len(), 2);

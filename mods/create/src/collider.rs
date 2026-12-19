@@ -118,11 +118,19 @@ impl Frame {
         std::array::from_fn(|i| from_pivot[i] + self.origin[i] + 0.5)
     }
 
+    pub(crate) fn to_world_direction(self, direction: [f64; 3]) -> [f64; 3] {
+        self.rotation.transform(direction)
+    }
+
     fn bounds(self, collider: Collider) -> Collider {
         Collider::from_center(
             self.to_world(collider.center()),
             self.rotation.project_extents(collider.extents()),
         )
+    }
+
+    pub(crate) fn displacement_to(self, after: Self) -> [f64; 3] {
+        std::array::from_fn(|i| after.origin[i] - self.origin[i])
     }
 }
 
@@ -192,6 +200,13 @@ impl Collider {
         Self {
             min: self.min.map(|n| n - by),
             max: self.max.map(|n| n + by),
+        }
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
+            max: std::array::from_fn(|i| self.max[i].max(other.max[i])),
         }
     }
 }
@@ -378,6 +393,73 @@ fn supported_in_frame(body: Collider, frame: Frame, colliders: &[Collider]) -> b
     })
 }
 
+/// Visit grounded living bodies hit during one real carriage step. Reuse the
+/// contraption shapes and continuous contact solver, not the rendered model or
+/// the broad-phase bounds as a hit test. Position confirmation comes from the
+/// host for both players and mobs.
+pub(crate) fn grounded_train_contacts(
+    world: World<'_>,
+    blocks: &Blocks,
+    before: Frame,
+    after: Frame,
+    mut contact: impl FnMut(moddedmc_api::entities::Entity<'_>),
+) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let colliders: Vec<_> = blocks.colliders().collect();
+    let Some(local) = colliders.iter().copied().reduce(Collider::union) else {
+        return;
+    };
+    let query = before.bounds(local).union(after.bounds(local)).inflate(2.0);
+    for id in entities.entities_matching(
+        world,
+        query.min,
+        query.max,
+        -1,
+        ENTITY_HANGING | ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED | ENTITY_PASSENGER,
+    ) {
+        entities.with_entity(world, id, |entity| {
+            let Some(view) = entity.view() else { return };
+            if !view.on_ground
+                || view.kind & ENTITY_LIVING == 0
+                || entity.flags() & ENTITY_ALIVE == 0
+            {
+                return;
+            }
+            let Some(body) = entity.body() else { return };
+            let body = Collider {
+                min: body.min,
+                max: body.max,
+            };
+            let center = body.center();
+            let start = before.to_local(center);
+            let end = after.to_local(std::array::from_fn(|i| center[i] + view.motion[i]));
+            let contact_at = |frame: Frame, center, motion| {
+                collide_many(
+                    Collider::from_center(center, body.extents()).inflate(ENTITY_BOUNDS_EPSILON),
+                    frame.rotation.inverse(),
+                    &colliders,
+                    motion,
+                    0.0,
+                )
+            };
+            let swept = contact_at(before, start, std::array::from_fn(|i| end[i] - start[i]));
+            let final_overlap = contact_at(after, end, [0.0; 3]);
+            let standing = supported_in_frame(body, before, &colliders);
+            let horizontal =
+                |displacement: [f64; 3]| displacement[0] != 0.0 || displacement[2] != 0.0;
+            if !standing
+                && (swept.time < 1.0
+                    || horizontal(swept.displacement)
+                    || horizontal(final_overlap.displacement))
+            {
+                contact(entity);
+            }
+        });
+    }
+}
+
 pub fn collide_entities(
     world: World<'_>,
     blocks: &mut Blocks,
@@ -422,6 +504,7 @@ pub fn collide_rotating(
 
 fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
     blocks.harvest(world, before, after);
+    blocks.tick_dispensing(world, before, after);
     for local in blocks.seats() {
         let point = seat::position(local);
         seat::move_carrier(world, before.to_world(point), after.to_world(point));

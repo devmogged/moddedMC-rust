@@ -18,7 +18,6 @@ use std::{
 };
 
 const ID: &str = "storagenetwork:drawer";
-const POLL_TICKS: i64 = 10; // ConfigRegistry.drawerPollInterval default in 1.13.2.
 const WHITE: u32 = 0xffffff;
 const FIXED: u8 = 8;
 
@@ -57,10 +56,11 @@ pub(super) fn mark(world: World<'_>, site: Pos) {
 
 pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let world_id = world.id();
+    let interval = crate::settings::active().drawer_poll;
     let poll = world
         .game_time()
-        .unwrap_or((tick % POLL_TICKS as u64) as i64)
-        .rem_euclid(POLL_TICKS)
+        .unwrap_or((tick % interval as u64) as i64)
+        .rem_euclid(interval)
         == 0;
     if !poll && events.is_empty() && !HAS_CHANGES.load(Ordering::Acquire) {
         return;
@@ -202,9 +202,12 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
 fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Stack, bool)> {
     let (policy, snap) = filter::load_snapshot(world, site, ID)?;
     let (block, face) = blocks::kind(api.content, snap.state)?;
-    if block.id != ID || !matches!(face, 2..=5) {
+    if block.id != ID {
         return None;
     }
+    // Older saves could record a vertical hit face. Keep that state readable
+    // without rewriting the save; use the released block's default north front.
+    let face = if matches!(face, 2..=5) { face } else { 2 };
     let ghost = policy.patterns.into_iter().next()?;
     let front = neighbor(site, face)?;
     let crosses_chunk = (site.x >> 4, site.z >> 4) != (front.x >> 4, front.z >> 4);

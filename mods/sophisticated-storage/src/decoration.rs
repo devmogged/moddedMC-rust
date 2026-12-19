@@ -184,9 +184,10 @@ fn accepted(slot: usize, raw: &[u8]) -> Option<bool> {
     let stack = decode_stack(raw)?;
     let id = filters::item_id(&stack)?;
     Some(match slot {
-        // Scope: Storage's own registered base and tiered containers.
+        // Optional Backpacks workpiece is matched by exact item ID; no hard dependency.
         0 => {
             id == PAINTBRUSH
+                || id == sleeping::ITEM
                 || barrel_material_brush::simple_holder_item(id)
                 || blocks::STORAGE.iter().any(|block| block.id == id)
         }
@@ -523,22 +524,80 @@ fn material_result(
     };
     Some((item, material_payment(inv.entity_data(), samples, costs)?))
 }
+// The shared table selection survives workpiece changes. Sleeping Upgrades do
+// not accept material or accent inputs: parked samples must remain untouched.
+mod sleeping {
+    use super::*;
+
+    pub(super) const ITEM: &str = "sophisticatedbackpacks:sleeping_upgrade";
+    const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
+    const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
+    // The Backpacks port uses the same default when it unfolds an unpainted bag.
+    pub(super) const DEFAULT_COLOR: i32 = 7_308_696;
+
+    pub(super) fn color(item: &Compound) -> Option<i32> {
+        let data = barrel_material::custom(item)?;
+        if data.is_some_and(|d| d.contains_key(DEPLOYMENT)) {
+            return None;
+        }
+        match data.and_then(|d| d.get(COLOR)) {
+            None => Some(DEFAULT_COLOR),
+            Some(Value::Int(rgb)) => Some(rgb & 0x00ff_ffff),
+            _ => None,
+        }
+    }
+
+    pub(super) fn finish(
+        mut item: Compound,
+        selection: [i32; 2],
+        credit: [u8; 3],
+        stock: [u32; 3],
+    ) -> Option<(Compound, ResultPayment)> {
+        let quote =
+            decoration_parts::single_main(color(&item)?, selection[0], credit, stock).ok()?;
+        let components = compound_at_mut(&mut item, "components")?;
+        components.remove("!minecraft:custom_data");
+        compound_at_mut(components, CUSTOM)?.insert(COLOR.into(), Value::Int(quote.colors[0]));
+        Some((item, ResultPayment::Dye(quote)))
+    }
+}
+
+fn sleeping_workpiece(inv: &Inventory) -> Option<Compound> {
+    let (_, raw) = inv.preview(0)?;
+    let stack = decode_stack(&raw)?;
+    (filters::item_id(&stack)? == sleeping::ITEM).then_some(stack)
+}
+
+fn table_stock(inv: &Inventory) -> [u32; 3] {
+    std::array::from_fn(|i| {
+        inv.preview(i + 1)
+            .filter(|(_, dye)| accepted(i + 1, dye) == Some(true))
+            .map_or(0, |(count, _)| count)
+    })
+}
+
 fn preview(inv: &Inventory) -> Option<(Compound, ResultPayment)> {
     let (_, source) = inv.preview(0)?;
     if accepted(0, &source) != Some(true) {
         return None;
     }
     let mut item = decode_stack(&source)?;
-    let faces = face_mode(inv.entity_data())?;
-    let samples = material_samples(inv, faces)?;
-    if faces || samples[0].is_some() {
-        return material_result(inv, item, samples, faces);
+    let id = filters::item_id(&item)?;
+    let is_sleeping = id == sleeping::ITEM;
+    if !is_sleeping {
+        let faces = face_mode(inv.entity_data())?;
+        let samples = material_samples(inv, faces)?;
+        if faces || samples[0].is_some() {
+            return material_result(inv, item, samples, faces);
+        }
     }
     let credit = array(inv.entity_data(), CREDIT, [0; 3])?;
     let credit = credit.map(|n| u8::try_from(n).unwrap_or(u8::MAX));
-    let before = item_colors(&item)?;
     let selected = colors(inv.entity_data(), SELECTION)?;
-    let id = filters::item_id(&item)?;
+    if is_sleeping {
+        return sleeping::finish(item, selected, credit, table_stock(inv));
+    }
+    let before = item_colors(&item)?;
     let brush = id == PAINTBRUSH;
     if !brush
         && (barrel_material_brush::simple_holder_item(id)
@@ -550,12 +609,7 @@ fn preview(inv: &Inventory) -> Option<(Compound, ResultPayment)> {
     let plan = if brush {
         program_brush(before, selected, credit)?
     } else {
-        let stock = std::array::from_fn(|i| {
-            inv.preview(i + 1)
-                .filter(|(_, dye)| accepted(i + 1, dye) == Some(true))
-                .map_or(0, |(count, _)| count)
-        });
-        decoration_parts::plan(before, selected, [true; 2], credit, stock).ok()?
+        decoration_parts::plan(before, selected, [true; 2], credit, table_stock(inv)).ok()?
     };
     tint_item(&mut item, plan.colors)?;
     if brush {
@@ -630,7 +684,13 @@ fn projection(inv: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
             "Edit individual barrel faces"
         },
     )?);
-    if faces {
+    if let Some(item) = sleeping_workpiece(inv) {
+        out[FACE_MODE] = None;
+        out[ACCENT..ACCENT + DYES.len()].fill(None);
+        if sleeping::color(&item).is_none() {
+            out[MAIN..MAIN + DYES.len()].fill(None);
+        }
+    } else if faces {
         out[MAIN..MAIN + DYES.len()].fill(None);
         out[ACCENT..ACCENT + DYES.len()].fill(None);
         let mask = face_mask(inv.entity_data())?;
@@ -953,11 +1013,17 @@ pub(crate) fn action(
         if quick || !cursor.is_empty() {
             return None;
         }
+        let sleeping = sleeping_workpiece(&inv);
+        if let Some(item) = &sleeping
+            && (!(MAIN..MAIN + DYES.len()).contains(&slot) || sleeping::color(item).is_none())
+        {
+            return None;
+        }
         if slot == FACE_MODE {
             let mode = face_mode(inv.entity_data())?;
             inv.entity_data_mut()
                 .insert(FACE_MODE_DATA.into(), Value::Byte(i8::from(!mode)));
-        } else if face_mode(inv.entity_data())? {
+        } else if sleeping.is_none() && face_mode(inv.entity_data())? {
             let face = slot.checked_sub(MAIN).filter(|&i| i < FACE_INDICES.len())?;
             let mut mask = face_mask(inv.entity_data())?;
             mask ^= 1 << face;
@@ -1109,6 +1175,67 @@ fn result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bed_workpiece(data: Compound) -> Compound {
+        Compound::from([
+            ("id".into(), Value::String(sleeping::ITEM.into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([
+                    ("minecraft:item_name".into(), Value::String("keep".into())),
+                    (CUSTOM.into(), Value::Compound(data)),
+                ])),
+            ),
+        ])
+    }
+
+    #[test]
+    fn sleeping_upgrade_pays_all_24_parts_on_main_and_preserves_its_components() {
+        let item = bed_workpiece(Compound::from([("Marker".into(), Value::Int(42701))]));
+        assert_eq!(accepted(0, &cooking::bytes(&item).unwrap()), Some(true));
+        assert_eq!(material_slot_count(&item), 0);
+        let (actual, ResultPayment::Dye(plan)) =
+            sleeping::finish(item.clone(), [0x00ff00, 0xff0000], [0; 3], [0, 1, 0]).unwrap()
+        else {
+            panic!("expected a paid tint");
+        };
+        let mut want = item.clone();
+        compound_at_mut(compound_at_mut(&mut want, "components").unwrap(), CUSTOM)
+            .unwrap()
+            .insert(
+                "sophisticatedbackpacks:sleeping_bag_color".into(),
+                Value::Int(0x00ff00),
+            );
+        assert_eq!(actual, want);
+        assert_eq!(plan.colors, [0x00ff00, NO_TINT]);
+        assert_eq!(plan.parts, [0, 24, 0]);
+        assert_eq!(plan.dye_items, [0, 1, 0]);
+        assert_eq!(plan.remaining_credit, [0; 3]);
+        assert!(sleeping::finish(actual, [0x00ff00, 0], [0; 3], [1; 3]).is_none());
+        assert!(sleeping::finish(item.clone(), [NO_TINT, 1], [0; 3], [1; 3]).is_none());
+        assert!(
+            sleeping::finish(item.clone(), [sleeping::DEFAULT_COLOR, 1], [0; 3], [1; 3]).is_none()
+        );
+        assert!(sleeping::finish(item, [0x00ff00, 1], [0, 23, 0], [1, 0, 1]).is_none());
+    }
+
+    #[test]
+    fn sleeping_upgrade_refuses_deployed_or_malformed_color_without_replacing_state() {
+        for (key, value) in [
+            (
+                "sophisticatedbackpacks:sleeping_bag_deployment",
+                Value::Compound(Compound::new()),
+            ),
+            (
+                "sophisticatedbackpacks:sleeping_bag_color",
+                Value::String("red".into()),
+            ),
+        ] {
+            let item = bed_workpiece(Compound::from([(key.into(), value)]));
+            assert!(sleeping::finish(item, [0xff0000, NO_TINT], [0; 3], [1; 3]).is_none());
+        }
+    }
 
     #[test]
     fn programming_brush_keeps_saved_parts_and_unset_channel_without_dye_debit() {

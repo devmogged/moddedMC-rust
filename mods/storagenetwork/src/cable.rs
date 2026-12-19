@@ -334,7 +334,9 @@ fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableSta
         }
         if blocks::kind(api.content, state[0]).is_some() {
             cable_mask |= 1 << face;
-        } else if api.containers.at(world, at, face ^ 1).is_some() {
+        } else if api.containers.at(world, at, face ^ 1).is_some()
+            && crate::settings::allows_target(api.content, state[0])
+        {
             inventory_mask |= 1 << face;
         }
     }

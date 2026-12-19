@@ -89,6 +89,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         }
         Role::Constructor => {
             let mut state = Constructor::decode(root)?;
+            state.fluid_edit = false;
             if state.scheduling != crate::constructor::Scheduling::RoundRobin {
                 state.index = 0;
             }
@@ -189,6 +190,7 @@ fn apply(
             let mut state = Constructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);
             let current = Constructor::decode(root)?;
+            state.fluid_edit = current.fluid_edit;
             if state.scheduling != crate::constructor::Scheduling::RoundRobin {
                 state.index = 0;
             }

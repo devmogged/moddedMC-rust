@@ -1,0 +1,7 @@
+[trains]
+manualTrainSpeedModifier = 0.125
+
+[trains.trainStats]
+trainTopSpeed = 40
+trainTurningTopSpeed = 15
+trainAcceleration = 40

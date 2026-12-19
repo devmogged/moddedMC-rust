@@ -280,6 +280,7 @@ pub(super) fn decode_track_graph(
 #[derive(Debug, Default)]
 pub(super) struct RailwayData {
     pub graphs: Vec<RailwayGraph>,
+    crossings: std::sync::OnceLock<Vec<super::signal_intersections::Crossing>>,
 }
 
 #[derive(Debug)]
@@ -352,7 +353,15 @@ impl RailwayData {
             }
             graphs.push(RailwayGraph { uuid, color, graph });
         }
-        Ok(Self { graphs })
+        Ok(Self {
+            graphs,
+            ..Self::default()
+        })
+    }
+
+    pub(super) fn crossings(&self) -> &[super::signal_intersections::Crossing] {
+        self.crossings
+            .get_or_init(|| super::signal_intersections::discover(&self.graphs))
     }
 
     pub fn total_nodes(&self) -> usize {

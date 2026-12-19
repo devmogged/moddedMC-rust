@@ -732,11 +732,19 @@ pub fn prepare_update<T>(
 ) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(pos)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let mut drive = Drive::decode(&root)?;
-    let output = apply(&mut drive)?;
-    drive.encode(&mut root)?;
+    let output = edit_drive(&mut root, apply)?;
     let encoded = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, encoded, output))
+}
+
+pub fn edit_drive<T>(
+    root: &mut Compound,
+    apply: impl FnOnce(&mut Drive) -> Option<T>,
+) -> Option<T> {
+    let mut drive = Drive::decode(root)?;
+    let result = apply(&mut drive)?;
+    drive.encode(root)?;
+    Some(result)
 }
 
 /// A disk item's private NBT carries its contents when moved between drives.
@@ -857,11 +865,20 @@ pub fn prepare_block<T>(
 ) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(site)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let mut disk = decode_block(&root, tier)?;
-    let result = apply(&mut disk)?;
-    root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
+    let result = edit_block(&mut root, tier, apply)?;
     let encoded = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, encoded, result))
+}
+
+pub fn edit_block<T>(
+    root: &mut Compound,
+    tier: Tier,
+    apply: impl FnOnce(&mut Disk) -> Option<T>,
+) -> Option<T> {
+    let mut disk = decode_block(root, tier)?;
+    let result = apply(&mut disk)?;
+    root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
+    Some(result)
 }
 
 #[cfg(test)]

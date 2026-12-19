@@ -1,0 +1,72 @@
+# Ordinary and crouched Sugar Staff casts: paid selected stack/cooldown, real
+# moving target contact, owner/exterior exclusion, and independent Hex finale.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1047
+await-cmd 35 ^Test passed$ && execute if loaded 1032 151 1032 if loaded 1044 151 1032
+cmd fill 1025 150 1025 1051 150 1040 minecraft:smooth_quartz
+cmd fill 1025 151 1025 1051 156 1040 minecraft:air
+botstart caster
+await 24 \[bot\] joined as caster
+bot physics manual
+cmd gamemode survival caster
+cmd tp caster 1032.5 151 1032.5
+await 15 \[bot\] teleported to .*1032\.5.*151\.0.*1032\.5
+cmd item replace entity caster hotbar.0 with alexscaves:sugar_staff
+bot hotbar 0
+cmd summon minecraft:cow 1032.5 151 1034.7 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_probe"]}
+cmd summon minecraft:cow 1034.7 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_probe"]}
+cmd summon minecraft:cow 1032.5 151 1039.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["spell_outside"]}
+await-cmd 8 ^Test passed\. Count: 2$ && execute unless entity @e[type=alexscaves:spinning_peppermint] if entity @e[tag=mint_probe,nbt={Health:10f}]
+cmd tick freeze
+bot look 180 0
+bot use-item main
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint,nbt={data:{moddedmc:{native_actor_type:"alexscaves:spinning_peppermint",native_actor_physics:1b}}}]
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+# The opposite pose during the same cooldown cannot spawn a second cast or pay wear.
+bot input sneak
+bot use-item main
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:sugar_staff_hex]
+await-cmd 8 following entity data: 1$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+bot input none
+cmd tick step 42
+wait 2.6
+await-cmd 12 ^Test passed\. Count: 3$ && execute positioned 1032.5 151.729 1032.5 unless entity @e[type=alexscaves:spinning_peppermint,distance=3.10..] if entity @e[type=alexscaves:spinning_peppermint,distance=1.25..3.10]
+await-cmd 8 following entity data: 151\.(?:80[6-9]\d*|81\d*)d$ && data get entity @e[type=alexscaves:spinning_peppermint,limit=1] Pos[1]
+await-cmd 8 ^Test passed\. Count: [12]$ && execute if entity @e[tag=mint_probe,nbt=!{Health:10f}]
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=spell_outside,limit=1] Health
+await-cmd 8 following entity data: 20f$ && data get entity caster Health
+cmd tick step 40
+wait 2.5
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:spinning_peppermint]
+# Only the actual crouching input switches the same paid tool to the ground cast.
+cmd tp caster 1044.5 151 1032.5
+await 15 \[bot\] teleported to .*1044\.5.*151\.0.*1032\.5
+cmd summon minecraft:cow 1045.6 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_early"]}
+cmd summon minecraft:cow 1049.0 151 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["hex_final"]}
+bot input sneak
+bot use-item main
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1044.5 151 1032.5 if entity @e[type=alexscaves:sugar_staff_hex,distance=..0.1]
+await-cmd 8 following entity data: 2$ && data get entity caster Inventory[{Slot:0b}].components."minecraft:damage"
+bot input none
+cmd tick step 5
+wait 0.45
+await-cmd 8 following entity data: 9f$ && data get entity @e[tag=hex_early,limit=1] Health
+cmd tick step 90
+wait 4.9
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=hex_final,limit=1] Health
+# Fresh controlled target enters only at the final damage band; no initial hits.
+cmd tp @e[tag=hex_final,limit=1] 1045.6 151 1032.5
+cmd tick step 2
+wait 0.3
+await-cmd 8 following entity data: 4f$ && data get entity @e[tag=hex_final,limit=1] Health
+await-cmd 8 following entity data: 20f$ && data get entity caster Health
+cmd tick step 5
+wait 0.45
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:sugar_staff_hex]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

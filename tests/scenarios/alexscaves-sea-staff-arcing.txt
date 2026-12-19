@@ -1,0 +1,57 @@
+# Two real Survival casts. An ordinary enhanced lock splashes once. A single
+# Bouncing Bolt rebounds at the nearest other non-allied, non-Deep-One target
+# outside the first impact, never a third link. Registry refusal is not a cast.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:fall_damage false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3712 3712 3743 3743
+await-cmd 30 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3737 129 3734
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_primary"]}
+cmd summon minecraft:cow 3725.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_ally"]}
+cmd summon minecraft:cow 3729.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_secondary"]}
+cmd summon minecraft:cow 3739.0 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["arc_distant"]}
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics on
+cmd gamemode survival diver
+cmd tp diver 3720.5 129 3720.5 0 0
+await 15 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd team add arc_keepers
+cmd team join arc_keepers diver
+cmd team join arc_keepers @e[tag=arc_ally,limit=1]
+cmd item replace entity diver weapon.mainhand with alexscaves:sea_staff[minecraft:custom_data={Marker:728}]
+await-cmd 8 Applied enchantment .*soak_seeking && enchant diver alexscaves:soak_seeking 3
+await-cmd 8 data: 1b$ && data get entity diver OnGround
+bot look 0 0
+bot use-item main
+await 12 \[bot\] (?:entity )?sound: alexscaves:sea_staff_cast
+await-cmd 12 data: 7(?:\.0)?f$ && data get entity @e[tag=arc_primary,limit=1] Health
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=arc_secondary,nbt={Health:10f}] if entity @e[tag=arc_ally,nbt={Health:10f}] if entity @e[tag=arc_distant,nbt={Health:10f}]
+await-cmd 5 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+wait 1
+# This second cast uses the same marked worn staff; the nearer teammate must
+# not take the rebound. A third eligible cow stands well beyond the splash.
+await-cmd 8 Applied enchantment .*bouncing_bolt && enchant diver alexscaves:bouncing_bolt 1
+cmd enchant diver alexscaves:triple_splash 1
+await-cmd 5 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:bouncing_bolt" unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:triple_splash"
+await-cmd 8 data: 1b$ && data get entity diver OnGround
+bot look 0 0
+bot use-item main
+await 12 \[bot\] (?:entity )?sound: alexscaves:sea_staff_cast
+await-cmd 12 data: 4(?:\.0)?f$ && data get entity @e[tag=arc_primary,limit=1] Health
+await-cmd 15 data: 7(?:\.0)?f$ && data get entity @e[tag=arc_secondary,limit=1] Health
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=arc_ally,nbt={Health:10f}] if entity @e[tag=arc_distant,nbt={Health:10f}]
+await-cmd 6 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 6 data: 728$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject-log (?i)panicked|failed to register|runtime error|\[bot\] error
+bot quit
+stop

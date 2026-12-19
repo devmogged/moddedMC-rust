@@ -1,0 +1,27 @@
+# Game world inputs: -Seed 12345
+# A real Toxic Caves seed, no administrative actor summon, spawn egg or
+# biome replacement. A lit floor is the negative before the dark spawn pool.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 2476 2176 2571 2271
+await-cmd 90 ^Test passed$ && execute if biome 2524 -32 2224 alexscaves:toxic_caves if loaded 2476 -32 2176 if loaded 2571 -32 2271
+cmd fill 2476 -33 2176 2571 -33 2271 minecraft:glowstone
+cmd fill 2476 -32 2176 2523 -27 2271 minecraft:air
+cmd fill 2524 -32 2176 2571 -27 2271 minecraft:air
+cmd fill 2476 -26 2176 2571 -24 2271 minecraft:air
+cmd fill 2476 -23 2176 2571 -23 2271 minecraft:deepslate
+botstart explorer
+await 30 \[bot\] joined as explorer
+cmd gamemode creative explorer
+cmd tp explorer 2524.5 -32 2224.5
+await 25 \[bot\] teleported to .*2524\.5.*2224\.5
+cmd gamerule minecraft:spawn_mobs true
+wait 8
+await-cmd 8 ^Test passed$ && execute unless entity @e[x=2484,y=-32,z=2184,dx=79,dy=8,dz=79,nbt={data:{moddedmc:{mob:"alexscaves:gammaroach"}}}]
+cmd fill 2476 -33 2176 2571 -33 2271 minecraft:deepslate
+await-cmd 120 following entity data: "alexscaves:gammaroach"$ && data get entity @e[x=2476,y=-32,z=2176,dx=95,dy=8,dz=95,nbt={data:{moddedmc:{mob:"alexscaves:gammaroach"}}},limit=1] data.moddedmc.mob
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

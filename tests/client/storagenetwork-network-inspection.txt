@@ -1,0 +1,51 @@
+# Stock Survival can read the spare capacity directly on a loaded Root.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:diamond[minecraft:custom_data={RootExample:4}] 5
+cmd setblock -1 150 0 storagenetwork:kabel
+cmd setblock -2 150 0 storagenetwork:request
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 15 wait_ticks {"ticks":10}
+client use {"ticks":1}
+client assert_chat {"text":"Potential Empty Slots: 26"}
+client assert_chat {"text":"Connectables: 3"}
+client assert_chat {"text":"1 Link Cable"}
+client assert_chat {"text":"1 Network Cable"}
+client assert_chat {"text":"1 Storage Request Table"}
+client screenshot {"name":"root-capacity-and-links"}
+cmd item replace block 2 150 0 container.1 with minecraft:emerald 11
+client wait_ticks {"ticks":6}
+client use {"ticks":1}
+client assert_chat {"text":"Potential Empty Slots: 25"}
+cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{RootExample:4}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client-step 15 wait_ticks {"ticks":10}
+client use {"ticks":1}
+client assert_chat {"text":"Potential Empty Slots: 25"}
+client assert_chat {"text":"Connectables: 3"}
+client screenshot {"name":"root-capacity-cold"}
+client disconnect
+stop

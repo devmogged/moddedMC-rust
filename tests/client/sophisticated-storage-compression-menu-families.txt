@@ -1,0 +1,112 @@
+# Stock Survival: pay at a chest or shulker's real upgrade slot, use denominations, and reopen after restart.
+properties save-player-data=true
+seed 20261219
+area -2 145 -4 15 157 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -2 149 -4 15 149 12 minecraft:smooth_stone
+cmd fill -2 150 -4 15 156 12 minecraft:air
+cmd setworldspawn 4 150 1
+cmd setblock 4 150 3 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=false]
+cmd setblock 9 150 3 sophisticatedstorage:copper_shulker_box[facing=north]
+cmd data merge block 4 150 3 {Items:[{Slot:0b,id:"minecraft:stone",count:1},{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:6b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{MenuCompression:41}}}]}
+cmd data merge block 9 150 3 {color:"blue",Items:[{Slot:1b,id:"minecraft:packed_ice",count:1},{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MenuCompression:42}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MenuCompression:43}] 2
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MenuCompression:44}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.53,3.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,3]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Chest"}
+client-step 15 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute unless data block 4 150 3 UpgradeItems[0] if data block 4 150 3 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:2}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute unless data block 4 150 3 Items[{Slot:0b}]
+expect ^Test passed$
+client-step 22 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":18}
+client assert_result {"pointer":"/slots/6/count","equals":7}
+cmd execute if data block 4 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MenuCompression:43}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1}]
+expect ^Test passed$
+client screenshot {"name":"compression-paid-chest-menu"}
+client-step 17 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":18}
+client-step 15 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Chest"}
+client assert_result {"pointer":"/slots/6/count","equals":7}
+cmd execute unless data block 4 150 3 UpgradeItems[0] unless data block 4 150 3 "sophisticatedstorage:compression_bank_size" if data block 4 150 3 Items[{Slot:6b,id:"minecraft:redstone",count:7,components:{"minecraft:custom_data":{MenuCompression:41}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:18}] if data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade",count:2,components:{"minecraft:custom_data":{MenuCompression:43}}}]
+expect ^Test passed$
+client close_screen
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[9.5,150.5,3.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,3]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Shulker Box"}
+client-step 14 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
+client assert_result {"pointer":"/slots/2/count","equals":9}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+cmd execute if data block 9 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MenuCompression:44}}}] unless data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+cmd setblock 9 150 2 minecraft:stone
+client camera {"pos":[11.5,150,3.5],"yaw":90,"pitch":26}
+client look_at {"pos":[9.94,150.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,3]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd setblock 9 150 2 minecraft:air
+tick 8
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[9.5,150.5,3.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,3]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
+client screenshot {"name":"compression-paid-shulker-menu"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[9.5,150.5,3.08]}
+client hotbar_select {"slot":8}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":9}
+client-step 17 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 15 slot_click {"slot":88,"button":0,"mode":"pickup"}
+cmd execute if data block 9 150 3 {color:"blue"} unless data block 9 150 3 Items[{Slot:1b}] if data block 9 150 3 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MenuCompression:42}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ice",count:9}]
+expect ^Test passed$
+client screenshot {"name":"compression-paid-shulker-cold"}
+client assert_no_render_errors
+client disconnect
+stop

@@ -27,11 +27,12 @@ pub fn select(ctx: &BlockAttackStart<'_>) -> bool {
     true
 }
 
-fn save_selection(ctx: &BlockAttackStart<'_>, held: Stack) -> Option<String> {
+fn save_selection(ctx: &BlockAttackStart<'_>, mut held: Stack) -> Option<String> {
     let api = RUNTIME.get()?;
     let state = api.content.describe_state(ctx.state)?;
-    let mut stack = held.key;
-    let Value::Compound(components) = stack
+    let previous = crate::remote::tooltip_lines(&held.id, Some(&held));
+    let Value::Compound(components) = held
+        .key
         .entry("components".into())
         .or_insert_with(|| Value::Compound(Compound::new()))
     else {
@@ -44,8 +45,8 @@ fn save_selection(ctx: &BlockAttackStart<'_>, held: Stack) -> Option<String> {
         return None;
     };
     custom.insert(BLOCK_STATE.into(), Value::Compound(encode_state(&state)?));
-    stack.insert("count".into(), Value::Int(i32::try_from(held.count).ok()?));
-    let replacement = fastnbt::to_bytes(&stack).ok()?;
+    crate::remote::refresh_tooltip(&mut held, &previous)?;
+    let replacement = held.with_count(held.count)?;
     let slot = ctx.player.player_selected_slot()?;
     player_transactions::require()
         .ok()?

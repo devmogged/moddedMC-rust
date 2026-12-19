@@ -576,7 +576,7 @@ impl RopePulley {
         ) {
             return false;
         }
-        self.clear_displays(world);
+        self.clear_displays(world, pos);
         // Rope pulleys retain their last grid offset. ElevatorPulleyBlockEntity
         // instead resets offset to -1, which the observable clamps to zero.
         let offset = if self.data.elevator.is_some() {
@@ -622,7 +622,22 @@ impl RopePulley {
         true
     }
 
-    pub fn clear_displays(&mut self, world: World<'_>) {
+    fn update_moving_contacts(&mut self, world: World<'_>, pos: Pos, cancelled: bool) -> bool {
+        self.data.blocks.tick_moving_contacts(
+            world,
+            crate::mounted_contacts::Owner::RopePulley(pos),
+            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
+            cancelled,
+        )
+    }
+
+    pub fn clear_displays(&mut self, world: World<'_>, pos: Pos) {
+        if self.data.elevator.is_none() && self.data.mirror_parent.is_none() {
+            crate::mounted_contacts::clear_owner(
+                world,
+                crate::mounted_contacts::Owner::RopePulley(pos),
+            );
+        }
         self.data.blocks.clear_break_progress(world);
         self.displays.clear(world);
         if let Some(displays) = BLOCK_DISPLAYS.get() {
@@ -813,7 +828,7 @@ impl RopePulley {
                     self.show_cable(world, pos, pulley.data.offset);
                     return false;
                 }
-                self.clear_displays(world);
+                self.clear_displays(world, pos);
                 if state_at(world, parent) != UNLOADED_STATE {
                     self.data.mirror_parent = None;
                     self.data.offset = 0.0;
@@ -843,13 +858,13 @@ impl RopePulley {
             if parent != pos && y == pos.y {
                 let state = state_at(world, parent);
                 if state == UNLOADED_STATE {
-                    self.clear_displays(world);
+                    self.clear_displays(world, pos);
                     return false;
                 }
                 if matches!(states.kind(state), Some(Kind::Pulley(_))) {
                     let Some(pulley) = kinetics.get(parent).and_then(|be| be.pulley.as_ref())
                     else {
-                        self.clear_displays(world);
+                        self.clear_displays(world, pos);
                         return false;
                     };
                     if pulley.data.running
@@ -862,7 +877,7 @@ impl RopePulley {
                     }
                 }
             }
-            self.clear_displays(world);
+            self.clear_displays(world, pos);
             self.data.mirror_parent = None;
             self.data.extension_range = extension_range(world, pos);
             self.data.offset = (1..=self.data.extension_range)
@@ -881,14 +896,16 @@ impl RopePulley {
             if self.disassemble(world, checks, pos, false, kinetics) {
                 return true;
             }
+            let contact_changed = self.update_moving_contacts(world, pos, true);
             self.show(world, pos);
-            return used;
+            return used || contact_changed;
         }
         let speed = crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, speed);
         crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
         if speed == 0.0 {
+            let contact_changed = self.update_moving_contacts(world, pos, false);
             self.show(world, pos);
-            return used;
+            return used || contact_changed;
         }
         let next = self.data.offset + speed;
         let direction = if speed < 0.0 { UP } else { DOWN };
@@ -936,6 +953,7 @@ impl RopePulley {
             [0.0, -f64::from(before), 0.0],
             [0.0, -f64::from(self.data.offset), 0.0],
         );
+        self.update_moving_contacts(world, pos, stalled || collision);
         if !stalled
             && (collision || next == 0.0 || next == extent)
             && self.disassemble(world, checks, pos, false, kinetics)
@@ -996,7 +1014,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             world.destroy(rope, true);
         }
         if !pulley.disassemble(world, &states.contraption_blocks, pos, true, kinetics) {
-            pulley.clear_displays(world);
+            pulley.clear_displays(world, pos);
             pulley.data.blocks.drop_contents(world, pos, |item| item);
         }
     }

@@ -243,6 +243,7 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
         } = find(&snapshot, &worn(hooks, world, player), ID)?;
         crate::decode_binding(&data)?;
         let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
+        let previous = crate::remote::tooltip_lines(&item.id, Some(&item));
         let enabled = !enabled(&fields)?;
         fields.insert("Enabled".into(), Value::Byte(i8::from(enabled)));
         let data = ByteArray::new(
@@ -259,6 +260,7 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
             return None;
         };
         custom.insert("moddedmc:data".into(), Value::ByteArray(data));
+        crate::remote::refresh_tooltip(&mut item, &previous)?;
         let replacement = item.with_count(item.count)?;
         let ok = held.replace(world, player, &raw, &replacement)?;
         if ok {

@@ -1,0 +1,85 @@
+# Native typed pitcher, live cursor and battery belong to one carried Portable Grid.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":-30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:46},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:98,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63607L}]}}}}}]
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:71}]
+cmd item replace entity TestClient hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:72}]
+cmd item replace entity TestClient hotbar.3 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,Marker:73}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 63607 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,Marker:73}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"}}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 375 mB"}
+client screenshot {"name":"held-portable-grid-paid-partial-insert"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:0L}}}] unless data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher"}] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint"}]
+expect ^Test passed$
+# Ordinary disconnect closes the menu and returns the paid cursor to the
+# first free physical slot. A graceful restart drains the first login
+# before stock Java reconnects with the same identity.
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+tick 20
+client wait_position {"pos":[0.5,150,2.5],"tolerance":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:3,Marker:72}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:46},"minecraft:block_entity_data":{stored:0L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:lava",amount:63607L}]
+expect ^Test passed$
+cmd clear TestClient railways:red_paint_pitcher 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".DiskMarker
+expect following entity data: 98$
+client open_screen {"screen":"inventory","include_item_properties":true}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client screenshot {"name":"held-portable-grid-paid-pitcher-after-disconnect"}
+client close_screen
+# A different physical device cannot satisfy the old screen's withdrawal.
+cmd item replace entity TestClient hotbar.4 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:141}]
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:47},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:20L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:99,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:500L}]}}}}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 500 mB"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:48},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:100,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:250L}]}}}}}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:48},"minecraft:block_entity_data":{stored:30L}}}]
+expect ^Test passed$
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:48},"minecraft:block_entity_data":{stored:30L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] unless data entity TestClient Inventory[{id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{Marker:141}}}] unless data entity TestClient Inventory[{id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{Marker:141}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
