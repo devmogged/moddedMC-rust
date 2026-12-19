@@ -39,6 +39,8 @@
   "deep_one_mage_attack",
   "deep_one_mage_death",
   "deep_one_mage_hurt",
+  "magic_conch_cast",
+  "magic_conch_summon",
   "forsaken_death",
   "forsaken_hurt",
   "forsaken_idle",

@@ -136,6 +136,9 @@ pub(crate) fn target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         return None;
     }
     let id = mob_ai::require().ok()?.target(mob)?;
+    if crate::magic_conch::rejects_escort_target(world, mob, id) {
+        return None;
+    }
     let flags = mob_ai::require_goal_control()
         .ok()?
         .target_predicates(mob, id);

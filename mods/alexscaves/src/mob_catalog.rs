@@ -12,7 +12,15 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
-    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+    let kind = mobs::require().ok().and_then(|mobs| mobs.kind(mob));
+    if matches!(
+        kind,
+        Some(crate::deep_one_combat::ID | crate::deep_one_knight::ID | crate::deep_one_mage::ID)
+    ) && crate::magic_conch::tick(world, mob)
+    {
+        return;
+    }
+    match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
