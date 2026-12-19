@@ -12,9 +12,9 @@ use moddedmc_api::{
     multi_entity_cas::{self, Participant},
 };
 
-use super::{BASIN_SLOTS, Basin, BasinTanks, FluidStack, ID, is_basin, max_stack};
+use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin, max_stack};
 use crate::{
-    StateIds, belt_inventory, depot,
+    STACKS, StateIds, belt_inventory, depot,
     kinetics::{Kind, Kinetics, offset},
 };
 
@@ -37,6 +37,7 @@ const CLICKED: [&str; 6] = ["DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST"];
 pub(super) struct Policy {
     preferred: Option<usize>,
     disabled: u8,
+    has_pending_items: bool,
 }
 
 fn face_index(face: &Value) -> Option<usize> {
@@ -53,6 +54,7 @@ impl Policy {
         let mut policy = Self {
             preferred: data.get(PREFERRED).and_then(face_index),
             disabled: 0,
+            has_pending_items: matches!(data.get(ITEM_OVERFLOW), Some(Value::List(items)) if !items.is_empty()),
         };
         if let Some(Value::List(faces)) = data.get(DISABLED) {
             for side in faces.iter().filter_map(face_index) {
@@ -207,10 +209,20 @@ pub(super) fn tick(
                 }
             }
         }
-    } else if (*managed || policy.disabled != 0)
-        && set_facing(world, states, pos, current[0], "down")
-    {
-        *managed = false;
+    } else {
+        let mut down = states
+            .by_id
+            .get(&current[0])
+            .is_some_and(|state| state.selector.ends_with("=down]"));
+        if (*managed || policy.disabled != 0 || policy.has_pending_items)
+            && set_facing(world, states, pos, current[0], "down")
+        {
+            *managed = false;
+            down = true;
+        }
+        if down && policy.has_pending_items {
+            eject_one_pending_item(world, states, pos);
+        }
     }
 }
 
@@ -252,7 +264,7 @@ fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
     let Some(mut destination) = Basin::from_bytes(&target_before.nbt) else {
         return;
     };
-    let mut moved = false;
+    let mut moved = forward_item_queue(&mut source, &mut destination);
     for slot in 0..BASIN_SLOTS {
         let Some(stack) = source.inventories[1].slot(slot).cloned() else {
             continue;
@@ -308,36 +320,140 @@ fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
 const FLUID_OVERFLOW: &str = "FluidOverflow";
 const QUEUE_LIMIT: usize = 64;
 
-pub(super) fn has_active_receiver(
+pub(super) fn active_receiver_capabilities(
     world: World<'_>,
     pos: Pos,
     data: &HashMap<String, Value>,
-) -> bool {
+) -> (bool, bool) {
     let Some(states) = crate::states() else {
-        return false;
+        return (false, false);
     };
     let mut here = [content::UNLOADED_STATE];
     if !world.read(&[pos], &mut here) {
-        return false;
+        return (false, false);
     }
     let Some(state) = states.by_id.get(&here[0]) else {
-        return false;
+        return (false, false);
     };
     if state.block != ID {
-        return false;
+        return (false, false);
     }
     let policy = Policy::load(data);
-    SIDES.iter().enumerate().any(|(side, &(face, delta))| {
-        (policy.preferred == Some(side) || policy.disabled & (1 << side) == 0)
+    let active = SIDES.iter().enumerate().find_map(|(side, &(face, delta))| {
+        if (policy.preferred == Some(side) || policy.disabled & (1 << side) == 0)
             && state
                 .selector
                 .strip_suffix(']')
                 .is_some_and(|selector| selector.ends_with(face))
-            && matches!(
-                receiver(world, states, pos, delta),
-                Some(Receiver::Basin(_))
-            )
-    })
+        {
+            receiver(world, states, pos, delta)
+        } else {
+            None
+        }
+    });
+    (active.is_some(), matches!(active, Some(Receiver::Basin(_))))
+}
+
+// The released Basin uses Overflow, separate from hand-accessible OutputItems.
+const ITEM_OVERFLOW: &str = "Overflow";
+
+fn valid_item(item: &Value) -> bool {
+    BasinStack::from_nbt(item).is_some_and(|stack| stack.amount > 0)
+}
+
+pub(super) fn queue_item(data: &mut HashMap<String, Value>, item: Value) -> bool {
+    let pending = data
+        .entry(ITEM_OVERFLOW.into())
+        .or_insert_with(|| Value::List(Vec::new()));
+    let Value::List(pending) = pending else {
+        return false;
+    };
+    if pending.len() >= QUEUE_LIMIT {
+        return false;
+    }
+    pending.push(item);
+    true
+}
+
+fn forward_item_queue(source: &mut Basin, destination: &mut Basin) -> bool {
+    let Some(Value::List(items)) = source.data.get_mut(ITEM_OVERFLOW) else {
+        return false;
+    };
+    let mut moved = false;
+    items.retain_mut(|item| {
+        let Some((stack, max)) = BasinStack::from_nbt(item).zip(max_stack(item)) else {
+            return true;
+        };
+        let accepted = destination.inventories[0].insert_stack(&stack, max);
+        if accepted == 0 {
+            return true;
+        }
+        moved = true;
+        if accepted == stack.amount {
+            return false;
+        }
+        *item = belt_inventory::with_count(item, (stack.amount - accepted) as i32);
+        true
+    });
+    moved
+}
+
+fn eject_one_pending_item(world: World<'_>, states: &StateIds, pos: Pos) {
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if !is_basin(states, expected.state)
+        || !states
+            .by_id
+            .get(&expected.state)
+            .is_some_and(|state| state.selector.ends_with("=down]"))
+    {
+        return;
+    }
+    let Some(mut source) = Basin::from_bytes(&expected.nbt) else {
+        return;
+    };
+    let Some(Value::List(items)) = source.data.get_mut(ITEM_OVERFLOW) else {
+        return;
+    };
+    let Some(index) = items.iter().position(valid_item) else {
+        return;
+    };
+    let Ok(item) = fastnbt::to_bytes(&items.remove(index)) else {
+        return;
+    };
+    let (Some(replacement), Ok(output)) = (source.saved(), multi_entity_cas::require_output())
+    else {
+        return;
+    };
+    if output.compare(
+        world,
+        &[Participant {
+            position: pos,
+            expected: &expected,
+            replacement: &replacement,
+        }],
+        &[&item],
+        [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.75,
+            f64::from(pos.z) + 0.5,
+        ],
+        [0.0, 0.18, 0.0],
+    ) {
+        world.update_comparator_output(pos);
+    }
+}
+
+pub(super) fn drop_items_on_removal(world: World<'_>, pos: Pos, data: &HashMap<String, Value>) {
+    let (Some(stacks), Some(Value::List(items))) = (STACKS.get(), data.get(ITEM_OVERFLOW)) else {
+        return;
+    };
+    for item in items.iter().filter(|item| valid_item(item)) {
+        if let Ok(bytes) = fastnbt::to_bytes(item) {
+            stacks.spawn(world, pos.center(), [0.0, 0.125, 0.0], &bytes);
+        }
+    }
 }
 
 pub(super) fn queue_fluid(data: &mut HashMap<String, Value>, fluid: &FluidStack) -> bool {
@@ -471,6 +587,12 @@ fn forward_to_depot(
 
 fn take_paid_item(saved: &[u8]) -> Option<(Value, Vec<u8>)> {
     let mut source = Basin::from_bytes(saved)?;
+    if let Some(Value::List(pending)) = source.data.get_mut(ITEM_OVERFLOW)
+        && let Some(i) = pending.iter().position(valid_item)
+    {
+        let item = pending.remove(i);
+        return Some((item, source.saved()?));
+    }
     let (slot, stack) =
         (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))?;
     source.inventories[1].extract(slot, stack.amount, false)?;

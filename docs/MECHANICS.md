@@ -110,6 +110,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-wrench-outlet.txt) routes one paid alloy, preserves a disabled face across restart, and restores the preferred route when an obstruction clears. The [stock Java case](../tests/client/create-basin-wrench-outlet.txt) selects and disables the west outlet.
 - [x] A Basin sends item outputs to a lower Belt. An occupied segment or a belt moving toward the Basin keeps the output upstream.
   The [cold Survival case](../tests/scenarios/create-basin-routing-belt.txt) preserves both items across restart and runs the paid alloy to a Depot. The [direction case](../tests/scenarios/create-basin-belt-opposing.txt) confirms that a belt moving toward the outlet refuses the result until it stops. The [stock Java case](../tests/client/create-basin-routing-belt.txt) builds the belt, powers it, and collects the alloy.
+- [x] Item batches paid through an open Basin outlet wait in a separate queue. If every outlet closes, the pending batches are released as items.
+  The [cold Survival case](../tests/scenarios/create-basin-item-overflow.txt) preserves two independent paid batches until a Depot has room. The [native close case](../tests/scenarios/create-basin-item-overflow-eject.txt) also exercises an outlet with a saved queue but no remembered runtime route. The [stock Java case](../tests/client/create-basin-item-overflow.txt) collects the queued alloy from the Depot.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
