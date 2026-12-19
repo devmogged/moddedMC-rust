@@ -62,6 +62,14 @@ for each nominal result stack. It keeps each unit whose draw is at most the chan
 stacks take no draws. Create processes each paid input separately, while New Age multiplies the
 *realized* stack count by the paid input count. This is not a loot-table or sequenced-assembly weight.
 
+The same three codecs generate a result-template binding. Its shared Rust implementation keeps
+set, absent and explicitly removed item components distinct. The 1.21.1 enchantment
+`levels` wrapper is flattened for 26.3; `show_in_tooltip: false` hides that enchantment
+component without discarding the enchantment or unrelated tooltip settings. Ports still validate
+their own count, chance and energy contracts, and the running host must accept a patched stack
+before the recipe can take input. This is not a generic migration of every historical component
+payload, or an interpretation of an unrecognised recipe serializer.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the

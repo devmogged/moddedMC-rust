@@ -2,6 +2,12 @@
   "type": "create_new_age:energising",
   "ingredients": [{"item": "minecraft:recovery_compass"}],
   "energy_needed": 100,
-  "results": [{"id": "minecraft:quartz", "count": 30, "chance": 0.5,
-    "components": {"minecraft:custom_data":{"processing_marker":17}}}]
+  "results": [
+    {"id": "minecraft:quartz", "count": 30, "chance": 0.5, "components": {
+      "minecraft:custom_data": {"processing_marker": 17},
+      "minecraft:enchantment_glint_override": false,
+      "minecraft:enchantments": {"levels": {"minecraft:unbreaking": 1}, "show_in_tooltip": false},
+      "!minecraft:rarity": {}
+    }}
+  ]
 }

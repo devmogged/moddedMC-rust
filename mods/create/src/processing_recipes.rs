@@ -723,7 +723,16 @@ impl RecipeBook {
             return;
         }
         let chances = results.iter().map(|result| result.chance).collect();
-        let outputs: Option<Vec<_>> = results.into_iter().map(ResultStack::into_nbt).collect();
+        let outputs: Option<Vec<_>> = results
+            .into_iter()
+            .map(|result| {
+                if kind == Process::Stonecutting {
+                    result.into_nbt()
+                } else {
+                    result.into_processing_nbt()
+                }
+            })
+            .collect();
         let Some(outputs) = outputs else {
             return;
         };
@@ -827,7 +836,7 @@ impl RecipeBook {
                 });
             } else {
                 chances.push(result.chance);
-                let Some(item) = result.into_nbt() else {
+                let Some(item) = result.into_processing_nbt() else {
                     return;
                 };
                 outputs.push(item);
@@ -1308,20 +1317,20 @@ impl ResultStack {
         self.into_nbt_with_components()
     }
 
+    /// A component-bearing machine output must be a real stack on the current host.
+    fn into_processing_nbt(self) -> Option<Value> {
+        let patched = self.components.is_some();
+        let stack = self.into_nbt_with_components()?;
+        (!patched || is_registered_output(&stack)).then_some(stack)
+    }
+
     fn into_nbt_with_components(self) -> Option<Value> {
         if !(1..=99).contains(&self.count) || self.amount.is_some() {
             return None;
         }
-        let mut stack = HashMap::from([
-            ("id".into(), Value::String(canonical_id(&self.id))),
-            ("count".into(), Value::Int(self.count)),
-        ]);
-        if let Some(components) = self.components {
-            if !components.is_object() {
-                return None;
-            }
-            stack.insert("components".into(), json_to_nbt(&components)?);
-        }
+        let mut stack =
+            crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
+        stack.insert("count".into(), Value::Int(self.count));
         Some(Value::Compound(stack))
     }
 }
@@ -1406,31 +1415,7 @@ pub fn item_id(item: &Value) -> Option<&str> {
     }
 }
 
-pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
-    match value {
-        Json::Null => None,
-        Json::Bool(value) => Some(Value::Byte(i8::from(*value))),
-        Json::Number(value) => {
-            if let Some(integer) = value.as_i64() {
-                Some(i32::try_from(integer).map_or(Value::Long(integer), Value::Int))
-            } else if value.is_f64() {
-                value.as_f64().map(Value::Double)
-            } else {
-                None
-            }
-        }
-        Json::String(value) => Some(Value::String(value.clone())),
-        Json::Array(values) => Some(Value::List(
-            values.iter().map(json_to_nbt).collect::<Option<_>>()?,
-        )),
-        Json::Object(values) => Some(Value::Compound(
-            values
-                .iter()
-                .map(|(key, val)| Some((key.clone(), json_to_nbt(val)?)))
-                .collect::<Option<_>>()?,
-        )),
-    }
-}
+pub(crate) use moddedmc_processing_results::json_to_nbt;
 
 #[cfg(test)]
 mod ingredient_tests {

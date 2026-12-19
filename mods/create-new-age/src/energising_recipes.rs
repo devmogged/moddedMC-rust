@@ -21,23 +21,11 @@ struct Output {
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
         let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
-        let id = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        if id == "minecraft:air" {
-            return None;
-        }
         // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
         if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
             return None;
         }
-        let mut stack = HashMap::from([("id".into(), Nbt::String(id))]);
-        if let Some(patch) = result.get("components") {
-            patch.as_object()?;
-            stack.insert("components".into(), json_nbt(patch)?);
-        }
+        let stack = crate::release_machine_recipes::result_template(id, result.get("components"))?;
         Some(Self {
             stack,
             count,
@@ -50,26 +38,6 @@ impl Output {
         stack.insert("count".into(), Nbt::Int(count));
         fastnbt::to_bytes(&stack).ok()
     }
-}
-
-fn json_nbt(value: &Value) -> Option<Nbt> {
-    Some(match value {
-        Value::Null => return None,
-        Value::Bool(value) => Nbt::Byte(i8::from(*value)),
-        Value::Number(value) if value.is_f64() => Nbt::Double(value.as_f64()?),
-        Value::Number(value) => {
-            let number = value.as_i64()?;
-            i32::try_from(number).map_or(Nbt::Long(number), Nbt::Int)
-        }
-        Value::String(value) => Nbt::String(value.clone()),
-        Value::Array(values) => Nbt::List(values.iter().map(json_nbt).collect::<Option<_>>()?),
-        Value::Object(values) => Nbt::Compound(
-            values
-                .iter()
-                .map(|(key, value)| Some((key.clone(), json_nbt(value)?)))
-                .collect::<Option<_>>()?,
-        ),
-    })
 }
 
 pub fn required_energy(energy: i32, count: i32) -> i64 {
