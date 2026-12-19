@@ -136,11 +136,12 @@ pub async fn listening_ports() -> HashMap<u32, Vec<u16>> {
             return out;
         };
         // "  TCP    0.0.0.0:25565    0.0.0.0:0    LISTENING    1234"
+        // The state column is localized; a listener is the only TCP row with remote port 0.
         for line in text.lines() {
             let fields: Vec<&str> = line.split_whitespace().collect();
             if fields.len() == 5
                 && fields[0] == "TCP"
-                && fields[3] == "LISTENING"
+                && fields[2].ends_with(":0")
                 && let (Some(port), Ok(pid)) = (port_of(fields[1]), fields[4].parse())
             {
                 out.entry(pid).or_default().push(port);

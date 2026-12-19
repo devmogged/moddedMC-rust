@@ -239,11 +239,43 @@ fn schedules_path() -> PathBuf {
     root().join("schedules.json")
 }
 
+/// Read-only view for the scheduler and the app: a damaged file reads as empty, untouched,
+/// until a writer sets it aside.
 fn read_schedules() -> BTreeMap<String, ScheduleRecord> {
-    std::fs::read(schedules_path())
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    load_schedules().unwrap_or_else(|err| {
+        warn!("{}: {err}", schedules_path().display());
+        BTreeMap::new()
+    })
+}
+
+fn load_schedules() -> std::io::Result<BTreeMap<String, ScheduleRecord>> {
+    match std::fs::read(schedules_path()) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// For writers holding `STORE`'s write lock. A damaged file is first moved to a name of its own,
+/// so the write that follows cannot erase it; if that move fails, nothing is written.
+fn read_schedules_for_update() -> std::io::Result<BTreeMap<String, ScheduleRecord>> {
+    match load_schedules() {
+        Err(err) if err.kind() == std::io::ErrorKind::InvalidData => {
+            let path = schedules_path();
+            let kept = path.with_extension(format!("json.bad-{}", now()));
+            if kept.exists() {
+                return Err(std::io::Error::other(format!(
+                    "{} already exists",
+                    kept.display()
+                )));
+            }
+            std::fs::rename(&path, &kept)?;
+            warn!("{}: {err}; kept as {}", path.display(), kept.display());
+            Ok(BTreeMap::new())
+        }
+        other => other,
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -795,7 +827,7 @@ pub async fn purge_server(name: &str) -> Result<(), (StatusCode, String)> {
     let _store = STORE.write().await;
     let name = name.to_owned();
     tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         let before = schedules.len();
         let key = server_key(&name);
         schedules.retain(|server, _| server_key(server) != key);
@@ -930,7 +962,7 @@ pub async fn put_schedule(
     }
     let _store = STORE.write().await;
     let written = tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         // Case aliases of one server folder on Windows collapse into this entry.
         let key = server_key(&name);
         let previous = schedules
@@ -964,7 +996,7 @@ async fn record_schedule_result(name: &str, schedule: Schedule, error: Option<St
     let _store = STORE.write().await;
     let key = server_key(name);
     let result = tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         if let Some((_, record)) = schedules
             .iter_mut()
             .find(|(server, record)| server_key(server) == key && record.schedule == schedule)
@@ -1066,7 +1098,7 @@ mod tests {
     fn a_damaged_manifest_is_set_aside_and_frees_nothing() {
         let home = std::env::temp_dir().join(format!("mmc-agent-gc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        // SAFETY: the only test in this crate, so no other thread reads the environment.
+        // SAFETY: no other test in this crate reads or writes the environment.
         unsafe { std::env::set_var("MODDEDMC_HOME", &home) };
         let snaps = root().join("snapshots").join("a");
         let blobs = root().join("blobs").join("ab");
