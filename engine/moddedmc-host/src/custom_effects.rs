@@ -3,10 +3,16 @@
 mod tracked;
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     ptr,
-    sync::{LazyLock, RwLock},
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
+
+use arc_swap::ArcSwap;
+use rustc_hash::FxHashMap;
 
 use moddedmc_api::abi::{self, Str, code};
 use pumpkin_core::entity::{
@@ -39,6 +45,7 @@ const PROJECTION_VERSION: u8 = 1;
 /// had zero custom effects, so idle 1 Hz ticks skip redundant JSON serialization & sends.
 static PROJECTION_CLIENTS: LazyLock<Mutex<HashMap<uuid::Uuid, Option<bool>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PROJECTION_CLIENTS: AtomicBool = AtomicBool::new(false);
 
 pub struct Registration {
     id: String,
@@ -57,10 +64,54 @@ struct Modifier {
     operation: Operation,
 }
 
-static CALLBACKS: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectTickFn>>> =
-    LazyLock::new(Default::default);
-static HEAL_POLICIES: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectHealFn>>> =
-    LazyLock::new(Default::default);
+static CALLBACKS: LazyLock<ArcSwap<FxHashMap<String, abi::CustomEffectTickFn>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(FxHashMap::default()));
+static HAS_CALLBACKS: AtomicBool = AtomicBool::new(false);
+// Older native admission events carry the registered definition's translation key,
+// not its registry ID. Preserve the exact pair reported by the native registry.
+// A collision cannot identify either definition and must not invoke a mob's veto.
+type AdmissionKeys = FxHashMap<&'static str, Option<&'static str>>;
+static ADMISSION_KEYS: LazyLock<ArcSwap<AdmissionKeys>> =
+    LazyLock::new(|| ArcSwap::from_pointee(AdmissionKeys::default()));
+
+fn insert_admission_key(keys: &mut AdmissionKeys, translation: &'static str, id: &'static str) {
+    keys.entry(translation)
+        .and_modify(|existing| *existing = None)
+        .or_insert(Some(id));
+}
+
+pub fn admission_id(translation: &str) -> Option<&'static str> {
+    if !HAS_CALLBACKS.load(Ordering::Acquire) {
+        return None;
+    }
+    ADMISSION_KEYS.load().get(translation).copied().flatten()
+}
+
+#[test]
+fn admission_keys_require_one_exact_native_registration() {
+    let mut keys = AdmissionKeys::default();
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example:parts.value",
+    );
+    assert_eq!(
+        keys.get("effect.example.parts.value"),
+        Some(&Some("example:parts.value"))
+    );
+    assert!(!keys.contains_key("effect.example.parts"));
+    insert_admission_key(
+        &mut keys,
+        "effect.example.parts.value",
+        "example.parts:value",
+    );
+    assert_eq!(keys.get("effect.example.parts.value"), Some(&None));
+}
+
+static HEAL_POLICIES: LazyLock<ArcSwap<FxHashMap<String, abi::CustomEffectHealFn>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(FxHashMap::default()));
+static HAS_HEAL_POLICIES: AtomicBool = AtomicBool::new(false);
+static COMMIT_LOCK: Mutex<()> = Mutex::new(());
 
 pub unsafe extern "C" fn register(
     reg: abi::Reg,
@@ -184,19 +235,25 @@ pub unsafe extern "C" fn policy(
 }
 
 pub fn has_heal_policies() -> bool {
-    !crate::read(&HEAL_POLICIES).is_empty()
+    HAS_HEAL_POLICIES.load(Ordering::Acquire)
 }
 
 pub fn allows_heal(entity: &dyn EntityBase, amount: f32) -> bool {
+    if !HAS_HEAL_POLICIES.load(Ordering::Acquire) {
+        return true;
+    }
     let Some(living) = entity.get_living_entity() else {
         return true;
     };
     let callbacks: Vec<_> = {
-        let policies = crate::read(&HEAL_POLICIES);
+        let policies = HEAL_POLICIES.load();
         if policies.is_empty() {
             return true;
         }
         let active = crate::lock(&living.active_effects);
+        if active.is_empty() {
+            return true;
+        }
         active
             .keys()
             .filter_map(|effect| {
@@ -276,7 +333,14 @@ pub fn available(entries: &[Registration]) -> bool {
 }
 
 pub fn commit(entries: Vec<Registration>) {
-    let mut callbacks = crate::write(&CALLBACKS);
+    if entries.is_empty() {
+        return;
+    }
+    let _guard = crate::lock(&COMMIT_LOCK);
+    let mut callbacks = (**CALLBACKS.load()).clone();
+    let mut admission_keys = (**ADMISSION_KEYS.load()).clone();
+    let mut heal_policies = (**HEAL_POLICIES.load()).clone();
+    let mut heal_changed = false;
     for entry in entries {
         let name: &'static str = Box::leak(entry.id.clone().into_boxed_str());
         let translation_key =
@@ -305,6 +369,11 @@ pub fn commit(entries: Vec<Registration>) {
             fade_out_threshold_ticks: 0,
         };
         if let Some(effect) = register_custom_effect(definition) {
+            insert_admission_key(
+                &mut admission_keys,
+                effect.translation_key,
+                effect.minecraft_name,
+            );
             if entry.allows_full_hunger_food {
                 enable_full_hunger_food_use(effect);
             }
@@ -312,7 +381,8 @@ pub fn commit(entries: Vec<Registration>) {
                 if cure_immune {
                     enable_consumable_cure_immunity(effect);
                 }
-                crate::write(&HEAL_POLICIES).insert(entry.id.clone(), heal);
+                heal_policies.insert(entry.id.clone(), heal);
+                heal_changed = true;
             }
             callbacks.insert(entry.id, entry.tick);
         } else {
@@ -322,6 +392,15 @@ pub fn commit(entries: Vec<Registration>) {
             );
         }
     }
+    if heal_changed {
+        let has_heals = !heal_policies.is_empty();
+        HEAL_POLICIES.store(Arc::new(heal_policies));
+        HAS_HEAL_POLICIES.store(has_heals, Ordering::Release);
+    }
+    let has_callbacks = !callbacks.is_empty();
+    ADMISSION_KEYS.store(Arc::new(admission_keys));
+    CALLBACKS.store(Arc::new(callbacks));
+    HAS_CALLBACKS.store(has_callbacks, Ordering::Release);
 }
 
 const fn view(effect: &Effect) -> abi::EffectInstance {
@@ -335,7 +414,11 @@ const fn view(effect: &Effect) -> abi::EffectInstance {
 }
 
 pub fn tick(entity: &dyn EntityBase, effect: &Effect) -> bool {
-    let callback = crate::read(&CALLBACKS)
+    if !HAS_CALLBACKS.load(Ordering::Acquire) {
+        return true;
+    }
+    let callback = CALLBACKS
+        .load()
         .get(effect.effect_type.minecraft_name)
         .copied();
     let Some(callback) = callback else {
@@ -354,7 +437,9 @@ pub fn tick(entity: &dyn EntityBase, effect: &Effect) -> bool {
 }
 
 pub fn registered_ids() -> Vec<String> {
-    crate::read(&CALLBACKS).keys().cloned().collect()
+    let mut ids: Vec<String> = CALLBACKS.load().keys().cloned().collect();
+    ids.sort();
+    ids
 }
 
 pub fn attach(server: &Server) {
@@ -399,6 +484,9 @@ pub fn project(server: &Server, tick: u64) {
         return;
     }
     tracked::project(server);
+    if !HAS_PROJECTION_CLIENTS.load(Ordering::Acquire) {
+        return;
+    }
     let clients = crate::lock(&PROJECTION_CLIENTS).clone();
     if clients.is_empty() {
         return;
@@ -467,6 +555,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for ProjectionRequest {
                 match event.data.as_ref() {
                     [PROJECTION_VERSION, 0] => {
                         crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id, None);
+                        HAS_PROJECTION_CLIENTS.store(true, Ordering::Release);
                         send_projection(&event.player, None);
                     }
                     [PROJECTION_VERSION, 1] => tracked::subscribe(event.player.gameprofile.id),
@@ -485,7 +574,12 @@ impl EventRwHandler<PlayerLeaveEvent> for ProjectionLeave {
         event: &'a mut PlayerLeaveEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            crate::lock(&PROJECTION_CLIENTS).remove(&event.player.gameprofile.id);
+            let has_clients = {
+                let mut clients = crate::lock(&PROJECTION_CLIENTS);
+                clients.remove(&event.player.gameprofile.id);
+                !clients.is_empty()
+            };
+            HAS_PROJECTION_CLIENTS.store(has_clients, Ordering::Release);
             tracked::leave(event.player.gameprofile.id);
         })
     }

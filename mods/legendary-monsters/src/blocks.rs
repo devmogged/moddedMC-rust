@@ -162,6 +162,7 @@ fn register_slabs(
             None,
         )?;
         physics.set(registry, &id, strength, strength, true, sound)?;
+        content.skip_tick_events(registry, &id)?;
     }
     Ok(())
 }
@@ -262,6 +263,7 @@ fn register_stairs_and_walls(
             (strength, strength)
         };
         physics.set(registry, &id, hardness, blast, true, sound)?;
+        content.skip_tick_events(registry, &id)?;
         let id = format!("legendary_monsters:{base}_wall");
         let model = format!("legendary_monsters:block/{base}_wall_post");
         let states: Vec<_> = walls
@@ -652,6 +654,7 @@ pub fn register(
         },
     )?;
     physics.set(registry, id, 50.0, 1200.0, true, "minecraft:stone")?;
+    content.skip_tick_events(registry, id)?;
     for (id, name, template, strength, tool, sound) in [
         (
             "enderitium_block",

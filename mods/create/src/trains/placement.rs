@@ -25,6 +25,7 @@ pub(super) fn curve_placement(
     first: ConnectingFrom,
     second: ConnectingFrom,
     gauge: Gauge,
+    max_length: i32,
 ) -> Option<CurvePlacement> {
     let positions = [first.pos, second.pos];
     let vec = |[x, y, z]: [f64; 3]| Vec3 { x, y, z };
@@ -32,7 +33,7 @@ pub(super) fn curve_placement(
         f64::from(second.pos[i]) - f64::from(first.pos[i])
     }));
     let distance = delta.dot(delta).sqrt();
-    if distance == 0.0 || distance > 32.0 {
+    if distance == 0.0 || distance > f64::from(max_length) {
         return None;
     }
 

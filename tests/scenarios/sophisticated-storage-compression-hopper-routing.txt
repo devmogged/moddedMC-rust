@@ -1,0 +1,54 @@
+# A paid barrel can route marked plain cargo alongside one shared ice reserve.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/three.json sophisticated-storage/compression.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 101 1025
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1032 99 1032 minecraft:stone
+cmd fill 1024 100 1024 1032 105 1032 minecraft:air
+cmd setblock 1025 101 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 1029 101 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 1029 101 1025 {Items:[{Slot:0b,id:"minecraft:blue_ice",count:1}]}
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Marker:4011}] 2
+bot hotbar 0
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 101 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,count:1}]
+cmd tp tester 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5.*1023\.5
+bot use 1029 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 101 1025 UpgradeItems[0] if data block 1029 101 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] unless data entity tester Inventory[{Slot:0b}]
+# No ice is physically in slot 1; the hopper can only fit two of the nine projected Packed Ice.
+cmd setblock 1029 100 1025 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 1030 100 1025 minecraft:redstone_block
+cmd data merge block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:packed_ice",count:62},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
+cmd setblock 1030 100 1025 minecraft:air
+await-cmd 12 ^Test passed$ && execute if data block 1029 100 1025 Items[{Slot:0b,id:"minecraft:packed_ice",count:64}] if data block 1029 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:7}] unless data block 1029 101 1025 Items[{Slot:0b}] unless data block 1029 101 1025 Items[{Slot:2b}]
+# An incompatible component-bearing offer is not a compression rung. It keeps its mark in ordinary storage.
+cmd setblock 1025 102 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 102 1025 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:4012}] 3
+cmd item replace block 1025 102 1025 container.1 with minecraft:ice 18
+await-cmd 22 ^Test passed$ && execute if data block 1025 101 1025 Items[{Slot:3b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{Marker:4012}}}] if data block 1025 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] unless data block 1025 102 1025 Items[0]
+bot quit
+stop
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 101 1025 if data block 1025 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] if data block 1025 101 1025 Items[{Slot:3b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{Marker:4012}}}] if data block 1029 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:7}]
+cmd setblock 1025 100 1025 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 1026 100 1025 minecraft:redstone_block
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:61,components:{"minecraft:custom_data":{Marker:4012}}},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
+cmd setblock 1026 100 1025 minecraft:air
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{Marker:4012}}}] if data block 1025 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:2}] unless data block 1025 101 1025 Items[{Slot:3b}]
+# Change the full receiver's first slot. This time only four virtual plain Ice fit.
+cmd setblock 1030 100 1025 minecraft:redstone_block
+cmd item replace block 1029 100 1025 container.0 with minecraft:ice 60
+cmd setblock 1030 100 1025 minecraft:air
+await-cmd 12 ^Test passed$ && execute if data block 1029 100 1025 Items[{Slot:0b,id:"minecraft:ice",count:64}] if data block 1029 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:6}] if data block 1029 101 1025 Items[{Slot:2b,id:"minecraft:ice",count:5}] unless data block 1029 101 1025 Items[{Slot:0b}]
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+stop

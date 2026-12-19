@@ -160,6 +160,7 @@ pub(crate) fn accepted_hurt(
     absorbed: f32,
 ) {
     match logical_entity_id(mob) {
+        crate::caramel_cube::ID => crate::caramel_cube::accepted_hurt(world, mob),
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
             crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
         }

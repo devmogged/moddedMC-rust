@@ -1,0 +1,109 @@
+# Ordinary stock client construction with the shipped non-default reach.
+config-file ../fixtures/create-train-construction-limits/server.toml create/server.toml
+seed 12345
+area -8 149 -5 23 159 12
+gamerules deterministic
+properties save-player-data=true
+start
+bot join Builder
+cmd time set noon
+cmd tp Builder 8.5 152 4.5
+bot Builder await-teleport
+cmd execute if loaded -8 150 -5 if loaded 23 150 -5 if loaded -8 150 12 if loaded 23 150 12 run say construction_client_terrain_loaded
+expect construction_client_terrain_loaded$
+cmd fill -8 151 -5 23 157 12 minecraft:air
+cmd fill -8 150 -5 23 150 12 minecraft:stone
+cmd setblock 0 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 16 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 18 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track 42
+client hotbar_select {"slot":0}
+client camera {"pos":[1.5,151,2.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.12,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+client camera {"pos":[17.5,151,2.5],"yaw":180,"pitch":35}
+client look_at {"pos":[18.5,151.12,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[18,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 8 151 0 minecraft:air if block 17 151 0 minecraft:air
+expect ^Test passed$
+cmd clear TestClient create:track 0
+expect Found 42 matching item
+client look_at {"pos":[16.5,151.12,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 151 0 create:track[shape=xo] if block 15 151 0 create:track[shape=xo] if block 17 151 0 minecraft:air
+expect ^Test passed$
+cmd clear TestClient create:track 0
+expect Found 27 matching item
+client camera {"pos":[14.5,151,4.5],"yaw":170,"pitch":27}
+client screenshot {"name":"paid-track-stops-at-configured-reach"}
+cmd fill 0 151 8 18 151 8 create:track[shape=xo,turn=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client camera {"pos":[7.5,151,6.5],"yaw":90,"pitch":35}
+client look_at {"pos":[5.5,151.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[7.5,150.99,9.5]}
+client-step 8 use {"ticks":1}
+cmd station 7 151 9
+expect Track Station targets 5 151 8 Connected
+client camera {"pos":[7.5,151,10.5],"yaw":180,"pitch":35}
+client look_at {"pos":[7.5,151.5,9.5]}
+client-step 8 use {"ticks":1}
+cmd station 7 151 9
+expect Assembling$
+cmd gamemode creative TestClient
+client camera {"pos":[14.5,151,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[14.5,151.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,8]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[6.5,151,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[6.5,151.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,8]}
+client-step 8 use {"ticks":1}
+cmd execute if block 6 152 8 create:small_bogey[axis=x] if block 14 152 8 minecraft:air run say java_construction_assembly_reach
+expect java_construction_assembly_reach$
+cmd setblock 6 152 8 minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:railway_casing 3
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:2}] if block 6 152 8 create:small_bogey[axis=x] run say java_construction_casing_one
+expect java_construction_casing_one$
+client camera {"pos":[9.5,151,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[9.5,151.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,8]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1}] if block 9 152 8 create:small_bogey[axis=x] run say java_construction_casing_two
+expect java_construction_casing_two$
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,151.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,8]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1}] if block 12 152 8 minecraft:air run say java_construction_casing_cap
+expect java_construction_casing_cap$
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":-6}
+client look_at {"pos":[8,152.5,8.5]}
+client screenshot {"name":"two-paid-bogeys-and-unused-third-casing"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 8 151 0 create:track[shape=xo] if block 17 151 0 minecraft:air
+expect ^Test passed$
+cmd execute if block 6 152 8 create:small_bogey[axis=x] if block 9 152 8 create:small_bogey[axis=x] if block 12 152 8 minecraft:air if block 14 152 8 minecraft:air run say java_construction_cold_bogey_cap
+expect java_construction_cold_bogey_cap$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1}] run say java_construction_cold_paid_casing
+expect java_construction_cold_paid_casing$
+client camera {"pos":[14.5,151,4.5],"yaw":170,"pitch":27}
+client screenshot {"name":"configured-track-after-reconnect"}
+client assert_no_render_errors
+stop

@@ -355,6 +355,7 @@ impl Policy {
     ) -> bool {
         if self.list == ListMode::Storage {
             return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
+                || crate::memory::matches_contents(inventory.entity_data(), stack)
                 || crate::locking::reserves_item(inventory.entity_data(), id);
         }
         let matched = if self.primary == Primary::Tags {
