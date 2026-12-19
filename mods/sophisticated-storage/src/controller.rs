@@ -220,6 +220,36 @@ fn recent(now: i64, previous: i64) -> bool {
     (0..DOUBLE_CLICK_TICKS).contains(&now.saturating_sub(previous))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Route {
+    ExactStock,
+    ExactMemory,
+    ItemStock,
+    ItemMemory,
+    Any,
+}
+
+pub(crate) fn rank(
+    inventory: &crate::inventory::Inventory,
+    raw: &[u8],
+    offered: &Compound,
+    item: &str,
+) -> Route {
+    if inventory.has_stack(raw) {
+        return Route::ExactStock;
+    }
+    let (exact, item_only) = crate::memory::scan_matches(inventory, offered);
+    if exact {
+        Route::ExactMemory
+    } else if inventory.has_item(item) {
+        Route::ItemStock
+    } else if item_only {
+        Route::ItemMemory
+    } else {
+        Route::Any
+    }
+}
+
 fn deposit(
     world: World<'_>,
     player: moddedmc_api::entities::Entity<'_>,
@@ -233,10 +263,15 @@ fn deposit(
     };
     let stacks = API.get()?.stacks;
     let tx = multi_entity_cas::require_player().ok()?;
-    for existing_only in [true, false] {
+    for route in [
+        Route::ExactStock,
+        Route::ExactMemory,
+        Route::ItemStock,
+        Route::ItemMemory,
+    ] {
         for &position in network {
             while let Some((container, mut inventory, target, replacement, stored)) =
-                plan(world, position, stacks, item, &stack, existing_only)
+                plan(world, position, stacks, item, &stack, &offered, route)
             {
                 let compacted = stored
                     && crate::compacting::on_insert(
@@ -289,7 +324,8 @@ fn plan(
     stacks: ItemStacks,
     item: &str,
     stack: &[u8],
-    existing_only: bool,
+    offered: &Compound,
+    route: Route,
 ) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>, bool)> {
     let container = Container::load(world, position)?;
     if crate::compression::blocks_fallback(&container.snapshot.nbt)
@@ -298,13 +334,30 @@ fn plan(
         return None;
     }
     let mut inventory = container.inventory()?;
-    if !inventory.has_item(item) || !filters::allows(&inventory, stack, Transfer::Input) {
+    if (matches!(route, Route::ExactStock | Route::ItemStock) && !inventory.has_item(item))
+        || !filters::allows(&inventory, stack, Transfer::Input)
+    {
         return None;
     }
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
+        let existing_only = match route {
+            Route::ExactStock => true,
+            Route::ItemStock => false,
+            Route::ExactMemory | Route::ItemMemory
+                if crate::memory::route_slot(
+                    &inventory,
+                    target,
+                    offered,
+                    route == Route::ExactMemory,
+                ) =>
+            {
+                false
+            }
+            _ => return None,
+        };
         crate::voiding::insert_slot(
             &mut inventory,
             container.storage,

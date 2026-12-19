@@ -391,7 +391,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
         if info.count != 1 {
             return None;
         }
-        let mut best: Option<(u8, Container, Inventory, Insertion)> = None;
+        let mut best: Option<(controller::Route, Container, Inventory, Insertion)> = None;
         for container in controller_containers(offer.world, offer.position, offer.state) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
@@ -402,13 +402,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             if !filters::allows(&inventory, offer.stack, Transfer::Input) {
                 continue;
             }
-            let priority = if inventory.has_stack(offer.stack) {
-                0
-            } else if inventory.has_item(id) {
-                1
-            } else {
-                2
-            };
+            let priority = controller::rank(&inventory, offer.stack, &stack, id);
             if best
                 .as_ref()
                 .is_some_and(|(chosen, ..)| priority >= *chosen)
@@ -427,7 +421,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
                 return Some(());
             }
             best = Some((priority, container, inventory, insertion));
-            if priority == 0 {
+            if priority == controller::Route::ExactStock {
                 break;
             }
         }
