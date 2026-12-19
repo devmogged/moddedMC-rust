@@ -546,6 +546,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A held Portable Fluid Grid settles registered cursor containers together with the portable item’s embedded disk and battery.
 - [ ] Fluid Grid right-click deposits up to one released bucket measure and withdraws the released half quantity when the selected resource can fill the cursor.
 - [ ] Fluid Grid withdrawal can consume an empty bucket supplied by the item storage network, rather than by the player.
+- [x] [Wired and same-dimension Wireless Fluid Grids fill a plain bucket supplied by digital storage](../tests/client/refinedstorage/fluid-grid-network-bucket.txt). Ordinary clicks pay the cursor and Shift pays a free inventory slot. [Native play](../tests/scenarios/refinedstorage-fluid-grid-network-bucket.txt) proves one whole water measure, a marked-bucket refusal, two disks sharing one Drive, and cold retention of the last paid remote result.
+- [ ] Fluid Grids can fill an eligible plain bucket supplied by a native External Storage item inventory instead of a digital disk or Storage Block.
 - [ ] Fluid Grid exchanges from stacked or multi-tank containers follow the released remaining-item routing and first-extractable-tank behavior.
 - [x] [Bind a Wireless Grid to a wired Grid or Crafting Grid](../tests/client/refinedstorage/wireless-device-anchors.txt) without a fee or depositing the remote itself. It resolves that device on each use; [disconnecting the anchor](../tests/scenarios/refinedstorage-wireless-grid-device-anchor.txt) blocks old requests even while the original Controller stays powered.
 - [ ] Wireless access can resolve a bound device in another dimension through a connected, powered Wireless Transmitter in the player's dimension.
