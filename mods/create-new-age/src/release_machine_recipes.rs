@@ -85,3 +85,15 @@ impl<'a> RecipeEnvelope<'a> {
         moddedmc_api::resources::bounded_recipe_results(results, 4)
     }
 }
+
+// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
+pub(crate) fn roll_processing_count(
+    count: i32,
+    chance: f32,
+    mut next_float: impl FnMut() -> f32,
+) -> i32 {
+    if chance >= 1.0 {
+        return count;
+    }
+    (0..count).filter(|_| next_float() <= chance).count() as i32
+}

@@ -505,6 +505,17 @@ class ReadRegistrations {
             settingWrites(model, owner, true);
             return;
         }
+        if (mode.equals("--plain-properties")) {
+            if (!model.flags().has(java.lang.reflect.AccessFlag.PUBLIC)) return;
+            for (var method : model.methods()) {
+                var access = method.flags();
+                if (!access.has(java.lang.reflect.AccessFlag.PUBLIC) || !access.has(java.lang.reflect.AccessFlag.STATIC)
+                        || !method.methodType().equalsString("()Lnet/minecraft/world/item/Item$Properties;")) continue;
+                String name = symbol(method.methodName().stringValue());
+                if (!name.equals("?")) tableMethod(owner, method, name, method.methodType().stringValue());
+            }
+            return;
+        }
         if (mode.equals("--tables") || mode.equals("--settings")) {
             tables(model, owner, mode.equals("--settings"), privateMembers);
             return;

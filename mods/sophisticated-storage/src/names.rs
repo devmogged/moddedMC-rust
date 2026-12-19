@@ -13,6 +13,13 @@ fn item_name(item: &Compound) -> Option<&Value> {
     components.get(ITEM_NAME)
 }
 
+pub(crate) fn player_item_name(item: &Compound) -> Option<String> {
+    // Native mod items may use "paper" as a carrier. Only explicit item data
+    // can override the registered logical name in upgrade feedback.
+    let json = serde_json::to_string(item_name(item)?).ok()?;
+    text_localization::require().ok()?.resolve(&json)
+}
+
 /// A packed item's current custom name overrides its previously saved name.
 pub(crate) fn restore_item_name(item: &Compound, saved: &mut Compound) {
     if let Some(name) = item_name(item) {

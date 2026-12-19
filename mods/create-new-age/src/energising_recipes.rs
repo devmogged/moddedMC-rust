@@ -45,12 +45,9 @@ impl Output {
         })
     }
 
-    fn encode(&self, input_count: i32) -> Option<Vec<u8>> {
+    fn encode(&self, count: i32) -> Option<Vec<u8>> {
         let mut stack = self.stack.clone();
-        stack.insert(
-            "count".into(),
-            Nbt::Int(self.count.checked_mul(input_count)?),
-        );
+        stack.insert("count".into(), Nbt::Int(count));
         fastnbt::to_bytes(&stack).ok()
     }
 }
@@ -140,16 +137,21 @@ impl Recipe {
         })
     }
 
-    /// The released energiser rolls each result once, then multiplies its
-    /// count by the entire transported input stack. Preserve components.
+    /// Roll one recipe's result units, then multiply the winnings (not the number
+    /// of trials) by the entire paid input stack, as the released energiser does.
     pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Vec<u8>>> {
         if count <= 0 {
             return None;
         }
         let mut outputs = Vec::new();
         for result in &self.results {
-            if result.chance >= 1. || roll() < result.chance {
-                outputs.push(result.encode(count)?);
+            let units = crate::release_machine_recipes::roll_processing_count(
+                result.count,
+                result.chance,
+                &mut roll,
+            );
+            if units != 0 {
+                outputs.push(result.encode(units.checked_mul(count)?)?);
             }
         }
         Some(outputs)
@@ -180,7 +182,7 @@ impl Book {
             .map(|result| {
                 let result = Output::decode(result)?;
                 // Validate even chance-based outputs before a machine can reserve FE.
-                validate_stack(&result.encode(1)?).then_some(result)
+                validate_stack(&result.encode(result.count)?).then_some(result)
             })
             .collect::<Option<_>>()?;
         let recipe = Arc::new(Recipe {
@@ -254,6 +256,36 @@ mod result_tests {
         assert!(RecipeEnvelope::decode(&raw).unwrap().results().is_none());
         raw["energy_needed"] = serde_json::Value::Null;
         assert!(RecipeEnvelope::decode(&raw).unwrap().energy().is_none());
+    }
+
+    #[test]
+    fn energiser_scales_only_the_rolled_units_including_after_reservation() {
+        let mut book = Book::default();
+        let data = serde_json::json!({"type":"create_new_age:energising","ingredients":[{"item":"minecraft:diamond"}],
+            "energy_needed":250,"results":[{"id":"minecraft:quartz","count":4,"chance":0.5,
+            "components":{"minecraft:custom_data":{"Marker":17}}}]});
+        book.add(
+            "test:mixed".into(),
+            data.to_string().as_bytes(),
+            |_| vec![],
+            |_| true,
+        )
+        .unwrap();
+        let live = book.matching("minecraft:diamond").unwrap();
+        let recovered = Recipe::from_reservation(&live.reservation()).unwrap();
+        for recipe in [live, &recovered] {
+            let mut draws = [0.9, 0.5, 0.1, 0.8].into_iter();
+            let out = recipe.roll_stack(3, || draws.next().unwrap()).unwrap();
+            assert_eq!(draws.next(), None);
+            assert_eq!(required_energy(recipe.energy, 3), 750);
+            assert_eq!(out.len(), 1);
+            assert_eq!(
+                fastnbt::from_bytes::<Nbt>(&out[0]).unwrap(),
+                fastnbt::nbt!({
+                "id":"minecraft:quartz","count":6i32,"components":{"minecraft:custom_data":{"Marker":17i32}}})
+            );
+            assert!(recipe.roll_stack(3, || 0.99).unwrap().is_empty());
+        }
     }
 
     #[test]

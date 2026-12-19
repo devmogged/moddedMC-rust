@@ -715,6 +715,8 @@ def main(argv=None):
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
     parser.add_argument("--craft-debit", action="store_true",
                         help="also verify consumed inputs and returned containers in a Survival crafting table")
+    parser.add_argument("--craft-missing", metavar="ITEM",
+                        help="omit one matching vanilla ingredient from an isolated Survival table grid")
     parser.add_argument("--craft-remainder", action="append", default=[], metavar="ITEM=ITEM|none",
                         help="reviewed per-item crafting remainder for --craft-debit")
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
@@ -781,6 +783,8 @@ def main(argv=None):
         parser.error("--craft-at requires --craft without --polymorph or --retry-failed")
     if args.craft_debit and (not args.craft or args.craft_at or args.retry_failed):
         parser.error("--craft-debit requires --craft at a vanilla table without --retry-failed")
+    if args.craft_missing and (not args.craft or args.craft_at or args.polymorph or args.retry_failed):
+        parser.error("--craft-missing requires --craft at a vanilla table without --polymorph or --retry-failed")
     if args.craft_remainder and not args.craft_debit:
         parser.error("--craft-remainder requires --craft-debit")
     if not args.craft and (args.retry_failed or args.ingredient_tags):

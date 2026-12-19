@@ -400,7 +400,8 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
                 drinks = port_effects.drink_bindings(providers, release)
                 result["items"] = analyze(reg, methods, holders, drinks=drinks)
             if "blocks" in kinds:
-                result["blocks"] = port_blocks.analyze(reg, methods, release)
+                result["blocks"] = port_blocks.analyze(
+                    reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
             if "crops" in kinds:
                 port_crops.attach(reg, methods, release, result, holders)
             yield release, result

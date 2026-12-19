@@ -6,15 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changedPaths, classify } from './ci-changes.mjs';
 
-const neither = { root: false, engine: false, app: false };
-const root = { root: true, engine: false, app: false };
-const engine = { root: false, engine: true, app: false };
-const app = { root: false, engine: false, app: true };
-const both = { root: true, engine: true, app: true };
+const none = { root: false, engine: false, app: false, client_java: false };
+const root = { ...none, root: true };
+const engine = { ...none, engine: true };
+const app = { ...none, app: true };
+const client = { ...none, client_java: true };
+const native = { ...none, root: true, engine: true, app: true };
+const all = { ...native, client_java: true };
 
-test('documentation and unrelated GitHub automation skip both workspaces', () => {
-  assert.deepEqual(classify(['README.md', 'docs/guide.txt', 'mods/example/README.md', 'api/README.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/workflows/labels.yml']), neither);
-  assert.deepEqual(classify([]), neither);
+test('documentation and unrelated GitHub automation skip all workspaces', () => {
+  assert.deepEqual(classify(['README.md', 'docs/guide.txt', 'mods/example/README.md', 'api/README.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/workflows/labels.yml']), none);
+  assert.deepEqual(classify([]), none);
 });
 
 test('root workspace paths select root', () => {
@@ -35,12 +37,30 @@ test('engine and submodule changes select engine', () => {
   }
 });
 
-test('shared build inputs and unknown paths select both', () => {
-  for (const path of ['api/src/abi.rs', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', '.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs', 'tests/unknown.txt', '.gitmodules']) {
-    assert.deepEqual(classify([path]), both, path);
+test('Java source and wrapper changes select the client check', () => {
+  for (const path of ['companion/src/main/java/Test.java', 'companion/gradle/wrapper/gradle-wrapper.properties', 'client-testkit/build.gradle', 'client-testkit/src/test/java/Test.java']) {
+    assert.deepEqual(classify([path]), client, path);
   }
-  assert.deepEqual(classify(null), both);
-  assert.deepEqual(classify(['mods/foo/src/lib.rs', 'engine/pumpkin']), { root: true, engine: true, app: false });
+  for (const path of ['engine/moddedmc-host/src/companion.rs', 'engine/moddedmc-host/src/companion/protocol.rs', 'engine/moddedmc-host/src/content_pack.rs']) {
+    assert.deepEqual(classify([path]), { ...engine, client_java: true }, path);
+  }
+  assert.deepEqual(classify(['api/src/abi.rs']), all);
+  assert.deepEqual(classify(['tests/unknown.txt', 'companion/build.gradle']), all);
+  assert.deepEqual(classify(['companion/build.gradle', 'tests/unknown.txt']), all);
+});
+
+test('unknown paths retain native checks without enabling Java', () => {
+  for (const path of ['Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'tests/unknown.txt', '.gitmodules']) {
+    assert.deepEqual(classify([path]), native, path);
+  }
+  assert.deepEqual(classify(['mods/foo/src/lib.rs', 'engine/pumpkin']), { ...root, engine: true });
+});
+
+test('CI edits and undiffable refs select every check', () => {
+  for (const path of ['.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs']) {
+    assert.deepEqual(classify([path]), all, path);
+  }
+  assert.deepEqual(classify(null), all);
 });
 
 test('a push covers every commit since the last passing one', () => {
@@ -62,7 +82,7 @@ test('a push covers every commit since the last passing one', () => {
     process.chdir(dir);
     // The README push replaced the engine push's run, so the engine still has to be checked.
     assert.deepEqual(classify(changedPaths(undefined, base)), engine);
-    assert.deepEqual(classify(changedPaths(undefined, git('rev-parse', 'HEAD~1'))), neither);
+    assert.deepEqual(classify(changedPaths(undefined, git('rev-parse', 'HEAD~1'))), none);
     assert.throws(() => changedPaths(undefined, 'HEAD~1'), /invalid base commit/);
   } finally {
     process.chdir(cwd);

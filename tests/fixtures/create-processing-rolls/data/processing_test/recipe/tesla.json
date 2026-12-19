@@ -1,0 +1,6 @@
+{
+  "type": "createaddition:charging",
+  "ingredients": [{"item": "minecraft:recovery_compass"}],
+  "energy": 100, "max_charge_rate": 50,
+  "results": [{"id": "minecraft:iron_nugget", "count": 60, "chance": 0.5}]
+}

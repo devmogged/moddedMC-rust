@@ -1,0 +1,81 @@
+# A survival player receives the press payout and observes two independently paid depots.
+# Results may legitimately be empty or full; deterministic native tests control every draw.
+seed 20261126
+area 0 147 0 16 157 16
+gamerules deterministic
+properties save-player-data=true
+world-file ../fixtures/create-processing-rolls/pack.mcmeta datapacks/processing-rolls/pack.mcmeta
+world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/press.json datapacks/processing-rolls/data/processing_test/recipe/press.json
+world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/tesla.json datapacks/processing-rolls/data/processing_test/recipe/tesla.json
+world-file ../fixtures/create-processing-rolls/data/processing_test/recipe/energiser.json datapacks/processing-rolls/data/processing_test/recipe/energiser.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 151 1 15 155 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 3 152 8 create:creative_motor[facing=east]
+cmd setblock 4 152 8 create:mechanical_press[facing=east]
+cmd setblock 8 151 8 create:depot
+cmd setblock 8 153 8 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 12 151 8 create:depot
+cmd setblock 12 153 8 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 11 153 8 create:creative_motor[facing=east]
+tick 10
+cmd kinetics 3 152 8 128
+cmd kinetics 11 153 8 128
+cmd data merge block 8 153 8 {energy:101}
+cmd data merge block 12 153 8 {Energy:201L}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[7.5,151,5.5],"yaw":0,"pitch":18}
+cmd summon minecraft:item 4.5 151.02 8.5 {Tags:["roll_press"],Item:{id:"minecraft:recovery_compass",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 12.5 152.5 8.5 {Item:{id:"minecraft:recovery_compass",count:2},PickupDelay:32767s}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[type=minecraft:item,tag=roll_press,nbt={Item:{id:"minecraft:paper"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,tag=roll_press,limit=1] Item.count
+expect entity data: (?:[1-9]|[1-5][0-9]|6[01])$
+cmd data get block 8 153 8 energy
+expect block data: 1$
+cmd data get block 12 153 8 Energy
+expect block data: 1L$
+cmd data get block 8 151 8 HeldItem.Item.id
+expect block data: "minecraft:iron_nugget"$|Found no elements matching
+cmd data get block 8 151 8 HeldItem.Item.count
+expect block data: (?:[1-9]|[1-5][0-9]|60)$|Found no elements matching
+cmd data get block 12 151 8 HeldItem.Item.id
+expect block data: "minecraft:quartz"$|Found no elements matching
+cmd data get block 12 151 8 HeldItem.Item.count
+expect block data: (?:[2468]|[1-5][02468]|60)$|Found no elements matching
+cmd scoreboard objectives add processing_roll dummy
+cmd scoreboard players set #valid processing_roll 1
+cmd execute if data block 12 151 8 HeldItem.Item.id unless data block 12 151 8 {HeldItem:{Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{processing_marker:17}}}}} run scoreboard players set #valid processing_roll 0
+cmd execute if score #valid processing_roll matches 1
+expect ^Test passed
+cmd data merge entity @e[type=minecraft:item,tag=roll_press,limit=1] {PickupDelay:0s}
+cmd execute as @e[type=minecraft:item,tag=roll_press,limit=1] at @s run tp TestClient ~ ~ ~
+tick 15
+cmd clear TestClient minecraft:paper 0
+expect Found (?:[1-9]|[1-5][0-9]|6[01]) matching item
+cmd clear TestClient minecraft:paper
+client camera {"pos":[8.5,151,6.5],"yaw":0,"pitch":30}
+client look_at {"pos":[8.5,151.78,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,8]}
+client-step 5 use
+cmd clear TestClient minecraft:iron_nugget 0
+expect Found (?:[1-9]|[1-5][0-9]|60) matching item|No items were found
+cmd clear TestClient minecraft:iron_nugget
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":30}
+client look_at {"pos":[12.5,151.78,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,8]}
+client-step 5 use
+cmd clear TestClient minecraft:quartz 0
+expect Found (?:[2468]|[1-5][02468]|60) matching item|No items were found
+cmd execute unless data block 8 151 8 HeldItem.Item.id unless data block 12 151 8 HeldItem.Item.id
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop
