@@ -54,7 +54,34 @@ cmd effect clear explorer alexscaves:irradiated
 wait 1.4
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,limit=1]
 await-cmd 5 ^Test passed$ && execute as explorer unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
-await-cmd 18 ^Test passed$ && execute unless entity @e[type=minecraft:area_effect_cloud]
+cmd tick freeze
+cmd tag @e[type=minecraft:area_effect_cloud,limit=1] add original_gammaroach_spray
+await-cmd 8 following entity data: (?:[5-9][0-9]|1[0-9]{2}|20[0-9])$ && data get entity @e[tag=original_gammaroach_spray,limit=1] "moddedmc:registered_cloud".Age
+await-cmd 8 following entity data: 10$ && data get entity @e[tag=original_gammaroach_spray,limit=1] "moddedmc:registered_cloud".Wait
+bot quit
+stop
+# Reload the same pre-existing aged entity frozen. The noninitial age and
+# shrunken reach survive; its five-tick application cycle must not restart
+# the ten-tick waiting period or grant a fresh full lifetime.
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 4107 160 4109
+await-cmd 8 following entity data: (?:[5-9][0-9]|1[0-9]{2}|20[0-9])$ && data get entity @e[tag=original_gammaroach_spray,limit=1] "moddedmc:registered_cloud".Age
+await-cmd 8 following entity data: 10$ && data get entity @e[tag=original_gammaroach_spray,limit=1] "moddedmc:registered_cloud".Wait
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd execute at @e[tag=original_gammaroach_spray,limit=1] run tp explorer ~1.8 ~ ~
+cmd tick step 3
+wait 0.3
+await-cmd 5 ^Test passed$ && execute as explorer unless data entity @s active_effects[{id:"alexscaves:irradiated"}]
+cmd execute at @e[tag=original_gammaroach_spray,limit=1] run tp explorer ~ ~ ~
+cmd tick step 5
+wait 0.35
+await-cmd 8 following entity data: (?:199[5-9]|2000)$ && data get entity explorer active_effects[{id:"alexscaves:irradiated"}].duration
+cmd tick step 165
+wait 8.8
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=original_gammaroach_spray]
+cmd tick unfreeze
 cmd effect clear explorer alexscaves:irradiated
 cmd item replace entity explorer weapon.mainhand with alexscaves:spelunkie 2
 cmd tp @e[tag=cave_roach,limit=1] 4107.5 160 4109.5
