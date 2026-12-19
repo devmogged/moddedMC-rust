@@ -126,6 +126,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-funnel-aperture.txt) rejects a parallel outlet, preserves the paid queue and occupied Depot across restart, and releases one alloy after clearing the Depot. The [stock Java case](../tests/client/create-basin-funnel-aperture.txt) picks up that single visible output.
 - [x] A belt below a funnel-occupied Basin outlet uses direct-input rules: it must be moving and not moving back toward the Basin.
   The [cold Survival case](../tests/scenarios/create-basin-funnel-covered-belt.txt) holds one paid alloy upstream while stopped and delivers it after power. The [stock Java case](../tests/client/create-basin-funnel-covered-belt.txt) builds the line and collects the single rendered alloy.
+- [x] A compatible funnel above a lower Basin allows both item and fluid outputs through; the receiving Basin still refuses an item without room or a liquid batch that cannot fully fit.
+  The [cold Survival case](../tests/scenarios/create-basin-funnel-feed.txt) pays and preserves one alloy and one 125 mB bioethanol batch independently. The [stock Java case](../tests/client/create-basin-funnel-feed.txt) collects the alloy and filled bucket from the same covered Basin.
+- [x] A Basin feeds paid item batches into a lower Create Crafts & Additions Rolling Mill, leaving only the unaccepted portion upstream.
+  The [cold Survival case](../tests/scenarios/create-basin-rolling-mill.txt) preserves an older refused alloy, delivers only the amount that fits across restart, and rolls the remainder when the player empties the mill. The [stock Java case](../tests/client/create-basin-rolling-mill.txt) collects four brass rods from a covered line.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail

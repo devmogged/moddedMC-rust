@@ -1,4 +1,4 @@
-//! Released lower-diagonal Basin outlets: items to Basins, Depots and belts; liquids to Basins.
+//! Released lower-diagonal Basin outlets: items to native and add-on receivers; liquids to Basins.
 //! Each queued liquid dose settles independently.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use moddedmc_api::{
 
 use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin, max_stack};
 use crate::{
-    STACKS, StateIds,
+    STACKS, StateIds, addon_item_input,
     belt_inventory::{self, BasinOutlet},
     depot,
     kinetics::{Kind, Kinetics, offset},
@@ -166,6 +166,8 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
         Receiver::Depot(below)
     } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
         Receiver::Belt(below, BasinOutlet::Open)
+    } else if addon_item_input::accepts_state(cells[1]) {
+        Receiver::Addon(below, OUTLET_FACES[side] ^ 1)
     } else {
         return None;
     };
@@ -176,9 +178,8 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
             return None;
         }
         return match target {
-            Receiver::Depot(_) => Some(target),
+            Receiver::Basin(_) | Receiver::Depot(_) | Receiver::Addon(_, _) => Some(target),
             Receiver::Belt(below, _) => Some(Receiver::Belt(below, BasinOutlet::ThroughFunnel)),
-            Receiver::Basin(_) => None,
         };
     }
     world
@@ -192,6 +193,7 @@ enum Receiver {
     Basin(Pos),
     Depot(Pos),
     Belt(Pos, BasinOutlet),
+    Addon(Pos, u8),
 }
 
 pub(super) fn tick(
@@ -217,6 +219,7 @@ pub(super) fn tick(
         match target {
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
+            Receiver::Addon(target, face) => forward_to_addon(world, states, pos, target, face),
             Receiver::Belt(target, aperture) => {
                 if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
                     forward_to_belt(
@@ -607,18 +610,110 @@ fn forward_to_depot(
     }
 }
 
+fn forward_to_addon(world: World<'_>, states: &StateIds, pos: Pos, target: Pos, face: u8) {
+    let Ok(cas) = multi_entity_cas::require() else {
+        return;
+    };
+    let Some(source_before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if !is_basin(states, source_before.state) {
+        return;
+    }
+    let Some(mut source) = Basin::from_bytes(&source_before.nbt) else {
+        return;
+    };
+    let (origin, accepted, target_before, target_saved) = {
+        let mut offered = paid_items(&source).peekable();
+        if offered.peek().is_none() {
+            return;
+        }
+        let Some(target_before) = world.entity_snapshot(target) else {
+            return;
+        };
+        // Java continues through Overflow after a receiver rejects one batch.
+        let Some((origin, accepted, target_saved)) = offered.find_map(|(origin, item)| {
+            let (accepted, saved) = addon_item_input::prepare(&target_before, face, &item)?;
+            Some((origin, accepted, saved))
+        }) else {
+            return;
+        };
+        (origin, accepted, target_before, target_saved)
+    };
+    if debit_paid_item(&mut source, origin, accepted as u32).is_none() {
+        return;
+    }
+    let Some(source_saved) = source.saved() else {
+        return;
+    };
+    if cas.compare(
+        world,
+        &[
+            Participant {
+                position: pos,
+                expected: &source_before,
+                replacement: &source_saved,
+            },
+            Participant {
+                position: target,
+                expected: &target_before,
+                replacement: &target_saved,
+            },
+        ],
+    ) {
+        world.update_comparator_output(pos);
+        world.update_comparator_output(target);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PaidSlot {
+    Queue(usize),
+    Inventory(usize),
+}
+
+fn paid_items(source: &Basin) -> impl Iterator<Item = (PaidSlot, Value)> {
+    let queue: &[Value] = match source.data.get(ITEM_OVERFLOW) {
+        Some(Value::List(items)) => items,
+        _ => &[],
+    };
+    let ready = queue
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| valid_item(item))
+        .map(|(index, item)| (PaidSlot::Queue(index), item.clone()));
+    let inventory = (0..BASIN_SLOTS)
+        .filter_map(|i| Some((PaidSlot::Inventory(i), source.inventories[1].slot(i)?.nbt())));
+    ready.chain(inventory)
+}
+
+fn debit_paid_item(source: &mut Basin, origin: PaidSlot, amount: u32) -> Option<()> {
+    match origin {
+        PaidSlot::Queue(index) => {
+            let Value::List(pending) = source.data.get_mut(ITEM_OVERFLOW)? else {
+                return None;
+            };
+            let item = pending.get(index)?;
+            let remaining = BasinStack::from_nbt(item)?.amount.checked_sub(amount)?;
+            if remaining == 0 {
+                pending.remove(index);
+            } else {
+                pending[index] = belt_inventory::with_count(item, remaining as i32);
+            }
+        }
+        PaidSlot::Inventory(index) => {
+            source.inventories[1].extract(index, amount, false)?;
+        }
+    }
+    Some(())
+}
+
 fn take_paid_item(saved: &[u8]) -> Option<(Value, Vec<u8>)> {
     let mut source = Basin::from_bytes(saved)?;
-    if let Some(Value::List(pending)) = source.data.get_mut(ITEM_OVERFLOW)
-        && let Some(i) = pending.iter().position(valid_item)
-    {
-        let item = pending.remove(i);
-        return Some((item, source.saved()?));
-    }
-    let (slot, stack) =
-        (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))?;
-    source.inventories[1].extract(slot, stack.amount, false)?;
-    Some((stack.nbt(), source.saved()?))
+    let (origin, item) = paid_items(&source).next()?;
+    let amount = BasinStack::from_nbt(&item)?.amount;
+    debit_paid_item(&mut source, origin, amount)?;
+    Some((item, source.saved()?))
 }
 
 fn forward_to_belt(
