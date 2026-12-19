@@ -9692,14 +9692,15 @@ selects the target and accounts for its carried fluid in the replacement stacks.
 
 Version 4 adds `fluid_world::require_source_placement()` for machine output.
 `place(world, (position, expected_state), fluid, participants)` couples one
-whole plain water source with one to seven exact content-entity changes in the
-same world. Callers account for the fluid amount and choose the participants;
-the host fences the live state, incarnation and NBT and rejects without debit
-when any participant or the destination does not match. A loaded air or
-non-source water cell is admitted; existing sources, other liquids, block
-entities, waterlogging and evaporating destinations are not. It never loads a
-chunk. Native flow is scheduled for the committed source, including after
-recovery. Callers publish any machine sound or game event after success.
+whole plain water or lava source with one to seven exact content-entity changes
+in the same world. Callers account for the fluid amount and choose the
+participants; the host fences the live state, incarnation and NBT and rejects
+without debit when any participant or the destination does not match. It
+admits loaded air or a non-source cell of the same fluid family, but not
+existing sources, opposite liquids, block entities or waterlogging. Water
+keeps its evaporation check. It never loads a chunk. Native flow uses the
+selected family and dimension, including after recovery. Callers publish any
+machine sound or game event after success.
 
 ### Localized stack text (`moddedmc:stack_text` v1)
 

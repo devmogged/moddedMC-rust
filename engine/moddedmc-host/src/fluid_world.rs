@@ -68,14 +68,16 @@ pub static SOURCE_PLACEMENT: abi::MixedFluidTransferV4 = abi::MixedFluidTransfer
     place_source,
 };
 
-/// Current machine placement covers ordinary, plain water. Liquid-container
-/// callbacks, replaceable plants, evaporation and other fluids are distinct.
-pub fn admitted_machine_source(before: BlockStateId) -> Option<BlockStateId> {
+/// The exact postimage identifies the admitted plain source in both live
+/// settlement and cold replay. Liquid containers and plants are separate.
+pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
+    if after != Block::WATER.default_state.id && after != Block::LAVA.default_state.id {
+        return false;
+    }
     let state = before.to_state();
+    let (wanted, _) = Fluid::fluid_state_of(after);
     let (fluid, contents) = Fluid::fluid_state_of(before);
-    (state.is_air()
-        || (state.is_liquid() && fluid.matches_type(&Fluid::WATER) && !contents.is_source))
-        .then_some(Block::WATER.default_state.id)
+    state.is_air() || (state.is_liquid() && fluid.matches_type(wanted) && !contents.is_source)
 }
 
 unsafe extern "C" fn place_source(
@@ -89,7 +91,7 @@ unsafe extern "C" fn place_source(
     use crate::menu_checkpoint::transfer::block::{decode_participant, settle_fluid_source};
     if raw.is_null()
         || fluid.ptr.is_null()
-        || fluid.len != WATER.len()
+        || (fluid.len != WATER.len() && fluid.len != LAVA.len())
         || entities.is_null()
         || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
     {
@@ -106,17 +108,23 @@ unsafe extern "C" fn place_source(
         return false;
     };
     let pos = block_pos(position);
-    if id != WATER || !crate::lock(&world.worldborder).contains_block(position.x, position.z) {
+    let after = match id {
+        WATER => Block::WATER.default_state.id,
+        LAVA => Block::LAVA.default_state.id,
+        _ => return false,
+    };
+    if !crate::lock(&world.worldborder).contains_block(position.x, position.z) {
         return false;
     }
     let Some(before) = world.get_block_state_id_if_loaded(&pos) else {
         return false;
     };
-    let Some(after) = admitted_machine_source(before)
-        .filter(|_| before.as_u32() == expected_state && !world.water_evaporates(&pos))
-    else {
+    if before.as_u32() != expected_state
+        || !admitted_machine_source(before, after)
+        || (id == WATER && world.water_evaporates(&pos))
+    {
         return false;
-    };
+    }
     let Some(cells) = entities
         .iter()
         .map(decode_participant)
