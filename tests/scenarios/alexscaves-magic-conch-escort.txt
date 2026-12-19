@@ -27,6 +27,10 @@ bot release-item
 await 8 \[bot\] entity sound: alexscaves:magic_conch_cast
 await-cmd 8 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+cmd summon minecraft:iron_golem 3768.5 129 3771.0 {NoAI:1b,Tags:["caller_target"],Silent:1b}
+await-cmd 8 data: 100(?:\.0)?f$ && data get entity @e[tag=caller_target,limit=1] Health
+bot attack minecraft:iron_golem 3768.5 129 3771.0
+await-cmd 8 data: 99(?:\.0)?f$ && data get entity @e[tag=caller_target,limit=1] Health
 bot use-item main
 wait 1.65
 bot release-item
@@ -36,6 +40,7 @@ await-cmd 8 data: 587$ && data get entity diver Inventory[{Slot:0b}].components.
 await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:deep_one]
 await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:deep_one_knight]
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+await-cmd 16 data: (?:[1-8]?[0-9]|9[0-8])(?:\.\d+)?f$ && data get entity @e[tag=caller_target,limit=1] Health
 cmd data modify block 3764 129 3768 Caller set from entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchUUID
 await 8 Nothing changed\. The specified properties already have these values$
 bot use-item main
