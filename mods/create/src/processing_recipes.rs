@@ -5,6 +5,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
+use moddedmc_processing_ingredients::SizedFluidInput;
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -471,15 +472,9 @@ struct BasinRecipe {
     process: BasinProcess,
     minimum_heat: Heat,
     items: Vec<HashSet<String>>,
-    fluids: Vec<BasinFluidIngredient>,
+    fluids: Vec<SizedFluidInput>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
-}
-
-struct BasinFluidIngredient {
-    ids: HashSet<String>,
-    amount: u32,
-    components: Option<Value>,
 }
 
 impl BasinRecipe {
@@ -503,13 +498,7 @@ impl BasinRecipe {
             .all(|items| basin.consume(|item| items.contains(item)))
             && self.fluids.iter().all(|ingredient| {
                 basin.consume_fluid(
-                    |fluid| {
-                        ingredient.ids.contains(&fluid.id)
-                            && ingredient
-                                .components
-                                .as_ref()
-                                .is_none_or(|exact| fluid.components.as_ref() == Some(exact))
-                    },
+                    |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
                     ingredient.amount,
                 )
             })
@@ -538,9 +527,7 @@ impl ItemApplication {
 
 struct FillingRecipe {
     items: HashSet<String>,
-    fluids: HashSet<String>,
-    components: Option<(Value, bool)>,
-    amount: u32,
+    fluid: SizedFluidInput,
     output: Value,
 }
 
@@ -796,21 +783,11 @@ impl RecipeBook {
         for ingredient in &raw.ingredients {
             let kind = ingredient.get("type").and_then(Json::as_str);
             let tag = ingredient.get("tag").and_then(Json::as_str);
-            if matches!(
-                kind,
-                Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag")
-            ) {
-                let Some((ids, amount)) = read_fluid_ingredient(ingredient, tag_api) else {
+            if SizedFluidInput::is_fluid(ingredient) {
+                let Some(fluid) = read_fluid_ingredient(ingredient, tag_api) else {
                     return;
                 };
-                let Some(components) = fluid_components(ingredient.get("components")) else {
-                    return;
-                };
-                fluids.push(BasinFluidIngredient {
-                    ids,
-                    amount,
-                    components,
-                });
+                fluids.push(fluid);
                 continue;
             }
             let mut accepted = HashSet::new();
@@ -958,23 +935,7 @@ impl RecipeBook {
         let [result] = raw.results.as_slice() else {
             return;
         };
-        let components = if fluid.get("type").and_then(Json::as_str) == Some("neoforge:components")
-        {
-            let Some(components) = fluid_components(fluid.get("components")).flatten() else {
-                return;
-            };
-            let strict = match fluid.get("strict") {
-                None => false,
-                Some(Json::Bool(strict)) => *strict,
-                _ => return,
-            };
-            Some((components, strict))
-        } else {
-            None
-        };
-        let Some((fluids, amount)) =
-            parse_fluid_ingredient(fluid, |tag| tag_api.values("fluid", tag))
-        else {
+        let Some(fluid) = read_fluid_ingredient(fluid, tag_api) else {
             return;
         };
         let Some(output) = result.clone().into_nbt() else {
@@ -985,9 +946,7 @@ impl RecipeBook {
         if !items.is_empty() && is_registered_output(&output) {
             self.filling.push(FillingRecipe {
                 items,
-                fluids,
-                components,
-                amount,
+                fluid,
                 output,
             });
         }
@@ -1111,27 +1070,31 @@ impl RecipeBook {
     pub fn can_fill(&self, item: &Value) -> bool {
         self.assemblies
             .iter()
-            .any(|assembly| matches!(assembly.next(item), Some((Step::Fill { .. }, _))))
+            .any(|assembly| matches!(assembly.next(item), Some((Step::Fill(_), _))))
             || item_id(item)
                 .is_some_and(|id| self.filling.iter().any(|recipe| recipe.items.contains(id)))
     }
 
     pub fn fill(&self, item: &Value, fluid: &FluidStack) -> Option<(u32, FillingResult<'_>)> {
         for assembly in &self.assemblies {
-            if let Some((Step::Fill { fluids, amount }, advance)) = assembly.next(item)
-                && fluids.contains(&fluid.id)
+            if let Some((Step::Fill(rule), advance)) = assembly.next(item)
+                && rule.matches_kind(&fluid.id, fluid.components.as_ref())
             {
-                return Some((*amount, FillingResult::Assembly(advance)));
+                return Some((rule.amount, FillingResult::Assembly(advance)));
             }
         }
         let id = item_id(item)?;
         self.filling.iter().find_map(|recipe| {
             (recipe.items.contains(id)
-                && recipe.fluids.contains(&fluid.id)
-                && recipe.components.as_ref().is_none_or(|(expected, strict)| {
-                    fluid_matches_components(fluid.components.as_ref(), expected, *strict)
-                }))
-            .then(|| (recipe.amount, FillingResult::Item(recipe.output.clone())))
+                && recipe
+                    .fluid
+                    .matches_kind(&fluid.id, fluid.components.as_ref()))
+            .then(|| {
+                (
+                    recipe.fluid.amount,
+                    FillingResult::Item(recipe.output.clone()),
+                )
+            })
         })
     }
 
@@ -1268,21 +1231,8 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
-fn fluid_matches_components(actual: Option<&Value>, expected: &Value, strict: bool) -> bool {
-    let (Some(Value::Compound(actual)), Value::Compound(expected)) = (actual, expected) else {
-        return false;
-    };
-    (!strict || actual.len() == expected.len())
-        && expected
-            .iter()
-            .all(|(key, value)| actual.get(key) == Some(value))
-}
-
-fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
-    if ingredient.get("type")?.as_str()? == "neoforge:components" {
-        return None;
-    }
-    parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
+fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<SizedFluidInput> {
+    SizedFluidInput::parse(ingredient, |tag| tags.values("fluid", tag))
 }
 
 fn fluid_components(components: Option<&Json>) -> Option<Option<Value>> {
@@ -1293,32 +1243,6 @@ fn fluid_components(components: Option<&Json>) -> Option<Option<Value>> {
         return None;
     };
     Some((!fields.is_empty()).then_some(Value::Compound(fields)))
-}
-
-fn parse_fluid_ingredient(
-    ingredient: &Json,
-    tags: impl FnOnce(&str) -> Option<Vec<String>>,
-) -> Option<(HashSet<String>, u32)> {
-    let kind = ingredient.get("type")?.as_str()?;
-    let ids: HashSet<_> = match kind {
-        "neoforge:single" | "fluid_stack" => {
-            HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)])
-        }
-        "neoforge:components" => {
-            let id = ingredient.get("fluids")?.as_str()?;
-            if let Some(tag) = id.strip_prefix('#') {
-                tags(tag)?.into_iter().collect()
-            } else {
-                HashSet::from([canonical_id(id)])
-            }
-        }
-        "neoforge:tag" | "fluid_tag" => tags(ingredient.get("tag")?.as_str()?)?
-            .into_iter()
-            .collect(),
-        _ => return None,
-    };
-    let amount = u32::try_from(ingredient.get("amount")?.as_u64()?).ok()?;
-    (!ids.is_empty() && amount > 0).then_some((ids, amount))
 }
 
 impl ResultStack {
@@ -1553,25 +1477,26 @@ mod ingredient_tests {
         let expected = fluid_components(ingredient.get("components"))
             .unwrap()
             .unwrap();
-        let (ids, amount) =
-            parse_fluid_ingredient(ingredient, |_| panic!("literal fluid")).unwrap();
-        assert_eq!(ids, HashSet::from(["create:potion".into()]));
-        assert_eq!(amount, 25);
-        assert!(fluid_matches_components(Some(&expected), &expected, false));
+        let rule = SizedFluidInput::parse(ingredient, |_| panic!("literal fluid")).unwrap();
+        assert_eq!(rule.amount, 25);
+        assert!(rule.matches_kind("create:potion", Some(&expected)));
         let Value::Compound(mut fields) = expected.clone() else {
             panic!("expected component map");
         };
         fields.insert("test:extra".into(), Value::Int(1));
         let actual = Value::Compound(fields.clone());
-        assert!(fluid_matches_components(Some(&actual), &expected, false));
-        assert!(!fluid_matches_components(Some(&actual), &expected, true));
+        assert!(rule.matches_kind("create:potion", Some(&actual)));
+        let mut strict = ingredient.clone();
+        strict["strict"] = true.into();
+        let strict = SizedFluidInput::parse(&strict, |_| None).unwrap();
+        assert!(!strict.matches_kind("create:potion", Some(&actual)));
         for kind in ["splash", "lingering"] {
             fields.insert(
                 "create:potion_fluid_bottle_type".into(),
                 Value::String(kind.into()),
             );
             let actual = Value::Compound(fields.clone());
-            assert!(!fluid_matches_components(Some(&actual), &expected, false));
+            assert!(!rule.matches_kind("create:potion", Some(&actual)));
         }
         fields.insert(
             "create:potion_fluid_bottle_type".into(),
@@ -1582,7 +1507,7 @@ mod ingredient_tests {
         };
         contents.insert("custom_color".into(), Value::Int(137));
         let actual = Value::Compound(fields);
-        assert!(!fluid_matches_components(Some(&actual), &expected, false));
+        assert!(!rule.matches_kind("create:potion", Some(&actual)));
     }
 
     #[test]

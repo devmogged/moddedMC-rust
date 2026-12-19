@@ -106,7 +106,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                     raise ValueError("release changed during machine recipe analysis")
                 chosen = port_recipes.machine_recipe_policy(release, policy)
                 expected = port_recipes.machine_recipe_module(chosen)
+                resources = port_recipes.machine_fluid_resources(release, chosen)
                 row.update(families=chosen["types"])
+                if resources:
+                    row["fluid_recipes"] = len(resources)
                 if codec := chosen.get("codec"):
                     _, _, ingredient, result = port_recipes.selected_machine_codec(chosen)
                     row["profiles"] = dict(codec=codec, ingredient=ingredient, result=result)

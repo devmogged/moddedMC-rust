@@ -1,5 +1,8 @@
 //! Compile supported NeoForge item ingredients before a processing recipe can claim a catalyst.
 //! The outer map keeps simple recipes on one item-ID lookup per stack.
+mod fluid;
+pub use fluid::SizedFluidInput;
+
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use fastnbt::Value;

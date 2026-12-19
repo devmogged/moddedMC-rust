@@ -39,10 +39,33 @@ def paint(value, fluid):
     return value
 
 
+NEO_FLUID_INPUTS = {"neoforge:single", "neoforge:tag", "neoforge:components"}
+
+
+def neo_id(name):
+    if not isinstance(name, str):
+        raise ValueError("expected a fluid identifier")
+    return item(name if ":" in name else "minecraft:" + name)
+
+
+def component_holders(value):
+    if isinstance(value, str):
+        return "#" + neo_id(value[1:]) if value.startswith("#") else neo_id(value)
+    if not isinstance(value, list) or not value:
+        raise ValueError("expected a fluid, nonempty fluid list or fluid tag")
+    return [neo_id(v) for v in value]
+
+
 def convert_fluid(stack, output=False, bucket=1000):
     if not isinstance(stack, dict):
         raise ValueError("expected a fluid stack")
     fields = stack.copy()
+    kind = fields.get("type")
+    if not output and isinstance(kind, str) and kind in NEO_FLUID_INPUTS:
+        # The flat NeoForge codec defaults in mB, unlike fluid outputs and Fabric inputs.
+        if bucket != 1000:
+            raise ValueError("NeoForge sized fluid input requires millibuckets")
+        fields.setdefault("amount", 1000)
     if "railways:amount" in fields:
         amount = millibuckets(fields.pop("railways:amount"), fields.pop("railways:amount:unit", None))
     else:
@@ -55,12 +78,24 @@ def convert_fluid(stack, output=False, bucket=1000):
             raise ValueError("unexpected fluid tag")
         kind = "fluid_tag"
         fields["tag"] = fields.pop("fluidTag")
-    if kind in ("fluid_tag", "neoforge:tag") and not output:
-        tag = item(fields.pop("tag", None))
+    if kind == "neoforge:components" and not output:
+        holders = component_holders(fields.pop("fluids", None))
+        if not isinstance(fields.get("components"), dict):
+            raise ValueError("expected a required fluid component predicate")
+        result = {"type": kind, "fluids": holders, "amount": amount, "components": fields.pop("components")}
+        if "strict" in fields:
+            strict = fields.pop("strict")
+            if type(strict) is not bool:
+                raise ValueError("expected a boolean strict fluid predicate")
+            result["strict"] = strict
+    elif kind in ("fluid_tag", "neoforge:tag") and not output:
+        tag = neo_id(fields.pop("tag", None))
         result = {"type": kind, "tag": tag, "amount": amount}
     elif kind in (None, "fluid_stack", "neoforge:single"):
         key = "id" if output and "id" in fields else "fluid"
-        fluid = item(fields.pop(key, None))
+        fluid = neo_id(fields.pop(key, None))
+        if fluid == "minecraft:empty":
+            raise ValueError("empty fluid is not an input or product")
         result = ({"id": fluid, "amount": amount} if output
                   else {"type": kind or "fluid_stack", "fluid": fluid, "amount": amount})
         if fields.get("nbt") == {}:
@@ -127,7 +162,8 @@ def normalize(value, basin_bucket=None, *, inline_bucket=1000):
     target = []
     items = 0
     for entry in inputs:
-        if isinstance(entry, dict) and entry.keys() & {"railways:amount", "fluid", "fluidTag", "amount"}:
+        if isinstance(entry, dict) and (entry.keys() & {"railways:amount", "fluid", "fluidTag", "amount"}
+                                        or isinstance(entry.get("type"), str) and entry["type"] in NEO_FLUID_INPUTS):
             target.append(convert_fluid(entry, bucket=inline_bucket))
             continue
         if isinstance(entry, str):
@@ -153,7 +189,15 @@ def normalize(value, basin_bucket=None, *, inline_bucket=1000):
 def example_fluid(entry, tags):
     if "fluid" in entry:
         return entry["fluid"]
-    tag = entry["tag"]
+    if "fluids" in entry:
+        holders = entry["fluids"]
+        if isinstance(holders, list):
+            return holders[0]
+        if not holders.startswith("#"):
+            return holders
+        tag = holders[1:]
+    else:
+        tag = entry["tag"]
     if tag in tags:
         return ingredient("#" + tag, tags)
     if tag in ("minecraft:water", "minecraft:lava"):
@@ -197,7 +241,8 @@ def case_for(value, tags, fluid_tags, block_tags):
             continue
         stack = {"id": example_fluid(entry, fluid_tags), "amount": entry["amount"]}
         if "components" in entry:
-            stack["components"] = paint(entry["components"], stack["id"])
+            stack["components"] = (entry["components"] if entry.get("type") == "neoforge:components"
+                                   else paint(entry["components"], stack["id"]))
         fluids.append(stack)
     if len(items) > 9:
         raise ValueError("example needs more than nine basin item slots")
