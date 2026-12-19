@@ -70,10 +70,15 @@ await-cmd 5 ^Test passed$ && execute if entity @e[tag=shaking_tremor] if block 1
 cmd kill @e[tag=shaking_tremor]
 cmd execute if entity @e[tag=shake_prey] run kill @e[tag=shake_prey]
 await-cmd 8 ^Test passed$ && execute unless entity @e[tag=shaking_tremor] unless entity @e[tag=shake_prey]
-# A third original adult acquires an ordinary nearby Survival player, not a
-# forced attack target. The same harness was Creative and unharmed above.
-cmd tp witness 1347.5 150 1511.5 90 0
-await 12 \[bot\] teleported to .*1347\.5.*1511\.5
+# A third original adult gets a continuous view of an ordinary Survival player,
+# not a forced target. A bounded flat paddock keeps even a wandering adult within
+# the released eight-block scan radius; this same player was Creative above.
+cmd fill 1340 150 1505 1340 155 1517 minecraft:stone
+cmd fill 1352 150 1505 1352 155 1517 minecraft:stone
+cmd fill 1340 150 1505 1352 155 1505 minecraft:stone
+cmd fill 1340 150 1517 1352 155 1517 minecraft:stone
+cmd tp witness 1346.5 150 1511.5 90 0
+await 12 \[bot\] teleported to .*1346\.5.*1511\.5
 cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
 cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_tremorsaurus
 cmd setblock 1342 151 1511 minecraft:redstone_block
@@ -84,10 +89,8 @@ cmd setblock 1342 150 1511 minecraft:air
 cmd attribute witness minecraft:max_health base set 100
 cmd effect give witness minecraft:instant_health 1 5 true
 await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity witness Health
-# Approach the freely wandering new adult just before entering Survival.
-cmd execute at @e[tag=player_hunting_tremor,limit=1] run tp witness ~-2 ~ ~-2
-await-cmd 3 ^Test passed\. Count: 1$ && execute at @e[tag=player_hunting_tremor,limit=1] if entity @a[name=witness,distance=..4]
 cmd gamemode survival witness
+await-cmd 3 ^Test passed\. Count: 1$ && execute at @e[tag=player_hunting_tremor,limit=1] if entity @a[name=witness,gamemode=survival,distance=..8]
 await-cmd 35 goals alexscaves:tremorsaurus .*running=\[[^\]]*custom:11329868928665571088 && moddedmc goals alexscaves:tremorsaurus
 await-cmd 18 following entity data: (?:9[0-5]|[1-8][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity witness Health
 cmd gamemode creative witness
