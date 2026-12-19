@@ -31,7 +31,7 @@ unsafe extern "C" fn registered_result(
 ) -> bool {
     // SAFETY: the synchronous callback borrows valid ABI arguments.
     unsafe {
-        quote(world, input, reagent, out, |input, reagent| {
+        quote(world, input, reagent, &out, |input, reagent| {
             crate::crafting::saved_stack(registered::result(input, reagent.get_item().id)?)
         })
     }
@@ -44,14 +44,14 @@ unsafe extern "C" fn vanilla_result(
     out: abi::Sink,
 ) -> bool {
     // SAFETY: the synchronous callback borrows valid ABI arguments.
-    unsafe { quote(world, input, reagent, out, vanilla_saved_result) }
+    unsafe { quote(world, input, reagent, &out, vanilla_saved_result) }
 }
 
 unsafe fn quote(
     world: abi::WorldRef,
     input: Str,
     reagent: Str,
-    out: abi::Sink,
+    out: &abi::Sink,
     resolve: impl FnOnce(&ItemStack, &ItemStack) -> Option<Vec<u8>>,
 ) -> bool {
     // SAFETY: the caller borrows a live world for this synchronous lookup.
