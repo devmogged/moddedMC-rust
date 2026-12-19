@@ -7,10 +7,14 @@ await-cmd 15 ^Test passed$ && execute unless loaded -2208 -26 -1536
 cmd execute positioned 2708 -35 2710 run locate structure alexscaves:cake_cave
 await 70 alexscaves:cake_cave is at \[-2208, ~, -1536\]
 await-cmd 15 ^Test passed$ && execute unless loaded -2208 -26 -1536
-cmd forceload add -2224 -1552 -2193 -1521
+cmd forceload add -2224 -1552 -2145 -1505
 await-cmd 90 ^Test passed$ && execute if loaded -2208 -26 -1536 if biome -2208 -26 -1536 alexscaves:candy_cavity
 await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -27 -1536 alexscaves:block_of_chocolate
 await-cmd 12 ^Test passed$ && execute if block -2208 -25 -1536 minecraft:cave_air if block -2208 -23 -1536 minecraft:cave_air if block -2208 -18 -1536 minecraft:cave_air
+# Show a distinct worked road ring and natural source Soda beside the dry plateau.
+await-cmd 40 ^Test passed$ && execute if loaded -2167 -20 -1548 if loaded -2208 -26 -1518
+await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1518 alexscaves:rock_candy_white if block -2208 -25 -1518 minecraft:cave_air
+await-cmd 12 ^Test passed$ && execute if block -2167 -20 -1548 alexscaves:purple_soda[level=0] if block -2167 -19 -1548 minecraft:cave_air
 botstart visitor
 await 30 \[bot\] joined as visitor
 bot physics manual
@@ -23,8 +27,9 @@ await 30 Saved the game
 bot quit
 stop
 start
-cmd forceload add -2224 -1552 -2193 -1521
+cmd forceload add -2224 -1552 -2145 -1505
 await-cmd 70 ^Test passed$ && execute if loaded -2208 -26 -1536 if biome -2208 -26 -1536 alexscaves:candy_cavity
 await-cmd 10 ^Test passed$ && execute if block -2208 -25 -1536 minecraft:cave_air if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -27 -1536 alexscaves:block_of_chocolate
+await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1518 alexscaves:rock_candy_white if block -2167 -20 -1548 alexscaves:purple_soda[level=0]
 reject-log (?i)panicked|failed to register|runtime error
 stop
