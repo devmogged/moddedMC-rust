@@ -1,0 +1,265 @@
+//! Ordinary mounted-cart cargo decisions. The marker routes to its archive owner; it owns no cells.
+use std::{cell::Cell, ptr};
+
+use moddedmc_api::abi::{self, Pos, Reg, Str, WorldRef, code};
+use pumpkin_core::{
+    entity::{
+        Entity, EntityBase,
+        vehicle::minecart::{AbstractMinecart, MinecartType, install_native_cart_pre_destroy},
+    },
+    world::{World, is_protected_cell},
+};
+use pumpkin_data::{Block, BlockStateId};
+use pumpkin_util::math::position::BlockPos;
+use uuid::Uuid;
+
+use crate::menu_checkpoint::transfer::block;
+use crate::{block_output, content, entities, lock, native};
+
+#[derive(Clone)]
+pub struct Registration {
+    owner: usize,
+    name: &'static str,
+    marker: String,
+    archive: u64,
+    release: abi::NativeCartPreDestroyFn,
+}
+
+static OWNERS: native::HookList<Registration> = native::HookList::new();
+
+type Removal = (WorldRef, Uuid, usize);
+thread_local! {
+    static REMOVING: Cell<Option<Removal>> = const { Cell::new(None) };
+}
+
+pub fn install() {
+    let _ = install_native_cart_pre_destroy(before_destroy);
+}
+
+pub unsafe extern "C" fn stage(
+    raw: Reg,
+    marker: Str,
+    archive: u64,
+    release: abi::NativeCartPreDestroyFn,
+) -> i32 {
+    // SAFETY: private registration handle and marker are borrowed.
+    let staging = unsafe { native::staging(raw) };
+    let (Some(module), Some(marker)) = (crate::module(staging.mod_idx), entities::data_key(marker))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if marker
+        .split_once(':')
+        .is_none_or(|(prefix, name)| prefix != module.id || name.is_empty())
+        || !staging.saved_keys.iter().any(|(key, _)| *key == archive)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if staging.native_cart_cargo.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    staging.native_cart_cargo = Some(Registration {
+        owner: staging.mod_idx,
+        name: module.id,
+        marker: marker.to_owned(),
+        archive,
+        release,
+    });
+    code::OK
+}
+
+pub fn commit(entry: Option<Registration>) {
+    if let Some(entry) = entry {
+        OWNERS.push(entry);
+    }
+}
+
+fn marker_valid(tag: &pumpkin_nbt::compound::NbtCompound, actor: &Entity, world: &World) -> bool {
+    tag.get_string("Cart")
+        .and_then(|id| Uuid::parse_str(id).ok())
+        == Some(actor.entity_uuid)
+        && tag.get_string("Dimension") == Some(world.dimension.minecraft_name)
+}
+
+fn before_destroy(cart: &AbstractMinecart) -> bool {
+    let Some(owners) = OWNERS.snapshot() else {
+        return true;
+    };
+    let actor = cart.get_entity();
+    let world = actor.world.load_full();
+    let marker = lock(actor.custom_data());
+    let mut found = owners
+        .iter()
+        .filter(|owner| marker.child_tags.contains_key(owner.marker.as_str()));
+    let Some(owner) = found.next() else {
+        return true;
+    };
+    if found.next().is_some()
+        || !marker
+            .get_compound(&owner.marker)
+            .is_some_and(|tag| marker_valid(tag, actor, &world))
+    {
+        return false;
+    }
+    drop(marker);
+
+    let raw_world = ptr::from_ref(world.as_ref()).cast();
+    let base: &dyn EntityBase = cart;
+    REMOVING.with(|active| {
+        let previous = active.replace(Some((raw_world, actor.entity_uuid, owner.owner)));
+        // SAFETY: the exact real cart and world are live until its registered callback returns.
+        let released = unsafe { (owner.release)(raw_world, (&raw const base).cast()) };
+        active.set(previous);
+        released
+    })
+}
+
+const fn near_anchor(pos: BlockPos, anchor: Pos, limit: u32) -> bool {
+    pos.0.x.abs_diff(anchor.x) <= limit
+        && pos.0.z.abs_diff(anchor.z) <= limit
+        && pos.0.y.abs_diff(anchor.y) <= 2
+}
+
+fn owned_rail(world: &World, anchor: Pos, name: &str) -> bool {
+    let Some(state) = world.get_block_state_id_if_loaded(&content::block_pos(anchor)) else {
+        return false;
+    };
+    let block = Block::from_state_id(state);
+    content::native_rail_callback(block).is_some() && content::block_owner(block) == Some(name)
+}
+
+fn decode_cargo(
+    world: &World,
+    anchor: Pos,
+    action: u8,
+    edit: &abi::OutputCellEdit,
+) -> Option<block::CellSettlement> {
+    const BODY_REACH: u32 = 16;
+    let pos = content::block_pos(edit.position);
+    if pos.0.x.abs_diff(anchor.x) > BODY_REACH
+        || pos.0.z.abs_diff(anchor.z) > BODY_REACH
+        || pos.0.y <= anchor.y
+        || pos.0.y.abs_diff(anchor.y) > BODY_REACH
+        || !world.is_in_build_limit(pos)
+        || !lock(&world.worldborder).contains_block(pos.0.x, pos.0.z)
+    {
+        return None;
+    }
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if before == after
+        || is_protected_cell(before)
+        || is_protected_cell(after)
+        || world.get_block_state_id_if_loaded(&pos) != Some(before)
+    {
+        return None;
+    }
+    match action {
+        abi::NATIVE_CART_CAPTURE
+            if !before.to_state().is_air()
+                && edit.replacement.len == 0
+                && after
+                    == if before.is_waterlogged() {
+                        Block::WATER.default_state.id
+                    } else {
+                        BlockStateId::AIR
+                    } => {}
+        abi::NATIVE_CART_PLACE
+            if before.to_state().is_air()
+                && edit.incarnation == 0
+                && edit.expected.len == 0
+                && !after.to_state().is_air() => {}
+        _ => return None,
+    }
+    block::decode_mounted_cell(edit, before, after)
+}
+
+fn settle_owned(
+    raw: WorldRef,
+    world: &World,
+    cart: &AbstractMinecart,
+    anchor: Pos,
+    action: u8,
+    cells: &[abi::OutputCellEdit],
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    let owners = OWNERS.snapshot()?;
+    let owner = owners.iter().find(|owner| owner.archive == archive.key)?;
+    let actor = cart.get_entity();
+    let _mutation = actor.try_checkpoint_mutation()?;
+    if !actor.is_alive()
+        || actor.is_removed()
+        || cart.minecart_type() != MinecartType::Rideable
+        || !ptr::eq(world, actor.world.load().as_ref())
+        || !ptr::eq(
+            world.get_entity_by_uuid(actor.entity_uuid)?.get_entity(),
+            actor,
+        )
+    {
+        return None;
+    }
+    {
+        let marker = lock(actor.custom_data());
+        if !marker
+            .get_compound(&owner.marker)
+            .is_some_and(|tag| marker_valid(tag, actor, world))
+            || owners.iter().any(|other| {
+                other.archive != owner.archive
+                    && marker.child_tags.contains_key(other.marker.as_str())
+            })
+        {
+            return None;
+        }
+    }
+
+    let removal =
+        REMOVING.with(|active| active.get() == Some((raw, actor.entity_uuid, owner.owner)));
+    if removal {
+        if action != abi::NATIVE_CART_PLACE || !near_anchor(actor.block_pos.load(), anchor, 1) {
+            return None;
+        }
+    } else if !content::in_owned_tick(raw, owner.owner)
+        || !near_anchor(actor.block_pos.load(), anchor, 4)
+        || !owned_rail(world, anchor, owner.name)
+    {
+        return None;
+    }
+
+    let cells = cells
+        .iter()
+        .map(|cell| decode_cargo(world, anchor, action, cell))
+        .collect::<Option<Vec<_>>>()?;
+    let edit = block_output::archive_edit(archive)?;
+    if edit.before.is_none() || edit.before == edit.after {
+        return None;
+    }
+    block::settle_break_output(world, &cells, Some(edit), &[]).ok()
+}
+
+pub unsafe extern "C" fn settle(
+    raw: WorldRef,
+    cart: abi::EntityRef,
+    anchor: Pos,
+    action: u8,
+    cells: *const abi::OutputCellEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) || cells.is_null() {
+        return false;
+    }
+    // SAFETY: call borrows the exact live references and a bounded initialized cell array.
+    let (Some(world), Some(cart), Some(archive)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(cart)
+                .and_then(|base| base.cast_any().downcast_ref::<AbstractMinecart>()),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    // SAFETY: bounds and pointer checked above; caller lends initialized descriptors.
+    let cells = unsafe { std::slice::from_raw_parts(cells, count) };
+    settle_owned(raw, world, cart, anchor, action, cells, archive).is_some()
+}

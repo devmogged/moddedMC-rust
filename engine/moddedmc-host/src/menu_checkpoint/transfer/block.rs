@@ -675,6 +675,36 @@ fn decode_cell(
     })
 }
 
+/// Decode a bounded marked-cart cargo edit. A native block entity supplies full
+/// NBT and zero incarnation, unlike a registered content block entity.
+pub fn decode_mounted_cell(
+    edit: &abi::OutputCellEdit,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Option<CellSettlement> {
+    let original = crate::block_output::optional_entity(edit.expected)?;
+    if before.is_vanilla() {
+        if edit.incarnation != 0 {
+            return None;
+        }
+    } else if (edit.incarnation == 0) != original.is_none() {
+        return None;
+    }
+    let replacement = crate::block_output::optional_entity(edit.replacement)?;
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: original,
+        },
+        replacement: CellImage {
+            state: after,
+            entity: replacement,
+        },
+    })
+}
+
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
     decode_custom_removal(edit, false)
 }

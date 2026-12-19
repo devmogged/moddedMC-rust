@@ -11269,6 +11269,11 @@ pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
 }
 
+/// True only for this module's ordinary serial callback in the exact world.
+pub fn in_owned_tick(world: WorldRef, owner: usize) -> bool {
+    in_world_tick(world) && TICK_OWNER.with(|current| current.get() == Some(owner))
+}
+
 /// A saved archive is shared by dimensions in one save. This does not grant
 /// tick ownership of a foreign world. Its inventory still needs its own guards.
 pub fn in_save_tick(target: &World) -> bool {

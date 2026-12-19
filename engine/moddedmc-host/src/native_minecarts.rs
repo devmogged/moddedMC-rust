@@ -24,6 +24,7 @@ use pumpkin_world::block::BlockStateCodec;
 use crate::{content, native, stacks};
 
 mod block_use;
+pub mod cargo;
 pub use block_use::{UseCart, tick};
 
 const DATA_NAMESPACE: &str = "moddedmc";
@@ -45,10 +46,13 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     place,
     enable_block_use: stage_block_use,
     register_straight_rail: content::register_straight_rail,
+    register_pre_destroy: cargo::stage,
+    settle_mounted_cells: cargo::settle,
 };
 
 pub fn install() {
     block_use::install();
+    cargo::install();
     let _ = install_native_rail_hooks(NativeRailHooks {
         axis: rail_axis,
         pass: rail_pass,
