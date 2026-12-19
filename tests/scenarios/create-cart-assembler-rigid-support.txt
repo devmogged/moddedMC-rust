@@ -1,0 +1,47 @@
+# Rigid support is the outer face ring, not a solid block or an air test.
+# A hollow cauldron rim keeps its paid rail/cradle through reload; a lower
+# slab is still a block with collision but must drop an unsupported cradle.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2570.5 101 2568.5
+await-cmd 20 ^Test passed && execute if loaded 2567 100 2567 if loaded 2578 105 2575
+cmd fill 2567 101 2567 2578 105 2575 minecraft:air
+cmd fill 2567 100 2567 2578 100 2575 minecraft:stone
+cmd setblock 2571 100 2570 minecraft:cauldron
+cmd setblock 2571 101 2570 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 2576 100 2570 minecraft:stone_slab[type=top,waterlogged=false]
+cmd setblock 2576 101 2570 minecraft:rail[shape=east_west,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:cart_assembler 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+bot look-at 2571.5 101.07 2570.5
+wait 0.4
+bot use 2571 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2571 101 2570 create:cart_assembler[rail_type=regular,shape=east_west]
+cmd tp tester 2575.5 101 2568.5
+await 8 \[bot\] teleported to .*2575\.5.*2568\.5
+bot look-at 2576.5 101.07 2570.5
+wait 0.4
+bot use 2576 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2576 101 2570 create:cart_assembler[rail_type=regular,shape=east_west]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 2571 100 2570 minecraft:cauldron if block 2571 101 2570 create:cart_assembler[shape=east_west] if block 2576 101 2570 create:cart_assembler[shape=east_west]
+cmd setblock 2576 100 2570 minecraft:stone_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 2576 100 2570 minecraft:stone_slab[type=bottom] if block 2576 101 2570 minecraft:air if block 2571 101 2570 create:cart_assembler
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2576.5,y=101,z=2570.5,distance=..2,nbt={Item:{id:"create:cart_assembler",count:1}}] if entity @e[type=minecraft:item,x=2576.5,y=101,z=2570.5,distance=..2,nbt={Item:{id:"minecraft:rail",count:1}}]
+cmd setblock 2571 100 2570 minecraft:iron_bars
+await-cmd 8 ^Test passed && execute if block 2571 100 2570 minecraft:iron_bars if block 2571 101 2570 minecraft:air
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2571.5,y=101,z=2570.5,distance=..2,nbt={Item:{id:"create:cart_assembler",count:1}}] if entity @e[type=minecraft:item,x=2571.5,y=101,z=2570.5,distance=..2,nbt={Item:{id:"minecraft:rail",count:1}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

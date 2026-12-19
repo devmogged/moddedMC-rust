@@ -2,9 +2,10 @@
 //! Cart Assembler shell. Mounted assembly/rail physics are deliberately separate.
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos,
+    Pos, RegistrationError, Registry,
+    abi::CollisionContext,
     block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
-    content::{self, ContentEvent, World},
+    content::{self, CollisionBox, Content, ContentEvent, World},
     effects::SOUND_PLAYERS,
     interaction::PreUseRay,
     mobs, multi_entity_cas,
@@ -15,6 +16,86 @@ use std::{collections::HashMap, sync::OnceLock};
 
 pub(crate) const ID: &str = "create:cart_assembler";
 const WRENCH: &str = "create:wrench";
+
+const UNIT_CUBE: CollisionBox = CollisionBox {
+    min: [0.0; 3],
+    max: [1.0; 3],
+};
+
+const fn rail_box([x0, y0, z0]: [i16; 3], [x1, y1, z1]: [i16; 3], east_west: bool) -> CollisionBox {
+    if east_west {
+        CollisionBox {
+            min: [z0 as f64 / 16.0, y0 as f64 / 16.0, x0 as f64 / 16.0],
+            max: [z1 as f64 / 16.0, y1 as f64 / 16.0, x1 as f64 / 16.0],
+        }
+    } else {
+        CollisionBox {
+            min: [x0 as f64 / 16.0, y0 as f64 / 16.0, z0 as f64 / 16.0],
+            max: [x1 as f64 / 16.0, y1 as f64 / 16.0, z1 as f64 / 16.0],
+        }
+    }
+}
+
+/// Create 6.0.10 AllShapes.CART_ASSEMBLER, authored along the north-south axis.
+pub(super) fn register_shape(
+    content: Content,
+    registry: &mut Registry<'_>,
+    properties: &str,
+) -> Result<(), RegistrationError> {
+    let east_west = properties.split(',').any(|part| part == "shape=east_west");
+    let outline = [
+        rail_box([0, 12, 0], [16, 16, 16], east_west),
+        rail_box([-2, 0, 1], [18, 14, 15], east_west),
+    ];
+    let callback = if east_west {
+        movement_shape::<true>
+    } else {
+        movement_shape::<false>
+    };
+    content.set_state_shapes(
+        registry,
+        &format!("{ID}[{properties}]"),
+        &[UNIT_CUBE],
+        &outline,
+        Some(callback),
+    )
+}
+
+unsafe extern "C" fn movement_shape<const EAST_WEST: bool>(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends a context and at most capacity writable boxes.
+    let Some(context) = (unsafe { context.as_ref() }) else {
+        return usize::MAX;
+    };
+    if context.is_player {
+        if capacity != 0 && !out.is_null() {
+            // SAFETY: this call has supplied at least one output box.
+            unsafe { out.write(rail_box([0, 0, 1], [16, 16, 15], EAST_WEST)) };
+        }
+        return 1;
+    }
+    // SAFETY: the borrowed entity is only used during this shape query.
+    let live = unsafe { context.world_and_entity() };
+    if live.is_some_and(|(_, entity)| {
+        matches!(
+            entity.registry_id(),
+            "minecraft:minecart"
+                | "minecraft:chest_minecart"
+                | "minecraft:furnace_minecart"
+                | "minecraft:hopper_minecart"
+                | "minecraft:tnt_minecart"
+                | "minecraft:spawner_minecart"
+                | "minecraft:command_block_minecart"
+        )
+    }) {
+        0
+    } else {
+        usize::MAX
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rail {
@@ -576,29 +657,57 @@ pub(crate) fn non_player_break(event: &NonPlayerBreak<'_>) -> Option<BreakDecisi
     ))
 }
 
-/// Vanilla BaseRailBlock checks RIGID support. The host face predicate is
-/// FULL, so only admit the exact known unsupported case, not arbitrary
-/// non-full collision shapes. A missing chunk is not empty support.
-fn has_known_empty_support(world: World<'_>, pos: Pos) -> bool {
-    let Some(y) = pos.y.checked_sub(1) else {
-        return false;
-    };
-    world
-        .block_state(Pos { y, ..pos })
-        .and_then(|id| crate::CONTENT.get()?.describe_state(id))
-        .is_some_and(|state| is_empty_support(&state))
+/// Vanilla SupportType.RIGID requires the outer two-sixteenths of the top
+/// face, not the entire face or the central contact patch.
+fn rigid_support(world: World<'_>, pos: Pos) -> Option<bool> {
+    let y = pos.y.checked_sub(1)?;
+    let face = world.support_face_shape(Pos { y, ..pos }, 1)?;
+    Some(covers_rim(&face))
 }
 
-fn is_empty_support(selector: &str) -> bool {
-    let name = selector.split_once('[').map_or(selector, |(name, _)| name);
-    matches!(
-        name,
-        "minecraft:air"
-            | "minecraft:cave_air"
-            | "minecraft:void_air"
-            | "minecraft:water"
-            | "minecraft:lava"
-    )
+fn covers_rim(face: &[CollisionBox]) -> bool {
+    [
+        [0.0, 0.125, 0.0, 1.0],
+        [0.875, 1.0, 0.0, 1.0],
+        [0.125, 0.875, 0.0, 0.125],
+        [0.125, 0.875, 0.875, 1.0],
+    ]
+    .into_iter()
+    .all(|region| covers_region(face, region))
+}
+
+/// Break the rectangle into strips at the actual voxel boundaries. A strip
+/// is supported only when its Z intervals join across the entire required rim.
+fn covers_region(face: &[CollisionBox], [xmin, xmax, zmin, zmax]: [f64; 4]) -> bool {
+    let mut edges = vec![xmin, xmax];
+    for bounds in face {
+        if bounds.max[2] > zmin && bounds.min[2] < zmax {
+            edges.extend([
+                bounds.min[0].clamp(xmin, xmax),
+                bounds.max[0].clamp(xmin, xmax),
+            ]);
+        }
+    }
+    edges.sort_unstable_by(f64::total_cmp);
+    edges.dedup();
+    edges.windows(2).all(|strip| {
+        let mut reached = zmin;
+        while reached < zmax {
+            let next = face
+                .iter()
+                .filter(|bounds| {
+                    bounds.min[0] <= strip[0]
+                        && bounds.max[0] >= strip[1]
+                        && bounds.min[2] <= reached
+                })
+                .fold(reached, |next, bounds| next.max(bounds.max[2]));
+            if next <= reached {
+                return false;
+            }
+            reached = next;
+        }
+        true
+    })
 }
 
 pub(crate) fn event(world: World<'_>, event: &ContentEvent) {
@@ -613,7 +722,7 @@ pub(crate) fn event(world: World<'_>, event: &ContentEvent) {
     };
     if matches!(event.reason, content::NEIGHBOR_CHANGED | content::LOADED)
         && world.block_state(event.position) == Some(event.state)
-        && has_known_empty_support(world, event.position)
+        && rigid_support(world, event.position) == Some(false)
     {
         // Keep the native no-player drop policy and the already registered
         // Cart Assembler atomic removal/restitution callback.
@@ -648,26 +757,18 @@ mod tests {
     }
 
     #[test]
-    fn only_known_empty_loaded_support_can_trigger_rail_loss() {
-        for empty in [
-            "minecraft:air",
-            "minecraft:cave_air",
-            "minecraft:void_air",
-            "minecraft:water[level=4]",
-            "minecraft:lava[level=0]",
-        ] {
-            assert!(is_empty_support(empty), "{empty}");
-        }
-        for not_proven_empty in [
-            "",
-            "minecraft:stone",
-            "minecraft:glass",
-            "minecraft:stone_slab[type=top,waterlogged=false]",
-            "minecraft:stone_slab[type=bottom,waterlogged=false]",
-            "another_mod:air",
-        ] {
-            assert!(!is_empty_support(not_proven_empty), "{not_proven_empty}");
-        }
+    fn a_joined_outer_rim_supports_a_cart_assembler_without_a_center() {
+        let rim = [
+            rail_box([0, 0, 0], [2, 16, 16], false),
+            rail_box([14, 0, 0], [16, 16, 16], false),
+            rail_box([2, 0, 0], [14, 16, 2], false),
+            rail_box([2, 0, 14], [14, 16, 16], false),
+        ];
+        assert!(covers_rim(&rim));
+        assert!(covers_rim(&[UNIT_CUBE]));
+        assert!(!covers_rim(&rim[..3]));
+        assert!(!covers_rim(&[rail_box([2, 0, 2], [14, 16, 14], false)]));
+        assert!(!covers_rim(&[]));
     }
 
     #[test]

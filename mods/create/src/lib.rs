@@ -352,6 +352,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::Signal)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
+        content.require_extension(WorldExtension::SupportFaces)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Outline)?;
         content.require_state_shapes()?;
@@ -388,6 +389,7 @@ impl Mod for Create {
         logistics_checkout::require()?;
         logistics_port::require(content)?;
         let entities = entities::require()?;
+        entities.require_registry_id()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
