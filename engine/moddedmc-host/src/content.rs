@@ -8454,6 +8454,10 @@ fn assign_block_display_carriers(
     reason = "install the registry, callbacks, and pack together"
 )]
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
+    // Pumpkin's update check points at upstream Pumpkin releases, which cannot load moddedMC mods;
+    // moddedMC servers update through the app or a new pack build instead.
+    config.update_checker.enabled = false;
+    config.update_checker.notify_ops_on_join = false;
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
