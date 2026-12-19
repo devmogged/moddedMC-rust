@@ -50,6 +50,7 @@
   "forsaken_bite",
   "forsaken_grab",
   "forsaken_screech",
+  "forsaken_spawn",
   "forsaken_hurt",
   "forsaken_idle",
   "gammaroach_attack",
@@ -129,13 +130,16 @@
   "trilocaris_death",
   "trilocaris_hurt",
   "tripodfish_hurt",
+  "underzealot_chant",
   "underzealot_death",
   "underzealot_hurt",
+  "underzealot_transformation",
   "vallumraptor_death",
   "vallumraptor_hurt",
   "vesper_death",
   "vesper_hurt",
   "watcher_death",
   "watcher_hurt",
-  "watcher_idle"
+  "watcher_idle",
+  "watcher_spawn"
 ]
