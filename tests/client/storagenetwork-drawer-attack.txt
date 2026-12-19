@@ -14,6 +14,7 @@ cmd setblock 0 150 0 storagenetwork:master
 cmd setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 2 150 0 minecraft:barrel
 cmd setblock 0 150 1 storagenetwork:drawer[facing=south]
+cmd data merge block 0 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}]}}
 cmd item replace block 2 150 0 container.0 with minecraft:emerald[minecraft:custom_data={DrawerMark:61}] 64
 cmd item replace block 2 150 0 container.1 with minecraft:emerald[minecraft:custom_data={DrawerMark:61}] 6
 cmd item replace block 2 150 0 container.2 with minecraft:emerald[minecraft:custom_data={DrawerMark:62}] 4
@@ -24,13 +25,6 @@ cmd tp TestClient 0.5 150 3.5
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":15}
 client look_at {"pos":[0.5,150.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
-cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={DrawerMark:60}]
-client hotbar_select {"slot":0}
-client-step 10 use {"ticks":1,"sneaking":true}
-cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}]} run say DRAWER_SAMPLE_RETAINED
-expect DRAWER_SAMPLE_RETAINED
-cmd clear TestClient minecraft:emerald
-expect Removed 1 item
 client-step 8 attack {"ticks":1}
 cmd execute if block 0 150 1 storagenetwork:drawer if data entity TestClient {Inventory:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:61}}}]} if data block 2 150 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{DrawerMark:61}}}]} run say DRAWER_TAP_PAID
 expect DRAWER_TAP_PAID

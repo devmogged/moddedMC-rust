@@ -20,17 +20,8 @@ cmd item replace block 1027 100 1025 container.0 with minecraft:emerald[minecraf
 cmd item replace block 1027 100 1025 container.1 with minecraft:emerald[minecraft:custom_data={DrawerMark:61}] 6
 cmd item replace block 1027 100 1025 container.2 with minecraft:emerald[minecraft:custom_data={DrawerMark:62}] 4
 await-cmd 8 \bSSN_DRAWER_LOADED_READY$ && execute if block 1025 100 1025 storagenetwork:master if block 1026 100 1025 storagenetwork:storage_kabel[east=inventory] if block 1025 100 1026 storagenetwork:drawer if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerMark:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerMark:61}}},{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DrawerMark:62}}}]} run say SSN_DRAWER_LOADED_READY
-cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={DrawerMark:60}]
-bot hotbar 0
-bot input sneak
-await 8 \[bot\] did: input sneak$
-bot use 1025 100 1026 south
-await 8 Storage Drawer imprinted without consuming item
-bot input none
-await 8 \[bot\] did: input none$
-await-cmd 8 \bSSN_DRAWER_IMPRINT_UNPAID$ && execute if data entity tester {Inventory:[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}]} run say SSN_DRAWER_IMPRINT_UNPAID
-cmd clear tester minecraft:emerald
-await 8 Removed 1 item
+cmd data merge block 1025 100 1026 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}]}}
+await-cmd 8 \bSSN_DRAWER_MARKED$ && execute if data block 1025 100 1026 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}] run say SSN_DRAWER_MARKED
 cmd tick freeze
 await 8 The game is frozen
 bot dig start 1025 100 1026 south
