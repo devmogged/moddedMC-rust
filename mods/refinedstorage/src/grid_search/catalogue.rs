@@ -112,6 +112,10 @@ fn placed(view: &View) -> bool {
     matches!(&view.target, Target::Portable(grid) if grid.is_placed())
 }
 
+pub(crate) fn typed_fluids(id: u64) -> bool {
+    get(id).is_some_and(|view| view.typed_fluids)
+}
+
 fn get(id: u64) -> Option<Arc<View>> {
     VIEWS.lock().ok()?.get(&id).cloned()
 }

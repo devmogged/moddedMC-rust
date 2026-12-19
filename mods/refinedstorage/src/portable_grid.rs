@@ -28,7 +28,7 @@ use crate::{
     autocrafting::now_millis,
     disk::{self, Disk},
     energy,
-    fluid_storage::{self, ContainerMove, ContainerSource, FluidClick},
+    fluid_storage::{self, ContainerSource, FluidClick},
     grid_preferences,
     grid_search::{
         self,
@@ -684,7 +684,7 @@ impl Grid {
         if !state.active(creative, carrier.signal(world)) {
             return None;
         }
-        let movement = ContainerMove::inspect(source.observed(), record, gesture)?;
+        let movement = source.movement(record, gesture)?;
         let (amount, replacement, mut disk) = movement.prepare(|amount| {
             let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
             let moved = fluid_storage::change_disk(
@@ -967,12 +967,28 @@ impl Grid {
                     ContainerSource {
                         cursor: &cursor,
                         physical: None,
+                        bucket_remainder: None,
                     },
                     record,
                     gesture,
                 );
             }
             return None;
+        }
+        if catalogue::typed_fluids(ctx.inventory)
+            && !ctx.quick_move
+            && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|n| n as usize)
+            && let Some(Entry::Fluid(record)) = self.entries.get(index)
+            && let Some(bucket) = fluid_storage::CarriedBucket::find(entity)
+        {
+            return self.container_click(
+                api,
+                ctx,
+                entity,
+                bucket.to_cursor(),
+                Some(record),
+                gesture,
+            );
         }
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
@@ -1111,7 +1127,7 @@ impl Grid {
                 Entry::Fluid(record) => {
                     if (gesture == fluid_storage::FluidClick::Right
                         && u64::from(gesture.available(record.amount)) < fluid_storage::BUCKET)
-                        || ctx.quick_move
+                        || (ctx.quick_move && !catalogue::typed_fluids(ctx.inventory))
                         || !cursor.is_empty()
                     {
                         return None;

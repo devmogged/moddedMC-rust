@@ -1070,6 +1070,7 @@ impl Grid {
                     ContainerSource {
                         cursor: &snapshot.cursor,
                         physical: destination,
+                        bucket_remainder: None,
                     },
                     &filled.raw,
                     &participants,
@@ -1156,6 +1157,7 @@ impl Grid {
                         ContainerSource {
                             cursor: &cursor,
                             physical: None,
+                            bucket_remainder: None,
                         },
                         gesture,
                     );
@@ -1181,6 +1183,15 @@ impl Grid {
             crate::wireless_energy::Cost::Extract,
         );
         if self.opened.wireless() && charge.is_none() {
+            return;
+        }
+        if !ctx.quick_move
+            && catalogue::typed_fluids(ctx.inventory)
+            && let Some(Some(bucket)) = ctx
+                .player
+                .with_entity_context(|_, entity| CarriedBucket::find(entity))
+        {
+            self.container_click(api, ctx, Some(record), bucket.to_cursor(), gesture);
             return;
         }
         if withdraw_bucket_charged(
@@ -1386,6 +1397,43 @@ fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
 pub(crate) struct ContainerSource<'a> {
     pub cursor: &'a [u8],
     pub physical: Option<(usize, &'a [u8])>,
+    // Ordinary inventory-supplied extraction debits a single plain bucket
+    // here and puts the paid filled container on the cursor, not in this slot.
+    pub bucket_remainder: Option<&'a [u8]>,
+}
+
+pub(crate) struct CarriedBucket {
+    index: usize,
+    stack: Stack,
+    remainder: Vec<u8>,
+}
+
+impl CarriedBucket {
+    pub(crate) fn find(entity: Entity<'_>) -> Option<Self> {
+        let empty = Stack::of("minecraft:bucket")?;
+        let (index, stack) = (0..36).find_map(|index| {
+            let stack = Stack::parse(&entity.player_inventory_stack(index as u32)?)?;
+            stack.same_item(&empty).then_some((index, stack))
+        })?;
+        let remainder = if stack.count == 1 {
+            Vec::new()
+        } else {
+            stack.with_count(stack.count.checked_sub(1)?)?
+        };
+        Some(Self {
+            index,
+            stack,
+            remainder,
+        })
+    }
+
+    pub(crate) fn to_cursor(&self) -> ContainerSource<'_> {
+        ContainerSource {
+            cursor: &[],
+            physical: Some((self.index, &self.stack.raw)),
+            bucket_remainder: Some(&self.remainder),
+        }
+    }
 }
 
 impl<'a> ContainerSource<'a> {
@@ -1398,7 +1446,32 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
+            bucket_remainder: None,
         })
+    }
+
+    pub(crate) fn movement(
+        self,
+        record: Option<&Record>,
+        gesture: FluidClick,
+    ) -> Option<ContainerMove> {
+        if self.bucket_remainder.is_some() {
+            let record = record?;
+            bucket_item(&record.resource)?;
+            if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET
+            {
+                return None;
+            }
+            return Some(ContainerMove {
+                resource: record.resource.clone(),
+                fluid: as_provider_fluid(&record.resource)?,
+                provider: None,
+                item: Stack::of("minecraft:bucket")?,
+                limit: BUCKET as u32,
+                into_grid: false,
+            });
+        }
+        ContainerMove::inspect(self.observed(), record, gesture)
     }
 
     pub(crate) fn observed(self) -> &'a [u8] {
@@ -1433,7 +1506,7 @@ impl Grid {
         source: ContainerSource<'_>,
         gesture: FluidClick,
     ) {
-        let Some(movement) = ContainerMove::inspect(source.observed(), record, gesture) else {
+        let Some(movement) = source.movement(record, gesture) else {
             return;
         };
         let permission = if movement.into_grid {
@@ -1612,14 +1685,21 @@ fn container_menu_edits<'a>(
         let edit = SlotEdit {
             slot: index as u32,
             expected: saved,
-            replacement,
+            replacement: source.bucket_remainder.unwrap_or(replacement),
         };
         if index == selected {
             slots[0] = edit;
         } else {
             slots.push(edit);
         }
-        source.cursor
+        if source.bucket_remainder.is_some() {
+            if !source.cursor.is_empty() {
+                return None;
+            }
+            replacement
+        } else {
+            source.cursor
+        }
     } else {
         replacement
     };
