@@ -19,9 +19,8 @@ cmd tp TestClient 1040.5 105 1042.25 180 28
 client wait_chunks
 cmd fill 1038 100 1037 1057 107 1043 minecraft:deepslate hollow
 cmd fill 1039 100 1038 1056 100 1042 minecraft:deepslate
-cmd fill 1044 98 1038 1047 100 1042 minecraft:air
-cmd fill 1044 97 1038 1047 97 1042 minecraft:deepslate
-cmd execute if loaded 1050 101 1040 if block 1043 100 1040 minecraft:deepslate if block 1044 100 1040 minecraft:air if block 1047 100 1040 minecraft:air if block 1048 100 1040 minecraft:deepslate if block 1045 97 1040 minecraft:deepslate
+cmd fill 1044 96 1038 1047 100 1042 minecraft:air
+cmd execute if loaded 1050 101 1040 if block 1043 100 1040 minecraft:deepslate if block 1044 100 1040 minecraft:air if block 1047 100 1040 minecraft:air if block 1048 100 1040 minecraft:deepslate
 expect ^Test passed$
 cmd tp TestClient 1040.5 101 1042.25 180 28
 client wait_chunks
