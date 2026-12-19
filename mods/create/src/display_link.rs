@@ -579,7 +579,10 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
         return Some("create:boiler");
     }
     if crate::depot::is_depot(states, id)
-        || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
+        || matches!(
+            states.kind(id),
+            Some(crate::kinetics::Kind::Belt(_) | crate::kinetics::Kind::WeightedEjector(_))
+        )
     {
         return Some("create:item_names");
     }
@@ -960,6 +963,7 @@ fn transported_names(
     for _ in 0..32 {
         let state = read(world, pos);
         let depot;
+        let ejector;
         let item = if crate::depot::is_depot(states, state) {
             depot = world
                 .entity(pos)
@@ -967,6 +971,9 @@ fn transported_names(
                 .and_then(|data| data.held_item)
                 .filter(|stack| !stack.is_empty() && 0.5 - stack.pos <= 0.25);
             depot.as_ref().map(|stack| &stack.item)
+        } else if let Some(crate::kinetics::Kind::WeightedEjector(facing)) = states.kind(state) {
+            ejector = crate::weighted_ejector::centered_item(world, pos, facing);
+            ejector.as_ref()
         } else if matches!(states.kind(state), Some(crate::kinetics::Kind::Belt(_))) {
             centered_belt_item(kinetics, pos)
         } else {

@@ -1,0 +1,59 @@
+# Real 26.3 Survival client: entering a Hullbreaker's water does not alone
+# trigger a hit. A persistent Glow drives the original inspection and attack.
+# The visible Guardian is the native carrier, not the original Forge mesh.
+seed 12345
+area 4097 155 4097 4136 167 4136
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4143
+cmd fill 4097 156 4097 4136 166 4136 minecraft:glass hollow
+cmd fill 4098 156 4098 4135 156 4135 minecraft:stone
+cmd fill 4098 157 4098 4135 165 4135 minecraft:water
+cmd execute if loaded 4112 157 4112 if block 4112 156 4112 minecraft:stone if block 4112 158 4112 minecraft:water[level=0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd tp TestClient 4112.5 157 4112.5 -90 4
+client wait_chunks
+client camera {"pos":[4112.5,157,4112.5],"yaw":-90,"pitch":4}
+cmd setblock 4118 158 4112 minecraft:dispenser[facing=east]
+cmd item replace block 4118 158 4112 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 4118 159 4112 minecraft:redstone_block
+tick 6
+cmd tag @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] add observed_hullbreaker
+cmd data merge entity @e[tag=observed_hullbreaker,limit=1] {Health:400f,Pos:[4120.5d,157d,4112.5d],Motion:[0d,0d,0d],PersistenceRequired:1b}
+cmd setblock 4118 158 4112 minecraft:water
+cmd setblock 4118 159 4112 minecraft:water
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 300
+cmd effect give TestClient minecraft:instant_health 1 7 true
+tick 100
+cmd execute as TestClient at @s if entity @s[gamemode=survival] if block ~ ~ ~ minecraft:water[level=0]
+expect ^Test passed$
+cmd data get entity TestClient Health
+expect data: 300(?:\.0)?f$
+client screenshot {"name":"hullbreaker-unlit-underwater"}
+cmd effect give TestClient minecraft:glowing 120 0 true
+tick 35
+cmd data get entity TestClient Health
+expect data: 300(?:\.0)?f$
+tick 585
+# With no armor or other source of damage, actual bite/bash totals are
+# multiples of eight; require a positive reserve and at least a whole bite.
+cmd data get entity TestClient Health
+expect data: (?:100|108|116|124|132|140|148|156|164|172|180|188|196|204|212|220|228|236|244|252|260|268|276|284)(?:\.0)?f$
+cmd data get entity @e[tag=observed_hullbreaker,limit=1] Health
+expect data: 400(?:\.0)?f$
+client assert_sound {"id":"alexscaves:hullbreaker_attack","since_tick":0}
+cmd execute at @e[tag=observed_hullbreaker,limit=1] run tp TestClient ~-4 157 ~ -90 2
+client wait_chunks
+tick 4
+client screenshot {"name":"hullbreaker-after-light-attack"}
+client assert_no_render_errors
+stop

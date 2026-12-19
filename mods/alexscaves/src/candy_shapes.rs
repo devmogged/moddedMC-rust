@@ -229,11 +229,11 @@ pub(crate) fn register(
 }
 
 fn ring_state(id: &str, world: World<'_>, pos: Pos, face: usize, liquid: u8) -> Option<u32> {
-    let floating = liquid == 0
-        && face == 1
-        && world
-            .fluid_id(relative(pos, 0))
-            .is_some_and(|fluid| fluid != "minecraft:empty");
+    let floating = if liquid == 0 && face == 1 {
+        world.fluid_id(relative(pos, 0))? != "minecraft:empty"
+    } else {
+        false
+    };
     CONTENT.get()?.state(&format!(
         "{id}[{}]",
         ring_properties(face, floating, liquid)
@@ -268,13 +268,13 @@ pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 }
 
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
-    if query.direction != 0 {
-        return None;
-    }
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
     let (id, props) = state.strip_suffix(']')?.split_once('[')?;
-    if id == BERRY && !query.world.face_sturdy(relative(query.position, 0), 1) {
+    if id == BERRY
+        && query.direction == 0
+        && !query.world.face_sturdy(relative(query.position, 0), 1)
+    {
         return content.state(if props.contains("waterlogged=true") {
             "minecraft:water[level=0]"
         } else {
@@ -282,12 +282,13 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
         });
     }
     if id.starts_with(RING) {
-        let mut properties = props.split(',');
-        let name = properties.next()?.strip_prefix("facing=")?;
+        let name = props
+            .split(',')
+            .find_map(|property| property.strip_prefix("facing="))?;
         let face = FACES.iter().position(|&(facing, ..)| facing == name)?;
-        let liquid = properties
-            .nth(1)?
-            .strip_prefix("liquid_logged=")?
+        let liquid = props
+            .split(',')
+            .find_map(|property| property.strip_prefix("liquid_logged="))?
             .parse()
             .ok()?;
         return ring_state(id, query.world, query.position, face, liquid)

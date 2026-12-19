@@ -149,3 +149,8 @@ fn simplex_3d(pos @ [x, y, z]: [f64; 3]) -> f64 {
 pub(super) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
     simplex_3d(pos.map(|coord| f64::from((coord as f32 + scale) / scale))) as f32
 }
+
+pub(super) fn surface_noise_2d(pos: [i32; 2], scale: f32) -> f32 {
+    let [x, z] = pos.map(|coord| f64::from((coord as f32 + scale) / scale));
+    simplex_2d(&SURFACE_PERMUTATION, x, z) as f32
+}

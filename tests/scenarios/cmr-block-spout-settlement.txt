@@ -1,0 +1,78 @@
+# -Seed 1798114744109725866; native journal for a retained work cell.
+# 1000 mB - 750 mB = 250 mB, below the threshold for a second cycle.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+datapack tests/fixtures/cmr-block-spout-settlement cmr-block-spout-settlement
+start frozen
+cmd datapack enable "file/cmr-block-spout-settlement" last
+await 30 Loaded datapack 'cmr-block-spout-settlement'|already enabled
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if loaded 1040 202 1026
+cmd fill 1024 199 1024 1055 199 1039 minecraft:stone
+cmd fill 1024 200 1024 1055 205 1039 minecraft:air
+cmd fill 1024 199 1024 1028 204 1028 minecraft:glass hollow
+cmd fill 1031 199 1024 1035 204 1028 minecraft:glass hollow
+cmd setblock 1026 200 1026 minecraft:polished_granite
+cmd setblock 1026 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:749,FluidMarker:42}},TankMarker:21}]}
+cmd tick step 4
+await-cmd 15 ^Test passed$ && execute if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:-1,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:749,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:-1,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:749,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+cmd data modify block 1026 202 1026 Tanks[0].TankContent.Fluid.amount set value 1000
+await-cmd 15 block data: 1000$ && data get block 1026 202 1026 Tanks[0].TankContent.Fluid.amount
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:8,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+stop
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:8,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+stop
+
+start-crash host_after_transfer_commit
+await-crash 40
+expect Started server
+expect injected process termination at host_after_transfer_commit
+
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:7,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250,FluidMarker:42}},TankMarker:21}]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Marker:26881}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{Marker:26882}}}}]
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+stop
+
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1026 202 1026 if block 1026 200 1026 minecraft:polished_granite if data block 1026 202 1026 {ProcessingTicks:7,SettlementMarker:2688,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250,FluidMarker:42}},TankMarker:21}]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Marker:26881}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{Marker:26882}}}}]
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+
+# Stale guarded profitable job versus ordinary released dirt -> grass recipe.
+cmd setblock 1033 200 1026 minecraft:polished_granite
+cmd setblock 1033 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,SettlementMarker:2689,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]}
+cmd setblock 1040 200 1026 minecraft:dirt
+cmd setblock 1040 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,SettlementMarker:2690,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750,FluidMarker:42}},TankMarker:21}]}
+cmd tick step 25
+await-cmd 15 ^Test passed$ && execute if block 1033 200 1026 minecraft:polished_granite if data block 1033 202 1026 {ProcessingTicks:76,SettlementMarker:2689,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3]
+await-cmd 15 ^Test passed$ && execute if block 1040 200 1026 minecraft:dirt if data block 1040 202 1026 {ProcessingTicks:76,SettlementMarker:2690,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750,FluidMarker:42}},TankMarker:21}]}
+cmd setblock 1033 200 1026 minecraft:andesite
+await-cmd 15 ^Test passed$ && execute if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 {ProcessingTicks:76,SettlementMarker:2689,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]}
+cmd tick step 130
+await-cmd 15 ^Test passed$ && execute if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 {ProcessingTicks:-1,SettlementMarker:2689,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3]
+await-cmd 15 ^Test passed$ && execute if block 1040 200 1026 minecraft:grass_block if data block 1040 202 1026 {ProcessingTicks:-1,SettlementMarker:2690,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1040,y=200,z=1026,distance=..3]
+await-cmd 15 ^Test passed$ && execute if data block 1026 202 1026 {ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{Marker:26881}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4,nbt={Item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{Marker:26882}}}}]
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..4]
+stop
+
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1033 202 1026 if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 {ProcessingTicks:-1,SettlementMarker:2689,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3]
+await-cmd 30 ^Test passed$ && execute if loaded 1040 202 1026 if block 1040 200 1026 minecraft:grass_block if data block 1040 202 1026 {ProcessingTicks:-1,SettlementMarker:2690,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250,FluidMarker:42}},TankMarker:21}]} unless entity @e[type=minecraft:item,x=1040,y=200,z=1026,distance=..3]
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|malformed durable world-drop|failed to register|That position is not loaded

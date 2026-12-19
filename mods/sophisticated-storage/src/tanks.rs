@@ -595,6 +595,7 @@ fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
         upgrade_slots: tank.tier.slots(&tank.data),
         primary_slots: 0,
         secondary_slots: 0,
+        compression: false,
     }
 }
 

@@ -15,7 +15,10 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use super::{COMPONENT, CORE, core_at, states};
-use crate::workstations::MENU;
+use crate::{
+    release_saved_fields::SavedFields,
+    workstations::{MENU, normalize_stack},
+};
 
 const INPUT: usize = 0;
 const ROD: usize = 1;
@@ -116,17 +119,6 @@ impl Furnace {
         slots.resize_with(ACCESS.len(), || None);
         Some(slots)
     }
-
-    fn number(&self, key: &str) -> i32 {
-        match self.nbt.get(key) {
-            Some(Value::Int(n)) => *n,
-            _ => 0,
-        }
-    }
-
-    fn set(&mut self, key: &str, value: i32) {
-        self.nbt.insert(key.into(), Value::Int(value));
-    }
 }
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
@@ -221,15 +213,6 @@ fn read_slot(slot: Option<&[u8]>) -> Option<Option<Stack>> {
         .ok()
 }
 
-fn normalize_stack(mut item: Stack) -> Stack {
-    // The native menu codec emits an empty component patch for plain stacks.
-    if matches!(item.get("components"), Some(Value::Compound(patch)) if patch.is_empty()) {
-        item.remove("components");
-    }
-    item.entry("count".into()).or_insert(Value::Int(1));
-    item
-}
-
 pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
     let result = (|| {
         let pos = fastnbt::from_bytes::<View>(event.context).ok()?.at();
@@ -254,7 +237,7 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             *slot = read_slot(next)?;
         }
         if recipe_input(previous_input.as_ref()) != recipe_input(machine.slots[INPUT].as_ref()) {
-            machine.set("CookTime", 0);
+            SavedFields::set_cook_time(&mut machine.nbt, 0);
         }
         let bytes = machine.bytes()?;
         event
@@ -339,11 +322,12 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
     let snapshot = world.entity_snapshot(pos)?;
     let mut machine = Furnace::load(&snapshot.nbt)?;
     let stacks = stacks::require().ok()?;
-    let old_fission = machine.number("FissionTime");
+    let old = SavedFields::read(&machine.nbt);
+    let old_fission = old.fission_time;
     let mut fission = old_fission.max(0);
-    let mut cook = machine.number("CookTime").max(0);
-    let mut waste = machine.number("Waste");
-    let mut barrel = machine.number("BarrelTime");
+    let mut cook = old.cook_time.max(0);
+    let mut waste = old.waste;
+    let mut barrel = old.barrel_time;
     let recipe = machine.slots[INPUT]
         .as_ref()
         .and_then(|input| fastnbt::to_bytes(input).ok())
@@ -411,14 +395,17 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
     }
     let changed = recipe_changed
         || old_fission != fission
-        || cook != machine.number("CookTime")
-        || waste != machine.number("Waste")
-        || barrel != machine.number("BarrelTime");
+        || cook != old.cook_time
+        || waste != old.waste
+        || barrel != old.barrel_time;
     if changed {
-        machine.set("FissionTime", fission);
-        machine.set("CookTime", cook);
-        machine.set("Waste", waste);
-        machine.set("BarrelTime", barrel);
+        SavedFields {
+            waste,
+            cook_time: cook,
+            fission_time: fission,
+            barrel_time: barrel,
+        }
+        .write_to(&mut machine.nbt);
         let bytes = machine.bytes()?;
         let saved = inventory_menu::require_managed().ok()?.mutate(
             world,
@@ -436,6 +423,11 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
 }
 
 fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
+    if let Some(stacks) =
+        crate::abyssal_altar::drops(&drop).or_else(|| crate::barrels::drops(&drop))
+    {
+        return Some(stacks);
+    }
     if !states()?.cores.contains(&drop.state) {
         return None;
     }

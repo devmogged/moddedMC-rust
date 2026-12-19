@@ -1,0 +1,40 @@
+# Disabling vanilla stonecutting preserves native Create cutting and the unprocessed stone stack.
+mods target\mods\create.mmc
+config-file ../fixtures/create-saw-recipe-controls/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2864.5 301 2861.5
+await-cmd 30 Test passed && execute if loaded 2858 300 2858 if loaded 2872 308 2868
+cmd fill 2858 301 2858 2872 308 2868 minecraft:air
+cmd fill 2858 300 2858 2872 300 2868 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2864 301 2862 create:creative_motor[facing=east]
+cmd setblock 2865 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2865 301 2861 create:depot
+cmd setblock 2867 301 2862 create:creative_motor[facing=east]
+cmd setblock 2868 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2868 301 2861 create:depot
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2864 301 2862 Speed=128(?:\.0)? Stress= && kinetics 2864 301 2862 128
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2867 301 2862 Speed=128(?:\.0)? Stress= && kinetics 2867 301 2862 128
+await-cmd 15 ^create:mechanical_saw.* at 2865 301 2862 Speed=128\b && kinetics 2865 301 2862
+await-cmd 15 ^create:mechanical_saw.* at 2868 301 2862 Speed=128\b && kinetics 2868 301 2862
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{SawMarker:67}}},PickupDelay:32767s}
+cmd summon minecraft:item 2868.5 302.25 2862.5 {Item:{id:"create:andesite_alloy",count:1},PickupDelay:32767s}
+await-cmd 20 ^2865, 301, 2861 has the following block data: "minecraft:stone"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 10 ^2865, 301, 2861 has the following block data: 67$ && data get block 2865 301 2861 HeldItem.Item.components."minecraft:custom_data".SawMarker
+await-cmd 20 ^2868, 301, 2861 has the following block data: "create:shaft"$ && data get block 2868 301 2861 HeldItem.Item.id
+await-cmd 10 ^2868, 301, 2861 has the following block data: 6$ && data get block 2868 301 2861 HeldItem.Item.count
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^2865, 301, 2861 has the following block data: "minecraft:stone"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 10 ^2865, 301, 2861 has the following block data: 67$ && data get block 2865 301 2861 HeldItem.Item.components."minecraft:custom_data".SawMarker
+await-cmd 10 ^2868, 301, 2861 has the following block data: "create:shaft"$ && data get block 2868 301 2861 HeldItem.Item.id
+await-cmd 10 ^2868, 301, 2861 has the following block data: 6$ && data get block 2868 301 2861 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

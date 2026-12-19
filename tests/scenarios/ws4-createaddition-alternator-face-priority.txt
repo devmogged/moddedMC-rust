@@ -1,0 +1,34 @@
+# Scarce alternator FE visits DOWN before UP even across different receiver implementations.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed$ && execute if loaded 2 150 2 if loaded 3 149 2 if loaded 3 151 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd tick step 2
+await-cmd 8 ^create:creative_motor.* at 2 150 2 Speed=16(?:\.0)? Stress= && kinetics 2 150 2
+await-cmd 8 ^create:creative_motor.* at 2 150 2 Speed=0(?:\.0)? Stress= && kinetics 2 150 2 0
+cmd setblock 3 150 2 createaddition:alternator[facing=east]
+cmd setblock 3 149 2 createaddition:tesla_coil[facing=north,powered=false]
+cmd data merge block 3 149 2 {energy:0}
+cmd setblock 3 151 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 4 151 2 minecraft:redstone_block
+cmd tick step 8
+await-cmd 10 \bCAA_ALT_RECEIVERS_EMPTY$ && execute if data block 3 149 2 {energy:0} if data block 3 151 2 {energy:0} run say CAA_ALT_RECEIVERS_EMPTY
+await-cmd 8 ^create:creative_motor.* at 2 150 2 Speed=16(?:\.0)? Stress= && kinetics 2 150 2 16
+cmd tick step 2
+await-cmd 10 \bCAA_ALT_DOWN_WINS$ && execute if data block 3 149 2 {energy:44} if data block 3 151 2 {energy:0} if data block 3 150 2 {energy:0} run say CAA_ALT_DOWN_WINS
+cmd setblock 3 149 2 minecraft:air
+cmd tick step 5
+await-cmd 10 \bCAA_ALT_UP_TAKES_OVER$ && execute if data block 3 151 2 {energy:110} if data block 3 150 2 {energy:0} run say CAA_ALT_UP_TAKES_OVER
+cmd setblock 2 150 2 minecraft:air
+cmd tick step 5
+await-cmd 10 \bCAA_ALT_STOPPED_BEFORE_SAVE$ && execute if data block 3 151 2 {energy:110} if data block 3 150 2 {energy:0} run say CAA_ALT_STOPPED_BEFORE_SAVE
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 15 \bCAA_ALT_RESTART_UNCHANGED$ && execute if block 3 149 2 minecraft:air if data block 3 151 2 {energy:110} if data block 3 150 2 {energy:0} run say CAA_ALT_RESTART_UNCHANGED
+reject (?i)panicked|trapped|failed to register|dependencies missing|rollback failed
+stop

@@ -2894,6 +2894,7 @@ fn staging_item_mut<'a>(
     staging.content_items.get_mut(index)
 }
 static HAS_PENDING_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HAS_OVERLAY_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]
@@ -3024,6 +3025,7 @@ impl WorldState {
             if self.overlay_blocks.get(&pos) != Some(&state) {
                 Arc::make_mut(&mut self.overlay_blocks).insert(pos, state);
                 self.overlays_dirty = true;
+                HAS_OVERLAY_WORK.store(true, std::sync::atomic::Ordering::Release);
             }
         } else if self.overlay_blocks.contains_key(&pos) {
             Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
@@ -8459,7 +8461,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
     load_mods();
-    crate::world_mods::check_and_record(path, crate::LOADED_MODS.get().unwrap_or(&HashSet::new()))?;
+    let no_mods = HashSet::new();
+    let loaded_mods = crate::LOADED_MODS.get().unwrap_or(&no_mods);
+    // Every check runs before the first world write, so a refused world stays byte-identical.
+    let locked = crate::pack_lock::check_packages(Path::new("."), loaded_mods)?;
+    crate::world_mods::check(path, loaded_mods)?;
     let Pending {
         mut blocks,
         block_ids: _,
@@ -8621,6 +8627,20 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let saved_ids = saved_ids
         .join()
         .map_err(|_| io::Error::other("saved registry id reader panicked"))??;
+    if locked {
+        let live: HashSet<&str> = blocks
+            .iter()
+            .map(|(_, block)| block.id.as_str())
+            .chain(item_definitions.iter().map(|item| item.name.as_str()))
+            .chain(
+                fluids
+                    .iter()
+                    .flat_map(|fluid| [fluid.source.as_str(), fluid.flowing.as_str()]),
+            )
+            .collect();
+        crate::pack_lock::check_saved_names(path, saved_ids.names(), &live)?;
+    }
+    crate::world_mods::record(path, loaded_mods)?;
     let registry = open_registry(path, saved_ids, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
@@ -8786,18 +8806,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 if state.is_vanilla() {
                     return false;
                 }
-                if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
-                    return content::is_lazy_entity(state);
-                }
-                runtime.overlays.contains_key(state.as_u32())
-                    || runtime
-                        .blocks
-                        .get(state.to_block().id.as_u16())
-                        .is_some_and(|block| {
-                            block.registered_door()
-                                || (!block.skip_tick_events()
-                                    && runtime.ticks.contains_key(&block.owner()))
-                        })
+                should_observe_state(
+                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    content::is_lazy_entity(state),
+                    runtime.overlays.contains_key(state.as_u32()),
+                    runtime.blocks.get(state.to_block().id.as_u16()),
+                    &runtime.ticks,
+                )
             })
             .map(BlockStateId::as_u32),
     );
@@ -10667,6 +10682,25 @@ fn prune_and_collect_pending_block_entities(
     (dropped, positions)
 }
 
+fn should_observe_state(
+    is_custom_entity: bool,
+    is_lazy_entity: bool,
+    has_overlay: bool,
+    block: Option<&RuntimeBlock>,
+    ticks: &BTreeMap<usize, abi::ContentTick>,
+) -> bool {
+    // Non-lazy custom block entities are already tracked via `observe_block_entity`.
+    // Lazy default-entity blocks still obey overlays, doors, and `skip_tick_events`.
+    if is_custom_entity && !is_lazy_entity {
+        return false;
+    }
+    has_overlay
+        || block.is_some_and(|block| {
+            block.registered_door()
+                || (!block.skip_tick_events() && ticks.contains_key(&block.owner()))
+        })
+}
+
 #[allow(clippy::too_many_lines)]
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
@@ -10701,28 +10735,20 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         let mut blocks = Vec::new();
+        let chunk_x = chunk.x * 16;
+        let chunk_z = chunk.z * 16;
         for (section, palette) in sections.iter().enumerate() {
-            if !palette.contains_matching(needs_observe) {
-                continue;
-            }
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let state = palette.get(x, y, z);
-                        if needs_observe(state) {
-                            let pos = BlockPos(Vector3::new(
-                                chunk.x * 16 + x as i32,
-                                chunk.section.min_y + section as i32 * 16 + y as i32,
-                                chunk.z * 16 + z as i32,
-                            ));
-                            if !pending_positions.is_empty() && pending_positions.contains(&pos) {
-                                continue;
-                            }
-                            blocks.push((pos, state));
-                        }
-                    }
+            let y_base = chunk.section.min_y + section as i32 * 16;
+            palette.for_each_matching(needs_observe, |x, y, z, state| {
+                let pos = BlockPos(Vector3::new(
+                    chunk_x + x as i32,
+                    y_base + y as i32,
+                    chunk_z + z as i32,
+                ));
+                if pending_positions.is_empty() || !pending_positions.contains(&pos) {
+                    blocks.push((pos, state));
                 }
-            }
+            });
         }
         blocks
     }) else {
@@ -11206,7 +11232,11 @@ pub fn tick(server: &Arc<Server>, time: u64) {
         return;
     }
     let check_pending = HAS_PENDING_WORK.swap(false, std::sync::atomic::Ordering::AcqRel);
+    // New registrations can arrive on chunk load or inside a tick callback.
+    // Consume only old work here; a later producer must remain visible.
+    let check_overlays = HAS_OVERLAY_WORK.swap(false, std::sync::atomic::Ordering::AcqRel);
     let mut still_pending = false;
+    let mut overlays_remain = false;
     for world in server.worlds.load().iter() {
         let mut queued = Vec::new();
         let mut closed_doors = Vec::new();
@@ -11260,10 +11290,15 @@ pub fn tick(server: &Arc<Server>, time: u64) {
                 unsafe { callback(raw, time, events.as_ptr(), events.len()) };
             });
         }
-        render(world, runtime, time);
+        if check_overlays || HAS_OVERLAY_WORK.load(std::sync::atomic::Ordering::Acquire) {
+            overlays_remain |= render(world, runtime, time);
+        }
     }
     if still_pending {
         HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
+    }
+    if overlays_remain {
+        HAS_OVERLAY_WORK.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -11666,28 +11701,33 @@ fn tick_overlay_rotation(overlay: &mut Overlay, axis: u8, rpm: f32, tick: u64) {
     }
 }
 
-fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
+// Return whether the world still has registered overlays or displays to clean up.
+fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) -> bool {
     if world.players.load().is_empty() {
-        let displays = lock(&WORLDS)
-            .get_mut(&world.uuid)
-            .map_or_else(HashMap::new, |state| {
-                if state.displays.is_empty() {
-                    HashMap::new()
-                } else {
-                    state.overlays_dirty = true;
-                    std::mem::take(&mut state.displays)
-                }
-            });
+        let (displays, has_overlays) =
+            lock(&WORLDS)
+                .get_mut(&world.uuid)
+                .map_or_else(Default::default, |state| {
+                    if !state.displays.is_empty() {
+                        state.overlays_dirty = true;
+                    }
+                    (
+                        std::mem::take(&mut state.displays),
+                        !state.overlay_blocks.is_empty(),
+                    )
+                });
         for overlay in displays.into_values() {
             remove_overlay(world, &overlay);
         }
-        return;
+        return has_overlays;
     }
+    let mut has_overlays = false;
     let Some((blocks, rotation, animations, static_offsets, mut displays, dirty)) = ({
         lock(&WORLDS).get_mut(&world.uuid).and_then(|w| {
             if w.overlay_blocks.is_empty() && w.displays.is_empty() {
                 return None;
             }
+            has_overlays = !w.overlay_blocks.is_empty();
             if !w.overlays_dirty && w.rotation.is_empty() {
                 return None;
             }
@@ -11701,7 +11741,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             ))
         })
     }) else {
-        return;
+        return has_overlays;
     };
 
     if dirty {
@@ -11743,6 +11783,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
         w.displays = displays;
     }
+    has_overlays
 }
 
 impl Overlay {
@@ -14018,8 +14059,11 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         }
         entity.velocity.store(Vector3::new(x, y, z));
         entity.velocity_dirty.store(true, Ordering::Relaxed);
-        // hurtMarked: a player's own client gets the motion too.
-        entity.mark_hurt();
+        // hurtMarked: a player's own client gets the motion too; non-player mobs sync
+        // velocity through the entity tracker's normal update interval like vanilla setDeltaMovement.
+        if entity.entity_type == &EntityType::PLAYER {
+            entity.mark_hurt();
+        }
     }
     if change.mask & abi::SET_YAW != 0 {
         entity.yaw.store(change.yaw);
@@ -14533,6 +14577,30 @@ fn dispatch_bonemeal_callbacks(
 mod carrier_tests {
     use super::*;
 
+    #[test]
+    fn overlay_registration_wakes_after_idle_and_after_last_unload() {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire};
+
+        let mut world = WorldState::default();
+        let pos = BlockPos(Vector3::new(0, 64, 0));
+        let state = Block::STONE.default_state.id;
+        let _ = HAS_OVERLAY_WORK.swap(false, AcqRel);
+        world.track_block(pos, state, false, false);
+        assert!(!HAS_OVERLAY_WORK.load(Acquire));
+
+        world.track_block(pos, state, true, false);
+        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
+        assert_eq!(world.overlay_blocks.get(&pos), Some(&state));
+        world.track_block(pos, state, true, false);
+        assert!(!HAS_OVERLAY_WORK.load(Acquire));
+
+        world.unload_block(pos, state);
+        assert!(world.overlay_blocks.is_empty());
+        assert!(world.overlays_dirty);
+        world.track_block(pos, state, true, false);
+        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
+    }
+
     #[allow(clippy::too_many_lines)]
     fn test_registration(
         id: &str,
@@ -14970,5 +15038,57 @@ mod carrier_tests {
         assert!(set.contains_id(30_064));
         assert!(set.contains_id(31_200));
         assert!(!set.contains_id(31_201));
+    }
+
+    #[test]
+    fn lazy_default_entity_blocks_respect_skip_tick_events() {
+        unsafe extern "C" fn noop_tick(
+            _: abi::WorldRef,
+            _: u64,
+            _: *const abi::ContentEvent,
+            _: usize,
+        ) {
+        }
+        let ticks = BTreeMap::from([(0usize, noop_tick as abi::ContentTick)]);
+        let mut skipped =
+            test_registration("create:zinc_ore", Block::GOLD_ORE.default_state, 1, true).1;
+        skipped.skip_tick_events = true;
+        let skipped_rt = RuntimeBlock::from_registration(0, &mut skipped);
+        let mut normal =
+            test_registration("create:brass_casing", Block::STONE.default_state, 1, true).1;
+        let normal_rt = RuntimeBlock::from_registration(0, &mut normal);
+
+        // Passive lazy default-entity block with skip_tick_events must not be observed.
+        assert!(!super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Still observed if it has an overlay.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            true,
+            Some(&skipped_rt),
+            &ticks
+        ));
+        // Lazy default-entity block without skip_tick_events is still observed when mod ticks.
+        assert!(super::should_observe_state(
+            true,
+            true,
+            false,
+            Some(&normal_rt),
+            &ticks
+        ));
+        // Non-lazy custom block entities are tracked via block-entity load, never chunk scan.
+        assert!(!super::should_observe_state(
+            true,
+            false,
+            true,
+            Some(&normal_rt),
+            &ticks
+        ));
     }
 }

@@ -1,0 +1,85 @@
+# Exact Create 6.0.10 named one-way leg with a destination-owned terminal wait.
+mods target/mods/create.mmc
+start
+steps create-long-train-route
+# The selected physical schedule is deliberately replaced with a name program.
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Ore ****
+await 8 Invalid station name pattern
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/2/station_filter$
+bot click create:mail_schedule/2/station_filter/Ore *
+await 8 Destination name saved
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 1 -> create:mail_schedule/4/stop_groups$
+bot click create:mail_schedule/4/stop_groups/1: powered
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await 8 Schedule will run once
+# The origin is explicitly powered: its state cannot satisfy a destination wait.
+cmd setblock 2481 99 2450 minecraft:redstone_block
+await-cmd 8 \bnamed_train_distinct_power_preimage$ && execute if loaded 2481 99 2450 if loaded 2440 99 2450 if block 2481 99 2450 minecraft:redstone_block if block 2440 99 2450 minecraft:stone run say named_train_distinct_power_preimage
+cmd tp tester 2481.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2481\.5.*2451\.5
+bot use 2481 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+# With no matching name, let native retry for at least one configured cycle.
+# The train must not silently send the selected physical legacy route.
+cmd tick sprint 120t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Named destination schedule$ && station 2481 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2440 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Ore West
+await 8 Station name saved
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd traindisplay 2481 100 2450
+await-cmd 18 Train display: .*"destination":"Ore West".*"ticks":[1-9][0-9]*.*"present":null,"station":"Ore West" && traindisplay 2440 100 2450
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \bnamed_train_in_transit_cold_chunks$ && execute if loaded 2440 100 2449 if loaded 2440 100 2450 run say named_train_in_transit_cold_chunks
+cmd tick unfreeze
+await-cmd 30 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 20 \bnamed_train_at_terminal_cold_chunks$ && execute if loaded 2440 100 2449 if loaded 2440 100 2450 run say named_train_at_terminal_cold_chunks
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2440 100 2450
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot use-item main
+# Reopening the reclaimed item allocates a fresh menu nonce. Check both
+# stop-1 actions belong to that same dialog, with the saved filter and wait.
+# The bot prints unordered NBT fields. Match complete action records without
+# assuming label, action, tooltip or dialog-body order.
+await-all 8 \[bot\] dialog button: Destination name -> create:mail_schedule/[1-9][0-9]*/station_filter$ && \[bot\] dialog button: Clear destination 1 wait -> create:mail_schedule/[1-9][0-9]*/clear_stop_wait$ && ^\[bot\] dialog: (?=.*\bcontents \S*?Destination: Ore \*\. Enter optional settings, or leave blank for defaults\.)(?=.*\bcreate:mail_schedule/(?<nonce>[1-9][0-9]*)/station_filter\b)(?=.*(?<!\S)(?:(?:type minecraft:custom )?(?:(?<stopLabel>label Wait at destination 1)|(?<stopAction>action (?:type minecraft:custom )?\S*?create:mail_schedule/\k<nonce>/stop_groups)|(?<stopTip>tooltip \S*?Example: 1: powered & delay 5s\. Use 1: - to clear stop 1\.)) ){3}(?(stopLabel)|(?!))(?(stopAction)|(?!))(?(stopTip)|(?!))(?:type minecraft:custom )?(?:(?:type minecraft:custom )?(?:(?<clearLabel>label Clear destination 1 wait)|(?<clearAction>action (?:type minecraft:custom )?\S*?create:mail_schedule/\k<nonce>/clear_stop_wait)|(?<clearTip>tooltip powered)) ){3}(?(clearLabel)|(?!))(?(clearAction)|(?!))(?(clearTip)|(?!))).*\btitle Train Schedule\b
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

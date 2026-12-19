@@ -34,7 +34,7 @@ pub struct Settings {
     pub nausea: bool,
 }
 pub const DEFAULT: Settings = Settings {
-    su_to_energy: 0.029296875,
+    su_to_energy: crate::release_settings::SU_TO_ENERGY,
     max_coils: 8,
     conductivity: 1.,
     depth: 24,
@@ -69,9 +69,13 @@ pub fn get() -> &'static Settings {
 }
 
 fn float(root: Option<&Value>, key: &str, default: f64, min: f64) -> f64 {
+    ranged_float(root, key, default, min, f64::MAX)
+}
+
+fn ranged_float(root: Option<&Value>, key: &str, default: f64, min: f64, max: f64) -> f64 {
     root.and_then(|r| r.get(key))
         .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-        .filter(|v| v.is_finite() && *v >= min)
+        .filter(|v| (min..=max).contains(v))
         .unwrap_or(default)
 }
 fn int(root: Option<&Value>, key: &str, default: i32, min: i32) -> i32 {
@@ -95,7 +99,13 @@ fn parse(root: &Value) -> Settings {
     let tiers = ["basic", "advanced", "reinforced"];
     let extensions = ["basic", "advanced"];
     Settings {
-        su_to_energy: float(top, "suToEnergy", d.su_to_energy, 0.),
+        su_to_energy: ranged_float(
+            top,
+            "suToEnergy",
+            d.su_to_energy,
+            crate::release_settings::SU_TO_ENERGY_MIN,
+            crate::release_settings::SU_TO_ENERGY_MAX,
+        ),
         max_coils: int(top, "maxCoils", d.max_coils as i32, 0) as usize,
         conductivity: float(top, "conductivityMultiplier", d.conductivity, 0.),
         depth: int(top, "maxPathfindingDepth", d.depth as i32, 1) as u32,
@@ -184,6 +194,7 @@ fn parse(root: &Value) -> Settings {
         nausea: boolean(reactor, "nauseaInducingRadiation", d.nausea),
     }
 }
+
 pub fn load() {
     SETTINGS.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("server.toml");
@@ -210,4 +221,24 @@ pub fn load() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_stress_conversion_keeps_finite_range_and_fallback() {
+        for (toml, expected) in [
+            ("", 0.029296875_f64),
+            ("suToEnergy = 0", 0.0),
+            ("suToEnergy = 0.03125", 0.03125),
+            ("suToEnergy = 1.7976931348623157e308", f64::MAX),
+            ("suToEnergy = -0.000001", 0.029296875),
+            ("suToEnergy = inf", 0.029296875),
+        ] {
+            let root: Value = toml::from_str(toml).unwrap();
+            assert_eq!(parse(&root).su_to_energy.to_bits(), expected.to_bits());
+        }
+    }
 }

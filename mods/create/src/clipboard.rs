@@ -333,26 +333,63 @@ impl Active {
     }
     pub(crate) fn tick(&mut self, world: World<'_>, states: &StateIds) {
         self.pending.clear();
-        for pos in self.support_checks.drain() {
-            let Some(&state) = states.clipboards.get(&read(world, pos)) else {
-                continue;
+        self.support_checks.retain(|&pos| {
+            let block = read(world, pos);
+            let Some(&state) = states.clipboards.get(&block) else {
+                return false;
             };
-            if read(world, shift(pos, state.support)) == content::UNLOADED_STATE
-                || state.supported(world, pos, states)
+            let support = read(world, shift(pos, state.support));
+            if support == content::UNLOADED_STATE {
+                // A loaded clipboard can outlive the chunk containing its
+                // supporting face. Unavailable is not support loss.
+                return true;
+            }
+            if !states.replaceable.contains(&support) {
+                return false;
+            }
+            let Some(snapshot) = world
+                .entity_snapshot(pos)
+                .filter(|saved| saved.state == block)
+            else {
+                return true;
+            };
+            let (Ok(data), Some(replacement_state), Ok(output)) = (
+                fastnbt::from_bytes::<Data>(&snapshot.nbt),
+                removed_state(state),
+                moddedmc_api::block_output::require(),
+            ) else {
+                return false;
+            };
+            if output.require_break_drops().is_err() {
+                return false;
+            }
+            if data
+                .item
+                .as_ref()
+                .is_some_and(|item| item_id(item) != Some(ID))
+                || state.written && !data.written()
             {
-                continue;
+                // Never turn a malformed written original into a blank payout.
+                return false;
             }
-            let Some(snapshot) = world.entity_snapshot(pos) else {
-                continue;
+            let Ok(bytes) = fastnbt::to_bytes(&data.stack()) else {
+                return false;
             };
-            let item = Data::load(world, pos).stack();
-            let Some(destination) = removed_state(state) else {
-                continue;
-            };
-            if world.compare_replace_entity(pos, &snapshot, destination, None) {
-                drop_stack(world, pos, &item);
-            }
-        }
+            // Settle from the same saved image used to make the payout. A
+            // rejected compare leaves both the cell and its clipboard intact.
+            !output.break_drops(
+                world,
+                moddedmc_api::block_output::CellEdit {
+                    position: pos,
+                    state: block,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state,
+                    replacement: None,
+                },
+                &[&bytes],
+            )
+        });
     }
 }
 

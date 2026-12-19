@@ -1,6 +1,7 @@
 """Extract reviewed menu sizes, item grids and atlas regions from JVM class files."""
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -113,8 +114,61 @@ def fixed_handler(methods, owner, parent):
     return dict(slots=slots, limit=count)
 
 
+def width_rules(raw):
+    if not isinstance(raw, dict) or len(raw) > 24:
+        raise ValueError("expected bounded constructor width rules")
+    for name, rule in raw.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                or not isinstance(rule, dict) or not {"methods", "constructor"} <= rule.keys()
+                or rule.keys() - {"methods", "constructor", "store"}):
+            raise ValueError("invalid constructor width rule")
+        witnesses, constructor = rule["methods"], rule["constructor"]
+        if (not isinstance(witnesses, list) or not 1 <= len(witnesses) <= 12
+                or not all(isinstance(row, list) and len(row) == 4
+                           and all(isinstance(v, str) and v for v in row)
+                           and re.fullmatch(r"[0-9a-f]{64}", row[3]) for row in witnesses)
+                or witnesses[0][1] != "<init>"
+                or len({tuple(row[:3]) for row in witnesses}) != len(witnesses)
+                or not isinstance(constructor, list) or len(constructor) != 2
+                or not all(isinstance(v, str) and v for v in constructor)
+                or not re.fullmatch(r"\([^()]*I\)V", constructor[1])):
+            raise ValueError("expected exact constructor and ordered method witnesses")
+        if "store" in rule and (not isinstance(rule["store"], list) or len(rule["store"]) != 3
+                                or not all(isinstance(v, str) and v for v in rule["store"])
+                                or rule["store"][0] != witnesses[0][0]):
+            raise ValueError("expected assignment to the reviewed owner")
+    return raw
+
+
+def constructor_width(methods, rule):
+    """Extract only a terminal int constructor operand with unchanged consumer path."""
+    keys = [tuple(witness[:3]) for witness in rule["methods"]]
+    for key, witness in zip(keys, rule["methods"], strict=True):
+        body = methods.get(key)
+        if not body or hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest() != witness[3]:
+            raise ValueError(f"{key[0]}.{key[1]}: review changed constructor width evidence")
+    body = methods[keys[0]]
+    if (body[0] != ("INSTANCE",) or body[-1] != ("RETURN",)
+            or any(op[0].startswith(("IF", "GOTO")) or op[0].endswith("SWITCH")
+                   or op == ("RETURN",) for op in body[1:-1])):
+        raise ValueError("constructor width source must be a straight-line instance method")
+    owner, desc = rule["constructor"]
+    call = ("INVOKESPECIAL", owner, "<init>", desc)
+    store = ("PUTFIELD", *rule["store"]) if "store" in rule else None
+    matches = [body[i - 1] for i in range(1, len(body) - 1) if body[i] == call
+               and (store is None or body[i + 1] == store)]
+    if store and body.count(store) != 1:
+        raise ValueError("constructor width destination must have one assignment")
+    if len(matches) != 1 or len(matches[0]) != 2 or matches[0][0] != "INT":
+        raise ValueError("expected one unambiguous literal width operand")
+    width = int(matches[0][1])
+    if not 1 <= width <= 127:
+        raise ValueError("unsupported constructor width")
+    return width
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
@@ -131,6 +185,9 @@ def select(jar, policy, expected=None):
     nested = tuple(rule["menu"] + "$" for rule in menus.values())
     textures = {}
     names = list(fixed)
+    widths = width_rules(policy.get("constructor_widths", {}))
+    names.extend(widths)
+    owners.extend(row[0] for rule in widths.values() for row in rule["methods"])
     handlers = policy.get("handlers", {})
     if not isinstance(handlers, dict):
         raise ValueError("expected named inventory handlers")
@@ -205,6 +262,10 @@ def select(jar, policy, expected=None):
         sizes["ICON_ATLAS"] = list(atlas)
         hashes[atlas_name] = release.hashes["assets", atlas_name]
     result = dict(sizes=sizes, watched=hashes)
+    if widths:
+        result["constructor_widths"] = {
+            key: constructor_width(methods, rule) for key, rule in sorted(widths.items())
+        }
     if handlers:
         result["handlers"] = {key: fixed_handler(methods, **rule) for key, rule in sorted(handlers.items())}
     if menus:
@@ -217,6 +278,8 @@ def select(jar, policy, expected=None):
 
 
 def check_update(old, new):
+    if old.get("constructor_widths") != new.get("constructor_widths"):
+        raise ValueError("review changed constructor width before migrating inventories")
     if old.get("handlers") != new.get("handlers"):
         raise ValueError("review changed inventory capacity or slot limit")
     if old.get("menus") != new.get("menus"):
@@ -234,6 +297,8 @@ def module(chosen):
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")
+    for name, width in sorted(chosen.get("constructor_widths", {}).items()):
+        lines.append(f"pub(crate) const {name}: usize = {width};")
     return ("\n".join(lines) + "\n").encode()
 
 

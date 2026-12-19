@@ -1,7 +1,7 @@
 //! Rolling Mill processing constants and speed math.
 
 pub const MISSING_RECIPE_RETRY: i32 = 100;
-pub const OUTPUT_SLOTS: usize = 9;
+pub const OUTPUT_SLOTS: usize = crate::release_layouts::ROLLING_OUTPUT_SLOTS;
 
 pub struct RollingMill;
 

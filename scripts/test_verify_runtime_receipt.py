@@ -62,11 +62,12 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(result["qa_and_importer"], sorted(paths[:2]))
         self.assertEqual(result["runtime_or_unclassified"], paths[2:])
 
-    def archive_fixture(self, *, duplicate=False):
+    def archive_fixture(self, *, duplicate=False, asset=b"approved asset"):
         buffer = BytesIO()
         with ZipFile(buffer, "w") as zip_file:
             zip_file.writestr("mod.json", '{"id":"example","version":"1.2","abi":1}')
             zip_file.writestr("windows-x86_64.dll", b"DLL fixture")
+            zip_file.writestr("assets/example/data.json", asset)
             if duplicate:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)
@@ -80,7 +81,7 @@ class ReceiptTest(unittest.TestCase):
         data, pkg = self.archive_fixture()
         with patch.object(Path, "open", side_effect=lambda *_: BytesIO(data)):
             result = verifier.archive_receipt(Path("example.mmc"), pkg)
-            self.assertEqual((result["id"], result["abi"], result["entries"]), ("example", 1, 2))
+            self.assertEqual((result["id"], result["abi"], result["entries"]), ("example", 1, 3))
             for key, value, error in (
                     ("sha256", "0" * 64, "package SHA-256"),
                     ("dll_sha256", "0" * 64, "embedded DLL SHA-256"),
@@ -117,6 +118,59 @@ class ReceiptTest(unittest.TestCase):
         with patch.object(verifier, "object_id", return_value="a" * 40) as resolve:
             self.assertEqual(verifier.recorded_commit(Path("."), "a" * 40), "a" * 40)
             resolve.assert_called_once_with(Path("."), "a" * 40 + "^{commit}")
+
+    def test_only_audited_auxiliary_paths_clear_host_drift(self):
+        paths = sorted(verifier.AUDITED_AUXILIARY_PATHS)
+        host = verifier.note_changes(paths, host=True)
+        self.assertEqual(host["runtime_or_unclassified"], [])
+        self.assertEqual(host["qa_and_importer"], paths)
+        self.assertFalse(verifier.package_inputs_match(verifier.note_changes(paths, host=False)))
+        for path in ("scripts/ReadNewRuntime.java", "scripts/pack-mod.ps1",
+                     "engine/moddedmc-host/src/content_pack.rs", "api/src/content.rs",
+                     "packs/buja/pack.lock", "config/runtime.json"):
+            with self.subTest(path=path):
+                self.assertEqual(verifier.note_changes([path], host=True)
+                                 ["runtime_or_unclassified"], [path])
+                self.assertFalse(verifier.package_inputs_match(
+                    verifier.note_changes([path], host=False)))
+
+    def test_generated_fixture_and_packaged_asset_still_need_package_review(self):
+        for path in ("tests/fixtures/port-import/example.json", "scripts/port_factories.py",
+                     "mods/example/resources/assets/example/models/item/example.json"):
+            with self.subTest(path=path):
+                self.assertEqual(verifier.note_changes([path], host=True)
+                                 ["runtime_or_unclassified"], [])
+                self.assertFalse(verifier.package_inputs_match(
+                    verifier.note_changes([path], host=False)))
+        self.assertTrue(verifier.package_inputs_match(
+            verifier.note_changes(["docs/PORT-IMPORT.md"], host=False)))
+
+    def test_approved_path_and_identical_dll_metadata_cannot_mask_asset_replacement(self):
+        _, accepted = self.archive_fixture()
+        changed, replacement = self.archive_fixture(asset=b"mutated asset!")
+        self.assertEqual(accepted["dll_sha256"], replacement["dll_sha256"])
+        self.assertNotEqual(accepted["sha256"], replacement["sha256"])
+        root = Path.cwd().resolve()
+        path = root / "example.mmc"
+        with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "open", side_effect=lambda *_: BytesIO(changed))):
+            approved = verifier.package_path(root, str(path), (path,))
+            with self.assertRaisesRegex(ValueError, "package SHA-256 mismatch"):
+                verifier.archive_receipt(approved, accepted)
+
+    def test_output_paths_are_reported_separately_from_auxiliary_source(self):
+        auxiliary = "scripts/ReadRegistrations.java"
+        outputs = ["mods/example/resources/assets/example/item.json",
+                   "tests/fixtures/port-import/factory-evidence.json"]
+        paths = [auxiliary, *outputs]
+        host = verifier.note_changes(paths, host=True)
+        pkg = verifier.note_changes(paths, host=False)
+        self.assertEqual(host["runtime_or_unclassified"], [])
+        self.assertEqual(host["package_or_fixture_outputs"], outputs)
+        self.assertEqual(pkg["package_or_fixture_outputs"], outputs)
+        self.assertEqual(verifier.note_changes([auxiliary], host=False)
+                         ["package_or_fixture_outputs"], [])
+        self.assertFalse(verifier.package_inputs_match(pkg))
 
     def test_fingerprint_from_receipt_must_match_git(self):
         with patch.object(verifier, "object_id", return_value="actual"):

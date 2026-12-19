@@ -1,5 +1,30 @@
 [
   {
+    "kind": "event",
+    "candidate": "moddedmc:mobs.add_spawn",
+    "review": "Combine the effective registration operation with exact biome weights/groups and placement predicate. A supported predicate is not proof of custom category, spawn initialization or goals.",
+    "targets": [
+      "net/minecraftforge/event/entity/SpawnPlacementRegisterEvent",
+      "net/neoforged/neoforge/event/entity/RegisterSpawnPlacementsEvent"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.exchange_at_use_ray",
+    "review": "Match real hand, exact target state and permissions before debit. Review insertion-versus-debit order, creative and overflow behavior separately from fallthrough and sound.",
+    "targets": [
+      "net/minecraft/world/level/block/BaseEntityBlock.m_6227_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:block_ticks.register_neighbor",
+    "review": "Review which neighboring cells are read, properties preserved by the update, and whether synchronous updateShape ordering matters before claiming parity.",
+    "targets": [
+      "net/minecraft/world/level/block/BaseEntityBlock.m_7417_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"
+    ]
+  },
+  {
     "kind": "override",
     "candidate": "moddedmc:block_ticks.register",
     "review": "Check superclass side effects, placement and neighbor scheduling order, and whether a successful replacement suppresses a separate effect.",

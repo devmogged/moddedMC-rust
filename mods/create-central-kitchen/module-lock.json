@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "create_central_kitchen"
+  ],
+  "modules": {
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "9c3b70f1ae6d53a616233b0e2ae910e116ad743755a732b0415b05ce09154a71"
+      },
+      "sha256": "72b143a03999d30484cec70d68587a3f9cd389eb43389ffd1087fc776d06f71c"
+    }
+  },
+  "package": "create-central-kitchen",
+  "sha256": "5b9ad4df5b53a6c2450f52dfacd58ad51d77ca5ca562547aeec7601c9f9ec192"
+}

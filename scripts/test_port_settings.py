@@ -11,14 +11,19 @@ from port_test_fixture import JavaFixture
 SPEC = """
 public class ModConfigSpec {
     public static class IntValue {}
-    public static class DoubleValue {}
     public static class BooleanValue {}
+    public static class ConfigValue<T> {}
+    public static class DoubleValue extends ConfigValue<Double> {}
     public static class Builder {
         public Builder comment(String s) { return this; }
+        public Builder comment(String... s) { return this; }
         public Builder translation(String s) { return this; }
         public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
         public DoubleValue defineInRange(String key, double value, double min, double max) { throw new AssertionError(); }
         public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
+        public Builder push(String s) { return this; }
+        public Builder pop() { return this; }
+        public ModConfigSpec build() { throw new AssertionError(); }
     }
 }"""
 SERVER = """
@@ -47,6 +52,37 @@ RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["
 
 
 class SettingsTest(JavaFixture):
+    def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
+        base = """
+public class ConfigBase {
+    public static class ConfigBool {}
+    public ConfigBool b(boolean enabled, String key, String... notes) { return new ConfigBool(); }
+}"""
+        source = """
+import net.createmod.catnip.config.ConfigBase;
+class Recipe extends ConfigBase {
+    final ConfigBool fieldAlias = b(true, "gameVisibleKey", "comment");
+    final ConfigBool muted = b(false, "muted");
+    final ConfigBool computed = b(Boolean.getBoolean("mode"), "computed", "comment");
+    ConfigBool reassigned = b(true, "reassigned");
+    void replace() { reassigned = null; }
+}"""
+        owner = "demo/Recipe"
+        self.compile_fixture({port_settings.CATNIP: base, owner: source})
+        archive = self.root / "recipe.jar"
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr("fabric.mod.json", '{"id":"demo"}')
+            jar.write(self.root / (owner + ".class"), owner + ".class")
+        report = port_settings.scan(archive)
+        pick = lambda fields: port_settings.select(report, {"owner": owner, "catnip_bools": fields})
+        selected = pick({"fieldAlias": "gameVisibleKey", "muted": "muted"})
+        self.assertIn(b"const GAME_VISIBLE_KEY: bool = true;", port_settings.module(selected))
+        self.assertIn(b"const MUTED: bool = false;", port_settings.module(selected))
+        for fields in ({"fieldAlias": "fieldAlias"}, {"computed": "computed"},
+                       {"reassigned": "reassigned"}):
+            with self.assertRaisesRegex(ValueError, "missing or ambiguous exact Catnip"):
+                pick(fields)
+
     def jar(self, name, source=SERVER):
         self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/Server": source})
         archive = self.root / (name + ".jar")
@@ -56,6 +92,44 @@ class SettingsTest(JavaFixture):
             for path in (self.root / "demo").glob("*.class"):
                 jar.write(path, path.relative_to(self.root))
         return str(archive)
+
+    def test_direct_doubles_bind_erased_and_static_sinks_but_refuse_writers(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final ConfigValue<Double> chance;
+    DoubleValue altered;
+    private static final Builder BUILDER = new Builder();
+    static ModConfigSpec SPEC;
+    static DoubleValue RATE;
+    static {
+        BUILDER.comment("header").comment("detail");
+        BUILDER.comment("metadata").push("machine");
+        RATE = BUILDER.defineInRange("conversion_rate", 0.75, 0.01, 1.0);
+        BUILDER.pop();
+        SPEC = BUILDER.build();
+    }
+    Server(Builder b) {
+        chance = b.comment("one", "two").defineInRange("spawn_chance", 0.2, 0.0, 1.0);
+        altered = b.defineInRange("altered", 0.25, 0.0, 1.0);
+    }
+    void change() { altered = null; }
+}
+"""
+        report = port_settings.scan(self.jar("direct_double", source))
+        owner = "demo/Server"
+        rule = {"key": "spawn_chance", "rule": ["f64", 0.0, 1.0]}
+        policy = {"owner": owner, "values": {"chance": rule},
+                  "ranged_static_specs": {"RATE": {"path": ["machine", "conversion_rate"],
+                                           "rule": ["f64", 0.01, 1.0]}}}
+        chosen = port_settings.select(report, policy)
+        self.assertEqual(chosen["chance"]["defaults"], [0.2])
+        self.assertIn(b"const RATE_MIN: f64 = 0.01;", port_settings.module(chosen))
+        self.assertIn("additional or ambiguous settings writer", report["owners"][owner]["review"]["altered"]["reason"])
+        for bad in ({"key": "chance", "rule": rule["rule"]}, {"key": rule["key"], "rule": ["f64", 0, 1]}):
+            with self.assertRaises(ValueError):
+                port_settings.select(report, {"owner": owner, "values": {"chance": bad}})
 
     def test_literal_leaf_keys_and_double_ranges_are_review_only(self):
         scan = port_settings.scan(self.jar("aliases", """
@@ -78,18 +152,21 @@ class Other {
         owner = scan["owners"]["demo/Server"]
         builder = port_settings.SPECS[0] + "$Builder"
         self.assertEqual(owner["descriptor"], f"(L{builder};)V")
-        self.assertFalse(owner["values"] or owner["initializers"])
+        self.assertEqual(set(owner["values"]), {"scale"})
+        self.assertFalse(owner["initializers"])
         values = {field: row["literal"] for field, row in owner["review"].items()}
         self.assertEqual(values["ratio"], dict(
             key="Loss per step", operand=0.625, bounds=[-0.5, 2.25],
             factory=[builder, "defineInRange", f"(Ljava/lang/String;DDD)L{port_settings.SPECS[0]}$DoubleValue;"]))
-        self.assertEqual(values["scale"]["key"], "scale")
+        self.assertEqual(owner["values"]["scale"]["key"], "scale")
+        with self.assertRaisesRegex(ValueError, "review exact setting key"):
+            port_settings.select(scan, {"owner": "demo/Server", "values": {"scale": ["u8", 0, 2]}})
         self.assertEqual(values["enabled"]["key"], "Enable harvesting")
         self.assertIs(values["enabled"]["operand"], False)
         self.assertIs(scan["owners"]["demo/Other"]["review"]["enabled"]["literal"]["operand"], True)
         self.assertEqual(values["rows"]["key"], "Row count")
         self.assertEqual(values["rows"]["bounds"], [1, 16])
-        for name, rule in {"enabled": ["bool"], "rows": ["u8", 1, 16], "scale": ["u8", 0, 2]}.items():
+        for name, rule in {"enabled": ["bool"], "rows": ["u8", 1, 16]}.items():
             for source in ("values", "initializers"):
                 with self.subTest(name=name, source=source), self.assertRaisesRegex(ValueError, "review literal"):
                     port_settings.select(scan, {"owner": "demo/Server", source: {name: rule}})

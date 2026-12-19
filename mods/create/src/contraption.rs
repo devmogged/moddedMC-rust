@@ -390,7 +390,13 @@ pub struct Blocks {
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
 }
 
-fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
+fn is_mounted_mail(item: &Value) -> bool {
+    belt_inventory::count(item) == 1
+        && crate::processing_recipes::item_id(item)
+            .is_some_and(crate::logistics_package::is_package)
+}
+
+fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
         let Value::Compound(fields) = item else {
@@ -684,7 +690,7 @@ impl Blocks {
         let Value::Compound(offered) = item else {
             return false;
         };
-        if belt_inventory::count(item) != 1 {
+        if !is_mounted_mail(item) {
             return false;
         }
         for block in &mut self.block_list {
@@ -698,14 +704,14 @@ impl Blocks {
                 if crate::item_vault::mounted::insert(tag, item, 1, 1, false) == 0 {
                     return true;
                 }
-            } else if entry.is_mounted_chest() {
+            } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
                 let Value::List(items) = tag
                     .entry("Items".into())
                     .or_insert_with(|| Value::List(Vec::new()))
                 else {
                     continue;
                 };
-                let Some(occupied) = mail_chest_slots(items) else {
+                let Some(occupied) = mail_container_slots(items) else {
                     continue;
                 };
                 if let Some(slot) = (0..27).find(|&slot| !occupied.contains(&slot)) {
@@ -721,18 +727,13 @@ impl Blocks {
 
     /// Inspect real mounted mail slots without removing any items.
     pub(crate) fn any_mail(&self, accept: impl Fn(&Value) -> bool) -> bool {
-        let matches = |item: &Value| {
-            belt_inventory::count(item) == 1
-                && crate::processing_recipes::item_id(item)
-                    .is_some_and(crate::logistics_package::is_package)
-                && accept(item)
-        };
+        let matches = |item: &Value| is_mounted_mail(item) && accept(item);
         self.block_list.iter().any(|block| {
             let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::any_item(tag, matches)
-            } else if entry.is_mounted_chest() {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_chest_slots(items).is_some() && items.iter().any(matches))
+            } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
+                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
             } else {
                 false
             }
@@ -750,16 +751,18 @@ impl Blocks {
             };
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::unload_mail(tag, &mut accept);
-            } else if entry.is_mounted_chest()
+            } else if entry.is_simple_mounted_storage()
+                && !tag.contains_key("LootTable")
                 && let Some(Value::List(items)) = tag.get_mut("Items")
-                && mail_chest_slots(items).is_some()
+                && mail_container_slots(items).is_some()
             {
                 items.retain(|stored| {
                     let Value::Compound(mut stack) = stored.clone() else {
                         return true;
                     };
                     stack.remove("Slot");
-                    !accept(&Value::Compound(stack))
+                    let stack = Value::Compound(stack);
+                    !is_mounted_mail(&stack) || !accept(&stack)
                 });
             }
         }
@@ -1269,7 +1272,21 @@ impl Blocks {
         controller: Option<Pos>,
         previous: Frame,
     ) -> bool {
-        if !self.place_structure(world, checks, transform, controller) {
+        self.place_with_auxiliary(world, checks, transform, controller, previous, &[])
+    }
+
+    /// Place the body and its already-validated, entityless actuator cells in
+    /// the same host block-write batch. Auxiliary cells must not overlap cargo.
+    pub(crate) fn place_with_auxiliary(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        transform: StructureTransform,
+        controller: Option<Pos>,
+        previous: Frame,
+        auxiliary: &[BlockUpdate],
+    ) -> bool {
+        if !self.place_structure_with_auxiliary(world, checks, transform, controller, auxiliary) {
             return false;
         }
         if let Some(actors) = &self.bell_actors {
@@ -1286,6 +1303,17 @@ impl Blocks {
         transform: StructureTransform,
         controller: Option<Pos>,
     ) -> bool {
+        self.place_structure_with_auxiliary(world, checks, transform, controller, &[])
+    }
+
+    fn place_structure_with_auxiliary(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        transform: StructureTransform,
+        controller: Option<Pos>,
+        auxiliary: &[BlockUpdate],
+    ) -> bool {
         let mut targets: Vec<_> = self
             .block_list
             .iter()
@@ -1294,8 +1322,18 @@ impl Blocks {
                 (Some(pos) != controller).then_some((pos, block))
             })
             .collect();
+        if !auxiliary.is_empty() {
+            let mut occupied: HashSet<_> = targets.iter().map(|&(pos, _)| pos).collect();
+            if auxiliary
+                .iter()
+                .any(|update| !occupied.insert(update.position))
+            {
+                return false;
+            }
+        }
         if targets.is_empty() {
-            return true;
+            return auxiliary.is_empty()
+                || world.write_with_neighbor_shapes(auxiliary) == auxiliary.len();
         }
         // Restore support blocks before the faces they carry.
         targets.sort_by_key(|&(_, block)| {
@@ -1306,6 +1344,14 @@ impl Blocks {
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
+        let auxiliary_positions: Vec<_> = auxiliary.iter().map(|update| update.position).collect();
+        let mut auxiliary_before = vec![UNLOADED_STATE; auxiliary_positions.len()];
+        if !auxiliary_positions.is_empty()
+            && (!world.read(&auxiliary_positions, &mut auxiliary_before)
+                || auxiliary_before.contains(&UNLOADED_STATE))
+        {
+            return false;
+        }
         let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
         let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
             return false;
@@ -1321,7 +1367,7 @@ impl Blocks {
         };
         let mut tilted_doors = Vec::new();
         let mut addon_settlements = Vec::new();
-        let Some((place, saved_entities)) = targets
+        let Some((mut place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
             .map(|((position, block), &previous)| {
@@ -1489,6 +1535,9 @@ impl Blocks {
             };
             glue_placed.push(id);
         }
+        // Cargo NBT remains aligned with the prefix; auxiliary cells have no
+        // block entities and are never restored by the loop below.
+        place.extend_from_slice(auxiliary);
         if world.write_with_neighbor_shapes(&place) != place.len() {
             for id in glue_placed {
                 glue::discard(world, id);
@@ -1525,6 +1574,7 @@ impl Blocks {
                 let rollback: Vec<_> = positions
                     .iter()
                     .zip(destination)
+                    .chain(auxiliary_positions.iter().zip(auxiliary_before))
                     .map(|(&position, state)| BlockUpdate {
                         position,
                         state,
@@ -3356,6 +3406,88 @@ impl StructureTransform {
             transform_interpolation: 1,
             position_interpolation: 0,
             brightness: -1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod mounted_mail_tests {
+    use super::*;
+
+    fn item(id: &str, count: i32) -> Value {
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]))
+    }
+
+    fn container(name: &str, nbt: HashMap<String, Value>) -> Blocks {
+        let mut blocks = Blocks::default();
+        blocks
+            .push(
+                Pos { x: 0, y: 0, z: 0 },
+                PaletteEntry::parse(name),
+                &mut HashMap::new(),
+            )
+            .nbt = Some(nbt);
+        blocks
+    }
+
+    #[test]
+    fn loaded_barrel_and_colored_shulker_keep_unrelated_physical_cargo() {
+        let package = item("create:cardboard_package_12x12", 1);
+        for name in ["minecraft:barrel", "minecraft:blue_shulker_box"] {
+            let Value::Compound(mut keeper) = item("minecraft:gold_ingot", 4) else {
+                unreachable!()
+            };
+            keeper.insert("Slot".into(), Value::Byte(26));
+            let before =
+                HashMap::from([("Items".into(), Value::List(vec![Value::Compound(keeper)]))]);
+            let mut body = container(name, before.clone());
+            assert!(body.insert_mail(&package));
+            assert!(
+                body.any_mail(|mail| crate::processing_recipes::item_id(mail)
+                    == Some("create:cardboard_package_12x12"))
+            );
+            body.unload_mail(|_| false);
+            assert!(body.any_mail(|_| true));
+            let mut calls = 0;
+            body.unload_mail(|mail| {
+                calls += 1;
+                assert_eq!(mail, &package);
+                true
+            });
+            assert_eq!(calls, 1);
+            assert_eq!(body.block_list[0].nbt.as_ref(), Some(&before));
+        }
+    }
+
+    #[test]
+    fn unresolved_loot_full_and_duplicate_slots_never_change_mail_custody() {
+        let package = item("create:cardboard_package_12x12", 1);
+        let stacked = item("create:cardboard_package_12x12", 2);
+        let Value::Compound(contents) = package.clone() else {
+            unreachable!()
+        };
+        let slotted = |slot| {
+            let mut fields = contents.clone();
+            fields.insert("Slot".into(), Value::Byte(slot));
+            Value::Compound(fields)
+        };
+        let opaque = HashMap::from([(
+            "LootTable".into(),
+            Value::String("minecraft:chests/simple_dungeon".into()),
+        )]);
+        let full = HashMap::from([("Items".into(), Value::List((0..27).map(slotted).collect()))]);
+        let malformed =
+            HashMap::from([("Items".into(), Value::List(vec![slotted(2), slotted(2)]))]);
+        for (preimage, visible) in [(opaque, false), (full, true), (malformed, false)] {
+            let mut body = container("minecraft:barrel", preimage.clone());
+            assert!(!body.insert_mail(&package));
+            assert!(!body.insert_mail(&stacked));
+            assert_eq!(body.any_mail(|_| true), visible);
+            body.unload_mail(|_| false);
+            assert_eq!(body.block_list[0].nbt.as_ref(), Some(&preimage));
         }
     }
 }

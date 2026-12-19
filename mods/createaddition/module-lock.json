@@ -4,12 +4,40 @@
     "createaddition"
   ],
   "modules": {
+      "layouts": {
+          "path": "src/release_layouts.rs",
+          "rules": {
+              "layouts-rules.json": "11b5230d833e58eacd81ce2161145d2d30de4858da788facc070947760008c9f"
+          },
+          "sha256": "1c81433760f459ad2e88871c0ec9a70af26bb270ecec0722e36614ab4c458fad"
+      },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "b0b11d868bff97b1c25b1df687d1126dc56e4bbe883c3f39a6a94eede8108294"
+      },
+      "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
+    },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "6ac519cada03982859664e988cce14f2515fcc57536a7cbec208548703d2f150"
+      },
+      "sha256": "e61a667b7acd6d2185190e3e0110096ec78edbd6a321159a6031dabc338c1a02"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
         "models-rules.json": "1c052676923b5f0be3fd4be939b5dd31958f9e691fa9447b210e9871863467a3"
       },
       "sha256": "a9b2265e784bf7dca828363b383e556c7260e018c77d2b031358b2667e810bef"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "3c09529a01ed3ef82bcd3e8111c6a2e7bfd491102fad74d49601cb9d9f461425"
+      },
+      "sha256": "379b31f03b8b36da80caf4eea28c334d5cb0843191505d349db6f98e28163362"
     }
   },
   "package": "createaddition",

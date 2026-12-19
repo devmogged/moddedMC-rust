@@ -566,6 +566,21 @@ const INSERT_INTERVAL: u64 = 10;
 // Create's CRecipes.maxFireworkIngredientsInCrafter default.
 const MAX_FIREWORK_INGREDIENTS: usize = 9;
 
+pub(crate) fn match_automation_recipe(
+    world: World<'_>,
+    width: u8,
+    height: u8,
+    grid: &[Vec<u8>],
+) -> Option<moddedmc_api::crafting::SourcedPlacementMatch> {
+    CRAFTING
+        .get()?
+        .match_sourced_placement(world, width, height, grid)
+}
+
+pub(crate) fn automation_catalog() -> Option<Vec<moddedmc_api::crafting::RecipeCatalogEntry>> {
+    CRAFTING.get()?.recipe_catalog_with_outputs()
+}
+
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
     let [mut left, mut bottom] = items.first()?.position;
     let (mut right, mut top) = (left, bottom);
@@ -597,13 +612,16 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     let crafting = *CRAFTING.get()?;
-    let ordinary = crafting
-        .match_recipe(
-            world,
-            u8::try_from(width).ok()?,
-            u8::try_from(height).ok()?,
-            &input,
-        )
+    let ordinary = processing_recipes::allow_regular_crafting_in_crafter()
+        .then(|| {
+            crafting.match_recipe(
+                world,
+                u8::try_from(width).ok()?,
+                u8::try_from(height).ok()?,
+                &input,
+            )
+        })
+        .flatten()
         .filter(|recipe| {
             !recipe
                 .id

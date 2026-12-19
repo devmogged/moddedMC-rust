@@ -6,6 +6,23 @@ from collections import defaultdict
 from port_arch_factories import final_fields
 from port_factory_variants import REFERENCE, STRING, SUPPLIER, holders
 from port_jar import identifier
+from port_wrappers import NEO
+
+REGISTRY = "Lnet/minecraft/core/Registry;"
+DEFERRED = f"L{NEO};"
+HOLDER = f"L{NEO.rsplit('/', 1)[0]}/DeferredHolder;"
+REGISTER = (NEO, "register", f"({STRING}{SUPPLIER}){HOLDER}")
+
+
+def deferred_holders(code, fields, builtin):
+    """A direct NeoForge DeferredRegister of one given builtin registry."""
+    create = ("INVOKESTATIC", NEO, "create", f"({REGISTRY}{STRING}){DEFERRED}")
+    for i in range(1, len(code) - 3):
+        registry, name, invocation, target = code[i:i + 4]
+        if (registry == builtin and name[0] == "STRING" and name[1] != "minecraft" and identifier(name[1])
+                and invocation == create and target[0] == "PUTSTATIC" and target[3] == DEFERRED
+                and target[1:] in fields):
+            yield i + 3, target[1:], name[1]
 
 
 def sealed_initializer(methods, sites, key):
@@ -22,27 +39,33 @@ def sealed_initializer(methods, sites, key):
     return code, fields
 
 
-def registrations(methods, sites, rows, root, factory_desc):
+def registrations(methods, sites, rows, root, factory_desc, *, deferred=False):
     """Each literal ID feeds a final registry entry; runtime binding is a separate question."""
     by_caller = defaultdict(dict)
+    opcode = "INVOKEVIRTUAL" if deferred else "INVOKEINTERFACE"
+    root_reader = deferred_holders if deferred else holders
     for row in rows:
         factory, caller, register = row["factory"], row["caller"], row["register"]
-        if (factory[2] == factory_desc and factory[0] == caller[0] and row["opcode"] == "INVOKEINTERFACE"
-                and register[1] == "register" and re.fullmatch(rf"\({STRING}{SUPPLIER}\){REFERENCE}", register[2])):
+        can_register = register == REGISTER if deferred else (
+            register[1] == "register" and re.fullmatch(rf"\({STRING}{SUPPLIER}\){REFERENCE}", register[2]))
+        if factory[2] == factory_desc and factory[0] == caller[0] and row["opcode"] == opcode and can_register:
             by_caller[caller][row["path"], factory, register] = row
 
     for caller, known in by_caller.items():
         body, fields = sealed_initializer(methods, sites, caller)
-        roots = {registry: (start, ns) for start, registry, ns in holders(body, fields, root)}
+        roots = {registry: (start, ns) for start, registry, ns in root_reader(body, fields, root)}
         if not roots:
             continue
         for i in range(1, len(body) - 4):
             get, key, handle, call, put = body[i:i + 5]
+            if len(call) != 4:
+                continue
+            output = (HOLDER, SUPPLIER) if deferred else (call[3].rpartition(")")[2],)
             if (get[0] != "GETSTATIC" or get[1:] not in roots or key[0] != "STRING"
                     or not all(identifier(part) for part in key[1].split("/"))
                     or handle[:4] != ("LAMBDA", "get", "()" + SUPPLIER, "STATIC")
-                    or call[:2] != ("INVOKEINTERFACE", get[3][1:-1]) or put[0] != "PUTSTATIC"
-                    or put[1:] not in fields or put[3] != call[3].rpartition(")")[2]):
+                    or call[:2] != (opcode, get[3][1:-1]) or put[0] != "PUTSTATIC"
+                    or put[1:] not in fields or put[3] not in output):
                 continue
             start, ns = roots[get[1:]]
             if i > start and (row := known.get((key[1], handle[4:], call[1:]))):

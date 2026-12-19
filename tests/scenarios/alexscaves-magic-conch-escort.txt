@@ -1,0 +1,97 @@
+# A real charged Conch grants the six original roles, not admin summons.
+# Their caller, duration and paid item must survive a real two-boot test.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3744 3744 3791 3791
+await-cmd 25 ^Test passed$ && execute if loaded 3768 129 3768
+cmd fill 3754 128 3754 3781 128 3781 minecraft:stone
+cmd fill 3754 129 3754 3781 138 3781 minecraft:air
+cmd setblock 3764 129 3768 alexscaves:metal_barrel[facing=east,open=false]
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 3768.5 129 3768.5
+await 15 \[bot\] teleported to .*3768\.5.*3768\.5
+cmd item replace entity diver weapon.mainhand with alexscaves:magic_conch[minecraft:damage=1,minecraft:custom_data={Marker:587}]
+cmd data modify block 3764 129 3768 Caller set from entity diver UUID
+await-cmd 8 ^Test passed$ && execute if data block 3764 129 3768 Caller
+bot hotbar 0
+bot use-item main
+wait 0.35
+bot release-item
+await 8 \[bot\] entity sound: alexscaves:magic_conch_cast
+await-cmd 8 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+cmd summon minecraft:iron_golem 3768.5 129 3771.0 {NoAI:1b,Tags:["caller_target"],Silent:1b}
+await-cmd 8 data: 100(?:\.0)?f$ && data get entity @e[tag=caller_target,limit=1] Health
+bot attack minecraft:iron_golem 3768.5 129 3771.0
+await-cmd 8 data: 99(?:\.0)?f$ && data get entity @e[tag=caller_target,limit=1] Health
+bot use-item main
+wait 1.65
+bot release-item
+await 8 \[bot\] entity sound: alexscaves:magic_conch_summon
+await-cmd 8 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 587$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:deep_one]
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:deep_one_knight]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+await-cmd 16 data: (?:[1-8]?[0-9]|9[0-8])(?:\.\d+)?f$ && data get entity @e[tag=caller_target,limit=1] Health
+cmd data modify block 3764 129 3768 Caller set from entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchUUID
+await 8 Nothing changed\. The specified properties already have these values$
+bot use-item main
+wait 1.65
+bot release-item
+await-cmd 8 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
+cmd damage @e[type=alexscaves:deep_one,limit=1] 1 minecraft:in_fire
+await 8 ^Applied 1 damage to Drowned$
+cmd tick freeze
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 3744 3744 3791 3791
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 3768.5 129 3768.5
+await 15 \[bot\] teleported to .*3768\.5.*3768\.5
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:deep_one]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:deep_one_knight]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+cmd data modify block 3764 129 3768 Caller set from entity @e[type=alexscaves:deep_one_mage,limit=1] data."alexscaves:conch".ConchUUID
+await 8 Nothing changed\. The specified properties already have these values$
+await-cmd 8 data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick sprint 1280t
+await-cmd 40 ^Test passed$ && execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage]
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity diver Health
+
+# The next call starts under source water and must settle onto the flooded
+# floor (not create the escort above the world surface or inside blocks).
+cmd tick unfreeze
+cmd fill 3758 129 3758 3778 137 3778 minecraft:water
+cmd effect give diver minecraft:water_breathing 60 0 true
+cmd tp diver 3768.5 129 3768.5
+await 15 \[bot\] teleported to .*3768\.5.*3768\.5
+await-cmd 8 ^Test passed$ && execute at diver if block ~ ~ ~ minecraft:water if block ~ ~1 ~ minecraft:water
+bot use-item main
+wait 1.65
+bot release-item
+await-cmd 8 data: 3$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:deep_one,x=3758,y=128,z=3758,dx=20,dy=6,dz=20]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:deep_one_knight,x=3758,y=128,z=3758,dx=20,dy=6,dz=20]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage,x=3758,y=128,z=3758,dx=20,dy=6,dz=20]
+await-cmd 8 ^Test passed$ && execute at @e[type=alexscaves:deep_one,limit=1] if block ~ ~2 ~ minecraft:water
+await-cmd 8 ^Test passed$ && execute at @e[type=alexscaves:deep_one_knight,limit=1] if block ~ ~2 ~ minecraft:water
+await-cmd 8 ^Test passed$ && execute at @e[type=alexscaves:deep_one_mage,limit=1] if block ~ ~2 ~ minecraft:water
+await-cmd 8 data: 587$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

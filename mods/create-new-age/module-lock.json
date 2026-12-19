@@ -4,12 +4,33 @@
     "create_new_age"
   ],
   "modules": {
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
+      },
+      "sha256": "7d17bb4cce0a7396ec41aa840f3e010339ee57069c3cf5778f04ba299b13a51f"
+    },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
         "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
       },
       "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+      },
+      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
+    },
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "8e574a61c8a72f2ad5a9eb4c506857fe20238d999736c4c2ffe66a7c209de2bc"
+      },
+      "sha256": "443abbf7f4134478e89574fcb345caf170446924cc80c84abb2727f9957e8f1a"
     }
   },
   "package": "create-new-age",

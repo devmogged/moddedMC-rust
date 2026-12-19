@@ -105,10 +105,11 @@ impl Processing {
                         if self.data.recipe_index >= recipes.len() {
                             self.data.recipe_index = 0;
                         }
-                        let mut items = recipes[self.data.recipe_index]
-                            .roll_results(count(&self.data.items[0]));
-                        items.truncate(INVENTORY_SLOTS - 1);
-                        self.data.items = items;
+                        if let Some(items) = recipes[self.data.recipe_index]
+                            .roll_bounded(count(&self.data.items[0]), INVENTORY_SLOTS - 1)
+                        {
+                            self.data.items = items;
+                        }
                     }
                 }
                 self.data.applied = true;
@@ -136,32 +137,90 @@ impl Processing {
     }
 
     fn output(&mut self, world: World<'_>, kinetics: &mut Kinetics, pos: Pos, direction: u8) {
-        let target = shift(pos, direction);
-        let direct = kinetics.depots.contains_key(&target)
-            || matches!(kinetics.kind(target), Some(Kind::Belt(_)))
-            || matches!(kinetics.kind(target), Some(Kind::Saw(block)) if block.facing == UP);
-        if direct {
-            self.data.items.retain_mut(|item| {
-                let amount = count(item);
-                let stack = TransportedItemStack::new(item.clone());
-                let inserted =
-                    crate::funnel::insert(world, kinetics, target, direction ^ 1, &stack, false);
-                if inserted > 0 {
-                    *item = with_count(item, amount - inserted);
+        let Some(states) = crate::states() else {
+            return;
+        };
+        let top = shift(pos, UP);
+        let top_state = crate::belt_tunnel::read(world, top);
+        if top_state == moddedmc_api::content::UNLOADED_STATE {
+            return;
+        }
+        if states
+            .funnels
+            .get(&top_state)
+            .is_some_and(|funnel| funnel.pulls_towards(direction ^ 1))
+        {
+            // A real matching overhead outlet has first refusal. Do not send
+            // jobs past it while its runtime is resuming or it is blocked.
+            let Some(item) = self.data.items.first_mut() else {
+                return;
+            };
+            let amount = count(item);
+            let stack = TransportedItemStack::new(item.clone());
+            let inserted =
+                crate::funnel::addon_output(world, kinetics, top, direction ^ 1, &stack, false)
+                    .unwrap_or_default()
+                    .clamp(0, amount);
+            if inserted == amount {
+                self.data.items.remove(0);
+            } else if inserted > 0 {
+                *item = with_count(item, amount - inserted);
+            }
+        } else {
+            let target = shift(pos, direction);
+            let physical = crate::belt_tunnel::read(world, target);
+            if physical == moddedmc_api::content::UNLOADED_STATE {
+                return;
+            }
+            let physical_kind = states.kind(physical);
+            let actual = kinetics.kind(target);
+            let physical_depot = states
+                .by_id
+                .get(&physical)
+                .is_some_and(|entry| entry.block == crate::depot::ID);
+            let physical_transport = matches!(physical_kind, Some(Kind::Belt(_)))
+                || matches!(physical_kind, Some(Kind::Saw(saw)) if saw.facing == UP);
+            if physical_depot || physical_transport {
+                // Registered physical receivers never become a ground payout
+                // fallback just because their native entity is absent.
+                if (physical_depot && !kinetics.depots.contains_key(&target))
+                    || (physical_transport && actual != physical_kind)
+                {
+                    return;
                 }
-                inserted < amount
-            });
-        } else if let Some(&stacks) = STACKS.get() {
-            let [dx, _, dz] = FACES[usize::from(direction)].map(f64::from);
-            let center = [
-                f64::from(pos.x) + 0.5 + 0.5 * dx,
-                f64::from(pos.y) + 1.0,
-                f64::from(pos.z) + 0.5 + 0.5 * dz,
-            ];
-            for item in self.data.items.drain(..) {
-                if let Ok(bytes) = fastnbt::to_bytes(&item) {
-                    stacks.spawn(world, center, [dx * 0.0625, 0.125, dz * 0.0625], &bytes);
-                }
+                self.data.items.retain_mut(|item| {
+                    let amount = count(item);
+                    let stack = TransportedItemStack::new(item.clone());
+                    let inserted = crate::funnel::insert(
+                        world,
+                        kinetics,
+                        target,
+                        direction ^ 1,
+                        &stack,
+                        false,
+                    )
+                    .clamp(0, amount);
+                    if inserted > 0 && inserted < amount {
+                        *item = with_count(item, amount - inserted);
+                    }
+                    inserted < amount
+                });
+            } else if let Some(&stacks) = STACKS.get() {
+                let [dx, _, dz] = FACES[usize::from(direction)].map(f64::from);
+                let center = [
+                    f64::from(pos.x) + 0.5 + 0.5 * dx,
+                    f64::from(pos.y) + 1.0,
+                    f64::from(pos.z) + 0.5 + 0.5 * dz,
+                ];
+                // Keep an exact processed stack until the host accepts it;
+                // no second recipe roll when a publication is refused.
+                self.data.items.retain(|item| {
+                    !fastnbt::to_bytes(item).is_ok_and(|bytes| {
+                        stacks
+                            .spawn(world, center, [dx * 0.0625, 0.125, dz * 0.0625], &bytes)
+                            .is_some()
+                    })
+                });
             }
         }
         if self.data.items.is_empty() {
@@ -280,13 +339,23 @@ pub(crate) fn insert(
     {
         return Some(0);
     }
+    let taken = if processing_recipes::bulk_cutting() {
+        count(item)
+            .min(crate::millstone::max_count(item))
+            .clamp(0, 99)
+    } else {
+        1
+    };
+    if taken == 0 {
+        return Some(0);
+    }
     if !simulate {
         let saw = be.saw_processing.get_or_insert_with(Default::default);
         saw.reset_cycle();
-        saw.data.items.push(with_count(item, 1));
+        saw.data.items.push(with_count(item, taken));
         be.dirty = true;
     }
-    Some(1)
+    Some(taken)
 }
 
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity: Entity<'_>) {
@@ -313,14 +382,15 @@ pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity:
         return;
     };
     crate::with_world(world, |kinetics| {
-        if !kinetics.get(pos).is_some_and(|be| be.get_speed() != 0.0)
-            || insert(kinetics, pos, UP, &item, true) != Some(1)
-        {
+        if !kinetics.get(pos).is_some_and(|be| be.get_speed() != 0.0) {
             return;
         }
-        let remainder = if count(&item) <= 1 {
+        let Some(taken) = insert(kinetics, pos, UP, &item, true).filter(|taken| *taken > 0) else {
+            return;
+        };
+        let remainder = if count(&item) <= taken {
             Vec::new()
-        } else if let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, count(&item) - 1)) {
+        } else if let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, count(&item) - taken)) {
             bytes
         } else {
             return;

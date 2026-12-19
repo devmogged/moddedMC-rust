@@ -128,12 +128,57 @@ unsafe extern "C" fn transform_result<T: LootResultTransform>(
         let Some(stacks) = T::transform(&mut roll) else {
             return false;
         };
-        for (index, stack) in stacks.iter().enumerate() {
-            // SAFETY: the host copies the stack before the sink call returns.
-            unsafe { (out.put)(out.ctx, index as u64, abi::Str::new(stack)) };
-        }
-        true
+        emit_transform_result(&stacks, &out)
     })
+}
+
+// Reject an invalid replacement before crossing the sink boundary. The host
+// continues to validate canonical saved stacks, including for non-Rust mods.
+fn emit_transform_result(stacks: &[Vec<u8>], out: &abi::Sink) -> bool {
+    let mut budget = abi::MAX_LOOT_RESULT_BYTES;
+    if stacks.len() > abi::MAX_LOOT_RESULT_STACKS
+        || !stacks.iter().all(|stack| {
+            let len = stack.len();
+            if len == 0 || len > abi::MAX_STACK_BYTES || len > budget {
+                return false;
+            }
+            budget -= len;
+            true
+        })
+    {
+        return false;
+    }
+    for (index, stack) in stacks.iter().enumerate() {
+        // SAFETY: the synchronous host sink copies the borrowed stack.
+        unsafe { (out.put)(out.ctx, index as u64, abi::Str::new(stack)) };
+    }
+    true
+}
+
+#[cfg(test)]
+#[test]
+fn result_transform_preflights_before_first_sink_call() {
+    let mut seen = Rolls::default();
+    let sink = abi::Sink {
+        ctx: std::ptr::from_mut(&mut seen).cast(),
+        put: collect_roll,
+    };
+    assert!(!emit_transform_result(&[vec![7], Vec::new()], &sink));
+    assert!(!emit_transform_result(
+        &vec![vec![1]; abi::MAX_LOOT_RESULT_STACKS + 1],
+        &sink,
+    ));
+    assert!(!emit_transform_result(
+        &vec![vec![1; abi::MAX_STACK_BYTES]; abi::MAX_LOOT_RESULT_BYTES / abi::MAX_STACK_BYTES + 1],
+        &sink,
+    ));
+    assert!(seen.stacks.is_empty());
+    assert!(!seen.invalid);
+
+    // An intentional empty result is still a valid replacement.
+    assert!(emit_transform_result(&[], &sink));
+    assert!(emit_transform_result(&[vec![7], vec![8, 9]], &sink));
+    assert_eq!(seen.stacks, [vec![7], vec![8, 9]]);
 }
 
 pub enum WeightedLootKind<'a> {
@@ -232,16 +277,27 @@ struct Output {
 #[derive(Default)]
 struct Rolls {
     stacks: Vec<Vec<u8>>,
+    total_bytes: usize,
     invalid: bool,
 }
 
 unsafe extern "C" fn collect_roll(ctx: *mut c_void, index: u64, bytes: abi::Str) {
     // SAFETY: the synchronous call borrows this output.
     let out = unsafe { &mut *ctx.cast::<Rolls>() };
-    if index != out.stacks.len() as u64 || bytes.len == 0 || bytes.len > abi::MAX_STACK_BYTES {
+    if out.invalid {
+        return;
+    }
+    if index != out.stacks.len() as u64
+        || out.stacks.len() >= abi::MAX_LOOT_RESULT_STACKS
+        || bytes.len == 0
+        || bytes.len > abi::MAX_STACK_BYTES
+        || bytes.len > abi::MAX_LOOT_RESULT_BYTES - out.total_bytes
+        || bytes.ptr.is_null()
+    {
         out.invalid = true;
         return;
     }
+    out.total_bytes += bytes.len;
     // SAFETY: the bytes are borrowed for this call.
     out.stacks.push(unsafe { bytes.bytes() }.to_vec());
 }
@@ -730,4 +786,33 @@ impl ContainerLoot {
         };
         (ok && out.valid).then_some(out.slots)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn direct_roll_collector_stops_retaining_bytes_after_budget_failure() {
+    let mut out = Rolls::default();
+    let ctx = std::ptr::from_mut(&mut out).cast();
+    let bytes = vec![0_u8; abi::MAX_STACK_BYTES];
+    let chunks = abi::MAX_LOOT_RESULT_BYTES / bytes.len();
+    for i in 0..chunks {
+        // SAFETY: the collector borrows the live sink state and supplied bytes.
+        unsafe { collect_roll(ctx, i as u64, abi::Str::new(&bytes)) };
+    }
+    let tail = abi::MAX_LOOT_RESULT_BYTES % bytes.len();
+    if tail != 0 {
+        // SAFETY: the collector borrows the live sink state and supplied bytes.
+        unsafe { collect_roll(ctx, chunks as u64, abi::Str::new(&bytes[..tail])) };
+    }
+    let count = out.stacks.len();
+    assert!(!out.invalid);
+    assert_eq!(out.total_bytes, abi::MAX_LOOT_RESULT_BYTES);
+    // SAFETY: both calls use the live sink and a valid borrowed byte slice.
+    unsafe {
+        collect_roll(ctx, count as u64, abi::Str::new(&bytes[..1]));
+        collect_roll(ctx, count as u64, abi::Str::new(&bytes[..1]));
+    }
+    assert!(out.invalid);
+    assert_eq!(out.stacks.len(), count);
+    assert_eq!(out.total_bytes, abi::MAX_LOOT_RESULT_BYTES);
 }

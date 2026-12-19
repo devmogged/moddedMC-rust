@@ -169,7 +169,7 @@ impl AssetRoots {
                         AssetRoot::Mmc(archive) => {
                             for file in archive.asset_paths() {
                                 if file.starts_with(&ns_prefix) {
-                                    files.entry(file.clone()).or_insert(index);
+                                    files.entry(file.to_string()).or_insert(index);
                                 }
                             }
                         }
@@ -274,9 +274,64 @@ fn blob_index_file_name(manifest_hash: &[u8; 32]) -> String {
 }
 
 fn write_atomic_file(dir: &FilePath, path: &FilePath, bytes: &[u8]) -> io::Result<()> {
-    let mut temp = NamedTempFile::new_in(dir)?;
-    temp.write_all(bytes)?;
-    temp.persist(path).map_err(|error| error.error)?;
+    let context = |operation: &str, error: io::Error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "resource pack file {operation} '{}': {error}",
+                path.display()
+            ),
+        )
+    };
+    #[cfg(windows)]
+    let (directory, destination) = {
+        // tempfile's Windows persist calls MoveFileExW with the provided path.
+        // Use the existing directory's verbatim path for both ends of the rename.
+        let name = path
+            .file_name()
+            .filter(|_| path.parent() == Some(dir))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid pack cache path")
+            })?;
+        let directory =
+            fs::canonicalize(dir).map_err(|error| context("resolve cache for", error))?;
+        let destination = directory.join(name);
+        (directory, destination)
+    };
+    #[cfg(windows)]
+    let (dir, destination) = (directory.as_path(), destination.as_path());
+    #[cfg(not(windows))]
+    let destination = path;
+
+    let mut temp = NamedTempFile::new_in(dir).map_err(|error| context("create temp for", error))?;
+    temp.write_all(bytes)
+        .map_err(|error| context("write temp for", error))?;
+    temp.persist(destination)
+        .map_err(|error| context("persist", error.error))?;
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn catalog_atomic_write_handles_long_owned_windows_cache() -> io::Result<()> {
+    let target = FilePath::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    fs::create_dir_all(&target)?;
+    let scratch = tempfile::tempdir_in(target)?;
+    let cache = scratch.path().join("a".repeat(105)).join("b".repeat(65));
+    fs::create_dir_all(&cache)?;
+    let manifest = cache.join(manifest_file_name(&[7; 32]));
+    assert!(
+        manifest
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .count()
+            > 260
+    );
+    write_atomic_file(&cache, &manifest, b"first")?;
+    write_atomic_file(&cache, &manifest, b"second")?;
+    assert_eq!(fs::read(&manifest)?, b"second");
+    assert_eq!(fs::read_dir(&cache)?.count(), 1);
     Ok(())
 }
 
@@ -2401,7 +2456,30 @@ fn stock_calibrated_sculk_model(variant: &str) -> Value {
     json!({"model": model, "y": rotation})
 }
 
+fn stock_dispenser_model(block: &Block, variant: &str) -> Option<Value> {
+    if block != &Block::DISPENSER && block != &Block::DROPPER {
+        return None;
+    }
+    // Vanilla 26.3 uses a separate vertical model and ignores triggered.
+    let base = format!("minecraft:block/{}", block.name);
+    match variant
+        .split(',')
+        .find_map(|prop| prop.strip_prefix("facing="))?
+    {
+        "down" => Some(json!({"model": format!("{base}_vertical"), "x": 180})),
+        "up" => Some(json!({"model": format!("{base}_vertical")})),
+        "north" => Some(json!({"model": base})),
+        "east" => Some(json!({"model": base, "y": 90})),
+        "south" => Some(json!({"model": base, "y": 180})),
+        "west" => Some(json!({"model": base, "y": 270})),
+        _ => None,
+    }
+}
+
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some(model) = stock_dispenser_model(block, variant) {
+        return model;
+    }
     if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
         return json!({"model": model, "y": y});
     }
@@ -2530,6 +2608,65 @@ struct Pack {
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
+
+#[test]
+fn directional_container_carriers_keep_stock_rotations_and_claimed_models() -> io::Result<()> {
+    for block in [&Block::DROPPER, &Block::DISPENSER] {
+        let mut pack = Pack::default();
+        let path = format!("assets/minecraft/blockstates/{}.json", block.name);
+        let base = format!("minecraft:block/{}", block.name);
+        let expected = [
+            (
+                "down",
+                json!({"model": format!("{base}_vertical"), "x": 180}),
+            ),
+            ("up", json!({"model": format!("{base}_vertical")})),
+            ("north", json!({"model": base})),
+            ("east", json!({"model": base, "y": 90})),
+            ("south", json!({"model": base, "y": 180})),
+            ("west", json!({"model": base, "y": 270})),
+        ];
+        let find_key = |facing: &str, triggered: bool| {
+            let facing = format!("facing={facing}");
+            let triggered = format!("triggered={triggered}");
+            block
+                .states
+                .iter()
+                .filter_map(|state| block_variant(block, state.id))
+                .find(|key| {
+                    key.split(',').any(|part| part == facing)
+                        && key.split(',').any(|part| part == triggered)
+                })
+                .ok_or_else(|| io::Error::other("missing generated vanilla variant"))
+        };
+        pack.carrier_variants(block, CarrierModels::new())?;
+        let stock: Value = serde_json::from_slice(&pack.files[&path])?;
+        let variants = stock["variants"]
+            .as_object()
+            .ok_or_else(|| io::Error::other("expected variant object"))?;
+        assert_eq!(variants.len(), 12);
+        for (facing, model) in &expected {
+            for triggered in [false, true] {
+                assert_eq!(variants[&find_key(facing, triggered)?], *model);
+            }
+        }
+
+        let claimed = find_key("up", true)?;
+        let custom = "example:block/claimed";
+        pack.carrier_variants(
+            block,
+            CarrierModels::from([(Arc::from(claimed.as_str()), (custom, 270, 90, true))]),
+        )?;
+        let document: Value = serde_json::from_slice(&pack.files[&path])?;
+        let mut expected_variants = variants.clone();
+        expected_variants.insert(
+            claimed,
+            json!({"model": custom, "x": 270, "y": 90, "uvlock": true}),
+        );
+        assert_eq!(document["variants"], Value::Object(expected_variants));
+    }
+    Ok(())
+}
 
 fn cached_variant(
     keys: &mut HashMap<BlockStateId, Option<Arc<str>>>,

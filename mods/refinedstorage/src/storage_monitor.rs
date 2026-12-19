@@ -296,7 +296,7 @@ pub fn insert_fluid(
     }
     let moved = (|| {
         let entity = ctx.player?;
-        let slot = entity.player_selected_slot().filter(|slot| *slot < 9)?;
+        let slot = player_storage::active_hand_slot(ctx)?;
         let net = graph(api, ctx.world, ctx.position).ok()?;
         let targets = fluid_storage::BucketTargets::network(api, ctx.world, &net, true)?;
         Some(fluid_storage::deposit_bucket(

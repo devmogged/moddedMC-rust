@@ -1,12 +1,17 @@
+mod abyssal_altar;
+mod abyssal_water_bolt;
+mod abyssal_waves;
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
 mod aquatic_goals;
 mod aquatic_life;
 mod attached_plants;
+mod barrels;
 mod bone;
 mod candy_decor;
 mod candy_shapes;
+mod caramel_cube;
 mod catalog;
 mod cave_armor;
 mod cave_artifacts;
@@ -26,19 +31,31 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod deep_one_barter;
+mod deep_one_combat;
+mod deep_one_knight;
+mod deep_one_mage;
+mod deep_one_reputation;
 mod dinosaur_breeding;
 mod dinosaur_chops;
 mod discovery;
 mod discs;
+mod diving_helmet;
+mod drowned_diving_gear;
 mod face_decor;
 mod ferrouslime;
 mod formations;
 mod galena;
 mod heart;
+mod hullbreaker;
+mod lanternfish_school;
+mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod marine_snow;
 mod mob_catalog;
+mod muck;
 mod neodymium;
 mod nuclear_furnace;
 mod nuclear_siren;
@@ -55,14 +72,22 @@ mod release_book;
 mod release_diets;
 mod release_entities;
 mod release_goals;
+mod release_item_catalog;
+mod release_saved_fields;
+mod release_settings;
 mod release_sounds;
 mod release_spawns;
 mod sea_pig;
+mod sea_staff;
 mod spire;
 mod static_materials;
+mod submarine;
+mod submarine_assembly;
+mod submarine_visual;
 mod sweets;
 mod tesla_bulb;
 mod toxic_materials;
+mod tripodfish_perch;
 mod vessels;
 mod wood_fixtures;
 mod workstations;
@@ -103,7 +128,9 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        barrels::require(content)?;
         cave_fluids::require()?;
+        marine_snow::require()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;
@@ -111,21 +138,33 @@ impl Mod for AlexsCaves {
         content.require_can_survive()?;
         content.require_state_shapes()?;
         content.require_glass_render()?;
+        content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        moddedmc_api::loaded_volume::require_cell_replace()?;
+        content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require(content)?;
+        sea_staff::require(content)?;
+        magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        caramel_cube::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
+        submarine::require()?;
+        submarine_assembly::require(content)?;
+        drowned_diving_gear::require(content)?;
+        diving_helmet::require(content)?;
+        muck::require(content)?;
         dinosaur_chops::require(content)?;
         abyssmarine::require()?;
+        abyssal_altar::require(content)?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -158,6 +197,7 @@ impl Mod for AlexsCaves {
         structures.require_block_entities()?;
         structures.require_terrain()?;
         moddedmc_api::structure_cells::require()?;
+        moddedmc_api::resources::require()?;
         let _ = STRUCTURES.set(structures);
         Ok(())
     }
@@ -196,6 +236,7 @@ impl Mod for AlexsCaves {
         static_materials::register(items, registry)?;
         cave_supplies::register(registry)?;
         cave_armor::register(registry)?;
+        drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         cave_fluids::register(items, registry)?;
@@ -213,6 +254,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
         nuclear_siren::register()?;
@@ -234,17 +276,24 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magic_conch::register(registry)?;
+        caramel_cube::register(registry)?;
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
+        submarine::register(registry)?;
+        submarine_assembly::register(registry)?;
         radiation::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_item(registry, use_item)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_redstone(
@@ -275,14 +324,26 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
+    abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
     discovery::tick(world);
+    diving_helmet::tick(world);
+    submarine_assembly::on_changes(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
+        .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
+        .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
+}
+
+fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    match submarine::use_item(args) {
+        interaction::UseResult::Pass => discovery::use_item(args),
+        handled => handled,
+    }
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {

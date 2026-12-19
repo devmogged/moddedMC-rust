@@ -78,32 +78,49 @@ impl Inventory {
         })
     }
 
+    pub(crate) fn replace_exact_page<'a>(
+        &mut self,
+        range: Range<usize>,
+        expected: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+        replacement: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> Option<()> {
+        if !self.matches_page(range.clone(), expected) {
+            return None;
+        }
+        self.replace_page(range, replacement)
+    }
     pub(crate) fn replace_page<'a>(
         &mut self,
         range: Range<usize>,
         slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> Option<()> {
-        let first = range.start;
-        let page = self.slots.get_mut(range)?;
-        if slots.len() != page.len() {
+        if slots.len() != self.slots.get(range.clone())?.len() {
             return None;
         }
-        for (offset, (slot, stack)) in page.iter_mut().zip(slots).enumerate() {
-            *slot = match stack {
-                Some(stack) => {
-                    let stack = decode_stack(stack)?;
-                    let index = first + offset;
-                    if let Some(reserved) = locking::reserved(&self.entity, index)
-                        && !matches!(stack.get("id"), Some(Value::String(id)) if id == reserved)
+        // Validate the whole page before publishing slot or memory changes. A
+        // late malformed stack or conflicting reservation must not apply a prefix.
+        let mut replacement = Vec::with_capacity(slots.len());
+        for (index, stack) in range.clone().zip(slots) {
+            let stack = match stack {
+                Some(raw) => {
+                    let stack = decode_stack(raw)?;
+                    if locking::reserved(&self.entity, index).is_some()
+                        && !locking::matches_reserved(&self.entity, index, &stack)
                     {
                         return None;
                     }
-                    locking::remember(&mut self.entity, index, &stack);
                     Some(stack)
                 }
                 None => None,
             };
+            replacement.push(stack);
         }
+        for (index, stack) in range.clone().zip(&replacement) {
+            if let Some(stack) = stack {
+                locking::remember(&mut self.entity, index, stack);
+            }
+        }
+        self.slots.get_mut(range)?.clone_from_slice(&replacement);
         Some(())
     }
 
@@ -185,14 +202,14 @@ impl Inventory {
             if !self.has_item(id) {
                 return None;
             }
-            locking::reserves_slots(&self.entity).then(|| id.clone())
+            locking::reserves_slots(&self.entity).then(|| offered.clone())
         } else {
             None
         };
         let allowed = |index| {
             restricted
-                .as_deref()
-                .is_none_or(|id| locking::reserved(&self.entity, index) == Some(id))
+                .as_ref()
+                .is_none_or(|sample| locking::matches_reserved(&self.entity, index, sample))
         };
         let mut last = None;
         for (index, stack) in self.slots.iter_mut().enumerate() {
@@ -287,11 +304,9 @@ impl Inventory {
         let Value::Int(count) = *item.get("count")? else {
             return None;
         };
-        let Value::String(id) = item.get("id")? else {
-            return None;
-        };
+        crate::filters::item_id(&item)?;
         let reserved = locking::reserved(&self.entity, index);
-        if reserved.is_some_and(|reserved| id != reserved) {
+        if reserved.is_some() && !locking::matches_reserved(&self.entity, index, &item) {
             return None;
         }
         let limit = i32::try_from(limit).ok()?;
@@ -466,7 +481,7 @@ impl Inventory {
                     }
                     None => {
                         !locking::reserves_slots(&self.entity)
-                            || locking::reserved(&self.entity, index) == Some(id)
+                            || locking::matches_reserved(&self.entity, index, template)
                     }
                 })
     }
@@ -586,5 +601,37 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
         (fill / slots as f64 * 14.0).floor().clamp(0.0, 14.0) as u8 + 1
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod atomic_pages {
+    use super::*;
+
+    #[test]
+    fn invalid_late_stack_does_not_publish_a_valid_prefix() {
+        let mut inv = Inventory::from_entity(Compound::new(), 3).unwrap();
+        let valid = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:iron_ingot".into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .unwrap();
+        let before = inv.slots.clone();
+        let before_tags = inv.entity.clone();
+        assert!(
+            inv.replace_page(
+                0..2,
+                [Some(valid.as_slice()), Some(b"broken".as_slice())].into_iter()
+            )
+            .is_none()
+        );
+        assert_eq!(inv.slots, before);
+        assert_eq!(inv.entity, before_tags);
+        assert!(
+            inv.replace_page(0..2, [Some(valid.as_slice()), None].into_iter())
+                .is_some()
+        );
+        assert_eq!(inv.preview(0).unwrap().0, 1);
+        assert!(inv.preview(1).is_none());
     }
 }

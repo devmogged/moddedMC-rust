@@ -1,0 +1,106 @@
+# Configure a named route and its own terminal wait through the real editor.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 3 minecraft:chest
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with create:schedule 1
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+# Destination name is the first keyboard row; the nine stock conditions follow it.
+client type_text {"text":"Ore *"}
+client screenshot {"name":"schedule-named-filter-entry"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"1: powered & delay 8s"}
+client screenshot {"name":"schedule-terminal-wait-entry"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"schedule-named-terminal-saved"}
+client close_screen
+# Store the actual edited item in a world inventory across the client restart.
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+cmd data get block 0 150 3 Items
+# The engine abbreviates byte arrays. Verify the exact name and the complete
+# stop-1 one-column/two-step shape in the part retained in console output.
+expect following block data:.*79b, 114b, 101b, 32b, 42b.*115b, 116b, 111b, 112b, 95b, 119b, 97b, 105b, 116b, 115b, 10b, 0b, 0b, 0b, 1b, 4b, 0b, 4b, 115b, 116b, 111b, 112b, (0b, ){7}1b.*99b, 111b, 108b, 117b, 109b, 110b, 115b, 9b, 0b, 0b, 0b, 1b, 10b, 0b, 0b, 0b, 2b.*create:schedule
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get block 0 150 3 Items
+expect following block data:.*79b, 114b, 101b, 32b, 42b.*115b, 116b, 111b, 112b, 95b, 119b, 97b, 105b, 116b, 115b, 10b, 0b, 0b, 0b, 1b, 4b, 0b, 4b, 115b, 116b, 111b, 112b, (0b, ){7}1b.*99b, 111b, 108b, 117b, 109b, 110b, 115b, 9b, 0b, 0b, 0b, 1b, 10b, 0b, 0b, 0b, 2b.*create:schedule
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":0}
+tick 6
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"schedule-named-terminal-restored"}
+client assert_no_render_errors
+stop

@@ -3,7 +3,7 @@
 
 mod village_lifecycle;
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
@@ -2879,6 +2879,20 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
 }
 
 pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobProfile> {
+    if let Some((idx, meta)) = fast_meta(entity) {
+        return FAST_PROFILES[idx]
+            .get_or_init(|| profile_for_kind(meta.id))
+            .as_ref()
+            .map(|p| EmbeddedMobProfile {
+                carrier_overrides: p.carrier_overrides,
+                experience_reward: p.experience_reward,
+                standing_fluids: p.standing_fluids,
+                pushed_by_fluids: p.pushed_by_fluids,
+            });
+    }
+    if entity.host_tag() == HOST_TAG_VANILLA {
+        return None;
+    }
     profile_for_kind(registered_native_kind(entity)?)
 }
 
@@ -2985,6 +2999,13 @@ pub fn lifecycle_move(base: &dyn EntityBase, target: Option<&NavigationTarget>) 
 }
 
 fn lifecycle(base: &dyn EntityBase) -> Option<Lifecycle> {
+    let entity = base.get_entity();
+    if let Some((_, meta)) = fast_meta(entity) {
+        return meta.lifecycle;
+    }
+    if entity.host_tag() == HOST_TAG_VANILLA {
+        return None;
+    }
     let kind = registered_kind(base)?;
     types().get(kind)?.lifecycle
 }
@@ -3196,6 +3217,7 @@ pub struct Registration {
     push_exclusions: Vec<&'static str>,
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
+    fast_idx: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -3569,6 +3591,55 @@ struct NaturalSpawn {
     check: abi::SpawnCheckFn,
 }
 
+const FAST_META_CAP: usize = 4096;
+const HOST_TAG_VANILLA: u32 = 1;
+const HOST_TAG_MOB_BASE: u32 = 2;
+
+#[derive(Clone, Copy)]
+struct FastMobMeta {
+    id: &'static str,
+    carrier: &'static EntityType,
+    lifecycle: Option<Lifecycle>,
+    natural_spawn_category: Option<&'static MobCategory>,
+}
+
+static FAST_META_LEN: AtomicU32 = AtomicU32::new(0);
+static FAST_META: [OnceLock<FastMobMeta>; FAST_META_CAP] =
+    [const { OnceLock::new() }; FAST_META_CAP];
+static FAST_PROFILES: [OnceLock<Option<EmbeddedMobProfile>>; FAST_META_CAP] =
+    [const { OnceLock::new() }; FAST_META_CAP];
+
+#[inline]
+fn fast_meta(entity: &pumpkin_core::entity::Entity) -> Option<(usize, &'static FastMobMeta)> {
+    if !HAS_TYPES.load(Ordering::Acquire) {
+        return None;
+    }
+    let tag = entity.host_tag();
+    if tag == HOST_TAG_VANILLA {
+        return None;
+    }
+    if tag >= HOST_TAG_MOB_BASE {
+        let idx = (tag - HOST_TAG_MOB_BASE) as usize;
+        if let Some(meta) = FAST_META.get(idx).and_then(OnceLock::get) {
+            return Some((idx, meta));
+        }
+    }
+    let custom = entity.get_custom_data(NAMESPACE, TYPE_KEY);
+    let Some(NbtTag::String(name)) = custom else {
+        if custom.is_none() {
+            entity.set_host_tag(HOST_TAG_VANILLA);
+        }
+        return None;
+    };
+    let idx = types().get(&*name).map(|entry| entry.fast_idx)?;
+    let idx_usize = idx as usize;
+    if idx_usize < FAST_META_CAP {
+        entity.set_host_tag(HOST_TAG_MOB_BASE + idx);
+        return FAST_META[idx_usize].get().map(|meta| (idx_usize, meta));
+    }
+    None
+}
+
 /// Registered mob types by id. Ids are leaked once at registration so `kind` can return them.
 static HAS_TYPES: AtomicBool = AtomicBool::new(false);
 static HAS_SPAWNS: AtomicBool = AtomicBool::new(false);
@@ -3693,6 +3764,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         push_exclusions: Vec::new(),
         egg_lay_table: None,
         killer_looting_bonus: None,
+        fast_idx: u32::MAX,
     });
     code::OK
 }
@@ -3716,6 +3788,22 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
             mob.id,
             mob.carrier.resource_name
         );
+        let natural_spawn_category = mob.spawns.split_first().and_then(|(first, rest)| {
+            rest.iter()
+                .all(|spawn| spawn.category == first.category)
+                .then_some(first.category)
+        });
+        let idx = FAST_META_LEN.load(Ordering::Relaxed);
+        if (idx as usize) < FAST_META_CAP {
+            let _ = FAST_META[idx as usize].set(FastMobMeta {
+                id: mob.id,
+                carrier: mob.carrier,
+                lifecycle: mob.lifecycle,
+                natural_spawn_category,
+            });
+            FAST_META_LEN.store(idx + 1, Ordering::Release);
+            mob.fast_idx = idx;
+        }
         types.insert(mob.id, mob);
     }
     HAS_TYPES.store(!types.is_empty(), Ordering::Release);
@@ -4061,7 +4149,14 @@ pub fn install_natural_spawns() -> bool {
 /// A registered mob counts toward its own spawn category, not its carrier's, when all its
 /// natural spawn entries agree on one.
 fn natural_spawn_category(mob: &dyn EntityBase) -> Option<&'static MobCategory> {
-    let NbtTag::String(kind) = mob.get_entity().get_custom_data(NAMESPACE, TYPE_KEY)? else {
+    let entity = mob.get_entity();
+    if let Some((_, meta)) = fast_meta(entity) {
+        return meta.natural_spawn_category;
+    }
+    if entity.host_tag() == HOST_TAG_VANILLA {
+        return None;
+    }
+    let NbtTag::String(kind) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
     let types = types();
@@ -4622,6 +4717,12 @@ fn registered_type(
     entity: &pumpkin_core::entity::Entity,
 ) -> Option<(&'static str, &'static EntityType)> {
     if !HAS_TYPES.load(Ordering::Acquire) {
+        return None;
+    }
+    if let Some((_, meta)) = fast_meta(entity) {
+        return Some((meta.id, meta.carrier));
+    }
+    if entity.host_tag() == HOST_TAG_VANILLA {
         return None;
     }
     let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
