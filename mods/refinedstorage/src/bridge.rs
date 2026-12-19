@@ -26,24 +26,7 @@ const KEY: &str = "refinedstorage_network_transmitter";
 const EJECT: u64 = 1850;
 const REDSTONE: u64 = 1851;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Inactive,
-    Error,
-    Active,
-}
-
-impl Status {
-    pub const ALL: [Self; 3] = [Self::Inactive, Self::Error, Self::Active];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Inactive => "inactive",
-            Self::Error => "error",
-            Self::Active => "active",
-        }
-    }
-}
+pub(crate) use crate::release_models::State as Status;
 
 /// Loaded transmitter sites only. The card, current block and redstone are
 /// re-read from the authoritative world on every graph query, never cached.

@@ -259,9 +259,8 @@ fn write_live(
         } else {
             "inert"
         };
-        let state = content.state(&format!(
-            "create_new_age:street_light[light_level={next},mode={mode}]"
-        ))?;
+        let level = crate::release_models::light_level_domain::property(u8::try_from(next).ok()?)?;
+        let state = content.state(&format!("create_new_age:street_light[{level},mode={mode}]"))?;
         if state != snapshot.state {
             return Some(world.compare_replace_entity(
                 ctx.position,

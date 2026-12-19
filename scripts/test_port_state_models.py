@@ -65,6 +65,42 @@ class StateModels(unittest.TestCase):
         self.assertNotIn("demo:block/red", rust.read_text())
         self.assertEqual(hand.read_text(), "mod release_models;\n")
 
+    def test_release_domains_emit_numeric_properties_and_reviewed_enum_order(self):
+        jar = self.jar(extra=False)
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("assets/demo/blockstates/meter.json", json.dumps({"variants": {
+                f"level={level}": {"model": "minecraft:block/stone"} for level in (0, 2, 10)
+            }}))
+        policy = {
+            "demo:lamp": {"states": ["lit=true", "lit=false"], "domain": "enum"},
+            "demo:meter": {"states": ["level=0", "level=10", "level=2"], "domain": "numeric"},
+        }
+        out = models.module(models.select(jar, policy)).decode()
+        self.assertIn('pub(crate) enum Lit {', out)
+        self.assertIn('pub(crate) const ALL: [Self; 2] = [Self::True, Self::False];', out)
+        self.assertIn('Self::False => "lit=false"', out)
+        self.assertIn('pub(crate) const VALUES: [u8; 3] = [0, 2, 10];', out)
+        self.assertIn('10 => "level=10"', out)
+        self.assertIn('"level=10" => "minecraft:block/stone"', out)
+        self.assertIn('_ => return None', out)
+        policy["demo:lamp"]["domain"] = "numeric"
+        with self.assertRaisesRegex(ValueError, "numeric.*u8"):
+            models.select(jar, policy)
+
+    def test_domain_rejects_ambiguous_families_and_names(self):
+        jar = self.jar(extra=True)
+        with self.assertRaisesRegex(ValueError, "inconsistent enum domain"):
+            models.select(jar, {
+                "demo:lamp": {"states": ["lit=true", "lit=false"], "domain": "enum"},
+                "demo:wall_lamp": {"states": ["lit=false", "lit=true"], "domain": "enum"},
+            })
+        with zipfile.ZipFile(jar, "a") as z:
+            z.writestr("assets/demo/blockstates/owner.json", json.dumps({"variants": {
+                "owner=self": {"model": "minecraft:block/stone"}
+            }}))
+        with self.assertRaisesRegex(ValueError, "Rust variant"):
+            models.select(jar, {"demo:owner": {"states": ["owner=self"], "domain": "enum"}})
+
     def test_incomplete_art_policy_and_source_drift_fail(self):
         jar = self.jar()
         with self.assertRaisesRegex(ValueError, "release changed"):

@@ -25,3 +25,20 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+pub(crate) mod bites_domain {
+    pub(crate) const VALUES: [u8; 7] = [0, 1, 2, 3, 4, 5, 6];
+
+    pub(crate) const fn property(value: u8) -> Option<&'static str> {
+        Some(match value {
+            0 => "bites=0",
+            1 => "bites=1",
+            2 => "bites=2",
+            3 => "bites=3",
+            4 => "bites=4",
+            5 => "bites=5",
+            6 => "bites=6",
+            _ => return None,
+        })
+    }
+}
