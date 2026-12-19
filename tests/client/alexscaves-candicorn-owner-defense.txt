@@ -30,11 +30,12 @@ client assert_result {"pointer":"/target/type","equals":"block"}
 client-step 6 use {"ticks":1}
 cmd tag @e[type=alexscaves:candicorn,limit=1] add candy_charge
 cmd clear TestClient alexscaves:spawn_egg_candicorn
-# Match the same offline TestClient UUID as the established animal-food case.
 # Set up only ownership and position; the goal gets its target from the hit.
-cmd data get entity TestClient UUID
-expect following entity data: \[I;\s*1711893172,\s*-1234175405,\s*-1871870499,\s*1545431262\]
-cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:1b,Tame:1b,PersistenceRequired:1b,Owner:[I;1711893172,-1234175405,-1871870499,1545431262]}
+# Copy the joined player's actual UUID rather than a fixture identity.
+cmd data merge entity @e[tag=candy_charge,limit=1] {NoAI:1b,Tame:1b,PersistenceRequired:1b}
+cmd data modify entity @e[tag=candy_charge,limit=1] Owner set from entity TestClient UUID
+cmd data get entity @e[tag=candy_charge,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd tp @e[tag=candy_charge,limit=1] 1032.5 150 1031.5
 cmd summon minecraft:cow 1041.5 150 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["candy_far"]}
 cmd attribute @e[tag=candy_far,limit=1] minecraft:max_health base set 80
