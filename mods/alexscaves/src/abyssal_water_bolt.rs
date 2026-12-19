@@ -175,7 +175,7 @@ fn near_targets(
     from: [f64; 3],
     end: [f64; 3],
 ) -> Option<f64> {
-    let (Ok(entities), Ok(mobs)) = (entities::require(), mobs::require()) else {
+    let Ok(entities) = entities::require() else {
         return None;
     };
     let min = std::array::from_fn(|i| from[i].min(end[i]) - 1.);
@@ -189,7 +189,7 @@ fn near_targets(
                     if id == owner.id()
                         || target.flags() & ENTITY_ALIVE == 0
                         || is_deep_one(target)
-                        || mobs.allied(owner, target)
+                        || crate::deep_one_reputation::friendly_to(world, owner, target)
                     {
                         return None;
                     }
@@ -240,7 +240,7 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
             if id == owner.id()
                 || target.flags() & ENTITY_ALIVE == 0
                 || is_deep_one(target)
-                || mobs.allied(owner, target)
+                || crate::deep_one_reputation::friendly_to(world, owner, target)
             {
                 return;
             }
@@ -293,7 +293,7 @@ fn ricochet(
                 if id == owner.id()
                     || target.flags() & ENTITY_ALIVE == 0
                     || is_deep_one(target)
-                    || mobs.allied(target, owner)
+                    || crate::deep_one_reputation::friendly_to(world, owner, target)
                 {
                     return None;
                 }

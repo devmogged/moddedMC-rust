@@ -91,6 +91,11 @@ pub(crate) fn rejects_escort_target(world: World<'_>, escort: Entity<'_>, target
         .unwrap_or(true)
 }
 
+pub(crate) fn called_by(escort: Entity<'_>, player_uuid: [u8; 16]) -> bool {
+    stored(escort)
+        .is_some_and(|summon| abyssal_waves::read_uuid(&summon.owner) == Some(player_uuid))
+}
+
 fn column(world: World<'_>, content: Content, start: [i32; 3]) -> Option<[f64; 3]> {
     let min = world.min_y()?;
     let [x, mut y, z] = start;

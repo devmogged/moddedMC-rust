@@ -139,8 +139,7 @@ fn hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, wave: &Wave) -> b
             .with_entity(world, id, |victim| {
                 if victim.id() == owner.id()
                     || victim.flags() & ENTITY_ALIVE == 0
-                    || is_deep_one(victim)
-                    || mobs.allied(owner, victim)
+                    || crate::deep_one_reputation::friendly_to(world, owner, victim)
                 {
                     return false;
                 }
