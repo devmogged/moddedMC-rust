@@ -86,4 +86,3 @@ expect ^Test passed$
 client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
 client assert_no_render_errors
 stop
-
