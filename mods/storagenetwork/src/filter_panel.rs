@@ -164,8 +164,11 @@ pub fn install_held(
         };
         ctx.compare_hand_block(&item.raw, &remaining, &snapshot, &bytes)
     };
-    if committed && upgrade == filter::Upgrade::Chunkload {
-        chunkload::refresh(api, ctx.world, ctx.position);
+    if committed {
+        if upgrade == filter::Upgrade::Chunkload {
+            chunkload::refresh(api, ctx.world, ctx.position);
+        }
+        crate::reconsider_cable_rate(ctx.world, ctx.position, block, &before, &after);
     }
     committed
 }
@@ -259,11 +262,13 @@ pub fn transfer(
             .content
             .deposit(world, view, cell, CABLE_UPGRADE_LIMIT, source)
     };
-    if committed
-        && before.has_upgrade(filter::Upgrade::Chunkload)
+    if committed {
+        if before.has_upgrade(filter::Upgrade::Chunkload)
             != after.has_upgrade(filter::Upgrade::Chunkload)
-    {
-        chunkload::refresh(api, world, session.site);
+        {
+            chunkload::refresh(api, world, session.site);
+        }
+        crate::reconsider_cable_rate(world, session.site, block, &before, &after);
     }
     committed
 }
