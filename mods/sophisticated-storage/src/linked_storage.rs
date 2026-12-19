@@ -27,6 +27,7 @@ use crate::{
     double_chests::Container,
     filters,
     inventory::{Compound, Inventory, decode_stack},
+    tiers,
 };
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
@@ -89,7 +90,14 @@ impl CarriedPlacement {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Gesture {
+    Linker,
+    Tier,
+}
+
 struct Request {
+    gesture: Gesture,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -569,25 +577,32 @@ fn in_reach(actor: Entity<'_>, position: Pos) -> bool {
         <= BLOCK_REACH_SQUARED
 }
 
-pub(crate) fn use_linker(
+pub(crate) fn use_tool(
     event: &mut UseBlock<'_>,
     snapshot: &EntitySnapshot,
+    linked: bool,
 ) -> Option<BlockUseResult> {
     if !event.with_item {
         return None;
     }
     let raw = event.stack.read()?;
     let item = decode_stack(&raw)?;
-    if filters::item_id(&item)? != ITEM {
+    let id = filters::item_id(&item)?;
+    let gesture = if id == ITEM {
+        Gesture::Linker
+    } else if linked && tiers::upgrade_path(id).is_some() {
+        Gesture::Tier
+    } else {
         return None;
-    }
+    };
     let schedule = || {
         let actor = event.player?;
         if !actor.may_build() || !in_reach(actor, event.position) {
             return None;
         }
         let player = actor.as_player()?;
-        if linker(&item).is_none() || count(&item).is_none() {
+        if matches!(gesture, Gesture::Linker) && (linker(&item).is_none() || count(&item).is_none())
+        {
             player.action_bar("That Ender Linker belongs to a different storage family.");
             return None;
         }
@@ -599,6 +614,7 @@ pub(crate) fn use_linker(
             40
         };
         let request = Request {
+            gesture,
             uuid: mobs::require().ok()?.uuid(actor)?,
             position: event.position,
             state: snapshot.state,
@@ -648,10 +664,16 @@ pub(crate) fn tick(world: World<'_>) {
     for (id, request) in pending {
         entities.with_entity(world, id, |actor| {
             if let Some(player) = actor.as_player() {
-                let message = if establish(world, actor, request).is_some() {
-                    "Storage link updated."
-                } else {
-                    "Could not link this storage. Check the type, contents and your inventory."
+                let gesture = request.gesture;
+                let message = match (gesture, establish(world, actor, request).is_some()) {
+                    (Gesture::Linker, true) => "Storage link updated.",
+                    (Gesture::Linker, false) => {
+                        "Could not link this storage. Check the type, contents and your inventory."
+                    }
+                    (Gesture::Tier, true) => "Linked storage tier upgraded.",
+                    (Gesture::Tier, false) => {
+                        "Use the matching tier upgrade on the linked primary."
+                    }
                 };
                 player.action_bar(message);
             }
@@ -697,6 +719,7 @@ fn standard(storage: &Storage) -> bool {
 
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
     let Request {
+        gesture,
         uuid,
         position,
         state,
@@ -717,7 +740,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     if original != decode_stack(&hand_now)? {
         return None;
     }
-    let kind = linker(&original)?;
     let container = Container::load(world, position)?;
     if container.position != position
         || container.other.is_some()
@@ -728,6 +750,20 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     {
         return None;
     }
+    if matches!(gesture, Gesture::Tier) {
+        return grow(
+            world,
+            actor,
+            &container,
+            HeldTier {
+                slot,
+                selected,
+                raw: &hand_now,
+                stack: original,
+            },
+        );
+    }
+    let kind = linker(&original)?;
     let data = SAVED.get()?;
     let key = *KEY.get()?;
     let before = data.read(&world, key);
@@ -827,6 +863,92 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             },
         )
         .then_some(())
+}
+
+struct HeldTier<'a> {
+    slot: u8,
+    selected: u8,
+    raw: &'a [u8],
+    stack: Compound,
+}
+
+fn grow(
+    world: World<'_>,
+    actor: Entity<'_>,
+    container: &Container,
+    hand: HeldTier<'_>,
+) -> Option<()> {
+    let bank = container.shared_bank()?;
+    let cell = &container.snapshot;
+    let position = container.position;
+    let current = crate::storage(cell.state)?;
+    if !bank.is_primary() || current.id != bank.profile().id {
+        return None;
+    }
+    let next = tiers::target(current, &hand.stack)?;
+    if next.slots <= current.slots && next.multiplier <= current.multiplier {
+        return None;
+    }
+    let mode = mobs::require().ok()?.game_mode(actor)?;
+    if !matches!(mode, 0 | 1) {
+        return None;
+    }
+    let next_hand = tiers::paid_hand(hand.raw, hand.stack, 1, mode == 1)?;
+    let destination = tiers::upgrade_state(cell.state, current, next)?;
+
+    // The shared inventory grows separately from the empty physical shell.
+    // Both receive the new profile, but only the bank ever owns the cargo.
+    let mut canonical = bank.inventory()?;
+    tiers::resize_inventory(&mut canonical, current, next, 1)?;
+    let mut archive = bank.archive.clone();
+    let stored = archive.banks.get_mut(&bank.id)?;
+    stored.profile = next;
+    stored.data = canonical.encode_at(next.id, position)?;
+    let replacement = archive.encode()?;
+
+    let mut physical = Inventory::read_storage(&cell.nbt, current)?;
+    if physical.occupied().next().is_some()
+        || !crate::stack_upgrades::installed(physical.entity_data()).is_empty()
+    {
+        return None;
+    }
+    tiers::resize_inventory(&mut physical, current, next, 1)?;
+    let physical = physical.encode_at(next.id, position)?;
+    player_transactions::require_archive_cell_transfers()
+        .ok()?
+        .compare(
+            world,
+            actor,
+            ArchiveEdit {
+                key: *KEY.get()?,
+                expected: Some(&bank.before),
+                replacement: &replacement,
+                slots: &[SlotEdit {
+                    slot: u32::from(hand.slot),
+                    expected: hand.raw,
+                    replacement: &next_hand,
+                }],
+                selected: Some(hand.selected),
+                selected_after: None,
+                cursor: None,
+                item: None,
+            },
+            CellEdit {
+                position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: destination,
+                replacement: Some(&physical),
+            },
+        )
+        .then_some(())?;
+
+    world.update_comparator_output(position);
+    crate::hopper_upgrades::changed(world, position);
+    crate::tier_visual::refresh(world, position);
+    bank.refresh_peers(world, position, false);
+    Some(())
 }
 
 /// Called by the native paid placement path only. The item must carry the

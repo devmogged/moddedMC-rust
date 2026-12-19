@@ -462,10 +462,11 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     }
-    if let Some(result) = linked_storage::use_linker(event, &snapshot) {
+    let linked = linked_storage::has_marker(&snapshot.nbt);
+    if let Some(result) = linked_storage::use_tool(event, &snapshot, linked) {
         return result;
     }
-    if linked_storage::has_marker(&snapshot.nbt) {
+    if linked {
         if event.with_item {
             return BlockUseResult::TryEmptyHand;
         }

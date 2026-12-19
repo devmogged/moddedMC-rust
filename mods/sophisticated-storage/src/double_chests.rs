@@ -556,6 +556,10 @@ impl Container {
                     .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
     }
 
+    pub(crate) fn shared_bank(&self) -> Option<&crate::linked_storage::SharedBank> {
+        self.shared.as_ref()
+    }
+
     pub(crate) fn shared_bank_id(&self) -> Option<u64> {
         self.shared
             .as_ref()
