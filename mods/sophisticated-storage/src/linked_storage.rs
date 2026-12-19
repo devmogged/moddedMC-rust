@@ -40,8 +40,8 @@ const RELOCATE_ATTEMPTS: u8 = 8;
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static PENDING: AtomicBool = AtomicBool::new(false);
-static REQUESTS: LazyLock<Mutex<BTreeMap<(usize, i32), Request>>> =
-    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+type Requests = BTreeMap<(usize, i32), Vec<Request>>;
+static REQUESTS: LazyLock<Mutex<Requests>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 static HAS_CARRIED: AtomicBool = AtomicBool::new(false);
 static CARRIED: LazyLock<Mutex<HashMap<(usize, Pos), CarriedPlacement>>> =
@@ -94,6 +94,7 @@ impl CarriedPlacement {
 enum Gesture {
     Linker,
     Tier,
+    Limited(crate::limited::FrontGesture),
 }
 
 struct Request {
@@ -328,9 +329,7 @@ impl SharedBank {
         shell: &Storage,
         data: &Compound,
     ) -> Option<Self> {
-        if !standard(shell) {
-            return None;
-        }
+        let shape = compatibility(shell)?;
         let mark = Mark::read(data)?;
         let id = mark.group;
         let before = SAVED.get()?.read(&world, *KEY.get()?)?;
@@ -339,7 +338,7 @@ impl SharedBank {
         archive
             .banks
             .get(&id)
-            .filter(|bank| standard(bank.profile))?
+            .filter(|bank| compatibility(bank.profile) == Some(shape))?
             .endpoints
             .get(&mark.member)
             .is_some_and(|current| *current == endpoint)
@@ -382,8 +381,104 @@ impl SharedBank {
         world: World<'_>,
         pos: Pos,
         cell: &EntitySnapshot,
-        mut inventory: Inventory,
+        inventory: Inventory,
         native: Option<NativeMove<'_>>,
+    ) -> Option<bool> {
+        self.commit_using(world, pos, inventory, |edit| {
+            Some(if let Some(request) = native {
+                containers::require_guarded_archive_transfer()
+                    .ok()?
+                    .compare_at(
+                        world,
+                        request.position,
+                        request.face,
+                        request.slot,
+                        request.state,
+                        request.expected,
+                        request.moved,
+                        request.insert,
+                        (pos, cell),
+                        edit,
+                    )
+            } else {
+                multi_entity_cas::require_archive().ok()?.compare_archive(
+                    world,
+                    &[multi_entity_cas::Participant {
+                        position: pos,
+                        expected: cell,
+                        replacement: &cell.nbt,
+                    }],
+                    edit,
+                )
+            })
+        })
+    }
+
+    pub(crate) fn commit_front(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        cell: CellEdit<'_>,
+        slots: &[SlotEdit<'_>],
+        selected: u8,
+        inventory: Inventory,
+    ) -> Option<bool> {
+        self.commit_using(world, cell.position, inventory, |edit| {
+            Some(
+                player_transactions::require_archive_cell_transfers()
+                    .ok()?
+                    .compare(
+                        world,
+                        actor,
+                        ArchiveEdit {
+                            key: edit.key,
+                            expected: edit.expected,
+                            replacement: edit.replacement,
+                            slots,
+                            selected: Some(selected),
+                            selected_after: None,
+                            cursor: None,
+                            item: None,
+                        },
+                        cell,
+                    ),
+            )
+        })
+    }
+
+    pub(crate) fn pay_front(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        actor: Entity<'_>,
+        inventory: Inventory,
+        payout: &[u8],
+    ) -> Option<bool> {
+        // Called only by the live, ray-checked front attack after resolving
+        // this exact member. The host settles debit, inventory and overflow
+        // from one archive revision; there is no second player/drop step.
+        self.commit_using(world, position, inventory, |edit| {
+            Some(
+                player_transactions::require_durable_overflow_give()
+                    .ok()?
+                    .give_archive(
+                        world,
+                        actor,
+                        payout,
+                        edit.key,
+                        edit.expected?,
+                        edit.replacement,
+                    ),
+            )
+        })
+    }
+
+    fn commit_using(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        mut inventory: Inventory,
+        persist: impl FnOnce(OutputArchive<'_>) -> Option<bool>,
     ) -> Option<bool> {
         let current = self.inventory()?;
         if inventory.capacity() != current.capacity() {
@@ -401,40 +496,18 @@ impl SharedBank {
         }
         bank.data = saved;
         let replacement = archive.encode()?;
-        let edit = OutputArchive {
+        let committed = persist(OutputArchive {
             key: *KEY.get()?,
             expected: Some(&self.before),
             replacement: &replacement,
-        };
-        let committed = if let Some(request) = native {
-            containers::require_guarded_archive_transfer()
-                .ok()?
-                .compare_at(
-                    world,
-                    request.position,
-                    request.face,
-                    request.slot,
-                    request.state,
-                    request.expected,
-                    request.moved,
-                    request.insert,
-                    (pos, cell),
-                    edit,
-                )
-        } else {
-            multi_entity_cas::require_archive().ok()?.compare_archive(
-                world,
-                &[multi_entity_cas::Participant {
-                    position: pos,
-                    expected: cell,
-                    replacement: &cell.nbt,
-                }],
-                edit,
-            )
-        };
+        })?;
         if committed {
             if upgrades_changed && self.is_primary() {
                 crate::hopper_upgrades::changed(world, pos);
+            }
+            if self.profile().is_limited() {
+                crate::limited_visual::changed(world, pos);
+                world.update_comparator_output(pos);
             }
             self.refresh_peers(world, pos, upgrades_changed);
         }
@@ -460,6 +533,9 @@ impl SharedBank {
                     crate::hopper_upgrades::changed(world, pos);
                 }
                 crate::pages::schedule_refresh(world, pos);
+                if self.profile().is_limited() {
+                    crate::limited_visual::changed(world, pos);
+                }
                 world.update_comparator_output(pos);
             }
         }
@@ -614,32 +690,66 @@ pub(crate) fn use_tool(
             player.action_bar("That Ender Linker belongs to a different storage family.");
             return None;
         }
-        let slot = if event.main_hand {
-            u8::try_from(actor.player_selected_slot()?)
-                .ok()
-                .filter(|slot| *slot < 9)?
-        } else {
-            40
-        };
-        let request = Request {
-            gesture,
-            uuid: mobs::require().ok()?.uuid(actor)?,
-            position: event.position,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            slot,
-            raw,
-        };
-        let mut pending = REQUESTS.try_lock().ok()?;
-        pending.insert((event.world.id(), actor.id()), request);
-        PENDING.store(true, Ordering::Release);
-        Some(())
+        enqueue(event, snapshot, gesture, raw)
     };
     Some(if schedule().is_some() {
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     })
+}
+
+pub(crate) fn use_front(
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    shell: &Storage,
+) -> Option<BlockUseResult> {
+    let (front, raw) = crate::limited::front_gesture(event, snapshot, shell)?;
+    let _ = enqueue(event, snapshot, Gesture::Limited(front), raw);
+    // A recognized front click must not fall through into placing the item.
+    Some(BlockUseResult::Consume)
+}
+
+fn enqueue(
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    gesture: Gesture,
+    raw: Vec<u8>,
+) -> Option<()> {
+    let actor = event.player?;
+    if !actor.may_build() || !in_reach(actor, event.position) {
+        return None;
+    }
+    let slot = if event.main_hand {
+        u8::try_from(actor.player_selected_slot()?)
+            .ok()
+            .filter(|slot| *slot < 9)?
+    } else {
+        40
+    };
+    let request = Request {
+        gesture,
+        uuid: mobs::require().ok()?.uuid(actor)?,
+        position: event.position,
+        state: snapshot.state,
+        incarnation: snapshot.incarnation,
+        slot,
+        raw,
+    };
+    let mut pending = REQUESTS.try_lock().ok()?;
+    let queue = pending.entry((event.world.id(), actor.id())).or_default();
+    if matches!(gesture, Gesture::Limited(_)) {
+        // Preserve the first and second native click even if both arrived
+        // before the next content tick. Normal clients need no longer queue.
+        if queue.len() >= 2 {
+            return None;
+        }
+    } else {
+        queue.clear();
+    }
+    queue.push(request);
+    PENDING.store(true, Ordering::Release);
+    Some(())
 }
 
 pub(crate) fn tick(world: World<'_>) {
@@ -669,11 +779,16 @@ pub(crate) fn tick(world: World<'_>) {
         PENDING.store(!requests.is_empty(), Ordering::Release);
         pending
     };
-    for (id, request) in pending {
+    for (id, requests) in pending {
         entities.with_entity(world, id, |actor| {
-            if let Some(player) = actor.as_player() {
+            let Some(player) = actor.as_player() else {
+                return;
+            };
+            for request in requests {
                 let gesture = request.gesture;
-                let message = match (gesture, establish(world, actor, request).is_some()) {
+                let completed = establish(world, actor, request).is_some();
+                let message = match (gesture, completed) {
+                    (Gesture::Limited(_), _) => continue,
                     (Gesture::Linker, true) => "Storage link updated.",
                     (Gesture::Linker, false) => {
                         "Could not link this storage. Check the type, contents and your inventory."
@@ -721,14 +836,28 @@ fn destination(
         })
 }
 
-fn standard(storage: &Storage) -> bool {
-    // StorageLinkedStorageHostWrapper uses one standard key for these
-    // carriers. Its primary profile, not the physical shell, controls the
-    // canonical bank's nesting rules.
-    matches!(
-        storage.family,
-        Family::Barrel | Family::Chest | Family::Shulker
-    ) && !storage.is_limited()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compatibility {
+    Standard,
+    Limited(usize),
+}
+
+fn compatibility(storage: &Storage) -> Option<Compatibility> {
+    if storage.is_limited() {
+        Some(Compatibility::Limited(storage.slots))
+    } else {
+        // These carriers share a standard key. The primary profile still
+        // controls the canonical bank's admission rules.
+        matches!(
+            storage.family,
+            Family::Barrel | Family::Chest | Family::Shulker
+        )
+        .then_some(Compatibility::Standard)
+    }
+}
+
+fn compatible(left: &Storage, right: &Storage) -> bool {
+    compatibility(left).is_some_and(|key| Some(key) == compatibility(right))
 }
 
 fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
@@ -749,19 +878,37 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
     {
         return None;
     }
-    let hand_now = actor.player_inventory_stack(u32::from(slot))?;
-    let original = decode_stack(&raw)?;
-    if original != decode_stack(&hand_now)? {
-        return None;
-    }
+    let hand_now = actor
+        .player_inventory_stack(u32::from(slot))
+        .unwrap_or_default();
     let container = Container::load(world, position)?;
     if container.position != position
         || container.other.is_some()
         || container.snapshot.state != state
         || container.snapshot.incarnation != incarnation
-        || !standard(container.storage)
+        || compatibility(container.storage).is_none()
         || crate::compression::blocks_fallback(&container.snapshot.nbt)
     {
+        return None;
+    }
+    if let Gesture::Limited(front) = gesture {
+        return crate::limited::apply_linked_front(
+            world,
+            actor,
+            &container,
+            front,
+            crate::limited::FrontHand {
+                slot,
+                selected,
+                clicked: &raw,
+                current: &hand_now,
+            },
+        )
+        .filter(|committed| *committed)
+        .map(|_| ());
+    }
+    let original = decode_stack(&raw)?;
+    if original != decode_stack(&hand_now)? {
         return None;
     }
     if matches!(gesture, Gesture::Tier) {
@@ -808,7 +955,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         (Linker::Bank(id), None) => {
             let member = archive.allocate()?;
             let bank = archive.banks.get_mut(&id)?;
-            if !standard(bank.profile)
+            if !compatible(bank.profile, container.storage)
                 || bank
                     .endpoints
                     .values()
@@ -976,7 +1123,7 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         let mark = Mark::read(payload)?;
         let cell = event.world.entity_snapshot(event.position)?;
         let saved = fastnbt::from_bytes(&cell.nbt).ok()?;
-        if Mark::read(&saved)? != mark || !standard(crate::storage(cell.state)?) {
+        if Mark::read(&saved)? != mark || compatibility(crate::storage(cell.state)?).is_none() {
             return None;
         }
         let placement = CarriedPlacement {
@@ -1038,7 +1185,7 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     let before = SAVED.get()?.read(&world, key)?;
     let mut archive = Archive::decode(&before)?;
     let bank = archive.banks.get_mut(&mark.group)?;
-    if !standard(bank.profile) || !standard(crate::storage(cell.state)?) {
+    if !compatible(bank.profile, crate::storage(cell.state)?) {
         return None;
     }
     let previous = bank.endpoints.get_mut(&mark.member)?;
@@ -1053,6 +1200,7 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     if live_marker(world, Pos { x, y, z }) == Some(mark) {
         return None;
     }
+    let limited = bank.profile.is_limited();
     *previous = endpoint;
     let replacement = archive.encode()?;
     let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
@@ -1071,6 +1219,9 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     if committed {
         if mark.member == mark.group {
             crate::hopper_upgrades::changed(world, position);
+        }
+        if limited {
+            crate::limited_visual::changed(world, position);
         }
         world.update_comparator_output(position);
     }

@@ -1,0 +1,106 @@
+# Stock Survival: share the top and bottom compartments between equal-width linked Limited Barrels.
+properties save-player-data=true
+seed 20261205
+area -5 145 -6 14 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -6 14 156 6 minecraft:air
+cmd fill -5 148 -6 14 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+cmd data merge block 0 149 0 {Items:[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FaceWitness:12}}}],"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FaceWitness:11}}}}}
+cmd setblock 4 149 0 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 8 149 0 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker 2
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 28 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":1}
+client-step 28 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data block 4 149 0 "sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 28 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 8 149 0 "sophisticatedstorage:shared_bank"
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={FaceWitness:11}] 5
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={FaceWitness:99}] 2
+client look_at {"pos":[8.5,149.75,0.01]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FaceWitness:99}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client screenshot {"name":"linked-limited-face-five"}
+# A rapid repeat with the wrong variant still sweeps only the matching inventory stock.
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={FaceWitness:11}] 7
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond[minecraft:custom_data={FaceWitness:11}] 2
+client hotbar_select {"slot":3}
+client-step 5 use {"ticks":1}
+client-step 5 use {"ticks":1}
+tick 12
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FaceWitness:99}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.5 with minecraft:red_dye 2
+client hotbar_select {"slot":5}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:red_dye",count:1}] if data block 8 149 0 {slotColors:{"0":"red"}} unless data block 0 149 0 slotColors
+expect ^Test passed$
+client screenshot {"name":"linked-limited-painted-secondary"}
+# The other shell displays the same amount with its own default color.
+# An upper face attack pays one marked diamond.
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.75,0.01]}
+client hotbar_select {"slot":8}
+client screenshot {"name":"linked-limited-other-face-white"}
+client-step 14 attack {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:limited_barrel_2 if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FaceWitness:11}}}]
+expect ^Test passed$
+client camera {"pos":[10.5,149,0.5],"yaw":90,"pitch":24.13}
+client look_at {"pos":[8.99,149.5,0.5]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel II"}
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client screenshot {"name":"linked-limited-two-compartments"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[8.5,149.75,0.01]}
+client hotbar_select {"slot":8}
+client-step 14 attack {"ticks":1}
+cmd execute if block 8 149 0 sophisticatedstorage:limited_barrel_2 if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FaceWitness:11}}}]
+expect ^Test passed$
+cmd execute if data block 8 149 0 {slotColors:{"0":"red"}} unless data block 0 149 0 slotColors
+expect ^Test passed$
+client screenshot {"name":"linked-limited-face-cold"}
+client camera {"pos":[10.5,149,0.5],"yaw":90,"pitch":24.13}
+client look_at {"pos":[8.99,149.5,0.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":12}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_no_render_errors
+client disconnect
+stop
