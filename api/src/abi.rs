@@ -4304,6 +4304,21 @@ pub struct EffectsV1 {
     pub custom_effect_policy: unsafe extern "C" fn(Reg, Str, CustomEffectHealFn, bool) -> i32,
     /// Directly set a live living entity's positive health, bypassing heal admission.
     pub set_living_health: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Publish a cloud applying a registered effect, never loading an absent chunk.
+    pub spawn_registered_cloud:
+        unsafe extern "C" fn(WorldRef, Vec3, Str, *const RegisteredCloudSpec) -> bool,
+}
+
+/// Bounded lifetime, radius and timed status for one native registered-effect cloud.
+#[repr(C)]
+pub struct RegisteredCloudSpec {
+    pub color: u32,
+    pub effect_ticks: i32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+    pub amplifier: u8,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.

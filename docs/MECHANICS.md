@@ -24,6 +24,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Breeding for seven dinosaur species, six regular clutches and [hatchling commands](../tests/scenarios/alexscaves-dinosaur-pet.txt) (#3600)
 - [ ] Primordial Caves generation and creatures. [Flytraps](../tests/scenarios/alexscaves-biome-patches.txt) generate on dirt. Mixed double-height ground cover remains open.
 - [x] Radiation and the Hazmat suit
+- [x] [Ordinary Gammaroach ram, defensive cloud and paid Spelunkie truce](../tests/scenarios/alexscaves-gammaroach-survival.txt): an irradiated Survival target took a real ram; retaliation made a shrinking cloud that re-applied within the aged center but not its old edge after a cold load. The [stock Java case](../tests/client/alexscaves-gammaroach-survival.txt) heard both original cues, observed actual Irradiated, and spent one Spelunkie. The native fed bit preserves that paid state across restart; the original Forge model and spray particle geometry are not reproduced.
+- [x] [Dark-floor Gammaroach access in naturally generated Toxic Caves](../tests/scenarios/alexscaves-gammaroach-natural.txt): the lit floor did not produce the mob; changing to a dark floor produced the logical Gammaroach without summoning an actor or overriding the biome. The exact long-run group distribution remains unmeasured.
+- [ ] Gammaroach bribe feedback emits the original eight Spelunkie crumbs at the mouth when the payment succeeds.
+- [ ] Gammaroach cooperative Enemy cargo: seek a nearby Enemy away from the prey, mount and nick it with one point of cactus damage, retain the roach's steering, and release its passenger at melee reach or on goal stop.
 - [ ] Acid contact armor attenuation, corrosion and related effects
 - [ ] Purple Soda resets accumulated fall distance on living contact
 - [ ] Toxic Caves generation and nuclear machines. [Underweed](../tests/scenarios/alexscaves-biome-patches.txt) grows on Radrock and breaks when support is removed.

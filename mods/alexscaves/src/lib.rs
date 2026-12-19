@@ -49,6 +49,7 @@ mod ferrouslime;
 mod formations;
 mod forsaken;
 mod galena;
+mod gammaroach;
 mod heart;
 mod hullbreaker;
 mod lanternfish_school;

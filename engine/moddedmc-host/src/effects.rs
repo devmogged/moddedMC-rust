@@ -771,6 +771,80 @@ fn finite(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
 }
 
+unsafe extern "C" fn spawn_registered_cloud(
+    raw: WorldRef,
+    position: abi::Vec3,
+    effect: Str,
+    spec: *const abi::RegisteredCloudSpec,
+) -> bool {
+    use pumpkin_core::entity::{
+        Entity,
+        area_effect_cloud::{AreaEffectCloudEntity, RegisteredCloudSpec},
+    };
+    use pumpkin_data::{entity::EntityType, potion::Effect};
+    if effect.ptr.is_null() || !(1..=256).contains(&effect.len) {
+        return false;
+    }
+    // SAFETY: the world, effect ID and spec are borrowed for this call.
+    let (Some(world), Some(position), Some(spec), effect_id) = (
+        unsafe { world(raw) },
+        finite(position),
+        unsafe { spec.as_ref() },
+        unsafe { effect.str() },
+    ) else {
+        return false;
+    };
+    if position.x.abs() > 30_000_000.0
+        || position.z.abs() > 30_000_000.0
+        || position.y.abs() > 4096.0
+    {
+        return false;
+    }
+    let pos = BlockPos::new(
+        position.x.floor() as i32,
+        position.y.floor() as i32,
+        position.z.floor() as i32,
+    );
+    if !world.is_in_build_limit(pos) || world.get_block_state_id_if_loaded(&pos).is_none() {
+        return false;
+    }
+    let Some(effect_type) = pumpkin_core::entity::effect::resolve_status_effect(effect_id)
+        .filter(|definition| !definition.instantaneous && definition.minecraft_name == effect_id)
+    else {
+        return false;
+    };
+    let spec = RegisteredCloudSpec {
+        effect: Effect {
+            effect_type,
+            duration: spec.effect_ticks,
+            amplifier: spec.amplifier,
+            ambient: false,
+            show_particles: true,
+            show_icon: true,
+            blend: false,
+        },
+        effect_id: effect_id.to_owned(),
+        color: spec.color,
+        lifetime: spec.lifetime,
+        radius: spec.radius,
+        wait: spec.wait,
+        reapply: spec.reapply,
+    };
+    if !spec.valid() {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds.iter().find(|entry| ptr::eq(entry.as_ref(), world)) else {
+        return false;
+    };
+    let entity = Entity::new(Arc::clone(world), position, &EntityType::AREA_EFFECT_CLOUD);
+    AreaEffectCloudEntity::create_registered(entity, spec)
+        .is_some_and(|cloud| world.spawn_entity(cloud))
+}
+
 fn particle_spread(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f32>> {
     let spread = Vector3::new(x as f32, y as f32, z as f32);
     (spread.x.is_finite() && spread.y.is_finite() && spread.z.is_finite()).then_some(spread)
@@ -2601,6 +2675,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     held_item_animation,
     custom_effect_policy: crate::custom_effects::policy,
     set_living_health: crate::custom_effects::set_living_health,
+    spawn_registered_cloud,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
