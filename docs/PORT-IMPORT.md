@@ -908,31 +908,30 @@ For example, a New Age street light uses its light level in both wiring modes.
 The port still owns the interaction, state transitions, physical shape and drops.
 
 For actual multipart assemblies, set
-`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]}}`
-with the complete, reviewed domain for the selected release block. The shared
-baker layers exact conditions, resolves inherited textures, and folds cardinal
-rotation into geometry, face UVs and cull faces. For a permitted-to-ship release,
-it emits reviewed model JSON and a Rust state lookup, not textures or source JARs.
-Check the release's asset license and carry its existing notice before adopting
-generated geometry. Weights, UV locking, custom loaders, cross-namespace geometry,
-mixed ambient-occlusion modes and empty state compositions need review rather than an
-approximate bake. A block backed by boolean-mask states may declare `"bits"` in
-native bit order and an optional `"path"` to replace a prior baked model family.
-A reviewed `"native"` property domain can describe additional compatibility-only
-states such as connector `mode=passive`. The art check lists them as unbound
-without treating a runtime fallback as a release model.
+`"multipart":{"axes":{"facing":["north","south"],"lit":["false","true"]},"local":"minecraft:block/stone"}`
+with the complete, reviewed domain and a vanilla fallback. This importer checks exact
+conditions, cardinal rotations and inherited assets in the pinned source. It emits
+Rust registration and optional fallback metadata, never release elements or textures.
+Weighted choices, unsigned or signed noncardinal angles, UV locking, custom loaders
+and empty selections are not guessed. A port may supply `"native":{"mode":["passive"]}`
+for explicit compatibility-only properties. With local art present, those states
+keep their registered old model and orientation instead of matching a partial set of
+unrelated source layers. A valid source with no matching layer also keeps the
+registered model. The art check lists reviewed native extension states as unbound.
+A broken installed archive is not the same as an absent one.
 
-For assets not bundled by the port, set `"local":"minecraft:block/copper_block"`
-alongside the reviewed axes instead of `"bits"` or `"path"`. The generated
-binding registers the existing host multipart display with a vanilla fallback and
-emits no artwork. The operator can supply the exact local release JAR for the
-original layers. Create 6.0.10 encased pipes use this path under the upstream
-[separate assets license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md).
-New Age heat pipes and Crafts & Additions connectors bake static models instead;
-their packages include their existing [BSD](../mods/create-new-age/LICENSE.md) and
-[MIT](../mods/createaddition/LICENSE.md) notices. External texture references are
-not copied. Review the result using the existing `--modules --adopt models --write`
-flow; code owns shapes, interactions and energy or fluid behavior as before.
+When original artwork is absent, the stock resource pack instead uses a registered
+per-state fallback. Optional `"missing_models":["block/connector/large/passive"]`
+provides a vanilla replacement for exact source model IDs only when their release
+is absent. A renderer with access to the local release can assemble the real layers
+as it builds that installation's resource pack. Create encased pipes, New Age heat
+pipes and Crafts & Additions connectors use this opt-in. The package does not contain
+these assemblies' original model geometry. Keep Create's
+[separate asset license](https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md)
+and [BUJA's other asset holds](BUJA.md) distinct from the ports' code license notices.
+Existing unrelated models are outside this conversion. Adopt the Rust and optional
+fallback metadata using `--modules --adopt models --write`. Block shapes, energy,
+fluid behavior and interactions still belong to the native port.
 
 For portable blocks with a saved integer amount, first check the release's
 item property and its helpers. If the property divides the amount by capacity,

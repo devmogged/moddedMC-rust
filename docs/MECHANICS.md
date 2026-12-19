@@ -288,8 +288,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [x] An ordinary open pipe places a finite registered liquid source after buffering one bucket, and can pump that source back into a tank.
   The [Survival case](../tests/scenarios/create-open-pipe-registered-fluids.txt) and [Java client case](../tests/client/create-open-pipe-registered-fluids.txt) feed and reclaim honey, bioethanol, and ink.
-- [x] Encased Fluid Pipe art switches between the released flat or open face on each side when the exact local Create release art is supplied.
-  The [stock Java case](../tests/client/release-multipart-machines.txt) compares horizontal and vertical pipe bottom layers, and the [native drain case](../tests/scenarios/create-encased-pipe-drain.txt) checks the connection after bearing rotation and restart. The distribution does not include the original Create art.
+- [ ] Encased Fluid Pipe art switches between the released flat or open face on each side when the exact local Create release art is supplied.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
@@ -306,8 +305,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Forced-crash conservation across [stationary owners](../tests/fixtures/create-new-age-stationary-transfer.toml) and [moving stores](../tests/fixtures/create-new-age-mounted-transfer.toml), including [competing changes and retry](../tests/scenarios/create-new-age-energy-contention.txt) ([#577](https://github.com/devmogged/moddedMC-rust/issues/577))
 - [ ] Presentation and controls
 - [ ] Remaining real-client checks. [Motor and energiser models](../tests/client/create-new-age-machine-models.txt), [street lighting](../tests/client/create-new-age-live-street-light.txt) and [generator coils](../tests/client/create-new-age-initial-display-light.txt) passed in the isolated 26.3 client.
-- [x] Heat Pipes show the released center and a cardinal arm for each connected face, rather than drawing arms along unconnected sides.
-  The [stock Java case](../tests/client/release-multipart-machines.txt) checks opposing arms on two joined pipes and the bare center of an isolated pipe. The [native thermal case](../tests/scenarios/create-new-age-thermal.txt) keeps the 32 RPM Stirling output through restart.
+- [ ] Heat Pipes show the released center and a cardinal arm for each connected face, rather than drawing arms along unconnected sides.
 
 ## Create: Central Kitchen
 - [x] Cooking Pot package planning and delivery; Mechanical Arm transfers and food portions
@@ -360,8 +358,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Food and stuck integration
 - [x] Advancements
 - [x] Client parity: effect icons, mechanical crafting
-- [x] Girder-mounted Small, Large, and Small Light Connectors show their released backing together with their oriented connector face.
-  The [stock Java case](../tests/client/release-multipart-machines.txt) verifies three different facings and the actual girder, connector and bulb-off faces. The [native bridge case](../tests/scenarios/ws4-createaddition-adjacent-connectors.txt) moves and preserves 5,000 FE.
+- [ ] Girder-mounted Small, Large, and Small Light Connectors show their released backing together with their oriented connector face.
 
 ## Curios API
 - [x] Wearing accessories in Curios slots

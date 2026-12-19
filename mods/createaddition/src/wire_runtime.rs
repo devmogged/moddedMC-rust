@@ -422,15 +422,15 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         let props: Vec<_> = specs.iter().map(|s| s.props()).collect();
         let models: Vec<_> = specs
             .iter()
-            .zip(&props)
-            .map(|(s, props)| {
-                if s.block < 3 && MODES[s.mode as usize] != "passive" {
-                    let model = crate::release_models::multipart_model(s.id(), props)
-                        .ok_or(RegistrationError::InvalidDefinition)?;
-                    Ok((model.into(), (0, 0)))
+            .map(|s| {
+                let model = if s.block < 3 && MODES[s.mode as usize] != "passive" {
+                    crate::release_models::local_multipart_model(s.id())
+                        .ok_or(RegistrationError::InvalidDefinition)?
+                        .into()
                 } else {
-                    Ok((s.model(), s.model_rotation()))
-                }
+                    s.model()
+                };
+                Ok((model, s.model_rotation()))
             })
             .collect::<Result<_, _>>()?;
         let shapes: Vec<_> = specs.iter().map(|s| s.shape()).collect();
@@ -484,6 +484,7 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
             },
         )?;
     }
+    crate::release_models::register_local_multipart(*api, reg)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;

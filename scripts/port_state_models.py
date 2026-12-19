@@ -130,42 +130,8 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
     return result
 
 
-# Vanilla quarter-turn blockstate rotations operate about the block center.
-_FACES = {
-    "down": ((0, -1, 0), (1, 0, 0), (0, 0, -1)),
-    "up": ((0, 1, 0), (1, 0, 0), (0, 0, 1)),
-    "north": ((0, 0, -1), (-1, 0, 0), (0, -1, 0)),
-    "south": ((0, 0, 1), (1, 0, 0), (0, -1, 0)),
-    "west": ((-1, 0, 0), (0, 0, 1), (0, -1, 0)),
-    "east": ((1, 0, 0), (0, 0, -1), (0, -1, 0)),
-}
-_NORMALS = {normal: name for name, (normal, _, _) in _FACES.items()}
 _PROPERTIES = re.compile(r"[a-z0-9_]{1,40}")
 _CHOICE = re.compile(r"[a-z0-9_-]{1,40}")
-
-
-def _turn(vector, x_turns, y_turns):
-    a, b, c = vector
-    for _ in range(x_turns):
-        b, c = c, -b
-    for _ in range(y_turns):
-        a, c = -c, a
-    return a, b, c
-
-
-def _numbers(value, width, limit=64):
-    return (isinstance(value, list) and len(value) == width
-            and all(type(v) in (int, float) and -limit <= v <= limit for v in value))
-
-
-def _default_uv(face, lo, hi):
-    x, y, z = lo
-    a, b, c = hi
-    return {
-        "down": [x, 16 - c, a, 16 - z], "up": [x, z, a, c],
-        "north": [16 - a, 16 - b, 16 - x, 16 - y], "south": [x, 16 - b, a, 16 - y],
-        "west": [z, 16 - b, c, 16 - y], "east": [16 - c, 16 - b, 16 - z, 16 - y],
-    }[face]
 
 
 def _axes(policy):
@@ -194,8 +160,6 @@ def _layer(part, axes):
     if any(not isinstance(value, str) or value not in keys[key] for key, value in when.items()):
         raise ValueError("multipart condition requires exact reviewed values")
     apply = part["apply"]
-    if isinstance(apply, list) and len(apply) == 1:
-        apply, = apply
     if (not isinstance(apply, dict) or not {"model"} <= apply.keys() <= {"model", "x", "y", "uvlock"}
             or not valid_id(apply["model"]) or apply.get("uvlock", False) is not False):
         raise ValueError("multipart layer must be one model without weights or uvlock")
@@ -208,11 +172,11 @@ def _layer(part, axes):
 def _geometry(model, read, owner, trail=()):
     if model in trail or len(trail) >= 12:
         raise ValueError(f"cyclic or excessive model inheritance at {model}")
-    if model == "minecraft:block/block":
+    if model.startswith("minecraft:block/"):
         return {}, None, True
     ns, path = model.split(":", 1)
     if ns != owner:
-        raise ValueError(f"{model}: cross-namespace geometry is not embedded")
+        raise ValueError(f"{model}: external model parent needs explicit asset-closure review")
     data = decode(read(f"assets/{ns}/models/{path}.json"), model)[0]
     if (not isinstance(data, dict) or data.keys() - {
             "format_version", "credit", "groups", "display", "textures", "elements", "parent",
@@ -231,7 +195,9 @@ def _geometry(model, read, owner, trail=()):
     elements = data.get("elements", source_elements)
     if not isinstance(textures, dict) or any(not isinstance(value, str) for value in textures.values()):
         raise ValueError(f"{model}: invalid textures")
-    if elements is not None and (not isinstance(elements, list) or len(elements) > 128):
+    if elements is None and parent is None:
+        raise ValueError(f"{model}: missing model geometry")
+    if elements is not None and (not isinstance(elements, list) or not 1 <= len(elements) <= 128):
         raise ValueError(f"{model}: invalid or excessive model geometry")
     ambient = data.get("ambientocclusion", ambient)
     if type(ambient) is not bool:
@@ -253,102 +219,45 @@ def _sprite(key, textures):
     return key
 
 
-def _element(raw, turns, bind):
-    if (not isinstance(raw, dict)
-            or not {"from", "to", "faces"} <= raw.keys() <= {"name", "from", "to", "faces", "rotation", "shade", "light_emission"}
-            or not _numbers(raw["from"], 3) or not _numbers(raw["to"], 3)
-            or any(a > b for a, b in zip(raw["from"], raw["to"], strict=True))
-            or not isinstance(raw["faces"], dict) or not raw["faces"] or not raw["faces"].keys() <= _FACES.keys()):
-        raise ValueError("invalid multipart element")
-    if "rotation" in raw:
-        info = raw["rotation"]
-        if (not isinstance(info, dict) or info.keys() - {"angle", "axis", "origin", "rescale"}
-                or info.get("axis") not in ("x", "y", "z") or type(info.get("angle")) not in (int, float)
-                or info["angle"] != 0 or not _numbers(info.get("origin"), 3)):
-            raise ValueError("angled multipart elements require manual review")
-    out = {}
-    for field in ("shade", "light_emission"):
-        if field in raw:
-            expected = bool if field == "shade" else int
-            if type(raw[field]) is not expected or (field == "light_emission" and not 0 <= raw[field] <= 15):
-                raise ValueError(f"invalid {field}")
-            out[field] = raw[field]
-    lo, hi = raw["from"], raw["to"]
-    a, b = [tuple(v + 8 for v in _turn([q - 8 for q in p], *turns)) for p in (lo, hi)]
-    out["from"] = list(map(min, zip(a, b, strict=True)))
-    out["to"] = list(map(max, zip(a, b, strict=True)))
-    out["faces"] = {}
-    for name, raw_face in raw["faces"].items():
-        if (not isinstance(raw_face, dict) or "texture" not in raw_face
-                or raw_face.keys() - {"texture", "rotation", "uv", "cullface", "tintindex"}):
-            raise ValueError("unsupported multipart face")
-        normal, u, _ = _FACES[name]
-        moved = _NORMALS[_turn(normal, *turns)]
-        _, target_u, target_v = _FACES[moved]
-        orientation = (target_u, target_v, tuple(-v for v in target_u), tuple(-v for v in target_v))
-        angle = raw_face.get("rotation", 0)
-        uv = raw_face.get("uv", _default_uv(name, lo, hi))
-        if type(angle) is not int or angle not in (0, 90, 180, 270) or not _numbers(uv, 4):
-            raise ValueError("invalid face texture coordinates or orientation")
-        face = {"texture": bind(raw_face["texture"]), "uv": uv}
-        angle = (angle + 90 * orientation.index(_turn(u, *turns))) % 360
-        if angle:
-            face["rotation"] = angle
-        if "cullface" in raw_face:
-            cull = raw_face["cullface"]
-            if not isinstance(cull, str) or cull not in _FACES:
-                raise ValueError("invalid multipart cullface")
-            face["cullface"] = _NORMALS[_turn(_FACES[cull][0], *turns)]
-        if "tintindex" in raw_face:
-            if type(raw_face["tintindex"]) is not int or not -1 <= raw_face["tintindex"] <= 15:
-                raise ValueError("invalid layer tint index")
-            face["tintindex"] = raw_face["tintindex"]
-        out["faces"][moved] = face
-    return out
-
-
-def bake_states(jar, source, expected=None):
-    """Generate vanilla-style static models for explicitly bounded, exact release layers."""
-    axes, layouts, local, extensions = {}, {}, {}, {}
+def local_states(jar, source, expected=None):
+    """Validate an exact multipart domain and emit bindings, never source geometry."""
+    axes, local, extensions, fallbacks = {}, {}, {}, defaultdict(dict)
+    if len(source) > 32 or not all(
+            valid_id(block) and not block.startswith("minecraft:") for block in source):
+        raise ValueError("select at most 32 exact non-vanilla multipart blocks")
     for block, policy in source.items():
-        if not isinstance(policy, dict) or not {"axes"} <= policy.keys() <= {"axes", "bits", "path", "local", "native"}:
-            raise ValueError(f"{block}: multipart needs axes and optional reviewed mask layout")
+        if (not isinstance(policy, dict)
+                or not {"axes", "local"} <= policy.keys() <= {"axes", "local", "native", "missing_models"}):
+            raise ValueError(f"{block}: multipart needs reviewed axes and a local vanilla fallback")
         axes[block] = _axes(policy["axes"])
+        fallback = policy["local"]
+        if not valid_id(fallback) or not fallback.startswith("minecraft:block/"):
+            raise ValueError(f"{block}: multipart fallback must be a vanilla block model")
+        local[block] = fallback
         if "native" in policy:
             domain = dict(axes[block])
             extras = _axes(policy["native"])
             if any(axis not in domain or set(values).intersection(domain[axis]) for axis, values in extras):
                 raise ValueError(f"{block}: native extensions overlap or do not name release properties")
             extensions[block] = dict(extras)
-        bits = policy.get("bits")
-        template = policy.get("path")
-        if "local" in policy:
-            local_model = policy["local"]
-            if (not valid_id(local_model) or not local_model.startswith("minecraft:block/")
-                    or bits is not None or template is not None):
-                raise ValueError(f"{block}: local multipart needs a vanilla fallback, not baked models")
-            local[block] = local_model
-        if bits is not None:
-            if (not isinstance(bits, list) or len(bits) != len(axes[block])
-                    or not all(isinstance(bit, str) for bit in bits)
-                    or set(bits) != dict(axes[block]).keys()
-                    or any(values != ["false", "true"] for _, values in axes[block])):
-                raise ValueError(f"{block}: mask bits must bijectively name boolean source properties")
-            if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", block.partition(":")[2]):
-                raise ValueError(f"{block}: mask block ID needs a Rust-compatible name")
-            if template is not None and (not isinstance(template, str) or not re.fullmatch(
-                    r"block/(?:[a-z0-9_-]+/)*[a-z0-9_-]*\{mask(?::02x)?\}", template)):
-                raise ValueError(f"{block}: invalid legacy model path")
-            layouts[block] = bits, template
-        elif template is not None:
-            raise ValueError(f"{block}: a legacy model path requires an explicit bit layout")
-    if len(axes) > 32 or not all(valid_id(block) and not block.startswith("minecraft:") for block in axes):
-        raise ValueError("select at most 32 exact non-vanilla multipart blocks")
+        if "missing_models" in policy:
+            names = policy["missing_models"]
+            ns = block.split(":", 1)[0]
+            if (not isinstance(names, list) or not 1 <= len(names) <= 64
+                    or not all(isinstance(name, str) and name.startswith("block/")
+                               and valid_id(f"{ns}:{name}") for name in names)
+                    or len(set(names)) != len(names)):
+                raise ValueError(f"{block}: invalid local-only model fallback list")
+            for name in names:
+                if fallbacks[ns].setdefault(name, fallback) != fallback:
+                    raise ValueError(f"{block}: conflicting model fallback {name}")
+
     release = Release(jar, normalize=False)
     if expected and expected != release.sha256:
-        raise ValueError("release changed before multipart baking")
-    outputs, blocks, masks = {}, {}, {}
+        raise ValueError("release changed before multipart analysis")
+    outputs, blocks = {}, {}
     with zipfile.ZipFile(jar) as archive:
+        @functools.cache
         def read(path):
             try:
                 info = archive.getinfo(path)
@@ -362,8 +271,22 @@ def bake_states(jar, source, expected=None):
             return raw
 
         @functools.cache
-        def geometry(model, owner):
-            return _geometry(model, read, owner)
+        def check_model(model, owner):
+            textures, elements, _ = _geometry(model, read, owner)
+            sprites = set()
+            for element in elements or ():
+                if not isinstance(element, dict) or not isinstance(element.get("faces"), dict):
+                    raise ValueError(f"{model}: invalid multipart faces")
+                for face in element["faces"].values():
+                    if not isinstance(face, dict):
+                        raise ValueError(f"{model}: invalid multipart face")
+                    sprites.add(_sprite(face.get("texture"), textures))
+            if "particle" in textures:
+                sprites.add(_sprite("#particle", textures))
+            for sprite in sprites:
+                ns, texture = sprite.split(":", 1)
+                if ns == owner:
+                    read(f"assets/{ns}/textures/{texture}.png")
 
         for block, props in sorted(axes.items()):
             ns, key = block.split(":", 1)
@@ -373,64 +296,33 @@ def bake_states(jar, source, expected=None):
                     or not isinstance(data["multipart"], list) or not 1 <= len(data["multipart"]) <= 64):
                 raise ValueError(f"{block}: expected a bounded multipart blockstate")
             rules = [_layer(part, props) for part in data["multipart"]]
+            for _, (model, _, _) in rules:
+                check_model(model, ns)
             states = blocks[block] = {}
             seen = set()
-            layout = layouts.get(block)
-            if layout:
-                masks[block] = {}
-            combinations = itertools.product(*(values for _, values in props))
-            for index, values in enumerate(combinations):
+            for values in itertools.product(*(values for _, values in props)):
                 key_values = {axis: value for (axis, _), value in zip(props, values, strict=True)}
                 selector = ",".join(f"{axis}={value}" for axis, value in key_values.items())
-                aliases, elements, shades, particle = {}, [], set(), None
-                for i, (when, (model, x, y)) in enumerate(rules):
-                    if not when.items() <= key_values.items():
-                        continue
-                    seen.add(i)
-                    textures, raw, ambient = geometry(model, ns)
-                    if not raw:
-                        raise ValueError(f"{model}: no geometry to bake")
-                    shades.add(ambient)
-
-                    def bind(value):
-                        sprite = _sprite(value, textures)
-                        return "#" + aliases.setdefault(sprite, f"layer_{len(aliases)}")
-
-                    if particle is None and "particle" in textures:
-                        particle = bind("#particle")
-                    try:
-                        elements.extend(_element(el, (x, y), bind) for el in raw)
-                    except ValueError as error:
-                        raise ValueError(f"{model}: {error}") from error
-                if not elements or len(elements) > 128 or len(shades) != 1:
-                    raise ValueError(f"{block}[{selector}]: missing, excessive or inconsistent multipart geometry")
-                textures = {alias: path for path, alias in aliases.items()}
-                if particle is not None:
-                    textures["particle"] = textures[particle[1:]]
-                for sprite in aliases:
-                    owner, texture = sprite.split(":", 1)
-                    if owner == ns:
-                        read(f"assets/{owner}/textures/{texture}.png")
-                if block in local:
-                    states[selector] = local[block]
-                    continue
-                model = f"block/moddedmc/release_layers/{key}/{index}"
-                if layout:
-                    bits, template = layout
-                    mask = sum(1 << i for i, axis in enumerate(bits) if key_values[axis] == "true")
-                    if template:
-                        model = template.format(mask=mask)
-                    masks[block][mask] = f"{ns}:{model}"
-                resource = f"resources/assets/{ns}/models/{model}.json"
-                if resource in outputs:
-                    raise ValueError(f"{block}: generated model path collision {resource}")
-                outputs[resource] = (json.dumps(
-                    dict(ambientocclusion=shades.pop(), textures=textures, elements=elements),
-                    separators=(",", ":"), sort_keys=True) + "\n").encode()
-                states[selector] = f"{ns}:{model}"
+                matches = {i for i, (when, _) in enumerate(rules) if when.items() <= key_values.items()}
+                if not matches:
+                    raise ValueError(f"{block}[{selector}]: missing multipart layers in the release domain")
+                seen |= matches
+                states[selector] = local[block]
             if len(seen) != len(rules):
                 raise ValueError(f"{block}: read all release layers before generating this domain")
-    return release.sha256, blocks, outputs, masks, local, extensions
+        for ns, entries in fallbacks.items():
+            for name in entries:
+                read(f"assets/{ns}/models/{name}.json")
+            path = f"resources/assets/{ns}/moddedmc/block_model_fallbacks.json"
+            outputs[path] = (json.dumps(entries, indent=2, sort_keys=True) + "\n").encode()
+        native = defaultdict(dict)
+        for block, values in extensions.items():
+            ns, key = block.split(":", 1)
+            native[ns][key] = values
+        for ns, entries in native.items():
+            path = f"resources/assets/{ns}/moddedmc/multipart_native.json"
+            outputs[path] = (json.dumps(entries, indent=2, sort_keys=True) + "\n").encode()
+    return release.sha256, blocks, outputs, local, extensions
 
 
 def state_domain(pattern, keys, kind):
@@ -472,11 +364,11 @@ def select(jar, policy, *, expected=None):
         if not isinstance(value, list) or not all(isinstance(k, str) for k in value):
             raise ValueError(f"{pattern}: expected reviewed state selectors")
         patterns[pattern] = value
-    baked = bake_states(jar, multipart, expected) if multipart else None
+    projected = local_states(jar, multipart, expected) if multipart else None
     if patterns:
-        chosen = scan(jar, patterns, baked[0] if baked else expected, ranges=ranges)
-    elif baked:
-        chosen = dict(sha256=baked[0], blocks={}, rules={}, review={})
+        chosen = scan(jar, patterns, projected[0] if projected else expected, ranges=ranges)
+    elif projected:
+        chosen = dict(sha256=projected[0], blocks={}, rules={}, review={})
     else:
         raise ValueError("expected at least one reviewed block model")
     if chosen["review"]:
@@ -508,14 +400,12 @@ def select(jar, policy, *, expected=None):
         chosen["assets"] = sorted(files)
     else:
         chosen["assets"] = []
-    if baked:
-        _, composite, files, masks, local, extensions = baked
+    if projected:
+        _, composite, files, local, extensions = projected
         if composite.keys() & chosen["blocks"].keys():
             raise ValueError("a block cannot use both selector and multipart rules")
         chosen["blocks"] = dict(sorted({**chosen["blocks"], **composite}.items()))
-        chosen["baked_models"] = files
-        chosen["composite"] = composite
-        chosen["masks"] = masks
+        chosen["model_fallbacks"] = files
         chosen["local_multipart"] = local
         chosen["native_extensions"] = extensions
     return chosen
@@ -573,20 +463,16 @@ def summary(chosen):
                   assets=len(chosen.get("assets", [])))
     if "definitions" in chosen:
         result["item_ranges"] = len(chosen["definitions"])
-    if "baked_models" in chosen:
-        result["baked_models"] = len(chosen["baked_models"])
-        if local := chosen.get("local_multipart"):
-            result["local_multipart"] = len(local)
+    if local := chosen.get("local_multipart"):
+        result["local_multipart"] = len(local)
     return result
 
 
 def module(chosen):
-    composite = chosen.get("composite", {})
-    masks = chosen.get("masks", {})
     local = chosen.get("local_multipart", {})
     grouped = defaultdict(list)
     for block, states in chosen["blocks"].items():
-        if block not in composite:
+        if block not in local:
             grouped[tuple(states.items())].append(block)
     lines = ["// Generated by scripts/port_state_models.py from reviewed blockstates."]
     if grouped:
@@ -599,25 +485,6 @@ def module(chosen):
             lines.extend(f'            "{key}" => "{model}",' for key, model in states)
             lines.extend(["            _ => return None,", "        },"])
         lines.extend(["        _ => return None,", "    })", "}"])
-    if composite.keys() - masks.keys() - local.keys():
-        lines.extend(["", "#[rustfmt::skip]",
-                      "pub(crate) fn multipart_model(id: &str, properties: &str) -> Option<&'static str> {",
-                      "    let rows: &[(&str, &str)] = match id {"])
-        for block, rows in sorted(composite.items()):
-            if block not in masks and block not in local:
-                lines.append(f'        "{block}" => &[')
-                lines.extend(f'            ("{props}", "{model}"),' for props, model in rows.items())
-                lines.append("        ],")
-        lines.extend(["        _ => return None,", "    };",
-                      "    rows.iter().find_map(|(selector, model)| {",
-                      "        selector.split(',').all(|wanted| {",
-                      "            let Some((property, _)) = wanted.split_once('=') else { return false; };",
-                      "            let mut matching = properties.split(',').filter(|part| {",
-                      "                part.split_once('=').is_some_and(|(name, _)| name == property)",
-                      "            });",
-                      "            matching.next() == Some(wanted) && matching.next().is_none()",
-                      "        }).then_some(*model)",
-                      "    })", "}"])
     if local:
         lines.extend(["", "pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {",
                       "    Some(match id {"])
@@ -629,17 +496,6 @@ def module(chosen):
                       ") -> Result<(), moddedmc_api::RegistrationError> {"])
         lines.extend(f'    content.set_multipart_model(registry, "{block}")?;' for block in sorted(local))
         lines.extend(["    Ok(())", "}"])
-    getter_names = set()
-    for block, models in sorted(masks.items()):
-        name = block.split(":", 1)[1]
-        if name in getter_names:
-            raise ValueError(f"{block}: duplicate generated multipart mask getter")
-        getter_names.add(name)
-        lines.extend(["", "#[rustfmt::skip]",
-                      f"pub(crate) fn {name}_model(mask: u8) -> Option<&'static str> {{",
-                      f"    const MODELS: [&str; {len(models)}] = ["])
-        lines.extend(f'        "{model}",' for _, model in sorted(models.items()))
-        lines.extend(["    ];", "    MODELS.get(usize::from(mask)).copied()", "}"])
     for axis, (kind, members) in sorted(chosen.get("domains", {}).items()):
         lines.append("")
         if kind == "numeric":
@@ -704,7 +560,7 @@ def main():
         chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
         files = {args.port / OUTPUT: module(chosen)}
         files.update((args.port / name, raw) for name, raw in chosen.get("definitions", {}).items())
-        files.update((args.port / name, raw) for name, raw in chosen.get("baked_models", {}).items())
+        files.update((args.port / name, raw) for name, raw in chosen.get("model_fallbacks", {}).items())
         changes = changed_files(files, {}, args.write)
         if args.write:
             write_files(changes)

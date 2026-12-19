@@ -58,15 +58,7 @@
           "true"
         ]
       },
-      "bits": [
-        "down",
-        "up",
-        "north",
-        "south",
-        "west",
-        "east"
-      ],
-      "path": "block/heat_pipe/native_{mask}"
+      "local": "minecraft:block/iron_block"
     }
   }
 }

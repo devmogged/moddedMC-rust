@@ -351,7 +351,7 @@ pub fn register(
             .zip(&props)
             .map(|(k, properties)| {
                 Some(match k {
-                    Kind::Pipe(mask) => crate::release_models::heat_pipe_model(*mask)?.into(),
+                    Kind::Pipe(_) => crate::release_models::local_multipart_model(PIPE)?.into(),
                     Kind::Heater(_) => crate::release_models::model(HEATER, properties)?.into(),
                     Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
                     Kind::Rod(_, lit) => format!(
@@ -543,6 +543,7 @@ pub fn register(
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[FUEL], offer_fuel)?;
     automation.register_output(registry, FUEL, FUEL_SLOTS as u32, take_fuel)?;
+    crate::release_models::register_local_multipart(content, registry)?;
     Ok(())
 }
 fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {

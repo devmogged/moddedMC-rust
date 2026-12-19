@@ -1,0 +1,17 @@
+{
+  "connector": {
+    "mode": [
+      "passive"
+    ]
+  },
+  "large_connector": {
+    "mode": [
+      "passive"
+    ]
+  },
+  "small_light_connector": {
+    "mode": [
+      "passive"
+    ]
+  }
+}

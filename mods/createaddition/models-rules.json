@@ -36,7 +36,11 @@
         "mode": [
           "passive"
         ]
-      }
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/small/passive"
+      ]
     }
   },
   "createaddition:large_connector": {
@@ -64,7 +68,11 @@
         "mode": [
           "passive"
         ]
-      }
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/large/passive"
+      ]
     }
   },
   "createaddition:small_light_connector": {
@@ -96,7 +104,12 @@
         "mode": [
           "passive"
         ]
-      }
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/small_light/passive",
+        "block/connector/small_light/passive_off"
+      ]
     }
   }
 }

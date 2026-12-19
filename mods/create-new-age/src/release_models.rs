@@ -33,75 +33,19 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
     })
 }
 
-#[rustfmt::skip]
-pub(crate) fn heat_pipe_model(mask: u8) -> Option<&'static str> {
-    const MODELS: [&str; 64] = [
-        "create_new_age:block/heat_pipe/native_0",
-        "create_new_age:block/heat_pipe/native_1",
-        "create_new_age:block/heat_pipe/native_2",
-        "create_new_age:block/heat_pipe/native_3",
-        "create_new_age:block/heat_pipe/native_4",
-        "create_new_age:block/heat_pipe/native_5",
-        "create_new_age:block/heat_pipe/native_6",
-        "create_new_age:block/heat_pipe/native_7",
-        "create_new_age:block/heat_pipe/native_8",
-        "create_new_age:block/heat_pipe/native_9",
-        "create_new_age:block/heat_pipe/native_10",
-        "create_new_age:block/heat_pipe/native_11",
-        "create_new_age:block/heat_pipe/native_12",
-        "create_new_age:block/heat_pipe/native_13",
-        "create_new_age:block/heat_pipe/native_14",
-        "create_new_age:block/heat_pipe/native_15",
-        "create_new_age:block/heat_pipe/native_16",
-        "create_new_age:block/heat_pipe/native_17",
-        "create_new_age:block/heat_pipe/native_18",
-        "create_new_age:block/heat_pipe/native_19",
-        "create_new_age:block/heat_pipe/native_20",
-        "create_new_age:block/heat_pipe/native_21",
-        "create_new_age:block/heat_pipe/native_22",
-        "create_new_age:block/heat_pipe/native_23",
-        "create_new_age:block/heat_pipe/native_24",
-        "create_new_age:block/heat_pipe/native_25",
-        "create_new_age:block/heat_pipe/native_26",
-        "create_new_age:block/heat_pipe/native_27",
-        "create_new_age:block/heat_pipe/native_28",
-        "create_new_age:block/heat_pipe/native_29",
-        "create_new_age:block/heat_pipe/native_30",
-        "create_new_age:block/heat_pipe/native_31",
-        "create_new_age:block/heat_pipe/native_32",
-        "create_new_age:block/heat_pipe/native_33",
-        "create_new_age:block/heat_pipe/native_34",
-        "create_new_age:block/heat_pipe/native_35",
-        "create_new_age:block/heat_pipe/native_36",
-        "create_new_age:block/heat_pipe/native_37",
-        "create_new_age:block/heat_pipe/native_38",
-        "create_new_age:block/heat_pipe/native_39",
-        "create_new_age:block/heat_pipe/native_40",
-        "create_new_age:block/heat_pipe/native_41",
-        "create_new_age:block/heat_pipe/native_42",
-        "create_new_age:block/heat_pipe/native_43",
-        "create_new_age:block/heat_pipe/native_44",
-        "create_new_age:block/heat_pipe/native_45",
-        "create_new_age:block/heat_pipe/native_46",
-        "create_new_age:block/heat_pipe/native_47",
-        "create_new_age:block/heat_pipe/native_48",
-        "create_new_age:block/heat_pipe/native_49",
-        "create_new_age:block/heat_pipe/native_50",
-        "create_new_age:block/heat_pipe/native_51",
-        "create_new_age:block/heat_pipe/native_52",
-        "create_new_age:block/heat_pipe/native_53",
-        "create_new_age:block/heat_pipe/native_54",
-        "create_new_age:block/heat_pipe/native_55",
-        "create_new_age:block/heat_pipe/native_56",
-        "create_new_age:block/heat_pipe/native_57",
-        "create_new_age:block/heat_pipe/native_58",
-        "create_new_age:block/heat_pipe/native_59",
-        "create_new_age:block/heat_pipe/native_60",
-        "create_new_age:block/heat_pipe/native_61",
-        "create_new_age:block/heat_pipe/native_62",
-        "create_new_age:block/heat_pipe/native_63",
-    ];
-    MODELS.get(usize::from(mask)).copied()
+pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "create_new_age:heat_pipe" => "minecraft:block/iron_block",
+        _ => return None,
+    })
+}
+
+pub(crate) fn register_local_multipart(
+    content: moddedmc_api::content::Content,
+    registry: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    content.set_multipart_model(registry, "create_new_age:heat_pipe")?;
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
