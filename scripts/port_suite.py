@@ -245,7 +245,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
         mods = stage / "mods"
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *trial.packages[1:]]:
-            shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+            path = directory / "mods" / f"{name}.mmc"
+            port_recipes.copy_dependency(path, mods / path.name, trial.native_pins.get(name))
         builds = [report["package"]]
         manifests[report["package"]] = project / "Cargo.toml"
 
@@ -278,6 +279,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
 
     capture = inspect_pack if trial.catalog else None
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
+    for name, expected in trial.native_pins.items():
+        port_recipes.check_dependency_pin(stage / "mods" / f"{name}.mmc", expected)
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests,
                              capture=None if trial.checks else capture)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
@@ -288,7 +291,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
         mods = play / "mods"
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *members]:
-            shutil.copyfile(stage / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+            path = stage / "mods" / f"{name}.mmc"
+            port_recipes.copy_dependency(path, mods / path.name, trial.native_pins.get(name))
         port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets, capture=capture)
     if project and not issues:
         custom = port_jar.safe_path(project / "tests/extension.txt")
@@ -296,7 +300,8 @@ def verify(directory, report, trial, args, project=None, *, members=None):
             extra = stage / (stage.name + "-extra")
             extra.mkdir()
             port_recipes.stage_dependencies([stage / "mods" / f"{p}.mmc"
-                                             for p in [*report["dependencies"], *members]], extra, None)
+                                             for p in [*report["dependencies"], *members]], extra, None,
+                                            native_pins=trial.native_pins)
             port_trial.build_and_run(extra, [], custom, args, assets)
     return issues
 
@@ -316,7 +321,7 @@ def checked_issues(directory, report, trial, args, *, members=None):
         return issues
 
 
-def attempt(root, row, pair, args):
+def attempt(root, row, pair, args, *, native_pins=None):
     if isinstance(pair, Exception):
         raise pair
     excluded = {}
@@ -327,7 +332,7 @@ def attempt(root, row, pair, args):
         port_trial.workspace(directory)
         report, trial = port_project.generate(directory, pair, args.dependency, excluded,
                                               installed=args.verify_installed, all_stations=args.all_stations,
-                                              catalog=args.catalog)
+                                              catalog=args.catalog, native_pins=native_pins)
         if "installed" in report:
             row["installed"] = report["installed"]
         port_tags.show_preflight(report)
@@ -430,7 +435,7 @@ def run(args):
             try:
                 if not isinstance(pair, Exception):
                     port_creatures.attach(pair, creatures)
-                attempt(root, row, pair, args)
+                attempt(root, row, pair, args, native_pins=providers.native_pins)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
             fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",

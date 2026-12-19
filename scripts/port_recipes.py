@@ -3,10 +3,12 @@
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import re
 import shutil
 import sys
+import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -391,9 +393,30 @@ pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
 {machine_codec_module(rules)}""".encode()
 
 
-def stage_dependencies(paths, directory, package):
+def check_dependency_pin(path, expected_sha256):
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != expected_sha256:
+            raise ValueError(f"{path.stem}: staged native package differs from the expected SHA-256")
+
+
+def copy_dependency(path, staged, expected_sha256=None):
+    if expected_sha256 is None:
+        shutil.copyfile(path, staged)
+        return
+    # Hash what we copied, not the upstream pathname. A failed copy or pin
+    # must never create a loadable entry in the trial's mods directory.
+    with tempfile.TemporaryDirectory(prefix=".pin-", dir=staged.parent.parent) as tmp:
+        copy = Path(tmp) / staged.name
+        shutil.copyfile(path, copy)
+        check_dependency_pin(copy, expected_sha256)
+        native_manifest(copy)
+        copy.replace(staged)
+
+
+def stage_dependencies(paths, directory, package, *, native_pins=None):
     """Only explicitly supplied native packages may join the generated package."""
     dependencies = {}
+    native_pins = native_pins or {}
     mods = directory / "mods"
     mods.mkdir()
     for path in paths:
@@ -401,10 +424,12 @@ def stage_dependencies(paths, directory, package):
         if path.suffix != ".mmc" or name in dependencies or name == package:
             raise ValueError(f"expected a distinct .mmc dependency, got {path}")
         staged = mods / path.name
-        shutil.copyfile(path, staged)
+        copy_dependency(path, staged, native_pins.get(name))
         dependency = Release(staged)
         native_manifest(staged)
         dependencies[name] = dependency
+    if missing := native_pins.keys() - dependencies.keys():
+        raise ValueError("missing staged native provider: " + ", ".join(sorted(missing)))
     return dependencies
 
 

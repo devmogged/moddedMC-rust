@@ -1,12 +1,19 @@
 """Plain dependency properties never stand in for an unproven consumer holder."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from zipfile import ZipFile
 
 import port_blocks
 import port_effects
+import port_pack
+import port_project
+import port_recipes
+import port_suite
 from port_test_fixture import JavaFixture
 from test_port_neo_block_items import fixture
 
@@ -59,6 +66,7 @@ class PlainDependencyProperties(JavaFixture):
             port_effects.providers([provider], [renamed], plain_pins=[pin])
         renamed.rename(native[0])
         linked = port_effects.providers([provider], native, plain_pins=[pin])
+        self.assertEqual(linked.native_pins, {"demo": native_hash})
         method, = linked.plain_properties
         self.assertEqual(method, ("demo/Provider", "fresh", f"()L{PROPS};"))
         self.assertEqual(linked.plain_properties[method]["native_sha256"], native_hash)
@@ -108,3 +116,94 @@ class PlainDependencyBlock(unittest.TestCase):
         with patch("port_blocks.method_groups", return_value=iter([methods])), patch(
                 "port_factories.discover", return_value=equal_paths):
             self.assertFalse(port_blocks.provider_block_items(object(), release, provider))
+
+
+class PinnedDependencyStaging(unittest.TestCase):
+    def test_same_identity_replacement_after_analysis_is_never_promoted(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        java, native, consumer = (root / path for path in ("demo.jar", "demo.mmc", "consumer.jar"))
+        for path in (java, consumer):
+            with ZipFile(path, "w") as archive:
+                archive.writestr("fabric.mod.json", json.dumps({"id": path.stem}))
+
+        def native_archive(revision):
+            with ZipFile(native, "w") as archive:
+                archive.writestr("mod.json", json.dumps({"id": "demo", "revision": revision}))
+
+        native_archive(1)
+        expected = port_effects.sha256_file(native)
+        effects = port_effects.providers([java], [native], plain_pins=[
+            f"demo:{port_effects.sha256_file(java)}:{expected}"
+        ])
+        releases = port_pack.catalog([{"jar": str(consumer)}], None, effects=effects)
+        _, pair = releases["generated-consumer"]
+
+        def individual(case, paths, pins):
+            port_project.generate(case, pair, paths, native_pins=pins)
+
+        def joint(case, paths, pins):
+            port_pack.generate(case, releases, paths, {}, native_pins=pins)
+
+        def run(kind, revision, paths, pins, success):
+            generate = individual if kind == "single" else joint
+            case = root / f"{kind}-{revision}"
+            case.mkdir()
+            if success:
+                generate(case, paths, pins)
+                staged = list(case.rglob("demo.mmc"))
+                self.assertTrue(staged)
+                for copy in staged:
+                    self.assertEqual(copy.read_bytes(), native.read_bytes())
+            else:
+                with self.assertRaisesRegex(ValueError, success_messages[revision]):
+                    generate(case, paths, pins)
+                self.assertEqual(list(case.rglob("demo.mmc")), [])
+            self.assertEqual(list(case.rglob(".pin-*")), [])
+
+        success_messages = {"changed": "staged native package differs", "missing": "missing staged native provider"}
+        for kind in ("single", "joint"):
+            with self.subTest(kind=kind, revision="original"):
+                run(kind, "original", [native], effects.native_pins, True)
+        native_archive(2)
+        self.assertNotEqual(port_effects.sha256_file(native), expected)
+        for kind in ("single", "joint"):
+            for revision, paths, pins, success in (
+                    ("changed", [native], effects.native_pins, False),
+                    ("missing", [], effects.native_pins, False),
+                    ("unpinned", [native], {}, True)):
+                with self.subTest(kind=kind, revision=revision):
+                    run(kind, revision, paths, pins, success)
+
+    def test_pinned_copy_keeps_existing_verified_bytes_if_recheck_fails(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        old, trial = root / "demo.mmc", root / "trial"
+        trial.mkdir()
+        with ZipFile(old, "w") as archive:
+            archive.writestr("mod.json", '{"id":"demo"}')
+        staged = trial / old.name
+        expected = port_effects.sha256_file(old)
+        port_recipes.copy_dependency(old, staged, expected)
+        with ZipFile(old, "a") as archive:
+            archive.writestr("notes.txt", "updated release")
+        with self.assertRaisesRegex(ValueError, "staged native package differs"):
+            port_recipes.copy_dependency(old, staged, expected)
+        self.assertEqual(port_effects.sha256_file(staged), expected)
+
+    def test_staged_drift_prevents_native_verifier_launch(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        jar, mods = root / "release.jar", root / "mods"
+        mods.mkdir()
+        with ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"consumer"}')
+        staged = mods / "demo.mmc"
+        with ZipFile(staged, "w") as archive:
+            archive.writestr("mod.json", '{"id":"demo"}')
+        pins = {"demo": port_effects.sha256_file(staged)}
+        trial = port_project.Trial(["consumer"], {}, {}, native_pins=pins)
+        report = dict(package="consumer", jar=str(jar), sha256=port_effects.sha256_file(jar), dependencies=pins)
+        with ZipFile(staged, "a") as archive:
+            archive.writestr("notes.txt", "updated release")
+        with patch("port_suite.select_assets"), patch("port_trial.build_and_run") as launch:
+            with self.assertRaisesRegex(ValueError, "staged native package differs"):
+                port_suite.verify(root, report, trial, SimpleNamespace(asset_jar=[]))
+            launch.assert_not_called()
