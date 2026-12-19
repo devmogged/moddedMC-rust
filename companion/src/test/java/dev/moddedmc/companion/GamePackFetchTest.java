@@ -90,6 +90,26 @@ final class GamePackFetchTest {
     }
 
     @Test
+    void aBadObjectDigestIsNotPublishedToTheCache() throws Exception {
+        var good = "{}".getBytes(StandardCharsets.UTF_8);
+        var goodHash = digest(good);
+        byte[] manifest = ("""
+                {"pack_version":"%s","assets":[{"path":"pack.mcmeta","sha256":"%s","size":%d}]}
+                """.formatted(goodHash, goodHash, good.length)).getBytes(StandardCharsets.UTF_8);
+        var manifestHash = digest(manifest);
+        var current = new AtomicReference<GamePackFetch>();
+        current.set(new GamePackFetch(new Object(), wire -> {
+            var r = ByteBuffer.wrap(wire);
+            int id = r.getInt();
+            byte[] body = r.get() == 0 ? manifest : "[]".getBytes(StandardCharsets.UTF_8);
+            current.get().receive(frame(id, body.length, 0, body));
+        }));
+        assertThrows(IOException.class, () -> PackCache.materialize(dir, manifestHash,
+                key -> current.get().fetch(key, TimeUnit.SECONDS.toNanos(2))));
+        assertFalse(java.nio.file.Files.exists(dir.resolve("assets").resolve(goodHash)));
+    }
+
+    @Test
     void disconnectOrUnavailableObjectFailsInsteadOfPublishingCacheData() throws IOException {
         var link = new AtomicReference<GamePackFetch>();
         link.set(new GamePackFetch(new Object(), ignored -> link.get().close()));

@@ -1,0 +1,22 @@
+# Subject: exact moddedMC binary and counter.mmc. One reachable Java port only.
+# Set MODDEDMC_PACK_TRANSPORT=game and advertise an isolated, verified-unreachable HTTP URL.
+# Run once with an empty isolated client cache; the reconnect reuses that same cache.
+seed 4123
+area -4 148 -4 4 154 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+cmd setblock 0 150 0 demo:counter
+client join {"timeout_ms":150000}
+client wait_resource_pack {"timeout_ms":150000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"Counter:"}
+client assert_no_render_errors
+client disconnect
+client reconnect {"timeout_ms":150000}
+client wait_resource_pack {"timeout_ms":150000}
+client assert_no_render_errors
+stop
