@@ -38,11 +38,11 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/11/properties/name","equals":"Side trim: no inheritance (sample slot 7)"}
 client assert_result {"pointer":"/slots/4/count","equals":2}
 client assert_result {"pointer":"/slots/5/count","equals":2}
-client assert_result {"pointer":"/slots/8/item","equals":"sophisticatedstorage:barrel"}
+client assert_result {"pointer":"/slots/8/properties/model","equals":"sophisticatedstorage:barrel"}
 client screenshot {"name":"seven-face-paid-routing"}
 client-step 16 slot_click {"slot":8,"button":0}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:barrel"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/4/count","equals":1}
 client assert_result {"pointer":"/slots/5/count","equals":1}
