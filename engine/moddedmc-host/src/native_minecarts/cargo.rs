@@ -185,8 +185,9 @@ fn settle_owned(
 ) -> Option<()> {
     let owners = OWNERS.snapshot()?;
     let owner = owners.iter().find(|owner| owner.archive == archive.key)?;
+    let gate = world.try_entity_checkpoint()?;
     let actor = cart.get_entity();
-    let _mutation = actor.try_checkpoint_mutation()?;
+    let mutation = actor.try_checkpoint_mutation()?;
     if !actor.is_alive()
         || actor.is_removed()
         || cart.minecart_type() != MinecartType::Rideable
@@ -233,7 +234,20 @@ fn settle_owned(
     if edit.before.is_none() || edit.before == edit.after {
         return None;
     }
-    block::settle_break_output(world, &cells, Some(edit), &[]).ok()
+    let changes = block::settle_mounted_cargo(
+        world,
+        &gate,
+        &cells,
+        edit,
+        action == abi::NATIVE_CART_CAPTURE,
+    )
+    .ok()?;
+    drop(mutation);
+    drop(gate);
+    for change in changes {
+        change.publish(world);
+    }
+    Some(())
 }
 
 pub unsafe extern "C" fn settle(
