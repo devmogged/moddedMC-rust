@@ -304,14 +304,17 @@ impl Schedule {
         self.waited_ticks(now).saturating_mul(2).clamp(25, 200)
     }
 
-    fn waited_ticks(&self, now: Option<i64>) -> u16 {
+    fn wait_age(&self, now: Option<i64>, subticks: u8) -> u64 {
         match (self.signal_wait_started_at, now) {
             (Some(start), Some(now)) => {
-                u16::try_from(now.saturating_sub(start).saturating_add(1).clamp(0, 20_000))
-                    .unwrap_or(0)
+                u64::try_from(now.saturating_sub(start).saturating_add(1)).unwrap_or(0)
             }
-            _ => self.signal_wait_seconds.saturating_mul(20),
+            _ => u64::from(self.signal_wait_seconds) * 20 + u64::from(subticks),
         }
+    }
+
+    fn waited_ticks(&self, now: Option<i64>) -> u16 {
+        self.wait_age(now, 0).min(20_000) as u16
     }
 
     pub(super) fn clear_signal_wait(&mut self) -> bool {
@@ -1675,6 +1678,7 @@ pub(super) struct ScheduleRunner {
     retry_at: u64,
     mail_retry_at: u64,
     named_retry_at: u64,
+    reconsider_instruction: bool,
     transit_ticks: i32,
     started_distance: f64,
     distance_to_signal: Option<f64>,
@@ -1709,8 +1713,8 @@ impl ScheduleRunner {
         self.speed
     }
 
-    /// Resolve Catnip station-name filters only while entering the leg.
-    /// The chosen station identity is saved with the train before continuing.
+    /// Resolve the station once on departure, or on the released cross-signal retry.
+    /// A failed retry leaves the previously selected station and route in place.
     pub(super) fn prepare_named(
         &mut self,
         world: World<'_>,
@@ -1730,7 +1734,11 @@ impl ScheduleRunner {
         let Some(named) = &schedule.named else {
             return false;
         };
-        if named.arrived || named.destination.is_some() || time < self.named_retry_at {
+        let reconsider = std::mem::take(&mut self.reconsider_instruction);
+        if named.arrived
+            || (named.destination.is_some() && !reconsider)
+            || time < self.named_retry_at
+        {
             return false;
         }
         self.named_retry_at = time.saturating_add(RETRY_TICKS);
@@ -1763,8 +1771,7 @@ impl ScheduleRunner {
         true
     }
 
-    /// Resolve a package instruction only at the start of that instruction.
-    /// Once selected, the destination remains persisted through the journey.
+    /// Mail uses the same cross-signal retry; the paid contents are not moved by a search.
     pub(super) fn prepare_mail(
         &mut self,
         world: World<'_>,
@@ -1781,13 +1788,13 @@ impl ScheduleRunner {
         }) else {
             return false;
         };
-        let Some(mail) = schedule
-            .mail
-            .as_ref()
-            .filter(|mail| mail.destination.is_none())
-        else {
+        let Some(mail) = schedule.mail.as_ref() else {
             return false;
         };
+        let reconsider = std::mem::take(&mut self.reconsider_instruction);
+        if mail.destination.is_some() && !reconsider {
+            return false;
+        }
         if time < self.mail_retry_at {
             return false;
         }
@@ -1800,6 +1807,9 @@ impl ScheduleRunner {
         let Some(graph) = train.graph(network) else {
             return false;
         };
+        if train.end_wheel(true).is_none() {
+            return false;
+        }
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
             return false;
         };
@@ -2147,6 +2157,21 @@ impl ScheduleRunner {
             parked.clock,
             &mut self.signal_wait_subticks,
         );
+        if waiting_at_signal
+            && approach.waiting_cross
+            && schedule.reserved_signals.is_empty()
+            && schedule.wait_age(parked.clock, self.signal_wait_subticks) % 100 == 50
+        {
+            if schedule.named.is_some() || schedule.mail.is_some() {
+                self.reconsider_instruction = true;
+            } else {
+                // A fixed ticket may choose a different path, never a different stop.
+                self.route = None;
+                self.retry_at = 0;
+            }
+            self.speed = 0.0;
+            return (released || fuel_changed || wait_changed, false);
+        }
         if step == 0.0 {
             self.speed = 0.0;
             return (released || fuel_changed || wait_changed, false);

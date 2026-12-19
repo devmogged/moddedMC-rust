@@ -563,6 +563,7 @@ pub(super) struct SignalPlan<'a> {
 pub(super) struct ScheduledApproach<'a> {
     pub block: Option<f64>,
     pub forced_boundary: Option<&'a Selection>,
+    pub waiting_cross: bool,
     pub reserve: Vec<Selection>,
 }
 
@@ -879,6 +880,8 @@ impl<'a> SignalPlan<'a> {
                 }
                 if self.section_closed(graph_index, index, Some(train)) {
                     result.block = chain_entry.or(Some(distance));
+                    result.waiting_cross =
+                        chain_entry.is_some() || signals.chained[index].is_some();
                     result.forced_boundary =
                         signals.powered[index].then_some(&signals.targets[index]);
                     return result;

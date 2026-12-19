@@ -2,7 +2,7 @@
 # wildcard takes the farther clear fork without adding redstone power or
 # pretending that this disconnected train has any wheel on its route.
 seed 12345
-area -16 149 -14 11 159 7
+area -16 149 -52 11 159 7
 gamerules deterministic
 start
 bot join Builder
@@ -16,7 +16,9 @@ expect \bcross_signal_room_loaded$
 cmd fill -16 151 -14 11 157 7 minecraft:air
 cmd fill -16 150 -14 11 150 7 minecraft:stone
 cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
-cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
+cmd forceload add -16 -52 11 7
+cmd fill -12 150 -50 -10 150 -15 minecraft:stone
+cmd fill -12 151 -50 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
 tick 20
 cmd railway -4 151 1
 expect Create railway: Graphs=2
@@ -41,13 +43,13 @@ tick 10
 bot Builder use -8 150 2
 cmd station -8 151 2
 expect Track Station targets -9 151 1 Connected
-cmd tp Builder -9.5 152 -8.5 180 35
+cmd tp Builder -9.5 152 -38.5 180 35
 tick 15
-bot Builder use -12 151 -10
+bot Builder use -12 151 -40
 tick 10
-bot Builder use -10 150 -10
-cmd station -10 151 -10
-expect Track Station targets -12 151 -10 Connected
+bot Builder use -10 150 -40
+cmd station -10 151 -40
+expect Track Station targets -12 151 -40 Connected
 cmd fill -7 151 -9 -7 151 0 create:track[shape=zo,turn=false,waterlogged=false]
 cmd fill -7 151 2 -7 151 7 create:track[shape=zo,turn=false,waterlogged=false]
 cmd setblock -7 151 1 create:track[shape=cr_o,turn=false,waterlogged=false]
@@ -102,6 +104,29 @@ expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 cmd trainsignal -5 151 3
 expect Train Signal targets -6 151 1 Entry Red Powered=false$
+# A cross signal guards the fork itself, before the train has chosen a rail.
+cmd item replace entity Builder weapon.mainhand with create:track_signal 2
+cmd tp Builder -0.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use -1 151 1
+tick 10
+bot Builder use -1 150 3
+tick 10
+cmd tp Builder -9.5 152 -8.5 180 35
+bot Builder await-teleport
+bot Builder use -12 151 -10
+tick 10
+bot Builder use -10 150 -10
+tick 10
+cmd trainsignal -10 151 -10
+expect Train Signal targets -12 151 -10 Entry Green Powered=false$
+cmd item replace entity Builder weapon.mainhand with create:wrench
+cmd tp Builder -0.5 152 4.5 180 35
+bot Builder await-teleport
+bot Builder use -1 151 3
+tick 10
+cmd trainsignal -1 151 3
+expect Train Signal targets -1 151 1 Cross Yellow Powered=false$
 cmd item replace entity Builder weapon.mainhand with create:track_station
 cmd tp Builder 3.5 152 -0.5 90 35
 tick 15
@@ -156,8 +181,8 @@ client screen_key {"key":"enter"}
 tick 8
 cmd station -8 151 2
 expect ^Fork Near targets
-client camera {"pos":[-8.5,151,-9.5],"yaw":90,"pitch":35}
-client look_at {"pos":[-9.5,151.5,-9.5]}
+client camera {"pos":[-8.5,151,-39.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-9.5,151.5,-39.5]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Door Control"}
@@ -167,7 +192,7 @@ client assert_result {"pointer":"/title","equals":"Train Name"}
 client type_text {"text":"Fork Far"}
 client screen_key {"key":"enter"}
 tick 8
-cmd station -10 151 -10
+cmd station -10 151 -40
 expect ^Fork Far targets
 cmd item replace entity TestClient hotbar.0 with create:schedule 1
 client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
@@ -184,26 +209,29 @@ client look_at {"pos":[3.5,151.5,2.5]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:schedule 0
 expect No items were found
-tick 280
-cmd station -10 151 -10
-expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
+# Initially +25 is cheaper than the long clear bypass. The train really
+# stops on the approach; there is no redstone power and nobody drives it.
+tick 24
+cmd station 3 151 2
+expect ^Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd station -10 151 -40
+expect ^Fork Far targets .*Connected at [0-9.]+/[0-9.]+$
 cmd station -8 151 2
 expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
-cmd trainsignal -5 151 3
-expect Train Signal targets -6 151 1 Entry Red Powered=false$
-cmd station -6 151 0
-expect Docked Carriages=1 WheelPoints=2$
-client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
-client wait_chunks
-client look_at {"pos":[-11.5,152.5,-9.5]}
-client screenshot {"name":"busy-crossing-clear-fork-arrival"}
+cmd trainsignal -1 151 3
+expect Train Signal targets -1 151 1 Cross Yellow Powered=false$
+cmd execute if entity @e[type=minecraft:item_display,x=-0.35,y=150.5,z=1,dx=1.85,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say stopped_on_approach
+expect \bstopped_on_approach$
+client camera {"pos":[3.5,151,4.5],"yaw":120,"pitch":0}
+client look_at {"pos":[0.5,152.5,1.5]}
+client screenshot {"name":"paid-train-held-before-occupied-fork"}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-tick 100
-cmd station -10 151 -10
+tick 520
+cmd station -10 151 -40
 expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
 cmd trainsignal -5 151 3
 expect Train Signal targets -6 151 1 Entry Red Powered=false$
@@ -211,7 +239,7 @@ cmd station -6 151 0
 expect Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
 client wait_chunks
-client look_at {"pos":[-11.5,152.5,-9.5]}
+client look_at {"pos":[-11.5,152.5,-39.5]}
 client screenshot {"name":"busy-crossing-clear-fork-after-reconnect"}
 
 client assert_no_render_errors

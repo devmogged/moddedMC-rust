@@ -4,47 +4,7 @@ mods target/mods/create.mmc
 start
 botstart tester
 steps create-train-fork-stations
-cmd fill 2441 100 2439 2441 100 2448 create:track[shape=zo,turn=false,waterlogged=false]
-cmd fill 2441 100 2450 2441 100 2455 create:track[shape=zo,turn=false,waterlogged=false]
-cmd setblock 2441 100 2449 create:track[shape=cr_o,turn=false,waterlogged=false]
-await-cmd 12 Create railway: Graphs=2 .* Curves=1$ && railway 2441 100 2449
-cmd item replace entity tester weapon.mainhand with create:track_signal
-cmd tp tester 2442.5 101 2447.5 90 35
-await 8 \[bot\] teleported to .*2442\.5.*2447\.5
-bot use 2442 100 2449
-wait 0.5
-bot use 2443 99 2451
-await-cmd 8 Train Signal targets 2442 100 2449 Entry Green Powered=false$ && trainsignal 2443 100 2451
-cmd item replace entity tester weapon.mainhand with create:track_station
-cmd tp tester 2443.5 101 2448.5 180 35
-wait 0.6
-bot use 2441 100 2446
-wait 0.5
-bot use 2442 99 2448
-await-cmd 10 Track Station targets 2441 100 2446 Connected && station 2442 100 2448
-cmd tp tester 2443.7 101 2448.5 90 35
-wait 0.5
-cmd item replace entity tester weapon.mainhand with minecraft:air
-bot use 2442 100 2448
-await-cmd 8 Assembling$ && station 2442 100 2448
-cmd item replace entity tester weapon.mainhand with create:railway_casing
-wait 0.5
-bot use 2441 100 2447
-await-cmd 8 ^Test passed$ && execute if block 2441 101 2447 create:small_bogey[axis=z]
-cmd setblock 2441 102 2447 create:controls[facing=south,open=false,waterlogged=false]
-cmd item replace entity tester weapon.mainhand with create:super_glue
-wait 0.5
-bot use 2441 101 2447 east
-wait 0.5
-bot use 2441 102 2447 east
-await-cmd 8 \bdiamond_north_train_glued$ && execute if entity @e[type=minecraft:marker,x=2441.5,y=101,z=2447.5,distance=..0.25] run say diamond_north_train_glued
-cmd item replace entity tester weapon.mainhand with minecraft:air
-bot input sneak
-wait 0.5
-bot use 2442 100 2448
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2442 100 2448
-bot input none
-await-cmd 10 Train Signal targets 2442 100 2449 Entry Red Powered=false$ && trainsignal 2443 100 2451
+steps create-train-perpendicular-freight
 steps create-train-fork-service
 await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
 await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
