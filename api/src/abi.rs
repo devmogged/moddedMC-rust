@@ -11290,6 +11290,63 @@ const _: () = {
     );
 };
 
+/// Opt-in native structure floors prepared from immutable, bounded pre-Features terrain.
+pub const WORLDGEN_PREPARED_FLOORS: &str = "moddedmc:worldgen_prepared_floors";
+
+/// Borrowed inputs to a read-only procedural structure floor plan.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ProceduralFloorContext {
+    pub seed: u64,
+    pub bounds: [Pos; 2],
+    pub tag: u64,
+    pub payload: Str,
+}
+
+/// Resolve absolute floor Y, or return i32::MIN to skip the whole piece.
+pub type PrepareProceduralFloorFn =
+    unsafe extern "C" fn(*mut c_void, ProceduralFloorContext) -> i32;
+
+/// Preparatory structure callbacks without the authority to write any chunk.
+#[repr(C)]
+pub struct WorldgenPreparedFloorsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+        PrepareProceduralFloorFn,
+    ) -> i32,
+    pub add_piece: unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str) -> bool,
+    pub sample: unsafe extern "C" fn(*mut c_void, Pos, *mut StructureTerrainCell) -> bool,
+    pub ocean_floor: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+    pub register_raw_terrain: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+    ) -> i32,
+    pub add_piece_after_raw:
+        unsafe extern "C" fn(*mut c_void, Pos, Pos, i32, i32, u16, Str, Str) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register) == word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, sample) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, ocean_floor) == 4 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, next_int) == 5 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, register_raw_terrain) == 6 * word);
+    assert!(std::mem::offset_of!(WorldgenPreparedFloorsV1, add_piece_after_raw) == 7 * word);
+    assert!(size_of::<WorldgenPreparedFloorsV1>() == 8 * word);
+};
+
 /// Seeded chests in local coordinates of newly generated structure pieces.
 pub const WORLDGEN_PIECE_CHESTS: &str = "moddedmc:worldgen_piece_chests";
 

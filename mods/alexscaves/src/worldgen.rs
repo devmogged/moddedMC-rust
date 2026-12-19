@@ -13,6 +13,7 @@ mod noise;
 mod noise_tables;
 mod ocean_trench;
 mod primordial_features;
+mod soda_bottle;
 mod templates;
 pub(crate) mod tesla_bulbs;
 
