@@ -26,6 +26,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -45,7 +46,7 @@ public final class LogicalBlockShapes {
     private static final int RUN_BYTES = 8;
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
-    record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision) {}
+    record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision, boolean minesAsChest) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers, Set<Integer> fixedTripwire) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of());
     }
@@ -198,6 +199,18 @@ public final class LogicalBlockShapes {
         return shape != null && shape.carrier == state;
     }
 
+    private static boolean chestCarrier(BlockState state) {
+        return state.is(Blocks.TRIPWIRE) || state.is(Blocks.SCULK_SENSOR) || state.is(Blocks.CALIBRATED_SCULK_SENSOR);
+    }
+
+    public static boolean minesAsChest(BlockGetter world, BlockPos pos, BlockState carrier) {
+        if (!chestCarrier(carrier) || !(world instanceof ClientLevel client) || client != level
+                || !client.hasChunkAt(pos) || client.getBlockState(pos) != carrier) return false;
+        Integer id = stateId(world, pos);
+        var shape = id == null ? null : Companion.logicalShape(id);
+        return shape != null && shape.minesAsChest && shape.carrier == carrier;
+    }
+
     static Integer stateId(BlockGetter world, BlockPos pos) {
         var current = level;
         // Movement queries can pass the loaded chunk directly.
@@ -244,6 +257,15 @@ public final class LogicalBlockShapes {
                 pairs[i] = new ShapePair(boxes(definition.getAsJsonArray("outline")),
                         boxes(definition.getAsJsonArray("collision")));
             }
+            var mining = new HashSet<Integer>();
+            if (catalog.has("chest_mining")) {
+                var ids = catalog.getAsJsonArray("chest_mining");
+                if (ids.size() > entries.size()) throw new IOException("Too many logical mining states");
+                for (var value : ids) {
+                    int id = value.getAsBigDecimal().intValueExact();
+                    if (id <= 0 || !mining.add(id)) throw new IOException("Invalid logical mining state");
+                }
+            }
             var result = new HashMap<Integer, Shape>();
             for (var indexed : entries.entrySet()) {
                 int id = Integer.parseInt(indexed.getKey());
@@ -257,8 +279,11 @@ public final class LogicalBlockShapes {
                     throw new IOException("Invalid logical shape identity");
                 }
                 var shape = pairs[shapeIndex];
-                result.put(id, new Shape(carrier, shape.outline, shape.collision));
+                boolean minesAsChest = mining.remove(id);
+                if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
+                result.put(id, new Shape(carrier, shape.outline, shape.collision, minesAsChest));
             }
+            if (!mining.isEmpty()) throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
                 var entriesToHide = catalog.getAsJsonObject("hidden_carriers");
