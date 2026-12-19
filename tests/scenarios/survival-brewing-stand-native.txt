@@ -23,22 +23,19 @@ cmd tick freeze
 cmd tick sprint 410
 await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tick unfreeze
-cmd data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
-expect block data: "minecraft:awkward"$
+await-cmd 12 block data: "minecraft:awkward"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
 bot inventory-click 35 shift-left
 cmd tick freeze
 cmd tick sprint 410
 await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tick unfreeze
-cmd data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
-expect block data: "minecraft:fire_resistance"$
+await-cmd 12 block data: "minecraft:fire_resistance"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
 bot inventory-click 36 shift-left
 cmd tick freeze
 cmd tick sprint 410
 await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tick unfreeze
-cmd data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
-expect block data: "minecraft:long_fire_resistance"$
+await-cmd 12 block data: "minecraft:long_fire_resistance"$ && data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
 bot expect slot 0 minecraft:potion 1
 bot inventory-click 0 left
 wait 0.5
@@ -50,6 +47,5 @@ bot look 0 -70
 bot use-item main
 wait 3
 bot expect slot 36 minecraft:glass_bottle 1
-cmd execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:fire_resistance"}]}]
-expect Test passed
+await-cmd 12 ^Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:fire_resistance"}]}]
 stop

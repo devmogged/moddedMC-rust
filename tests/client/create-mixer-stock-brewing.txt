@@ -30,8 +30,14 @@ cmd clear TestClient minecraft:bucket 0
 expect Found 1 matching item
 cmd data get block 4 149 2 InputTanks[0].TankContent.Fluid.amount
 expect block data: 1000$
-cmd summon minecraft:item 4.5 150.6 2.5 {Item:{id:"minecraft:nether_wart",count:1},PickupDelay:32767s}
+cmd item replace entity TestClient hotbar.8 with minecraft:nether_wart
+cmd tp TestClient 4.5 151 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 150 0.5 0 45
 tick 20
+cmd clear TestClient minecraft:nether_wart 0
+expect No items were found
+client look_at {"pos":[4.5,149.6,2.5]}
 cmd kinetics 3 150 2 128
 tick 200
 client-step 20 wait_ticks {"ticks":20}

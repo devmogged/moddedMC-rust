@@ -45,5 +45,20 @@ await-cmd 30 block data: 1000$ && data get block 1027 104 1026 OutputTanks[0].Ta
 cmd item replace entity tester weapon.mainhand with minecraft:glass_bottle
 bot use 1027 104 1026
 await-cmd 12 \bmixer_bottled_paid_awkward$ && execute if entity @a[name=tester,nbt={Inventory:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}]}] if data block 1027 104 1026 {OutputTanks:[{TankContent:{Fluid:{id:"create:potion",amount:750}}}]} run say mixer_bottled_paid_awkward
+# Make sure a later brew pays its stock result into an enabled lower outlet.
+cmd setblock 1028 103 1026 create:basin
+await-cmd 18 ^Test passed && execute if block 1027 104 1026 create:basin[facing=east] if data block 1028 103 1026 InputTanks[0].TankContent.Fluid{id:"create:potion",amount:750} unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid
+# Empty the receiving vessel before the second brew.
+cmd data remove block 1028 103 1026 InputTanks[0].TankContent.Fluid
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+bot use 1027 104 1026
+await-cmd 12 block data: 1000$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+cmd item replace entity tester weapon.mainhand with minecraft:nether_wart
+cmd tp tester 1027.5 105 1026.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 1029.5 104 1026.5 90 35
+await-cmd 20 ^Test passed && execute if data block 1028 103 1026 InputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"},"create:potion_fluid_bottle_type":"regular"}} unless data block 1027 104 1026 InputTanks[0].TankContent.Fluid unless data block 1027 104 1026 InputItems.Items[0] unless data block 1027 104 1026 FluidOverflow[0] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 stop
