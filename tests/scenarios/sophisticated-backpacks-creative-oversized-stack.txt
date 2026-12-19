@@ -1,0 +1,84 @@
+# Creative placement copies one oversized stack into independent placed and held bags.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 2992 2992 3007 3007
+await-cmd 20 ^Test passed && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd tp tester 3005.5 300 3007.5 180 30
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:stack_upgrade_tier_4
+cmd item replace entity tester hotbar.3 with minecraft:diamond 64
+cmd item replace entity tester hotbar.4 with minecraft:diamond 64
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:64}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1
+wait 0.4
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 expect inventory ok slot 0 diamond 64
+wait 0.3
+bot inventory-click 85 shift-left
+bot expect inventory-within 10 slot 85 minecraft:air 0
+await 12 expect inventory ok slot 85 air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0
+bot inventory-close
+await-cmd 8 No items were found && clear tester minecraft:diamond 0
+# Creative must leave the held original and place an independent copy.
+cmd gamemode creative tester
+bot input sneak
+wait 0.4
+bot place 3005 299 3005 up
+await-cmd 8 ^Test passed && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}]
+bot input none
+cmd gamemode survival tester
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3005.5 300 3007.5 180 30
+await-cmd 10 ^Test passed && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}]
+# The wire view caps a displayed stack at 64. Withdraw the whole slot and count the actual items.
+bot use 3005 300 3005 south
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await-cmd 8 Found 128 matching item && clear tester minecraft:diamond 0
+# Emptying the placed copy must not alter the held original.
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await-cmd 8 Found 256 matching item && clear tester minecraft:diamond 0
+reject-log (?i)panicked|failed to register|clicked invalid slot|\[bot\] error
+bot quit
+stop
