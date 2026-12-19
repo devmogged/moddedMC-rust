@@ -109,7 +109,8 @@ impl ItemData {
                 && (data.following.is_empty() || data.station.is_some())
                 && (data.cycle_choice.is_none()
                     || data.station.is_some()
-                    || data.station_filter.is_some())
+                    || data.station_filter.is_some()
+                    || (data.program.is_none() && data.saved_progress.is_none()))
                 && (data.saved_progress.is_none()
                     || data.station.is_some()
                     || data.station_filter.is_some())
@@ -225,9 +226,6 @@ impl ItemData {
             self.station = Some(destination);
             self.following.clear();
             self.saved_progress = None;
-            if self.cycle_choice == Some(true) {
-                self.cycle_choice = None;
-            }
             self.instructions.clear();
             self.stop_waits.clear();
         }
@@ -311,12 +309,21 @@ pub(crate) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
         context.action_bar("Hold one Train Schedule to edit it");
         return ItemUseResult::Handled;
     }
-    let mut data = context
-        .stack
-        .data()
-        .as_deref()
-        .and_then(ItemData::decode)
-        .unwrap_or_default();
+    let payload = context.stack.data();
+    let mut data = if let Some(payload) = payload.as_deref() {
+        let Some(data) = ItemData::decode(payload) else {
+            context.action_bar("The Train Schedule could not be read");
+            return ItemUseResult::Handled;
+        };
+        data
+    } else {
+        // The release's fresh Schedule starts cyclic. Old serialized items
+        // without an explicit choice still use their original behavior.
+        ItemData {
+            cycle_choice: Some(true),
+            ..ItemData::default()
+        }
+    };
     data.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let Ok(expected) = fastnbt::to_bytes(&data) else {
         return ItemUseResult::Handled;
@@ -826,7 +833,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         if data.station_filter.replace(filter.to_owned()).is_none() {
             data.stop_waits.clear();
-            data.cycle_choice = None;
             data.saved_progress = None;
         }
         data.program = None;
@@ -859,10 +865,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     } else if matches!(op, "repeat" | "one_shot") {
         if (data.station.is_none() && data.station_filter.is_none()) || data.append {
             player.action_bar("Finish selecting the destination first");
-            return;
-        }
-        if op == "repeat" && data.station_filter.is_none() && data.following.is_empty() {
-            player.action_bar("Add at least two destinations before repeating the itinerary");
             return;
         }
         data.cycle_choice = Some(op == "repeat");
