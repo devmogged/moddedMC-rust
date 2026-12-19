@@ -20,7 +20,7 @@ cmd fill 3528 97 3533 3528 97 3534 minecraft:stone
 client join
 cmd gamemode creative TestClient
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[3533.5,112,3533.5],"yaw":150,"pitch":40}
+cmd tp TestClient 3533.5 112 3533.5 150 40
 client wait_chunks
 cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd effect give TestClient minecraft:water_breathing 120 0 true

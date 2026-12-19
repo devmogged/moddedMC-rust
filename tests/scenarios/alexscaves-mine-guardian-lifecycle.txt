@@ -87,6 +87,9 @@ cmd setblock 3527 105 3530 minecraft:water[level=0]
 cmd setblock 3527 104 3530 minecraft:water[level=0]
 await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},x=3527,y=95,z=3529,dx=4,dy=8,dz=4]
+# Wait for the new tethered mob to begin a real scan before aiming at its
+# current height, rather than the higher spot where its egg just spawned.
+await 25 \[bot\] entity sound: alexscaves:mine_guardian_scan
 cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp observer ~ ~ ~3.5
 cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
 cmd gamemode survival observer
