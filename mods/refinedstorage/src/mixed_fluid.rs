@@ -124,16 +124,29 @@ impl<'w> Sided<'w> {
     ) -> bool {
         let Endpoint { pos, face } = self.endpoint;
         let quote = |amount| self.quote(resource, amount, into_digital);
+        let prepare = |amount| {
+            let receipts = notify.map(|net| {
+                crate::fluid_processing::FluidReceipts::plan(self.world, net, resource, amount)
+            });
+            let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
+            let (edits, moved, stored) = self.prepare(digital, resource, unclaimed, into_digital);
+            (edits, moved + (amount - unclaimed), stored, receipts)
+        };
         let available = quote(limit);
-        let (mut edits, mut moved, mut stored) =
-            self.prepare(digital, resource, available, into_digital);
+        if available == 0 {
+            return false;
+        }
+        let (mut edits, mut moved, mut stored, mut receipts) = prepare(available);
         if moved == 0 {
             return false;
         }
         if moved != available {
             let exact = quote(moved);
             if exact != moved {
-                (edits, moved, stored) = self.prepare(digital, resource, exact, into_digital);
+                if exact == 0 {
+                    return false;
+                }
+                (edits, moved, stored, receipts) = prepare(exact);
                 if moved == 0 || moved != exact {
                     return false;
                 }
@@ -146,17 +159,11 @@ impl<'w> Sided<'w> {
         } else {
             return false;
         };
-        if let Some(net) = notify {
+        if let Some(receipts) = receipts {
             let room = MAX_MULTI_ENTITY_CAS_PARTICIPANTS
                 - usize::from(self.provider.is_some())
                 - edits.len();
-            let Some(task_edits) = crate::fluid_processing::prepare_returns(
-                self.world,
-                net,
-                resource,
-                u64::from(stored),
-                room,
-            ) else {
+            let Some(task_edits) = receipts.finish(stored, room) else {
                 return false;
             };
             edits.extend(task_edits);

@@ -37,10 +37,34 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
     if !uses_fluid(task) {
         return true;
     }
-    matches!(&task.patterns[..], [pattern]
-        if pattern.root && pattern.layout.external
-        && pattern.layout.ingredients.iter().any(|ingredient|
-            matches!(&ingredient.inputs[..], [Resource::Fluid(_)])))
+    let supported = |pattern: &crate::task::TaskPattern<Resource>| {
+        pattern.layout.external
+            && pattern
+                .layout
+                .ingredients
+                .iter()
+                .any(|ingredient| matches!(&ingredient.inputs[..], [Resource::Fluid(_)]))
+    };
+    match &task.patterns[..] {
+        [root] => root.root && supported(root),
+        [first, second] if first.root != second.root && supported(first) && supported(second) => {
+            let (root, child) = if first.root {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            // The staged single-operation executor handles two external
+            // providers joined by an exact typed intermediate, not arbitrary
+            // fluid task trees or intermediate item receipts.
+            child.layout.outputs.iter().any(|(resource, _)| {
+                matches!(resource, Resource::Fluid(_))
+                    && root.layout.ingredients.iter().any(
+                        |ingredient| matches!(&ingredient.inputs[..], [input] if input == resource),
+                    )
+            })
+        }
+        _ => false,
+    }
 }
 
 struct Cell {
@@ -365,51 +389,103 @@ pub(crate) fn tick(
     }
 }
 
-/// Stage completed root output credits with the real provider debit and
-/// digital receipt. The insertion's voided share is never offered to a task.
-pub(crate) fn prepare_returns(
-    world: World<'_>,
-    net: &network::Network,
-    fluid: &crate::fluid_storage::Resource,
-    mut stored: u64,
-    room: usize,
-) -> Option<Vec<crate::fluid_storage::BucketCell>> {
-    let mut edits = Vec::new();
-    if stored == 0 {
-        return Some(edits);
-    }
-    let resource = Resource::Fluid(fluid.clone());
-    for site in crate::autocrafters(net) {
-        let Some(before) = world.entity_snapshot(site) else {
-            continue;
-        };
-        let Ok(mut root) = fastnbt::from_bytes(&before.nbt) else {
-            continue;
-        };
-        let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
-            continue;
-        };
-        let initial = stored;
-        for task in &mut state.tasks {
-            stored -= task.after_insert(&resource, stored);
-            if stored == 0 {
+struct PendingReceipt {
+    pos: Pos,
+    before: EntitySnapshot,
+    snapshot: crate::settings::Compound,
+    state: autocrafting::Autocrafter,
+    changed: bool,
+}
+
+/// Before storage, the released task may keep a dispatched child's output as
+/// its own intermediate. After storage, only actually stored stock may credit
+/// a root. Both phases are just plans until the same provider debit commits.
+pub(crate) struct FluidReceipts {
+    resource: Resource,
+    unclaimed: u32,
+    cells: Vec<PendingReceipt>,
+}
+
+impl FluidReceipts {
+    pub(crate) fn plan(
+        world: World<'_>,
+        net: &network::Network,
+        fluid: &crate::fluid_storage::Resource,
+        amount: u32,
+    ) -> Self {
+        let resource = Resource::Fluid(fluid.clone());
+        let mut unclaimed = u64::from(amount);
+        let mut cells = Vec::new();
+        for site in crate::autocrafters(net) {
+            let Some(before) = world.entity_snapshot(site) else {
+                continue;
+            };
+            let Ok(root) = fastnbt::from_bytes(&before.nbt) else {
+                continue;
+            };
+            let Some(mut state) = autocrafting::Autocrafter::decode(&root) else {
+                continue;
+            };
+            if !state.tasks.iter().any(uses_fluid) {
+                continue;
+            }
+            let initial = unclaimed;
+            for task in &mut state.tasks {
+                unclaimed -= task.before_insert(&resource, unclaimed);
+                if unclaimed == 0 {
+                    break;
+                }
+            }
+            cells.push(PendingReceipt {
+                pos: site,
+                before,
+                snapshot: root,
+                state,
+                changed: initial != unclaimed,
+            });
+            if unclaimed == 0 {
                 break;
             }
         }
-        if stored != initial {
+        Self {
+            resource,
+            unclaimed: unclaimed as u32,
+            cells,
+        }
+    }
+
+    pub(crate) fn unclaimed(&self) -> u32 {
+        self.unclaimed
+    }
+
+    pub(crate) fn finish(
+        self,
+        stored: u32,
+        room: usize,
+    ) -> Option<Vec<crate::fluid_storage::BucketCell>> {
+        let mut stored = u64::from(stored);
+        let mut edits = Vec::new();
+        for mut cell in self.cells {
+            let initial = stored;
+            for task in &mut cell.state.tasks {
+                stored -= task.after_insert(&self.resource, stored);
+                if stored == 0 {
+                    break;
+                }
+            }
+            if !cell.changed && initial == stored {
+                continue;
+            }
             if edits.len() == room {
                 return None;
             }
-            state.encode(&mut root)?;
+            cell.state.encode(&mut cell.snapshot)?;
             edits.push(crate::fluid_storage::BucketCell {
-                site,
-                before,
-                replacement: fastnbt::to_bytes(&root).ok()?,
+                site: cell.pos,
+                before: cell.before,
+                replacement: fastnbt::to_bytes(&cell.snapshot).ok()?,
             });
         }
-        if stored == 0 {
-            break;
-        }
+        Some(edits)
     }
-    Some(edits)
 }
