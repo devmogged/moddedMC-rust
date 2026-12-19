@@ -52,7 +52,8 @@ expect following entity data: (?:10[5-9]|110|4[1-6])b$
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 expect ^Test passed$
 client screenshot {"name":"gummy-bear-paid-potion"}
-cmd item replace entity TestClient hotbar.1 with alexscaves:jelly_bean[minecraft:potion_contents={potion:"minecraft:swiftness"}] 4
+# Match all components of a released Swiftness batch, not the generic blank item.
+cmd item replace entity TestClient hotbar.1 with alexscaves:jelly_bean[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:food={nutrition:0,saturation:0.0f,can_always_eat:1b},minecraft:consumable={animation:"eat",sound:"minecraft:entity.generic.eat",consume_seconds:0.8f,has_consume_particles:1b,on_consume_effects:[{type:"apply_effects",probability:1.0f,effects:[{id:"minecraft:speed",duration:3600,amplifier:0,ambient:0b,show_particles:1b,show_icon:1b}]}]}] 4
 client-step 6 wait_ticks {"ticks":4}
 cmd clear TestClient alexscaves:jelly_bean 0
 expect Found 4 matching item
