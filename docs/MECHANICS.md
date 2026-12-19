@@ -88,6 +88,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] Crushing wheels crush living entities
+- [ ] Crushing wheels transfer outputs directly into a Basin at their release output position and retain the unpaid amount when it is full.
 - [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
   - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
 - [x] Deployers act as a native survival player
