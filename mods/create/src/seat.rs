@@ -216,6 +216,7 @@ pub(crate) fn board_train(
     position: [f64; 3],
     player: i32,
     saved: Option<i32>,
+    leashed_only: bool,
 ) -> Option<[u8; 16]> {
     let entities = ENTITIES.get()?;
     let mobs = moddedmc_api::mobs::require().ok()?;
@@ -231,6 +232,9 @@ pub(crate) fn board_train(
             return None;
         }
         let rider = leashed_passenger(world, player);
+        if leashed_only && rider.is_none() {
+            return None;
+        }
         if let Some(id) = saved {
             let uuid = entities.with_entity(world, id, |entity| {
                 is_train_carrier(entity)
@@ -341,7 +345,7 @@ struct ItemId {
 /// SeatBlock.getLeashed under the released default (seatHostileMobs=true).
 /// Read the host's actual leash holder; proximity or merely holding a lead
 /// does not authorize moving a mob.
-fn leashed_passenger(world: World<'_>, player: Entity<'_>) -> Option<i32> {
+pub(crate) fn leashed_passenger(world: World<'_>, player: Entity<'_>) -> Option<i32> {
     let entities = ENTITIES.get()?;
     let mobs = moddedmc_api::mobs::require().ok()?;
     let body = player.body()?;

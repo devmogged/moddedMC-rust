@@ -1,0 +1,93 @@
+# Survival boards a player-led pig directly onto an already assembled carriage seat, then reconnects.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 0 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:oak_planks
+cmd setblock 5 153 0 create:red_seat
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[5.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.75] run say conductor_carriage_glued
+expect conductor_carriage_glued$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd data get entity TestClient SelectedItem
+expect Found no elements matching SelectedItem
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+client screenshot {"name":"station-assembly-response"}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+# With the real carriage already assembled, there is no seat block to click.
+cmd execute if block 5 153 0 minecraft:air
+expect ^Test passed$
+cmd summon minecraft:pig 7.5 151 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["MountedLeashed"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:lead 1
+client camera {"pos":[5.5,151,2.5],"yaw":-90,"pitch":20}
+client look_at {"pos":[7.5,151.45,2.5]}
+client-step 8 use {"ticks":1}
+cmd data get entity @e[tag=MountedLeashed,limit=1] leash.UUID
+expect following entity data:
+cmd clear TestClient minecraft:lead 0
+expect No items were found on player TestClient
+client look_at {"pos":[5.5,153.2,0.75]}
+client-step 12 use {"ticks":1}
+cmd execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_ray_boarded_the_led_pig
+expect mounted_ray_boarded_the_led_pig$
+client screenshot {"name":"led-pig-on-assembled-carriage"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 40
+cmd execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_led_pig_still_seated_cold
+expect mounted_led_pig_still_seated_cold$
+client assert_no_render_errors
+stop

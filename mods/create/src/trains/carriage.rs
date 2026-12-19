@@ -1101,6 +1101,50 @@ impl Carriage {
         )
     }
 
+    pub(super) fn mounted_seat(&self, local: [i32; 3]) -> bool {
+        self.blocks.block_list.iter().any(|block| {
+            block.local_pos() == local
+                && self
+                    .blocks
+                    .palette
+                    .get(block.palette_index())
+                    .is_some_and(|entry| crate::seat::is_seat(&entry.name))
+        })
+    }
+
+    pub(super) fn board_occupied_slot(
+        &mut self,
+        world: World<'_>,
+        local: [i32; 3],
+        player: i32,
+        leashed_only: bool,
+    ) -> bool {
+        if !self.mounted_seat(local) {
+            return false;
+        }
+        let index = self.seats.iter().position(|seat| seat.local == local);
+        let carrier = index.and_then(|i| self.seats[i].carrier_id(world));
+        let Some(uuid) = crate::seat::board_train(
+            world,
+            self.seat_position(local),
+            player,
+            carrier,
+            leashed_only,
+        ) else {
+            return false;
+        };
+        let seat = TrainSeat {
+            local,
+            carrier: uuid.map(u8::cast_signed),
+        };
+        if let Some(i) = index {
+            self.seats[i] = seat;
+        } else {
+            self.seats.push(seat);
+        }
+        true
+    }
+
     pub(super) fn first_mounted_hit(
         &self,
         world: World<'_>,
@@ -1205,22 +1249,7 @@ impl CarriageDisplays {
             train_cabs,
         );
         for (local, player) in seats {
-            let index = carriage.seats.iter().position(|seat| seat.local == local);
-            let carrier = index.and_then(|i| carriage.seats[i].carrier_id(world));
-            if let Some(uuid) =
-                crate::seat::board_train(world, carriage.seat_position(local), player, carrier)
-            {
-                let seat = TrainSeat {
-                    local,
-                    carrier: uuid.map(u8::cast_signed),
-                };
-                if let Some(i) = index {
-                    carriage.seats[i] = seat;
-                } else {
-                    carriage.seats.push(seat);
-                }
-                changed = true;
-            }
+            changed |= carriage.board_occupied_slot(world, local, player, false);
         }
         changed
     }
