@@ -112,6 +112,8 @@ bot expect riding minecraft:item_display
 await 8 \[bot\] expect riding ok minecraft:item_display
 await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$ && station 2451 100 2450
 bot input sneak
+# Stock train controls deliver the actual dismount asynchronously.
+wait 0.5
 bot expect riding none
 await 8 \[bot\] expect riding ok none
 bot input none
