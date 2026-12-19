@@ -31,10 +31,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Clippy and tests
+      - name: Clippy
         shell: pwsh
         run: |
           cargo clippy --locked -p moddedmc-agent --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Agent Clippy failed' }
+      - name: Tests
+        shell: pwsh
+        run: |
           cargo test --locked -p moddedmc-agent
           if ($LASTEXITCODE -ne 0) { throw 'Agent tests failed' }
