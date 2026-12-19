@@ -15,8 +15,16 @@ cmd fill 3585 99 3585 3598 99 3598 minecraft:stone
 cmd fill 3585 100 3585 3598 108 3598 minecraft:air
 cmd fill 3589 100 3585 3589 103 3598 minecraft:stone
 cmd fill 3594 100 3585 3594 103 3598 minecraft:stone
+cmd execute if block 3587 99 3589 minecraft:stone if block 3587 100 3589 minecraft:air
+expect ^Test passed$
 client join
+cmd gamemode creative TestClient
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Let the remote client receive the authored floor before asserting that its
+# camera can settle on it. The first remote teleport alone is not that fence.
+cmd tp TestClient 3587.5 101 3589.9 180 9
+client wait_ticks {"ticks":10}
+client wait_chunks
 client camera {"pos":[3587.5,100,3589.9],"yaw":180,"pitch":9}
 client wait_chunks
 cmd effect give TestClient minecraft:night_vision 120 0 true
