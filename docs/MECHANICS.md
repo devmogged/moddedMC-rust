@@ -35,6 +35,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Deep One combat: ordinary amphibious pursuit and timed scratches and bites, Knight charged tridents, and Mage spell attacks.
 - [ ] Sea Staff: hand-specific Water Bolt casts and splash, target seeking, Triple Splash, Bouncing Bolt, Enveloping Bubble and Seapairing.
 - [ ] Magic Conch: charged conch summons a temporary Deep One escort that inherits the caller's combat target, with Charting Call, Lasting Morale and Taxing Bellow.
+- [ ] Bubbled: suppresses dry air recovery, drains signed air through the native breathing cycle, honors breathing exemptions, and changes the vertical movement of aquatic mobs. The Mage's self-cast and the Sea Staff's Enveloping Bubble depend on this behavior.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
