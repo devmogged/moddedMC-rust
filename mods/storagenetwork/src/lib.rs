@@ -513,6 +513,13 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             api.containers.at(world, target, face ^ 1).is_some()
         };
         if attached {
+            let mut target_state = [content::UNLOADED_STATE];
+            if world.read(&[target], &mut target_state)
+                && target_state[0] != content::UNLOADED_STATE
+                && !settings::allows_target(api.content, target_state[0])
+            {
+                continue;
+            }
             let target = *identities
                 .entry(target)
                 .or_insert_with(|| inventory_identity(api.content, world, target));
@@ -2766,12 +2773,13 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
-    receiver::tick(api, world, tick, events);
+    let refresh_links = settings::chunk_refresh_due(world, tick);
+    receiver::tick(api, world, refresh_links, events);
     drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
-    chunkload::tick(api, world, tick, events);
+    chunkload::tick(api, world, refresh_links, events);
     if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {
         return;
     }

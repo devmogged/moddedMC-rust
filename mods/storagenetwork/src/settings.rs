@@ -1,6 +1,9 @@
 //! Settings from the pinned 26.1.2-1.13.2 ConfigRegistry general table.
 
-use moddedmc_api::Pos;
+use moddedmc_api::{
+    Pos,
+    content::{Content, World},
+};
 use std::{ops::RangeInclusive, sync::OnceLock};
 
 pub(crate) const DEFAULT_IO_TICKS: u64 = 30;
@@ -11,6 +14,8 @@ pub(crate) struct Settings {
     pub exchange_buffer: u32,
     pub io_ticks: u64,
     pub remote_threshold: i64,
+    pub chunk_refresh: i64,
+    excluded_blocks: Option<Vec<String>>,
 }
 
 const DEFAULT: Settings = Settings {
@@ -18,6 +23,8 @@ const DEFAULT: Settings = Settings {
     exchange_buffer: 1024,
     io_ticks: DEFAULT_IO_TICKS,
     remote_threshold: -1,
+    chunk_refresh: 20,
+    excluded_blocks: None,
 };
 
 static ACTIVE: OnceLock<Settings> = OnceLock::new();
@@ -80,8 +87,53 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
         ) as u32,
         io_ticks: read("ioDefaultSpeed", 1..=4096, DEFAULT.io_ticks as i64) as u64,
         remote_threshold: read("remoteMaxRange", -1..=8_388_607, DEFAULT.remote_threshold),
+        chunk_refresh: read("chunkLoaderRefreshTicks", 1..=4096, DEFAULT.chunk_refresh),
+        excluded_blocks: general.get("NotallowedBlocks").and_then(|value| {
+            let parsed: Option<Vec<String>> = value.as_array().and_then(|entries| {
+                entries
+                    .iter()
+                    .map(|entry| entry.as_str().map(str::to_owned))
+                    .collect()
+            });
+            if parsed.is_none() {
+                invalid.push("NotallowedBlocks");
+            }
+            parsed
+        }),
     };
     (settings, invalid)
+}
+
+/// A denied block is not an inventory, following ConfigRegistry.isTargetAllowed.
+/// This list uses exact names, unlike the separate facade wildcard rules.
+fn allows_target_id(settings: &Settings, id: &str) -> bool {
+    id != "minecraft:air"
+        && settings
+            .excluded_blocks
+            .as_ref()
+            .map_or(id != "extrautils2:playerchest", |excluded| {
+                !excluded.iter().any(|entry| entry == id)
+            })
+}
+
+pub(crate) fn allows_target(content: Content, state: u32) -> bool {
+    content.describe_state(state).is_some_and(|selector| {
+        let id = selector
+            .split_once('[')
+            .map_or(selector.as_str(), |(id, _)| id);
+        allows_target_id(active(), id)
+    })
+}
+
+/// Both the Receiver registration index and retained cable/Receiver leases
+/// use the released world-clock cadence for routine refresh.
+pub(crate) fn chunk_refresh_due(world: World<'_>, tick: u64) -> bool {
+    let interval = active().chunk_refresh;
+    world
+        .game_time()
+        .unwrap_or((tick % interval as u64) as i64)
+        .rem_euclid(interval)
+        == 0
 }
 
 /// ItemRemote compares the squared distance to the center of the bound
@@ -120,6 +172,7 @@ mod tests {
                     exchange_buffer: 5000,
                     io_ticks: 4096,
                     remote_threshold: 8_388_607,
+                    ..DEFAULT
                 },
                 &[],
             ),
@@ -130,6 +183,7 @@ mod tests {
                     exchange_buffer: 1,
                     io_ticks: 1,
                     remote_threshold: 0,
+                    ..DEFAULT
                 },
                 &[],
             ),
@@ -160,6 +214,35 @@ mod tests {
         }
     }
 
+    #[test]
+    fn connection_and_ticket_settings_use_released_limits_and_exact_names() {
+        let parse_text = |source| parse(&toml::from_str::<toml::Table>(source).unwrap());
+        let (defaults, errors) = parse_text("");
+        assert!(errors.is_empty());
+        assert_eq!(defaults.chunk_refresh, 20);
+        assert!(!allows_target_id(&defaults, "extrautils2:playerchest"));
+
+        let (configured, errors) = parse_text(
+            "[storagenetwork]\nNotallowedBlocks = ['minecraft:barrel', 'minecraft:*_chest']\nchunkLoaderRefreshTicks = 4096",
+        );
+        assert!(errors.is_empty());
+        assert_eq!(configured.chunk_refresh, 4096);
+        assert!(!allows_target_id(&configured, "minecraft:barrel"));
+        assert!(allows_target_id(&configured, "minecraft:trapped_chest"));
+        assert!(allows_target_id(&configured, "extrautils2:playerchest"));
+        assert!(!allows_target_id(&configured, "minecraft:air"));
+
+        let (explicit_empty, errors) =
+            parse_text("[storagenetwork]\nNotallowedBlocks = []\nchunkLoaderRefreshTicks = 1");
+        assert!(errors.is_empty());
+        assert_eq!(explicit_empty.chunk_refresh, 1);
+        assert!(allows_target_id(&explicit_empty, "extrautils2:playerchest"));
+
+        let (invalid, errors) =
+            parse_text("[storagenetwork]\nNotallowedBlocks = [1]\nchunkLoaderRefreshTicks = 4097");
+        assert_eq!(invalid, DEFAULT);
+        assert_eq!(errors, ["chunkLoaderRefreshTicks", "NotallowedBlocks"]);
+    }
     #[test]
     fn range_uses_a_strict_squared_threshold() {
         let root = Pos {
