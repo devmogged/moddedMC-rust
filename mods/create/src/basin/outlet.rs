@@ -1,5 +1,5 @@
-//! The released Basin's lower-diagonal output, when the receiver is another Basin.
-//! Each queued liquid dose settles independently. Unported receiver types keep their existing behavior.
+//! Released lower-diagonal Basin outlets: items to Basins, Depots and belts; liquids to Basins.
+//! Each queued liquid dose settles independently.
 
 use std::collections::HashMap;
 
@@ -8,11 +8,17 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, World},
+    interaction::{UseOnBlock, UseResult},
     multi_entity_cas::{self, Participant},
 };
 
-use super::{BASIN_SLOTS, Basin, BasinTanks, FluidStack, ID, is_basin, max_stack};
-use crate::{StateIds, kinetics::offset};
+use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin, max_stack};
+use crate::{
+    STACKS, StateIds,
+    belt_inventory::{self, BasinOutlet},
+    depot,
+    kinetics::{Kind, Kinetics, offset},
+};
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
 // 0..4; BasinBlockEntity.updateSpoutput keeps the last eligible side.
@@ -23,22 +29,178 @@ const SIDES: [(&str, [i32; 3]); 4] = [
     ("east", [1, 0, 0]),
 ];
 
-fn receiver(world: World<'_>, states: &StateIds, pos: Pos, delta: [i32; 3]) -> Option<Pos> {
-    let across = offset(pos, delta);
-    let below = offset(across, [0, -1, 0]);
-    let mut cells = [content::UNLOADED_STATE; 2];
-    if !world.read(&[across, below], &mut cells)
-        || !is_basin(states, cells[1])
-        || !world
-            .collision_shape(across)
-            .is_some_and(|boxes| boxes.is_empty())
-    {
-        return None;
-    }
-    Some(below)
+const OUTLET_FACES: [u8; 4] = [3, 4, 2, 5];
+
+const PREFERRED: &str = "PreferredSpoutput";
+const DISABLED: &str = "DisabledSpoutput";
+const CLICKED: [&str; 6] = ["DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST"];
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Policy {
+    preferred: Option<usize>,
+    disabled: u8,
+    has_pending_items: bool,
 }
 
-pub(super) fn tick(world: World<'_>, pos: Pos, managed: &mut bool) {
+fn face_index(face: &Value) -> Option<usize> {
+    let Value::String(face) = face else {
+        return None;
+    };
+    SIDES
+        .iter()
+        .position(|(name, _)| face.eq_ignore_ascii_case(name))
+}
+
+impl Policy {
+    pub(super) fn load(data: &HashMap<String, Value>) -> Self {
+        let mut policy = Self {
+            preferred: data.get(PREFERRED).and_then(face_index),
+            disabled: 0,
+            has_pending_items: matches!(data.get(ITEM_OVERFLOW), Some(Value::List(items)) if !items.is_empty()),
+        };
+        if let Some(Value::List(faces)) = data.get(DISABLED) {
+            for side in faces.iter().filter_map(face_index) {
+                policy.disabled |= 1 << side;
+            }
+        }
+        policy
+    }
+
+    fn choose<T>(self, mut test: impl FnMut(usize) -> Option<T>) -> Option<(usize, T)> {
+        if let Some(side) = self.preferred
+            && let Some(value) = test(side)
+        {
+            return Some((side, value));
+        }
+        (0..SIDES.len()).rev().find_map(|side| {
+            if self.disabled & (1 << side) != 0 || self.preferred == Some(side) {
+                return None;
+            }
+            Some((side, test(side)?))
+        })
+    }
+}
+
+pub(crate) fn wrench(
+    context: &UseOnBlock<'_>,
+    states: &StateIds,
+    original: u32,
+) -> Option<UseResult> {
+    let state = states.by_id.get(&original)?;
+    if state.block != ID {
+        return None;
+    }
+    let &face = CLICKED.get(usize::from(context.face))?;
+    let world = context.world;
+    let pos = context.position;
+    let Some(mut basin) = Basin::load(world, pos) else {
+        return Some(UseResult::Fail);
+    };
+    let preferred = Value::String(face.into());
+    let is_current = state
+        .selector
+        .strip_suffix(']')
+        .and_then(|key| key.rsplit_once('='))
+        .is_some_and(|(_, name)| name.eq_ignore_ascii_case(face));
+    let disabled = basin
+        .data
+        .entry(DISABLED.into())
+        .or_insert_with(|| Value::List(Vec::new()));
+    let Value::List(disabled) = disabled else {
+        return Some(UseResult::Fail);
+    };
+    disabled.retain(|value| value != &preferred);
+    if is_current {
+        disabled.push(preferred.clone());
+        if basin.data.get(PREFERRED) == Some(&preferred) {
+            basin.data.remove(PREFERRED);
+        }
+    } else {
+        basin.data.insert(PREFERRED.into(), preferred);
+    }
+    let policy = Policy::load(&basin.data);
+    if !basin.save(world, pos) {
+        return Some(UseResult::Fail);
+    }
+    let next = crate::with_world(world, |kinetics| {
+        outlet_choice(world, states, kinetics, pos, policy)
+    })
+    .map_or("down", |(face, _)| face);
+    set_facing(world, states, pos, original, next);
+    Some(UseResult::Success)
+}
+
+fn outlet_choice(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &Kinetics,
+    pos: Pos,
+    policy: Policy,
+) -> Option<(&'static str, Receiver)> {
+    let (side, target) = policy.choose(|side| {
+        let target = receiver(world, states, pos, side)?;
+        if let Receiver::Belt(target, aperture) = target
+            && !belt_inventory::accepts_basin_outlet(kinetics, target, OUTLET_FACES[side], aperture)
+        {
+            return None;
+        }
+        Some(target)
+    })?;
+    Some((SIDES[side].0, target))
+}
+
+fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Option<Receiver> {
+    let across = offset(pos, SIDES[side].1);
+    let below = offset(across, [0, -1, 0]);
+    let mut cells = [content::UNLOADED_STATE; 2];
+    if !world.read(&[across, below], &mut cells) {
+        return None;
+    }
+    let target = if is_basin(states, cells[1]) {
+        Receiver::Basin(below)
+    } else if states
+        .by_id
+        .get(&cells[1])
+        .is_some_and(|state| state.block == depot::ID)
+    {
+        Receiver::Depot(below)
+    } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
+        Receiver::Belt(below, BasinOutlet::Open)
+    } else {
+        return None;
+    };
+    // A funnel along the outlet explicitly blocks it. Other orientations
+    // use the lower receiver's direct-input predicate, not collision.
+    if let Some(funnel) = states.funnels.get(&cells[0]) {
+        if funnel.faces(OUTLET_FACES[side]) {
+            return None;
+        }
+        return match target {
+            Receiver::Depot(_) => Some(target),
+            Receiver::Belt(below, _) => Some(Receiver::Belt(below, BasinOutlet::ThroughFunnel)),
+            Receiver::Basin(_) => None,
+        };
+    }
+    world
+        .collision_shape(across)
+        .is_some_and(|boxes| boxes.is_empty())
+        .then_some(target)
+}
+
+#[derive(Clone, Copy)]
+enum Receiver {
+    Basin(Pos),
+    Depot(Pos),
+    Belt(Pos, BasinOutlet),
+}
+
+pub(super) fn tick(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    managed: &mut bool,
+    policy: Policy,
+) {
     let Some(states) = crate::states() else {
         return;
     };
@@ -46,18 +208,43 @@ pub(super) fn tick(world: World<'_>, pos: Pos, managed: &mut bool) {
     if !world.read(&[pos], &mut current) || !is_basin(states, current[0]) {
         return;
     }
-    let candidates = SIDES
-        .iter()
-        .rev()
-        .find_map(|&(face, delta)| Some((face, receiver(world, states, pos, delta)?)));
+    let candidates = outlet_choice(world, states, kinetics, pos, policy);
     if let Some((face, target)) = candidates {
         *managed = true;
         if !set_facing(world, states, pos, current[0], face) {
             return;
         }
-        forward_outputs(world, states, pos, target);
-    } else if *managed && set_facing(world, states, pos, current[0], "down") {
-        *managed = false;
+        match target {
+            Receiver::Basin(target) => forward_outputs(world, states, pos, target),
+            Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
+            Receiver::Belt(target, aperture) => {
+                if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
+                    forward_to_belt(
+                        world,
+                        states,
+                        kinetics,
+                        pos,
+                        target,
+                        OUTLET_FACES[side],
+                        aperture,
+                    );
+                }
+            }
+        }
+    } else {
+        let mut down = states
+            .by_id
+            .get(&current[0])
+            .is_some_and(|state| state.selector.ends_with("=down]"));
+        if (*managed || policy.disabled != 0 || policy.has_pending_items)
+            && set_facing(world, states, pos, current[0], "down")
+        {
+            *managed = false;
+            down = true;
+        }
+        if down && policy.has_pending_items {
+            eject_one_pending_item(world, states, pos);
+        }
     }
 }
 
@@ -99,7 +286,7 @@ fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
     let Some(mut destination) = Basin::from_bytes(&target_before.nbt) else {
         return;
     };
-    let mut moved = false;
+    let mut moved = forward_item_queue(&mut source, &mut destination);
     for slot in 0..BASIN_SLOTS {
         let Some(stack) = source.inventories[1].slot(slot).cloned() else {
             continue;
@@ -155,27 +342,140 @@ fn forward_outputs(world: World<'_>, states: &StateIds, pos: Pos, target: Pos) {
 const FLUID_OVERFLOW: &str = "FluidOverflow";
 const QUEUE_LIMIT: usize = 64;
 
-pub(super) fn has_active_receiver(world: World<'_>, pos: Pos) -> bool {
+pub(super) fn active_receiver_capabilities(
+    world: World<'_>,
+    pos: Pos,
+    data: &HashMap<String, Value>,
+) -> (bool, bool) {
     let Some(states) = crate::states() else {
-        return false;
+        return (false, false);
     };
     let mut here = [content::UNLOADED_STATE];
     if !world.read(&[pos], &mut here) {
-        return false;
+        return (false, false);
     }
     let Some(state) = states.by_id.get(&here[0]) else {
-        return false;
+        return (false, false);
     };
     if state.block != ID {
+        return (false, false);
+    }
+    let policy = Policy::load(data);
+    let active = SIDES.iter().enumerate().find_map(|(side, &(face, _))| {
+        if (policy.preferred == Some(side) || policy.disabled & (1 << side) == 0)
+            && state
+                .selector
+                .strip_suffix(']')
+                .is_some_and(|selector| selector.ends_with(face))
+        {
+            receiver(world, states, pos, side)
+        } else {
+            None
+        }
+    });
+    (active.is_some(), matches!(active, Some(Receiver::Basin(_))))
+}
+
+// The released Basin uses Overflow, separate from hand-accessible OutputItems.
+const ITEM_OVERFLOW: &str = "Overflow";
+
+fn valid_item(item: &Value) -> bool {
+    BasinStack::from_nbt(item).is_some_and(|stack| stack.amount > 0)
+}
+
+pub(super) fn queue_item(data: &mut HashMap<String, Value>, item: Value) -> bool {
+    let pending = data
+        .entry(ITEM_OVERFLOW.into())
+        .or_insert_with(|| Value::List(Vec::new()));
+    let Value::List(pending) = pending else {
+        return false;
+    };
+    if pending.len() >= QUEUE_LIMIT {
         return false;
     }
-    SIDES.iter().any(|&(face, delta)| {
-        state
-            .selector
-            .strip_suffix(']')
-            .is_some_and(|selector| selector.ends_with(face))
-            && receiver(world, states, pos, delta).is_some()
-    })
+    pending.push(item);
+    true
+}
+
+fn forward_item_queue(source: &mut Basin, destination: &mut Basin) -> bool {
+    let Some(Value::List(items)) = source.data.get_mut(ITEM_OVERFLOW) else {
+        return false;
+    };
+    let mut moved = false;
+    items.retain_mut(|item| {
+        let Some((stack, max)) = BasinStack::from_nbt(item).zip(max_stack(item)) else {
+            return true;
+        };
+        let accepted = destination.inventories[0].insert_stack(&stack, max);
+        if accepted == 0 {
+            return true;
+        }
+        moved = true;
+        if accepted == stack.amount {
+            return false;
+        }
+        *item = belt_inventory::with_count(item, (stack.amount - accepted) as i32);
+        true
+    });
+    moved
+}
+
+fn eject_one_pending_item(world: World<'_>, states: &StateIds, pos: Pos) {
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if !is_basin(states, expected.state)
+        || !states
+            .by_id
+            .get(&expected.state)
+            .is_some_and(|state| state.selector.ends_with("=down]"))
+    {
+        return;
+    }
+    let Some(mut source) = Basin::from_bytes(&expected.nbt) else {
+        return;
+    };
+    let Some(Value::List(items)) = source.data.get_mut(ITEM_OVERFLOW) else {
+        return;
+    };
+    let Some(index) = items.iter().position(valid_item) else {
+        return;
+    };
+    let Ok(item) = fastnbt::to_bytes(&items.remove(index)) else {
+        return;
+    };
+    let (Some(replacement), Ok(output)) = (source.saved(), multi_entity_cas::require_output())
+    else {
+        return;
+    };
+    if output.compare(
+        world,
+        &[Participant {
+            position: pos,
+            expected: &expected,
+            replacement: &replacement,
+        }],
+        &[&item],
+        [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.75,
+            f64::from(pos.z) + 0.5,
+        ],
+        [0.0, 0.18, 0.0],
+    ) {
+        world.update_comparator_output(pos);
+    }
+}
+
+pub(super) fn drop_items_on_removal(world: World<'_>, pos: Pos, data: &HashMap<String, Value>) {
+    let (Some(stacks), Some(Value::List(items))) = (STACKS.get(), data.get(ITEM_OVERFLOW)) else {
+        return;
+    };
+    for item in items.iter().filter(|item| valid_item(item)) {
+        if let Ok(bytes) = fastnbt::to_bytes(item) {
+            stacks.spawn(world, pos.center(), [0.0, 0.125, 0.0], &bytes);
+        }
+    }
 }
 
 pub(super) fn queue_fluid(data: &mut HashMap<String, Value>, fluid: &FluidStack) -> bool {
@@ -252,4 +552,103 @@ fn forward_fluids(source: &mut Basin, receiver: &mut Basin) -> bool {
         target.store(&mut receiver.data);
     }
     moved
+}
+
+fn forward_to_depot(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+) {
+    let Ok(cas) = multi_entity_cas::require() else {
+        return;
+    };
+    let Some(source_before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    let Some(target_before) = world.entity_snapshot(target) else {
+        return;
+    };
+    if !is_basin(states, source_before.state)
+        || !states
+            .by_id
+            .get(&target_before.state)
+            .is_some_and(|state| state.block == depot::ID)
+    {
+        return;
+    }
+    let Some((output, source_saved)) = take_paid_item(&source_before.nbt) else {
+        return;
+    };
+    let Some((next_depot, depot_saved)) =
+        depot::prepare_basin_arrival(kinetics, target, &target_before, &output)
+    else {
+        return;
+    };
+    if cas.compare(
+        world,
+        &[
+            Participant {
+                position: pos,
+                expected: &source_before,
+                replacement: &source_saved,
+            },
+            Participant {
+                position: target,
+                expected: &target_before,
+                replacement: &depot_saved,
+            },
+        ],
+    ) {
+        kinetics.depots.insert(target, next_depot);
+        world.update_comparator_output(pos);
+        world.update_comparator_output(target);
+    }
+}
+
+fn take_paid_item(saved: &[u8]) -> Option<(Value, Vec<u8>)> {
+    let mut source = Basin::from_bytes(saved)?;
+    if let Some(Value::List(pending)) = source.data.get_mut(ITEM_OVERFLOW)
+        && let Some(i) = pending.iter().position(valid_item)
+    {
+        let item = pending.remove(i);
+        return Some((item, source.saved()?));
+    }
+    let (slot, stack) =
+        (0..BASIN_SLOTS).find_map(|i| Some((i, source.inventories[1].slot(i)?.clone())))?;
+    source.inventories[1].extract(slot, stack.amount, false)?;
+    Some((stack.nbt(), source.saved()?))
+}
+
+fn forward_to_belt(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+    outlet: u8,
+    aperture: BasinOutlet,
+) {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if !is_basin(states, before.state) {
+        return;
+    }
+    let Some((output, saved)) = take_paid_item(&before.nbt) else {
+        return;
+    };
+    let source = Participant {
+        position: pos,
+        expected: &before,
+        replacement: &saved,
+    };
+    if belt_inventory::settle_basin_arrival(
+        world, kinetics, target, outlet, aperture, output, source,
+    )
+    .is_some()
+    {
+        world.update_comparator_output(pos);
+    }
 }

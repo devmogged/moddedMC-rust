@@ -24,6 +24,7 @@ use moddedmc_api::{
 mod columns;
 pub(crate) mod held;
 pub(crate) mod menu;
+mod queue;
 
 use crate::{
     API, View,
@@ -1387,7 +1388,27 @@ fn transfer_to_targets(
     if insert && port == Some(storage_io::OUTPUT) || !insert && port == Some(storage_io::INPUT) {
         return None;
     }
-    let mut tanks = targets(world, pos, saved);
+    let (moved, changes) =
+        plan_transfer_to_columns(targets(world, pos, saved), fluid, amount, insert);
+    if moved == 0 || simulate {
+        return Some(moved);
+    }
+    if !columns::commit(world, &changes) {
+        return None;
+    }
+    for (pos, _, _) in changes {
+        world.update_comparator_output(pos);
+        refresh(world, pos);
+    }
+    Some(moved)
+}
+
+fn plan_transfer_to_columns(
+    mut tanks: Vec<columns::Column>,
+    fluid: &str,
+    amount: u32,
+    insert: bool,
+) -> (u32, Vec<columns::Change>) {
     if insert {
         // Fill matching tanks before empty tanks while preserving the network order.
         tanks.sort_by_key(|column| column.total().is_none_or(|(_, amount, _)| amount == 0));
@@ -1395,6 +1416,12 @@ fn transfer_to_targets(
     let mut moved = 0;
     let mut changes = Vec::new();
     for column in tanks {
+        let Some((present, stored, _)) = column.total() else {
+            continue;
+        };
+        if (stored != 0 && present != fluid) || (stored == 0 && !insert) {
+            continue;
+        }
         if changes.len() + column.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
             break;
         }
@@ -1410,17 +1437,7 @@ fn transfer_to_targets(
             break;
         }
     }
-    if moved == 0 || simulate {
-        return Some(moved);
-    }
-    if !columns::commit(world, &changes) {
-        return None;
-    }
-    for (pos, _, _) in changes {
-        world.update_comparator_output(pos);
-        refresh(world, pos);
-    }
-    Some(moved)
+    (moved, changes)
 }
 
 unsafe extern "C" fn plan(
@@ -1468,6 +1485,7 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     if tank.amount == 0
         && !packed
         && !stack_upgrades::has_installed(&tank.data)
+        && !tank.data.contains_key(queue::KEY)
         && !crate::locking::preserves_settings(&tank.data)
         && tank.tier.slots(&tank.data) <= tank.tier.config().upgrade_slots
     {
@@ -1494,11 +1512,15 @@ pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<V
             drops.push(fastnbt::to_bytes(&upgrade).ok()?);
         }
     }
+    for cell in cells {
+        for item in queue::read(cell)?.into_iter().flatten() {
+            drops.push(fastnbt::to_bytes(&item).ok()?);
+        }
+    }
     Some(drops)
 }
 
-/// A standalone tank only needs automatic packing when its upgrades would
-/// otherwise be ejected. The present tank inventory has no container slots.
+/// A standalone tank also packs when its item queue would otherwise be ejected.
 pub(crate) fn automatic_single_drops(
     state: u32,
     saved: &[u8],
@@ -1548,7 +1570,8 @@ impl TankDisplay {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    queue::tick(world, time, events);
     for event in events {
         if tier_at(event.state).is_none() && tier_at(event.previous).is_none() {
             continue;

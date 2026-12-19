@@ -343,14 +343,22 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         };
         let world = context.world;
-        let result = straight(start, target, source_shape, clicked_shape, 32, |pos| {
-            let mut state = [content::UNLOADED_STATE];
-            world.read(&[pos], &mut state)
-                && (crate::states().is_some_and(|states| states.replaceable.contains(&state[0]))
-                    || super::crossing::available()
-                        && (runtime::track_state(content, state[0]).is_some()
-                            || super::crossing::shape(content, state[0]).is_some()))
-        });
+        let result = straight(
+            start,
+            target,
+            source_shape,
+            clicked_shape,
+            super::build_limits::LIMITS.track,
+            |pos| {
+                let mut state = [content::UNLOADED_STATE];
+                world.read(&[pos], &mut state)
+                    && (crate::states()
+                        .is_some_and(|states| states.replaceable.contains(&state[0]))
+                        || super::crossing::available()
+                            && (runtime::track_state(content, state[0]).is_some()
+                                || super::crossing::shape(content, state[0]).is_some()))
+            },
+        );
         let plan = match result {
             Ok(plan) => plan,
             Err(Reject::NotStraight) => {
@@ -499,7 +507,12 @@ fn place_curve(
     second: ConnectingFrom,
     shapes: [TrackShape; 2],
 ) -> UseResult {
-    let Some(mut plan) = curve_placement(first, second, runtime::gauge(content, track)) else {
+    let Some(mut plan) = curve_placement(
+        first,
+        second,
+        runtime::gauge(content, track),
+        super::build_limits::LIMITS.track,
+    ) else {
         return UseResult::Fail;
     };
     plan.curve.material = runtime::material(content, track).to_owned();

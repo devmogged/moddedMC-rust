@@ -28,6 +28,7 @@ const CHECK: u64 = 5;
 const RANGE: f64 = 3.0;
 const BASIC: &str = "sophisticatedstorage:alchemy_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_alchemy_upgrade";
+const MILK: &str = "minecraft:milk_bucket";
 
 struct Pending {
     target: i32,
@@ -68,6 +69,52 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
+// Only canonical milk's built-in clearing effect is admitted here. Cosmetic
+// markers may distinguish samples but cannot replace its use or remainder.
+fn is_milk(item: &Compound) -> bool {
+    filters::item_id(item) == Some(MILK)
+        && item.get("components").is_none_or(|parts| match parts {
+            Value::Compound(parts) => parts.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "minecraft:custom_data" | "minecraft:custom_name" | "minecraft:item_name"
+                )
+            }),
+            _ => false,
+        })
+}
+
+fn has_harmful_effect(entity: Entity<'_>) -> bool {
+    effects::require()
+        .ok()
+        .and_then(|api| api.active_effects(entity))
+        .is_some_and(|effects| effects.iter().any(|(category, _)| *category == 1))
+}
+
+fn sample_kind(item: &Compound, raw: &[u8]) -> Option<&'static str> {
+    if is_milk(item) {
+        let native = interaction::require_durable_consumable()
+            .ok()?
+            .describe(raw)?;
+        let remainder = decode_stack(&native.remainder)?;
+        return (filters::item_id(&remainder) == Some("minecraft:bucket"))
+            .then_some("negative_effect");
+    }
+    if filters::item_id(item) != Some("minecraft:potion") {
+        return None;
+    }
+    let described = stacks::require_inspection().ok()?.potion_effects(raw)?;
+    (!described.is_empty()
+        && described.iter().all(|e| {
+            e.duration > 1
+                && !matches!(
+                    e.id.as_str(),
+                    "minecraft:instant_damage" | "minecraft:instant_health"
+                )
+        }))
+    .then_some("never")
+}
+
 /// Stock ghost samples are never consumed. Conditions use a second row and
 /// can be changed independently from the physical potion or any other rule.
 pub(crate) fn edit_rule(
@@ -99,29 +146,15 @@ pub(crate) fn edit_rule(
             entries[index] = Value::Compound(Compound::new());
         } else {
             let mut bottle = decode_stack(cursor)?;
-            if filters::item_id(&bottle) != Some("minecraft:potion") {
-                return None;
-            }
-            let effects = stacks::require_inspection().ok()?.potion_effects(cursor)?;
-            if effects.is_empty()
-                || effects.iter().any(|e| {
-                    e.duration <= 1
-                        || matches!(
-                            e.id.as_str(),
-                            "minecraft:instant_damage" | "minecraft:instant_health"
-                        )
-                })
-            {
-                return None;
-            }
+            let condition = sample_kind(&bottle, cursor)?;
             bottle.insert("count".into(), Value::Int(1));
-            // Preserve same-sample condition. Other game predicates are not yet
-            // represented in this stock editor, so the safe initial rule is Never.
+            // Keep an edited condition when the sample is unchanged. New milk
+            // uses the released harmful-effect default; ordinary potions stay opt-in.
             let unchanged = matches!(&entries[index], Value::Compound(old) if old.get("potion") == Some(&Value::Compound(bottle.clone())));
             if !unchanged {
                 entries[index] = Value::Compound(Compound::from([
                     ("potion".into(), Value::Compound(bottle)),
-                    ("condition".into(), Value::String("never".into())),
+                    ("condition".into(), Value::String(condition.into())),
                     ("health_percent".into(), Value::Int(75)),
                 ]));
             }
@@ -137,6 +170,7 @@ pub(crate) fn edit_rule(
         let next = match filters::string(rule, "condition", "never") {
             "never" => "always",
             "always" => "hurt",
+            "hurt" => "negative_effect",
             _ => "never",
         };
         rule.insert("condition".into(), Value::String(next.into()));
@@ -174,6 +208,7 @@ pub(crate) fn render_rules(
                         _ => 75,
                     }
                 ),
+                "negative_effect" => "When a harmful effect is active".to_owned(),
                 _ => "Never apply".to_owned(),
             };
             out[index + count] = Some(crate::pages::control_stack("minecraft:clock", &label)?);
@@ -212,7 +247,13 @@ fn rules(upgrade: &Compound) -> Option<&[Value]> {
     (!rules.is_empty() && rules.len() <= max).then_some(rules)
 }
 
-fn rule_matches(rule: &Value, bottle: &Compound, health: f32, max: f32) -> bool {
+fn rule_matches(
+    rule: &Value,
+    bottle: &Compound,
+    health: f32,
+    max: f32,
+    harmful: impl FnOnce() -> bool,
+) -> bool {
     let Value::Compound(rule) = rule else {
         return false;
     };
@@ -226,6 +267,7 @@ fn rule_matches(rule: &Value, bottle: &Compound, health: f32, max: f32) -> bool 
     }
     match filters::string(rule, "condition", "never") {
         "always" => true,
+        "negative_effect" => harmful(),
         "hurt" => {
             let Some(Value::Int(percent @ 1..=100)) = rule.get("health_percent") else {
                 return false;
@@ -252,6 +294,9 @@ fn eligible(entity: Entity<'_>, pos: Pos) -> Option<([u8; 16], f32, f32)> {
 }
 
 fn should_drink(entity: Entity<'_>, bottle: &Compound, raw: &[u8]) -> Option<()> {
+    if is_milk(bottle) {
+        return sample_kind(bottle, raw).map(|_| ());
+    }
     if filters::item_id(bottle) != Some("minecraft:potion") {
         return None;
     }
@@ -382,7 +427,7 @@ fn plan(world: World<'_>, pos: Pos, entity: Entity<'_>, now: u64) -> Option<Pend
             };
             if !rules
                 .iter()
-                .any(|rule| rule_matches(rule, &bottle, health, max))
+                .any(|rule| rule_matches(rule, &bottle, health, max, || has_harmful_effect(entity)))
                 || should_drink(entity, &bottle, &raw).is_none()
             {
                 continue;
@@ -435,7 +480,7 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     if bottle != pending.bottle
         || !rules(&pending.upgrade)?
             .iter()
-            .any(|rule| rule_matches(rule, &bottle, health, max))
+            .any(|rule| rule_matches(rule, &bottle, health, max, || has_harmful_effect(entity)))
     {
         return None;
     }
@@ -467,7 +512,7 @@ mod tests {
             Value::List(vec![rule.clone(), rule.clone()]),
         )]);
         assert!(edit_rule(&mut settings, 4, 5, b"not an empty cursor").is_none());
-        for expected in ["always", "hurt", "never"] {
+        for expected in ["always", "hurt", "negative_effect", "never"] {
             edit_rule(&mut settings, 4, 5, &[]).unwrap();
             let Value::List(entries) = settings.get("alchemy_rules").unwrap() else {
                 panic!("rules")
@@ -484,6 +529,29 @@ mod tests {
             Some(&Value::List(vec![rule]))
         );
     }
+    #[test]
+    fn milk_samples_cannot_change_use_components_and_negative_rule_needs_a_harmful_effect() {
+        let mut milk = Compound::from([
+            ("id".into(), Value::String(MILK.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let rule = Value::Compound(Compound::from([
+            ("potion".into(), Value::Compound(milk.clone())),
+            ("condition".into(), Value::String("negative_effect".into())),
+        ]));
+        assert!(is_milk(&milk));
+        assert!(rule_matches(&rule, &milk, 20.0, 20.0, || true));
+        assert!(!rule_matches(&rule, &milk, 20.0, 20.0, || false));
+        milk.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:consumable".into(),
+                Value::Compound(Compound::new()),
+            )])),
+        );
+        assert!(!is_milk(&milk));
+    }
+
     #[test]
     fn configured_samples_use_exact_components_and_strict_health_threshold() {
         let sample = Compound::from([
@@ -505,12 +573,12 @@ mod tests {
             ("condition".into(), Value::String("hurt".into())),
             ("health_percent".into(), Value::Int(75)),
         ]));
-        assert!(rule_matches(&rule, &sample, 14.0, 20.0));
-        assert!(!rule_matches(&rule, &sample, 15.0, 20.0));
-        assert!(!rule_matches(&rule, &sample, f32::NAN, 20.0));
+        assert!(rule_matches(&rule, &sample, 14.0, 20.0, || false));
+        assert!(!rule_matches(&rule, &sample, 15.0, 20.0, || false));
+        assert!(!rule_matches(&rule, &sample, f32::NAN, 20.0, || false));
         let mut changed = sample;
         changed.remove("components");
-        assert!(!rule_matches(&rule, &changed, 14.0, 20.0));
+        assert!(!rule_matches(&rule, &changed, 14.0, 20.0, || false));
         assert_eq!(
             [slots(BASIC), slots(ADVANCED), slots("minecraft:potion")],
             [Some(4), Some(8), None]

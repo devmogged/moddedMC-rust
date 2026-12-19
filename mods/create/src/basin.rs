@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod outlet;
+pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
@@ -172,6 +173,7 @@ pub struct Basin {
     data: HashMap<String, Value>,
     inventories: [BasinInventory; 2],
     fluid_spoutput: bool,
+    item_spoutput: bool,
 }
 
 impl Basin {
@@ -198,7 +200,9 @@ impl Basin {
     /// Only a processing operation authorizes a new overflow dose.
     pub(crate) fn load_for_processing(world: World<'_>, pos: Pos) -> Option<Self> {
         let mut basin = Self::load(world, pos)?;
-        basin.fluid_spoutput = outlet::has_active_receiver(world, pos);
+        let (items, fluids) = outlet::active_receiver_capabilities(world, pos, &basin.data);
+        basin.item_spoutput = items;
+        basin.fluid_spoutput = fluids;
         Some(basin)
     }
 
@@ -211,6 +215,7 @@ impl Basin {
             data,
             inventories,
             fluid_spoutput: false,
+            item_spoutput: false,
         })
     }
 
@@ -251,6 +256,10 @@ impl Basin {
         let Some(stack) = BasinStack::from_nbt(item) else {
             return false;
         };
+        if self.item_spoutput {
+            return max_stack(item).is_some_and(|max| (1..=max).contains(&stack.amount))
+                && outlet::queue_item(&mut self.data, item.clone());
+        }
         let output = &mut self.inventories[1];
         output.allow_insertion = true;
         let accepted = output.insert_stack(&stack, max_stack(item).unwrap_or_default());
@@ -413,6 +422,7 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     let Some((mut basin, stacks)) = Basin::load(world, event.position).zip(STACKS.get()) else {
         return;
     };
+    outlet::drop_items_on_removal(world, event.position, &basin.data);
     for (_, _, stack) in basin.take_contents() {
         if let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) {
             stacks.spawn(world, center(event.position), [0.0, 0.125, 0.0], &bytes);
