@@ -37,6 +37,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Magic Conch: charged conch summons a temporary Deep One escort that inherits the caller's combat target, with Charting Call, Lasting Morale and Taxing Bellow.
 - [ ] Bubbled: suppresses dry air recovery, drains signed air through the native breathing cycle, honors breathing exemptions, and changes the vertical movement of aquatic mobs. The Mage's self-cast and the Sea Staff's Enveloping Bubble depend on this behavior.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
+- [ ] Forsaken combat: timed melee and carried prey, grounded leaps, long-range and area sonic attacks, and shadow healing. The authored [Survival combat](../tests/scenarios/alexscaves-forsaken-survival-combat.txt), [line-of-sight](../tests/scenarios/alexscaves-forsaken-sonic.txt) and [sonic counter](../tests/scenarios/alexscaves-forsaken-sonic-counter.txt) cases establish melee damage, healing and its lit control, and the different single and area damage. A Survival player's sword finishing hit yielded 11 Pure Darkness from the original 7–12 drop pool. The [real Java check](../tests/client/alexscaves-forsaken-sonic.txt) hears the original screech and loses health only after the line of sight opens. It shows the native Warden carrier, not the original model, shadow render or sonic particles. Natural combat movement, the full original non-player prey set, and all original damage tolerances remain open.
+- [ ] Underzealot procession: capture appropriate prey, gather at a viable site, pray as a group, convert a Gloomoth into a Watcher or a Vesper into a Forsaken. The Forlorn Hollows Underzealot and Vesper pools have release spawn costs; the encounter cases above do not establish natural progression.
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
 - [ ] Grounded natural spawns in Magnetic and Toxic Caves
@@ -88,12 +90,16 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Create
 - [x] Crushing wheels crush living entities
+- [x] Crushing wheels transfer outputs directly into a Basin at their release output position and retain the unpaid amount when it is full.
+  - Downward output: [full Basin and cold restart](../tests/scenarios/create-crusher-to-basin.txt) and [stock Java collection](../tests/client/create-crusher-to-basin.txt). The same native case verifies horizontal output reaches the forward-and-down Basin, not the one directly below.
 - [x] Crushing wheels return a processed input stack?s crafting remainder once alongside its recipe products.
   - The [Survival recycling case](../tests/scenarios/create-crushing-container-return.txt) returns the empty bucket with magma and iron nuggets from the shipped lava-bucket recipe. The full depot keeps all three outputs pending across restart, then pays once.
 - [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
   - [Hand Crank effort](../tests/scenarios/create-hand-crank-grip.txt): the interacting Extendo Grip turns the crank without charging exhaustion. Holding it only in the unused hand still charges the ordinary cost.
 - [x] Belts and item processing (press, mixer, millstone, saw, fans). [Spouts and drains](../tests/scenarios/create-bottling.txt) fill and empty honey bottles, turn dirt into grass and make sweet rolls with Create alone.
+- [x] An Item Drain gives its matching pulling belt funnel priority, retaining containers while that outlet refuses; without it, an adjacent Basin can accept the output directly.
+  - The [cold native case](../tests/scenarios/create-item-drain-routed-containers.txt) confirms powered refusal, one chest payout after unpower, and one Basin payout when the funnel is absent. The [stock Java case](../tests/client/create-item-drain-routed-containers.txt) collects the Basin bottle and opens the paid chest.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
@@ -129,6 +135,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
 
 - [x] [Splash potion fluid round-trip](../tests/scenarios/create-potion-fluid-roundtrip.txt): an Item Drain takes one bottle for 250 mB, a tank preserves its contents and bottle type through a restart, and a Spout fills one bottle with the same potion. Incompatible bottle kinds do not merge.
+
+- [x] The Spout turns cinder flour into glowstone dust, gunpowder, or redstone with 25 mB of regular Night Vision, Harming, or Strength potion, respectively; splash and lingering fluid do not match those recipes.
+  The [Survival processing case](../tests/scenarios/create-spout-potion-materials.txt) drains and pumps the potions without injecting fluid and pays the three outputs. The [Java client case](../tests/client/create-spout-potion-materials.txt) checks loading and collecting each output from a Depot.
+
+- [x] A powered open pipe can use Builder's Tea to give a nearby player brief Haste I without particles or a status icon. Leaving the outlet's area lets Haste expire.
+  The [Survival case](../tests/scenarios/create-builder-tea-shower.txt) feeds a bottle to an Item Drain, and the [Java client case](../tests/client/create-builder-tea-shower.txt) checks the outlet and that the effect does not follow the player.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
@@ -426,7 +438,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Cooking profiles](../tests/scenarios/sophisticated-storage-cooking-provider-checkpoint.txt) use release defaults for six upgrades. Manual and automatic smelting resume a saved job with separate speed and fuel overrides.
 - [ ] [Basic and Advanced Jukeboxes](../tests/client/sophisticated-storage-jukebox.txt) on placed item storage. [Disc slots and controls](../tests/scenarios/sophisticated-storage-jukebox.txt) use managed inventory transactions. [Small profiles](../tests/scenarios/sophisticated-storage-jukebox-config.txt) keep older over-limit discs take-only. [Recovery](../tests/fixtures/sophisticated-storage-jukebox-disc.toml) checks both the marked upgrade and its nested item. Linked playback anchors and the original playback overlay remain open.
 - [ ] The Compression Upgrade presents equivalent quantities in neighboring compression tiers and supports the release's configurable slot ranges and memory filters.
+  The [configured physical bank](../tests/scenarios/sophisticated-storage-compression-configured-width.txt) reads `maxNumberOfSlots` from `sophisticated-storage/compression.json` (3 to 9, default 5). Its installed width survives restart; older saves without a width keep five. A [stock-client check](../tests/client/sophisticated-storage-compression-configured-width.txt) uses the three-slot bank without changing unrelated barrel cargo. Bank start remains fixed and memory-filter templates remain open.
 - [ ] An Ender Linker joins placed Storage endpoints to one shared inventory, settings and upgrades, including access when the primary is not loaded.
+- [ ] Storage Memory Settings supports selecting and clearing slot ranges in bulk, the release?s original settings tab, and the memory editor on paired storage.
+  The [stock Survival editor](../tests/client/sophisticated-storage-unlocked-slot-memory.txt) already remembers an occupied slot in unlocked single-cell storage by item or exact components. [Hopper checks](../tests/scenarios/sophisticated-storage-unlocked-slot-memory.txt) cover exact matching and saved empty slots.
+  [Bulk editing across both halves](../tests/client/sophisticated-storage-paired-bulk-memory.txt) remembers actual stock and clears both banks without moving the items. A [Survival-placed double chest](../tests/scenarios/sophisticated-storage-paired-bulk-memory.txt) routes items to its far remembered slot after restart.
+- [ ] Installed Hopper Upgrades transfer items to and from eligible adjacent automation entities as well as block inventories.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants, six [filter families](../tests/scenarios/sophisticated-storage-filter-counts.txt) and [both magnet ranges](../tests/scenarios/sophisticated-storage-magnet-range-config.txt). [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.
 

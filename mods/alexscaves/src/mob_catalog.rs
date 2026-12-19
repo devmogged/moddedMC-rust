@@ -11,6 +11,15 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
         .unwrap_or_else(|| entity.registry_id())
 }
 
+// This SDK slot is module-wide, even though each kind registers it separately.
+pub(crate) fn before_hurt(_: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
+    match logical_entity_id(mob) {
+        crate::ferrouslime::ID => source != "minecraft:fall",
+        crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
+        _ => true,
+    }
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let kind = mobs::require().ok().and_then(|mobs| mobs.kind(mob));
     if matches!(
@@ -101,6 +110,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::deep_one_combat::require()?;
     crate::deep_one_knight::require(content)?;
     crate::deep_one_mage::require(content)?;
+    crate::forsaken::require(content)?;
     crate::release_entities::require()
 }
 
@@ -112,6 +122,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
     crate::deep_one_mage::register(registry)?;
+    crate::forsaken::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     // A logical dinosaur must not hunt players like its ravager carrier.

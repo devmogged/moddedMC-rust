@@ -38,6 +38,33 @@ pub fn root() -> PathBuf {
     crate::config::home().join("builds")
 }
 
+/// Removes builds no server runs from, keeping the newest older one for rollback and any from
+/// the last 10 minutes. Servers run
+/// their `exe` straight from `builds/<id>/`, so a build a `server.json` points at stays.
+pub fn prune(root: &Path, servers: &Path) -> std::io::Result<()> {
+    let exes: Vec<PathBuf> = fs::read_dir(servers)?
+        .flatten()
+        .filter_map(|server| fs::read(server.path().join("server.json")).ok())
+        .filter_map(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .filter_map(|json| json["exe"].as_str().map(PathBuf::from))
+        .collect();
+    let _publish = PUBLISH.lock().unwrap_or_else(|err| err.into_inner());
+    let mut unused: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(root)?
+        .flatten()
+        .filter(|build| !build.file_name().to_string_lossy().starts_with('.'))
+        .filter(|build| !exes.iter().any(|exe| exe.starts_with(build.path())))
+        .filter_map(|build| Some((build.metadata().ok()?.modified().ok()?, build.path())))
+        .collect();
+    unused.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    // A build uploaded in the last few minutes may be mid-deploy to another server.
+    let recent = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    for (_, build) in unused.into_iter().filter(|(at, _)| *at < recent).skip(1) {
+        fs::remove_dir_all(&build)?;
+        tracing::info!("removed unused build {}", build.display());
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct BuildInfo {
     id: String,
@@ -267,6 +294,55 @@ mod unpack_tests {
         .unwrap();
 
         assert_eq!(fs::read(out.join("mods/a.mmc")).unwrap(), vec![7; 100_000]);
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod prune_tests {
+    use super::*;
+
+    fn open_dir(path: &Path) -> fs::File {
+        let mut options = fs::OpenOptions::new();
+        #[cfg(windows)]
+        {
+            // FILE_FLAG_BACKUP_SEMANTICS: needed to open a directory.
+            std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0200_0000);
+            options.write(true);
+        }
+        #[cfg(not(windows))]
+        options.read(true);
+        options.open(path).unwrap()
+    }
+
+    #[test]
+    fn prune_keeps_used_and_newest_unused_builds() {
+        let base = std::env::temp_dir().join(format!("mmc-agent-builds-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (root, servers) = (base.join("builds"), base.join("servers"));
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for (id, age) in [("used", 4), ("oldest", 3), ("older", 2), ("rollback", 1)] {
+            fs::create_dir_all(root.join(id)).unwrap();
+            let at = old - std::time::Duration::from_secs(age * 60);
+            open_dir(&root.join(id)).set_modified(at).unwrap();
+        }
+        fs::create_dir_all(root.join("fresh")).unwrap();
+        fs::create_dir_all(servers.join("a")).unwrap();
+        let exe = root.join("used").join("server.exe");
+        fs::write(
+            servers.join("a/server.json"),
+            serde_json::json!({ "exe": exe }).to_string(),
+        )
+        .unwrap();
+
+        prune(&root, &servers).unwrap();
+
+        let mut left: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["fresh", "rollback", "used"]);
         let _ = fs::remove_dir_all(&base);
     }
 }

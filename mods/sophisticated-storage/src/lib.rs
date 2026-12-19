@@ -31,6 +31,7 @@ mod links;
 mod lock_visual;
 mod locking;
 mod magnets;
+mod memory;
 mod names;
 mod packing;
 mod pages;
@@ -95,6 +96,7 @@ impl Mod for SophisticatedStorage {
         resources.require_packaged_mod_presence()?;
         resources.require_pack_item_filter()?;
         general_config::configure();
+        compression::configure();
         limited_config::configure();
         upgrade_slots::configure();
         tanks::configure();
@@ -383,7 +385,7 @@ impl View {
             && let Some(world) = world
             && let Some(quoted) = compression::projection(world, inventory)
         {
-            stacks[..compression::DEFAULT_MAX].clone_from_slice(&quoted);
+            stacks.get_mut(..quoted.len())?.clone_from_slice(&quoted);
         }
         if self.upgrade_slots != 0 {
             stack_upgrades::menu_stacks(
@@ -398,7 +400,7 @@ impl View {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         if self.compression {
-            limits[..compression::DEFAULT_MAX].fill(0);
+            limits[..compression::MAX_BANK.min(page.item_count())].fill(0);
         }
         limits
     }
@@ -535,8 +537,19 @@ fn open_view(
         return false;
     };
     let view = container.view(page);
+    let width = if view.compression {
+        let Some(width) = container
+            .inventory()
+            .and_then(|inventory| compression::width(inventory.entity_data()))
+        else {
+            return false;
+        };
+        width
+    } else {
+        0
+    };
     let controls = if view.compression {
-        compression::controls(view.position)
+        compression::controls(view.position, width)
     } else {
         page.controls(view.position)
     };
@@ -576,13 +589,15 @@ fn open_view(
     if view.compression {
         return opened
             && inventory_menu::require_result_actions().is_ok_and(|actions| {
-                actions.allow(
-                    player,
-                    menu,
-                    view.menu_id(),
-                    (1 << compression::DEFAULT_MAX) - 1,
-                )
+                actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
             });
+    }
+    if opened
+        && !storage.is_limited()
+        && let Some(slot) = page.filter_slot()
+        && let Ok(actions) = inventory_menu::require_result_actions()
+    {
+        actions.allow(player, menu, view.menu_id(), 1 << slot);
     }
     opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
 }
@@ -606,6 +621,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     }
     if upgrade_menu::is_editor(event.inventory) {
         return upgrade_menu::valid(&event);
+    }
+    if memory::is_editor(event.inventory) {
+        return memory::valid(&event);
     }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
@@ -634,6 +652,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if memory::is_editor(event.change.inventory) {
+        return;
+    }
     if decoration::is_menu(event.change.inventory) {
         decoration::change(event);
         return;
