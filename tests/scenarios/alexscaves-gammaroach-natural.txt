@@ -1,3 +1,4 @@
+# Game world inputs: -Seed 12345
 # A real Toxic Caves seed, no administrative actor summon, spawn egg or
 # biome replacement. A lit floor is the negative before the dark spawn pool.
 mods target/mods/alexscaves.mmc
