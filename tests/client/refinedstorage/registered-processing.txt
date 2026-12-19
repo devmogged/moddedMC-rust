@@ -114,10 +114,14 @@ client-step 10 close_screen
 tick 56
 cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:lava"},amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 2 150 0 {tankFluid:{id:"minecraft:water",amount:1000}}
 expect ^Test passed$
-cmd item replace entity TestClient hotbar.0 with minecraft:bucket
 client hotbar_select {"slot":0}
-client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":27}
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":28}
 client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client-step 10 wait_ticks {"ticks":6}
+client open_screen {"screen":"inventory","include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:bucket"}
+client close_screen
 client look_at {"pos":[2.5,150.55,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
 client-step 10 wait_ticks {"ticks":6}
@@ -136,10 +140,14 @@ cmd execute if data block 2 150 0 {tankFluid:{id:"minecraft:lava",amount:1000}} 
 expect ^Test passed$
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd item replace entity TestClient hotbar.1 with minecraft:bucket
 client hotbar_select {"slot":1}
-client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":27}
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":28}
 client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket
+client-step 10 wait_ticks {"ticks":6}
+client open_screen {"screen":"inventory","include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:bucket"}
+client close_screen
 client look_at {"pos":[2.5,150.55,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
 client-step 10 wait_ticks {"ticks":6}
