@@ -48,14 +48,14 @@ impl Visuals {
         }
     }
 
-    pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &Kinetics, time: u64) {
+    pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &mut Kinetics, time: u64) {
         for (&pos, basin) in &mut self.0 {
             if time
                 .wrapping_add(pos.x as u64)
                 .wrapping_add(pos.z as u64)
                 .is_multiple_of(8)
             {
-                super::outlet::tick(world, pos, &mut basin.managed_outlet);
+                super::outlet::tick(world, kinetics, pos, &mut basin.managed_outlet);
             }
             let Some(&displays) = DISPLAYS.get() else {
                 continue;
