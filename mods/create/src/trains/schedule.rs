@@ -1167,13 +1167,12 @@ impl Route {
         Some(distance.max(0.0))
     }
 
-    /// Remaining distance and distances to the first red boundary and curve.
+    /// Remaining distance and distances to the first buffer and curve.
     fn distances(
         &self,
         graph: &TrackGraph,
         lead: &TrackEdge,
         offset: f64,
-        red: &[(&TrackEdge, f64)],
         buffers: &[((), &TrackEdge, f64)],
         buffer_room: f64,
     ) -> Option<(f64, f64, f64)> {
@@ -1194,11 +1193,6 @@ impl Route {
             };
             if edge.turn.is_some() {
                 next_turn = next_turn.min(travelled);
-            }
-            for &(red_edge, red_offset) in red {
-                if std::ptr::eq(edge, red_edge) && (start..=end).contains(&red_offset) {
-                    limit = limit.min((travelled + red_offset - start - SIGNAL_CLEARANCE).max(0.0));
-                }
             }
             for &(_, buffer_edge, buffer_offset) in buffers {
                 if std::ptr::eq(edge, buffer_edge)
@@ -1401,8 +1395,7 @@ impl ScheduleRunner {
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
                 let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
-                let (length, _, _) =
-                    route.distances(graph, leading, wheel.offset(), &[], &[], 0.0)?;
+                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[], 0.0)?;
                 Some((length, candidate))
             })
             .min_by(|(a, first), (b, second)| {
@@ -1564,13 +1557,30 @@ impl ScheduleRunner {
             self.speed = 0.0;
             return (false, false);
         };
-        let red = signals.blocking(graph, train.id, true);
+        let spans =
+            route.path[route.index..]
+                .iter()
+                .enumerate()
+                .map_while(|(index, (from, to))| {
+                    let edge = graph.edge(from, to)?;
+                    let start = if index == 0 { wheel.offset() } else { 0.0 };
+                    let end = if index + route.index + 1 == route.path.len() {
+                        route.destination
+                    } else {
+                        edge.length()
+                    };
+                    Some((edge, start, end))
+                });
+        let red = signals
+            .first_scheduled_block(graph, train.id, spans)
+            .map_or(f64::INFINITY, |distance| {
+                (distance - SIGNAL_CLEARANCE).max(0.0)
+            });
         let buffers = super::buffer::points(world, network, graph);
-        let Some((left, red, turn)) = route.distances(
+        let Some((left, buffer, turn)) = route.distances(
             graph,
             edge,
             wheel.offset(),
-            &red,
             &buffers,
             train.buffer_room(true),
         ) else {
@@ -1596,7 +1606,8 @@ impl ScheduleRunner {
         } else {
             (left - SIGNAL_CLEARANCE).max(0.0)
         }
-        .min(red);
+        .min(red)
+        .min(buffer);
         let fuel_before = train.fuel_ticks;
         let target = if stop <= braking {
             0.0

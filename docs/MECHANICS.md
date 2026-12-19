@@ -103,6 +103,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Player-selectable cyclic train schedules. The release schedule editor explicitly toggles and saves whether the itinerary repeats; the port currently infers cycling from a return path.
   Newly editor-authored schedules default to repeat; existing serialized plans keep their existing mode. [Physical single-stop](../tests/scenarios/create-train-single-repeat.txt) and [named single-stop](../tests/scenarios/create-train-single-named-default-repeat.txt) routes repeat the wait at that stop without returning to the installation station.
 - [x] Reclaimed train schedule progress. The release carries the active itinerary entry on the returned item, resumes it when reinstalled, and lets the player reset to the first entry in the editor.
+- [ ] Train cross-signal route reservations. The release reserves the signal sections along the chosen path through a junction, releasing the claims as the train advances or cancels navigation.
+  A [scheduled train already waits at a cross signal for its selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt), even when another exit is clear. This does not reserve the downstream sections.
+- [ ] Pause and resume a train schedule with manual takeover. The release pauses the schedule when a player takes the controls and resumes the retained itinerary when the player next uses the seated conductor.
 - [ ] Palettes and doors
   - Server checks cover [station direction and manual toggles](../tests/scenarios/create-train-door-controls.txt), [floor settings](../tests/scenarios/create-elevator-door-controls.txt) and [paired sliding doors](../tests/scenarios/create-moving-sliding-doors.txt) through assembly and restart.
 - [ ] Client parity: models, ponder, sounds
@@ -112,7 +115,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Mechanical Mixer can automate eligible ordinary shapeless recipes without stealing square compression recipes from the Mechanical Press.
 - [ ] Basin under the Mechanical Press can automate ordinary recipes with four or nine matching ingredients.
   - [Pack recipe automation](../tests/scenarios/create-crafting-machine-pack-recipes.txt) uses shipped Create, Create Crafts & Additions, and Create: New Age recipes. The [vanilla recipe automation scenario](../tests/scenarios/create-crafting-machine-routes.txt) also covers source-identified vanilla orange dye in the Mixer, iron and honey blocks in the Press, and the four glass-bottle remainders after a cold restart. [Refusal coverage](../tests/scenarios/create-crafting-machine-vanilla-refusal.txt) checks a same-ID datapack replacement and a manual-only recipe without consuming inputs.
-- [ ] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
+- [x] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
+
+- [x] [Splash potion fluid round-trip](../tests/scenarios/create-potion-fluid-roundtrip.txt): an Item Drain takes one bottle for 250 mB, a tank preserves its contents and bottle type through a restart, and a Spout fills one bottle with the same potion. Incompatible bottle kinds do not merge.
 
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
