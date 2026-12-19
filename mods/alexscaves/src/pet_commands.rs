@@ -80,6 +80,11 @@ pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Fail;
     }
+    if kind == "alexscaves:candicorn"
+        && let Some(result) = crate::candicorn::interact_tack(ctx, mob, player, id, owner)
+    {
+        return result;
+    }
     if let Some(owner) = owner
         && mobs.uuid(player) == Some(owner)
         && command(mobs, mob, player, owner, ctx.sneaking)

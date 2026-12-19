@@ -45,3 +45,29 @@ wait 1.5
 await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
 reject-log (?i)panicked|trapped|failed to register
 stop
+
+# Repeat a paid decision on the native container branch, not on a plain source.
+start-crash host_after_transfer_commit
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+cmd setblock 1028 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:oak_trapdoor[facing=south,half=top,open=true,powered=false,waterlogged=false]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2200L}]}}
+cmd save-all flush
+await 30 Saved the game
+cmd tick unfreeze
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 minecraft:oak_trapdoor[facing=south,half=top,open=true,powered=false,waterlogged=true] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1200L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+wait 1.4
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1200L}]
+reject-log (?i)panicked|trapped|failed to register
+stop

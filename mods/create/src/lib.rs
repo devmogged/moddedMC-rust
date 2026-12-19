@@ -65,6 +65,8 @@ mod blaze_burner;
 mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
+mod cart_assembler_mounted;
+mod cart_assembler_movement;
 mod cart_assembler_rail;
 mod chain_drive;
 mod chassis;
@@ -111,12 +113,15 @@ mod placard;
 mod redstone_link;
 mod redstone_memory;
 mod release_armor;
+mod release_block_components;
 mod release_catalog;
 mod release_factories;
 mod release_fluids;
+mod release_layouts;
 mod release_machine_recipes;
 mod release_saved_fields;
 mod release_settings;
+mod release_stress;
 mod sequenced_gearshift;
 mod server_settings;
 mod signal_displays;
@@ -549,6 +554,7 @@ impl Mod for Create {
         food::register(registry)?;
         release_armor::register(registry)?;
         release_catalog::register(*content, registry)?;
+        cart_assembler_mounted::register(registry)?;
         fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
@@ -774,7 +780,9 @@ impl Mod for Create {
                 result
             }
         })?;
-        interaction.on_block_attack_start(registry, clipboard::attack_start)?;
+        interaction.on_block_attack_start(registry, |ctx| {
+            clipboard::attack_start(ctx) || toolbox::attack_start(ctx)
+        })?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)
                 || cart_assembler_rail::pre_use(context)
@@ -2565,7 +2573,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
     mounted_contacts::release_expired(world);
-    if events.is_empty() && !logistics_port::mail_needs_sync(world, time, events) {
+    if events.is_empty()
+        && !logistics_port::mail_needs_sync(world, time, events)
+        && !cart_assembler_mounted::pending(world)
+    {
         let id = world.id();
         if is_empty_world(id) {
             if CONTENT.get().is_some() {
@@ -2578,7 +2589,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             let worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
             worlds.as_ref().is_some_and(|map| map.contains_key(&id))
         };
-        if !has_world && !trains::station::has_saved_data(world) {
+        if !has_world
+            && !trains::station::has_saved_data(world)
+            && !cart_assembler_mounted::has_saved_data(world)
+        {
             mark_empty_world(id);
             if CONTENT.get().is_some() {
                 trains::track_service::fixture_events(world, time, events);
@@ -2973,6 +2987,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         crafter::tick(world, kinetics, time);
         blaze_burner::tick(world, &mut kinetics.blaze_burners);
         mixer::tick(world, time, states, kinetics);
+        let mut mounted_carts = std::mem::take(&mut kinetics.mounted_carts);
+        mounted_carts.tick(world, time, &states.contraption_blocks, kinetics);
+        kinetics.mounted_carts = mounted_carts;
         bearing::tick(world, &states.contraption_blocks, kinetics, &mut level);
         piston::tick(world, &states.contraption_blocks, kinetics);
         gantry::tick(world, &states.contraption_blocks, kinetics);
@@ -3461,6 +3478,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {
+        return result;
+    }
     if let Some(result) = value_settings::use_block(context) {
         return result;
     }

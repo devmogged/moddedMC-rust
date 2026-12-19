@@ -1,0 +1,89 @@
+package dev.moddedmc.companion;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.zip.ZipFile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class PackCacheCleanupTest {
+    private static final byte[] DATA = "{\"pack\":{\"description\":\"test\"}}".getBytes(StandardCharsets.UTF_8);
+
+    @TempDir Path scratch;
+
+    private static String hash(byte[] input) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
+    }
+
+    private record Witness(String manifest, String blob, byte[] bytes) {}
+
+    private static Witness witness() throws Exception {
+        String blob = hash(DATA);
+        byte[] manifest = """
+                {"pack_version":"%s","assets":[{"path":"pack.mcmeta","sha256":"%s","size":%d}]}
+                """.formatted("0".repeat(64), blob, DATA.length).getBytes(StandardCharsets.UTF_8);
+        return new Witness(hash(manifest), blob, manifest);
+    }
+
+    private static void assertVerifiedZip(Path zip) throws IOException {
+        try (var archive = new ZipFile(zip.toFile());
+             var input = archive.getInputStream(archive.getEntry("pack.mcmeta"))) {
+            assertEquals(1, archive.size());
+            assertArrayEquals(DATA, input.readAllBytes());
+        } finally {
+            PackCache.releaseDownload(zip);
+        }
+    }
+
+    @Test
+    void anUndeletableTempDoesNotAbortARequiredVerifiedPack() throws Exception {
+        Path cache = scratch.resolve("cache");
+        Path downloads = scratch.resolve("downloads");
+        Path assets = Files.createDirectories(cache.resolve("assets"));
+        assumeTrue(Files.getFileStore(assets).supportsFileAttributeView("posix"));
+        Witness witness = witness();
+        Files.write(cache.resolve("manifest-" + witness.manifest() + ".json"), witness.bytes());
+        Files.write(assets.resolve(witness.blob()), DATA);
+        Path stale = Files.writeString(assets.resolve("asset-123.tmp"), "old disposable cache entry");
+        var original = Files.getPosixFilePermissions(assets);
+        PackCache.Fetch offline = key -> { throw new IOException("Unexpected network fetch: " + key); };
+
+        try {
+            Files.setPosixFilePermissions(assets, PosixFilePermissions.fromString("r-x------"));
+            assumeFalse(Files.isWritable(assets), "fixture requires a nonprivileged POSIX process");
+            assertVerifiedZip(PackCache.materialize(cache, downloads, witness.manifest(), offline));
+            assertTrue(Files.exists(stale));
+        } finally {
+            Files.setPosixFilePermissions(assets, original);
+        }
+
+        assertVerifiedZip(PackCache.materialize(cache, downloads, witness.manifest(), offline));
+        assertFalse(Files.exists(stale), "normal cleanup still removes the stale temporary file");
+    }
+
+    @Test
+    void anInvalidBlobStillCannotProduceAnArchive() throws Exception {
+        Path cache = scratch.resolve("cache");
+        Path downloads = scratch.resolve("downloads");
+        Witness witness = witness();
+        IOException problem = assertThrows(IOException.class, () ->
+                PackCache.materialize(cache, downloads, witness.manifest(), key ->
+                        new ByteArrayInputStream(key.startsWith("manifest-") ? witness.bytes()
+                                : new byte[DATA.length])));
+        assertNotNull(problem.getMessage());
+        try (var outputs = Files.list(downloads)) {
+            assertEquals(0, outputs.count());
+        }
+        assertFalse(Files.exists(cache.resolve("assets").resolve(witness.blob())));
+    }
+}

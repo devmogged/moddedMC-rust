@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Sequenced assembly workpiece and tool controls",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

@@ -1,0 +1,120 @@
+# One held tier upgrade stack applies across connected storage, never as a deposit.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1040 1036
+await-cmd 25 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1021 99 1021 1037 99 1031 minecraft:smooth_stone
+cmd fill 1021 100 1021 1037 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=false]
+cmd setblock 1028 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1031 100 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 1026 100 1025 {Items:[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PaidFilter:1}}}]}
+cmd data merge block 1027 100 1025 {Items:[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]}
+botstart Porter
+await 15 \[bot\] joined as Porter
+cmd gamemode survival Porter
+cmd tp Porter 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity Porter hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={Paid:3}] 3
+bot hotbar 0
+# May-build protects normal network members as well as linked endpoints.
+cmd gamemode adventure Porter
+bot use 1025 100 1025 north
+await 8 \[bot\] did: use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:copper_barrel if block 1027 100 1025 sophisticatedstorage:copper_chest if data entity Porter Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:3,components:{"minecraft:custom_data":{Paid:3}}}]
+cmd gamemode survival Porter
+bot use 1025 100 1025 north
+await-cmd 6 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:iron_barrel[facing=north] if block 1027 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single] if block 1028 100 1025 sophisticatedstorage:gold_barrel if block 1031 100 1025 sophisticatedstorage:copper_barrel if data entity Porter Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Paid:3}}}]
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}] if data block 1027 100 1025 Items[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]
+# When every member has the wrong tier, the remaining upgrade never deposits even
+# into a store that already contains an identical upgrade.
+cmd data merge block 1028 100 1025 {Items:[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:3,components:{"minecraft:custom_data":{Paid:3}}}]}
+bot use 1025 100 1025 north
+await-cmd 6 ^Test passed$ && execute if data entity Porter Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{Paid:3}}}] if data block 1028 100 1025 Items[{Slot:0b,count:3}] unless data block 1028 100 1025 Items[1]
+# A real two-segment tank is one purchase costing two kits. An underfunded
+# click doesn't partially convert it or consume its marked kit.
+cmd tp Porter 1024.5 100 1023.5 0 25
+await 8 \[bot\] teleported to .*1024\.5
+cmd item replace entity Porter hotbar.3 with sophisticatedstorage:tank 2
+bot hotbar 3
+wait 0.5
+bot place 1024 99 1025 up
+wait 0.5
+bot place 1024 100 1025 up
+await-cmd 8 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:tank[form=bottom] if block 1024 101 1025 sophisticatedstorage:tank[form=top] unless data entity Porter Inventory[{Slot:3b,id:"sophisticatedstorage:tank"}]
+cmd data merge block 1024 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 1024 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+cmd item replace entity Porter hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TankKit:4}]
+bot use 1025 100 1025 north
+await 8 Upgrading requires 2 Basic to Copper Tier Upgrades
+await-cmd 8 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:tank if block 1024 101 1025 sophisticatedstorage:tank if data entity Porter Inventory[{Slot:3b,id:"sophisticatedstorage:basic_to_copper_tier_upgrade",count:1,components:{"minecraft:custom_data":{TankKit:4}}}]
+cmd item replace entity Porter hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TankKit:4}] 3
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:copper_tank[form=bottom] if block 1024 101 1025 sophisticatedstorage:copper_tank[form=top] if data block 1024 100 1025 {tankFluid:{id:"minecraft:water",amount:9250}} if data entity Porter Inventory[{Slot:3b,id:"sophisticatedstorage:basic_to_copper_tier_upgrade",count:1,components:{"minecraft:custom_data":{TankKit:4}}}]
+# A second player is looking at one iron store. One controller click upgrades
+# the other member, reports why the open member stayed put, and never spends
+# the second marked kit. Closing the menu makes the next real click succeed.
+botstart Reader
+await 15 \[bot\] joined as Reader
+cmd gamemode survival Reader
+cmd tp Reader 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5
+bot hotbar 8
+bot use 1026 100 1025 north
+bot expect inventory-within 8 slot 2 minecraft:diamond 7
+await 10 expect inventory ok slot 2 diamond 7
+botselect Porter
+cmd item replace entity Porter hotbar.3 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={Both:1}] 2
+bot use 1025 100 1025 north
+await 8 Close the storage before upgrading its tier
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:iron_barrel if block 1027 100 1025 sophisticatedstorage:gold_chest[type=single] if data entity Porter Inventory[{Slot:3b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade",count:1,components:{"minecraft:custom_data":{Both:1}}}]
+botselect Reader
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+bot quit
+botselect Porter
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:gold_barrel if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}] unless data entity Porter Inventory[{Slot:3b}]
+# A connected primary shares its exact cargo with a secondary; never charge
+# again for that secondary or convert its physical shell.
+cmd setblock 1025 100 1026 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 100 1026 sophisticatedstorage:chest[facing=north,type=single]
+cmd data merge block 1025 100 1026 {Items:[{Slot:0b,id:"minecraft:lapis_lazuli",count:11,components:{"minecraft:custom_data":{SharedPaid:1}}}]}
+cmd tp Porter 1025.5 100 1027.6
+await 8 \[bot\] teleported to .*1027\.6
+cmd item replace entity Porter hotbar.5 with sophisticatedcore:ender_linker
+bot hotbar 5
+bot use 1025 100 1026 south
+await-cmd 8 ^Test passed$ && execute if data entity Porter Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1026 100 1026 south
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1026 "sophisticatedstorage:shared_bank" unless data entity Porter Inventory[{Slot:5b}]
+cmd tp Porter 1025.5 100 1023.5
+await 8 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:basic_to_iron_tier_upgrade[minecraft:custom_data={BankKit:6}] 2
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1026 sophisticatedstorage:iron_barrel if block 1026 100 1026 sophisticatedstorage:chest if data block 1025 100 1026 "sophisticatedstorage:shared_bank" if data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:basic_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{BankKit:6}}}]
+bot quit
+stop
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1026 100 1025 if block 1026 100 1025 sophisticatedstorage:gold_barrel if data block 1026 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Owner:1}}}] if data block 1027 100 1025 Items[{Slot:44b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Owner:2}}}]
+await-cmd 8 ^Test passed$ && execute if block 1024 101 1025 sophisticatedstorage:copper_tank[form=top] if data block 1024 100 1025 {tankFluid:{id:"minecraft:water",amount:9250}}
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PaidFilter:1}}}]
+botstart Porter
+await 15 \[bot\] joined as Porter
+cmd tp Porter 1026.5 100 1027.6
+await 8 \[bot\] teleported to .*1027\.6
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 8 slot 0 minecraft:lapis_lazuli 11
+bot inventory-click 0 swap-6
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity Porter Inventory[{Slot:6b,id:"minecraft:lapis_lazuli",count:11,components:{"minecraft:custom_data":{SharedPaid:1}}}] if data entity Porter Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{BankKit:6}}}]
+bot quit
+reject \[bot\] error:|panicked
+stop

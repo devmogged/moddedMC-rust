@@ -43,12 +43,6 @@ pub fn alternator_production(rpm: i32, fe_at_max_rpm: i32, efficiency: f64) -> i
     (f64::from(fe_at_max_rpm) * (f64::from(magnitude.wrapping_abs()) / MAX_RPM) * efficiency) as i32
 }
 
-/// `AlternatorBlockEntity.calculateStressApplied` and
-/// `ElectricMotorBlockEntity.calculateAddedStressCapacity`.
-pub fn stress_at_max_rpm(max_stress: i32) -> f32 {
-    max_stress as f32 / 256.0
-}
-
 /// Energy and activation state on a single electric motor. The connected
 /// Create kinetic network must update when the returned activity flag changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -471,22 +471,20 @@ pub(crate) fn recolor(
     })
 }
 
-pub(crate) fn recipes() -> Vec<String> {
-    families()
-        .filter(|family| *family != "creative_controller")
-        .flat_map(|family| DYES.map(|dye| format!("refinedstorage:coloring/{dye}_{family}")))
-        .collect()
-}
-
 pub(crate) fn finish(recipe: &Finish<'_>) -> Option<Finished> {
-    if !recipe.recipe.starts_with("refinedstorage:coloring/") {
-        return crate::upgrade::finish(recipe);
+    let rule = crate::release_finishers::FINISHERS.get(recipe.recipe)?;
+    if rule.kind != moddedmc_api::crafting::FinisherKind::Recolor {
+        return crate::upgrade::finish(recipe, rule);
     }
     let mut result = Stack::parse(recipe.result)?;
-    let family = base_name(&result.id)?;
+    if result.id != rule.output {
+        return None;
+    }
+    let tags = moddedmc_api::tags::require().ok()?;
     let source = recipe.grid.iter().find_map(|bytes| {
-        let item = Stack::parse(bytes)?;
-        (base_name(&item.id) == Some(family)).then_some(item)
+        let stack = Stack::parse(bytes)?;
+        rule.accepts(&stack.id, |tag, id| tags.contains("item", tag, id))
+            .then_some(stack)
     })?;
     if let Some(fastnbt::Value::Compound(components)) = source.key.get("components")
         && let Some(placed_data) = components.get("minecraft:block_entity_data")

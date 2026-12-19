@@ -7,7 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
 /** Validated range and interaction target supplied by a standalone pack screen. */
-record RangeBoard(String title, String action, BlockPos pos, Direction face, List<String> rows,
+record RangeBoard(String title, String action, BlockPos pos, Direction face, List<String> rows, List<String> options,
                   int min, int max, int step, int row, int value, int milestone, String suffix,
                   boolean signed, boolean nonzero) {
     static RangeBoard parse(JsonObject state) {
@@ -33,7 +33,18 @@ record RangeBoard(String title, String action, BlockPos pos, Direction face, Lis
                     || !action.matches("[a-z0-9_.-]+:[a-z0-9_./-]{1,128}")
                     || min > value || value > max || step <= 0 || (long) max - min > 100_000
                     || milestone < 1 || milestone > 100_000 || signed && rows.size() != 2) return null;
-            return new RangeBoard(title, action, pos, Direction.from3DDataValue(face), List.copyOf(rows),
+            var options = new ArrayList<String>();
+            if (state.has("option_labels")) {
+                var supplied = state.getAsJsonArray("option_labels");
+                if (supplied.size() > 64 || !supplied.isEmpty()
+                        && (min != 0 || step != 1 || rows.size() != 1 || supplied.size() != max + 1)) return null;
+                for (var option : supplied) {
+                    String text = option.getAsString();
+                    if (text.isBlank() || text.length() > 96) return null;
+                    options.add(text);
+                }
+            }
+            return new RangeBoard(title, action, pos, Direction.from3DDataValue(face), List.copyOf(rows), List.copyOf(options),
                     min, max, step, row, value, milestone, suffix, signed, nonzero);
         } catch (RuntimeException ignored) { return null; }
     }
@@ -65,6 +76,7 @@ record RangeBoard(String title, String action, BlockPos pos, Direction face, Lis
         return Math.abs(coordinate(a) - target) <= Math.abs(coordinate(b) - target) ? a : b;
     }
     String format(int selectedRow, int index) {
+        if (!options.isEmpty()) return options.get(Math.clamp(index, 0, options.size() - 1));
         int n = at(index);
         if (nonzero && n == 0) n = Math.min(max, step);
         return n + (signed ? " " + rows.get(selectedRow) : suffix);

@@ -371,7 +371,7 @@ fn supported_menu(stack: &Compound) -> bool {
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
-            factor(stack).is_some()
+            factor(stack).is_some() || crate::compression::accepts(view, stack)
         } else {
             supported(stack) || crate::compression::accepts(view, stack)
         }
@@ -598,10 +598,13 @@ pub(crate) fn drop_installed(
     ) else {
         return;
     };
+    // An unknown wrapper cannot execute, but a validated later layout still owns
+    // the real items in UpgradeItems. Drop these exact stacks, never its virtual quotes.
+    let paid_compression = crate::compression::active(storage, inventory.entity_data())
+        || crate::compression::floor::access(storage, inventory.entity_data())
+            == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if (supported(stack)
-            || (crate::compression::active(storage, inventory.entity_data())
-                && crate::compression::is_upgrade(stack)))
+        if (supported(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

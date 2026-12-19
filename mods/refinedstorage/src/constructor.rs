@@ -812,7 +812,9 @@ fn place_fluid(
         "minecraft:lava" => "minecraft:item.bucket.empty_lava",
         _ => return DropResult::Skipped,
     };
-    let Ok(placement) = moddedmc_api::fluid_world::require_source_placement() else {
+    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
+        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
+    else {
         return DropResult::Skipped;
     };
     let Some(sources) = fluid_storage::BucketTargets::network(api, world, net, false) else {

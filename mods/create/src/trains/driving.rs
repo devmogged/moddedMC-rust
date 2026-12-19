@@ -37,6 +37,18 @@ const SWITCH_UPDATE_INTERVAL: u64 = 10;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
 static INPUT: OnceLock<Mobs> = OnceLock::new();
 
+pub(super) fn health(entity: Entity<'_>) -> Option<f32> {
+    INPUT.get()?.health(entity).map(|(hp, _)| hp)
+}
+
+pub(super) fn award_roadkill(world: World<'_>, player: i32) {
+    if let (Some(entities), Some(mobs)) = (ENTITIES.get(), INPUT.get()) {
+        entities.with_entity(world, player, |player| {
+            mobs.award_advancement(player, "create:train_roadkill", "0");
+        });
+    }
+}
+
 pub(super) fn game_mode(player: Entity<'_>) -> Option<i32> {
     INPUT.get()?.game_mode(player)
 }
@@ -897,7 +909,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
-                schedule.signal_wait_seconds = 0;
+                schedule.clear_signal_wait();
                 schedule.clear_reservations();
                 station::write(world, &data)
             });
@@ -1173,12 +1185,9 @@ impl TrainRuntime {
                 dirty.push(train.id);
             }
         }
-        let scheduled = trains.iter().any(|train| {
-            train
-                .schedule
-                .as_ref()
-                .is_some_and(|schedule| schedule.running())
-        });
+        let scheduled = trains
+            .iter()
+            .any(|train| !train.derailed && train.schedule.as_ref().is_some_and(|s| s.running()));
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
         if driving || !self.observers.is_empty() || !trains.is_empty() {
@@ -1274,7 +1283,9 @@ impl TrainRuntime {
                         keys & (PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD | PLAYER_INPUT_JUMP)
                             != 0
                     }) {
-                    super::impact::Step::capture(train, Some(driver.player))
+                    let controlled =
+                        (keys.is_some() && driver.remote.is_none()).then_some(driver.carriage);
+                    super::impact::Step::capture(train, Some(driver.player), controlled)
                 } else {
                     None
                 };
@@ -1312,14 +1323,33 @@ impl TrainRuntime {
                     trains,
                     |id| self.drivers.contains_key(&id),
                     &self.schedules,
+                    world.game_time(),
                 );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
                     .filter_map(|train| train.dock().map(|dock| (dock.clone(), train.id)))
                     .collect();
                 for train in trains.iter_mut() {
+                    // ScheduleRuntime.tick stops before instructions or dwell on a wreck.
+                    if train.derailed {
+                        continue;
+                    }
                     if self.drivers.contains_key(&train.id) {
                         self.schedules.remove(&train.id);
+                        // A schedule taken over by a driver stays paused. A new
+                        // automatic Depot visit may instead have a live dwell;
+                        // observe it at the dock, without moving the train twice.
+                        if train
+                            .schedule
+                            .as_ref()
+                            .is_some_and(|s| s.automatic && s.running())
+                            && let Some(station) =
+                                train.dock().and_then(|dock| self.stations.get(dock))
+                            && super::schedule::tick_dwell(world, content, train, Some(*station))
+                                == Some(true)
+                        {
+                            dirty.push(train.id);
+                        }
                         continue;
                     }
                     if !train
@@ -1331,17 +1361,19 @@ impl TrainRuntime {
                     }
                     let before = train.dock().cloned();
                     let runner = self.schedules.entry(train.id).or_default();
-                    let prepared = runner.prepare_named(
+                    let route_traffic = super::schedule::NamedRouteTraffic {
+                        signals,
+                        docks: &docks,
+                        endpoints: &traffic,
+                    };
+                    let prepared = runner.prepare_instruction(
                         world,
                         content,
                         time,
                         network,
                         train,
-                        super::schedule::NamedRouteTraffic {
-                            docks: &docks,
-                            endpoints: &traffic,
-                        },
-                    ) || runner.prepare_mail(world, content, time, network, train);
+                        route_traffic,
+                    );
                     let available = train
                         .schedule
                         .as_ref()
@@ -1357,10 +1389,22 @@ impl TrainRuntime {
                         .as_ref()
                         .and_then(|dock| self.stations.get(dock))
                         .copied();
-                    let impact_step = super::impact::Step::capture(train, None);
+                    let impact_step = super::impact::Step::capture(train, None, None);
                     let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station, &traffic,
                     );
+                    // Apply a due cross-signal instruction on this tick rather
+                    // than losing it if the server stops before the next one.
+                    if runner.rechecking() {
+                        changed |= runner.prepare_instruction(
+                            world,
+                            content,
+                            time,
+                            network,
+                            train,
+                            route_traffic,
+                        );
+                    }
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
                     }

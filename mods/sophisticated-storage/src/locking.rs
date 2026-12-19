@@ -21,6 +21,26 @@ const SHOW_FILL_LEVELS: &str = "showFillLevels";
 const SHOW_UPGRADES: &str = "showUpgrades";
 const SHOW_TIER: &str = "showTier";
 
+/// These belong to the placed StorageBlockEntity, not to the shared items.
+/// A lock read through one endpoint must never transfer its policy to another.
+pub(crate) fn copy_shell_settings(source: &Compound, target: &mut Compound) {
+    for key in [
+        LOCKED,
+        MEMORY,
+        SHOW_LOCK,
+        SHOW_COUNTS,
+        SHOW_FILL_LEVELS,
+        SHOW_UPGRADES,
+        SHOW_TIER,
+    ] {
+        if let Some(value) = source.get(key) {
+            target.insert(key.into(), value.clone());
+        } else {
+            target.remove(key);
+        }
+    }
+}
+
 pub(crate) fn is_locked(data: &Compound) -> bool {
     matches!(data.get(LOCKED), Some(Value::Byte(value)) if *value != 0)
 }
@@ -168,14 +188,16 @@ pub(crate) fn apply(
         let mut success = true;
         for (current, storage) in candidates {
             if current != target {
-                success &= storage.update(world, mode, target).unwrap_or(false);
+                success &= storage
+                    .update(world, mode, target, Some((position, snapshot)))
+                    .unwrap_or(false);
             }
         }
         return Some(success);
     }
     let storage = LockTarget::read(world, position, snapshot.clone())?;
     let current = storage.value(mode, false)?;
-    storage.update(world, mode, !current)
+    storage.update(world, mode, !current, None)
 }
 
 enum LockTarget {
@@ -198,6 +220,11 @@ impl LockTarget {
         }
         let container = Container::from_snapshot(world, position, snapshot)?;
         let inventory = container.inventory()?;
+        if crate::compression::floor::access(container.storage, inventory.entity_data())
+            != crate::compression::floor::Access::Ordinary
+        {
+            return None;
+        }
         Some(Self::Items(container, inventory))
     }
 
@@ -223,9 +250,17 @@ impl LockTarget {
         value(data, limited, mode, network)
     }
 
-    fn update(self, world: World<'_>, mode: Mode, next: bool) -> Option<bool> {
+    fn update(
+        self,
+        world: World<'_>,
+        mode: Mode,
+        next: bool,
+        controller: Option<(Pos, &EntitySnapshot)>,
+    ) -> Option<bool> {
         match self {
-            Self::Items(container, inventory) => update(world, &container, inventory, mode, next),
+            Self::Items(container, inventory) => {
+                update(world, &container, inventory, mode, next, controller)
+            }
             Self::Tank(position, snapshot, mut data) => {
                 if mode == Mode::TierDisplay {
                     return tanks::set_tier_visibility(world, position, next);
@@ -280,6 +315,7 @@ fn update(
     mut inventory: Inventory,
     mode: Mode,
     next: bool,
+    controller: Option<(Pos, &EntitySnapshot)>,
 ) -> Option<bool> {
     flag(inventory.entity_data_mut(), mode, next)?;
     if mode == Mode::Lock && container.storage.is_limited() {
@@ -297,7 +333,26 @@ fn update(
             inventory.entity_data_mut().remove(MEMORY);
         }
     }
-    let success = if let Some((other_pos, other)) = &container.other {
+    let success = if let Some(bank) = container.shared_bank() {
+        let shell = |cell: &EntitySnapshot| -> Option<Vec<u8>> {
+            let mut physical: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+            flag(&mut physical, mode, next)?;
+            if mode == Mode::Lock && container.storage.is_limited() {
+                if let Some(memory) = inventory.entity_data().get(MEMORY) {
+                    physical.insert(MEMORY.into(), memory.clone());
+                } else {
+                    physical.remove(MEMORY);
+                }
+            }
+            fastnbt::to_bytes(&physical).ok()
+        };
+        let primary = shell(&container.snapshot)?;
+        let side = match &container.other {
+            Some((_, cell)) => Some(shell(cell)?),
+            None => None,
+        };
+        bank.edit_shells(world, container, &primary, side.as_deref(), controller)?
+    } else if let Some((other_pos, other)) = &container.other {
         inventory.grow(container.primary_slots());
         let main = inventory.encode()?;
         let mut neighbor: Compound = fastnbt::from_bytes(&other.nbt).ok()?;

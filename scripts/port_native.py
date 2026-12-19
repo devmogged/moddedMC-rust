@@ -405,7 +405,8 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
                 drinks = port_effects.drink_bindings(providers, release)
                 result["items"] = analyze(reg, methods, holders, drinks=drinks)
             if "blocks" in kinds:
-                result["blocks"] = port_blocks.analyze(reg, methods, release)
+                result["blocks"] = port_blocks.analyze(
+                    reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
             if "factory_strength" in kinds:
                 if not any(result["blocks"]) and ("other", "fabric.mod.json") in release.hashes:
                     import port_fabric_strength

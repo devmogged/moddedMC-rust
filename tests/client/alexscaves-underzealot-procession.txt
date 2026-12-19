@@ -1,0 +1,65 @@
+# Alex's Caves 2.0.2: witness the physical captive, the packed procession,
+# and the actual Gloomoth-to-Watcher replacement without forcing mount or phase.
+seed 12345
+area 4240 81 4240 4276 94 4267
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 4240 4240 4275 4266
+cmd fill 4242 81 4242 4275 81 4266 minecraft:stone
+cmd fill 4242 82 4242 4275 93 4266 minecraft:air
+cmd fill 4248 82 4242 4255 85 4246 minecraft:glass
+cmd fill 4249 82 4243 4254 84 4245 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 4252.5 82 4244.5
+client wait_position {"pos":[4252.5,82,4244.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[4252.5,83,4250.5]}
+cmd summon alexscaves:underzealot 4250.5 82 4250.5 {PersistenceRequired:1b,Tags:["ritual_leader"]}
+cmd summon alexscaves:gloomoth 4253.5 82 4250.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ritual_prey"]}
+tick 550
+tick 400
+cmd execute if entity @e[tag=ritual_leader,nbt={Passengers:[{Tags:["ritual_prey"]}]}] unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/underzealot_sacrifice=false}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"underzealot-physical-gloomoth-captive"}
+cmd summon alexscaves:underzealot 4247.5 82 4256.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+cmd summon alexscaves:underzealot 4252.5 82 4259.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+cmd summon alexscaves:underzealot 4260.5 82 4257.5 {PersistenceRequired:1b,Tags:["ritual_follower"]}
+tick 180
+cmd execute if entity @e[tag=ritual_prey] unless entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+expect ^Test passed$
+tick 590
+tick 510
+cmd execute if entity @e[type=alexscaves:watcher,x=4242,y=81,z=4242,dx=33,dy=13,dz=24]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[tag=ritual_prey]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:underzealot_chant","since_tick":0}
+client assert_sound {"id":"alexscaves:underzealot_transformation","since_tick":0}
+client assert_sound {"id":"alexscaves:watcher_spawn","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/underzealot_sacrifice=true}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"underzealot-watcher-ritual-result"}
+# Once the captive has transformed, a former follower, not a newly spawned
+# idle guard, must resume ordinary melee against a real Survival player.
+cmd tag @e[tag=ritual_follower,limit=1,sort=arbitrary] add released_follower
+cmd team add ritual_audience
+cmd team join ritual_audience TestClient
+cmd team join ritual_audience @e[type=alexscaves:underzealot,tag=!released_follower]
+cmd team join ritual_audience @e[type=alexscaves:watcher]
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd execute at @e[tag=released_follower,limit=1] run tp TestClient ~2.75 ~ ~
+tick 75
+cmd data get entity TestClient Health
+expect data: (?:[1-9]|1[0-9])(?:\.0)?f$
+client assert_no_render_errors
+stop

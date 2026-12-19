@@ -1,0 +1,67 @@
+# Alex's Caves 2.0.2 Licowitch: live Survival line of sight and original spell families.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1076 103 1067
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 106 1080 minecraft:air
+cmd fill 1069 101 1058 1069 105 1080 minecraft:stone
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_licowitch
+cmd setblock 1062 102 1067 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:licowitch,distance=..3]
+cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:licowitch,distance=..3,limit=1,sort=nearest] add witch_trial
+cmd data merge entity @e[tag=witch_trial,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd tp taster 1073.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1073\.5.*1067\.5
+cmd tp @e[tag=witch_trial,limit=1] 1065.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=witch_trial,limit=1] {NoAI:0b}
+wait 3
+await-cmd 6 ^Test passed$ && execute if entity @a[name=taster,gamemode=survival,nbt={Health:20f}] unless entity @e[type=alexscaves:spinning_peppermint] unless entity @e[type=alexscaves:sugar_staff_hex]
+cmd fill 1069 101 1058 1069 105 1080 minecraft:air
+cmd tp @e[tag=witch_trial,limit=1] 1068.5 101 1067.5 -90 0
+await-cmd 13 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+# Vanilla witches are exempt from a Licowitch's spells even beside its target.
+cmd summon minecraft:witch 1073.5 101 1068.05 {NoAI:1b,PersistenceRequired:1b,Tags:["witch_ally"]}
+cmd effect give taster minecraft:resistance 180 3 true
+await-cmd 32 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:sugar_staff_hex]
+cmd execute positioned 1073.5 101 1067.5 run tag @e[type=alexscaves:sugar_staff_hex,limit=1,sort=nearest] add moving_hex
+cmd execute at @e[tag=moving_hex,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["hex_observed_at"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute at @e[tag=hex_observed_at,limit=1] if entity @e[tag=moving_hex,distance=0.25..8]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=taster,gamemode=survival] unless entity @a[name=taster,nbt={Health:20f}] if entity @e[tag=witch_ally,nbt={Health:26f}]
+# Observe and mark a live genuine summon before it can wander out of the arena.
+# Faster normal ticks cover several release cooldowns without selecting RNG.
+cmd effect give taster minecraft:resistance 240 4 true
+cmd tick rate 60
+await-cmd 100 \bWITCH_OWNED_LIVE$ && execute positioned 1073.5 101 1067.5 as @e[distance=..22] if data entity @s data."alexscaves:licowitch_owner".uuid run say WITCH_OWNED_LIVE
+cmd execute positioned 1073.5 101 1067.5 as @e[distance=..22] if data entity @s data."alexscaves:licowitch_owner".uuid run tag @s add witch_minion
+cmd tick rate 20
+await-cmd 6 ^Test passed\. Count: [1-3]$ && execute if entity @e[tag=witch_minion]
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=witch_trial,limit=1] data.moddedmc.state[0]
+cmd data merge entity @e[tag=witch_trial,limit=1] {NoAI:1b}
+cmd execute as @e[tag=witch_minion] run data merge entity @s {NoAI:1b,PersistenceRequired:1b}
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 1056 1056 1087 1087
+await-cmd 35 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1068 101 1067 if loaded 1073 101 1067
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=witch_trial,limit=1] data.moddedmc.state[0] if entity @e[tag=witch_minion] if entity @e[tag=witch_ally,nbt={Health:26f}]
+botstart taster
+await 30 \[bot\] joined as taster
+cmd damage @e[tag=witch_trial,limit=1] 300 minecraft:player_attack by taster
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute unless entity @e[tag=witch_trial] unless entity @e[tag=witch_minion] if entity @e[tag=witch_ally]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

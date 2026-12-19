@@ -15,7 +15,7 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Stage | Available now | Next useful result and how to prove it |
 | --- | --- | --- |
 | Release intake | [Modrinth pack and version intake](PORT-IMPORT.md#prepare-releases-from-modrinth), locked replay, digest verification, canonical paths and method deltas | Resolve loader, side, nested dependency and configuration constraints. Report incompatible or ambiguous inputs before generating. Compare the old and new dependency closures on a pack update. |
-| Triage | Data families, registration shapes, Mixin targets, events and SDK candidates | Link handlers, overrides and callees to mechanics and scenarios. Start with Quark modules. Show disabled, client-only, ambiguous and unobserved cases separately. A hook match is a place to read. |
+| Triage | Data families, registration shapes, Mixin targets, events and SDK candidates | Link handlers, overrides and callees to mechanics and scenarios. Start with Quark modules. Show disabled, client-only, ambiguous and unobserved cases separately. A hook match is a place to read. Factory override checks reuse this triage at the exact callback; stale or ambiguous notes do not become linked scenarios. A module default is reported separately from callback activity. |
 | Registries and assets | Ordinary blocks, items, food, models, block families and selected tags | Recognize repeated factory helpers and components. Compare IDs, defaults, state space, drops and placement with the live registry. Stage restricted assets locally and check the resource pack using the client harness. |
 | Recipes and processing | Crafting, stonecutting, cooking, [composting and fuel maps](PORT-IMPORT.md#generate-composting-and-fuel-rules), [Farmer's Delight pots and cutting boards](PORT-IMPORT.md#try-a-recipe-add-on-from-scratch), several Create processes and recipe add-on trials | Read machine inputs, duration, catalysts, residual fluids and byproducts where their meaning is known. Test the last unfinished tick, blocked output, cancellation and restart. |
 | Creatures | [Registered factories, attributes, egg tests](PORT-IMPORT.md#generate-living-entities-and-test-spawn-eggs), fire immunity, reviewed goals, [food and temptation tags](PORT-IMPORT.md#read-food-predicates-and-temptation-goals), [births and persistence](PORT-IMPORT.md#check-births-and-persistence), [aquatic travel and one-tick checks](PORT-IMPORT.md#generate-aquatic-travel-and-check-swimming), sounds and biome pools | Extract repeated spawn, interaction and inheritance rules. Check priorities, target changes, offspring, carrier interference and reload against the release. |
@@ -24,6 +24,8 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 | Stateful systems | Native menus, shared storage, [configuration defaults and saved-slot checks](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots), [transfer recovery checks](PORT-IMPORT.md#generate-transfer-recovery-checks) | Derive transfers and machine transitions from storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
 | Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
 | Acceptance and updates | [Batch generation](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects), [project updates](PORT-IMPORT.md#keep-a-verified-project-across-releases), server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
+
+When a release changes, the impact report keeps possibly affected old and new handlers visible. Only current, non-stale bindings belong in its suggested scenario lists.
 
 ## What a generated feature owns
 
@@ -56,6 +58,33 @@ The existing machine-reload scenario exercises those distinctions when its overr
 enabled. Create accepts bare IDs and tag strings with a wrapped result. Charging and energising
 must select a matching leaf from a nested strict union. The same three phases still assert the
 original exact outputs, empty buffers and remaining energy; this does not add a second scenario.
+
+For these three release codecs, use the generated `roll_processing_count(n, chance, next_float)`
+for each nominal result stack. It keeps each unit whose draw is at most the chance; guaranteed
+stacks take no draws. Create processes each paid input separately, while New Age multiplies the
+*realized* stack count by the paid input count. This is not a loot-table or sequenced-assembly weight.
+
+The same three codecs generate a result-template binding. Its shared Rust implementation keeps
+set, absent and explicitly removed item components distinct. The 1.21.1 enchantment
+`levels` wrapper is flattened for 26.3; `show_in_tooltip: false` hides that enchantment
+component without discarding the enchantment or unrelated tooltip settings. Ports still validate
+their own count, chance and energy contracts, and the running host must accept a patched stack
+before the recipe can take input. This is not a generic migration of every historical component
+payload, or an interpretation of an unrecognised recipe serializer.
+
+For machine inputs, the emitted decoder indexes candidates by item ID but retains each
+typed ingredient as a predicate on the actual stack. Strict components compare complete
+component sets; non-strict predicates compare just the requested components. A legacy enchantment
+predicate retains its own tooltip flag without comparing unrelated hidden components. The shared
+evaluator also composes unions, intersections and differences. Original 1.21.1 accepts
+level-zero enchantment entries but stock Java 26.3 cannot represent them. A recipe with
+such an entry is rejected in full, not broadened to its remaining entries. A plain item/tag recipe
+uses its existing release-specific decoder and does not read components at selection time.
+A burner that matches a normalized fluid stack or a block recipe that matches a default
+item is not an instance of a paid live-stack predicate.
+Adopting a named profile requires the target crate to depend on the two small shared
+processing crates and to pass the live item to its recipe book. Regeneration owns the
+bindings and lock entries; it does not edit a handwritten machine's payment logic.
 
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
@@ -102,7 +131,7 @@ Omit `--fetch` for a cached replay. Compare against the same command with `--ass
 
 | Release | Acceptance cases chosen before adaptation | First run | With provider lookup |
 | --- | --- | --- | --- |
-| CHA-S | Craft saddle and three horse armors, check ingredient debit and missing string | Four outputs passed | Same. Debit and missing string still need explicit checks |
+| CHA-S | Craft saddle and three horse armors, check ingredient debit and missing string | Four outputs passed | Same. The stock-table `--craft-debit` and `--craft-missing minecraft:string` adapters produce explicit debit and saddle refusal checks; the refusal is not yet run on this release |
 | Veggies Delight | Bake sweet potato, eat it in Survival, place and break broccoli crate after restart, grow and harvest broccoli | 36 foods including the baked potato, 27 recipes | 59 foods, 32 recipes, including 23 checks for the nourishment effect. Raw potato, crate and crop still missing |
 | MoAnimals | Spawn a duck from the egg, check motion and reload | No generated package | Still open |
 | Storage Drawers | Craft and place oak drawer, store ten stone, reject another kind, restart and retrieve all ten | No generated package | Still open |
@@ -134,13 +163,15 @@ python scripts/port_factory_holdout.py tests/fixtures/port-import/four-releases.
 
 Both runs retained five unresolved tag failures for review after the first attempt. One inspection of a provider and consumer led to a reusable adapter. There was no matched manual port or measurement of billed tokens. Count the actions above separately from whole-mod completion.
 
-In Veggies Delight 1.9.3, the same audit now links 19 NeoForge block items to the exact registered block used by the constructor. For the broccoli crate, the source reads the final broccoli crate block holder, calls its getter, and passes the result as the first BlockItem argument. The properties come from a no-argument Farmer’s Delight helper; its contents are not assumed. Each pair requires matching class and asset evidence, not equal names. The three other frozen releases retain their exact previous results. These links do not generate a native crate or establish placement, drops, or restart behavior.
+In Veggies Delight 1.9.3, the same audit now links 19 NeoForge block items to the exact registered block used by the constructor. For the broccoli crate, the source reads the final broccoli crate block holder, calls its getter, and passes the result as the first BlockItem argument. The properties come from a no-argument Farmer’s Delight helper; its contents are not assumed. Each pair requires matching class and asset evidence, not equal names. The three other frozen releases retain their exact previous results. The links are source evidence, not placement, drops, or restart proof. With the exact Java and canonical native dependencies supplied and both SHA-256s explicitly locked with `--plain-properties-provider FARMERSDELIGHT_ID:JAVA_SHA256:MMC_SHA256`, the ordinary block generator can verify that the external `basicItem()` is public/static and returns exactly a fresh, unmodified item properties object. The block and item IDs must agree, the item's typed block holder must match the actual registered block, and the existing model, ordinary block properties and self-drop checks still apply. The generated report pins the dependency archive and helper class. Adding this proof changes Veggies Delight from zero to seven generated crates on the frozen inputs; other linked items remain outside the ordinary-block reader. Missing, modified, shadowed or ambiguous helpers never supply defaults. The pinned native package must also match the SHA-256 of the bytes copied into each trial, not just the package inspected during source analysis. This is a check against the caller's receipt at staging time, not an operating-system seal on the output directory.
 
 The same offline factory audit can pair Architectury block and item wrappers by the actual final holder read by the item constructor. The locked MoAnimals release adds one exact source link: `moanimals:duckweed` is a `WaterlilyBlock` with a vanilla lily-pad property copy and `noCollission`, and the `PlaceOnWaterBlockItem` reads that exact holder. The three matching state/model assets are hash-pinned. This does not establish native water placement, loot or world generation. A property factory outside the understood shape remains review-only without invalidating the exact holder link.
 
 The MoAnimals `serializer_holder_fields` audit follows four exact NeoForge registrations through unchanged suppliers, `EntityDataSerializer.forValueType`, and a holder stream codec into the key's literal initializer. These are **writable** registry-key fields, each with one exact initializer write and no other directly observed writer or setter in the archive. The serializer ID `raccoon_variant` and initial holder registry `racoon_variant` are deliberately kept distinct; the four matching registry paths contain 16 pinned entries. The same reader verifies the concrete entity's `SynchedEntityData.defineId` and default invocation against that field and registry. The preferred entries are robin, monarch, mallard, and rusty for Bird, Butterfly, Duck, and Racoon respectively. If unavailable, the source calls `Registry.getAny` on the same captured registry, then throws if empty. No fallback order is assumed. This does not guarantee external immutability, runtime selection, a numeric serializer ID, or packet encoding.
 
 The duckweed holder also appears in one literal compost Invoker call (0.65f). The common mixin declaration and exact `ComposterBlock.add(float, ItemLike)` target match, but the observed lifecycle only calls it after `Platform.isFabric()`. The frozen release declares NeoForge, so the branch is inactive on that loader. `guarded_compost` reports that source evidence and its condition; it neither enables a compost entry nor guesses precedence over data maps.
+
+Run `python scripts/port_crop_interactions.py <jar>` to inspect a mature right-click harvest separately from the plain crop generator. On the frozen Veggies Delight release the two rows are bellpepper and zucchini. Both read their registered age property, call the drop routine with 1–2 of the exact registered produce, then reset age 7 to 4 and discard the write result. Bellpepper uses a literal age plus `setBlock` flag 2; zucchini computes age minus 3 and uses `setBlockAndUpdate`. The immature branch forwards to the vanilla crop callback. Versioned JAR entries that could shadow a callback, supplier, holder, registry or vanilla parent are excluded. These are source operands and candidate checks, not evidence of client behavior, unloaded-target handling, or atomic drops and state changes. Both crops still require review before generation.
 
 #### Isolated creature regression
 
@@ -167,6 +198,8 @@ foreach ($case in @("$fixture.txt", "$trial/reload.txt")) {
 ```
 
 The opt-in `--entity-restart` scenario tags each dispenser-spawned or summoned mob and checks identity, release attributes and duplicate counts after an ordinary stop, without a manual save. Duck and Seagull both passed. The separate Survival check spent one egg and saw the tagged Duck move outside its spawn area and survive restart. The reviewed proxy is a parrot: the chicken proxy lost flying speed on restart. Adult duck eye height uses the inherited 85% of 0.55; custom baby scaling, original flocking AI and artwork are not covered. Only the native package runs; the Java release still needs Architectury to run upstream.
+
+Run `python scripts/port_mob_bucket_sources.py <jar>` to review direct mob-bucket operands without generating capture or release behavior. MoAnimals 0.2.0 supplies one witness: the unchanged platform wrapper sends `snail_bucket` and its supplier to the typed NeoForge item registry; the bucket constructor reads the exact `moanimals:snail` holder, water and bucket-empty sound fields, a stack limit of one, and an empty bucket-entity-data default. The class separately declares `use`. A fluid operand does not prove that this handler places fluid, and the report does not prove capture, payload persistence or release. The archive and each source class participating in the binding are hashed. The guarded-use audit distinguishes direct fluid-placement instructions from inherited content calls and preserves the hit-cell and destination-cell checks as separate obligations.
 
 #### Food helpers and independent returns
 
