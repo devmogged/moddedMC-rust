@@ -1,0 +1,96 @@
+# A real Java client observes the Knight's native Trident and Ortholance.
+# Original Forge armor, poses and animated weapon rig are not implied.
+seed 12345
+area 3616 148 3601 3620 157 3630
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 3600 3600 3631 3647
+cmd fill 3616 149 3601 3620 149 3630 minecraft:stone
+cmd fill 3616 150 3601 3620 156 3630 minecraft:air
+cmd fill 3616 150 3601 3616 154 3630 minecraft:stone
+cmd fill 3620 150 3601 3620 154 3630 minecraft:stone
+cmd fill 3616 150 3611 3620 154 3611 minecraft:stone
+cmd fill 3616 150 3626 3620 154 3626 minecraft:stone
+cmd execute if block 3618 149 3623 minecraft:stone if block 3618 150 3623 minecraft:air
+expect ^Test passed$
+client join
+cmd gamemode creative TestClient
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3618.5 151 3623.5 180 7
+client wait_ticks {"ticks":10}
+client wait_chunks
+client camera {"pos":[3618.5,150,3623.5],"yaw":180,"pitch":7}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 1
+cmd gamemode survival TestClient
+cmd setblock 3618 150 3603 minecraft:dispenser[facing=south]
+cmd item replace block 3618 150 3603 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 3618 151 3603 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}}]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add knight
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+expect data: "(alexscaves:ortholance|minecraft:trident)"$
+cmd setblock 3618 151 3603 minecraft:air
+cmd setblock 3618 150 3603 minecraft:air
+cmd item replace entity @e[tag=knight,limit=1] weapon.mainhand with minecraft:trident
+cmd damage @e[tag=knight,limit=1] 1 minecraft:player_attack by TestClient
+expect ^Applied 1 damage to Drowned$
+tick 30
+cmd execute unless entity @e[type=minecraft:trident]
+expect ^Test passed$
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+expect data: "minecraft:trident"$
+cmd fill 3617 150 3611 3619 154 3611 minecraft:air
+tick 36
+cmd execute if entity @e[type=minecraft:trident]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand
+expect Found no elements matching equipment
+client assert_sound {"id":"minecraft:entity.drowned.shoot","since_tick":0}
+client screenshot {"name":"deep-one-knight-thrown-trident"}
+cmd gamemode creative TestClient
+# Move the idle player out of target eligibility and let the Knight recover
+# the real weapon. The companion never grants the replacement stack.
+tick 160
+cmd execute unless entity @e[type=minecraft:trident]
+expect ^Test passed$
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+expect data: "minecraft:trident"$
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.count
+expect data: 1$
+cmd item replace entity @e[tag=knight,limit=1] weapon.mainhand with alexscaves:ortholance
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 1
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+# Place both subjects inside the clear corridor, not across the trident's
+# catcher wall. A loose health bound could otherwise accept unrelated damage.
+cmd tp @e[tag=knight,limit=1] 3618.5 150 3618.5 0 0
+cmd tp TestClient 3618.5 150 3620.4 180 8
+cmd gamemode survival TestClient
+cmd execute if block 3618 150 3619 minecraft:air if block 3618 151 3619 minecraft:air
+expect ^Test passed$
+cmd execute as @e[tag=knight,limit=1] at @s if entity @a[name=TestClient,gamemode=survival,distance=1.8..2.0]
+expect ^Test passed\. Count: 1$
+cmd damage @e[tag=knight,limit=1] 1 minecraft:player_attack by TestClient
+expect ^Applied 1 damage to Drowned$
+tick 20
+cmd data get entity TestClient Health
+expect data: 10(?:\.0)?f$
+cmd execute unless entity @e[type=minecraft:trident]
+expect ^Test passed$
+cmd data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+expect data: "alexscaves:ortholance"$
+client assert_sound {"id":"alexscaves:deep_one_knight_attack","since_tick":0}
+client screenshot {"name":"deep-one-knight-ortholance-hurt-hud"}
+client assert_no_render_errors
+stop

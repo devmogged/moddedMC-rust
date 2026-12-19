@@ -31,6 +31,7 @@ mod cave_wood_controls;
 mod cave_wood_doors;
 mod deep_one_barter;
 mod deep_one_combat;
+mod deep_one_knight;
 mod deep_one_reputation;
 mod dinosaur_breeding;
 mod dinosaur_chops;

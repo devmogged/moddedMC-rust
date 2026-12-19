@@ -173,12 +173,13 @@ fn proactive_target(
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
-    if crate::mob_catalog::logical_entity_id(mob) == crate::deep_one_combat::ID
-        && matches!(
-            reason,
-            target_reason::RETALIATION | target_reason::ALLY_RETALIATION
-        )
-    {
+    if matches!(
+        crate::mob_catalog::logical_entity_id(mob),
+        crate::deep_one_combat::ID | crate::deep_one_knight::ID
+    ) && matches!(
+        reason,
+        target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+    ) {
         return match crate::mob_catalog::logical_entity_id(candidate) {
             "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
                 false
