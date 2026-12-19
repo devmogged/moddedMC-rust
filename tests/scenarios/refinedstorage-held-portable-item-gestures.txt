@@ -85,11 +85,19 @@ cmd item replace entity full hotbar.0 with refinedstorage:portable_grid[minecraf
 await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:31L}}}]
 bot inventory-click 0 right
 wait 0.5
-bot expect cursor minecraft:air 0
-await 8 \[bot\] expect inventory ok cursor air 0
 await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:31L}}}] if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{Marker:214}}},amount:11L}] unless data entity full Inventory[{id:"minecraft:diamond"}] unless data entity full Inventory[{id:"minecraft:emerald"}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
 cmd tick unfreeze
 await 8 The game is running normally
+# Replacing the physical carrier legitimately closed its old managed screen.
+# Vanilla menu 0 need not send a cursor packet. Reopen the replacement: the
+# exact 31 -> 26 fee proves one new open, and the new actual cursor is empty.
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:emerald 11
+await 8 \[bot\] expect inventory ok slot 0 emerald 11
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 ^Test passed$ && execute if data entity full Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:177},"minecraft:block_entity_data":{stored:26L}}}]
 # Even a full inventory may take the last single resource on the cursor.
 # A Shift-left from that occupied cursor returns it to stock, not inventory.
 bot inventory-close
