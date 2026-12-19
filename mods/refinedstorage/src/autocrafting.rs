@@ -240,6 +240,15 @@ impl Installed {
             Self::SmithingTable(pattern) => Some(&pattern.result),
         }
     }
+    pub(crate) fn result_resource(&self) -> Option<(Resource, u64)> {
+        match self {
+            Self::Processing(pattern) => pattern.outputs.iter().flatten().next()?.task_amount(),
+            _ => {
+                let item = self.result()?;
+                Some((Resource::Item(item.clone()), u64::from(item.count)))
+            }
+        }
+    }
     pub fn item_stack(&self) -> Option<Vec<u8>> {
         match self {
             Self::Crafting(pattern) => pattern.item_stack(),
@@ -378,6 +387,36 @@ impl Resource {
         let mut nbt = key.clone();
         nbt.insert("count".into(), Value::Int(1));
         Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self::Item)
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn same_fluid_id_with_different_components_stays_a_distinct_task_key() {
+        let key = |potion: &str| {
+            Resource::Fluid(crate::fluid_storage::Resource {
+                id: "create:potion".into(),
+                components: Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String(potion.into()),
+                    )])),
+                )]),
+            })
+        };
+        let awkward = key("minecraft:awkward");
+        let thick = key("minecraft:thick");
+        assert_ne!(awkward, thick);
+        assert_eq!(Resource::decode(&awkward.encode()), Some(awkward.clone()));
+        assert_ne!(Resource::decode(&awkward.encode()), Some(thick));
+        assert_ne!(
+            awkward,
+            Resource::Item(Stack::of("minecraft:potion").unwrap())
+        );
     }
 }
 
@@ -611,19 +650,19 @@ impl Autocrafter {
         self.tasks.push(task);
         true
     }
-    pub fn tasks_for(&self, resource: &Stack) -> usize {
+    pub fn tasks_for(&self, resource: &Resource) -> usize {
         self.tasks
             .iter()
-            .filter(|task| task.resource == Resource::Item(resource.clone()))
+            .filter(|task| &task.resource == resource)
             .count()
     }
     /// Cancels the newest task for a resource; it returns its internal storage.
-    pub fn cancel_newest(&mut self, resource: &Stack) -> bool {
+    pub fn cancel_newest(&mut self, resource: &Resource) -> bool {
         let Some(task) = self
             .tasks
             .iter_mut()
             .rev()
-            .find(|task| !task.cancelled && task.resource == Resource::Item(resource.clone()))
+            .find(|task| !task.cancelled && &task.resource == resource)
         else {
             return false;
         };
