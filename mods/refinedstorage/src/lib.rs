@@ -201,6 +201,7 @@ struct Runtime {
     effects: Effects,
     /// The Crafting Grid's menus, whose matrix slots hold real items.
     matrix_kind: MenuKind,
+    registered_wheel: bool,
 }
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // Menu-action callbacks currently fan out to every registered mod. Allocate a
@@ -794,7 +795,8 @@ impl Mod for RefinedStorage {
             matrix_menu::accepts,
             matrix_menu::route,
         )?;
-        moddedmc_api::native_screen::register_catalogue_wheel(reg, matrix_kind)?;
+        let registered_wheel =
+            moddedmc_api::native_screen::register_catalogue_wheel(reg, matrix_kind)?;
         early.interaction.on_use_block(reg, used)?;
         early
             .interaction
@@ -847,6 +849,7 @@ impl Mod for RefinedStorage {
                 mobs: early.mobs,
                 effects: early.effects,
                 matrix_kind,
+                registered_wheel,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())

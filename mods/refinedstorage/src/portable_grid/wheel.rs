@@ -72,7 +72,7 @@ impl Mode {
         saved: &InventorySnapshot,
         item: &Stack,
         slot: Option<usize>,
-        device: u32,
+        device: Option<u32>,
         limit: u32,
     ) -> Option<Move> {
         let one = Stack::parse(&item.with_count(1)?)?;
@@ -84,14 +84,14 @@ impl Mode {
             }
             (Self::GridToCursor, Some(_)) => return None,
             (_, Some(slot)) => {
-                if slot >= 36 || slot as u32 == device {
+                if slot >= 36 || Some(slot as u32) == device {
                     return None;
                 }
                 vec![self.physical(saved, item, slot, limit)?]
             }
             (Self::InventoryToGrid, None) => {
                 let edit = (0..36)
-                    .filter(|&i| i as u32 != device)
+                    .filter(|&i| Some(i as u32) != device)
                     .find_map(|i| self.physical(saved, item, i, limit))?;
                 vec![edit]
             }
@@ -114,13 +114,13 @@ impl Mode {
 }
 
 impl Grid {
-    pub(super) fn held_wheel(
+    pub(super) fn plan_wheel(
         &self,
         mode: Mode,
         ctx: &GhostClick<'_>,
         saved: &InventorySnapshot,
         disk: &mut disk::Disk,
-        device: u32,
+        device: Option<u32>,
         api: crate::Runtime,
     ) -> Option<Move> {
         let raw = ctx.stack?;
@@ -185,7 +185,7 @@ mod tests {
         saved.slots[1] = marked(7, 8).ok_or("other component")?.raw;
         saved.slots[2] = marked(6, 4).ok_or("same component")?.raw;
         let offer = Mode::InventoryToGrid
-            .plan(&saved, &item, None, 0, 64)
+            .plan(&saved, &item, None, Some(0), 64)
             .ok_or("source")?;
         assert_eq!(offer.slots[0].slot, 2);
         assert_eq!(
@@ -196,21 +196,21 @@ mod tests {
         );
         assert!(
             Mode::InventoryToGrid
-                .plan(&saved, &item, Some(1), 0, 64)
+                .plan(&saved, &item, Some(1), Some(0), 64)
                 .is_none()
         );
         assert!(
             Mode::GridToInventory
-                .plan(&saved, &item, Some(2), 2, 64)
+                .plan(&saved, &item, Some(2), Some(2), 64)
                 .is_none()
         );
         let dst = Mode::GridToInventory
-            .plan(&saved, &item, Some(2), 0, 64)
+            .plan(&saved, &item, Some(2), Some(0), 64)
             .ok_or("destination")?;
         assert_eq!(Stack::parse(&dst.slots[0].after).ok_or("credit")?.count, 5);
         saved.cursor = marked(6, 63).ok_or("cursor")?.raw;
         let cursor = Mode::GridToCursor
-            .plan(&saved, &item, None, 0, 64)
+            .plan(&saved, &item, None, Some(0), 64)
             .ok_or("cursor merge")?;
         assert_eq!(
             Stack::parse(&cursor.cursor).ok_or("cursor result")?.count,
@@ -219,13 +219,13 @@ mod tests {
         saved.cursor = cursor.cursor;
         assert!(
             Mode::GridToCursor
-                .plan(&saved, &item, None, 0, 64)
+                .plan(&saved, &item, None, Some(0), 64)
                 .is_none()
         );
         saved.cursor = saved.slots[1].clone();
         assert!(
             Mode::GridToCursor
-                .plan(&saved, &item, None, 0, 64)
+                .plan(&saved, &item, None, Some(0), 64)
                 .is_none()
         );
         Ok(())
