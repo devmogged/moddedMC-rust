@@ -1,0 +1,85 @@
+# Unpossessed Caniac: a released spawn, close arm damage, and a separate wolf avoidance control.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1031 103 1032 if loaded 1053 103 1040
+cmd fill 1026 100 1026 1063 100 1051 minecraft:stone
+cmd fill 1026 101 1026 1063 108 1051 minecraft:air
+cmd fill 1035 101 1026 1035 105 1051 minecraft:stone
+cmd setblock 1029 101 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1029 101 1032 container.0 with alexscaves:spawn_egg_caniac
+cmd setblock 1029 102 1032 minecraft:redstone_block
+cmd setblock 1052 101 1040 minecraft:dispenser[facing=east]
+cmd item replace block 1052 101 1040 container.0 with alexscaves:spawn_egg_caniac
+cmd setblock 1052 102 1040 minecraft:redstone_block
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1032.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] positioned 1053.5 101 1040.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}]
+cmd execute positioned 1030.5 101 1032.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_combat
+cmd execute positioned 1053.5 101 1040.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_flee
+# Forced chunks are not a nearby live player. Keep these authored egg animals
+# loaded through the spectator join, then release each into ordinary AI.
+cmd data merge entity @e[tag=caniac_combat,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=caniac_flee,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1029 102 1032 minecraft:air
+cmd setblock 1029 101 1032 minecraft:air
+cmd setblock 1052 102 1040 minecraft:air
+cmd setblock 1052 101 1040 minecraft:air
+cmd summon minecraft:wolf 1049.5 101 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["caniac_wolf"]}
+botstart witness
+await 30 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 1042.5 108 1038.5
+await 15 \[bot\] teleported to .*1042\.5.*1038\.5
+cmd tp @e[tag=caniac_flee,limit=1] 1053.5 101 1040.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] positioned 1053.5 101 1040.5 if entity @e[tag=caniac_flee,distance=..1.0]
+cmd data merge entity @e[tag=caniac_flee,limit=1] {NoAI:0b}
+await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] if entity @e[tag=caniac_flee,distance=7..16]
+cmd tp @e[tag=caniac_combat,limit=1] 1030.5 101 1032.5
+cmd gamemode creative witness
+cmd tp witness 1030.5 101 1034.4
+await 15 \[bot\] teleported to .*1030\.5.*1034\.4
+cmd data merge entity @e[tag=caniac_combat,limit=1] {NoAI:0b}
+wait 2
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,nbt={Health:20.0f}] positioned 1030.5 101 1034.4 if entity @e[tag=caniac_combat,distance=..7]
+cmd gamemode survival witness
+await-cmd 16 following entity data: (?:1[0-9](?:\.[0-9]+)?|[1-9](?:\.[0-9]+)?)f$ && data get entity witness Health
+
+# A third genuine egg and a four-block trench separate the airborne lunge
+# from the ordinary reach of the spinning arms or an unimpeded ground chase.
+# Match the stock far-side and exclude falling as the source of Survival damage.
+cmd gamerule minecraft:fall_damage false
+cmd gamemode creative witness
+cmd kill @e[tag=caniac_flee]
+cmd kill @e[tag=caniac_combat]
+cmd kill @e[tag=caniac_wolf]
+cmd fill 1038 101 1037 1057 107 1037 minecraft:stone
+cmd fill 1038 101 1043 1057 107 1043 minecraft:stone
+cmd fill 1038 101 1038 1038 107 1042 minecraft:stone
+cmd fill 1057 101 1038 1057 107 1042 minecraft:stone
+cmd fill 1044 96 1038 1047 100 1042 minecraft:air
+await-cmd 6 ^Test passed$ && execute if block 1043 100 1040 minecraft:stone if block 1044 100 1040 minecraft:air if block 1047 100 1040 minecraft:air if block 1048 100 1040 minecraft:stone
+cmd setblock 1039 101 1040 minecraft:dispenser[facing=east]
+cmd item replace block 1039 101 1040 container.0 with alexscaves:spawn_egg_caniac
+cmd setblock 1039 102 1040 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1040.5 101 1040.5 if entity @e[type=alexscaves:caniac,tag=!caniac_flee,tag=!caniac_combat,distance=..2]
+cmd execute positioned 1040.5 101 1040.5 run tag @e[type=alexscaves:caniac,tag=!caniac_flee,tag=!caniac_combat,distance=..2,limit=1] add caniac_lunge
+cmd data merge entity @e[tag=caniac_lunge,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1039 102 1040 minecraft:air
+cmd setblock 1039 101 1040 minecraft:air
+cmd tp @e[tag=caniac_lunge,limit=1] 1040.5 101 1040.5
+cmd tp witness 1050.5 101 1040.5
+await 15 \[bot\] teleported to .*1050\.5.*1040\.5
+cmd effect give witness minecraft:instant_health 1 5 true
+await-cmd 6 following entity data: 20f$ && data get entity witness Health
+cmd gamemode survival witness
+cmd data merge entity @e[tag=caniac_lunge,limit=1] {NoAI:0b}
+await-cmd 20 following entity data: \[(?:104[89]|105[0-6])(?:\.\d+)?d, 10[1-4](?:\.\d+)?d, 10(?:3[89]|4[0-2])(?:\.\d+)?d\]$ && data get entity @e[tag=caniac_lunge,limit=1] Pos
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=caniac_lunge,x=1048,y=101,z=1038,dx=8,dy=3,dz=4]
+await-cmd 8 following entity data: (?:1[0-9](?:\.\d+)?|[1-9](?:\.\d+)?)f$ && data get entity witness Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
