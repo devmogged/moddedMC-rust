@@ -39,6 +39,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
         Some(crate::mine_guardian::ID) => crate::mine_guardian::tick(world, mob),
+        Some(crate::licowitch::ID) => crate::licowitch::tick(world, mob),
         Some(crate::underzealot::GLOOMOTH | crate::underzealot::VESPER) => {
             crate::underzealot::tick_prey(world, mob)
         }
@@ -122,6 +123,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::forsaken::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
+    crate::licowitch::require(content)?;
     crate::underzealot::require(content)?;
     crate::release_entities::require()
 }
@@ -139,6 +141,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::forsaken::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
+    crate::licowitch::register(registry)?;
     crate::underzealot::register(registry)?;
     crate::release_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;

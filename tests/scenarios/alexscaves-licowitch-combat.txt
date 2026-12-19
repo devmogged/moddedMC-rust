@@ -1,0 +1,35 @@
+# Alex's Caves 2.0.2 Licowitch: live Survival line of sight and original spell families.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1076 103 1067
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 106 1080 minecraft:air
+cmd fill 1069 101 1058 1069 105 1080 minecraft:stone
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_licowitch
+cmd setblock 1062 102 1067 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:licowitch,distance=..3]
+cmd execute positioned 1063.5 101 1067.5 run tag @e[type=alexscaves:licowitch,distance=..3,limit=1,sort=nearest] add witch_trial
+cmd data merge entity @e[tag=witch_trial,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd tp taster 1073.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1073\.5.*1067\.5
+cmd tp @e[tag=witch_trial,limit=1] 1065.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=witch_trial,limit=1] {NoAI:0b}
+wait 3
+await-cmd 6 ^Test passed$ && execute if entity @a[name=taster,gamemode=survival,nbt={Health:20f}] unless entity @e[type=alexscaves:spinning_peppermint] unless entity @e[type=alexscaves:sugar_staff_hex]
+cmd fill 1069 101 1058 1069 105 1080 minecraft:air
+cmd tp @e[tag=witch_trial,limit=1] 1068.5 101 1067.5 -90 0
+await-cmd 13 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

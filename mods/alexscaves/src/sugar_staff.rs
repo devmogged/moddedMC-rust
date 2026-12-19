@@ -14,7 +14,7 @@ use moddedmc_api::{
     mobs,
     native_entity::{Event, Phase},
     player_swing,
-    projectile_world::{self, ProjectileFactory},
+    projectile_world::{self, NamedProjectiles, ProjectileFactory},
     stacks::{self, Displays, ItemDisplay},
 };
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ pub(crate) const ID: &str = "alexscaves:sugar_staff";
 pub(crate) const PEPPERMINT: &str = "alexscaves:spinning_peppermint";
 pub(crate) const HEX: &str = "alexscaves:sugar_staff_hex";
 const ORBIT_TICKS: i32 = 80;
+const LICOWITCH_ORBIT_TICKS: i32 = 200;
 const HEX_TICKS: i32 = 100;
 const SEEK_SIGHT: f64 = 32.;
 // SpinningPeppermintEntity.m_8119_ writes these before every movement step,
@@ -190,6 +191,8 @@ fn orbit_center(entity: Entity<'_>) -> Option<[f64; 3]> {
     Some([x, y + f64::from(height * 0.45), z])
 }
 
+type Launch = ([u8; 16], Vec<u8>);
+
 struct Plan {
     kind: &'static str,
     cooldown: u32,
@@ -200,6 +203,46 @@ struct Plan {
     yaw: f32,
     seek: Option<[u8; 16]>,
     hex_scale: f32,
+    fan_degrees: f32,
+    movement: [f64; 3],
+}
+
+impl Plan {
+    fn prepare(&self, world: World<'_>, owner: [u8; 16]) -> Option<Vec<Launch>> {
+        (0..self.count)
+            .map(|i| {
+                let cast = Cast {
+                    spell: self.kind.into(),
+                    owner: uuid_words(owner),
+                    left: self.lifetime,
+                    straight: self.straight,
+                    launch_yaw: 180. + self.yaw + (f32::from(i) - 1.) * self.fan_degrees,
+                    hex_scale: self.hex_scale,
+                    start_angle: f32::from(i) * 360. / f32::from(self.count),
+                    spin_angle: 0.,
+                    center: None,
+                    movement: self.movement,
+                };
+                Some((new_uuid(world)?, fastnbt::to_bytes(&cast).ok()?))
+            })
+            .collect()
+    }
+
+    fn emit(&self, world: World<'_>, named: NamedProjectiles, launches: Vec<Launch>) -> bool {
+        let mut any = false;
+        for (uuid, payload) in launches {
+            if named.spawn(world, self.kind, uuid, self.position, &payload) {
+                any = true;
+                if let Some(target) = self.seek {
+                    SEEKING
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(uuid, target);
+                }
+            }
+        }
+        any
+    }
 }
 
 fn cast_plan(world: World<'_>, player: Entity<'_>, enchants: Enchanted) -> Option<Plan> {
@@ -217,6 +260,8 @@ fn cast_plan(world: World<'_>, player: Entity<'_>, enchants: Enchanted) -> Optio
             yaw: 0.,
             seek: None,
             hex_scale: 1. + 0.25 * f32::from(enchants.hex_size),
+            fan_degrees: 15.,
+            movement: [0.; 3],
         })
     } else {
         let seek = enchants
@@ -247,8 +292,88 @@ fn cast_plan(world: World<'_>, player: Entity<'_>, enchants: Enchanted) -> Optio
             yaw: view.head_yaw,
             seek,
             hex_scale: 1.,
+            fan_degrees: 15.,
+            movement: [0.; 3],
         })
     }
+}
+
+pub(crate) fn licowitch_mints(world: World<'_>, witch: Entity<'_>, target: [f64; 3]) -> bool {
+    let (Some(view), Some(straight), Some(right)) = (
+        witch.view(),
+        witch.world_random_int(2),
+        witch.is_right_handed(),
+    ) else {
+        return false;
+    };
+    let [x, y, z] = view.position;
+    let yaw = (-(target[0] - x).atan2(target[2] - z)).to_degrees() as f32;
+    let (sin, cos) = f64::from(-view.body_yaw).to_radians().sin_cos();
+    let hand = f64::from(if right { -0.18_f32 } else { 0.18_f32 });
+    let reach = 1.625;
+    emit_licowitch(
+        world,
+        witch,
+        Plan {
+            kind: PEPPERMINT,
+            cooldown: 0,
+            lifetime: LICOWITCH_ORBIT_TICKS,
+            count: 3,
+            position: [
+                x + hand * cos + reach * sin,
+                y + reach,
+                z + reach * cos - hand * sin,
+            ],
+            straight: straight == 0,
+            yaw,
+            seek: None,
+            hex_scale: 1.,
+            fan_degrees: 30.,
+            movement: [0.; 3],
+        },
+    )
+}
+
+pub(crate) fn licowitch_hex(world: World<'_>, witch: Entity<'_>, target_eyes: [f64; 3]) -> bool {
+    let ground = |eyes| crate::melted_caramel::ground_below(world, eyes);
+    let Some((view, eye_height)) = witch.view().zip(witch.eye_height()) else {
+        return false;
+    };
+    let [x, y, z] = view.position;
+    let (Some(source), Some(target)) = (ground([x, y + eye_height, z]), ground(target_eyes)) else {
+        return false;
+    };
+    emit_licowitch(
+        world,
+        witch,
+        Plan {
+            kind: HEX,
+            cooldown: 0,
+            lifetime: HEX_TICKS,
+            count: 1,
+            position: [source[0], target[1], source[2]],
+            straight: false,
+            yaw: 0.,
+            seek: None,
+            hex_scale: 1.,
+            fan_degrees: 0.,
+            movement: [
+                (target[0] - source[0]) * 0.25,
+                0.,
+                (target[2] - source[2]) * 0.25,
+            ],
+        },
+    )
+}
+
+fn emit_licowitch(world: World<'_>, witch: Entity<'_>, plan: Plan) -> bool {
+    (|| {
+        let owner = mobs::require().ok()?.uuid(witch)?;
+        let named = projectile_world::require_named().ok()?;
+        let launches = plan.prepare(world, owner)?;
+        Some(plan.emit(world, named, launches))
+    })()
+    .unwrap_or(false)
 }
 
 pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
@@ -266,23 +391,7 @@ pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseRe
         } else {
             Some(stacks::require().ok()?.damage(&original, 1)?)
         };
-        let launches: Vec<_> = (0..plan.count)
-            .map(|index| {
-                let state = Cast {
-                    spell: plan.kind.into(),
-                    owner: uuid_words(owner),
-                    left: plan.lifetime,
-                    straight: plan.straight,
-                    launch_yaw: 180. + plan.yaw + (f32::from(index) - 1.) * 15.,
-                    hex_scale: plan.hex_scale,
-                    start_angle: f32::from(index) * 360. / f32::from(plan.count),
-                    spin_angle: 0.,
-                    center: None,
-                    movement: [0.; 3],
-                };
-                Some((new_uuid(click.world)?, fastnbt::to_bytes(&state).ok()?))
-            })
-            .collect::<Option<_>>()?;
+        let launches = plan.prepare(click.world, owner)?;
         if !player.player_item_ready(ID, plan.cooldown) {
             return None;
         }
@@ -291,19 +400,7 @@ pub(crate) fn use_staff(click: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseRe
         {
             return None;
         }
-        let mut any = false;
-        for (uuid, payload) in launches {
-            if named.spawn(click.world, plan.kind, uuid, plan.position, &payload) {
-                any = true;
-                if let Some(target) = plan.seek {
-                    SEEKING
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .insert(uuid, target);
-                }
-            }
-        }
-        if any {
+        if plan.emit(click.world, named, launches) {
             let cue = if plan.kind == HEX {
                 "alexscaves:sugar_staff_cast_hex"
             } else {
@@ -446,7 +543,11 @@ fn impact(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, hex: bool, cas
         entities.with_entity(world, id, |victim| {
             if victim.id() == owner.id()
                 || victim.flags() & ENTITY_ALIVE == 0
-                || mobs.allied(victim, owner)
+                || if crate::mob_catalog::logical_entity_id(owner) == crate::licowitch::ID {
+                    crate::licowitch::friendly_spell(mobs, owner, victim)
+                } else {
+                    mobs.allied(victim, owner)
+                }
             {
                 return;
             }
@@ -586,6 +687,20 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 });
             if resolved.is_none() && !hex {
                 move_peppermint(actor, None, target, &mut cast);
+            }
+            if hex
+                && cast.movement != [0.; 3]
+                && let Some(view) = actor.view()
+            {
+                // SugarStaffHexEntity moves after impact, with no collider clipping.
+                // Existing player-cast Hexes still have exactly zero motion.
+                actor.set_position(std::array::from_fn(|axis| {
+                    view.position[axis] + cast.movement[axis]
+                }));
+                const DRAG: [f64; 3] = [0.7_f32 as f64, 0.8_f32 as f64, 0.7_f32 as f64];
+                for (delta, drag) in cast.movement.iter_mut().zip(DRAG) {
+                    *delta *= drag;
+                }
             }
             if seeking.is_some() && resolved == Some(true) {
                 presentation.hide(event);
