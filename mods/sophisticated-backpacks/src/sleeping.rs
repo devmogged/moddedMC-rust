@@ -854,7 +854,6 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     pack(world, &mut store, &before, id, Some(actor))
 }
 
-
 pub(super) fn pack(
     world: World<'_>,
     store: &mut Store,
