@@ -152,6 +152,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-fan-chute.txt) proves the diagonal lift, reversal, normal restart, and refusal until an eligible route connects. The [stock Java case](../tests/client/create-basin-fan-chute.txt) recovers one paid alloy from above the fan.
 - [ ] A fan-driven Chute draws loose items from below its opening over the released suction distance.
 - [ ] A Chute displays the released streams for upward and downward airflow.
+- [ ] A rising Chute collects a centered Belt or Depot item across the released gap below its opening.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
 - [x] A Basin recipe filter chooses the primary item result, or the first fluid when the recipe produces only fluids. A recipe that does not match leaves its inputs untouched.
