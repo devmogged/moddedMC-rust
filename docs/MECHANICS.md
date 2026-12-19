@@ -415,7 +415,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Real-client processing and collection
 
 ## Create Crafts & Additions
-- [ ] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
+- [x] Crushing Wheels offer the released diamond-to-grit recipe only while the diamond dust item tag has members; changing that tag in a datapack changes the next paid crush.
+  The [survival client](../tests/client/createaddition-recipe-conditions.txt) retrieves the alternate output and then original grit from the same wheels after the tag reload.
 - [x] Electric motor and alternator
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner

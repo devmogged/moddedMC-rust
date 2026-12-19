@@ -14,7 +14,7 @@ tag contents and does not simulate them.
 Derive Java mod-id aliases from checked-in module locks using
 `python scripts/port_filters.py --aliases mods --check`. Update with `--write`; when
 aliases actually change, provide `--against <previous-mods-directory>` containing the old
-module locks and manifests. Static crafting prerequisites already migrated from the original
+module locks and manifests. Ports without a declared alias are looked up by their literal native package ID, not by their data namespace. Static crafting prerequisites already migrated from the original
 recipe can be generated with `port_filters.py <release.jar> --port <port> --package-prerequisites`.
 A mod-specific `--defer namespace:condition` leaves a separate *top-level conjunct* to its
 owner; it does not implement a config, or make an unknown OR/NOT safe to simplify.
