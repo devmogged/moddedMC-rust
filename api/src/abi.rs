@@ -3251,7 +3251,27 @@ pub struct NativeMinecartsV1 {
     pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Observe real native cart passage on an owned straight content rail.
     pub register_straight_rail: unsafe extern "C" fn(Reg, Str, NativeRailPassFn) -> i32,
+    /// Register the owner of an exact persisted cart marker and cargo archive.
+    pub register_pre_destroy: unsafe extern "C" fn(Reg, Str, u64, NativeCartPreDestroyFn) -> i32,
+    /// Apply the marked owner's bounded cargo cells and archive as one transfer.
+    pub settle_mounted_cells: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Pos,
+        u8,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
+
+/// The marked owner's final decision before accepted ordinary native minecart removal.
+pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Capture nonempty cells into the already reserved native cart archive.
+pub const NATIVE_CART_CAPTURE: u8 = 0;
+/// Replace clear loaded cells as the native cart archive releases ownership.
+pub const NATIVE_CART_PLACE: u8 = 1;
 
 /// Read-only witness valid for queuing work on an ordinary later world tick.
 #[repr(C)]
