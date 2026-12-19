@@ -2371,7 +2371,8 @@ fn show_view(
                 slots[47] = indicator("minecraft:barrier");
                 slots[48] = indicator("minecraft:crafting_table");
                 slots[49] = indicator("minecraft:name_tag");
-                if let Some(index) = editor.selected
+                if alternatives_open
+                    && let Some(index) = editor.selected
                     && let Some(input) = editor.pattern.inputs[index]
                         .as_ref()
                         .and_then(processing::Sample::item)
