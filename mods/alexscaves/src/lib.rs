@@ -74,6 +74,7 @@ mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod raycat;
 mod release_book;
 mod release_diets;
 mod release_entities;
@@ -182,6 +183,7 @@ impl Mod for AlexsCaves {
         discovery::require(content)?;
         sweets::require()?;
         radiation::require()?;
+        raycat::require(content)?;
         items::require_defaults()?;
         moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
@@ -301,6 +303,7 @@ impl Mod for AlexsCaves {
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
+        raycat::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?

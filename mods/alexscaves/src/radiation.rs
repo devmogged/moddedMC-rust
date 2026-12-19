@@ -13,7 +13,7 @@ use moddedmc_api::{
     tags,
 };
 
-const IRRADIATED: &str = "alexscaves:irradiated";
+pub(crate) const IRRADIATED: &str = "alexscaves:irradiated";
 const RADIATION: &str = "alexscaves:radiation";
 const HAZMAT: [&str; 4] = [
     "alexscaves:hazmat_mask",
