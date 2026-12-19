@@ -49,7 +49,7 @@ await-cmd 10 data: 20(?:\.0)?f$ && data get entity diver Health
 # Close to the untouched actor's real current location, not the historical
 # dispenser coordinates. It still chooses whether to attack on its own.
 cmd execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s run tp diver ~ ~ ~1.5
-await-cmd 10 ^Test passed$ && execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=1.2..1.8]
+await-cmd 10 ^Test passed\. Count: 1$ && execute as @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] at @s if entity @a[name=diver,gamemode=survival,distance=1.2..1.8]
 cmd moddedmc goals alexscaves:deep_one
 await 8 goals alexscaves:deep_one id=\d+ at=
 await-cmd 10 data: (?:17|14|11|8|5|2)(?:\.0)?f$ && data get entity diver Health
