@@ -22,10 +22,14 @@ client wait_chunks
 client look_at {"pos":[1032.5,149.9,1029.75]}
 client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1029]}
 cmd gamemode survival TestClient
-cmd summon alexscaves:underzealot 1032.5 150 1031.5 {Tags:["ambush_stock_hit"],PersistenceRequired:1b}
+cmd summon alexscaves:underzealot 1032.5 150 1031.5 {Tags:["ambush_stock_hit"],PersistenceRequired:1b,NoAI:1b}
 cmd attribute @e[tag=ambush_stock_hit,limit=1] minecraft:knockback_resistance base set 1
+# Deliver the actual tracked entity before aiming. Arm its real goals before
+# the attack input rather than spending the measured windup to stream it.
+client-step 6 wait_ticks {"ticks":4}
 client look_at {"pos":[1032.5,151.4,1031.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd data merge entity @e[tag=ambush_stock_hit,limit=1] {NoAI:0b}
 client-step 4 attack {"ticks":1}
 cmd data get entity @e[tag=ambush_stock_hit,limit=1] Health
 expect data: 19(?:\.\d+)?f$
