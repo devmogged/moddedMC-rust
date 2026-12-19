@@ -127,7 +127,6 @@ await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:6b,i
 bot inventory-close
 cmd item replace entity offhand hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:153},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:20L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:154,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:2000L}]}}}}}]
 cmd item replace entity offhand hotbar.6 with minecraft:bucket 2
-cmd item replace entity offhand hotbar.5 with minecraft:air
 bot hotbar 7
 wait 0.4
 bot use-item main
@@ -138,10 +137,36 @@ bot inventory-click 0 right
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
 await 8 \[bot\] expect inventory ok cursor water_bucket 1
 await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] unless data entity offhand Inventory[{id:"minecraft:water_bucket"}]
-bot inventory-click 86 left
-bot inventory-click 0 shift-left
+bot inventory-click 89 left
+wait 0.5
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] if data entity offhand Inventory[{Slot:6b,id:"minecraft:bucket",count:1}]
 bot expect inventory-within 8 cursor minecraft:air 0
-await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity offhand Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity offhand Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water"}]
+await 8 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity offhand Inventory[{Slot:6b,id:"minecraft:bucket"}] if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity offhand Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water"}]
+await-cmd 8 Found 2 matching item && clear offhand minecraft:water_bucket 0
+# A physically full inventory cannot hold the Shift output while a two-bucket
+# stack remains. The same full inventory can pay ordinary into the free cursor.
+bot inventory-close
+cmd item replace entity offhand hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:161},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:15L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:162,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}}}}]
+cmd item replace entity offhand hotbar.6 with minecraft:bucket 2
+cmd give offhand minecraft:cobblestone 2304
+bot hotbar 7
+wait 0.4
+bot use-item main
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}]
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 shift-left
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:10L}}}] if data entity offhand Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water",amount:1000L}]
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity offhand Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] unless data entity offhand Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water"}]
+cmd clear offhand minecraft:cobblestone
 bot quit
 botselect tester
 reject-log (?i)panicked|failed.*recovery|\[bot\] error:

@@ -1070,7 +1070,7 @@ impl Grid {
                     ContainerSource {
                         cursor: &snapshot.cursor,
                         physical: destination,
-                        bucket_remainder: None,
+                        bucket_payment: None,
                     },
                     &filled.raw,
                     &participants,
@@ -1157,7 +1157,7 @@ impl Grid {
                         ContainerSource {
                             cursor: &cursor,
                             physical: None,
-                            bucket_remainder: None,
+                            bucket_payment: None,
                         },
                         gesture,
                     );
@@ -1185,13 +1185,18 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        if !ctx.quick_move
-            && catalogue::typed_fluids(ctx.inventory)
+        if catalogue::typed_fluids(ctx.inventory)
             && let Some(Some(bucket)) = ctx
                 .player
                 .with_entity_context(|_, entity| CarriedBucket::find(entity))
         {
-            self.container_click(api, ctx, Some(record), bucket.to_cursor(), gesture);
+            self.container_click(
+                api,
+                ctx,
+                Some(record),
+                bucket.for_gesture(ctx.quick_move),
+                gesture,
+            );
             return;
         }
         if withdraw_bucket_charged(
@@ -1399,7 +1404,13 @@ pub(crate) struct ContainerSource<'a> {
     pub physical: Option<(usize, &'a [u8])>,
     // Ordinary inventory-supplied extraction debits a single plain bucket
     // here and puts the paid filled container on the cursor, not in this slot.
-    pub bucket_remainder: Option<&'a [u8]>,
+    pub bucket_payment: Option<BucketPayment<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BucketPayment<'a> {
+    remaining: &'a [u8],
+    to_inventory: bool,
 }
 
 pub(crate) struct CarriedBucket {
@@ -1427,11 +1438,14 @@ impl CarriedBucket {
         })
     }
 
-    pub(crate) fn to_cursor(&self) -> ContainerSource<'_> {
+    pub(crate) fn for_gesture(&self, to_inventory: bool) -> ContainerSource<'_> {
         ContainerSource {
             cursor: &[],
             physical: Some((self.index, &self.stack.raw)),
-            bucket_remainder: Some(&self.remainder),
+            bucket_payment: Some(BucketPayment {
+                remaining: &self.remainder,
+                to_inventory,
+            }),
         }
     }
 }
@@ -1446,7 +1460,7 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
-            bucket_remainder: None,
+            bucket_payment: None,
         })
     }
 
@@ -1455,7 +1469,7 @@ impl<'a> ContainerSource<'a> {
         record: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<ContainerMove> {
-        if self.bucket_remainder.is_some() {
+        if self.bucket_payment.is_some() {
             let record = record?;
             bucket_item(&record.resource)?;
             if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET
@@ -1682,24 +1696,55 @@ fn container_menu_edits<'a>(
         if raw != saved.as_slice() {
             return None;
         }
-        let edit = SlotEdit {
-            slot: index as u32,
-            expected: saved,
-            replacement: source.bucket_remainder.unwrap_or(replacement),
-        };
-        if index == selected {
-            slots[0] = edit;
-        } else {
-            slots.push(edit);
-        }
-        if source.bucket_remainder.is_some() {
+        let (source_after, output, cursor) = if let Some(BucketPayment {
+            remaining,
+            to_inventory,
+        }) = source.bucket_payment
+        {
             if !source.cursor.is_empty() {
                 return None;
             }
-            replacement
+            if to_inventory {
+                // Simulate consuming one empty before offering the whole filled
+                // variant. A full inventory still fits when that frees its slot.
+                let dest = snapshot.slots[..36]
+                    .iter()
+                    .enumerate()
+                    .position(|(i, raw)| {
+                        if i == index {
+                            remaining.is_empty()
+                        } else {
+                            raw.is_empty()
+                        }
+                    })?;
+                if dest == index {
+                    (replacement, None, source.cursor)
+                } else {
+                    (remaining, Some(dest), source.cursor)
+                }
+            } else {
+                (remaining, None, replacement)
+            }
         } else {
-            source.cursor
+            (replacement, None, source.cursor)
+        };
+        let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
+            let edit = SlotEdit {
+                slot: i as u32,
+                expected: before,
+                replacement: after,
+            };
+            if i == selected {
+                slots[0] = edit;
+            } else {
+                slots.push(edit);
+            }
+        };
+        set(index, saved, source_after);
+        if let Some(dest) = output {
+            set(dest, &snapshot.slots[dest], replacement);
         }
+        cursor
     } else {
         replacement
     };

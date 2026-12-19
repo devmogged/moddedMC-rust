@@ -967,7 +967,7 @@ impl Grid {
                     ContainerSource {
                         cursor: &cursor,
                         physical: None,
-                        bucket_remainder: None,
+                        bucket_payment: None,
                     },
                     record,
                     gesture,
@@ -976,7 +976,6 @@ impl Grid {
             return None;
         }
         if catalogue::typed_fluids(ctx.inventory)
-            && !ctx.quick_move
             && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|n| n as usize)
             && let Some(Entry::Fluid(record)) = self.entries.get(index)
             && let Some(bucket) = fluid_storage::CarriedBucket::find(entity)
@@ -985,7 +984,7 @@ impl Grid {
                 api,
                 ctx,
                 entity,
-                bucket.to_cursor(),
+                bucket.for_gesture(ctx.quick_move),
                 Some(record),
                 gesture,
             );
@@ -1127,7 +1126,7 @@ impl Grid {
                 Entry::Fluid(record) => {
                     if (gesture == fluid_storage::FluidClick::Right
                         && u64::from(gesture.available(record.amount)) < fluid_storage::BUCKET)
-                        || (ctx.quick_move && !catalogue::typed_fluids(ctx.inventory))
+                        || ctx.quick_move
                         || !cursor.is_empty()
                     {
                         return None;
