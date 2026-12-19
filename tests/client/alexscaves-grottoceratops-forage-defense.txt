@@ -19,7 +19,8 @@ cmd fill 1336 150 1505 1336 156 1523 minecraft:stone
 cmd fill 1353 150 1505 1353 156 1523 minecraft:stone
 cmd fill 1336 150 1505 1353 156 1505 minecraft:stone
 cmd fill 1336 150 1523 1353 156 1523 minecraft:stone
-cmd setblock 1347 149 1511 minecraft:dirt
+# Released Fiddlehead can remain on grass or moss, not plain dirt.
+cmd setblock 1347 149 1511 minecraft:grass_block
 cmd setblock 1345 149 1513 minecraft:dirt
 cmd setblock 1345 150 1513 minecraft:poppy
 cmd setworldspawn 1347 150 1514
