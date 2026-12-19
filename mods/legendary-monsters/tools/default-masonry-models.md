@@ -1,0 +1,11 @@
+# Legendary Monsters: neutral masonry fallback
+
+This is a project-authored map of vanilla model IDs, not a copy or reconstruction of original 2.2.4 art. The current native selectors and loot, collision, rotations, state properties and IDs do not change. The existing host consults the map only when neither an original namespace JAR nor a damaged one is present; an installed original remains authoritative and a damaged original remains diagnosable.
+
+Six reviewed slab/stair families are named by the pinned release-derived `SLABS` registrations in `src/blocks.rs`. Each family chooses distinct stock masonry and maps slab item/bottom/top/double and stair item/straight/inner/outer roots. Model transforms and waterlogged geometry are still set by the installed state. All 48 destination paths were verified in the checksum-pinned 26.3 client, including exact top, inner and outer model parents. No existing packed source model shares these roots in the tested stock package. Walls, standalone items, machinery, live creature presentation and other missing models are deliberately out of scope.
+
+## Before and acceptance controls
+
+The actual [stock a0bb6961 preview](https://github.com/devmogged/moddedMC-rust/actions/runs/50465665791/artifacts/17301875934) serves SHA-1 `56c3dd3dd8d79daaa6ad7d1a1ad6894b84e2479c` and matches **217/255** files under the recursive strict scanner. This includes all 12 reviewed item outputs; it is not a count of missing root models. A private candidate adds only this manifest; all 389 stock package members remained byte-identical. Exact normal package and live results are pending.
+
+The real-client fixture checks authoritative placed bottom/top/double and two non-straight stair shapes, exact baked model IDs, top/bottom pick boundary and a floor-ray control. Verify the actual announced served digest using `scripts/port_boot_assets.py` in strict mode and read the candidate against the preserved baseline: every reviewed item root must resolve explicitly, unaffected placeholder roots and existing genuine models must remain, and the aggregate is still red if any placeholder remains. Do not use absence of a log line as strict success, and do not mistake appearance of the neutral set for an original-asset, wall, animation or mixed-pack pass.
