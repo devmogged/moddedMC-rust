@@ -1,0 +1,74 @@
+# A Basin preserves paid stock at a facing mismatch, and a real Drain exposes but will not fill its tank.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2248.5 103 2242.5
+cmd forceload add 2240 2240 2265 2258
+await-cmd 25 ^Test passed$ && execute if loaded 2245 100 2243 if loaded 2260 106 2250
+cmd fill 2240 100 2240 2265 100 2258 minecraft:stone
+cmd fill 2240 101 2240 2265 110 2258 minecraft:air
+cmd gamemode survival tester
+
+# The controller points north at first. The Basin is north of it, so stock moves south.
+cmd setblock 2246 102 2244 create:crushing_wheel[axis=y]
+cmd setblock 2248 102 2244 create:crushing_wheel[axis=y]
+cmd setblock 2246 101 2244 create:creative_motor[facing=up]
+cmd setblock 2248 101 2244 create:creative_motor[facing=up]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 2246 101 2244 Speed=128(?:\.0)? Stress= && kinetics 2246 101 2244 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 2248 101 2244 Speed=-128(?:\.0)? Stress= && kinetics 2248 101 2244 -128
+await-cmd 12 ^Test passed$ && execute if block 2247 102 2244 create:crushing_wheel_controller[facing=north,valid=true]
+cmd setblock 2247 103 2243 create:basin
+cmd setblock 2247 105 2243 create:mechanical_press[facing=east]
+cmd setblock 2246 105 2243 create:creative_motor[facing=east]
+cmd setblock 2247 101 2245 create:basin
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2246 105 2243 Speed=128(?:\.0)? Stress= && kinetics 2246 105 2243 128
+cmd summon minecraft:item 2247.5 104.35 2243.5 {Item:{id:"minecraft:raw_iron",count:9},PickupDelay:32767s}
+await-cmd 24 ^Test passed$ && execute if block 2247 103 2243 create:basin[facing=down] if data block 2247 103 2243 OutputItems.Items[{id:"minecraft:raw_iron_block",count:1}] unless data block 2247 103 2243 InputItems.Items[0] unless data block 2247 102 2244 Inventory.Items[0]
+
+# An initially obstructed outlet stores one honey batch in the local output tank.
+cmd setblock 2254 102 2250 create:basin
+cmd setblock 2254 101 2250 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 2255 101 2250 create:item_drain
+cmd setblock 2255 102 2250 minecraft:stone
+cmd setblock 2254 104 2250 create:mechanical_mixer
+cmd setblock 2253 103 2250 create:creative_motor[facing=up]
+cmd setblock 2253 104 2250 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 2253 103 2250 Speed=128(?:\.0)? Stress= && kinetics 2253 103 2250 128
+cmd summon minecraft:item 2254.5 103.4 2250.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if block 2254 102 2250 create:basin[facing=down] if data block 2254 102 2250 OutputTanks[0].TankContent.Fluid{id:"create:honey",amount:1000} unless data block 2254 102 2250 FluidOverflow[0]
+cmd setblock 2255 102 2250 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 2254 102 2250 create:basin[facing=east] if data block 2254 102 2250 FluidOverflow[{id:"create:honey",amount:1000}] unless data block 2254 102 2250 OutputTanks[0].TankContent.Fluid unless data block 2255 101 2250 Tanks[0].TankContent.Fluid
+cmd summon minecraft:item 2254.5 103.4 2250.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 2254 102 2250 FluidOverflow[1] unless data block 2254 102 2250 FluidOverflow[2] unless data block 2254 102 2250 InputItems.Items[0] unless data block 2255 101 2250 Tanks[0].TankContent.Fluid
+await-cmd 8 block data: "create:honey"$ && data get block 2254 102 2250 FluidOverflow[1].id
+await-cmd 8 block data: 1000$ && data get block 2254 102 2250 FluidOverflow[1].amount
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data block 2247 103 2243 OutputItems.Items[{id:"minecraft:raw_iron_block",count:1}] if data block 2254 102 2250 FluidOverflow[{id:"create:honey",amount:1000}] if data block 2254 102 2250 FluidOverflow[1] unless data block 2255 101 2250 Tanks[0].TankContent.Fluid
+cmd tick freeze
+cmd kinetics 2246 101 2244 -128
+cmd kinetics 2248 101 2244 128
+cmd tick unfreeze
+await-cmd 14 ^Test passed$ && execute if block 2247 102 2244 create:crushing_wheel_controller[facing=south,valid=true] if block 2247 103 2243 create:basin[facing=south] unless data block 2247 103 2243 OutputItems.Items[0]
+await-cmd 24 ^Test passed$ && execute if data block 2247 101 2245 InputItems.Items[{id:"create:crushed_raw_iron",count:9}] unless data block 2247 103 2243 Overflow[0] unless data block 2247 102 2244 Inventory.Items[0]
+cmd setblock 2255 101 2250 create:basin
+await-cmd 12 ^Test passed$ && execute if data block 2255 101 2250 InputTanks[0].TankContent.Fluid{id:"create:honey",amount:1000} if data block 2254 102 2250 FluidOverflow[{id:"create:honey",amount:1000}] unless data block 2254 102 2250 FluidOverflow[1]
+cmd tp tester 2255.5 101 2248.5
+cmd item replace entity tester weapon.mainhand with minecraft:bucket 1
+wait 0.4
+bot use 2255 101 2250
+await-cmd 12 Found 1 matching item && clear tester create:honey_bucket 0
+await-cmd 12 ^Test passed$ && execute if data block 2255 101 2250 InputTanks[0].TankContent.Fluid{id:"create:honey",amount:1000} unless data block 2254 102 2250 FluidOverflow[0]
+cmd tp tester 2247.5 101 2246.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.4
+bot use 2247 101 2245
+await-cmd 12 Found 9 matching item && clear tester create:crushed_raw_iron 0
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

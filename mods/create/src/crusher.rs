@@ -9,7 +9,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{
-        self, Block, BlockUpdate, Content, ContentEvent, Difficulty, ShapeBox, State, World,
+        self, Block, BlockUpdate, Content, ContentEvent, Difficulty, EntitySnapshot, ShapeBox,
+        State, World,
     },
     entities::{
         self, ENTITY_ALIVE, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER, ENTITY_SNEAKING, Entity,
@@ -172,7 +173,7 @@ pub fn add_states(content: Content, states: &mut StateIds) {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Controller {
     facing: u8,
     speed: f32,
@@ -223,7 +224,7 @@ impl Controller {
         controller
     }
 
-    fn save(&self, world: World<'_>, pos: Pos) -> bool {
+    fn saved(&self) -> Option<Vec<u8>> {
         fastnbt::to_bytes(&ControllerData {
             speed: self.speed,
             inventory: ProcessingInventory {
@@ -233,7 +234,43 @@ impl Controller {
                 applied_recipe: self.applied_recipe,
             },
         })
-        .is_ok_and(|bytes| world.set_entity(pos, &bytes))
+        .ok()
+    }
+
+    fn save(&self, world: World<'_>, pos: Pos) -> bool {
+        self.saved()
+            .is_some_and(|bytes| world.set_entity(pos, &bytes))
+    }
+
+    pub(crate) fn prepare_basin_arrival(
+        &self,
+        facing: u8,
+        before: &EntitySnapshot,
+        item: &Value,
+    ) -> Option<(i32, Vec<u8>, Self)> {
+        if self.facing != facing || self.dirty || self.occupied() {
+            return None;
+        }
+        let saved = fastnbt::from_bytes::<ControllerData>(&before.nbt).ok()?;
+        if saved
+            .inventory
+            .slots
+            .load::<SLOTS>()
+            .iter()
+            .any(Option::is_some)
+        {
+            return None;
+        }
+        let recipes = crate::processing_recipes::current()?;
+        let accepted = count(item).min(crate::millstone::max_count(item));
+        if accepted <= 0 {
+            return None;
+        }
+        let mut next = self.clone();
+        next.item_inserted(with_count(item, accepted), &recipes);
+        let replacement = next.saved()?;
+        next.dirty = false; // The returned replacement persists the input.
+        Some((accepted, replacement, next))
     }
 
     fn occupied(&self) -> bool {
@@ -602,11 +639,20 @@ fn check_entity_for_processing(
     controller.processing_entity = Some(entity.id());
 }
 
+fn accepts_direction(facing: u8, side: u8) -> bool {
+    facing == DOWN || facing == side
+}
+
 pub fn is_controller(kinetics: &Kinetics, pos: Pos, side: u8) -> bool {
     kinetics
         .crushers
         .get(&pos)
-        .is_some_and(|controller| controller.facing == DOWN || controller.facing == side)
+        .is_some_and(|controller| accepts_direction(controller.facing, side))
+}
+
+pub(crate) fn basin_intake_facing(states: &StateIds, state: u32, side: u8) -> Option<u8> {
+    let (facing, _) = *states.crusher_controllers.get(&state)?;
+    accepts_direction(facing, side).then_some(facing)
 }
 
 pub fn insert(kinetics: &mut Kinetics, pos: Pos, item: &Value, simulate: bool) -> i32 {
