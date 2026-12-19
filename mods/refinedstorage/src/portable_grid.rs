@@ -1109,7 +1109,8 @@ impl Grid {
                     deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
                 Entry::Fluid(record) => {
-                    if u64::from(gesture.available(record.amount)) < fluid_storage::BUCKET
+                    if (gesture == fluid_storage::FluidClick::Right
+                        && u64::from(gesture.available(record.amount)) < fluid_storage::BUCKET)
                         || ctx.quick_move
                         || !cursor.is_empty()
                     {

@@ -98,6 +98,7 @@ struct View {
     owner: String,
     dimension: String,
     expires: u64,
+    typed_fluids: bool,
     page: Page,
     target: Target,
 }
@@ -159,10 +160,15 @@ pub(crate) fn open(
     query: &str,
 ) -> Option<()> {
     let now = moddedmc_api::tick_count();
+    // Only a released player-only catalogue transaction can settle the whole
+    // held device and cursor without a genuine registered result slot.
+    let typed_fluids =
+        matches!(&target, Target::Portable(grid) if !grid.is_placed() && grid.container_fluid());
     let mut view = View {
         owner: security_manager::player_uuid(player)?,
         dimension: world.dimension_id()?.into(),
         expires: now.saturating_add(SESSION_TTL),
+        typed_fluids,
         page: Page {
             query: query.into(),
             index,
@@ -179,6 +185,7 @@ pub(crate) fn open(
     let portable_items = matches!(&view.target, Target::Portable(grid) if grid.held_items());
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let stock_cells = (1 << CAPACITY) - 1;
+    let legacy_results = (portable_withdrawal || fluids) && !portable_items && !typed_fluids;
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
         let mut views = VIEWS.lock().ok()?;
@@ -203,7 +210,7 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!(portable_withdrawal && !portable_items && !fluids)
+        && (!legacy_results
             || api
                 .result_actions
                 .allow(player, api.matrix_kind, id, stock_cells))
@@ -212,10 +219,12 @@ pub(crate) fn open(
                 player,
                 api.matrix_kind,
                 id,
-                if fluids {
+                if portable_items {
+                    stock_cells
+                } else if typed_fluids {
                     stock_cells | (1 << CAPACITY)
                 } else {
-                    stock_cells
+                    1 << CAPACITY
                 },
                 0,
                 true,
@@ -429,7 +438,8 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
                 Target::Fluid(grid) => grid.shift_container(api, ctx),
                 Target::Portable(grid) => grid.shift_container(api, ctx),
             }
-        } else if matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
+        } else if view.typed_fluids
+            && matches!(ctx.kind, GhostClickKind::Pickup | GhostClickKind::QuickMove)
             && ctx.button <= 1
             && let Some(slot) = ctx.slot.filter(|&s| s < CAPACITY)
         {
@@ -459,8 +469,8 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
             && ctx.cursor.is_none()
             && view.page.index > 0
         {
-            // Result controls own the 45 fluid cells. The non-overlapping
-            // catalogue owns its real Previous control and player-slot shifts.
+            // Previous and player-slot shifts remain genuine catalogue controls,
+            // including when result slots handle older block-backed menus.
             let _ = open(
                 api,
                 ctx.world,

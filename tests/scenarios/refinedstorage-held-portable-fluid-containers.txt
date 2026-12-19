@@ -89,6 +89,11 @@ bot expect inventory-within 8 slot 0 minecraft:bucket 1
 bot inventory-click 0 right
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
 await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:125L}]
+# The remaining 125 mB can fill a whole level; its half cannot. Do not reinterpret
+# an unaffordable selected extraction as depositing the already red cursor.
+bot inventory-click 0 right
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}] if data entity offhand Inventory[{Slot:-106b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:125L}]
 bot inventory-click 0 left
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
 await 8 \[bot\] expect inventory ok cursor (?:railways:)?red_paint_pitcher 1

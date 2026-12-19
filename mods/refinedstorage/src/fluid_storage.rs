@@ -1164,7 +1164,10 @@ impl Grid {
             }
         }
         let Some(record) = record else { return };
-        if u64::from(gesture.available(record.amount)) < BUCKET {
+        // Ordinary result slots identify the resource, not a fixed amount:
+        // a network can grow from 999 to 1000 mB without reopening this view.
+        // Only a typed half extraction needs the authenticated displayed amount.
+        if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET {
             return;
         }
         if !security_manager::allowed(api, ctx.world, self.site, &ctx.player, Permission::Extract) {
