@@ -7892,6 +7892,13 @@ impl Mod for Backpacks {
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(reg, &recipe_ids, finish_recipe)?;
+        crafting::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_native_serializers(
+                reg,
+                &[(linked::CLEAR_RECIPE, Some(linked::LINKER))],
+                linked::clear_craft,
+            )?;
         for (id, name, _, _) in TIERS {
             item_defaults.add_item(
                 reg,
