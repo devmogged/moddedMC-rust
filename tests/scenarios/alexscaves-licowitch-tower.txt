@@ -1,0 +1,9 @@
+# Alex's Caves 2.0.2: find an untouched Licowitch Tower before loading its chunk.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:licowitch_tower
+await 20 The nearest alexscaves:licowitch_tower is at \[
+reject-log (?i)panicked|failed to register
+stop
