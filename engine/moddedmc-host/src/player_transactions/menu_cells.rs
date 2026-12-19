@@ -13,6 +13,37 @@ pub unsafe extern "C" fn compare_menu(
     edit: *const abi::MenuCellEdit,
 ) -> bool {
     // SAFETY: the caller lends these handles and the descriptor through return.
+    unsafe { compare_menu_as(raw, actor, edit, false) }
+}
+
+/// v8 admits no arbitrary archives, ground drops, foreign content cells, or out-of-callback results.
+pub unsafe extern "C" fn compare_catalogue_menu(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuCellEdit,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor through return.
+    unsafe { compare_menu_as(raw, actor, edit, true) }
+}
+
+fn valid_cell_descriptor(edit: &abi::MenuCellEdit, catalogue: bool) -> bool {
+    !(edit.selected > 8
+        || !(1..=41).contains(&edit.slot_count)
+        || edit.slots.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&edit.cell_count)
+        || edit.cells.is_null()
+        || edit.drop_count > abi::MAX_MENU_CELL_DROPS
+        || (edit.drop_count != 0 && edit.drops.is_null())
+        || (catalogue && (!edit.archive.is_null() || edit.drop_count != 0)))
+}
+
+unsafe fn compare_menu_as(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuCellEdit,
+    catalogue: bool,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor through return.
     let (Some(world), Some(player), Some(edit)) = (unsafe {
         (
             crate::content::world(raw),
@@ -28,13 +59,7 @@ pub unsafe extern "C" fn compare_menu(
             Ok(crate::interaction::TransactionAccess::Live)
         )
         || !std::ptr::eq(world, player.world().as_ref())
-        || edit.selected > 8
-        || !(1..=41).contains(&edit.slot_count)
-        || edit.slots.is_null()
-        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&edit.cell_count)
-        || edit.cells.is_null()
-        || edit.drop_count > abi::MAX_MENU_CELL_DROPS
-        || (edit.drop_count != 0 && edit.drops.is_null())
+        || !valid_cell_descriptor(edit, catalogue)
     {
         return false;
     }
@@ -69,9 +94,17 @@ pub unsafe extern "C" fn compare_menu(
     {
         return false;
     }
-    let Some(view) =
-        crate::inventory_menu::withdrawal_view(player, (edit.kind, edit.inventory), true)
-    else {
+    let menu = (edit.kind, edit.inventory);
+    let view = if catalogue {
+        crate::inventory_menu::catalogue_result_view_if(player, menu, |owner| {
+            cells.iter().all(|cell| {
+                crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+            })
+        })
+    } else {
+        crate::inventory_menu::withdrawal_view(player, menu, true)
+    };
+    let Some(view) = view else {
         return false;
     };
     let Some(server) = world.server.upgrade() else {
