@@ -59,3 +59,18 @@ class FactoryTriageTest(unittest.TestCase):
         self.assertEqual(self.check([dict(self.hook, client_only=True)])["status"], "client_only")
         self.assertEqual(self.check([self.hook], action=False)["status"], "unobserved")
         self.assertEqual(self.check([])["status"], "unobserved")
+
+    def test_disabled_and_client_activity_do_not_hide_ambiguous_sdk_evidence(self):
+        disabled = dict(self.hook, phase="play", targets=[self.target, "other/Unknown.fallOn()V"])
+        client = dict(self.hook, client_only=True)
+        for state, hooks, module in (
+                ("disabled", [disabled], {"enabledByDefault": False}),
+                ("client_only", [client, dict(client, kind="listener")], None)):
+            with self.subTest(activity=state):
+                result = self.check(hooks, module=module)
+                self.assertEqual(result["status"], state)
+                self.assertEqual(result["activity"], state)
+                self.assertEqual(result["sdk_review"], "ambiguous")
+                self.assertEqual(result["sdk"], [])
+                self.assertNotIn("scenarios", result)
+                self.assertNotIn("mechanic", result)

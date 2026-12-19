@@ -399,21 +399,28 @@ def factory_checks(outputs, events):
             evidence = triage["evidence"]
             sdk = triage["operations"]
             sdk_review = triage.get("sdk_review")
+            if triage["kinds"] != ["override"] or len(sdk) > 1:
+                sdk_review = "ambiguous"
+            elif not sdk:
+                sdk_review = sdk_review or "unmapped"
             if activity in {"client_only", "disabled", "ambiguous", "load"}:
                 status = activity
-            elif triage["kinds"] != ["override"] or sdk_review == "ambiguous":
+            elif sdk_review == "ambiguous":
                 status = "ambiguous"
             elif evidence == "stale":
                 status = "stale"
-            elif sdk_review or len(sdk) != 1:
+            elif sdk_review:
                 status = "unmapped"
             else:
                 status = evidence
             action = (events.get("actions", {}).get(handler, {})
-                      if evidence != "stale" and status != "ambiguous" else {})
+                      if evidence != "stale" and status != "ambiguous" and not sdk_review else {})
             module = events.get("modules", {}).get(hook["owner"])
-            checks[key] = dict(status=status, handler=handler, sdk=sdk, activity=activity, evidence=evidence,
+            checks[key] = dict(status=status, handler=handler, sdk=[] if sdk_review else sdk,
+                               activity=activity, evidence=evidence,
                                module_default=port_hooks.module_default(module), **action)
+            if sdk_review:
+                checks[key]["sdk_review"] = sdk_review
         output["checks"] = checks
 
 
