@@ -23,22 +23,22 @@ cmd item replace entity diver weapon.offhand with alexscaves:sea_staff[minecraft
 bot look 0 0
 bot use-item main
 await 8 \[bot\] sound: alexscaves:sea_staff_cast
-await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
-await-cmd 8 data: 771$ && data get entity diver equipment.mainhand.components."minecraft:custom_data".Marker
-await-cmd 8 data: 849$ && data get entity diver equipment.offhand.components."minecraft:damage"
 await 8 \[bot\] sound: alexscaves:sea_staff_hit
+await-cmd 8 data: 6$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 771$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 8 data: 849$ && data get entity diver Inventory[{Slot:-106b}].components."minecraft:damage"
 await-cmd 12 data: 7(?:\.0)?f$ && data get entity @e[tag=staff_target,limit=1] Health
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
 bot use-item off
 await 8 \[bot\] sound: alexscaves:sea_staff_cast
-await-cmd 8 Found no elements matching equipment && data get entity diver equipment.offhand
-await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
-await-cmd 8 data: 771$ && data get entity diver equipment.mainhand.components."minecraft:custom_data".Marker
+await-cmd 8 Found no elements matching Inventory && data get entity diver Inventory[{Slot:-106b}]
+await-cmd 8 data: 6$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 771$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
 cmd gamemode creative diver
 bot use-item main
 await 8 \[bot\] sound: alexscaves:sea_staff_cast
-await-cmd 8 data: 6$ && data get entity diver equipment.mainhand.components."minecraft:damage"
+await-cmd 8 data: 6$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
 reject-log (?i)panicked|failed to register|runtime error
 bot quit
 stop
