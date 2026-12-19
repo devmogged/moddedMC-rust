@@ -22,8 +22,8 @@ wait 0.75
 bot inventory-click 49 left
 wait 0.75
 bot inventory-click 82 shift-left
-bot expect inventory-within 6 slot 20 minecraft:lime_dye 1
-await 8 expect inventory ok slot 20 lime_dye 1
+bot expect inventory-within 6 slot 30 minecraft:lime_dye 1
+await 8 expect inventory ok slot 30 lime_dye 1
 bot inventory-click 45 left
 wait 0.75
 bot inventory-click 83 shift-left
