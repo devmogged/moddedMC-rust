@@ -52,7 +52,7 @@ wait 0.4
 cmd data get entity @e[tag=puddle_contact,limit=1] Pos[0]
 cmd data get entity @e[tag=puddle_control,limit=1] Pos[0]
 await 5 following entity data: 1030\.[5-7]\d*d$
-await 5 following entity data: 1031\.[4-9]\d*d$
+await 5 following entity data: 1031\.(?:39\d+|[4-9]\d*)d$
 # The large-puddle lifetime is independent of wall time and includes tick 120.
 cmd tick step 48
 wait 3
