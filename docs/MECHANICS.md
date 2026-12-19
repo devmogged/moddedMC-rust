@@ -436,7 +436,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Stash items without opening a backpack using a secondary inventory click, both with the backpack on the cursor and with it in a slot.
 - [ ] Open another player's worn backpack when both server and backpack access settings permit it.
-- [ ] Save, preview and apply personal backpack settings templates, including numbered and named templates.
+- [x] Save, preview and apply personal backpack settings templates, including numbered and named templates.
+  A [stock Survival check](../tests/client/sophisticated-backpacks-personal-templates.txt) saves both kinds, previews a far page, clips a preset when applying it to a smaller backpack after restart, and confirms another player cannot see either template.
+- [ ] Use datapack-provided Backpack settings templates and export personal settings templates in the original format.
 - [ ] Client parity
 
 ## Sophisticated Storage
