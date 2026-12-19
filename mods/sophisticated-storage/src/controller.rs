@@ -220,6 +220,36 @@ fn recent(now: i64, previous: i64) -> bool {
     (0..DOUBLE_CLICK_TICKS).contains(&now.saturating_sub(previous))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Route {
+    ExactStock,
+    ExactMemory,
+    ItemStock,
+    ItemMemory,
+    Any,
+}
+
+pub(crate) fn rank(
+    inventory: &crate::inventory::Inventory,
+    raw: &[u8],
+    offered: &Compound,
+    item: &str,
+) -> Route {
+    if inventory.has_stack(raw) {
+        return Route::ExactStock;
+    }
+    let (exact, item_only) = crate::memory::scan_matches(inventory, offered);
+    if exact {
+        Route::ExactMemory
+    } else if inventory.has_item(item) {
+        Route::ItemStock
+    } else if item_only {
+        Route::ItemMemory
+    } else {
+        Route::Any
+    }
+}
+
 fn deposit(
     world: World<'_>,
     player: moddedmc_api::entities::Entity<'_>,
@@ -233,11 +263,45 @@ fn deposit(
     };
     let stacks = API.get()?.stacks;
     let tx = multi_entity_cas::require_player().ok()?;
-    for existing_only in [true, false] {
-        for &position in network {
-            while let Some((container, mut inventory, target, replacement, stored)) =
-                plan(world, position, stacks, item, &stack, existing_only)
-            {
+    type Loaded = (Container, crate::inventory::Inventory);
+    let mut pending: Vec<(Pos, Loaded)> = Vec::new();
+    for route in [
+        Route::ExactStock,
+        Route::ExactMemory,
+        Route::ItemStock,
+        Route::ItemMemory,
+    ] {
+        let earlier = std::mem::take(&mut pending)
+            .into_iter()
+            .map(|(pos, loaded)| (pos, Some(loaded)));
+        let first = network
+            .iter()
+            .copied()
+            .filter(|_| route == Route::ExactStock)
+            .map(|pos| (pos, None));
+        for (position, cached) in earlier.chain(first) {
+            let mut reused = cached.is_some();
+            let mut next = cached.or_else(|| load_offer(world, position, &stack));
+            while let Some((container, mut inventory)) = next {
+                if !eligible(&inventory, item, &offered, route) {
+                    if route != Route::ItemMemory {
+                        pending.push((position, (container, inventory)));
+                    }
+                    break;
+                }
+                if reused && !container.unchanged(world) {
+                    reused = false;
+                    next = load_offer(world, position, &stack);
+                    continue;
+                }
+                let Some((target, replacement, stored)) =
+                    plan(&container, &mut inventory, stacks, &stack, &offered, route)
+                else {
+                    if route != Route::ItemMemory {
+                        pending.push((position, (container, inventory)));
+                    }
+                    break;
+                };
                 let compacted = stored
                     && crate::compacting::on_insert(
                         world,
@@ -277,36 +341,74 @@ fn deposit(
                     return Some(());
                 }
                 stack = replacement;
+                reused = false;
+                next = load_offer(world, position, &stack);
             }
         }
     }
     None
 }
 
-fn plan(
+fn load_offer(
     world: World<'_>,
     position: Pos,
-    stacks: ItemStacks,
-    item: &str,
     stack: &[u8],
-    existing_only: bool,
-) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>, bool)> {
+) -> Option<(Container, crate::inventory::Inventory)> {
     let container = Container::load(world, position)?;
     if crate::compression::blocks_fallback(&container.snapshot.nbt)
         || !shulkers::accepts(container.storage, stack)
     {
         return None;
     }
-    let mut inventory = container.inventory()?;
-    if !inventory.has_item(item) || !filters::allows(&inventory, stack, Transfer::Input) {
-        return None;
+    let inventory = container.inventory()?;
+    filters::allows(&inventory, stack, Transfer::Input).then_some((container, inventory))
+}
+
+fn eligible(
+    inv: &crate::inventory::Inventory,
+    item: &str,
+    offered: &Compound,
+    route: Route,
+) -> bool {
+    // Exact matching against current stock or the standing lock policy is
+    // unchanged. Only memory candidates enter the new intermediate phases.
+    match route {
+        Route::ExactStock | Route::ItemStock => inv.has_item(item),
+        Route::ExactMemory => crate::memory::preferred_slot(inv, offered, true).is_some(),
+        Route::ItemMemory => crate::memory::preferred_slot(inv, offered, false).is_some(),
+        Route::Any => false,
     }
+}
+
+fn plan(
+    container: &Container,
+    inventory: &mut crate::inventory::Inventory,
+    stacks: ItemStacks,
+    stack: &[u8],
+    offered: &Compound,
+    route: Route,
+) -> Option<(usize, Vec<u8>, bool)> {
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
+        let existing_only = match route {
+            Route::ExactStock => true,
+            Route::ItemStock => false,
+            Route::ExactMemory | Route::ItemMemory
+                if crate::memory::route_slot(
+                    inventory,
+                    target,
+                    offered,
+                    route == Route::ExactMemory,
+                ) =>
+            {
+                false
+            }
+            _ => return None,
+        };
         crate::voiding::insert_slot(
-            &mut inventory,
+            inventory,
             container.storage,
             target,
             stack,
@@ -322,5 +424,5 @@ fn plan(
         remainder.insert("count".into(), Value::Int(remaining));
         fastnbt::to_bytes(&remainder).ok()?
     };
-    Some((container, inventory, target, replacement, stored))
+    Some((target, replacement, stored))
 }

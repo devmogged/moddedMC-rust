@@ -296,6 +296,11 @@ fn deposit_inventory(
     let transactions = player_transactions::require().ok()?;
     let mut changes = Vec::new();
     let mut last_stored = None;
+    // The released face gesture can seed only a selected remembered
+    // compartment when it has no physical sample. Ordinary empty slots
+    // still refuse bulk deposit. The actual filter is checked per offer.
+    let authored_empty =
+        inventory.empty_slot(slot) && crate::memory::reserved(inventory.entity_data(), slot);
     let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
     for player_slot in 0..36 {
         let Some(stack) = player.player_inventory_stack(player_slot) else {
@@ -305,9 +310,14 @@ fn deposit_inventory(
             continue;
         };
         let limit = stack_limit(base_limit, &stack, info.max_count);
-        if let Some((remaining, stored)) =
-            crate::voiding::insert_slot(&mut inventory, storage, slot, &stack, limit, true)
-        {
+        if let Some((remaining, stored)) = crate::voiding::insert_slot(
+            &mut inventory,
+            storage,
+            slot,
+            &stack,
+            limit,
+            !authored_empty,
+        ) {
             if stored {
                 last_stored = Some(changes.len());
             }

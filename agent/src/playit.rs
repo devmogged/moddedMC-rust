@@ -211,6 +211,28 @@ async fn daemon() -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Replaces a playitd this agent downloaded with the latest release and restarts it. Returns
+/// false when playitd came from the installer or the system, which updates it instead.
+async fn replace_downloaded_daemon() -> Result<bool, String> {
+    let path = dir().join("playitd.exe");
+    if daemon().await? != path {
+        return Ok(false);
+    }
+    info!("playit wants a newer playitd; downloading it again");
+    stop_started();
+    // The old process may hold the file for a moment after the kill.
+    for _ in 0..20 {
+        match tokio::fs::remove_file(&path).await {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            _ => break,
+        }
+    }
+    start_daemon().await?;
+    Ok(true)
+}
+
 async fn start_daemon() -> Result<(), String> {
     let program = daemon().await?;
     let socket = if cfg!(windows) {
@@ -373,11 +395,19 @@ pub async fn start(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) 
                     "firewall_id": null,
                     "proxy_protocol": null,
                 });
-            for attempt in 0..=5 {
+            let mut attempt = 0;
+            let mut replaced = false;
+            loop {
+                attempt += 1;
                 match api::<Value>("/tunnels/create", request.clone(), Some(&key)).await {
                     Ok(_) => break,
-                    Err(e) if e == VERSION_TOO_OLD && attempt < 5 => {
+                    Err(e) if e == VERSION_TOO_OLD && attempt <= 5 => {
                         tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                    // A downloaded playitd is never updated by itself: fetch the latest once.
+                    Err(e) if e == VERSION_TOO_OLD && !replaced && replace_downloaded_daemon().await? => {
+                        replaced = true;
+                        attempt = 0;
                     }
                     Err(e) if e == VERSION_TOO_OLD => {
                         return Err("Playit hasn't registered a compatible agent yet. Try again in a moment.".into());

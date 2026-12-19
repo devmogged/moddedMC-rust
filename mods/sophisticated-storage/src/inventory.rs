@@ -127,6 +127,7 @@ impl Inventory {
 
     pub(crate) fn append(&mut self, other: Self) {
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
+        crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
     }
 
@@ -158,6 +159,7 @@ impl Inventory {
     pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
         self.slots = other.slots.split_off(start);
         crate::memory::take_tail(&mut self.entity, &mut other.entity, start);
+        crate::memory::take_no_sort_tail(&mut self.entity, &mut other.entity, start);
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
@@ -190,6 +192,28 @@ impl Inventory {
         limit: u32,
         void_empty: bool,
     ) -> Option<(Option<usize>, i32)> {
+        self.insert_in_range(0..self.capacity(), bytes, limit, void_empty)
+    }
+
+    pub(crate) fn insert_ordinary(
+        &mut self,
+        start: usize,
+        bytes: &[u8],
+        limit: u32,
+    ) -> Option<usize> {
+        let (slot, remaining) =
+            self.insert_in_range(start..self.capacity(), bytes, limit, false)?;
+        (remaining == 0).then_some(slot).flatten()
+    }
+
+    fn insert_in_range(
+        &mut self,
+        range: std::ops::Range<usize>,
+        bytes: &[u8],
+        limit: u32,
+        void_empty: bool,
+    ) -> Option<(Option<usize>, i32)> {
+        let start = range.start;
         let limit = i32::try_from(limit).ok()?;
         let mut offered = decode_stack(bytes)?;
         let Value::Int(mut remaining) = *offered.get("count")? else {
@@ -215,9 +239,10 @@ impl Inventory {
                     .as_ref()
                     .is_none_or(|sample| locking::matches_reserved(&self.entity, index, sample))
         };
+        let slots = self.slots.get_mut(range)?;
         let mut last = None;
-        for (index, stack) in self.slots.iter_mut().enumerate() {
-            if !allowed(index, &offered) {
+        for (index, stack) in slots.iter_mut().enumerate() {
+            if !allowed(start + index, &offered) {
                 continue;
             }
             let Some(stack) = stack else { continue };
@@ -235,14 +260,15 @@ impl Inventory {
             let transfer = remaining.min(limit - count);
             stack.insert("count".into(), Value::Int(count + transfer));
             remaining -= transfer;
-            last = Some(index);
+            last = Some(start + index);
             if remaining == 0 {
                 return Some((last, 0));
             }
         }
         let Some(index) = crate::memory::configured(&self.entity)
             .then(|| {
-                self.slots.iter().enumerate().position(|(index, slot)| {
+                slots.iter().enumerate().position(|(index, slot)| {
+                    let index = start + index;
                     slot.is_none()
                         && allowed(index, &offered)
                         && crate::memory::reserved(&self.entity, index)
@@ -250,10 +276,10 @@ impl Inventory {
             })
             .flatten()
             .or_else(|| {
-                self.slots
+                slots
                     .iter()
                     .enumerate()
-                    .position(|(index, slot)| slot.is_none() && allowed(index, &offered))
+                    .position(|(index, slot)| slot.is_none() && allowed(start + index, &offered))
             })
         else {
             return Some((last, remaining));
@@ -262,8 +288,8 @@ impl Inventory {
             return Some((last, 0));
         }
         offered.insert("count".into(), Value::Int(remaining));
-        self.slots[index] = Some(offered);
-        Some((Some(index), 0))
+        slots[index] = Some(offered);
+        Some((Some(start + index), 0))
     }
 
     pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
@@ -361,9 +387,12 @@ impl Inventory {
             total: u64,
         }
 
+        let no_sort: std::collections::BTreeSet<_> =
+            crate::memory::no_sort_slots(&self.entity).collect();
         let sortable = |index| {
             locking::reserved(&self.entity, index).is_none()
                 && !crate::memory::reserved(&self.entity, index)
+                && !no_sort.contains(&index)
         };
         let mut groups: Vec<Group> = Vec::new();
         for (index, saved) in self.slots.iter().enumerate() {

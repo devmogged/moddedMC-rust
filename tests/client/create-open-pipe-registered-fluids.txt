@@ -1,0 +1,121 @@
+# Survival feeds each registered bucket into a normal Item Drain; the open pipe pays and reclaims it.
+seed 625
+area -8 96 -8 10 112 10
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 10 99 10 minecraft:smooth_stone
+cmd fill -8 100 -8 10 112 10 minecraft:air
+cmd fill -1 104 -6 2 104 -2 minecraft:smooth_stone
+cmd setblock 0 100 -1 minecraft:smooth_stone
+cmd setblock 0 100 1 minecraft:smooth_stone
+cmd setblock 1 100 0 minecraft:smooth_stone
+cmd setblock -1 100 0 minecraft:smooth_stone
+cmd setblock 0 100 -3 minecraft:smooth_stone
+cmd setblock -2 100 -1 create:creative_motor[facing=up]
+cmd setblock -2 101 -1 create:shaft[axis=y,waterlogged=false]
+cmd setblock -2 102 -1 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock -1 102 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 0 101 0 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 0 103 0 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,100,-4.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd kinetics -2 100 -1 0
+expect Speed=0
+cmd setblock 0 102 0 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd item replace entity TestClient hotbar.0 with create:honey_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,-1.5],"yaw":0,"pitch":35}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.92,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd data get block 0 104 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd kinetics -2 100 -1 64
+expect Speed=64
+client-step 90 wait_ticks {"ticks":90}
+cmd execute if block 0 100 0 create:honey[level=0]
+expect ^Test passed$
+client camera {"pos":[0.5,101,-2.5],"yaw":0,"pitch":31}
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/create/honey/0"}
+client screenshot {"name":"open-pipe-honey-paid","hide_hud":true}
+cmd setblock 0 104 0 create:fluid_tank
+cmd setblock 0 102 0 create:mechanical_pump[facing=up,waterlogged=false]
+client-step 100 wait_ticks {"ticks":100}
+cmd execute unless block 0 100 0 create:honey[level=0]
+expect ^Test passed$
+cmd fluidpipe 0 104 0
+expect Tank\(create:honey 1000/8000 mB\)
+cmd kinetics -2 100 -1 0
+expect Speed=0
+cmd setblock 0 102 0 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd item replace entity TestClient hotbar.0 with createaddition:bioethanol_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,-1.5],"yaw":0,"pitch":35}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.92,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd data get block 0 104 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd kinetics -2 100 -1 64
+expect Speed=64
+client-step 90 wait_ticks {"ticks":90}
+cmd execute if block 0 100 0 createaddition:bioethanol[level=0]
+expect ^Test passed$
+client camera {"pos":[0.5,101,-2.5],"yaw":0,"pitch":31}
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/bioethanol/0"}
+client screenshot {"name":"open-pipe-bioethanol-paid","hide_hud":true}
+cmd setblock 0 104 0 create:fluid_tank
+cmd setblock 0 102 0 create:mechanical_pump[facing=up,waterlogged=false]
+client-step 100 wait_ticks {"ticks":100}
+cmd execute unless block 0 100 0 createaddition:bioethanol[level=0]
+expect ^Test passed$
+cmd fluidpipe 0 104 0
+expect Tank\(createaddition:bioethanol 1000/8000 mB\)
+cmd kinetics -2 100 -1 0
+expect Speed=0
+cmd setblock 0 102 0 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:ink_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,105,-1.5],"yaw":0,"pitch":35}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,104.92,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client-step 5 use {"ticks":1}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd data get block 0 104 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd kinetics -2 100 -1 64
+expect Speed=64
+client-step 90 wait_ticks {"ticks":90}
+cmd execute if block 0 100 0 create_enchantment_industry:ink[level=0]
+expect ^Test passed$
+client camera {"pos":[0.5,101,-2.5],"yaw":0,"pitch":31}
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/create_enchantment_industry/ink/0"}
+client screenshot {"name":"open-pipe-ink-paid","hide_hud":true}
+cmd setblock 0 104 0 create:fluid_tank
+cmd setblock 0 102 0 create:mechanical_pump[facing=up,waterlogged=false]
+client-step 100 wait_ticks {"ticks":100}
+cmd execute unless block 0 100 0 create_enchantment_industry:ink[level=0]
+expect ^Test passed$
+cmd fluidpipe 0 104 0
+expect Tank\(create_enchantment_industry:ink 1000/8000 mB\)
+client assert_no_render_errors
+client disconnect
+stop

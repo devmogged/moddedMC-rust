@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     carriage::Train,
-    driving::{ACCELERATION, SIGNAL_CLEARANCE, TOP_SPEED, TURN_SPEED},
+    driving::SIGNAL_CLEARANCE,
     fuel,
     graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
@@ -75,6 +75,8 @@ pub(super) struct Schedule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cycle_choice: Option<bool>,
     finished: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,6 +345,7 @@ impl Schedule {
             cyclic,
             cycle_choice: None,
             finished: false,
+            paused: false,
             mail: None,
             named: None,
             condition: None,
@@ -413,6 +416,7 @@ impl Schedule {
             cyclic: false,
             cycle_choice: None,
             finished: false,
+            paused: false,
             named: None,
             mail: Some(MailProgress {
                 program,
@@ -463,6 +467,7 @@ impl Schedule {
             cyclic: false,
             cycle_choice: None,
             finished: false,
+            paused: false,
             mail: None,
             named: Some(NamedDestination {
                 filter,
@@ -509,6 +514,10 @@ impl Schedule {
         had_claims
     }
 
+    pub(super) fn running(&self) -> bool {
+        self.active() && !self.paused
+    }
+
     /// Add the front train's carriage count when adopting a rear schedule.
     pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
         self.holder = self.holder.checked_add(count)?;
@@ -534,6 +543,9 @@ impl Schedule {
     }
 
     pub(super) fn destination(&self) -> Option<&Selection> {
+        if self.paused {
+            return None;
+        }
         if let Some(named) = &self.named {
             return (!self.finished && !named.arrived)
                 .then_some(named.destination.as_ref())
@@ -671,6 +683,8 @@ impl Schedule {
     pub(super) fn status(&self) -> &str {
         if self.finished {
             "Schedule complete"
+        } else if self.paused {
+            "Schedule paused for manual control"
         } else if self.named.as_ref().is_some_and(|named| !named.arrived) {
             "Named destination schedule"
         } else if let Some(condition) = &self.condition
@@ -693,7 +707,7 @@ impl Schedule {
     }
 
     pub(super) fn waiting_for_condition(&self) -> bool {
-        !self.finished
+        self.running()
             && self.should_wait_at_stop()
             && self
                 .condition
@@ -871,6 +885,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         cyclic: false,
         cycle_choice: None,
         finished: false,
+        paused: false,
         mail: None,
         named: Some(NamedDestination {
             filter: "Ore *".into(),
@@ -887,8 +902,15 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         automatic: false,
         reserved_signals: Vec::new(),
     };
+    schedule.paused = true;
     let saved = fastnbt::to_bytes(&schedule).unwrap();
     schedule = fastnbt::from_bytes(&saved).unwrap();
+    assert!(schedule.active());
+    assert!(!schedule.running());
+    assert_eq!(schedule.status(), "Schedule paused for manual control");
+    assert!(schedule.destination().is_none());
+    schedule.paused = false;
+    assert!(schedule.running());
     assert_eq!(schedule.destination(), Some(&selected));
     assert!(schedule.set_stop_waits(vec![StopWait {
         stop: 1,
@@ -1054,6 +1076,136 @@ fn station_point<'a>(
 type EdgeKey = (TrackNodeLocation, TrackNodeLocation);
 type BorrowedKey<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 
+/// Costs for parked trains' two endpoint edges, in both directions. This is
+/// separate from the signal plan: a penalty ranks routes, never admits entry.
+#[derive(Default)]
+pub(super) struct ParkedRouteCosts(
+    HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<(i32, u16)>>>,
+);
+
+impl ParkedRouteCosts {
+    pub(super) fn snapshot(
+        network: &RailwayData,
+        trains: &[Train],
+        manual: impl Fn(i32) -> bool,
+    ) -> Self {
+        let mut costs = Self::default();
+        for train in trains {
+            let half = if manual(train.id) {
+                100
+            } else if train.schedule.is_none() {
+                350
+            } else {
+                continue;
+            };
+            let Some(graph) = train.graph(network) else {
+                continue;
+            };
+            for wheel in [train.end_wheel(true), train.end_wheel(false)]
+                .into_iter()
+                .flatten()
+            {
+                let Some(edge) = wheel.edge(graph) else {
+                    continue;
+                };
+                for (from, to) in [(&edge.from, &edge.to), (&edge.to, &edge.from)] {
+                    if graph.edge(from, to).is_some() {
+                        costs
+                            .0
+                            .entry(from.clone())
+                            .or_default()
+                            .entry(to.clone())
+                            .or_default()
+                            .push((train.id, half));
+                    }
+                }
+            }
+        }
+        costs
+    }
+
+    fn cost(&self, from: &TrackNodeLocation, to: &TrackNodeLocation, own: i32) -> f64 {
+        // Navigation.search applies half the train's penalty to each
+        // endpoint, even if both endpoints share a short edge.
+        self.0
+            .get(from)
+            .and_then(|out| out.get(to))
+            .into_iter()
+            .flatten()
+            .filter(|&&(id, _)| id != own)
+            .map(|&(_, value)| f64::from(value))
+            .sum()
+    }
+}
+
+pub(super) struct NamedRouteTraffic<'a> {
+    pub(super) docks: &'a HashMap<Selection, i32>,
+    pub(super) endpoints: &'a ParkedRouteCosts,
+}
+
+#[cfg(test)]
+mod traffic_tests {
+    use super::*;
+
+    #[test]
+    fn actual_route_detours_another_parked_train_but_not_itself() {
+        let nodes = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (20.0, 2.0),
+            (30.0, 2.0),
+            (40.0, 0.0),
+            (50.0, 0.0),
+        ]
+        .map(|(x, z)| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 64.0, z }, 0)
+        });
+        let mut graph = TrackGraph::default();
+        for node in &nodes {
+            graph.create_node_if_absent(
+                node.clone(),
+                Vec3 {
+                    x: 0.0,
+                    y: 1.0,
+                    z: 0.0,
+                },
+            );
+        }
+        for (a, b) in [(0, 1), (1, 4), (1, 2), (2, 3), (3, 4), (4, 5)] {
+            assert!(graph.connect_nodes_with_curve(&nodes[a], &nodes[b], "create:track", None));
+        }
+        let target = graph.edge(&nodes[4], &nodes[5]).unwrap();
+        let wheel = TravellingPoint::new(graph.edge(&nodes[0], &nodes[1]).unwrap(), 2.0);
+        let mut weights = ParkedRouteCosts::default();
+        weights
+            .0
+            .entry(nodes[1].clone())
+            .or_default()
+            .insert(nodes[4].clone(), vec![(42, 350), (42, 350)]);
+        let own = Route::search(
+            &graph,
+            &wheel,
+            target,
+            5.0,
+            |_| true,
+            |a, b| weights.cost(a, b, 42),
+        )
+        .unwrap();
+        let other = Route::search(
+            &graph,
+            &wheel,
+            target,
+            5.0,
+            |_| true,
+            |a, b| weights.cost(a, b, 17),
+        )
+        .unwrap();
+        assert_eq!(own.path[1], (nodes[1].clone(), nodes[4].clone()));
+        assert_eq!(other.path[1], (nodes[1].clone(), nodes[2].clone()));
+        assert!(other.remaining(&graph, &wheel).unwrap() > own.remaining(&graph, &wheel).unwrap());
+    }
+}
+
 struct Route {
     path: Vec<EdgeKey>,
     index: usize,
@@ -1069,9 +1221,40 @@ impl Route {
         content: Content,
         gauges: u8,
     ) -> Option<Self> {
+        Self::with_cost(
+            graph,
+            start,
+            destination,
+            distance,
+            content,
+            gauges,
+            |_, _| 0.0,
+        )
+    }
+
+    fn with_cost<'a>(
+        graph: &'a TrackGraph,
+        start: &TravellingPoint,
+        destination: &'a TrackEdge,
+        distance: f64,
+        content: Content,
+        gauges: u8,
+        cost_edge: impl Fn(&TrackNodeLocation, &TrackNodeLocation) -> f64,
+    ) -> Option<Self> {
         let permitted = |edge: &&TrackEdge| {
             super::runtime::permits_pathfinding(content, &edge.material, gauges)
         };
+        Self::search(graph, start, destination, distance, permitted, cost_edge)
+    }
+
+    fn search<'a>(
+        graph: &'a TrackGraph,
+        start: &TravellingPoint,
+        destination: &'a TrackEdge,
+        distance: f64,
+        permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+        cost_edge: impl Fn(&TrackNodeLocation, &TrackNodeLocation) -> f64,
+    ) -> Option<Self> {
         if !permitted(&destination) {
             return None;
         }
@@ -1098,7 +1281,7 @@ impl Route {
             for edge in next_edges(graph, start_edge, true).filter(permitted) {
                 enqueue(
                     (&edge.from, &edge.to),
-                    start_edge.length() - start.offset(),
+                    start_edge.length() - start.offset() + cost_edge(&edge.from, &edge.to),
                     None,
                     &mut frontier,
                     &mut costs,
@@ -1116,7 +1299,7 @@ impl Route {
                 for next in next_edges(graph, edge, true).filter(permitted) {
                     enqueue(
                         (&next.from, &next.to),
-                        cost + edge.length(),
+                        cost + edge.length() + cost_edge(&next.from, &next.to),
                         Some(key),
                         &mut frontier,
                         &mut costs,
@@ -1240,9 +1423,12 @@ impl ScheduleRunner {
             .route
             .as_ref()?
             .remaining(train.graph(network)?, train.end_wheel(true)?)?;
-        let top = fuel::speed_limit(train, false, TOP_SPEED);
-        let turn = fuel::speed_limit(train, true, TURN_SPEED);
+        let top = fuel::speed_limit(train, false);
+        let turn = fuel::speed_limit(train, true);
         let speed = (top * train.throttle).min((top + turn) / 2.0);
+        if speed == 0.0 {
+            return (distance <= EPSILON).then_some(0);
+        }
         let geometric = (distance / speed) as i32;
         let geometric = geometric.saturating_mul(2);
         if learned > 0 && self.started_distance > 0.0 {
@@ -1252,10 +1438,6 @@ impl ScheduleRunner {
         } else {
             Some(geometric)
         }
-    }
-
-    pub(super) fn moving(&self) -> bool {
-        self.speed != 0.0
     }
 
     pub(super) fn speed(&self) -> f64 {
@@ -1271,7 +1453,7 @@ impl ScheduleRunner {
         time: u64,
         network: &RailwayData,
         train: &mut Train,
-        docks: &HashMap<Selection, i32>,
+        traffic: NamedRouteTraffic<'_>,
     ) -> bool {
         let Some(schedule) = train
             .schedule
@@ -1303,15 +1485,23 @@ impl ScheduleRunner {
         let gauges = train.pathfinding_gauges();
         let target = candidates
             .into_iter()
-            .filter(|station| docks.get(station).is_none_or(|id| *id == train.id))
+            .filter(|station| traffic.docks.get(station).is_none_or(|id| *id == train.id))
             .filter(|station| station::can_schedule(world, content, station))
             .filter_map(|station| {
                 if train.dock() == Some(&station) {
                     return Some((0.0, station));
                 }
                 let (edge, offset) = station_point(world, content, network, &station)?;
-                let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
-                Some((route.remaining(graph, wheel)?, station))
+                let route =
+                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |from, to| {
+                        traffic.endpoints.cost(from, to, train.id)
+                    })?;
+                let penalty = route
+                    .path
+                    .iter()
+                    .map(|(from, to)| traffic.endpoints.cost(from, to, train.id))
+                    .sum::<f64>();
+                Some((route.remaining(graph, wheel)? + penalty, station))
             })
             .min_by(|(a, first), (b, second)| {
                 a.total_cmp(b)
@@ -1448,6 +1638,7 @@ impl ScheduleRunner {
         train: &mut Train,
         available: bool,
         station: Option<Pos>,
+        parked: &ParkedRouteCosts,
     ) -> (bool, bool) {
         // Take the wait state temporarily to lend the authoritative carriage
         // bodies immutably. Persist completion before attempting departure.
@@ -1560,7 +1751,11 @@ impl ScheduleRunner {
             }
             let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
-                |(edge, distance)| Route::new(graph, wheel, edge, distance, content, gauges),
+                |(edge, distance)| {
+                    Route::with_cost(graph, wheel, edge, distance, content, gauges, |from, to| {
+                        parked.cost(from, to, train.id)
+                    })
+                },
             );
             if self.route.is_none() {
                 let released = train
@@ -1608,7 +1803,7 @@ impl ScheduleRunner {
                     };
                     Some((edge, start, end))
                 });
-        let braking = self.speed.powi(2) / (2.0 * ACCELERATION);
+        let braking = fuel::braking_distance(train, self.speed);
         let want_claim = available
             && train
                 .schedule
@@ -1619,7 +1814,7 @@ impl ScheduleRunner {
             train.id,
             spans,
             if want_claim {
-                braking.max(TOP_SPEED) + SIGNAL_CLEARANCE
+                braking.max(fuel::speed_limit(train, false)) + SIGNAL_CLEARANCE
             } else {
                 -1.0
             },
@@ -1664,15 +1859,21 @@ impl ScheduleRunner {
             0.0
         } else {
             fuel::burn(train, false);
-            let top = fuel::speed_limit(train, false, TOP_SPEED) * train.throttle;
-            let turning = fuel::speed_limit(train, true, TURN_SPEED).min(top);
-            if turn <= braking - turning.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
+            let top = fuel::speed_limit(train, false) * train.throttle;
+            let turning = fuel::speed_limit(train, true).min(top);
+            if turn
+                <= fuel::braking_distance(
+                    train,
+                    (self.speed.powi(2) - turning.powi(2)).max(0.0).sqrt(),
+                )
+                || turn == 0.0
+            {
                 turning
             } else {
                 top
             }
         };
-        let acceleration = fuel::acceleration(train, target > self.speed, ACCELERATION);
+        let acceleration = fuel::acceleration(train, target > self.speed);
         self.speed += (target - self.speed).clamp(-acceleration, acceleration);
         let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);

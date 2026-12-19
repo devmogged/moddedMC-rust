@@ -1,0 +1,80 @@
+# Carry and restore the imprint through stock Survival mining, pickup and placement.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 minecraft:barrel
+cmd item replace block 2 150 1 container.0 with minecraft:gold_ingot[minecraft:custom_data={DrawerStock:80}] 7
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{Ghost:23}}}]}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:enchantments={"minecraft:silk_touch":1}]
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 0 150 0 minecraft:air if data block 2 150 1 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:80}}}]} run say DRAWER_SILK_BROKE
+expect DRAWER_SILK_BROKE
+cmd execute positioned 0.5 150 0.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1,components:{"minecraft:custom_data":{drawer_locked_item:"minecraft:emerald"}}}}]
+expect Test passed. Count: 1
+cmd execute positioned 0.5 150 0.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient {Inventory:[{Slot:1b,id:"storagenetwork:drawer",count:1,components:{"minecraft:custom_data":{drawer_locked_item:"minecraft:emerald"}}}]} run say DRAWER_SILK_PICKUP
+expect DRAWER_SILK_PICKUP
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,149.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 150 0 storagenetwork:drawer if data block 4 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:emerald",count:1}]}} unless data block 4 150 0 storagenetwork_filter.patterns[0].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say DRAWER_SILK_PLACED
+expect DRAWER_SILK_PLACED
+client screenshot {"name":"drawer-silk-restored","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block 4 150 0 storagenetwork:drawer if data block 4 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:emerald",count:1}]}} if data block 2 150 1 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:80}}}]} run say DRAWER_SILK_COLD
+expect DRAWER_SILK_COLD
+# Ordinary tools still drop an unstamped Drawer, even after restoring a lock.
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[4.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 150 0 minecraft:air run say DRAWER_PLAIN_BROKE
+expect DRAWER_PLAIN_BROKE
+cmd execute positioned 4.5 150 0.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}]
+expect Test passed. Count: 1
+cmd execute positioned 4.5 150 0.5 unless data entity @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}] Item.components."minecraft:custom_data".drawer_locked_item run say DRAWER_PLAIN_UNSTAMPED
+expect DRAWER_PLAIN_UNSTAMPED
+cmd execute positioned 4.5 150 0.5 run kill @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}]
+# A blank Drawer does not acquire an imprint just because the tool has Silk Touch.
+cmd setblock 4 150 0 storagenetwork:drawer[facing=north]
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:enchantments={"minecraft:silk_touch":1}]
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[4.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 150 0 minecraft:air run say DRAWER_BLANK_BROKE
+expect DRAWER_BLANK_BROKE
+cmd execute positioned 4.5 150 0.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}]
+expect Test passed. Count: 1
+cmd execute positioned 4.5 150 0.5 unless data entity @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}] Item.components."minecraft:custom_data".drawer_locked_item run say DRAWER_BLANK_UNSTAMPED
+expect DRAWER_BLANK_UNSTAMPED
+client assert_no_render_errors
+client disconnect
+stop

@@ -578,19 +578,19 @@ fn palette_state(nbt: &NbtCompound) -> Option<BlockStateId> {
             .iter()
             .filter_map(|(key, value)| Some((key.as_ref(), value.extract_string()?)))
             .collect();
-        let default = &content::state(block.default_state.id.as_u32())?.properties;
+        let default = content::state(block.default_state.id.as_u32())?.properties;
         block
             .states
             .iter()
             .filter_map(|candidate| {
-                let properties = &content::state(candidate.id.as_u32())?.properties;
+                let properties = content::state(candidate.id.as_u32())?.properties;
                 given
                     .iter()
-                    .all(|(key, wanted)| properties.get(*key).is_none_or(|value| value == wanted))
+                    .all(|(key, wanted)| properties.get(key).is_none_or(|value| value == *wanted))
                     .then(|| {
                         let defaults = properties
                             .iter()
-                            .filter(|(key, value)| default.get(*key) == Some(value))
+                            .filter(|(key, value)| default.get(key) == Some(value))
                             .count();
                         (defaults, candidate.id)
                     })

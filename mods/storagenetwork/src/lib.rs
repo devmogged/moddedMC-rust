@@ -10,11 +10,15 @@ mod collector;
 mod comparator;
 mod cradle;
 mod craft;
+mod drawer;
+mod drawer_carry;
+mod drawer_front;
 mod exchange;
 mod filter;
 mod filter_panel;
 mod holder_menu;
 mod inventory;
+mod network_guide;
 mod panel;
 mod picker;
 mod preferences;
@@ -169,12 +173,14 @@ impl Mod for StorageNetwork {
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
         panel::start();
         cradle::require()?;
+        drawer_front::require()?;
         containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
@@ -315,21 +321,37 @@ impl Mod for StorageNetwork {
                 early.items.add_item(registry, &item)?;
             }
         }
+        early.items.add_item(
+            registry,
+            &Item {
+                id: network_guide::ITEM,
+                display_name: "Network Guide Book",
+                carrier: "minecraft:book",
+                model: "minecraft:item/book",
+            },
+        )?;
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
-        early
-            .interaction
-            .on_block_item_placed(registry, receiver::placed)?;
-        early.interaction.on_use_item(registry, use_remote)?;
+        early.interaction.on_block_item_placed(registry, |event| {
+            receiver::placed(event);
+            drawer_carry::placed(event);
+        })?;
+        early.interaction.on_use_item(registry, |ctx| {
+            if ctx.item == network_guide::ITEM {
+                network_guide::use_item(ctx)
+            } else {
+                use_remote(ctx)
+            }
+        })?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, builder::select)?;
+            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
@@ -358,6 +380,10 @@ impl Mod for StorageNetwork {
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: Player<'_>, action: &str) {
+        network_guide::click(&player, action);
     }
 
     fn command(&self, _tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
@@ -2728,6 +2754,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
     receiver::tick(api, world, tick, events);
+    drawer_front::tick(api, world, tick, events);
     holder_menu::tick(api, world);
     craft::tick(world);
     comparator::tick(api, world, tick, events);

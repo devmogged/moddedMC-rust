@@ -1,0 +1,58 @@
+# A carried Railways pitcher fills first, falls back to draining when full, and moves at most one bucket per click.
+seed 2091
+area 1 148 0 12 156 12
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:tank[facing=north]
+cmd data merge block 5 150 4 {TankMark:71,tankFluid:{id:"minecraft:water",amount:7875}}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.1}
+cmd item replace entity TestClient hotbar.0 with railways:sandy_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:7}]
+cmd item replace entity TestClient hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:8}]
+cmd item replace entity TestClient hotbar.2 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:9}]
+cmd item replace entity TestClient hotbar.3 with railways:sandy_paint_pitcher[minecraft:custom_data={FillLevel:32,Marker:10}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.5,4.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,4]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"7875 / 8000 mB minecraft:water"}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"6875 / 8000 mB minecraft:water"}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 5 150 4 {TankMark:71,tankFluid:{id:"minecraft:water",amount:6875}} if data entity TestClient Inventory[{Slot:0b,id:"railways:sandy_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,Marker:7}}}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":46,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5875 / 8000 mB minecraft:water"}
+client-step 16 slot_click {"slot":46,"button":0}
+cmd execute if data block 5 150 4 {TankMark:71,tankFluid:{id:"minecraft:water",amount:5875}} if data entity TestClient Inventory[{Slot:1b,id:"railways:sandy_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,Marker:8}}}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":47,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+cmd execute if data block 5 150 4 {TankMark:71,tankFluid:{id:"minecraft:water",amount:5875}} if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Marker:9}}}]
+expect ^Test passed$
+# With a full compatible cursor, fill has no room: the same click drains at most 1,000 mB into the tank.
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"6875 / 8000 mB minecraft:water"}
+client-step 16 slot_click {"slot":48,"button":0}
+cmd execute if data block 5 150 4 {TankMark:71,tankFluid:{id:"minecraft:water",amount:6875}} if data entity TestClient Inventory[{Slot:3b,id:"railways:sandy_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,Marker:10}}}]
+expect ^Test passed$
+client screenshot {"name":"tank-gauge-pitcher-residue"}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,71 @@
+# Original 2.0.2 attacks of a live Forsaken. The spawn egg only sets up the
+# encounter; it does not stand in for the Underzealot/Vesper ritual.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4127 4127
+await-cmd 30 ^Test passed$ && execute if loaded 4108 170 4108
+cmd fill 4097 167 4097 4124 180 4124 minecraft:deepslate hollow
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode spectator explorer
+cmd tp explorer 4111.5 168 4109.5 90 0
+cmd setblock 4105 168 4109 minecraft:dispenser[facing=east]
+cmd item replace block 4105 168 4109 container.0 with alexscaves:spawn_egg_forsaken
+cmd setblock 4105 169 4109 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:forsaken"$ && data get entity @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:warden,nbt={data:{moddedmc:{mob:"alexscaves:forsaken"}}},limit=1] add grounded_forsaken
+cmd data merge entity @e[tag=grounded_forsaken,limit=1] {Pos:[4108.5d,168d,4109.5d],Motion:[0d,0d,0d],PersistenceRequired:1b}
+cmd setblock 4105 169 4109 minecraft:air
+cmd setblock 4105 168 4109 minecraft:air
+await-cmd 8 following entity data: 250(?:\.0)?f$ && data get entity @e[tag=grounded_forsaken,limit=1] Health
+# Establish undamaged HP before the boss is permitted to acquire this player.
+cmd gamemode creative explorer
+cmd attribute explorer minecraft:max_health base set 100
+cmd effect give explorer minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity explorer Health
+cmd gamemode survival explorer
+# No command damages the player or assigns a target. A recognized health
+# loss must be a sourced 2.0.2 bite (10), smash/swipe (8), or carried bite (12).
+await-cmd 45 following entity data: (?:90|92|88)(?:\.0)?f$ && data get entity explorer Health
+await 12 \[bot\] entity sound: alexscaves:forsaken_(?:bite|grab)
+await-cmd 8 following entity data: 250(?:\.0)?f$ && data get entity @e[tag=grounded_forsaken,limit=1] Health
+# Same live boss, now below half in the roofed den. Only the light changes.
+# Neither the dark rise nor the bright stop relies on adding a healing effect.
+cmd gamemode spectator explorer
+cmd data merge entity @e[tag=grounded_forsaken,limit=1] {Pos:[4108.5d,168d,4109.5d],Motion:[0d,0d,0d],Health:118f}
+await-cmd 15 following entity data: (?:119|120)(?:\.0)?f$ && data get entity @e[tag=grounded_forsaken,limit=1] Health
+cmd setblock 4108 169 4109 minecraft:light[level=15]
+wait 4
+cmd data merge entity @e[tag=grounded_forsaken,limit=1] {Health:118f}
+wait 4
+await-cmd 8 following entity data: 118(?:\.0)?f$ && data get entity @e[tag=grounded_forsaken,limit=1] Health
+# A player finishes the now-lit, weakened boss using the actual attack packet.
+# No command creates the drop; its normal 7–12-count pool must reach inventory.
+cmd data merge entity @e[tag=grounded_forsaken,limit=1] {Pos:[4108.5d,168d,4109.5d],Motion:[0d,0d,0d],Health:5f}
+cmd tp explorer 4110.5 168 4109.5 90 -5
+cmd item replace entity explorer weapon.mainhand with minecraft:diamond_sword
+# A fresh connection tracks the live anchor, not the old dispenser's anchor.
+bot quit
+await 8 INFO explorer left the game
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode creative explorer
+bot hotbar 0
+wait 1.25
+await-cmd 8 following entity data: "minecraft:diamond_sword"$ && data get entity explorer Inventory[{Slot:0b}].id
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=grounded_forsaken,limit=1] Health
+cmd gamemode survival explorer
+bot attack minecraft:warden 4108.5 168 4109.5
+await 8 \[bot\] did: attack
+cmd data get entity @e[tag=grounded_forsaken,limit=1] Health
+await-cmd 12 ^Test passed$ && execute unless entity @e[tag=grounded_forsaken]
+cmd tp explorer 4108.5 168 4109.5
+await-cmd 16 following entity data: (?:7|8|9|10|11|12)$ && data get entity explorer Inventory[{id:"alexscaves:pure_darkness"}].count
+reject-log (?i)minecraft:entity\.warden\.(?:sonic_boom|attack_impact)|panicked|failed to register|\[bot\] error
+bot quit
+stop

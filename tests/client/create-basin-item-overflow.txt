@@ -1,0 +1,68 @@
+# With the directed Basin outlet blocked by an occupied Depot, paid alloy stays in the routed queue and travels once when the Depot is cleared.
+seed 12345
+area -8 145 -8 14 160 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 14 158 12 minecraft:air
+cmd fill -8 148 -8 14 148 12 minecraft:smooth_stone
+cmd setblock 4 150 2 create:basin
+cmd setblock 5 149 2 create:depot
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 151 2 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 149 1.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:tuff[custom_data={spout_queue_witness:62}]
+client look_at {"pos":[5.5,149.7,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 5 use
+tick 10
+cmd execute if data block 5 149 2 HeldItem.Item{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{spout_queue_witness:62}}} unless data entity TestClient Inventory[{id:"minecraft:tuff"}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:andesite 0
+expect No items were found
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+tick 90
+cmd execute if block 4 150 2 create:basin[facing=east] if data block 4 150 2 Overflow[{id:"create:andesite_alloy",count:1}] unless data block 4 150 2 Overflow[1] unless data block 4 150 2 OutputItems.Items[0] unless data block 4 150 2 InputItems.Items[0] if data block 5 149 2 HeldItem.Item{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{spout_queue_witness:62}}}
+expect ^Test passed$
+cmd tp TestClient 5.5 149 1.5
+client look_at {"pos":[5.5,149.7,2.5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{spout_queue_witness:62}}}] if data block 5 149 2 HeldItem.Item{id:"create:andesite_alloy",count:1} unless data block 4 150 2 Overflow[0]
+expect ^Test passed$
+client assert_item_displays {"pos":[5,149,2],"model":"create:andesite_alloy","count":1}
+client screenshot {"name":"basin-overflow-paid-depot","hide_hud":true}
+client hotbar_select {"slot":7}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:andesite_alloy 0
+expect Found 1 matching item
+cmd execute unless data block 5 149 2 HeldItem.Item unless data block 4 150 2 Overflow[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop
