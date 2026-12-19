@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
 };
@@ -427,20 +430,62 @@ impl ChuteBlockEntity {
         }
     }
 
-    pub fn insert(&mut self, stack: &TransportedItemStack, position: f32, simulate: bool) -> i32 {
+    fn accepted_count(&self, stack: &TransportedItemStack) -> i32 {
         if self.item.is_some()
             || !self.state.active()
             || (self.state.powered.is_some() && !self.filter.matches(&stack.item))
         {
             return 0;
         }
-        let inserted = stack.max_count().min(count(&stack.item));
+        stack.max_count().min(count(&stack.item))
+    }
+
+    pub fn insert(&mut self, stack: &TransportedItemStack, position: f32, simulate: bool) -> i32 {
+        let inserted = self.accepted_count(stack);
         if inserted > 0 && !simulate {
             self.item = Some(TransportedItemStack::new(with_count(&stack.item, inserted)));
             self.item_position = position;
             self.dirty = true;
         }
         inserted
+    }
+
+    pub(crate) fn prepare_basin_arrival(
+        &self,
+        world: World<'_>,
+        states: &StateIds,
+        pos: Pos,
+        before: &EntitySnapshot,
+        item: &Value,
+    ) -> Option<(i32, Vec<u8>, TransportedItemStack)> {
+        if states.chutes.get(&before.state) != Some(&self.state)
+            || !can_directly_insert(world, states, pos, self.state)
+        {
+            return None;
+        }
+        let stack = TransportedItemStack::new(item.clone());
+        let accepted = self.accepted_count(&stack);
+        if accepted <= 0 {
+            return None;
+        }
+        let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        if data.get("Item").is_some_and(nonempty) {
+            return None;
+        }
+        let held = with_count(item, accepted);
+        data.insert("Item".into(), held.clone());
+        // A regular downward admission starts at the top of the chute.
+        data.insert("ItemPosition".into(), Value::Float(1.0));
+        Some((
+            accepted,
+            fastnbt::to_bytes(&data).ok()?,
+            TransportedItemStack::new(held),
+        ))
+    }
+
+    pub(crate) fn apply_basin_arrival(&mut self, item: TransportedItemStack) {
+        self.item = Some(item);
+        self.item_position = 1.0;
     }
 
     pub fn extract(&mut self, world: World<'_>, limit: i32, simulate: bool) -> Option<Value> {
@@ -1069,10 +1114,15 @@ fn checked_native_outlet(
     } else {
         tag.insert("Item".into(), with_count(&item.item, left));
     }
-    let (Ok(after), Ok(moved)) = (
-        fastnbt::to_bytes(&tag),
-        fastnbt::to_bytes(&with_count(&item.item, accepted)),
-    ) else {
+    let Value::Compound(mut moved) = with_count(&item.item, accepted) else {
+        return Some(0);
+    };
+    // Recipe results may omit an empty patch. The native checked slot transfer
+    // requires the complete saved-stack form, without dropping any present patch.
+    moved
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()));
+    let (Ok(after), Ok(moved)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&moved)) else {
         return Some(0);
     };
     let participant = moddedmc_api::multi_entity_cas::Participant {

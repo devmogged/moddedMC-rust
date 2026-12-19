@@ -232,11 +232,11 @@ pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
 }
 
 pub fn close_archive_readers() {
-    let roots = ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .clone();
+    let roots = {
+        let mut guard = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.by_namespace = BTreeMap::new();
+        guard.all.clone()
+    };
     for root in roots {
         if let AssetRoot::Mmc(archive) = root {
             archive.close_reader();
@@ -1075,7 +1075,7 @@ fn write_model_report(
                     } else {
                         &visual.overflow_body
                     };
-                    variants.push((&*entry.properties, body));
+                    variants.push((entry.properties, body));
                 }
                 states.insert(&block.id, variants);
             }
@@ -1777,7 +1777,7 @@ fn build_pack(
             for state in registered.states {
                 let flags = multipart.as_ref().and_then(|parts| {
                     let entry = pumpkin_data::content::state(state.id.as_u32())?;
-                    Some(parts.flags(&entry.properties))
+                    Some(parts.flags(entry.properties))
                 });
                 display_models.insert(
                     state.id.as_u32(),
@@ -2747,14 +2747,14 @@ struct CarrierShapeCatalog {
 }
 
 impl CarrierShapeCatalog {
-    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry) {
+    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
         let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
             shape
                 .iter()
                 .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
                 .collect::<ShapeBoxes>()
         };
-        let collision = boxes(&entry.shape);
+        let collision = boxes(entry.shape);
         let explicit = entry
             .outline_shape
             .as_ref()
@@ -5231,7 +5231,7 @@ impl Pack {
                     continue;
                 }
                 if full_cube {
-                    shapes.record_full_cube(entry);
+                    shapes.record_full_cube(&entry);
                 }
                 if !shape_key.read(state)
                     || (!comparator_carrier && !non_cube && shape_key.is_full_cube())

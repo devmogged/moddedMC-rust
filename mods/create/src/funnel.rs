@@ -59,6 +59,10 @@ pub struct FunnelState {
 }
 
 impl FunnelState {
+    pub(crate) const fn faces(self, face: u8) -> bool {
+        self.facing == face
+    }
+
     pub(crate) const fn extends_towards(self, facing: u8) -> bool {
         matches!(self.shape, Some(Shape::Extended)) && self.facing == facing
     }

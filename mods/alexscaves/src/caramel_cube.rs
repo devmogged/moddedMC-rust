@@ -155,6 +155,7 @@ const DEATH_TICK: u8 = 20;
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
+    crate::melted_caramel::require(content)?;
     let entities = entities::require()?;
     for ext in [
         EntitiesExtension::Movement,
@@ -162,6 +163,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Carriers,
         EntitiesExtension::CombatEffects,
         EntitiesExtension::WaterContact,
+        EntitiesExtension::DamageAccepted,
     ] {
         entities.require_extension(ext)?;
     }
@@ -189,6 +191,11 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let registry = mobs::require().map_err(missing)?;
+    entities::require().map_err(missing)?.on_damage_accepted(
+        reg,
+        ID,
+        crate::mob_catalog::accepted_hurt,
+    )?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         ID,
@@ -238,6 +245,12 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 fn size_of(mob: Entity<'_>) -> Option<Size> {
     let state = mobs::require().ok()?.state(mob)?;
     Size::load(&state)
+}
+
+pub(crate) fn accepted_hurt(world: World<'_>, mob: Entity<'_>) {
+    if let Some(size) = size_of(mob) {
+        crate::melted_caramel::splash_accepted(world, mob, size);
+    }
 }
 
 fn spawned(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {

@@ -45,6 +45,8 @@ pub(super) struct Train {
     pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
+    #[serde(rename = "Derailed", default)]
+    pub(super) derailed: bool,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
     #[serde(rename = "Throttle", default = "full_throttle")]
@@ -317,6 +319,7 @@ impl Train {
             operator: None,
             name: super::train_names::default_component(),
             stopped_at: None,
+            derailed: false,
             fuel_ticks: 0,
             throttle: full_throttle(),
             carriages,
@@ -388,6 +391,7 @@ impl Train {
             operator: None,
             name: serde_json::json!({"translate": format!("block.{namespace}.{path}")}).to_string(),
             stopped_at: None,
+            derailed: false,
             fuel_ticks: 0,
             throttle: full_throttle(),
             carriages: vec![Carriage {
@@ -487,6 +491,7 @@ impl Train {
 
     pub(super) fn copy_position(&mut self, source: &Self) {
         self.stopped_at.clone_from(&source.stopped_at);
+        self.derailed = source.derailed;
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
         self.throttle = source.throttle;
@@ -499,7 +504,20 @@ impl Train {
         }
     }
 
+    /// Leave the last physical frame and the paid schedule in the train.
+    /// Relocation is the only recovery path for an explicit collision.
+    pub(super) fn derail(&mut self) {
+        self.derailed = true;
+        self.stopped_at = None;
+        if let Some(schedule) = self.schedule.as_mut() {
+            schedule.clear_reservations();
+        }
+    }
+
     pub(super) fn dock(&self) -> Option<&Selection> {
+        if self.derailed {
+            return None;
+        }
         if self.carriages.first()?.frame.is_some() {
             self.stopped_at.as_ref()
         } else {
@@ -547,6 +565,9 @@ impl Train {
     }
 
     pub(super) fn graph<'a>(&self, network: &'a RailwayData) -> Option<&'a TrackGraph> {
+        if self.derailed {
+            return None;
+        }
         let wheel = self.carriages.first()?.wheels.first()?.first()?;
         network
             .graphs
@@ -667,6 +688,9 @@ impl Train {
         world: World<'_>,
         content: Content,
     ) -> Option<()> {
+        if self.derailed {
+            return None;
+        }
         if self.wheel_count() != 0 {
             return Some(());
         }
@@ -709,7 +733,7 @@ impl Train {
     /// Remap every wheel onto the same replacement graph, or leave the train
     /// unchanged. Older, never-moved trains were assembled on straight track.
     pub(super) fn reattach_wheels(&mut self, network: &RailwayData) -> Option<bool> {
-        if self.wheel_count() == 0 {
+        if self.derailed || self.wheel_count() == 0 {
             return None;
         }
         if let Some(graph) = self.graph(network).filter(|graph| {

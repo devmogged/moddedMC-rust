@@ -1,0 +1,91 @@
+# A real Mixer batch feeds an add-on Rolling Mill. The limited first admission must not bill the whole batch.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3013.5 302 3009.5
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3020 307 3020
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 309 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3011 301 3012 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 3012 301 3012 createaddition:rolling_mill[facing=east]
+cmd data merge block 3012 301 3012 {InputInventory:{Size:1,Items:[{Slot:0,id:"create:brass_ingot",count:63}]}}
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+cmd gamemode survival tester
+# An unrelated paid result must stay queued without blocking later compatible brass.
+cmd item replace entity tester weapon.mainhand with minecraft:andesite 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:andesite 0
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:iron_nugget 0
+await-cmd 16 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] unless data block 3011 302 3012 Overflow[1]
+cmd item replace entity tester weapon.mainhand with minecraft:copper_ingot 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:copper_ingot 0
+cmd item replace entity tester weapon.mainhand with create:zinc_ingot 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester create:zinc_ingot 0
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 InputItems.Items[{id:"minecraft:copper_ingot",count:1}] if data block 3011 302 3012 InputItems.Items[{id:"create:zinc_ingot",count:1}] if data block 3012 301 3012 InputInventory.Items[{id:"create:brass_ingot",count:63}]
+cmd item replace entity tester weapon.mainhand with minecraft:coal 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 301 3010.5 0 20
+wait 0.5
+bot use 3011 301 3012 north
+await-cmd 12 ^Test passed$ && execute if block 3011 301 3012 create:blaze_burner[blaze=kindled]
+await-cmd 8 No items were found && clear tester minecraft:coal 0
+await-cmd 18 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] if data block 3011 302 3012 Overflow[{id:"create:brass_ingot",count:1}] unless data block 3011 302 3012 Overflow[2] unless data block 3011 302 3012 OutputItems.Items[0] unless data block 3011 302 3012 InputItems.Items[0] if data block 3012 301 3012 InputInventory.Items[{id:"create:brass_ingot",count:64}] unless data block 3012 301 3012 OutputInventory.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 16 ^Test passed$ && execute if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] if data block 3011 302 3012 Overflow[{id:"create:brass_ingot",count:1}] unless data block 3011 302 3012 Overflow[2] if data block 3012 301 3012 InputInventory.Items[{id:"create:brass_ingot",count:64}]
+# Collect the full stopped input through its player interaction, not by editing the block entity.
+cmd item replace entity tester weapon.mainhand with minecraft:stick 1
+await 10 Replaced a slot on tester
+cmd tp tester 3012.5 301 3010.5 0 15
+wait 0.5
+bot use 3012 301 3012 north
+await-cmd 10 Found 64 matching item && clear tester create:brass_ingot 0
+await-cmd 12 ^Test passed$ && execute if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] unless data block 3011 302 3012 Overflow[1] unless data block 3011 302 3012 InputItems.Items[0] if data block 3012 301 3012 InputInventory.Items[{id:"create:brass_ingot",count:1}] unless data block 3012 301 3012 OutputInventory.Items[0]
+cmd setblock 3013 301 3012 create:creative_motor[facing=west]
+await-cmd 12 ^create:creative_motor\[facing=west\] at 3013 301 3012 Speed=-256(?:\.0)? Stress= && kinetics 3013 301 3012 256
+await-cmd 26 ^Test passed$ && execute unless data block 3012 301 3012 InputInventory.Items[0] if data block 3012 301 3012 OutputInventory.Items[{id:"createaddition:brass_rod",count:2}] unless entity @e[type=minecraft:item,x=3012.5,y=301,z=3012.5,distance=..3]
+cmd item replace entity tester weapon.mainhand with minecraft:stick 1
+await 10 Replaced a slot on tester
+cmd tp tester 3012.5 301 3010.5 0 15
+wait 0.5
+bot use 3012 301 3012 north
+await-cmd 10 Found 2 matching item && clear tester createaddition:brass_rod 0
+await-cmd 10 ^Test passed$ && execute unless data block 3012 301 3012 OutputInventory.Items[0] if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] unless data block 3011 302 3012 Overflow[1]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

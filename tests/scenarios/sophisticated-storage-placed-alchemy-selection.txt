@@ -1,0 +1,86 @@
+# Complete placed Alchemy player consumable selection: advanced filters, instant, splash and ominous.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1035 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1025
+cmd fill 1024 99 1024 1036 99 1036 minecraft:stone
+cmd fill 1024 100 1024 1036 104 1036 minecraft:air
+cmd setblock 1028 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd scoreboard objectives add potions dummy
+cmd scoreboard players set exact_reject potions 1
+cmd scoreboard players set duration_reject potions 2
+cmd scoreboard players set amp_reject potions 3
+cmd scoreboard players set relaxed_paid potions 4
+cmd scoreboard players set instant_wait potions 5
+cmd scoreboard players set instant_paid potions 6
+cmd scoreboard players set splash_paid potions 7
+cmd scoreboard players set ominous_paid potions 8
+cmd scoreboard players set no_second_omen potions 9
+cmd scoreboard players set potion_restart potions 10
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 100 1024.5
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+cmd data merge block 1028 100 1025 {"UpgradeItems":[{"Slot":0b,"id":"sophisticatedstorage:advanced_alchemy_upgrade","count":1,"components":{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{"alchemy_rules":[{"condition":"always","health_percent":75,"potion":{"id":"minecraft:potion","count":1,"components":{"minecraft:potion_contents":{"custom_effects":[{"id":"minecraft:night_vision","duration":1600,"amplifier":0b},{"id":"minecraft:haste","duration":1600,"amplifier":0b}]}}}}]}}}}],"Items":[{"id":"minecraft:potion","count":1,"components":{"minecraft:potion_contents":{"custom_effects":[{"id":"minecraft:night_vision","duration":2400,"amplifier":1b}]}},"Slot":1b}]}
+wait 2
+await-cmd 10 ^exact_reject has 1 potions$ && execute if data block 1028 100 1025 Items[{id:"minecraft:potion",count:1}] unless data entity tester active_effects[{id:"minecraft:night_vision"}] run scoreboard players get exact_reject potions
+
+# Relax the matching flags one at a time through the installed editor.
+bot use 1028 100 1025 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 39 minecraft:blaze_powder 1
+bot inventory-click 39 left
+await-cmd 8 match_all_effects: 0b && data get block 1028 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+wait 2
+await-cmd 10 ^duration_reject has 2 potions$ && execute if data block 1028 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_all_effects:0b}}}}] if data block 1028 100 1025 Items[{id:"minecraft:potion",count:1}] unless data entity tester active_effects[{id:"minecraft:night_vision"}] run scoreboard players get duration_reject potions
+bot use 1028 100 1025 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 40 minecraft:clock 1
+bot inventory-click 40 left
+await-cmd 8 match_duration: 0b && data get block 1028 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+wait 2
+await-cmd 10 ^amp_reject has 3 potions$ && execute if data block 1028 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_duration:0b}}}}] if data block 1028 100 1025 Items[{id:"minecraft:potion",count:1}] unless data entity tester active_effects[{id:"minecraft:night_vision"}] run scoreboard players get amp_reject potions
+bot use 1028 100 1025 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 42 minecraft:glowstone_dust 1
+bot inventory-click 42 left
+await-cmd 8 match_amplifier: 0b && data get block 1028 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^relaxed_paid has 4 potions$ && execute if data block 1028 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_amplifier:0b}}}}] if data block 1028 100 1025 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1025 Items[{id:"minecraft:potion"}] if data entity tester active_effects[{id:"minecraft:night_vision",amplifier:1b}] unless data entity tester active_effects[{id:"minecraft:haste"}] run scoreboard players get relaxed_paid potions
+
+cmd data merge block 1028 100 1025 {"UpgradeItems":[{"Slot":0b,"id":"sophisticatedstorage:advanced_alchemy_upgrade","count":1,"components":{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{"alchemy_rules":[{"condition":"hurt","health_percent":75,"potion":{"id":"minecraft:potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:healing"}}}}]}}}}],"Items":[{"id":"minecraft:glass_bottle","Slot":0b,"count":1},{"id":"minecraft:potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:healing"}},"Slot":1b}]}
+wait 2
+await-cmd 8 ^instant_wait has 5 potions$ && execute if data entity tester {Health:20f} if data block 1028 100 1025 Items[{id:"minecraft:potion",count:1}] run scoreboard players get instant_wait potions
+cmd damage tester 10 minecraft:generic
+await-cmd 10 ^instant_paid has 6 potions$ && execute if data entity tester {Health:14f} if data block 1028 100 1025 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 100 1025 Items[{id:"minecraft:potion"}] run scoreboard players get instant_paid potions
+
+cmd effect clear tester minecraft:night_vision
+cmd summon minecraft:cow 1030 100 1024.5 {NoAI:1b,PersistenceRequired:1b,Tags:["near_alchemy"]}
+cmd summon minecraft:cow 1035 100 1024.5 {NoAI:1b,PersistenceRequired:1b,Tags:["far_alchemy"]}
+cmd data merge block 1028 100 1025 {"UpgradeItems":[{"Slot":0b,"id":"sophisticatedstorage:advanced_alchemy_upgrade","count":1,"components":{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{"alchemy_rules":[{"condition":"always","health_percent":75,"potion":{"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:night_vision"}}}}]}}}}],"Items":[{"id":"minecraft:glass_bottle","Slot":0b,"count":2},{"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:night_vision"}},"Slot":1b}]}
+await-cmd 10 ^splash_paid has 7 potions$ && execute if data entity tester active_effects[{id:"minecraft:night_vision"}] if entity @e[tag=near_alchemy,nbt={active_effects:[{id:"minecraft:night_vision"}]}] if entity @e[tag=far_alchemy] unless entity @e[tag=far_alchemy,nbt={active_effects:[{id:"minecraft:night_vision"}]}] if data block 1028 100 1025 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 100 1025 Items[{id:"minecraft:splash_potion"}] run scoreboard players get splash_paid potions
+
+# As in the pinned release, the sample's ominous amplifier does not restrict the source bottle.
+cmd data merge block 1028 100 1025 {"UpgradeItems":[{"Slot":0b,"id":"sophisticatedstorage:advanced_alchemy_upgrade","count":1,"components":{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{"alchemy_rules":[{"condition":"always","health_percent":75,"potion":{"id":"minecraft:ominous_bottle","count":1,"components":{"minecraft:ominous_bottle_amplifier":0}}}]}}}}],"Items":[{"id":"minecraft:glass_bottle","Slot":0b,"count":2},{"id":"minecraft:ominous_bottle","count":2,"components":{"minecraft:ominous_bottle_amplifier":2},"Slot":1b}]}
+await-cmd 12 ^ominous_paid has 8 potions$ && execute if data entity tester active_effects[{id:"minecraft:bad_omen",amplifier:2b}] if data block 1028 100 1025 Items[{id:"minecraft:ominous_bottle",count:1}] if data block 1028 100 1025 Items[{id:"minecraft:glass_bottle",count:2}] run scoreboard players get ominous_paid potions
+wait 3
+await-cmd 8 ^no_second_omen has 9 potions$ && execute if data block 1028 100 1025 Items[{id:"minecraft:ominous_bottle",count:1}] run scoreboard players get no_second_omen potions
+bot quit
+stop
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^potion_restart has 10 potions$ && execute if loaded 1028 100 1025 if data block 1028 100 1025 Items[{id:"minecraft:ominous_bottle",count:1}] if data block 1028 100 1025 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 100 1025 Items[2] run scoreboard players get potion_restart potions
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

@@ -48,6 +48,7 @@ struct ServerSettings {
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct RecipeSettings {
+    allow_brewing_in_mixer: bool,
     allow_regular_crafting_in_crafter: bool,
     allow_shaped_square_in_press: bool,
     allow_shapeless_in_mixer: bool,
@@ -60,6 +61,7 @@ struct RecipeSettings {
 impl Default for RecipeSettings {
     fn default() -> Self {
         Self {
+            allow_brewing_in_mixer: crate::release_settings::ALLOW_BREWING_IN_MIXER,
             allow_regular_crafting_in_crafter:
                 crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
             allow_shaped_square_in_press: crate::release_settings::ALLOW_SHAPED_SQUARE_IN_PRESS,
@@ -92,6 +94,13 @@ pub(crate) fn read_server_settings() {
             }
         }
     });
+}
+
+pub(crate) fn allow_brewing_in_mixer() -> bool {
+    RECIPE_SETTINGS.get().map_or(
+        crate::release_settings::ALLOW_BREWING_IN_MIXER,
+        |settings| settings.allow_brewing_in_mixer,
+    )
 }
 
 pub(crate) fn allow_regular_crafting_in_crafter() -> bool {

@@ -1,4 +1,7 @@
 {
+  "cast_peppermint": "alexscaves:moddedmc/cast_peppermint",
+  "cast_sugar_hex": "alexscaves:moddedmc/cast_sugar_hex",
+  "melted_caramel": "alexscaves:moddedmc/melted_caramel",
   "nuclear_siren_idle": {
     "model": {"type": "minecraft:empty"}
   },

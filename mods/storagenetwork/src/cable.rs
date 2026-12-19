@@ -201,13 +201,18 @@ pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             .get()
             .and_then(|api| blocks::kind(api.content, event.state))
             .map(|(def, _)| def.id);
-        if matches!(block, Some(crate::cradle::ID | crate::receiver::ID))
-            && moddedmc_api::mobs::require()
-                .ok()
-                .and_then(|mobs| mobs.game_mode(event.player))
-                == Some(1)
+        if matches!(
+            block,
+            Some(crate::cradle::ID | crate::receiver::ID | crate::drawer_carry::ID)
+        ) && moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.game_mode(event.player))
+            == Some(1)
         {
             return BreakDecision::Pass;
+        }
+        if block == Some(crate::drawer_carry::ID) {
+            return crate::drawer_carry::silk_break(&event);
         }
         let silk = block == Some(crate::receiver::ID) && crate::receiver::silk_touch(event.player);
         break_loaded_cable(event.world, event.position, event.state, silk, |id| {
@@ -329,7 +334,9 @@ fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableSta
         }
         if blocks::kind(api.content, state[0]).is_some() {
             cable_mask |= 1 << face;
-        } else if api.containers.at(world, at, face ^ 1).is_some() {
+        } else if api.containers.at(world, at, face ^ 1).is_some()
+            && crate::settings::allows_target(api.content, state[0])
+        {
             inventory_mask |= 1 << face;
         }
     }
