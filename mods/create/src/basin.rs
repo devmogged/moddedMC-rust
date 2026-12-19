@@ -20,6 +20,7 @@ use crate::{
     },
 };
 
+mod outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
@@ -201,11 +202,18 @@ impl Basin {
         Some(Self { data, inventories })
     }
 
-    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+    fn saved(&mut self) -> Option<Vec<u8>> {
         let [input, output] = &self.inventories;
         self.data.insert("InputItems".to_owned(), input.save());
         self.data.insert("OutputItems".to_owned(), output.save());
-        if !fastnbt::to_bytes(&self.data).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        fastnbt::to_bytes(&self.data).ok()
+    }
+
+    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+        if !self
+            .saved()
+            .is_some_and(|bytes| world.set_entity(pos, &bytes))
+        {
             return false;
         }
         world.update_comparator_output(pos);
