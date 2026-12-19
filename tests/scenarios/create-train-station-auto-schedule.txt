@@ -4,6 +4,7 @@ mods target/mods/create.mmc
 start
 steps create-track-and-bogey
 steps create-assemble-train
+cmd gamemode survival tester
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
 cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={TemplateMarker:3979}] 1
@@ -15,7 +16,8 @@ cmd setblock 2451 101 2450 minecraft:hopper[facing=down,enabled=true]
 cmd tp tester 2451.5 101 2452.5 180 20
 await 8 \[bot\] teleported to .*2451\.5.*2452\.5
 bot use 2451 101 2450 south
-await 8 \[bot\] menu
+bot expect inventory-within 5 menu 41
+await 8 \[bot\] expect inventory ok menu 41$
 bot inventory-click 32 shift-left
 await-cmd 8 No items were found && clear tester create:schedule 0
 bot inventory-close
