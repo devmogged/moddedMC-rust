@@ -218,7 +218,11 @@ cmd clear TestClient create:schedule 0
 expect No items were found
 # Initially +25 is cheaper than the long clear bypass. The train really
 # stops on the approach; there is no redstone power and nobody drives it.
+# The default Java-authored named service (unlike the native one-shot ticket) has its normal five-second starting dwell.
 tick 24
+cmd station 3 151 2
+expect ^Track Station targets 1 151 1 Connected .* Docked Carriages=1 WheelPoints=2 Named destination schedule$
+tick 96
 cmd station 3 151 2
 expect ^Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$
 cmd station -10 151 -40
