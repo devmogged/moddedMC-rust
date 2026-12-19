@@ -21,7 +21,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 /// Create's train collision explodes only above 0.2 blocks/tick of combined
 /// speed, regardless of which train is moving or the direction of travel.
-fn explosion_power(a: f64, b: f64) -> Option<f32> {
+pub(super) fn explosion_power(a: f64, b: f64) -> Option<f32> {
     let combined = a.abs() + b.abs();
     (combined > f64::from(0.2_f32)).then_some((3.0 * combined).min(5.0) as f32)
 }
@@ -90,6 +90,58 @@ pub(super) fn collisions(
         }
     }
     removed
+}
+
+/// Unlike handcars, both ordinary trains retain their blocks and paid
+/// inventories. Report each pair once before either graph is detached.
+pub(super) fn ordinary_collisions(
+    world: World<'_>,
+    network: &RailwayData,
+    trains: &[Train],
+    moved: &[i32],
+) -> Vec<([i32; 2], Vec3)> {
+    let mut collisions = Vec::new();
+    let mut hit = std::collections::HashSet::new();
+    for moving in trains.iter().filter(|train| moved.contains(&train.id)) {
+        if hit.contains(&moving.id) || moving.portable_definition().is_some() {
+            continue;
+        }
+        let Some(graph) = moving.graph(network) else {
+            continue;
+        };
+        let active = spans(moving, graph);
+        let counterpart = trains
+            .iter()
+            .filter_map(|other| {
+                if other.id == moving.id
+                    || hit.contains(&other.id)
+                    || other.station.dimension != moving.station.dimension
+                    || other.portable_definition().is_some()
+                {
+                    return None;
+                }
+                let other_spans = spans(other, other.graph(network)?);
+                let point = active.iter().find_map(|&a| {
+                    other_spans.iter().find_map(|&b| {
+                        let point = intersect(a, b)?;
+                        // Use a physical contact in the resident world, not an
+                        // overlap against a virtual/unloaded carriage.
+                        super::targeting::state_at(
+                            world,
+                            crate::pos([point.x, point.y, point.z].map(|p| p.floor() as i32)),
+                        )?;
+                        Some(point)
+                    })
+                })?;
+                Some((other.id, point))
+            })
+            .next();
+        if let Some((id, point)) = counterpart {
+            hit.extend([moving.id, id]);
+            collisions.push(([moving.id, id], point));
+        }
+    }
+    collisions
 }
 
 pub(super) fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
