@@ -23,7 +23,7 @@
       "rules": {
         "machine-rules.json": "0bd733cd2ebad332a8b83346d55368992aed488088ccdba6bbbf0432e8c802b9"
       },
-      "sha256": "48109defcc74cc0440511f47bf198c4f5eaf2e8eb46955e08a108417922538ad"
+      "sha256": "25c0e4c3980754f76e07b64257b61f0bb4317834423230d0aab6c063c675414b"
     },
     "models": {
       "path": "src/release_models.rs",

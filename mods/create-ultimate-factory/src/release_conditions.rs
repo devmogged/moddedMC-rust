@@ -11,12 +11,7 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
 #[rustfmt::skip]
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let present = |id: &str| {
-        if id == "minecraft" {
-            return Ok(true);
-        }
-        resources.packaged_mod_present(id).ok_or(RegistrationError::InvalidDefinition)
-    };
+    let present = |id: &str| moddedmc_recipe_conditions::packaged_present(resources, id).ok_or(RegistrationError::InvalidDefinition);
     if !present("aeronautics")? {
         for path in [
             "create_ultimate_factory:recipe/compat/aeronautics_crushing_endstone.json",

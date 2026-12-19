@@ -1,0 +1,122 @@
+# Paid independent Compression Upgrades: incompatible range, removal and cold payout.
+properties save-player-data=true
+seed 20261219
+area -2 145 -4 15 157 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -2 149 -4 15 149 12 minecraft:smooth_stone
+cmd fill -2 150 -4 15 156 12 minecraft:air
+cmd setworldspawn 5 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:21}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:22}]
+cmd item replace entity TestClient hotbar.2 with minecraft:packed_ice 3
+cmd item replace entity TestClient hotbar.3 with minecraft:stick[minecraft:custom_data={Bank:23}] 7
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_block 2
+client hotbar_select {"slot":5}
+client look_at {"pos":[5.5,149.99,3.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 5 150 3 sophisticatedstorage:iron_chest[facing=north,type=single]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data block 5 150 3 UpgradeItems[{Slot:1b}] if data block 5 150 3 Items[{Slot:5b,id:"minecraft:stick",count:7,components:{"minecraft:custom_data":{Bank:23}}}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:gold_block"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/6/count","equals":18}
+client screenshot {"name":"two-paid-compression-families"}
+client-step 20 slot_click {"slot":45,"button":1,"mode":"swap"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data block 5 150 3 UpgradeItems[{Slot:0b}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/6/count","equals":18}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.53,3.08]}
+client-step 22 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/6/count","equals":18}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":18}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":27}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":27}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block 5 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:21}}}] if data block 5 150 3 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:22}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:18}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:ice",count:27}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:7,components:{"minecraft:custom_data":{Bank:23}}}] unless data block 5 150 3 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

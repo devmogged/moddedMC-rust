@@ -6658,7 +6658,21 @@ pub struct MultiEntityCasV7 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuPlayerEdit) -> bool,
 }
 
+/// Adds one paid catalogue result backed by block entities owned by the registered menu module.
+#[repr(C)]
+pub struct MultiEntityCasV8 {
+    pub base: MultiEntityCasV7,
+    pub compare_catalogue_menu:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV8, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV8, compare_catalogue_menu)
+            == size_of::<MultiEntityCasV7>()
+    );
+    assert!(size_of::<MultiEntityCasV8>() == size_of::<MultiEntityCasV7>() + size_of::<usize>());
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV3, compare_player_output)

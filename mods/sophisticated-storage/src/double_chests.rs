@@ -411,6 +411,11 @@ impl Container {
             let description = api.content.describe_state(snapshot.state)?;
             let chest = Chest::read(&description)?;
             if chest.half != SINGLE {
+                // Neither a missing partner nor a click on the other half may open a
+                // multi-range standalone bank under a guessed physical owner.
+                if crate::compression::needs_single(&data) {
+                    return None;
+                }
                 let other_pos = offset(pos, chest.direction());
                 let other_state = state(world, other_pos)?;
                 let description = api.content.describe_state(other_state)?;
@@ -429,6 +434,7 @@ impl Container {
                     if other.state != other_state
                         || packing::is_packed(&other_data)
                         || crate::compression::has_mode(secondary)
+                        || crate::compression::needs_single(&other_data)
                     {
                         // A joined shape cannot expose the old left partition
                         // while the paid upgrade is still being moved.
@@ -593,10 +599,9 @@ impl Container {
             primary_slots: self.primary_slots as u16,
             secondary_slots: self.secondary_slots as u8,
             compression,
-            compression_width: if compression {
+            compression_mask: if compression {
                 data.as_ref()
-                    .and_then(crate::compression::width)
-                    .unwrap_or(0) as u8
+                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
             } else {
                 0
             },

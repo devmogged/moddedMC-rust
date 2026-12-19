@@ -612,6 +612,11 @@ pub(crate) fn load(
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;
         };
+        // Only Create's serializers are ours here. Vanilla crafting and other adapters keep
+        // their published owner; tag-sensitive conditions are read at this reload, not startup.
+        if raw.recipe_type.starts_with("create:") && !raw.conditions.enabled() {
+            continue;
+        }
         match raw.recipe_type.as_str() {
             "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
                 if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
