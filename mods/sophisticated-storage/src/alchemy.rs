@@ -5,7 +5,8 @@ use moddedmc_api::{
     content::{self, ContentEvent, World},
     effects,
     entities::{self, Entity},
-    interaction, mobs, stacks,
+    interaction, mobs,
+    stacks::{self, PotionEffect},
 };
 use std::{
     collections::HashMap,
@@ -203,30 +204,186 @@ fn activity(condition: Condition, entity: Entity<'_>) -> bool {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AlchemyItem {
+    Milk,
+    Potion,
+    Splash,
+    Ominous,
+}
+
+impl AlchemyItem {
+    fn of(item: &Compound) -> Option<Self> {
+        match filters::item_id(item)? {
+            MILK if is_milk(item) => Some(Self::Milk),
+            "minecraft:potion" => Some(Self::Potion),
+            "minecraft:splash_potion" => Some(Self::Splash),
+            "minecraft:ominous_bottle" => Some(Self::Ominous),
+            _ => None,
+        }
+    }
+
+    fn potion(self) -> bool {
+        matches!(self, Self::Potion | Self::Splash)
+    }
+}
+
+const MATCH_OPTIONS: [(usize, &str, &str, &str, &str); 3] = [
+    (
+        39,
+        "match_all_effects",
+        "minecraft:blaze_powder",
+        "Apply when any sample effect is missing",
+        "Apply only when all sample effects are missing",
+    ),
+    (
+        40,
+        "match_duration",
+        "minecraft:clock",
+        "Match potion effect duration",
+        "Ignore potion effect duration",
+    ),
+    (
+        42,
+        "match_amplifier",
+        "minecraft:glowstone_dust",
+        "Match potion effect amplifier",
+        "Ignore potion effect amplifier",
+    ),
+];
+
+#[derive(Clone, Copy)]
+struct EffectMatch {
+    all: bool,
+    duration: bool,
+    amplifier: bool,
+}
+
+impl EffectMatch {
+    fn from_settings(settings: &Compound, advanced: bool) -> Self {
+        let enabled = |index: usize| {
+            !advanced || settings.get(MATCH_OPTIONS[index].1) != Some(&Value::Byte(0))
+        };
+        Self {
+            all: enabled(0),
+            duration: enabled(1),
+            amplifier: enabled(2),
+        }
+    }
+
+    fn exact(self) -> bool {
+        self.all && self.duration && self.amplifier
+    }
+
+    fn selects(self, offered: &[PotionEffect], sample: &[PotionEffect]) -> bool {
+        let has = |wanted: &PotionEffect| {
+            offered.iter().any(|effect| {
+                effect.id == wanted.id
+                    && (!self.duration || effect.duration == wanted.duration)
+                    && (!self.amplifier || effect.amplifier == wanted.amplifier)
+            })
+        };
+        let Some(first) = sample.first() else {
+            return false;
+        };
+        if self.all {
+            sample.iter().all(has)
+        } else {
+            // The released non-all mode only uses the first sample effect
+            // when selecting a bottle from the inventory, not the first match.
+            has(first)
+        }
+    }
+
+    fn should_apply(
+        self,
+        sample: &[PotionEffect],
+        mut active: impl FnMut(&PotionEffect) -> bool,
+    ) -> bool {
+        !sample.is_empty()
+            && if self.all {
+                !sample.iter().all(active)
+            } else {
+                !sample.iter().any(&mut active)
+            }
+    }
+}
+
+fn potion_effects(raw: &[u8]) -> Option<Vec<PotionEffect>> {
+    let found = stacks::require_inspection().ok()?.potion_effects(raw)?;
+    (!found.is_empty()).then_some(found)
+}
+
 fn sample_kind(item: &Compound, raw: &[u8]) -> Option<Condition> {
-    if is_milk(item) {
-        let native = interaction::require_durable_consumable()
-            .ok()?
-            .describe(raw)?;
-        let remainder = decode_stack(&native.remainder)?;
-        return (filters::item_id(&remainder) == Some("minecraft:bucket"))
-            .then_some(Condition::NegativeEffect);
+    let native = interaction::require_durable_consumable()
+        .ok()?
+        .describe(raw)?;
+    match AlchemyItem::of(item)? {
+        AlchemyItem::Milk => {
+            let remainder = decode_stack(&native.remainder)?;
+            (filters::item_id(&remainder) == Some("minecraft:bucket"))
+                .then_some(Condition::NegativeEffect)
+        }
+        AlchemyItem::Ominous => Some(Condition::Always),
+        AlchemyItem::Potion | AlchemyItem::Splash => {
+            Some(Condition::for_effect(&potion_effects(raw)?.first()?.id))
+        }
     }
-    if filters::item_id(item) != Some("minecraft:potion") {
-        return None;
-    }
-    let described = stacks::require_inspection().ok()?.potion_effects(raw)?;
-    let first = described.first()?;
-    described
-        .iter()
-        .all(|e| {
-            e.duration > 1
-                && !matches!(
-                    e.id.as_str(),
-                    "minecraft:instant_damage" | "minecraft:instant_health"
-                )
+}
+
+struct Sample {
+    kind: AlchemyItem,
+    item: Compound,
+    effects: Vec<PotionEffect>,
+}
+
+impl Sample {
+    fn for_target(item: Compound, entity: Entity<'_>, matching: EffectMatch) -> Option<Self> {
+        let kind = AlchemyItem::of(&item)?;
+        let described = if kind.potion() {
+            let raw = fastnbt::to_bytes(&item).ok()?;
+            let offered = potion_effects(&raw)?;
+            let effects = effects::require().ok()?;
+            if !matching.should_apply(&offered, |effect| {
+                effects
+                    .effect_instance(entity, &effect.id)
+                    .is_some_and(|active| {
+                        !matching.amplifier || active.amplifier >= effect.amplifier
+                    })
+            }) {
+                return None;
+            }
+            offered
+        } else {
+            if kind == AlchemyItem::Ominous
+                && effects::require()
+                    .ok()?
+                    .effect_instance(entity, "minecraft:bad_omen")
+                    .is_some()
+            {
+                return None;
+            }
+            Vec::new()
+        };
+        Some(Self {
+            kind,
+            item,
+            effects: described,
         })
-        .then(|| Condition::for_effect(&first.id))
+    }
+
+    fn admits(&self, bottle: &Compound, raw: &[u8], matching: EffectMatch) -> bool {
+        if AlchemyItem::of(bottle) != Some(self.kind) {
+            return false;
+        }
+        match self.kind {
+            AlchemyItem::Ominous => true,
+            AlchemyItem::Potion | AlchemyItem::Splash if !matching.exact() => {
+                potion_effects(raw).is_some_and(|offered| matching.selects(&offered, &self.effects))
+            }
+            _ => bottle == &self.item,
+        }
+    }
 }
 
 /// Stock ghost samples are never consumed. Conditions use a second row and
@@ -247,6 +404,16 @@ pub(crate) fn edit_rule(
     }
     if !matches!(count, 4 | 8) {
         return None;
+    }
+    if count == 8
+        && let Some((_, key, ..)) = MATCH_OPTIONS.iter().find(|(control, ..)| *control == slot)
+    {
+        if !cursor.is_empty() {
+            return None;
+        }
+        let enabled = settings.get(*key) != Some(&Value::Byte(0));
+        settings.insert((*key).into(), Value::Byte(i8::from(!enabled)));
+        return Some(());
     }
     let adjust = if (LOWER_HEALTH..LOWER_HEALTH + count).contains(&slot) {
         Some((slot - LOWER_HEALTH, -5))
@@ -282,8 +449,11 @@ pub(crate) fn edit_rule(
             entries[index] = Value::Compound(Compound::new());
         } else {
             let mut bottle = decode_stack(cursor)?;
-            let condition = sample_kind(&bottle, cursor)?;
+            // Ghost filters quote one item even when the cursor holds a stack.
+            // The durable native descriptor deliberately refuses multi-item uses.
             bottle.insert("count".into(), Value::Int(1));
+            let raw = fastnbt::to_bytes(&bottle).ok()?;
+            let condition = sample_kind(&bottle, &raw)?;
             let Value::Compound(rule) = &mut entries[index] else {
                 return None;
             };
@@ -346,6 +516,16 @@ pub(crate) fn render_rules(
                     "Raise health threshold by 5%",
                 )?);
             }
+        }
+    }
+    if count == 8 {
+        for (slot, key, icon, enabled, disabled) in MATCH_OPTIONS {
+            let label = if settings.get(key) == Some(&Value::Byte(0)) {
+                disabled
+            } else {
+                enabled
+            };
+            out[slot] = Some(crate::pages::control_stack(icon, label)?);
         }
     }
     out[41] = Some(crate::pages::control_stack(
@@ -412,36 +592,6 @@ fn eligible(entity: Entity<'_>, pos: Pos) -> Option<([u8; 16], f32, f32)> {
     }
     let (health, max) = mobs.health(entity)?;
     Some((mobs.uuid(entity)?, health, max))
-}
-
-fn should_drink(entity: Entity<'_>, bottle: &Compound, raw: &[u8]) -> Option<()> {
-    if is_milk(bottle) {
-        return sample_kind(bottle, raw).map(|_| ());
-    }
-    if filters::item_id(bottle) != Some("minecraft:potion") {
-        return None;
-    }
-    let described = stacks::require_inspection().ok()?.potion_effects(raw)?;
-    if described.is_empty()
-        || described.iter().any(|e| {
-            e.duration <= 1
-                || matches!(
-                    e.id.as_str(),
-                    "minecraft:instant_damage" | "minecraft:instant_health"
-                )
-        })
-    {
-        return None;
-    }
-    let effects = effects::require().ok()?;
-    described
-        .iter()
-        .any(|e| {
-            effects
-                .effect_instance(entity, &e.id)
-                .is_none_or(|current| current.amplifier < e.amplifier)
-        })
-        .then_some(())
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
@@ -539,9 +689,14 @@ fn plan(world: World<'_>, pos: Pos, entity: Entity<'_>, now: u64) -> Option<Pend
         let Some(rules) = rules(&upgrade) else {
             continue;
         };
+        let matching = EffectMatch::from_settings(
+            filters::settings(&upgrade)?,
+            slots(filters::item_id(&upgrade)?) == Some(8),
+        );
         for rule in rules {
             let Some(sample) =
                 allowed_sample(rule, health, max, |condition| activity(condition, entity))
+                    .and_then(|sample| Sample::for_target(sample, entity, matching))
             else {
                 continue;
             };
@@ -552,7 +707,7 @@ fn plan(world: World<'_>, pos: Pos, entity: Entity<'_>, now: u64) -> Option<Pend
                 else {
                     continue;
                 };
-                if bottle != sample || should_drink(entity, &bottle, &raw).is_none() {
+                if !sample.admits(&bottle, &raw, matching) {
                     continue;
                 }
                 let Some(use_time) = native
@@ -607,7 +762,6 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     if bottle != pending.bottle {
         return None;
     }
-    should_drink(entity, &bottle, &raw)?;
     consumable::settle(
         world,
         &container,
@@ -622,6 +776,55 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advanced_effect_filters_preserve_released_first_effect_and_active_rules() {
+        let effect = |id: &str, duration, amplifier| PotionEffect {
+            id: id.into(),
+            duration,
+            amplifier,
+        };
+        let sample = [effect("speed", 800, 1), effect("haste", 1_200, 0)];
+        let short = [effect("speed", 400, 1)];
+        let weak = [effect("speed", 400, 0)];
+        let unrelated = [effect("haste", 1_200, 0)];
+        let mut matching = EffectMatch {
+            all: false,
+            duration: true,
+            amplifier: true,
+        };
+        assert!(matching.selects(&sample[..1], &sample));
+        assert!(!matching.selects(&unrelated, &sample));
+        assert!(!matching.selects(&short, &sample));
+        assert!(!matching.should_apply(&sample, |entry| entry.id == "haste"));
+        matching.duration = false;
+        assert!(matching.selects(&short, &sample));
+        assert!(!matching.selects(&weak, &sample));
+        matching.amplifier = false;
+        assert!(matching.selects(&weak, &sample));
+        matching.all = true;
+        assert!(!matching.selects(&weak, &sample));
+        assert!(matching.should_apply(&sample, |entry| entry.id == "haste"));
+    }
+
+    #[test]
+    fn advanced_effect_matching_toggles_are_saved_independently() {
+        let mut basic = Compound::new();
+        assert!(edit_rule(&mut basic, 4, 39, &[]).is_none());
+        assert!(basic.is_empty());
+        let mut advanced = Compound::new();
+        for (slot, key) in [
+            (39, "match_all_effects"),
+            (40, "match_duration"),
+            (42, "match_amplifier"),
+        ] {
+            assert!(edit_rule(&mut advanced, 8, slot, &[0]).is_none());
+            edit_rule(&mut advanced, 8, slot, &[]).unwrap();
+            assert_eq!(advanced.get(key), Some(&Value::Byte(0)));
+            edit_rule(&mut advanced, 8, slot, &[]).unwrap();
+            assert_eq!(advanced.get(key), Some(&Value::Byte(1)));
+        }
+    }
 
     #[test]
     fn ghost_editor_cycles_only_the_selected_rule() {
