@@ -1,0 +1,14 @@
+{
+  "owner": "com/mrh0/createaddition/index/CABlocks",
+  "source": "registered_settings",
+  "blocks": [
+    "rolling_mill",
+    "servo_motor",
+    "electric_motor",
+    "alternator"
+  ],
+  "fields": {
+    "com/mrh0/createaddition/config/CommonConfig.MAX_STRESS": "max_stress",
+    "com/mrh0/createaddition/config/CommonConfig.ROLLING_MILL_STRESS": "rolling_stress"
+  }
+}

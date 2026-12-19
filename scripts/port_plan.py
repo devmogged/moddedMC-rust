@@ -87,6 +87,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "stress":
+                from port_registrate import stress_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = stress_module(entry["jar"], policy, entry["sha256"])
+                row.update(registrations=len(policy["blocks"]))
             elif name == "persisted":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])

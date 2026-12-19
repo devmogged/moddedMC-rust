@@ -24,6 +24,7 @@ mod release_layouts;
 mod release_machine_recipes;
 mod release_models;
 mod release_settings;
+mod release_stress;
 mod rolling_mill;
 mod rolling_runtime;
 mod rolling_visual;
