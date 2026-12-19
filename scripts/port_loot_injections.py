@@ -1,4 +1,4 @@
-"""Survey local NeoForge add_table definitions and separate listed from unlisted loot."""
+"""Read local additive loot definitions or generate native component transfers for released block self-drops."""
 
 import argparse
 import hashlib
@@ -304,7 +304,7 @@ def block_projection(jar, rules):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--check", type=Path, help="compare a reviewed source receipt")
+    parser.add_argument("--check", type=Path, help="compare a reviewed injection receipt or the generated component module")
     parser.add_argument("--native-data", type=Path, help="verify the proven shapes in a local native data tree")
     parser.add_argument("--block-components", type=Path, help="emit native Rust for the reviewed saved-item component policy")
     args = parser.parse_args()

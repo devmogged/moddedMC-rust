@@ -1,5 +1,5 @@
 # A successfully mined loaded toolbox carries inventory, filters, name and UUID.
-# Immediate attack pickup still requires host #332. -Seed 20261126
+# The admitted attack returns the bound compartment before making the portable item. -Seed 20261126
 mods target\mods\create.mmc
 start
 expect registered content block create:brown_toolbox \(8 states\)
