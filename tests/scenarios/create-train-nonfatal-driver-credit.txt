@@ -1,0 +1,16 @@
+# A real driver and accepted damage are not enough: one grounded mob takes nonfatal damage; the otherwise fatal control is immune.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-impact/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-grounded-train-impact-witness
+cmd data merge entity @e[tag=train_impact_fatal,limit=1] {Invulnerable:1b}
+steps create-grounded-train-impact-run
+await-cmd 8 following entity data: (?:[1-9][0-9]?)(?:\.\d+)?f$ && data get entity @e[tag=train_impact_grounded,limit=1] Health
+await-cmd 8 following entity data: 1(?:\.0+)?f$ && data get entity @e[tag=train_impact_fatal,limit=1] Health
+bot input none
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_roadkill=false}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -10,6 +10,7 @@ use processing::{OutputTarget, RecipeOutput};
 
 pub(super) struct Delivery {
     target: OutputTarget,
+    guest: Option<(Context, Owner)>,
     transaction: Option<Transfer>,
     player_items: Vec<Stack>,
     cursor: Stack,
@@ -31,8 +32,15 @@ impl Delivery {
         target: OutputTarget,
         snapshot_required: bool,
     ) -> Result<Self, &'static str> {
+        let guest = context.guest_holder.map(|holder| (context, holder));
+        if guest.is_some_and(|(ctx, holder)| {
+            !ctx.owner.matches(entity) || !guest_write_allowed(world, entity, ctx, holder)
+        }) {
+            return Err("Worn backpack is no longer shared with this player.");
+        }
         let mut result = Self {
             target,
+            guest,
             transaction: None,
             player_items: Vec::new(),
             cursor: None,
@@ -84,7 +92,14 @@ impl Delivery {
             let [x, y, z] = session.position;
             Some((Pos { x, y, z }, cell))
         } else {
-            if !worn::unique(world, entity, &snapshot.slots, root, tier) {
+            // A consenting guest pays from their own fenced inventory; the bag
+            // itself must remain on its actual wearer, never on the payer.
+            let valid = if guest.is_some() {
+                !snapshot.slots.iter().any(|raw| has_id(raw, root))
+            } else {
+                worn::unique(world, entity, &snapshot.slots, root, tier)
+            };
+            if !valid {
                 return Err(invalid_carrier);
             }
             None
@@ -130,6 +145,13 @@ impl Delivery {
         store: &Store,
         levels: Option<i32>,
     ) -> Result<bool, &'static str> {
+        if self.guest.is_some_and(|(ctx, holder)| {
+            !ctx.owner.matches(entity)
+                || !active(ctx)
+                || !guest_write_allowed(world, entity, ctx, holder)
+        }) {
+            return Err("Worn backpack is no longer shared with this player.");
+        }
         let Some(tx) = self.transaction else {
             return Ok(true);
         };

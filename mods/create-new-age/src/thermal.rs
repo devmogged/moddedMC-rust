@@ -135,7 +135,7 @@ impl Kind {
             axis,
             [0b110000, 0b000011, 0b001100][usize::from(axis)],
             rpm,
-            32.,
+            crate::release_stress::STIRLING_ENGINE_CAPACITY,
         ))
     }
     fn same_type(self, other: Self) -> bool {

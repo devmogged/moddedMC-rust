@@ -4,12 +4,22 @@
     "create_new_age"
   ],
   "modules": {
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "894e63cb61d286336949c94d2e0f7947bc1c38e3f613f3f1fb0e6093f9f55983"
+      },
+      "sha256": "601d00db4f6f1d241b4882a77e305a54d56458dc27c343f4a2dfcf514a86eebf"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
-      "rules": {
-        "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
+      "resources": {
+        "resources/data/create_new_age/recipe/mixing/thorium.json": "ab6c61e970779b5f941c6dd2e82c2ee6b47fe9a571ae8c7ca4fa13b852f0a9e0"
       },
-      "sha256": "e69475be468243e6bbe01b883a28d4ab1c1f4b4e80dfc96ce6ff06605bd120d0"
+      "rules": {
+        "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
+      },
+      "sha256": "74ce256d2864ee869be69eba46fc11a760b6962436f03ad6292f4421530dd1fa"
     },
     "models": {
       "path": "src/release_models.rs",
@@ -31,6 +41,13 @@
         "settings-rules.json": "97aa12a415a7c9ac7f12a0cef13d5e5cd13314d4b5571fd9036986e95918175e"
       },
       "sha256": "bbd2db87aed926f8c14af7c544a6aaf7d3bb5a9a08c9ea7845bcdc1aaa45d189"
+    },
+    "stress": {
+      "path": "src/release_stress.rs",
+      "rules": {
+        "stress-rules.json": "bcca52d5a4e7ba5ff23ede3292817fa11e6315e49c65476678812bd41211fb69"
+      },
+      "sha256": "fb4b1fbebccff033554fdcd5ba1d2a35c06b347855bda620a3be62b725e79525"
     }
   },
   "package": "create-new-age",

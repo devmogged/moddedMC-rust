@@ -20,6 +20,7 @@ mod bot;
 mod capture;
 mod collision;
 mod compact_chunk;
+mod compact_chunk_v5;
 mod controls;
 mod entities;
 mod fluids;

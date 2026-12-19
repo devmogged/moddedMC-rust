@@ -7,7 +7,7 @@ use moddedmc_api::{
     block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{self, CollisionBox, Content, ContentEvent, World},
     effects::SOUND_PLAYERS,
-    interaction::PreUseRay,
+    interaction::{BlockUseResult, PreUseRay, UseBlock},
     mobs, multi_entity_cas,
     player_transactions::SlotEdit,
     stacks,
@@ -203,6 +203,132 @@ fn known(state_id: u32) -> Option<State> {
         })
         .get(&state_id)
         .copied()
+}
+
+/// The casing supplies the geometry; its fitted rail supplies the action. In
+/// particular, a Detector Rail reads the cart, not the casing's redstone flag.
+#[derive(Clone, Copy)]
+pub(super) struct PassageRail(State);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CartAction {
+    Pass,
+    Mount,
+    MountAccelerate,
+    MountDirected,
+    Demount,
+    DemountBrake,
+}
+
+pub(super) fn passage_rail(state_id: u32) -> Option<PassageRail> {
+    known(state_id).map(PassageRail)
+}
+
+impl PassageRail {
+    pub(super) fn axis(self) -> u8 {
+        u8::from(!self.0.east_west)
+    }
+
+    pub(super) fn heading(self) -> u8 {
+        // Counterclockwise quarter turns from north in the horizontal plane.
+        match (self.0.east_west, self.0.backwards) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (false, true) => 2,
+            (true, true) => 3,
+        }
+    }
+
+    pub(super) fn action(self, occupied: bool) -> CartAction {
+        use CartAction::{Demount, DemountBrake, Mount, MountAccelerate, MountDirected, Pass};
+        match (self.0.rail, self.0.powered, occupied) {
+            (Rail::Activator, false, _) => Pass,
+            (Rail::Activator, true, _) | (Rail::Detector, _, true) | (Rail::Regular, false, _) => {
+                Demount
+            }
+            (Rail::Controller | Rail::Powered, false, _) => DemountBrake,
+            (Rail::Controller, true, _) => MountDirected,
+            (Rail::Detector, _, false) | (Rail::Powered, true, _) => MountAccelerate,
+            (Rail::Regular, true, _) => Mount,
+        }
+    }
+
+    /// Acceleration is a one-time native passage action, not a continuously
+    /// running motor. The braking vector aims at the rail centre on X and Z.
+    pub(super) fn apply_motion(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        cart: moddedmc_api::entities::Entity<'_>,
+        action: CartAction,
+    ) {
+        use moddedmc_api::entities::{EntityChange, SET_MOTION};
+        if matches!(
+            action,
+            CartAction::Pass | CartAction::Mount | CartAction::Demount
+        ) {
+            return;
+        }
+        let Some(view) = cart.view() else { return };
+        let max_speed = f64::from(if cart.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 {
+            0.2_f32
+        } else {
+            0.4_f32
+        }); // NeoForge IBaseRailBlockExtension#getRailMaxSpeed, ordinary cart.
+        let axis = if self.0.east_west { 0 } else { 2 };
+        let motion = match action {
+            CartAction::DemountBrake => [
+                (f64::from(pos.x) + 0.5 - view.position[0]) / 16.0,
+                0.0,
+                (f64::from(pos.z) + 0.5 - view.position[2]) / 16.0,
+            ],
+            CartAction::MountDirected => {
+                let mut next = [0.0; 3];
+                next[axis] = if self.0.backwards {
+                    max_speed
+                } else {
+                    -max_speed
+                };
+                next
+            }
+            CartAction::MountAccelerate => {
+                if view.motion[0].hypot(view.motion[1]).hypot(view.motion[2]) <= 1.0 / 128.0 {
+                    return;
+                }
+                let mut sign = view.motion[axis].signum();
+                if view.motion[axis] == 0.0 {
+                    sign = 0.0;
+                }
+                // Iterate.directionsInAxis checks east then west, or south then north.
+                // Each conductor points the free-running kick away from its own face.
+                for offset in [1_i32, -1] {
+                    let mut side = pos;
+                    if self.0.east_west {
+                        side.x += offset;
+                    } else {
+                        side.z += offset;
+                    }
+                    match world.redstone_conductor(side) {
+                        Some(true) => sign = -f64::from(offset),
+                        Some(false) => {}
+                        None => return,
+                    }
+                }
+                if sign == 0.0 {
+                    return;
+                }
+                let mut next = [0.0; 3];
+                next[axis] = sign * max_speed;
+                next
+            }
+            _ => return,
+        };
+        cart.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..EntityChange::default()
+        });
+    }
 }
 
 fn physical_slot(ctx: &PreUseRay<'_>) -> Option<u32> {
@@ -448,6 +574,18 @@ fn install(
         fastnbt::to_bytes(&crate::belt_inventory::with_count(item, amount - 1)).ok()?
     };
     settle(ctx, pos, prior, next, &after, None)
+}
+
+/// A rail exchange only commits at the server-validated hit above the physical hand.
+/// When a client predicts a different carrier face, do not let vanilla place its
+/// paid rail next to this shell. No slot, world cell or drop belongs to this path.
+pub(crate) fn refuse_unmatched_exchange(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !ctx.with_item || known(ctx.state).is_none() {
+        return None;
+    }
+    let stack = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
+    Rail::from_item(crate::processing_recipes::item_id(&stack)?)?;
+    Some(BlockUseResult::Consume)
 }
 
 pub(crate) fn pre_use(ctx: &PreUseRay<'_>) -> bool {
@@ -745,6 +883,33 @@ pub(crate) fn event(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fitted_rail_selects_the_release_action_whenever_a_cart_passes() {
+        use CartAction::{Demount, DemountBrake, Mount, MountAccelerate, MountDirected, Pass};
+        for (rail, unpowered, powered) in [
+            (Rail::Regular, [Demount; 2], [Mount; 2]),
+            (Rail::Powered, [DemountBrake; 2], [MountAccelerate; 2]),
+            (Rail::Controller, [DemountBrake; 2], [MountDirected; 2]),
+            (Rail::Activator, [Pass; 2], [Demount; 2]),
+            (
+                Rail::Detector,
+                [MountAccelerate, Demount],
+                [MountAccelerate, Demount],
+            ),
+        ] {
+            for (power, expected) in [(false, unpowered), (true, powered)] {
+                let shell = PassageRail(State {
+                    rail,
+                    powered: power,
+                    east_west: true,
+                    backwards: false,
+                    wet: false,
+                });
+                assert_eq!([shell.action(false), shell.action(true)], expected);
+            }
+        }
+    }
 
     #[test]
     fn paid_placement_has_the_registered_cart_block_entity_at_its_cell() {

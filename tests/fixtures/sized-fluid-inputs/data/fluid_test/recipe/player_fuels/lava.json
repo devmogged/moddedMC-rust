@@ -1,0 +1,13 @@
+{
+  "type": "createaddition:liquid_burning",
+  "burn_time": 180000,
+  "superheated": true,
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 375,
+      "fluid": "minecraft:lava"
+    }
+  ],
+  "results": []
+}

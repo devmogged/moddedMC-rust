@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:advancement_tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.root.title",
+      "fallback": "Alex's Caves"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.root.desc",
+      "fallback": "Enter an Underground Cabin."
+    },
+    "background": "minecraft:block/stone",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "underground_cabin": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "location": {
+          "structures": "alexscaves:underground_cabin"
+        }
+      }
+    }
+  }
+}

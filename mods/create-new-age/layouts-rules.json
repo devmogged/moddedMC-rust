@@ -1,0 +1,11 @@
+{
+  "scroll_boards": {
+    "MOTOR_SCROLL": {
+      "owner": "org/antarcticgardens/cna/content/motor/MotorBlockEntity",
+      "field": "speedBehavior",
+      "behaviour": "org/antarcticgardens/cna/content/motor/MotorScrollValueBehaviour",
+      "limit": "owner",
+      "title": "kinetics.creative_motor.rotation_speed"
+    }
+  }
+}

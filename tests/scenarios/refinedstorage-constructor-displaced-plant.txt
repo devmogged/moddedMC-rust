@@ -1,0 +1,121 @@
+# The Constructor's real fluid strategy displaces an ordinary dry plant, drops
+# the native loot, and pays the network once. No hand tool or fake player.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd gamerule minecraft:block_drops true
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1030 100 1025
+cmd fill 1023 99 1023 1030 99 1030 minecraft:stone
+cmd fill 1023 100 1023 1030 103 1030 minecraft:air
+cmd setblock 1027 99 1025 minecraft:grass_block
+cmd setblock 1027 100 1024 minecraft:stone
+cmd setblock 1027 100 1026 minecraft:stone
+cmd setblock 1028 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:dandelion
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+cmd data merge block 1026 100 1025 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:dandelion if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion"}}]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2250L},{id:"minecraft:lava",amount:1000L}]}}
+await-cmd 12 \bRS_PAID_NATIVE_FLOWER$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion",count:1}}] run say RS_PAID_NATIVE_FLOWER
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+botstart harvester
+await 30 \[bot\] joined as harvester
+cmd gamemode survival harvester
+cmd tp harvester 1027.5 100.4 1025.5
+await-cmd 12 ^Test passed$ && execute if data entity harvester Inventory[{id:"minecraft:dandelion",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}]
+cmd tp harvester 1025.5 100 1028.5
+cmd gamerule minecraft:block_drops false
+cmd setblock 1027 100 1025 minecraft:poppy
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:poppy"}}]
+cmd gamerule minecraft:block_drops true
+cmd setblock 1027 100 1025 minecraft:dandelion
+wait 1.4
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:dandelion if data entity harvester Inventory[{id:"minecraft:dandelion",count:1}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:250L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion"}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+# A crash after selection may neither reroll the flower nor charge a second
+# measure on replay. The player's first flower was previously picked up.
+start-crash host_after_transfer_commit
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025 if block 1027 100 1025 minecraft:dandelion
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1600L},{id:"minecraft:lava",amount:1000L}]}}
+cmd save-all flush
+await 30 Saved the game
+cmd tick unfreeze
+await-crash
+expect injected process termination at host_after_transfer_commit
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 12 ^Test passed\. Count: 1$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:600L}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion",count:1}}]
+botstart harvester
+await 30 \[bot\] joined as harvester
+cmd tp harvester 1027.5 100.4 1025.5
+await-cmd 12 ^Test passed$ && execute if data entity harvester Inventory[{id:"minecraft:dandelion",count:2}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dandelion"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:600L}]
+# A wet non-liquid block and a full opposing liquid are both existing sources.
+# Neither is a plant to harvest. The release DOES replace a flowing opposite
+# liquid without mining it. Keep feeding the target from above throughout.
+cmd tp harvester 1025.5 100 1028.5
+cmd setblock 1025 100 1025 minecraft:stone
+# A two-block sunflower is not a one-cell harvest. This facing side touches
+# its upper half; neither half, either balance or native drops may change.
+cmd setblock 1027 98 1025 minecraft:grass_block
+cmd setblock 1027 99 1025 minecraft:sunflower[half=lower]
+cmd setblock 1027 100 1025 minecraft:sunflower[half=upper]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if block 1027 99 1025 minecraft:sunflower[half=lower] if block 1027 100 1025 minecraft:sunflower[half=upper] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}]
+cmd setblock 1025 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:air
+cmd setblock 1027 99 1025 minecraft:grass_block
+cmd setblock 1027 100 1025 minecraft:red_candle[candles=3,lit=false,waterlogged=true]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:red_candle[candles=3,waterlogged=true] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_candle"}}]
+cmd data modify block 1026 100 1025 refinedstorage_constructor.fluid_filters[0].id set value "minecraft:lava"
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:red_candle[candles=3,waterlogged=true] if data block 1026 100 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:lava",amount:1000L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_candle"}}]
+cmd data modify block 1026 100 1025 refinedstorage_constructor.fluid_filters[0].id set value "minecraft:water"
+cmd setblock 1027 100 1025 minecraft:lava[level=0]
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:lava[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}]
+cmd setblock 1025 100 1025 minecraft:stone
+cmd fill 1026 101 1024 1028 101 1026 minecraft:glass
+cmd setblock 1027 101 1025 minecraft:lava[level=0]
+cmd setblock 1027 100 1025 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 1027 100 1025 minecraft:lava unless block 1027 100 1025 minecraft:lava[level=0]
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await-cmd 15 ^Test passed$ && execute unless block 1027 100 1025 minecraft:lava if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:700L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+# Reverse the two ordinary fluids. A real full water source cannot pay for lava.
+cmd setblock 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 minecraft:glass
+cmd data modify block 1026 100 1025 refinedstorage_constructor.fluid_filters[0].id set value "minecraft:lava"
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:700L},{id:"minecraft:lava",amount:1600L}]}}
+cmd setblock 1027 100 1025 minecraft:water[level=0]
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1600L}]
+cmd setblock 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 minecraft:water[level=0]
+cmd setblock 1027 100 1025 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water unless block 1027 100 1025 minecraft:water[level=0]
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await-cmd 10 ^Test passed$ && execute unless block 1027 100 1025 minecraft:water if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:600L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:700L}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

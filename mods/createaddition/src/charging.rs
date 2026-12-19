@@ -181,7 +181,7 @@ impl ChargePlan<'_> {
 
 #[derive(Default)]
 pub struct Book {
-    by_item: HashMap<String, Recipe>,
+    by_item: moddedmc_processing_ingredients::Candidates<Recipe>,
 }
 
 fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
@@ -195,34 +195,8 @@ fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
     {
         return None;
     }
-    let mut stack = Tag::from([
-        ("id".into(), Value::String(id.into())),
-        ("count".into(), Value::Int(count)),
-    ]);
-    if let Some(components) = raw.get("components") {
-        let mut result = Tag::new();
-        // The released channeling recipe uses the 1.21.1 levels wrapper.
-        // Minecraft 26.3 stores enchantments as a flat map.
-        for (key, value) in components.as_object()? {
-            if !matches!(
-                key.as_str(),
-                "minecraft:stored_enchantments" | "minecraft:enchantments"
-            ) {
-                return None;
-            }
-            let levels = value.get("levels").unwrap_or(value).as_object()?;
-            let mut out = Tag::new();
-            for (id, level) in levels {
-                let level = i32::try_from(level.as_i64()?).ok()?;
-                if !(1..=255).contains(&level) {
-                    return None;
-                }
-                out.insert(id.clone(), Value::Int(level));
-            }
-            result.insert(key.clone(), Value::Compound(out));
-        }
-        stack.insert("components".into(), Value::Compound(result));
-    }
+    let mut stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
+    stack.insert("count".into(), Value::Int(count));
     Some((fastnbt::to_bytes(&stack).ok()?, chance))
 }
 
@@ -243,23 +217,6 @@ impl Book {
         if energy <= 0 || rate <= 0 {
             return None;
         }
-        if let Some(conditions) = raw.get("neoforge:conditions") {
-            // The released AE2 condition is accepted only with a registered
-            // output in the specified namespace; other conditions fail closed.
-            if !conditions.as_array()?.iter().all(|c| {
-                c["type"] == "neoforge:mod_loaded"
-                    && c["modid"].as_str().is_some_and(|ns| {
-                        results.iter().all(|r| {
-                            r["id"]
-                                .as_str()
-                                .and_then(|s| s.split_once(':'))
-                                .is_some_and(|(n, _)| n == ns)
-                        })
-                    })
-            }) {
-                return None;
-            }
-        }
         let outputs = results.iter().map(output).collect::<Option<Vec<_>>>()?;
         if !outputs.iter().all(|(stack, _)| valid(stack)) {
             return None;
@@ -270,13 +227,12 @@ impl Book {
             rate,
             outputs,
         };
-        for item in crate::release_machine_recipes::ingredient_items(input, &mut tags)? {
-            self.by_item.entry(item).or_insert_with(|| recipe.clone());
-        }
+        let input = crate::release_machine_recipes::recipe_input(input, &mut tags)?;
+        self.by_item.insert(input, recipe);
         Some(())
     }
-    pub fn matching(&self, id: &str) -> Option<&Recipe> {
-        self.by_item.get(id)
+    pub fn matching(&self, id: &str, saved: &[u8]) -> Option<&Recipe> {
+        self.by_item.matching(id, || Some(saved.into())).next()
     }
 }
 
@@ -293,9 +249,9 @@ enum ChargeContract<'a> {
 
 fn assembly_plan(metadata: &str) -> Option<ChargePlan<'_>> {
     let stage: Json = serde_json::from_str(metadata).ok()?;
-    let parameters = stage.get("parameters")?;
-    let energy = i32::try_from(parameters.get("energy")?.as_i64()?).ok()?;
-    let rate = i32::try_from(parameters.get("max_charge_rate")?.as_i64()?).ok()?;
+    let parameters = crate::release_machine_recipes::RecipeEnvelope::assembly(&stage)?;
+    let energy = parameters.energy()?;
+    let rate = parameters.charge_rate()?;
     if energy < 0 || rate < 0 {
         return None;
     }
@@ -345,7 +301,7 @@ pub fn process(offer: Offer<'_>, mut tag: Tag, stack: Tag, stored: i32) -> Propo
                     let (actual, output) = service.query(PROCESSOR, input, true)?;
                     return (actual == expected).then_some(vec![output?]);
                 }
-                finish_standalone(&book, &item, &cached, || charge_random(position))
+                finish_standalone(&book, &item, input, &cached, || charge_random(position))
             },
         );
     }
@@ -372,7 +328,7 @@ pub fn process(offer: Offer<'_>, mut tag: Tag, stack: Tag, stored: i32) -> Propo
             },
         );
     }
-    let Some(recipe) = book.matching(id) else {
+    let Some(recipe) = book.matching(id, offer.stack) else {
         if tag.remove(PROGRESS).is_some() {
             return Proposal::Hold {
                 entity: fastnbt::to_bytes(&tag).ok(),
@@ -403,10 +359,11 @@ fn charge_random(position: moddedmc_api::Pos) -> f32 {
 fn finish_standalone(
     book: &Book,
     item: &str,
+    saved: &[u8],
     cached: &SavedQuote<'_>,
     roll: impl FnMut() -> f32,
 ) -> Option<Vec<Vec<u8>>> {
-    if let Some(live) = book.matching(item) {
+    if let Some(live) = book.matching(item, saved) {
         live.roll(roll)
     } else {
         cached.roll(roll)
@@ -582,7 +539,7 @@ mod ingredient_tests {
             |stack| !stack.is_empty(),
         )
         .unwrap();
-        let recipe = book.matching("minecraft:gold_nugget").unwrap();
+        let recipe = book.matching("minecraft:gold_nugget", &[]).unwrap();
         assert_eq!((recipe.energy, recipe.rate), (4000, 360));
         let output = recipe
             .roll(|| panic!("certain output must not roll"))
@@ -606,6 +563,13 @@ mod ingredient_tests {
             "max_charge_rate": 360,
             "results": vec![result.clone(); 16]
         });
+        let stage = serde_json::json!({"parameters":{"energy":1000,"max_charge_rate":0}});
+        let parameters = RecipeEnvelope::assembly(&stage).unwrap();
+        assert_eq!(
+            (parameters.energy(), parameters.charge_rate()),
+            (Some(1000), Some(0))
+        );
+        assert!(super::assembly_plan(r#"{"parameters":{"energy":1000}}"#).is_none());
         let parsed = RecipeEnvelope::decode(&raw).unwrap();
         assert!(parsed.energy().is_none());
         assert_eq!(parsed.charge_rate(), Some(360));
@@ -656,11 +620,15 @@ mod ingredient_tests {
             |_| true,
         )
         .unwrap();
-        let quote = book.matching("minecraft:book").unwrap().quote().unwrap();
+        let quote = book
+            .matching("minecraft:book", &[])
+            .unwrap()
+            .quote()
+            .unwrap();
         let cached = super::SavedQuote::decode(&quote).unwrap();
         for current in [&book, &super::Book::default()] {
             let mut draws = [0.99, 0.5, 0.25, 0.75].into_iter();
-            let out = super::finish_standalone(current, "minecraft:book", &cached, || {
+            let out = super::finish_standalone(current, "minecraft:book", &[], &cached, || {
                 draws.next().unwrap()
             })
             .unwrap();
@@ -673,7 +641,7 @@ mod ingredient_tests {
                 "components":{"minecraft:enchantments":{"minecraft:unbreaking":1i32}}})
             );
             assert!(
-                super::finish_standalone(current, "minecraft:book", &cached, || 0.99)
+                super::finish_standalone(current, "minecraft:book", &[], &cached, || 0.99)
                     .unwrap()
                     .is_empty()
             );
@@ -703,7 +671,7 @@ mod ingredient_tests {
         let input = "minecraft:gold_nugget";
         let old = load(1000, 50, "minecraft:iron_nugget");
         let replacement = load(300, 100, "minecraft:copper_ingot");
-        let quote = old.matching(input).unwrap().quote().unwrap();
+        let quote = old.matching(input, &[]).unwrap().quote().unwrap();
         let cached = super::SavedQuote::decode(&quote).unwrap();
         assert_eq!((cached.energy, cached.rate), (1000, 50));
         assert_eq!(
@@ -715,7 +683,7 @@ mod ingredient_tests {
             (&replacement, "minecraft:copper_ingot"),
             (&removed, "minecraft:iron_nugget"),
         ] {
-            let [stack]: [Vec<u8>; 1] = super::finish_standalone(book, input, &cached, || 0.5)
+            let [stack]: [Vec<u8>; 1] = super::finish_standalone(book, input, &[], &cached, || 0.5)
                 .unwrap()
                 .try_into()
                 .unwrap();

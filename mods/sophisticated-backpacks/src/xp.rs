@@ -316,6 +316,10 @@ fn plan_next_exchange(
     None
 }
 
+pub(super) fn manual_action(tag: u64) -> bool {
+    matches!(tag, STORE_ALL | TAKE_ALL | STORE_LEVEL | TAKE_LEVEL)
+}
+
 pub(super) fn controls(pump: Pump) -> Vec<(u8, u64, &'static str, String)> {
     let mut controls = vec![
         (
@@ -474,7 +478,18 @@ fn exchange_at(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let root = store.canonical(id);
-    if !accessible(world, entity, &store, id, tier, placed) || (tag.is_none() && root != id) {
+    let guest = manual_context.and_then(|ctx| ctx.guest_holder.map(|holder| (ctx, holder)));
+    if let Some((ctx, holder)) = guest {
+        if !tag.is_some_and(manual_action)
+            || !guest_resources(ctx)
+            || ctx.root() != (id, tier)
+            || root != id
+            || !guest_write_allowed(world, entity, ctx, holder)
+        {
+            return None;
+        }
+    } else if !accessible(world, entity, &store, id, tier, placed) || (tag.is_none() && root != id)
+    {
         return None;
     }
     if tag.is_some() {
@@ -513,12 +528,19 @@ fn exchange_at(
         let [x, y, z] = placement.position;
         Some((moddedmc_api::Pos { x, y, z }, cell))
     } else {
-        if !worn::unique(world, entity, &snapshot.slots, id, tier) {
+        if guest.is_some() {
+            if snapshot.slots.iter().any(|raw| duplicate(raw)) {
+                return None;
+            }
+        } else if !worn::unique(world, entity, &snapshot.slots, id, tier) {
             return None;
         }
         None
     };
-    let mut members = if cell.is_some() {
+    // Consent covers this worn root, never a nested tank or another bag in the guest's pockets.
+    let mut members = if guest.is_some() {
+        vec![root]
+    } else if cell.is_some() {
         inception::members(&store, root)
     } else {
         inception::held_members(&store, root, &snapshot)
@@ -568,6 +590,11 @@ fn exchange_at(
             replacement_state: cell.state,
             replacement: Some(&cell.nbt),
         });
+    if guest.is_some_and(|(ctx, holder)| {
+        !active(ctx) || !guest_write_allowed(world, entity, ctx, holder)
+    }) {
+        return None;
+    }
     transaction
         .compare_points(
             world,

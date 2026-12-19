@@ -6,7 +6,7 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, BlockCellSnapshot, World},
 };
-use pumpkin_data::BlockStateId;
+use pumpkin_data::{Block, BlockStateId};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::{
@@ -310,10 +310,19 @@ pub static MULTI_ENTITY_CAS_V5: abi::MultiEntityCasV5 =
 pub static MULTI_ENTITY_CAS_V6: abi::MultiEntityCasV6 =
     multi_entity_cas_v6(size_of::<abi::MultiEntityCasV6>());
 
-pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 = abi::MultiEntityCasV7 {
-    base: multi_entity_cas_v6(size_of::<abi::MultiEntityCasV7>()),
-    compare_menu_player: crate::player_transactions::menu_cells::compare_menu_player,
+pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 =
+    multi_entity_cas_v7(size_of::<abi::MultiEntityCasV7>());
+pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 = abi::MultiEntityCasV8 {
+    base: multi_entity_cas_v7(size_of::<abi::MultiEntityCasV8>()),
+    compare_catalogue_menu: crate::player_transactions::menu_cells::compare_catalogue_menu,
 };
+
+const fn multi_entity_cas_v7(size: usize) -> abi::MultiEntityCasV7 {
+    abi::MultiEntityCasV7 {
+        base: multi_entity_cas_v6(size),
+        compare_menu_player: crate::player_transactions::menu_cells::compare_menu_player,
+    }
+}
 
 const fn multi_entity_cas_v6(size: usize) -> abi::MultiEntityCasV6 {
     abi::MultiEntityCasV6 {
@@ -591,11 +600,17 @@ struct FluidDestination<'a> {
 /// postimage. The family-specific delay and deduplication also apply on replay.
 fn seed_source_tick(world: &World, position: BlockPos, chunk: &SyncChunk, after: BlockStateId) {
     let (source, _) = pumpkin_data::fluid::Fluid::fluid_state_of(after);
-    let fluid = source.to_flowing();
+    // Native LiquidBlockContainer.placeLiquid schedules water itself after
+    // five ticks. A plain source seeds its dimension-specific flowing family.
+    let (fluid, delay) = if after.is_waterlogged() {
+        (&pumpkin_data::fluid::Fluid::WATER, 5)
+    } else {
+        let fluid = source.to_flowing();
+        (fluid, fluid.flow_in(world.dimension.fast_lava).tick_delay)
+    };
     if chunk.fluid_ticks.is_scheduled(position, fluid) {
         return;
     }
-    let delay = fluid.flow_in(world.dimension.fast_lava).tick_delay;
     let order =
         order::next_entity_order().unwrap_or_else(|| world.level.reserve_entity_tick_orders(1));
     chunk.fluid_ticks.schedule_tick(
@@ -673,6 +688,81 @@ fn decode_cell(
             entity: replacement,
         },
     })
+}
+
+/// Decode a bounded marked-cart cargo edit. A native block entity supplies full
+/// NBT and zero incarnation, unlike a registered content block entity.
+pub fn decode_mounted_cell(
+    edit: &abi::OutputCellEdit,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Option<CellSettlement> {
+    let original = crate::block_output::optional_entity(edit.expected)?;
+    if before.is_vanilla() {
+        if edit.incarnation != 0 {
+            return None;
+        }
+    } else if (edit.incarnation == 0) != original.is_none() {
+        return None;
+    }
+    let replacement = crate::block_output::optional_entity(edit.replacement)?;
+    // A populated native inventory is movable here only with the exact
+    // reserved Barrel source and its matching replayable destination codec.
+    if (before.is_vanilla()
+        && original.is_some()
+        && !mounted_native_barrel(before, original.as_ref()))
+        || (after.is_vanilla()
+            && replacement.is_some()
+            && !mounted_native_barrel(after, replacement.as_ref()))
+    {
+        return None;
+    }
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: original,
+        },
+        replacement: CellImage {
+            state: after,
+            entity: replacement,
+        },
+    })
+}
+
+fn mounted_native_barrel(state: BlockStateId, image: Option<&NbtCompound>) -> bool {
+    Block::from_state_id(state).id == Block::BARREL.id
+        && image.is_some_and(|image| {
+            image.get_string("id") == Some("minecraft:barrel")
+                && image.get("lock").is_none()
+                && image.get("LootTable").is_none()
+                && image.get("LootTableSeed").is_none()
+        })
+}
+
+/// Settle one exact mount or release with an already-persisted owned archive.
+/// Cargo has no entity/item publications or absent/archive initialization.
+pub fn settle_mounted_cargo(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cells: &[CellSettlement],
+    archive: Edit,
+    capture: bool,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = vec![archive];
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        None,
+        Settlement::MountedCargo { gate, capture },
+        || {},
+    )
 }
 
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
@@ -1171,14 +1261,15 @@ pub fn settle_placement(
     )
 }
 
-/// Settle one plain water or lava source with its digital debits. Only this destination
-/// is marked for native flow in the existing recoverable cell transfer.
+/// Settle one native-selected fluid placement, any block loot and its digital
+/// debits. Only the actual destination is marked for native flow on replay.
 pub fn settle_fluid_source(
     world: &World,
     cells: &[ContentEntitySettlement],
     position: BlockPos,
     before: BlockStateId,
     after: BlockStateId,
+    drops: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     settle_placement_inner(
         world,
@@ -1189,7 +1280,7 @@ pub fn settle_fluid_source(
             after,
             entity: None,
         }],
-        true,
+        Some(drops),
     )
 }
 
@@ -1200,14 +1291,14 @@ pub fn settle_placement_plan(
     cells: &[ContentEntitySettlement],
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
-    settle_placement_inner(world, cells, plan, false)
+    settle_placement_inner(world, cells, plan, None)
 }
 
 fn settle_placement_inner(
     world: &World,
     cells: &[ContentEntitySettlement],
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
-    fluid: bool,
+    fluid_drops: Option<&[crate::menu_checkpoint::DropPlan]>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
@@ -1226,7 +1317,7 @@ fn settle_placement_inner(
         })
         .collect::<Vec<_>>();
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
-    if fluid {
+    if let Some(drops) = fluid_drops {
         // The fluid entry is always the only placement, following its source edits.
         let destination = edits.last_mut().ok_or(ReplayError::Stale)?;
         let (_, pos) = destination
@@ -1237,6 +1328,9 @@ fn settle_placement_inner(
             dimension: dimension.clone(),
             pos,
         };
+        for drop in drops {
+            edits.push(crate::player_transactions::publication(drop).ok_or(ReplayError::Stale)?);
+        }
     }
     settle_cells(
         world,
@@ -1497,6 +1591,10 @@ enum Settlement<'a> {
     BreakOutput,
     MenuResult,
     Placement(&'a [(BlockPos, BlockStateId)]),
+    MountedCargo {
+        gate: &'a tokio::sync::MutexGuard<'a, ()>,
+        capture: bool,
+    },
 }
 
 fn with_settlement_checkpoints(
@@ -1507,6 +1605,15 @@ fn with_settlement_checkpoints(
     mode: Settlement<'_>,
     settle: impl FnOnce(&mut [BlockCellCheckpoint<'_>]) -> Result<(), ReplayError>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if let Settlement::MountedCargo { gate, capture } = mode {
+        let decision = if capture {
+            world.with_mounted_capture_checkpoints(gate, positions, settle)
+        } else {
+            world.with_block_checkpoints(gate, positions, settle)
+        };
+        let (result, changes) = decision.ok_or(ReplayError::Unavailable)?;
+        return result.map(|()| changes);
+    }
     // Off-tick destruction can race the tick's shared mutation fence. Retry
     // admission only, never a loot roll, stale preimage or journal decision.
     let mut settle = Some(settle);
@@ -1620,7 +1727,22 @@ fn settle_cells(
         live_player,
         mode,
         |checkpoints| {
-            for (checkpoint, cell) in checkpoints.iter().zip(cells) {
+            for (checkpoint, cell) in checkpoints.iter_mut().zip(cells) {
+                if matches!(mode, Settlement::MountedCargo { capture: true, .. })
+                    && cell.expected.state.is_vanilla()
+                    && cell.expected.entity.is_some()
+                {
+                    // Must be an admitted, replayable transition before the
+                    // archive can acquire material ownership.
+                    if cell.replacement.state != BlockStateId::AIR
+                        || cell.replacement.entity.is_some()
+                    {
+                        return Err(ReplayError::Unavailable);
+                    }
+                    checkpoint
+                        .prepare_mounted_barrel_capture(&cell.expected)
+                        .ok_or(ReplayError::Unavailable)?;
+                }
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
                 if snapshot != cell.expected {
                     return Err(ReplayError::Stale);

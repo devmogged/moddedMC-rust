@@ -1,0 +1,42 @@
+{
+  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "namespace": "create",
+  "fields": {
+    "minecraft:custom_name": "CustomName"
+  },
+  "groups": [
+    {
+      "templates": [
+        "{}_toolbox"
+      ],
+      "values": [
+        "white",
+        "orange",
+        "magenta",
+        "light_blue",
+        "yellow",
+        "lime",
+        "pink",
+        "gray",
+        "light_gray",
+        "cyan",
+        "purple",
+        "blue",
+        "brown",
+        "green",
+        "red",
+        "black"
+      ]
+    }
+  ],
+  "native_functions": [
+    {
+      "function": "minecraft:copy_components",
+      "source": "block_entity",
+      "include": [
+        "create:toolbox_uuid",
+        "create:toolbox_inventory"
+      ]
+    }
+  ]
+}

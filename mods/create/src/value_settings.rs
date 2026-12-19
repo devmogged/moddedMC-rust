@@ -21,6 +21,7 @@ use crate::{
     CONTENT, MAX_SPEED, MOTOR, WRENCH, WorldLevel,
     filtering::Compound,
     kinetics::{FACES, Kind, face_axis},
+    release_layouts::CREATIVE_MOTOR_SCROLL as SCROLL,
 };
 
 #[derive(Clone, Copy)]
@@ -28,6 +29,7 @@ struct Provider {
     key: &'static str,
     label: &'static str,
     requires_wrench: bool,
+    options: &'static [&'static str],
     read: api::Read,
     write: api::Write,
 }
@@ -57,9 +59,9 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
     }
     add_provider(
         MOTOR,
-        "Speed",
+        SCROLL.clipboard_key,
         "Rotation speed",
-        false,
+        SCROLL.requires_wrench,
         motor_read,
         motor_write,
     )
@@ -159,6 +161,7 @@ fn insert_provider(
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
             requires_wrench,
+            options: &[],
             read,
             write,
         },
@@ -174,6 +177,20 @@ fn provider(state: u32) -> Option<Provider> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(block)
         .copied()
+}
+
+pub(crate) fn option_labels(
+    block: &str,
+    labels: &'static [&'static str],
+) -> Result<(), RegistrationError> {
+    let mut providers = PROVIDERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let provider = providers
+        .get_mut(block)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    provider.options = labels;
+    Ok(())
 }
 
 fn valid(r: api::Reading) -> bool {
@@ -325,7 +342,11 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     let first = session.page * PAGE;
     for index in first..=(first + PAGE - 1).min(last_index(r)) {
         let value = value_at(r, index);
-        button(value.to_string(), "value", value);
+        let label = provider
+            .options
+            .get(index as usize)
+            .map_or_else(|| value.to_string(), |text| (*text).to_owned());
+        button(label, "value", value);
     }
     if session.page > 0 {
         button("Previous values".into(), "page", session.page - 1);
@@ -359,6 +380,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
                 "title": provider.label,
                 "action": board_action,
                 "target": [session.pos.x, session.pos.y, session.pos.z],
+                "option_labels": provider.options,
                 "face": session.face,
                 "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
                 "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
@@ -481,7 +503,8 @@ pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !matches!(
         crate::states()?.kind(ctx.state),
         Some(Kind::Motor(_) | Kind::WeightedEjector(_))
-    ) {
+    ) && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
+    {
         return None;
     }
     open(
@@ -657,14 +680,7 @@ fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
         return None;
     }
     let rpm = crate::with_world(world, |k| k.get(ctx.position).map(|be| be.generated))?;
-    Some(api::Reading {
-        row: i32::from(rpm >= 0),
-        value: rpm.saturating_abs(),
-        min: 0,
-        max: MAX_SPEED,
-        step: 1,
-        rows: 2,
-    })
+    SCROLL.reading(rpm, MAX_SPEED, ctx.purpose)
 }
 
 unsafe extern "C" fn motor_read(ctx: *const api::Context, out: *mut api::Reading) -> bool {
@@ -719,7 +735,9 @@ unsafe extern "C" fn motor_write(
                 else {
                     return false;
                 };
-                let rpm = value.clamp(1, MAX_SPEED) * if row == 0 { -1 } else { 1 };
+                let Some(rpm) = SCROLL.selection(MAX_SPEED, ctx.purpose, row, value) else {
+                    return false;
+                };
                 let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
                     return false;
                 };

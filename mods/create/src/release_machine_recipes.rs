@@ -109,7 +109,32 @@ const fn one() -> i32 {
 }
 
 #[derive(serde::Deserialize)]
+pub(crate) struct AssemblyDefinition {
+    pub(crate) ingredient: serde_json::Value,
+    pub(crate) transitional_item: ResultStack,
+    #[serde(default = "one")]
+    pub(crate) loops: i32,
+    pub(crate) sequence: Vec<AssemblyStage>,
+    pub(crate) results: Vec<ResultStack>,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AssemblyStage {
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) processing_time: i32,
+    #[serde(flatten)]
+    pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
+    #[serde(flatten)]
+    pub(crate) conditions: moddedmc_recipe_conditions::Fields,
     #[serde(rename = "type")]
     pub(crate) recipe_type: String,
     #[serde(default)]
@@ -138,6 +163,35 @@ impl RawRecipe {
     pub(crate) fn single_input(&self) -> Option<&serde_json::Value> {
         moddedmc_api::resources::single_recipe_input(&self.ingredients, self.ingredient.as_ref())
     }
+}
+
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        |raw, tags| {
+            let mut ids = std::collections::HashSet::new();
+            append_ingredient(raw, tags, &mut ids);
+            Some(ids.into_iter().collect())
+        },
+        |source, stacks| {
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        },
+        moddedmc_processing_results::predicate_component,
+    )
+}
+
+pub(crate) fn result_template(
+    id: &str,
+    components: Option<&serde_json::Value>,
+) -> Option<moddedmc_processing_results::ItemTemplate> {
+    moddedmc_processing_results::item_template(id, components)
 }
 
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.

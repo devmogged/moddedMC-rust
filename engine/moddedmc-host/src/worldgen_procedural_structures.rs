@@ -5,7 +5,9 @@ use pumpkin_util::{
     math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
     random::RandomImpl,
 };
-use pumpkin_world::generation::structure::native::{self, Context, Handler, Pieces, Region};
+use pumpkin_world::generation::structure::native::{
+    self, Context, FloorPlan, Handler, Pieces, Region,
+};
 
 pub static TERRAIN: abi::WorldgenStructureTerrainV1 = abi::WorldgenStructureTerrainV1 {
     size: size_of::<abi::WorldgenStructureTerrainV1>(),
@@ -20,8 +22,6 @@ unsafe extern "C" fn sample(
     pos: Pos,
     out: *mut abi::StructureTerrainCell,
 ) -> bool {
-    use pumpkin_data::fluid::Fluid;
-
     // SAFETY: the caller lends the active region and writable output during the query.
     let Some((region, cell)) = (unsafe { raw.cast::<Region<'_>>().as_ref().zip(out.as_mut()) })
     else {
@@ -30,16 +30,21 @@ unsafe extern "C" fn sample(
     let Some(id) = region.terrain(vector(pos)) else {
         return false;
     };
+    *cell = terrain_cell(id);
+    true
+}
+
+fn terrain_cell(id: pumpkin_data::BlockStateId) -> abi::StructureTerrainCell {
+    use pumpkin_data::fluid::Fluid;
     let state = id.to_state();
     let (fluid, _) = Fluid::fluid_state_of(id);
-    *cell = abi::StructureTerrainCell {
+    abi::StructureTerrainCell {
         state: id.as_u32(),
         air: state.is_air(),
         replaceable: state.replaceable(),
         water: fluid.matches_type(&Fluid::WATER),
         lava: fluid.matches_type(&Fluid::LAVA),
-    };
-    true
+    }
 }
 
 unsafe extern "C" fn ocean_floor(raw: *mut c_void, x: i32, z: i32) -> i32 {
@@ -118,12 +123,170 @@ unsafe extern "C" fn fill_biome_sections(
         .is_some_and(|biome| region.fill_biome_sections(min_y, max_y, biome))
 }
 
+pub static PREPARED: abi::WorldgenPreparedFloorsV1 = abi::WorldgenPreparedFloorsV1 {
+    size: size_of::<abi::WorldgenPreparedFloorsV1>(),
+    register: register_prepared,
+    add_piece: add_prepared_piece,
+    sample: sample_prepared,
+    ocean_floor: ocean_floor_prepared,
+    next_int: next_int_prepared,
+    register_raw_terrain,
+    add_piece_after_raw,
+};
+
+unsafe extern "C" fn register_prepared(
+    reg: Reg,
+    id: Str,
+    tag: u64,
+    find: abi::FindProceduralStructureFn,
+    place: abi::PlaceProceduralStructureFn,
+    prepare: abi::PrepareProceduralFloorFn,
+) -> i32 {
+    // SAFETY: identical staged registration and borrowing contract as the original table.
+    unsafe {
+        register_inner(
+            reg,
+            id,
+            Callback {
+                tag,
+                find,
+                place,
+                prepare: Some(prepare),
+                raw_terrain: false,
+            },
+        )
+    }
+}
+
+unsafe extern "C" fn register_raw_terrain(
+    reg: Reg,
+    id: Str,
+    tag: u64,
+    find: abi::FindProceduralStructureFn,
+    place: abi::PlaceProceduralStructureFn,
+) -> i32 {
+    // SAFETY: identical startup stage ownership and string lifetimes as regular registration.
+    unsafe {
+        register_inner(
+            reg,
+            id,
+            Callback {
+                tag,
+                find,
+                place,
+                prepare: None,
+                raw_terrain: true,
+            },
+        )
+    }
+}
+
+unsafe extern "C" fn add_piece_after_raw(
+    raw: *mut c_void,
+    min: Pos,
+    max: Pos,
+    bottom: i32,
+    top: i32,
+    revision: u16,
+    payload: Str,
+    producer: Str,
+) -> bool {
+    if payload.len > 4096
+        || (payload.len != 0 && payload.ptr.is_null())
+        || !(1..=256).contains(&producer.len)
+        || producer.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the start and both byte ranges stay live during this call.
+    let (Some(start), name, payload) = (unsafe {
+        (
+            raw.cast::<Start<'_, '_, '_>>().as_mut(),
+            producer.str(),
+            payload.bytes(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(key) = pumpkin_data::structures::StructureKeys::from_name(name) else {
+        return false;
+    };
+    start.pieces.add_prepared_after_raw(
+        BlockBox::new(min.x, min.y, min.z, max.x, max.y, max.z),
+        [bottom, top],
+        revision,
+        payload,
+        key,
+    )
+}
+
+unsafe extern "C" fn add_prepared_piece(
+    raw: *mut c_void,
+    min: Pos,
+    max: Pos,
+    bottom: i32,
+    top: i32,
+    revision: u16,
+    payload: Str,
+) -> bool {
+    if payload.len > 4096 || (payload.len != 0 && payload.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: raw borrows the start context, and these payload bytes live through the copy.
+    let Some((start, bytes)) = (unsafe {
+        raw.cast::<Start<'_, '_, '_>>()
+            .as_mut()
+            .map(|s| (s, payload.bytes()))
+    }) else {
+        return false;
+    };
+    start.pieces.add_prepared(
+        BlockBox::new(min.x, min.y, min.z, max.x, max.y, max.z),
+        [bottom, top],
+        revision,
+        bytes,
+    )
+}
+
+unsafe extern "C" fn sample_prepared(
+    raw: *mut c_void,
+    pos: Pos,
+    out: *mut abi::StructureTerrainCell,
+) -> bool {
+    // SAFETY: the callback provides a live read-only plan and writable output.
+    let Some((plan, out)) = (unsafe { raw.cast::<FloorPlan<'_>>().as_ref().zip(out.as_mut()) })
+    else {
+        return false;
+    };
+    let Some(id) = plan.terrain(vector(pos)) else {
+        return false;
+    };
+    *out = terrain_cell(id);
+    true
+}
+
+unsafe extern "C" fn ocean_floor_prepared(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    // SAFETY: this call borrows the active immutable terrain view.
+    unsafe { raw.cast::<FloorPlan<'_>>().as_ref() }
+        .and_then(|plan| plan.ocean_floor(x, z))
+        .unwrap_or(i32::MIN)
+}
+
+unsafe extern "C" fn next_int_prepared(raw: *mut c_void, exclusive: i32) -> i32 {
+    // SAFETY: the active callback owns the random stream.
+    unsafe { raw.cast::<FloorPlan<'_>>().as_mut() }
+        .and_then(|plan| plan.next_int(exclusive))
+        .unwrap_or(-1)
+}
+
 static PENDING: Mutex<native::Registry> = Mutex::new(native::Registry::new());
 
 struct Callback {
     tag: u64,
     find: abi::FindProceduralStructureFn,
     place: abi::PlaceProceduralStructureFn,
+    prepare: Option<abi::PrepareProceduralFloorFn>,
+    raw_terrain: bool,
 }
 
 struct Start<'a, 'generator, 'noise> {
@@ -132,6 +295,27 @@ struct Start<'a, 'generator, 'noise> {
 }
 
 impl Handler for Callback {
+    fn prepares_floors(&self) -> bool {
+        self.prepare.is_some()
+    }
+
+    fn raw_terrain_producer(&self) -> bool {
+        self.raw_terrain
+    }
+
+    fn prepare_floor(&self, plan: &mut FloorPlan<'_>, payload: &[u8]) -> Option<i32> {
+        let prepare = self.prepare?;
+        let args = abi::ProceduralFloorContext {
+            seed: plan.seed.cast_unsigned(),
+            bounds: positions(plan.bounds),
+            tag: self.tag,
+            payload: Str::new(payload),
+        };
+        // SAFETY: plan and payload remain live through the synchronous callback.
+        let floor = unsafe { prepare(std::ptr::from_mut(plan).cast(), args) };
+        (floor != i32::MIN).then_some(floor)
+    }
+
     fn start(&self, context: &mut Context<'_, '_>, pieces: &mut Pieces) -> Option<BlockPos> {
         let g = &context.generation;
         let args = abi::ProceduralStructureStart {
@@ -187,6 +371,23 @@ unsafe extern "C" fn register(
     find: abi::FindProceduralStructureFn,
     place: abi::PlaceProceduralStructureFn,
 ) -> i32 {
+    // SAFETY: called with a live staged registry and borrowed definition.
+    unsafe {
+        register_inner(
+            reg,
+            id,
+            Callback {
+                tag,
+                find,
+                place,
+                prepare: None,
+                raw_terrain: false,
+            },
+        )
+    }
+}
+
+unsafe fn register_inner(reg: Reg, id: Str, callback: Callback) -> i32 {
     if crate::native::SERVER.get().is_some() || id.len > 256 {
         return code::INVALID_DEFINITION;
     }
@@ -205,7 +406,7 @@ unsafe extern "C" fn register(
     }
     staging
         .procedural_structures
-        .insert(id.to_owned(), Box::new(Callback { tag, find, place }));
+        .insert(id.to_owned(), Box::new(callback));
     code::OK
 }
 

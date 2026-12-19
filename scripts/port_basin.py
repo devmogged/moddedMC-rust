@@ -9,6 +9,39 @@ from port_cooking import sprint
 from port_crafting import ingredient, item
 
 BASIN_TYPES = {"create:mixing", "create:compacting"}
+COLD_HEAT = {"cooled", "frozen"}
+
+
+def thermal_sources(value):
+    """Bind reviewed block states, not commands or inferred heat providers."""
+    if not isinstance(value, dict) or not value or value.keys() - COLD_HEAT:
+        raise ValueError("expected cooled and/or frozen basin thermal providers")
+    sources = {}
+    for heat, row in value.items():
+        if not isinstance(row, dict) or row.keys() - {"block", "properties", "nbt"}:
+            raise ValueError(f"{heat}: expected block, properties and optional NBT")
+        state = item(row.get("block"))
+        if state in {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}:
+            raise ValueError(f"{heat}: air is not a thermal provider")
+        properties = row.get("properties", {})
+        if (not isinstance(properties, dict) or len(properties) > 16
+                or any(not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key)
+                       or not isinstance(value, str) or not re.fullmatch(r"[a-z0-9_-]{1,64}", value)
+                       for key, value in properties.items())):
+            raise ValueError(f"{heat}: expected literal block-state properties")
+        if properties:
+            state += "[" + ",".join(f"{key}={props}" for key, props in sorted(properties.items())) + "]"
+        nbt = row.get("nbt", {})
+        if (not isinstance(nbt, dict) or len(nbt) > 16 or nbt.keys() & {"id", "x", "y", "z"}
+                or any(not isinstance(key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", key)
+                       or not (type(value) is bool or type(value) is int and -2**31 <= value < 2**31
+                               or isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:/ -]{1,128}", value))
+                       for key, value in nbt.items())):
+            raise ValueError(f"{heat}: expected bounded scalar block-entity data")
+        sources[heat] = {"state": state, "nbt": nbt}
+    if len({row["state"] for row in sources.values()}) != len(sources):
+        raise ValueError("thermal providers need distinct block states")
+    return sources
 
 
 def sample_size(chance):
@@ -39,10 +72,33 @@ def paint(value, fluid):
     return value
 
 
+NEO_FLUID_INPUTS = {"neoforge:single", "neoforge:tag", "neoforge:components"}
+
+
+def neo_id(name):
+    if not isinstance(name, str):
+        raise ValueError("expected a fluid identifier")
+    return item(name if ":" in name else "minecraft:" + name)
+
+
+def component_holders(value):
+    if isinstance(value, str):
+        return "#" + neo_id(value[1:]) if value.startswith("#") else neo_id(value)
+    if not isinstance(value, list) or not value:
+        raise ValueError("expected a fluid, nonempty fluid list or fluid tag")
+    return [neo_id(v) for v in value]
+
+
 def convert_fluid(stack, output=False, bucket=1000):
     if not isinstance(stack, dict):
         raise ValueError("expected a fluid stack")
     fields = stack.copy()
+    kind = fields.get("type")
+    if not output and isinstance(kind, str) and kind in NEO_FLUID_INPUTS:
+        # The flat NeoForge codec defaults in mB, unlike fluid outputs and Fabric inputs.
+        if bucket != 1000:
+            raise ValueError("NeoForge sized fluid input requires millibuckets")
+        fields.setdefault("amount", 1000)
     if "railways:amount" in fields:
         amount = millibuckets(fields.pop("railways:amount"), fields.pop("railways:amount:unit", None))
     else:
@@ -55,12 +111,24 @@ def convert_fluid(stack, output=False, bucket=1000):
             raise ValueError("unexpected fluid tag")
         kind = "fluid_tag"
         fields["tag"] = fields.pop("fluidTag")
-    if kind in ("fluid_tag", "neoforge:tag") and not output:
-        tag = item(fields.pop("tag", None))
+    if kind == "neoforge:components" and not output:
+        holders = component_holders(fields.pop("fluids", None))
+        if not isinstance(fields.get("components"), dict):
+            raise ValueError("expected a required fluid component predicate")
+        result = {"type": kind, "fluids": holders, "amount": amount, "components": fields.pop("components")}
+        if "strict" in fields:
+            strict = fields.pop("strict")
+            if type(strict) is not bool:
+                raise ValueError("expected a boolean strict fluid predicate")
+            result["strict"] = strict
+    elif kind in ("fluid_tag", "neoforge:tag") and not output:
+        tag = neo_id(fields.pop("tag", None))
         result = {"type": kind, "tag": tag, "amount": amount}
     elif kind in (None, "fluid_stack", "neoforge:single"):
         key = "id" if output and "id" in fields else "fluid"
-        fluid = item(fields.pop(key, None))
+        fluid = neo_id(fields.pop(key, None))
+        if fluid == "minecraft:empty":
+            raise ValueError("empty fluid is not an input or product")
         result = ({"id": fluid, "amount": amount} if output
                   else {"type": kind or "fluid_stack", "fluid": fluid, "amount": amount})
         if fields.get("nbt") == {}:
@@ -76,7 +144,7 @@ def convert_fluid(stack, output=False, bucket=1000):
     return result
 
 
-def convert_result(stack, *, bucket=1000):
+def convert_result(stack, *, bucket=1000, weighted=False, item_components=False):
     if not isinstance(stack, dict):
         raise ValueError("expected an item or fluid result")
     if stack.keys() & {"amount", "railways:amount", "fluid"}:
@@ -92,12 +160,17 @@ def convert_result(stack, *, bucket=1000):
             raise ValueError("ambiguous result stack")
         result.update(wrapped)
     item(result.get("id"))
-    if result.keys() - {"id", "count", "chance"}:
+    allowed = {"id", "count", "chance"}
+    if item_components:
+        allowed.add("components")
+        if "components" in result and not isinstance(result["components"], dict):
+            raise ValueError("expected an item component patch")
+    if result.keys() - allowed:
         raise ValueError("unrecognized item result fields")
     count = result.get("count", 1)
     chance = result.get("chance", 1)
     if (type(count) is not int or not 1 <= count <= 99
-            or type(chance) not in (int, float) or not 0 <= chance <= 1):
+            or type(chance) not in (int, float) or not 0 <= chance <= (3.40282346e38 if weighted else 1)):
         raise ValueError("invalid item result count or chance")
     return result
 
@@ -127,7 +200,8 @@ def normalize(value, basin_bucket=None, *, inline_bucket=1000):
     target = []
     items = 0
     for entry in inputs:
-        if isinstance(entry, dict) and entry.keys() & {"railways:amount", "fluid", "fluidTag", "amount"}:
+        if isinstance(entry, dict) and (entry.keys() & {"railways:amount", "fluid", "fluidTag", "amount"}
+                                        or isinstance(entry.get("type"), str) and entry["type"] in NEO_FLUID_INPUTS):
             target.append(convert_fluid(entry, bucket=inline_bucket))
             continue
         if isinstance(entry, str):
@@ -153,7 +227,15 @@ def normalize(value, basin_bucket=None, *, inline_bucket=1000):
 def example_fluid(entry, tags):
     if "fluid" in entry:
         return entry["fluid"]
-    tag = entry["tag"]
+    if "fluids" in entry:
+        holders = entry["fluids"]
+        if isinstance(holders, list):
+            return holders[0]
+        if not holders.startswith("#"):
+            return holders
+        tag = holders[1:]
+    else:
+        tag = entry["tag"]
     if tag in tags:
         return ingredient("#" + tag, tags)
     if tag in ("minecraft:water", "minecraft:lava"):
@@ -161,10 +243,11 @@ def example_fluid(entry, tags):
     raise ValueError(f"supply --fluid {tag}=<fluid>")
 
 
-def case_for(value, tags, fluid_tags, block_tags):
+def case_for(value, tags, fluid_tags, block_tags, *, thermal=None):
     recipe = normalize(value)
     heat = recipe.get("heat_requirement", "none")
-    if heat not in ("none", "heated", "superheated"):
+    provider = (thermal or {}).get(heat)
+    if heat in COLD_HEAT and provider is None:
         raise ValueError("custom cooling source")
     if recipe.get("processing_time", 0) > 500:
         raise ValueError("long processing time")
@@ -197,14 +280,49 @@ def case_for(value, tags, fluid_tags, block_tags):
             continue
         stack = {"id": example_fluid(entry, fluid_tags), "amount": entry["amount"]}
         if "components" in entry:
-            stack["components"] = paint(entry["components"], stack["id"])
+            stack["components"] = (entry["components"] if entry.get("type") == "neoforge:components"
+                                   else paint(entry["components"], stack["id"]))
         fluids.append(stack)
     if len(items) > 9:
         raise ValueError("example needs more than nine basin item slots")
     if any(stack["amount"] > 1000 for stack in fluids + liquids):
         raise ValueError("fluid stack exceeds one basin tank")
-    return dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids,
+    case = dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids,
                 products=products, liquids=liquids, rolls=rolls, random_items=random_items)
+    if provider is not None:
+        if random_items:
+            raise ValueError("thermal conservation needs deterministic products")
+        cooler = thermal.get("cooled") if heat == "frozen" else None
+        case["thermal"] = {"provider": provider, "insufficient": cooler,
+                           "insufficient_heat": "cooled" if cooler else "none",
+                           "ticks": max(210, recipe.get("processing_time", 0) * 2 + 40)}
+    return case
+
+
+def compact(value):
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+def exact_basin(pos, inputs, fluids, outputs=(), liquids=()):
+    """Check the serialized images, not just presence of one expected result."""
+    tests = []
+    for bank, stacks, tanks in (("Input", inputs, fluids), ("Output", outputs, liquids)):
+        if stacks:
+            tests.append(f"if data block {pos} " + compact({f"{bank}Items": {"Items": stacks}}))
+        tests.append(f"unless data block {pos} {bank}Items.Items[{len(stacks)}]")
+        for i in range(2):
+            path = f"{bank}Tanks[{i}].TankContent.Fluid"
+            if i < len(tanks):
+                tests.append(f"if data block {pos} {path}{compact(tanks[i])}")
+            else:
+                tests.append(f"unless data block {pos} {path}")
+    return tests
+
+
+def thermal_gate(name, predicates):
+    key = f"moddedmc:basin-thermal-{name}"
+    return (f"await-cmd 15 ^Storage {key} has the following contents: && execute "
+            f"{' '.join(predicates)} run data get storage {key}")
 
 
 def basin_steps(cases):
@@ -212,8 +330,9 @@ def basin_steps(cases):
     positions = [(x, z) for z in range(1, 16, 3) for x in range(2, 16, 3)]
     yield "cmd tick freeze"
     yield "await 10 The game is frozen"
-    machines = [(i, case) for i, case in enumerate(cases) for _ in range(case["rolls"])]
-    if len(machines) > len(cases):
+    machines = [(i, case, False) for i, case in enumerate(cases) for _ in range(case["rolls"])]
+    machines += [(i, case, True) for i, case in enumerate(cases) if "thermal" in case]
+    if any(case["rolls"] > 1 for case in cases):
         yield "cmd scoreboard objectives add port_basin dummy"
     for start in range(0, len(machines), len(positions)):
         yield ""
@@ -222,10 +341,22 @@ def basin_steps(cases):
         # the previous recipe's output as soon as the world starts ticking.
         yield "cmd kill @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15]"
         yield "cmd fill 3 151 1 5 151 4 minecraft:stone"
-        setup, checks = [], []
-        for (x, z), (index, case) in zip(positions, machines[start:start + len(positions)]):
+        powered, setup, checks, ticks = [], [], [], 210
+        for (x, z), (index, case, negative) in zip(positions, machines[start:start + len(positions)]):
             pos = f"{x} 152 {z}"
-            if case["heat"] != "none":
+            thermal = case.get("thermal")
+            if thermal is not None:
+                phase = "insufficient" if negative else "qualified"
+                key = f"{index}-{phase}"
+                provider = thermal["insufficient" if negative else "provider"]
+                heater = f"{x} 151 {z}"
+                selector = provider["state"] if provider else "minecraft:air"
+                seen = f"if block {heater} {selector}"
+                nbt = compact(provider["nbt"]) if provider and provider["nbt"] else ""
+                yield f"cmd setblock {heater} {selector}{nbt}"
+                yield thermal_gate(f"{key}-heat", [seen] + ([f"if data block {heater} {nbt}"] if nbt else []))
+                ticks = max(ticks, thermal["ticks"])
+            elif case["heat"] != "none":
                 level = "kindled" if case["heat"] == "heated" else "seething"
                 yield f"cmd setblock {x} 151 {z} create:blaze_burner[blaze={level},facing=north]"
             yield f"cmd setblock {pos} create:basin"
@@ -241,6 +372,20 @@ def basin_steps(cases):
             stacks = [{"Slot": i, "id": key, "count": count} for i, (key, count) in enumerate(case["items"].items())]
             data = {"InputItems": {"Size": 9, "Items": stacks},
                     "InputTanks": [{"TankContent": {"Fluid": f}} for f in case["fluids"]]}
+            if thermal is not None:
+                machine_pos = f"{x} 154 {z}"
+                machine = "mechanical_mixer" if case["machine"] == "create:mixing" else "mechanical_press"
+                powered.append(f"cmd kinetics {motor} 128")
+                setup += [
+                    rf"await-cmd 15 ^create:{machine}.*{machine_pos} Speed=-?128(?:[\s,]|$) && kinetics {machine_pos}",
+                    f"cmd data merge block {pos} {compact(data)}",
+                    thermal_gate(f"{key}-ready", [seen] + exact_basin(pos, stacks, case["fluids"])),
+                ]
+                expected = (exact_basin(pos, stacks, case["fluids"]) if negative
+                            else exact_basin(pos, (), (), case["products"], case["liquids"]))
+                no_drop = f"unless entity @e[type=minecraft:item,x={x + .5},y=152,z={z + .5},distance=..1.5]"
+                checks += [f'# {case["path"]}: {phase}', thermal_gate(f"{key}-done", [seen, *expected, no_drop])]
+                continue
             setup += [f"cmd kinetics {motor} 128", f"cmd data merge block {pos} {json.dumps(data, separators=(',', ':'))}"]
             match = {}
             required = [p for p in case["products"] if p["id"] not in case["random_items"]]
@@ -269,8 +414,11 @@ def basin_steps(cases):
             else:
                 checks += [f"cmd execute {result} {empty}", "await 3 ^Test passed$"]
         yield from sprint(5)
+        if powered:
+            yield from powered
+            yield from sprint(5)
         yield from setup
-        yield from sprint(210)
+        yield from sprint(ticks)
         yield from checks
     for index, case in enumerate(cases):
         for slot, product in enumerate(case["products"]):

@@ -32,6 +32,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_health()?;
+    content.require_extension(WorldExtension::GameTime)?;
+    ai.require_extension(MobAiExtension::NavigationQueries)?;
+    ai.require_extension(MobAiExtension::RandomGroundPosition)?;
+    entities.require_extension(EntitiesExtension::CollisionBox)?;
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::SkyLight)?;
     tags::require()?;
@@ -75,13 +79,34 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             check_can_navigate: false,
         },
     )?;
+    mob_ai::require_timed_goals()
+        .map_err(missing)?
+        .add_stroll(registry, ID, 3, 1., 30)?;
     let stateful = mob_ai::require_stateful_goals().map_err(missing)?;
+    stateful.add::<MobQuarry>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0x666f_7273_7175_6172,
+            priority: 3,
+            controls: goal_control::TARGET,
+        },
+    )?;
     stateful.add::<Encounter>(
         registry,
         &Goal {
             kind: ID,
             key: 0x666f_7273_616b_656e,
             priority: 1,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    stateful.add::<IdleLeap>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0x666f_7273_6c65_6170,
+            priority: 2,
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
@@ -213,8 +238,211 @@ impl Move {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Leap {
+    Preparing { destination: [f64; 3], since: i64 },
+    Airborne { launched: i64, left_ground: bool },
+}
+
+const LEAP_SOUND: &str = "alexscaves:forsaken_leap";
+
+fn launch_velocity(position: [f64; 3], motion: [f64; 3], landing: [f64; 3]) -> [f64; 3] {
+    let mut direction = [landing[0] - position[0], 0., landing[2] - position[2]];
+    if direction[0] * direction[0] + direction[2] * direction[2] > 1.0e-7 {
+        direction =
+            std::array::from_fn(|axis| direction[axis] * f64::from(0.155_f32) + motion[axis] * 0.2);
+    }
+    [
+        direction[0],
+        f64::from(0.2_f32)
+            + direction.iter().map(|v| v * v).sum::<f64>().sqrt() * f64::from(0.3_f32),
+        direction[2],
+    ]
+}
+
+fn valid_landing(world: World<'_>, mob: Entity<'_>, view: EntityView, to: [f64; 3]) -> bool {
+    let below = Pos {
+        x: to[0].floor() as i32,
+        y: (to[1] - 1.).floor() as i32,
+        z: to[2].floor() as i32,
+    };
+    let (Some(body), Ok(ai)) = (mob.body(), mob_ai::require()) else {
+        return false;
+    };
+    if world.block_solid(below) != Some(true)
+        || !ai
+            .navigation_score(
+                mob,
+                Pos {
+                    y: below.y + 1,
+                    ..below
+                },
+            )
+            .is_some_and(|score| score.malus >= 0.)
+    {
+        return false;
+    }
+    let shift = std::array::from_fn::<_, 3, _>(|axis| to[axis] - view.position[axis]);
+    mob.collision_box_clear(
+        to,
+        std::array::from_fn(|axis| body.min[axis] + shift[axis]),
+        std::array::from_fn(|axis| body.max[axis] + shift[axis]),
+    ) == Some(true)
+}
+
+// A bounded local landing search toward the actual quarry. A floor block,
+// nonnegative native navigation malus and current collision clearance all
+// matter; a partial navigation path is never treated as a successful route.
+fn pursuit_landing(
+    world: World<'_>,
+    mob: Entity<'_>,
+    own: EntityView,
+    quarry: EntityView,
+) -> Option<[f64; 3]> {
+    let toward = [
+        quarry.position[0] - own.position[0],
+        quarry.position[2] - own.position[2],
+    ];
+    let gap = toward[0].hypot(toward[1]);
+    if gap < 2. {
+        return None;
+    }
+    let axis = toward.map(|v| v / gap);
+    let goal_xz = if gap > 25. {
+        [
+            own.position[0] + 25. * axis[0],
+            own.position[2] + 25. * axis[1],
+        ]
+    } else {
+        [quarry.position[0], quarry.position[2]]
+    };
+    let base_y = quarry.position[1].floor();
+    // Prefer a cell short of the quarry, leaving room for both collision
+    // boxes. Try the same side bands farther back or beside it for cliffs.
+    for behind in [4., 6., 2., 8.] {
+        for side in [0., -2., 2., -4., 4.] {
+            let point = [
+                (goal_xz[0] - behind * axis[0] + side * axis[1]).floor() + 0.5,
+                base_y,
+                (goal_xz[1] - behind * axis[1] - side * axis[0]).floor() + 0.5,
+            ];
+            let travel = (point[0] - own.position[0]).hypot(point[2] - own.position[2]);
+            if !(4.0..=25.).contains(&travel) {
+                continue;
+            }
+            for step in [0., 1., -1., 2., -2., 3., -3.] {
+                let candidate = [point[0], base_y + step, point[2]];
+                if valid_landing(world, mob, own, candidate) {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn progress_leap(
+    state: &mut Option<Leap>,
+    world: World<'_>,
+    mob: Entity<'_>,
+    own: EntityView,
+    now: i64,
+    ai: mob_ai::MobAi,
+) -> bool {
+    let Some(phase) = *state else {
+        return false;
+    };
+    match phase {
+        Leap::Preparing { destination, since } => {
+            ai.stop(mob);
+            ai.look_at(mob, destination);
+            let age = now - since;
+            if age >= 8 {
+                if age > 10 || !own.on_ground || !valid_landing(world, mob, own, destination) {
+                    *state = None;
+                    return false;
+                }
+                let motion = launch_velocity(own.position, own.motion, destination);
+                if !mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..Default::default()
+                }) {
+                    *state = None;
+                    return false;
+                }
+                play(world, mob, LEAP_SOUND);
+                *state = Some(Leap::Airborne {
+                    launched: now,
+                    left_ground: false,
+                });
+            }
+            true
+        }
+        Leap::Airborne {
+            launched,
+            left_ground,
+        } => {
+            if now - launched > 65 || (own.on_ground && left_ground) {
+                *state = None;
+                false
+            } else {
+                *state = Some(Leap::Airborne {
+                    launched,
+                    left_ground: left_ground || !own.on_ground,
+                });
+                true
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct IdleLeap {
+    state: Option<Leap>,
+}
+
+impl StatefulGoal for IdleLeap {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(own), Some(now), Ok(ai)) = (mob.view(), world.game_time(), mob_ai::require())
+        else {
+            return false;
+        };
+        if !own.on_ground || target(mob).is_some() || world.random_int(140) != Some(0) {
+            return false;
+        }
+        let Some(destination) = ai
+            .random_ground_position(mob, 25, 10, false)
+            .filter(|&point| valid_landing(world, mob, own, point))
+        else {
+            return false;
+        };
+        self.state = Some(Leap::Preparing {
+            destination,
+            since: now,
+        });
+        true
+    }
+
+    fn should_continue(&mut self, _world: World<'_>, _mob: Entity<'_>) -> bool {
+        self.state.is_some()
+    }
+
+    fn stop(&mut self, _world: World<'_>, _mob: Entity<'_>) {
+        self.state = None;
+    }
+
+    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Some(own), Some(now), Ok(ai)) = (mob.view(), world.game_time(), mob_ai::require()) {
+            progress_leap(&mut self.state, world, mob, own, now, ai);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Encounter {
+    leap: Option<Leap>,
+    next_nav_check: i64,
     active: Option<(Move, u8)>,
     pending_screech: Option<(i32, u32)>,
     charged: bool,
@@ -287,12 +515,105 @@ fn play(world: World<'_>, mob: Entity<'_>, sound: &str) {
 }
 
 pub(crate) fn before_hurt(mob: Entity<'_>, source: &str) -> bool {
+    // ForsakenEntity overrides checkFallDamage with no action, even outside
+    // a commanded leap. The Warden carrier otherwise loses health on descent.
+    if source == "minecraft:fall" {
+        return false;
+    }
     if source != "minecraft:sonic_boom" {
         return true;
     }
     // A Warden's sonic boom charges this Forsaken instead of harming it.
     mob.set_opaque_data(CHARGE, &[1]);
     false
+}
+
+// The release has a separate low-frequency Mob target goal: ordinary living
+// mobs can be hunted without a player or retaliation, except the release tag.
+// Unlike the player goal, a native path to the prey must be available.
+#[derive(Default)]
+struct MobQuarry(Option<i32>);
+
+impl StatefulGoal for MobQuarry {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Ok(es), Ok(ai), Ok(goals), Some(own), Some(range)) = (
+            entities::require(),
+            mob_ai::require(),
+            mob_ai::require_goal_control(),
+            mob.view(),
+            mob.attribute_value("minecraft:follow_range"),
+        ) else {
+            return false;
+        };
+        if goals.target(mob).is_some() || world.random_int(120) != Some(0) {
+            return false;
+        }
+        let mut quarry = es
+            .entities_in(
+                world,
+                own.position.map(|value| value - range),
+                own.position.map(|value| value + range),
+                mob.id(),
+            )
+            .into_iter()
+            .filter_map(|id| {
+                es.with_entity(world, id, |candidate| {
+                    let view = candidate.view()?;
+                    if view.kind & ENTITY_LIVING == 0
+                        || view.kind & ENTITY_PLAYER != 0
+                        || candidate
+                            .attribute_value("minecraft:movement_speed")
+                            .is_none()
+                        || !can_hit(mob, candidate)
+                    {
+                        return None;
+                    }
+                    let distance = distance(own.position, view.position);
+                    (distance < range).then_some((id, view.position, distance))
+                })
+                .flatten()
+            })
+            .collect::<Vec<_>>();
+        quarry.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+        self.0 = quarry
+            .into_iter()
+            .take(8)
+            .find(|&(_, at, _)| ai.navigation_reaches(mob, at, 1.5) == Some(true))
+            .map(|(id, _, _)| id);
+        self.0.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(id), Ok(es), Some(own), Some(range)) = (
+            self.0,
+            entities::require(),
+            mob.view(),
+            mob.attribute_value("minecraft:follow_range"),
+        ) else {
+            return false;
+        };
+        target(mob) == Some(id)
+            && es.with_entity(world, id, |prey| {
+                can_hit(mob, prey)
+                    && prey
+                        .view()
+                        .is_some_and(|at| distance(own.position, at.position) < range)
+            }) == Some(true)
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Some(id), Ok(goals)) = (self.0, mob_ai::require_goal_control()) {
+            goals.set_target(world, mob, Some(id));
+        }
+    }
+
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Some(id), Ok(goals)) = (self.0.take(), mob_ai::require_goal_control())
+            && goals.target(mob) == Some(id)
+        {
+            goals.set_target(world, mob, None);
+        }
+    }
 }
 
 impl StatefulGoal for Encounter {
@@ -336,6 +657,11 @@ impl StatefulGoal for Encounter {
                     self.pending_screech = Some((locked, delay - 1));
                 }
             }
+            if let Some(now) = world.game_time()
+                && progress_leap(&mut self.leap, world, mob, own, now, ai)
+            {
+                return;
+            }
             if self.active.is_none() {
                 if !self.charged
                     && ((separation > 20.0 && world.random_int(100) == Some(0))
@@ -368,6 +694,29 @@ impl StatefulGoal for Encounter {
                         play(world, mob, sound);
                     }
                 } else {
+                    if let Some(now) = world.game_time()
+                        && own.on_ground
+                    {
+                        let incomplete_route = if now >= self.next_nav_check {
+                            self.next_nav_check =
+                                now + 20 + i64::from(world.random_int(40).unwrap_or(0));
+                            ai.navigation_reaches(mob, other.position, 3.) == Some(false)
+                        } else {
+                            false
+                        };
+                        if (incomplete_route
+                            || (separation > 30. && world.random_int(20) == Some(0)))
+                            && let Some(destination) = pursuit_landing(world, mob, own, other)
+                        {
+                            self.leap = Some(Leap::Preparing {
+                                destination,
+                                since: now,
+                            });
+                            ai.stop(mob);
+                            ai.look_at(mob, destination);
+                            return;
+                        }
+                    }
                     ai.walk_to(mob, other.position, 1.0);
                     return;
                 }
@@ -561,6 +910,15 @@ fn smash(world: World<'_>, ai: mob_ai::MobAi, mob: Entity<'_>, at: [f64; 3], hea
     if struck {
         play(world, mob, "alexscaves:forsaken_grab");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn leap_launch_uses_release_steering_and_nonzero_grounded_impulse() {
+    let launch = launch_velocity([0., 188., 0.], [0.4, 0., 0.], [12., 188., 0.]);
+    assert!((launch[0] - (12. * f64::from(0.155_f32) + 0.08)).abs() < 1e-6);
+    assert!((launch[1] - (f64::from(0.2_f32) + launch[0] * f64::from(0.3_f32))).abs() < 1e-6);
+    assert_eq!(launch[2], 0.);
 }
 
 #[cfg(test)]

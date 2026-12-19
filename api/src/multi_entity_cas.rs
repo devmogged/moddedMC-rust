@@ -37,7 +37,9 @@ pub struct PlayerCellOutput(&'static abi::MultiEntityCasV3);
 pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
 
 #[derive(Clone, Copy)]
-pub struct MenuCellSettlement(&'static abi::MultiEntityCasV5);
+pub struct MenuCellSettlement(
+    unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const abi::MenuCellEdit) -> bool,
+);
 
 #[derive(Clone, Copy)]
 pub struct CellOutput(&'static abi::MultiEntityCasV6);
@@ -131,7 +133,18 @@ impl CellOutput {
 
 pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v5 appends the registered menu settlement operation.
-    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 5) }.map(MenuCellSettlement)
+    unsafe { require_interface::<abi::MultiEntityCasV5>(abi::MULTI_ENTITY_CAS, 5) }
+        .map(|table| MenuCellSettlement(table.compare_menu))
+}
+
+/// Require the distinct v8 capability before replacing legacy result slots with actual
+/// typed catalogue gestures. Cells must belong to this menu module; archives and
+/// dropped items are not accepted. A failed comparison spends nothing; do not retry
+/// the same click through the old result path.
+pub fn require_catalogue_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
+    // SAFETY: v8 appends the named catalogue entry; older tables are never reinterpreted.
+    unsafe { require_interface::<abi::MultiEntityCasV8>(abi::MULTI_ENTITY_CAS, 8) }
+        .map(|table| MenuCellSettlement(table.compare_catalogue_menu))
 }
 
 pub struct MenuEdit<'a> {
@@ -187,7 +200,7 @@ impl MenuCellSettlement {
             selected: edit.selected,
         };
         // SAFETY: all handles, arrays and stack images live through this call.
-        unsafe { (self.0.compare_menu)(world.raw(), player.raw(), &raw const raw) }
+        unsafe { (self.0)(world.raw(), player.raw(), &raw const raw) }
     }
 }
 

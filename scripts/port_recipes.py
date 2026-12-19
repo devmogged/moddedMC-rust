@@ -3,16 +3,18 @@
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import re
 import shutil
 import sys
+import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from port_basin import BASIN_TYPES
+from port_basin import BASIN_TYPES, NEO_FLUID_INPUTS
 from port_bottling import TYPES as BOTTLING_TYPES
 from port_cooking import STATIONS
 from port_conditions import bind, evaluate, mod_list, predicate
@@ -57,7 +59,7 @@ def selected_machine_codec(rules):
 
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy"}
+    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy", "fluid_recipes"}
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
             or "result" in rules and rules["result"] not in ("legacy_wrapped", "fields_f64", "fields_f32")
@@ -80,9 +82,71 @@ def machine_recipe_policy(release, rules):
     found = {value.get("type") for name, (value, _) in release.data.items()
              if name.split("/")[1] == "recipe" and isinstance(value, dict)
              and isinstance(value.get("type"), str) and name not in release.issues}
+    if codec:
+        # These codecs consume the actual merged resource again at every generation. Do not
+        # emit a working-looking next-release adapter for a rule its native reader cannot model.
+        # Per-world tag contents are purposely not evaluated by the offline importer.
+        for name, (value, _) in release.data.items():
+            if (name.split("/")[1] == "recipe" and isinstance(value, dict)
+                    and value.get("type") in kinds and value.keys() & CONDITIONS):
+                try:
+                    bind(predicate(value, live_tags=True), {})
+                except ValueError as error:
+                    raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
     if missing := set(kinds) - found:
         raise ValueError(f"machine recipe family missing in pinned release: {min(missing)}")
     return rules
+
+
+def machine_fluid_resources(release, rules):
+    """Generate source-owned native datapack inputs for the installed basin, spout or burner."""
+    if "fluid_recipes" not in rules:
+        return {}
+    policy = rules["fluid_recipes"]
+    allowed = BASIN_TYPES | {"create:filling", "createaddition:liquid_burning"}
+    if (not isinstance(policy, dict) or not {"namespace", "serializers", "conditions"} <= policy.keys()
+            <= {"namespace", "serializers", "conditions", "exclude_prefix"}
+            or not isinstance(policy["namespace"], str) or not re.fullmatch("[a-z0-9_.-]+", policy["namespace"])
+            or ("exclude_prefix" in policy and not (isinstance(policy["exclude_prefix"], str)
+                and re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*/", policy["exclude_prefix"])))
+            or not isinstance(policy["serializers"], list) or not policy["serializers"]
+            or not all(isinstance(k, str) and k in allowed for k in policy["serializers"])
+            or len(set(policy["serializers"])) != len(policy["serializers"])
+            or policy["conditions"] not in ("unconditional", "preserve")):
+        raise ValueError("expected an exact namespace, supported fluid consumers and loader condition policy")
+    resources, represented = {}, set()
+    namespace, kinds = policy["namespace"], set(policy["serializers"])
+    for name, (value, source) in sorted(release.data.items()):
+        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict):
+            continue
+        kind = value.get("type")
+        if not isinstance(kind, str) or kind not in kinds:
+            continue
+        prefix = policy.get("exclude_prefix")
+        if prefix and name.startswith(f"{namespace}/recipe/{prefix}"):
+            continue  # Reviewed release resources only, never a native lookup filter.
+        conditions = {k: v for k, v in value.items() if k in CONDITIONS}
+        if conditions and policy["conditions"] == "unconditional":
+            continue
+        if conditions:
+            bind(predicate(value, live_tags=True), {})
+        if name in release.issues:
+            raise ValueError(f"{name}: {release.issues[name]}")
+        # Ordinary basin recipes without fluids are not part of this rule.
+        if kind in BASIN_TYPES and not any(isinstance(v, dict) and (
+                v.keys() & {"amount", "fluid", "fluids", "fluidTag"} or isinstance(v.get("type"), str) and v["type"] in NEO_FLUID_INPUTS)
+                for v in value.get("ingredients", [])):
+            continue
+        target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS},
+                               inline_bucket=release.inline_bucket) | conditions
+        # Already-native release inputs need no textual churn. Conversions (for example
+        # an omitted 1,000 mB default) go through the same normalized writer as other recipes.
+        raw = source if target == value else (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
+        resources["resources/data/" + name] = raw
+        represented.add(kind)
+    if missing := kinds - represented:
+        raise ValueError(f"no {namespace} sized-fluid recipes for {min(missing)} in the pinned release")
+    return resources
 
 
 def machine_ingredient_module(mode):
@@ -245,7 +309,32 @@ def machine_envelope_module(codec, family):
     if codec == "create_processing":
         return '''
 #[derive(serde::Deserialize)]
+pub(crate) struct AssemblyDefinition {
+    pub(crate) ingredient: serde_json::Value,
+    pub(crate) transitional_item: ResultStack,
+    #[serde(default = "one")]
+    pub(crate) loops: i32,
+    pub(crate) sequence: Vec<AssemblyStage>,
+    pub(crate) results: Vec<ResultStack>,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AssemblyStage {
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) processing_time: i32,
+    #[serde(flatten)]
+    pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
+    #[serde(flatten)]
+    pub(crate) conditions: moddedmc_recipe_conditions::Fields,
     #[serde(rename = "type")]
     pub(crate) recipe_type: String,
     #[serde(default)]
@@ -295,7 +384,16 @@ pub(crate) struct RecipeEnvelope<'a> {{
 
 impl<'a> RecipeEnvelope<'a> {{
     pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {{
-        (raw.get("type")?.as_str()? == "{family}").then_some(Self {{ raw }})
+        (raw.get("type")?.as_str()? == "{family}"
+            && moddedmc_recipe_conditions::enabled(raw))
+        .then_some(Self {{ raw }})
+    }}
+
+    // Create already matched this processor's registered type; a stage contains its own
+    // processor parameters rather than the outer recipe envelope.
+    pub(crate) fn assembly(stage: &'a serde_json::Value) -> Option<Self> {{
+        let raw = stage.get("parameters")?;
+        raw.is_object().then_some(Self {{ raw }})
     }}
 
     pub(crate) fn energy(&self) -> Option<i32> {{
@@ -317,9 +415,41 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
+        ordinary_input = """|raw, tags| {
+            let mut ids = std::collections::HashSet::new();
+            append_ingredient(raw, tags, &mut ids);
+            Some(ids.into_iter().collect())
+        }""" if codec == "create_processing" else "ingredient_items"
+        template = f"""
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {{
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        {ordinary_input},
+        |source, stacks| {{
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        }},
+        moddedmc_processing_results::predicate_component,
+    )
+}}
+
+pub(crate) fn result_template(
+    id: &str,
+    components: Option<&serde_json::Value>,
+) -> Option<moddedmc_processing_results::ItemTemplate> {{
+    moddedmc_processing_results::item_template(id, components)
+}}
+"""
         return (machine_ingredient_module(ingredient)
                 + machine_result_module(result)
                 + machine_envelope_module(codec, family)
+                + template
                 + """
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
 pub(crate) fn roll_processing_count(
@@ -377,9 +507,30 @@ pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
 {machine_codec_module(rules)}""".encode()
 
 
-def stage_dependencies(paths, directory, package):
+def check_dependency_pin(path, expected_sha256):
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != expected_sha256:
+            raise ValueError(f"{path.stem}: staged native package differs from the expected SHA-256")
+
+
+def copy_dependency(path, staged, expected_sha256=None):
+    if expected_sha256 is None:
+        shutil.copyfile(path, staged)
+        return
+    # Hash what we copied, not the upstream pathname. A failed copy or pin
+    # must never create a loadable entry in the trial's mods directory.
+    with tempfile.TemporaryDirectory(prefix=".pin-", dir=staged.parent.parent) as tmp:
+        copy = Path(tmp) / staged.name
+        shutil.copyfile(path, copy)
+        check_dependency_pin(copy, expected_sha256)
+        native_manifest(copy)
+        copy.replace(staged)
+
+
+def stage_dependencies(paths, directory, package, *, native_pins=None):
     """Only explicitly supplied native packages may join the generated package."""
     dependencies = {}
+    native_pins = native_pins or {}
     mods = directory / "mods"
     mods.mkdir()
     for path in paths:
@@ -387,10 +538,12 @@ def stage_dependencies(paths, directory, package):
         if path.suffix != ".mmc" or name in dependencies or name == package:
             raise ValueError(f"expected a distinct .mmc dependency, got {path}")
         staged = mods / path.name
-        shutil.copyfile(path, staged)
+        copy_dependency(path, staged, native_pins.get(name))
         dependency = Release(staged)
         native_manifest(staged)
         dependencies[name] = dependency
+    if missing := native_pins.keys() - dependencies.keys():
+        raise ValueError("missing staged native provider: " + ", ".join(sorted(missing)))
     return dependencies
 
 

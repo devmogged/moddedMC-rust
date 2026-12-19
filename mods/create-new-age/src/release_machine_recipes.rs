@@ -66,7 +66,16 @@ pub(crate) struct RecipeEnvelope<'a> {
 
 impl<'a> RecipeEnvelope<'a> {
     pub(crate) fn decode(raw: &'a serde_json::Value) -> Option<Self> {
-        (raw.get("type")?.as_str()? == "create_new_age:energising").then_some(Self { raw })
+        (raw.get("type")?.as_str()? == "create_new_age:energising"
+            && moddedmc_recipe_conditions::enabled(raw))
+        .then_some(Self { raw })
+    }
+
+    // Create already matched this processor's registered type; a stage contains its own
+    // processor parameters rather than the outer recipe envelope.
+    pub(crate) fn assembly(stage: &'a serde_json::Value) -> Option<Self> {
+        let raw = stage.get("parameters")?;
+        raw.is_object().then_some(Self { raw })
     }
 
     pub(crate) fn energy(&self) -> Option<i32> {
@@ -84,6 +93,31 @@ impl<'a> RecipeEnvelope<'a> {
         let results = self.raw.get("results")?.as_array()?.as_slice();
         moddedmc_api::resources::bounded_recipe_results(results, 4)
     }
+}
+
+pub(crate) fn recipe_input(
+    raw: &serde_json::Value,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {
+    moddedmc_processing_ingredients::RecipeInput::compile(
+        raw,
+        tags,
+        ingredient_items,
+        |source, stacks| {
+            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
+            stack.insert("count".into(), fastnbt::Value::Int(1));
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+        },
+        moddedmc_processing_results::predicate_component,
+    )
+}
+
+pub(crate) fn result_template(
+    id: &str,
+    components: Option<&serde_json::Value>,
+) -> Option<moddedmc_processing_results::ItemTemplate> {
+    moddedmc_processing_results::item_template(id, components)
 }
 
 // Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.

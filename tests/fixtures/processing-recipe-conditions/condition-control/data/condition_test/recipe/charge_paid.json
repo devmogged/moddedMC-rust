@@ -1,0 +1,21 @@
+{
+  "type": "createaddition:charging",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create_new_age"
+    }
+  ],
+  "ingredients": [
+    {
+      "item": "minecraft:recovery_compass"
+    }
+  ],
+  "energy": 100,
+  "max_charge_rate": 50,
+  "results": [
+    {
+      "id": "minecraft:quartz"
+    }
+  ]
+}

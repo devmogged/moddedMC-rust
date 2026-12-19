@@ -13,6 +13,15 @@ client wait_resource_pack
 client wait_chunks
 client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
 cmd gamemode survival TestClient
+# Without optional upstream preview art, the stock client must still bake and draw the preview.
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:sleeping_bag_preview
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:sleeping_bag_preview",count:1}]
+expect ^Test passed$
+client open_screen {"screen":"inventory"}
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"sleeping-bag-preview-fallback"}
+client assert_no_render_errors
+client-step 8 close_screen
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
 client hotbar_select {"slot":0}

@@ -538,7 +538,7 @@ pub(super) fn relocate(
     train.derailed = false;
     train.stopped_at = dock;
     if let Some(schedule) = &mut train.schedule {
-        schedule.clear_reservations();
+        schedule.interrupt_navigation();
     }
     Some(())
 }

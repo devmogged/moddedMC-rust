@@ -142,8 +142,22 @@ def impact(row, old, methods):
         if cause[chain[-1]] is not None:
             result["truncated"] = True
         affected.append(result)
-    checks = [row.get("actions", {}).get(item["handler"], {}) for item in affected]
+    current = {key(hook) for hook in row["hooks"]}
+    stale = {reason.partition(": ")[0] for reason in row.get("stale", ())}
+    checks, skipped = [], []
+    for item in affected:
+        handler = item["handler"]
+        action = row.get("actions", {}).get(handler, {})
+        if not (action.get("scenarios") or action.get("client")):
+            continue
+        reason = ("handler no longer present" if handler not in current
+                  else "stale binding" if handler in stale else None)
+        if reason:
+            skipped.append(dict(handler=handler, reason=reason))
+        else:
+            checks.append(action)
     return dict(handlers=affected, scenarios=sorted({s for a in checks for s in a.get("scenarios", [])}),
                 client=sorted({s for a in checks for s in a.get("client", [])}),
+                skipped_checks=skipped,
                 warnings=sorted(set(old["review"] + row["review"])),
                 nested=sorted(set(old["nested"] + row["nested"])))

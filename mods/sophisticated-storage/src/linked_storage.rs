@@ -38,6 +38,10 @@ const PAIRED: &str = "sophisticatedstorage:paired_bank";
 const SIDE: &str = "sophisticatedstorage:paired_bank_side";
 const PORTABLE: &str = "pumpkin:portable_block_entity";
 const RELOCATE_ATTEMPTS: u8 = 8;
+// An old bound Linker checks endpoint dimension before it pays, without
+// opening Data. Its legacy check must not enroll another shell in a wide bank.
+// '!' cannot begin a Minecraft dimension; this prefix is archive-wire only.
+const WIDE_DIM: &str = "!ssw1!";
 
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -108,9 +112,36 @@ enum Gesture {
     Limited(crate::limited::FrontGesture),
 }
 
+/// The delayed gesture belongs to the exact pair and archive membership seen
+/// on click. Removing and re-placing the other half cannot redirect a purchase.
+#[derive(PartialEq, Eq)]
+pub(crate) struct TierTarget {
+    position: Pos,
+    primary: u64,
+    other: Option<(Pos, u64)>,
+    bank: u64,
+    member: u64,
+}
+
+impl TierTarget {
+    pub(crate) fn from(container: &Container) -> Option<Self> {
+        let bank = container.shared_bank()?;
+        Some(Self {
+            position: container.position,
+            primary: container.snapshot.incarnation,
+            other: container
+                .other
+                .as_ref()
+                .map(|(pos, cell)| (*pos, cell.incarnation)),
+            bank: bank.id,
+            member: bank.member,
+        })
+    }
+}
+
 struct Request {
     gesture: Gesture,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -171,7 +202,7 @@ impl Endpoint {
         world.dimension_id() == Some(self.dimension.as_str()) && self.positions().any(|p| p == pos)
     }
 
-    fn decode(value: &Value) -> Option<Self> {
+    fn decode(value: &Value, wide: bool) -> Option<Self> {
         let Value::Compound(fields) = value else {
             return None;
         };
@@ -182,7 +213,11 @@ impl Endpoint {
             return None;
         };
         Some(Self {
-            dimension: dimension.clone(),
+            dimension: if wide {
+                dimension.strip_prefix(WIDE_DIM)?.to_owned()
+            } else {
+                dimension.clone()
+            },
             position: position.as_ref().try_into().ok()?,
             partner: match fields.get("Partner") {
                 None => None,
@@ -192,10 +227,15 @@ impl Endpoint {
         })
     }
 
-    fn encode(&self) -> Value {
+    fn encode(&self, wide: bool) -> Value {
+        let dimension = if wide {
+            format!("{WIDE_DIM}{}", self.dimension)
+        } else {
+            self.dimension.clone()
+        };
         let position = IntArray::new(self.position.to_vec());
         let mut fields = Compound::from([
-            ("Dimension".into(), Value::String(self.dimension.clone())),
+            ("Dimension".into(), Value::String(dimension)),
             ("Position".into(), Value::IntArray(position)),
         ]);
         if let Some(other) = self.partner {
@@ -248,7 +288,7 @@ struct HeldPayment {
 
 impl Bank {
     fn inventory(&self) -> Option<Inventory> {
-        Inventory::read_storage(&self.data, self.profile)
+        Inventory::read_bank(&self.data, self.profile)
     }
 }
 
@@ -273,7 +313,8 @@ impl Archive {
             let Value::ByteArray(data) = fields.get("Data")? else {
                 return None;
             };
-            let data = data.iter().map(|&byte| byte as u8).collect();
+            let data: Vec<_> = data.iter().map(|&byte| byte as u8).collect();
+            let (_, wide) = crate::inventory::bank_payload(&data);
             let Value::List(endpoints) = fields.get("Endpoints")? else {
                 return None;
             };
@@ -285,7 +326,7 @@ impl Archive {
                 let member = read_id(fields.get("Member")?)?;
                 if member > next
                     || members
-                        .insert(member, Endpoint::decode(endpoint)?)
+                        .insert(member, Endpoint::decode(endpoint, wide)?)
                         .is_some()
                 {
                     return None;
@@ -315,7 +356,7 @@ impl Archive {
             let id = i64::try_from(id).ok()?;
             let data = ByteArray::new(bank.data.iter().map(|&byte| byte as i8).collect());
                 let endpoints = bank.endpoints.iter().map(|(&id, endpoint)| {
-                    let mut endpoint = endpoint.encode();
+                    let mut endpoint = endpoint.encode(crate::inventory::bank_payload(&bank.data).1);
                     let Value::Compound(fields) = &mut endpoint else { return None };
                     fields.insert("Member".into(), Value::Long(i64::try_from(id).ok()?));
                     Some(endpoint)
@@ -541,11 +582,69 @@ impl SharedBank {
     }
 
     pub(crate) fn data(&self) -> &[u8] {
-        &self.bank().data
+        crate::inventory::bank_payload(&self.bank().data).0
     }
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
         self.bank().inventory()
+    }
+
+    /// A Storage Tool edits the actual endpoint, not a copy of the shared cargo.
+    /// Require the same contents used for limited-slot memory and both original
+    /// cells. Another distinct Controller member may already have edited its flags.
+    pub(crate) fn edit_shells(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        primary: &[u8],
+        side: Option<&[u8]>,
+        controller: Option<(Pos, &EntitySnapshot)>,
+    ) -> Option<bool> {
+        let key = *KEY.get()?;
+        let latest = SAVED.get()?.read(&world, key)?;
+        let mut archive = Archive::decode(&latest)?;
+        let current = archive.banks.get(&self.id)?;
+        if current.data != self.bank().data
+            || current.endpoints.get(&self.member)? != self.bank().endpoints.get(&self.member)?
+        {
+            return None;
+        }
+        // The archive CAS requires a changed revision. Its contents and endpoint
+        // ownership do not change; no bank Items may be written into either shell.
+        archive.allocate()?;
+        let after = archive.encode()?;
+        let mut cells = vec![multi_entity_cas::Participant {
+            position: container.position,
+            expected: &container.snapshot,
+            replacement: primary,
+        }];
+        match (&container.other, side) {
+            (Some((position, expected)), Some(replacement)) => {
+                cells.push(multi_entity_cas::Participant {
+                    position: *position,
+                    expected,
+                    replacement,
+                });
+            }
+            (None, None) => {}
+            _ => return None,
+        }
+        if let Some((position, expected)) = controller {
+            cells.push(multi_entity_cas::Participant {
+                position,
+                expected,
+                replacement: &expected.nbt,
+            });
+        }
+        Some(multi_entity_cas::require_archive().ok()?.compare_archive(
+            world,
+            &cells,
+            OutputArchive {
+                key,
+                expected: Some(&latest),
+                replacement: &after,
+            },
+        ))
     }
 
     pub(crate) fn commit(
@@ -670,11 +769,12 @@ impl SharedBank {
         }
         let upgrades_changed = current.entity_data().get("UpgradeItems")
             != inventory.entity_data().get("UpgradeItems");
-        let saved = inventory.encode()?;
+        crate::locking::copy_shell_settings(current.entity_data(), inventory.entity_data_mut());
+        let saved = inventory.encode_bank(self.profile())?;
         let mut archive = self.archive.clone();
         let bank = archive.banks.get_mut(&self.id)?;
-        if fastnbt::from_bytes::<Compound>(&bank.data).ok()?
-            == fastnbt::from_bytes::<Compound>(&saved).ok()?
+        if fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&bank.data).0).ok()?
+            == fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&saved).0).ok()?
         {
             return Some(false);
         }
@@ -893,14 +993,22 @@ fn enqueue(
     gesture: Gesture,
     raw: Vec<u8>,
 ) -> Option<()> {
-    queue(event, snapshot, gesture, raw, Vec::new())
+    let targets = if matches!(gesture, Gesture::Tier) {
+        vec![TierTarget::from(&Container::load(
+            event.world,
+            event.position,
+        )?)?]
+    } else {
+        Vec::new()
+    };
+    queue(event, snapshot, gesture, raw, targets)
 }
 
 pub(crate) fn queue_controller(
     event: &UseBlock<'_>,
     clicked: &EntitySnapshot,
     raw: Vec<u8>,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
 ) -> Option<()> {
     queue(event, clicked, Gesture::ControllerTier, raw, linked_targets)
 }
@@ -910,7 +1018,7 @@ fn queue(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<(Pos, u64)>,
+    linked_targets: Vec<TierTarget>,
 ) -> Option<()> {
     let actor = event.player?;
     if !actor.may_build() || !in_reach(actor, event.position) {
@@ -1092,17 +1200,15 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             return None;
         }
         let reachable = crate::controller::network(world, position, &clicked.nbt);
-        for (pos, expected) in linked_targets {
+        for target in linked_targets {
+            let pos = target.position;
             if !reachable.contains(&pos) {
                 continue;
             }
             let Some(container) = Container::load(world, pos) else {
                 continue;
             };
-            if container.position != pos
-                || container.snapshot.incarnation != expected
-                || container.other.is_some()
-                || crate::double_chests::is_double(container.snapshot.state)
+            if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
                 || crate::compression::blocks_fallback(&container.snapshot.nbt)
                 || tiers::has_viewer(world, &container)
@@ -1135,7 +1241,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         || clicked.incarnation != incarnation
         || compatibility(container.storage).is_none()
         || crate::compression::blocks_fallback(&container.snapshot.nbt)
-        || (container.other.is_some() && !matches!(gesture, Gesture::Linker))
+        || (container.other.is_some() && !matches!(gesture, Gesture::Linker | Gesture::Tier))
     {
         return None;
     }
@@ -1160,6 +1266,9 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         return None;
     }
     if matches!(gesture, Gesture::Tier) {
+        if linked_targets.first() != Some(&TierTarget::from(&container)?) {
+            return None;
+        }
         return grow(
             world,
             actor,
@@ -1209,21 +1318,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             mark
         }
         (Linker::Blank, None) => {
-            let saved = if other.is_some() {
-                let mut canonical = container.inventory()?;
-                let count = canonical.capacity();
-                if count > crate::upgrade_slots::MAX_INVENTORY {
-                    return None;
-                }
-                crate::upgrade_slots::save_inventory(
-                    container.storage,
-                    canonical.entity_data_mut(),
-                    count,
-                );
-                canonical.encode()?
-            } else {
-                container.snapshot.nbt.clone()
-            };
+            let mut canonical = container.inventory()?;
+            let count = canonical.capacity();
+            crate::upgrade_slots::save_inventory(
+                container.storage,
+                canonical.entity_data_mut(),
+                count,
+            );
+            let saved = canonical.encode_bank(container.storage)?;
             archive.add(container.storage, saved, endpoint)?
         }
         (Linker::Bank(id), None) => {
@@ -1363,57 +1465,116 @@ fn grow(
     if !matches!(mode, 0 | 1) {
         return None;
     }
-    let next_hand = tiers::paid_hand(hand.raw, hand.stack, 1, mode == 1)?;
+    let paired = container.other.is_some();
+    if paired != crate::double_chests::is_double(cell.state)
+        || bank.bank().endpoints.get(&bank.member)?
+            != &Endpoint::at(world, position)?.paired(container.other.as_ref().map(|(pos, _)| *pos))
+        || tiers::has_viewer(world, container)
+    {
+        return None;
+    }
+    let cells = 1 + usize::from(paired);
+    let next_hand = tiers::paid_hand(hand.raw, hand.stack, cells as i32, mode == 1)?;
     let destination = tiers::upgrade_state(cell.state, current, next)?;
 
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
     let mut canonical = bank.inventory()?;
-    tiers::resize_inventory(&mut canonical, current, next, 1)?;
+    let per_cell = tiers::resize_inventory(&mut canonical, current, next, cells)?;
+    // The bank has one contiguous slot space, while each body retains only its
+    // local profile. Never reopen a truncated bank under a saved one-cell width.
+    let total = per_cell.checked_mul(cells)?;
+    crate::upgrade_slots::save_inventory(next, canonical.entity_data_mut(), total);
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;
-    stored.data = canonical.encode_at(next.id, position)?;
+    canonical.set_location(next.id, position);
+    stored.data = canonical.encode_bank(next)?;
     let replacement = archive.encode()?;
 
-    let mut physical = Inventory::read_storage(&cell.nbt, current)?;
-    if physical.occupied().next().is_some()
-        || !crate::stack_upgrades::installed(physical.entity_data()).is_empty()
-    {
-        return None;
+    let shell = |position, snapshot: &EntitySnapshot| -> Option<Vec<u8>> {
+        let mut physical = Inventory::read_storage(&snapshot.nbt, current)?;
+        if physical.occupied().next().is_some()
+            || !crate::stack_upgrades::installed(physical.entity_data()).is_empty()
+        {
+            return None;
+        }
+        tiers::resize_inventory(&mut physical, current, next, 1)?;
+        physical.encode_at(next.id, position)
+    };
+    let primary = shell(position, cell)?;
+    let slots = [SlotEdit {
+        slot: u32::from(hand.slot),
+        expected: hand.raw,
+        replacement: &next_hand,
+    }];
+    let key = *KEY.get()?;
+    if let Some((other, side)) = &container.other {
+        if actor.player_selected_slot()? != u32::from(hand.selected) {
+            return None;
+        }
+        let tail = shell(*other, side)?;
+        multi_entity_cas::require_player_replacement()
+            .ok()?
+            .replace(
+                world,
+                actor,
+                &slots,
+                &[
+                    moddedmc_api::block_output::CellEdit {
+                        position,
+                        state: cell.state,
+                        incarnation: cell.incarnation,
+                        expected: Some(&cell.nbt),
+                        replacement_state: destination,
+                        replacement: Some(&primary),
+                    },
+                    moddedmc_api::block_output::CellEdit {
+                        position: *other,
+                        state: side.state,
+                        incarnation: side.incarnation,
+                        expected: Some(&side.nbt),
+                        replacement_state: tiers::upgrade_state(side.state, current, next)?,
+                        replacement: Some(&tail),
+                    },
+                ],
+                Some(OutputArchive {
+                    key,
+                    expected: Some(&bank.before),
+                    replacement: &replacement,
+                }),
+            )
+            .then_some(())?;
+        world.update_comparator_output(*other);
+        crate::hopper_upgrades::changed(world, *other);
+        crate::tier_visual::refresh(world, *other);
+    } else {
+        player_transactions::require_archive_cell_transfers()
+            .ok()?
+            .compare(
+                world,
+                actor,
+                ArchiveEdit {
+                    key,
+                    expected: Some(&bank.before),
+                    replacement: &replacement,
+                    slots: &slots,
+                    selected: Some(hand.selected),
+                    selected_after: None,
+                    cursor: None,
+                    item: None,
+                },
+                CellEdit {
+                    position,
+                    state: cell.state,
+                    incarnation: cell.incarnation,
+                    expected: Some(&cell.nbt),
+                    replacement_state: destination,
+                    replacement: Some(&primary),
+                },
+            )
+            .then_some(())?;
     }
-    tiers::resize_inventory(&mut physical, current, next, 1)?;
-    let physical = physical.encode_at(next.id, position)?;
-    player_transactions::require_archive_cell_transfers()
-        .ok()?
-        .compare(
-            world,
-            actor,
-            ArchiveEdit {
-                key: *KEY.get()?,
-                expected: Some(&bank.before),
-                replacement: &replacement,
-                slots: &[SlotEdit {
-                    slot: u32::from(hand.slot),
-                    expected: hand.raw,
-                    replacement: &next_hand,
-                }],
-                selected: Some(hand.selected),
-                selected_after: None,
-                cursor: None,
-                item: None,
-            },
-            CellEdit {
-                position,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: Some(&cell.nbt),
-                replacement_state: destination,
-                replacement: Some(&physical),
-            },
-        )
-        .then_some(())?;
-
     world.update_comparator_output(position);
     crate::hopper_upgrades::changed(world, position);
     crate::tier_visual::refresh(world, position);

@@ -167,8 +167,138 @@ def constructor_width(methods, rule):
     return width
 
 
+BASE_SCROLL = "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour"
+KINETIC_SCROLL = "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour"
+
+
+def scroll_spec(methods, rule):
+    """Bind only a constructed, configured and installed behaviour, never just a NEW or label."""
+    owner, member, behaviour = (rule[k] for k in ("owner", "field", "behaviour"))
+    method = methods.get((owner, "addBehaviours", "(Ljava/util/List;)V"), [])
+    writes = {op[1:] for op in method if op[:3] == ("PUTFIELD", owner, member)}
+    if len(writes) != 1 or next(iter(writes))[2] not in {"L"+behaviour+";", "L"+BASE_SCROLL+";"}:
+        raise ValueError(f"{owner}.{member}: incompatible assigned field type")
+    field = writes.pop()
+    get = ("GETFIELD", *field)
+    put = ("PUTFIELD", *field)
+    def one(seq, op):
+        if seq.count(op) != 1:
+            raise ValueError(f"{owner}.{member}: expected one {op}")
+        return seq.index(op)
+    start, end = one(method, ("NEW", behaviour)), one(method, put)
+    component = "net/minecraft/network/chat/Component"
+    smart = "com/simibubi/create/foundation/blockEntity/SmartBlockEntity"
+    transform = BASE_SCROLL.split("/scrollValue/")[0] + "/ValueBoxTransform"
+    signature = f"(L{component};L{smart};L{transform};)V"
+    translated = [("STRING", rule["title"]), ("INT", "0"), ("ARRAY", "java/lang/Object"),
+                  ("INVOKESTATIC", "com/simibubi/create/foundation/utility/CreateLang", "translateDirect",
+                   "(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;")]
+    if (end <= start or method[end-1] != ("INVOKESPECIAL", behaviour, "<init>", signature)
+            or not any(method[i:i+len(translated)] == translated for i in range(start,end))):
+        raise ValueError(f"{owner}: unidentified behaviour construction")
+    n = one([tuple(method[i:i+3]) for i in range(len(method))],
+            (get, ("INVOKEINTERFACE", "java/util/List", "add", "(Ljava/lang/Object;)Z"), ("POP",)))
+    if n <= end or get in method[n+1:] or method[n-2:n] != [("LOAD", "1"), ("LOAD", "0")]:
+        raise ValueError(f"{owner}: behaviour is not installed in supplied list")
+    spans = []
+    for i in range(end+1, n):
+        if method[i] == get:
+            j = i + 1
+            while j < n and method[j][0] not in ("POP", "PUTFIELD"):
+                j += 1
+            spans.append(method[i+1:j+1])
+    default = None
+    wrench = False
+    bounds = None
+    for span in spans:
+        terminal = span[-1]
+        if terminal[0] == "PUTFIELD" and terminal[1] in (behaviour, BASE_SCROLL) and terminal[2:] == ("value", "I"):
+            value = span[:-1]
+            if len(value) == 2 and value[0] == ("LOAD","0") and value[1][:2] == ("INVOKEVIRTUAL",owner) and value[1][3] == "()I":
+                body = methods.get((owner, value[1][2], "()I"), [])
+                if len(body) == 3 and body[0] == ("INSTANCE",) and body[-1] == ("IRETURN",):
+                    value = body[1:2]
+            if len(value) != 1 or value[0][0] != "INT" or default is not None:
+                raise ValueError(f"{owner}: unknown or repeated initial value")
+            default = int(value[0][1])
+        elif len(span) >= 2 and terminal == ("POP",) and span[-2][0] == "INVOKEVIRTUAL" and span[-2][1] in (BASE_SCROLL, behaviour):
+            name, args = span[-2][2], span[:-2]
+            if name == "requiresWrench" and not args and not wrench:
+                wrench = True
+            elif name == "withCallback" and len(args) == 2 and args[0] == ("LOAD","0") and args[1][0] == "LAMBDA":
+                pass  # the port owns this callback; it is not generated.
+            elif name == "between" and bounds is None and span[-2][3].startswith("(II)"):
+                bounds = args
+            else:
+                raise ValueError(f"{owner}: unsupported scroll operation {name}")
+        else:
+            raise ValueError(f"{owner}: unsupported configured scroll behaviour")
+    if default is None:
+        raise ValueError(f"{owner}: missing initial value")
+    limit = rule["limit"]
+    if type(limit) is int:
+        if (len(bounds or []) != 3 or bounds[0][0] != "LOAD" or bounds[2] != bounds[0]
+                or bounds[1] != ("INEG",) or method.count(("STORE", bounds[0][1])) != 1
+                or method[method.index(("STORE", bounds[0][1]))-1] != ("INT", str(limit))):
+            raise ValueError(f"{owner}: changed literal signed bounds")
+    elif isinstance(limit, list):
+        root, member = limit
+        box = "net/neoforged/neoforge/common/ModConfigSpec$IntValue"
+        get_limit = [("GETSTATIC",root,member,"L"+box+";"),("INVOKEVIRTUAL",box,"get","()Ljava/lang/Object;"),
+                     ("CHECKCAST","java/lang/Integer"),("INVOKEVIRTUAL","java/lang/Integer","intValue","()I")]
+        expected = (get_limit+[("INEG",)] if behaviour == KINETIC_SCROLL else [("INT","0")])+get_limit
+        if bounds != expected:
+            raise ValueError(f"{owner}: unknown or asymmetric setting bounds")
+    elif limit != "owner" or bounds is not None or behaviour in (BASE_SCROLL, KINETIC_SCROLL):
+        raise ValueError(f"{owner}: expected an owner-updated board")
+    if behaviour in (BASE_SCROLL, KINETIC_SCROLL):
+        signed = behaviour == KINETIC_SCROLL
+        key, board = ("Speed", 256) if signed else ("Settings", None)
+    else:
+        # A custom provider is not automatically equivalent to the Create kinetic class.
+        read = next((body for (cls, name, _),body in methods.items() if cls==behaviour and name=="getValueSettings"),[])
+        simple = [op[0] for op in read]
+        if (simple != ["INSTANCE","NEW","DUP","LOAD","GETFIELD","IFGE","INT","GOTO","INT","LOAD",
+                       "GETFIELD","INVOKESTATIC","INVOKESPECIAL","ARETURN"]
+                or read[6:9:2] != [("INT","0"),("INT","1")]
+                or read[4] != ("GETFIELD",behaviour,"value","I") or read[10] != read[4]
+                or read[11] != ("INVOKESTATIC","java/lang/Math","abs","(I)I")):
+            raise ValueError(f"{owner}: not the released signed custom provider")
+        keys = methods.get((behaviour,"getClipboardKey","()Ljava/lang/String;"), [])
+        if len(keys)!=3 or keys[1][0]!="STRING" or keys[2]!=("ARETURN",):
+            raise ValueError(f"{owner}: unsupported clipboard key")
+        make = next((body for (cls,name,_),body in methods.items() if cls==behaviour and name=="createBoard"),[])
+        select = next((body for (cls,name,_),body in methods.items() if cls==behaviour and name=="setValueSettings"),[])
+        maximum = ("GETFIELD", behaviour, "max", "I")
+        board_tail = [("LOAD","0"), maximum, ("LOAD","0"), maximum, ("INT","8"), ("IDIV",)]
+        settings = BASE_SCROLL.split("/scrollValue/")[0] + "/ValueSettingsBehaviour$ValueSettings"
+        setter = [("LOAD","0"), ("LOAD","2"), ("INVOKEVIRTUAL",settings,"row","()I"), ("IFNE","20"),
+                  ("LOAD","4"), ("INEG",), ("GOTO","21"), ("LOAD","4"),
+                  ("INVOKEVIRTUAL",behaviour,"setValue","(I)V"), ("RETURN",)]
+        if (not any(make[j:j+len(board_tail)] == board_tail for j in range(len(make)))
+                or select[:6] != [("INSTANCE",),("INT","1"),("LOAD","2"),
+                                  ("INVOKEVIRTUAL",settings,"value","()I"),
+                                  ("INVOKESTATIC","java/lang/Math","max","(II)I"),("STORE","4")]
+                or select[-len(setter):] != setter):
+            raise ValueError(f"{owner}: custom setter or range is not supported")
+        # The tier remains owner-resolved, but both bounds must come from the
+        # same variant getter; an offset, fixed minimum or asymmetric cap is not equivalent.
+        tick = methods.get((owner,"tick","()V"), [])
+        update = [i for i,op in enumerate(tick) if op == ("INVOKEVIRTUAL",behaviour,"betweenValidated","(II)V")]
+        if len(update)!=1 or update[0]<10:
+            raise ValueError(f"{owner}: missing live variant bounds")
+        window=tick[update[0]-10:update[0]]
+        if (window[0]!=get or window[1]!=("LOAD","0") or window[2][:2]!=("GETFIELD",owner)
+                or window[3][0]!="INVOKEINTERFACE" or window[3][-1]!="()F"
+                or window[4:7]!=[("FNEG",),("F2I",),("LOAD","0")]
+                or window[7:9]!=window[2:4] or window[9]!=("F2I",)):
+            raise ValueError(f"{owner}: unsupported dynamic signed bounds")
+        key, board, signed = keys[1][1], None, True
+    return dict(default=default, wrench=wrench, signed=signed, key=key, board=board, limit=limit)
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
@@ -184,7 +314,21 @@ def select(jar, policy, expected=None):
             owners.append(rule["widget"])
     nested = tuple(rule["menu"] + "$" for rule in menus.values())
     textures = {}
-    names = list(fixed)
+    boards = policy.get("scroll_boards", {})
+    if not isinstance(boards, dict):
+        raise ValueError("expected named scroll provider rules")
+    for rule in boards.values():
+        if (not isinstance(rule, dict) or rule.keys() != {"owner","field","behaviour","limit","title"}
+                or not all(isinstance(rule[k],str) and rule[k] for k in ("owner","field","behaviour","title"))
+                or not re.fullmatch(r"[a-zA-Z_$][\w$]*",rule["field"])
+                or not (type(rule["limit"]) is int or rule["limit"]=="owner" or
+                        isinstance(rule["limit"],list) and len(rule["limit"])==2 and
+                        all(isinstance(v,str) and v for v in rule["limit"]))):
+            raise ValueError("expected a named scroll field, behaviour and source limit")
+        owners.append(rule["owner"])
+        if rule["behaviour"] not in (BASE_SCROLL, KINETIC_SCROLL):
+            owners.append(rule["behaviour"])
+    names = list(fixed) + list(boards)
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
     owners.extend(row[0] for rule in widths.values() for row in rule["methods"])
@@ -262,6 +406,8 @@ def select(jar, policy, expected=None):
         sizes["ICON_ATLAS"] = list(atlas)
         hashes[atlas_name] = release.hashes["assets", atlas_name]
     result = dict(sizes=sizes, watched=hashes)
+    if boards:
+        result["scroll_boards"] = {name: scroll_spec(methods, rule) for name,rule in sorted(boards.items())}
     if widths:
         result["constructor_widths"] = {
             key: constructor_width(methods, rule) for key, rule in sorted(widths.items())
@@ -278,6 +424,8 @@ def select(jar, policy, expected=None):
 
 
 def check_update(old, new):
+    if old.get("scroll_boards") != new.get("scroll_boards"):
+        raise ValueError("review changed range, default, wrench or clipboard behaviour")
     if old.get("constructor_widths") != new.get("constructor_widths"):
         raise ValueError("review changed constructor width before migrating inventories")
     if old.get("handlers") != new.get("handlers"):
@@ -292,6 +440,14 @@ def check_update(old, new):
 
 def module(chosen):
     lines = ["// Generated by scripts/port_layouts.py from reviewed release screens."]
+    if chosen.get("scroll_boards"):
+        lines.append("use moddedmc_api::services::create_value_settings::ScrollBoard;")
+    for name, row in sorted(chosen.get("scroll_boards", {}).items()):
+        args = (json.dumps(row["key"]),str(row["default"]),str(row["wrench"]).lower(),
+                str(row["signed"]).lower(),"None" if row["board"] is None else f'Some({row["board"]})')
+        init = "ScrollBoard::new(" + ", ".join(args) + ");"
+        decl = f"pub(crate) const {name}: ScrollBoard ="
+        lines.append(decl + (" " if len(decl)+len(init)<100 else "\n    ") + init)
     for name, dims in sorted(chosen["sizes"].items()):
         lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
     for name, handler in sorted(chosen.get("handlers", {}).items()):

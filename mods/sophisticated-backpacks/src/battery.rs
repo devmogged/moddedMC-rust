@@ -297,18 +297,7 @@ pub(super) fn tick(world: World<'_>) {
         })
         .unwrap_or_default();
     for ctx in contexts {
-        if !host
-            .entities
-            .with_entity(world, ctx.owner.entity, |e| {
-                ctx.owner.matches(e)
-                    && authorized_context(world, e, ctx)
-                    && (ctx.placed.is_some() || {
-                        let (id, tier) = ctx.root();
-                        nerfs::active_carrier(world, e, id, tier)
-                    })
-            })
-            .unwrap_or(false)
-        {
+        if !resource_view_live(world, host, ctx) {
             continue;
         }
         let Some(slot) = index(ctx.page) else {

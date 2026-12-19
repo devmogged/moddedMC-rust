@@ -179,7 +179,7 @@ pub(crate) fn start_resource(
     let mut created = task::Task::new(&repository, plan);
     if !crate::fluid_processing::supports(&created) {
         return Err(
-            "This fluid request needs one external pattern or a supported two-stage fluid chain",
+            "This fluid request needs one external pattern or a linear chain of exact item or fluid intermediates",
         );
     }
     created.id = autocrafting::new_task_id();

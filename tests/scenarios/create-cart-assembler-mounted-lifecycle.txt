@@ -1,0 +1,23 @@
+# Powered regular Cart Assembler picks up a real slime-backed Survival structure.
+# An ordinary native rail at the same elevation proves the two carts can move.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 \bcart_mount_restored_cold$ && execute if block 2571 103 2570 minecraft:air if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] if entity @e[type=minecraft:block_display,x=2574.5,y=102,z=2570,dx=2,dy=2,dz=1] run say cart_mount_restored_cold
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2574.5,y=102,z=2570,dx=2,dy=2,dz=1]
+# Start ordinary movement again. The second unpowered shell must demount the
+# exact stored arrangement without recreating a source or another item stack.
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+await-cmd 12 \bcart_demounted_exact_paid_payload$ && execute if block 2578 102 2570 minecraft:stone if block 2578 103 2570 minecraft:air if block 2581 102 2570 minecraft:slime_block if block 2581 103 2570 minecraft:barrel[facing=up,open=false] if data block 2581 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2571 103 2570 minecraft:air run say cart_demounted_exact_paid_payload
+await-cmd 8 \bcart_no_live_duplicate$ && execute unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2570,dx=14,dy=2,dz=1] unless entity @e[type=minecraft:item,x=2571,y=101,z=2570,dx=14,dy=4,dz=1,nbt={Item:{id:"minecraft:copper_ingot"}}] run say cart_no_live_duplicate
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

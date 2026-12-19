@@ -21,23 +21,11 @@ struct Output {
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
         let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
-        let id = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        if id == "minecraft:air" {
-            return None;
-        }
         // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
         if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
             return None;
         }
-        let mut stack = HashMap::from([("id".into(), Nbt::String(id))]);
-        if let Some(patch) = result.get("components") {
-            patch.as_object()?;
-            stack.insert("components".into(), json_nbt(patch)?);
-        }
+        let stack = crate::release_machine_recipes::result_template(id, result.get("components"))?;
         Some(Self {
             stack,
             count,
@@ -50,26 +38,6 @@ impl Output {
         stack.insert("count".into(), Nbt::Int(count));
         fastnbt::to_bytes(&stack).ok()
     }
-}
-
-fn json_nbt(value: &Value) -> Option<Nbt> {
-    Some(match value {
-        Value::Null => return None,
-        Value::Bool(value) => Nbt::Byte(i8::from(*value)),
-        Value::Number(value) if value.is_f64() => Nbt::Double(value.as_f64()?),
-        Value::Number(value) => {
-            let number = value.as_i64()?;
-            i32::try_from(number).map_or(Nbt::Long(number), Nbt::Int)
-        }
-        Value::String(value) => Nbt::String(value.clone()),
-        Value::Array(values) => Nbt::List(values.iter().map(json_nbt).collect::<Option<_>>()?),
-        Value::Object(values) => Nbt::Compound(
-            values
-                .iter()
-                .map(|(key, value)| Some((key.clone(), json_nbt(value)?)))
-                .collect::<Option<_>>()?,
-        ),
-    })
 }
 
 pub fn required_energy(energy: i32, count: i32) -> i64 {
@@ -159,7 +127,7 @@ impl Recipe {
 }
 
 #[derive(Default)]
-pub struct Book(HashMap<String, Vec<Arc<Recipe>>>);
+pub struct Book(moddedmc_processing_ingredients::Candidates<Recipe>);
 
 impl Book {
     pub fn add(
@@ -172,10 +140,7 @@ impl Book {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
         let envelope = crate::release_machine_recipes::RecipeEnvelope::decode(&raw)?;
         let energy = envelope.energy()?;
-        let mut items =
-            crate::release_machine_recipes::ingredient_items(envelope.input()?, &mut tags)?;
-        items.sort_unstable();
-        items.dedup();
+        let input = crate::release_machine_recipes::recipe_input(envelope.input()?, &mut tags)?;
         let results = envelope.results()?;
         let results = results
             .iter()
@@ -185,19 +150,19 @@ impl Book {
                 validate_stack(&result.encode(result.count)?).then_some(result)
             })
             .collect::<Option<_>>()?;
-        let recipe = Arc::new(Recipe {
-            id,
-            energy,
-            results,
-        });
-        for item in items {
-            self.0.entry(item).or_default().push(Arc::clone(&recipe));
-        }
+        self.0.insert(
+            input,
+            Recipe {
+                id,
+                energy,
+                results,
+            },
+        );
         Some(())
     }
 
-    pub fn matching(&self, item: &str) -> Option<&Recipe> {
-        self.0.get(item)?.first().map(Arc::as_ref)
+    pub fn matching(&self, item: &str, saved: &[u8]) -> Option<&Recipe> {
+        self.0.matching(item, || Some(saved.into())).next()
     }
 }
 
@@ -224,7 +189,7 @@ mod result_tests {
             |stack| !stack.is_empty(),
         )
         .unwrap();
-        let recipe = book.matching("minecraft:diamond").unwrap();
+        let recipe = book.matching("minecraft:diamond", &[]).unwrap();
         assert_eq!(required_energy(recipe.energy, 3), 30_000);
         let output = recipe
             .roll_stack(3, || panic!("certain output must not roll"))
@@ -249,6 +214,15 @@ mod result_tests {
             "ingredients": [{"item":"minecraft:diamond"}],
             "results": vec![result.clone(); 4]
         });
+        let stage = serde_json::json!({"parameters":{}});
+        assert_eq!(RecipeEnvelope::assembly(&stage).unwrap().energy(), Some(0));
+        let malformed = serde_json::json!({"parameters":{"energy_needed":"500"}});
+        assert!(
+            RecipeEnvelope::assembly(&malformed)
+                .unwrap()
+                .energy()
+                .is_none()
+        );
         let parsed = RecipeEnvelope::decode(&raw).unwrap();
         assert_eq!(parsed.energy(), Some(0));
         assert_eq!(parsed.results().unwrap().len(), 4);
@@ -271,7 +245,7 @@ mod result_tests {
             |_| true,
         )
         .unwrap();
-        let live = book.matching("minecraft:diamond").unwrap();
+        let live = book.matching("minecraft:diamond", &[]).unwrap();
         let recovered = Recipe::from_reservation(&live.reservation()).unwrap();
         for recipe in [live, &recovered] {
             let mut draws = [0.9, 0.5, 0.1, 0.8].into_iter();
@@ -307,7 +281,7 @@ mod result_tests {
             |encoded| !encoded.is_empty(),
         )
         .unwrap();
-        let recipe = book.matching("minecraft:diamond").unwrap();
+        let recipe = book.matching("minecraft:diamond", &[]).unwrap();
         assert_eq!(required_energy(recipe.energy, 3), 30_000);
         let outputs = recipe
             .roll_stack(3, || panic!("certain result must not roll"))
@@ -344,7 +318,7 @@ mod reservation_tests {
                 |_| true,
             )
             .unwrap();
-            book.matching("minecraft:amethyst_shard")
+            book.matching("minecraft:amethyst_shard", &[])
                 .unwrap()
                 .reservation()
         };

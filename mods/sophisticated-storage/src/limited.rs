@@ -216,7 +216,7 @@ pub(crate) fn apply_linked_front(
 ) -> Option<bool> {
     let bank = container.shared_bank()?;
     let storage = container.storage;
-    let mut inventory = bank.inventory()?;
+    let mut inventory = container.inventory()?;
     let same_hand = crate::inventory::decode_stack(hand.clicked)
         .is_some_and(|clicked| Some(clicked) == crate::inventory::decode_stack(hand.current));
     let mut changes = if gesture.bulk {
