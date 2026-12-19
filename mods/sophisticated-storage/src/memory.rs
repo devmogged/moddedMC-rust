@@ -42,6 +42,16 @@ pub(crate) fn scan_matches(inv: &Inventory, offered: &Compound) -> (bool, bool) 
     (exact, item)
 }
 
+pub(crate) fn preferred_slot(inv: &Inventory, offered: &Compound, exact: bool) -> Option<usize> {
+    slots(inv.entity_data())?
+        .keys()
+        .filter_map(|key| {
+            let slot = key.parse().ok()?;
+            route_slot(inv, slot, offered, exact).then_some(slot)
+        })
+        .min()
+}
+
 pub(crate) fn route_slot(inv: &Inventory, slot: usize, offered: &Compound, exact: bool) -> bool {
     if !inv.empty_slot(slot) {
         return false;

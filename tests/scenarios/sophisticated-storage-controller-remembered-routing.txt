@@ -10,7 +10,7 @@ cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
 cmd setblock 1026 100 1025 sophisticatedstorage:barrel[facing=north]
 cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
 cmd setblock 1028 100 1025 sophisticatedstorage:barrel[facing=north]
-cmd data merge block 1026 100 1025 {"sophisticatedstorage:memorySlots":{"3":"minecraft:diamond","5":"minecraft:emerald"}}
+cmd data merge block 1026 100 1025 {"sophisticatedstorage:memorySlots":{"3":"minecraft:diamond","5":"minecraft:emerald","7":"minecraft:gold_ingot","8":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{memory:"two-choices"}}}}}
 cmd data merge block 1027 100 1025 {"sophisticatedstorage:memorySlots":{"4":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{memory:"exact"}}}}}
 cmd data merge block 1028 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{memory:"exact"}}}]}
 await-cmd 8 ^Test passed$ && execute if data block 1028 100 1025 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{memory:"exact"}}}]
@@ -44,6 +44,9 @@ await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 Items[{Slot
 cmd item replace block 1025 101 1025 container.0 with minecraft:emerald[minecraft:custom_data={memory:"item-only"}] 1
 await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:5b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{memory:"item-only"}}}]
 await-cmd 8 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:4b,count:1,components:{"minecraft:custom_data":{memory:"exact"}}}]
+cmd item replace block 1025 101 1025 container.0 with minecraft:gold_ingot[minecraft:custom_data={memory:"two-choices"}] 1
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 Items[{Slot:8b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{memory:"two-choices"}}}]
+await-cmd 8 ^Test passed$ && execute unless data block 1026 100 1025 Items[{Slot:7b}]
 await-cmd 8 ^Found no elements matching Items\[0\]$ && data get block 1025 101 1025 Items[0]
 reject panicked
 stop
