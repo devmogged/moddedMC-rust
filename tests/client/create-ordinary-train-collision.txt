@@ -74,6 +74,17 @@ tick 10
 bot Builder use -5 153 1 south
 cmd execute if entity @e[type=minecraft:marker,x=-4,y=152,z=1.5,distance=..0.25] run say parked_train_glued
 expect \bparked_train_glued$
+# A friend boards the placed seat before assembly and stays on that exact
+# seat when the parked carriage captures it; Builder remains free to build.
+bot join Rider
+cmd gamemode survival Rider
+cmd tp Rider -3.5 152 3.5 180 12
+bot Rider await-teleport
+tick 24
+bot Rider use -4 153 1 south
+tick 12
+cmd execute as Rider on vehicle if entity @s[type=minecraft:item_display] run say boarded_the_seat_before_assembly
+expect boarded_the_seat_before_assembly$
 cmd item replace entity Builder weapon.mainhand with minecraft:air
 bot Builder input sneak
 tick 10
@@ -190,14 +201,9 @@ client join
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
-cmd tp Builder -3.5 152 3.5 180 12
-bot Builder await-teleport
-tick 32
-bot Builder use-display -4.5 152.5 1.5 offset 0.5 0.5 -0.5
-tick 15
-cmd execute as Builder on vehicle if entity @s[type=minecraft:item_display] run say onboard_the_parked_train
+cmd execute as Rider on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say onboard_the_parked_train
 expect onboard_the_parked_train$
-cmd execute if entity @a[name=Builder,advancements={create:train_crash=false}] if entity @a[name=TestClient,advancements={create:train_crash=false}] run say no_crash_awards_before_contact
+cmd execute if entity @a[name=Rider,advancements={create:train_crash=false}] if entity @a[name=TestClient,advancements={create:train_crash=false}] run say no_crash_awards_before_contact
 expect no_crash_awards_before_contact$
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with minecraft:air
@@ -218,7 +224,7 @@ cmd station 3 151 2
 expect Connected at [0-9.]+/[0-9.]+$
 client camera {"pos":[-3.5,151,5.5],"yaw":180,"pitch":14}
 client look_at {"pos":[-3.5,152.5,1.5]}
-cmd execute if entity @a[name=Builder,advancements={create:train_crash=true,create:train_crash_backwards=false}] if entity @a[name=TestClient,advancements={create:train_crash=false,create:train_crash_backwards=false}] run say only_the_noncontrolling_passenger_earned_crash
+cmd execute if entity @a[name=Rider,advancements={create:train_crash=true,create:train_crash_backwards=false}] if entity @a[name=Builder,advancements={create:train_crash=false,create:train_crash_backwards=false}] if entity @a[name=TestClient,advancements={create:train_crash=false,create:train_crash_backwards=false}] run say only_the_noncontrolling_passenger_earned_crash
 expect only_the_noncontrolling_passenger_earned_crash$
 # The train passed the bridge and hit the real blockage farther along. The
 # third train, vertically separated on exactly the same graph, is still docked.
