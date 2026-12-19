@@ -1,42 +1,15 @@
 //! Ordered native and registered external steps from Create's sequenced assembly recipes.
 
 use super::{Json, ResultStack, is_registered_output, item_id, next_int, read_fluid_ingredient};
+use crate::release_machine_recipes::AssemblyDefinition;
 use crate::release_machine_recipes::recipe_input;
 use fastnbt::Value;
 use moddedmc_api::tags::Tags;
 use moddedmc_processing_ingredients::RecipeInput;
-use serde::Deserialize;
 use std::collections::HashMap;
 
 const COMPONENT: &str = "minecraft:custom_data";
 const PROGRESS: &str = "create:sequenced_assembly";
-
-const fn default_loops() -> i32 {
-    1
-}
-
-#[derive(Deserialize)]
-struct Definition {
-    ingredient: Json,
-    transitional_item: ResultStack,
-    #[serde(default = "default_loops")]
-    loops: i32,
-    sequence: Vec<StepDefinition>,
-    results: Vec<ResultStack>,
-}
-
-#[derive(Deserialize)]
-struct StepDefinition {
-    #[serde(rename = "type")]
-    kind: String,
-    ingredients: Vec<Json>,
-    #[serde(default)]
-    keep_held_item: bool,
-    #[serde(default)]
-    processing_time: i32,
-    #[serde(flatten)]
-    parameters: serde_json::Map<String, Json>,
-}
 
 pub(super) enum Step {
     Press,
@@ -72,7 +45,7 @@ impl Assembly {
         tags: &mut impl FnMut(&str) -> Vec<String>,
         tag_api: Tags,
     ) -> Option<Self> {
-        let definition: Definition = serde_json::from_slice(bytes).ok()?;
+        let definition: AssemblyDefinition = serde_json::from_slice(bytes).ok()?;
         let (namespace, path) = path.split_once(":recipe/")?;
         let path = path.strip_suffix(".json")?;
         let inputs = recipe_input(&definition.ingredient, tags)?;

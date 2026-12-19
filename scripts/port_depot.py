@@ -44,7 +44,8 @@ def normalize_assembly(value, bucket, conditions):
 
     shapes = {"create:pressing": (1, set()), "create:cutting": (1, {"processing_time"}),
               "create:deploying": (2, {"keep_held_item"}), "create:filling": (2, set()),
-              "create_new_age:energising": (1, {"energy_needed"})}
+              "create_new_age:energising": (1, {"energy_needed"}),
+              "createaddition:charging": (1, {"energy", "max_charge_rate"})}
     sequence = []
     for raw in fields["sequence"]:
         if not isinstance(raw, dict) or not isinstance(raw.get("type"), str) or raw["type"] not in shapes:
@@ -59,7 +60,9 @@ def normalize_assembly(value, bucket, conditions):
                 or type(row.get("keep_held_item", False)) is not bool
                 or type(row.get("processing_time", 0)) is not int or not 0 <= row.get("processing_time", 0) <= 32767
                 or row["type"] == "create_new_age:energising" and (
-                    type(row.get("energy_needed")) is not int or not 0 < row["energy_needed"] <= 2**31 - 1)):
+                    type(row.get("energy_needed", 0)) is not int or not 0 <= row.get("energy_needed", 0) <= 2**31 - 1)
+                or row["type"] == "createaddition:charging" and any(
+                    type(row.get(k)) is not int or not 0 <= row[k] <= 2**31 - 1 for k in ("energy", "max_charge_rate"))):
             raise ValueError("review assembly processor inputs, outputs or parameters")
         # Preserve full item selectors including alternatives/components. The associated native
         # processor is responsible for admitting these; a fluid selector has its own loader units.

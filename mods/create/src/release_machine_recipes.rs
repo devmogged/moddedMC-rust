@@ -109,6 +109,29 @@ const fn one() -> i32 {
 }
 
 #[derive(serde::Deserialize)]
+pub(crate) struct AssemblyDefinition {
+    pub(crate) ingredient: serde_json::Value,
+    pub(crate) transitional_item: ResultStack,
+    #[serde(default = "one")]
+    pub(crate) loops: i32,
+    pub(crate) sequence: Vec<AssemblyStage>,
+    pub(crate) results: Vec<ResultStack>,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AssemblyStage {
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
+    pub(crate) ingredients: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) keep_held_item: bool,
+    #[serde(default)]
+    pub(crate) processing_time: i32,
+    #[serde(flatten)]
+    pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
 pub(crate) struct RawRecipe {
     #[serde(flatten)]
     pub(crate) conditions: moddedmc_recipe_conditions::Fields,

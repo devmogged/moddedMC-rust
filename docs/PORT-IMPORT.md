@@ -2449,7 +2449,7 @@ For example, run against an existing exact local archive:
 python scripts/port_jar.py cache/railways.jar --port mods/railways --select 'railways/recipe/sequenced_assembly/*' --recipe-type create:sequenced_assembly
 ```
 
-The installed Create runtime executes the common steps. An external machine must still register its own processor and make its own payment. A passing import does not establish that the item's release, the external machine or its energy network is available in the pack.
+The generated Create reader owns the common stage envelope. The generated Crafts & Additions and New Age payment readers are shared between standalone and nested stages: Tesla requires both FE and charge rate, while the Energiser defaults an omitted FE cost to zero. An external machine must still register its processor and make its own payment. A passing import does not establish that the item's release, the external machine or its energy network is available in the pack.
 
 ## Check Create basins
 

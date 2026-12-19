@@ -71,6 +71,13 @@ impl<'a> RecipeEnvelope<'a> {
         .then_some(Self { raw })
     }
 
+    // Create already matched this processor's registered type; a stage contains its own
+    // processor parameters rather than the outer recipe envelope.
+    pub(crate) fn assembly(stage: &'a serde_json::Value) -> Option<Self> {
+        let raw = stage.get("parameters")?;
+        raw.is_object().then_some(Self { raw })
+    }
+
     pub(crate) fn energy(&self) -> Option<i32> {
         match self.raw.get("energy_needed") {
             Some(value) => i32::try_from(value.as_i64()?).ok(),

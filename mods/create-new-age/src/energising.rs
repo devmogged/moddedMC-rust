@@ -517,12 +517,10 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         let Ok(stage) = serde_json::from_str::<serde_json::Value>(&metadata) else {
             return Proposal::Pass;
         };
-        let energy = match stage.get("parameters").and_then(|p| p.get("energy_needed")) {
-            None => 0, // Released codec defaults an omitted energy_needed to zero.
-            Some(value) => match value.as_i64().and_then(|e| i32::try_from(e).ok()) {
-                Some(energy) => energy,
-                None => return Proposal::Pass,
-            },
+        let Some(energy) = crate::release_machine_recipes::RecipeEnvelope::assembly(&stage)
+            .and_then(|parameters| parameters.energy())
+        else {
+            return Proposal::Pass;
         };
         return paid_recipe(
             offer.held,

@@ -249,9 +249,9 @@ enum ChargeContract<'a> {
 
 fn assembly_plan(metadata: &str) -> Option<ChargePlan<'_>> {
     let stage: Json = serde_json::from_str(metadata).ok()?;
-    let parameters = stage.get("parameters")?;
-    let energy = i32::try_from(parameters.get("energy")?.as_i64()?).ok()?;
-    let rate = i32::try_from(parameters.get("max_charge_rate")?.as_i64()?).ok()?;
+    let parameters = crate::release_machine_recipes::RecipeEnvelope::assembly(&stage)?;
+    let energy = parameters.energy()?;
+    let rate = parameters.charge_rate()?;
     if energy < 0 || rate < 0 {
         return None;
     }
@@ -563,6 +563,13 @@ mod ingredient_tests {
             "max_charge_rate": 360,
             "results": vec![result.clone(); 16]
         });
+        let stage = serde_json::json!({"parameters":{"energy":1000,"max_charge_rate":0}});
+        let parameters = RecipeEnvelope::assembly(&stage).unwrap();
+        assert_eq!(
+            (parameters.energy(), parameters.charge_rate()),
+            (Some(1000), Some(0))
+        );
+        assert!(super::assembly_plan(r#"{"parameters":{"energy":1000}}"#).is_none());
         let parsed = RecipeEnvelope::decode(&raw).unwrap();
         assert!(parsed.energy().is_none());
         assert_eq!(parsed.charge_rate(), Some(360));
