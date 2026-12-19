@@ -2,6 +2,7 @@
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
+cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
 cmd forceload add 1024 1024 1071 1055
@@ -18,6 +19,14 @@ cmd setblock 1052 102 1040 minecraft:redstone_block
 await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1030.5 101 1032.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] positioned 1053.5 101 1040.5 if entity @e[type=minecraft:zombie,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}]
 cmd execute positioned 1030.5 101 1032.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_combat
 cmd execute positioned 1053.5 101 1040.5 run tag @e[type=minecraft:zombie,distance=..3,limit=1,sort=nearest,nbt={data:{moddedmc:{mob:"alexscaves:caniac"}}}] add caniac_flee
+# Forced chunks are not a nearby live player. Keep these authored egg animals
+# loaded through the spectator join, then release each into ordinary AI.
+cmd data merge entity @e[tag=caniac_combat,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=caniac_flee,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1029 102 1032 minecraft:air
+cmd setblock 1029 101 1032 minecraft:air
+cmd setblock 1052 102 1040 minecraft:air
+cmd setblock 1052 101 1040 minecraft:air
 cmd summon minecraft:wolf 1049.5 101 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["caniac_wolf"]}
 botstart witness
 await 30 \[bot\] joined as witness
@@ -27,13 +36,17 @@ cmd tp witness 1042.5 108 1038.5
 await 15 \[bot\] teleported to .*1042\.5.*1038\.5
 cmd tp @e[tag=caniac_flee,limit=1] 1053.5 101 1040.5
 await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] positioned 1053.5 101 1040.5 if entity @e[tag=caniac_flee,distance=..1.0]
+cmd data merge entity @e[tag=caniac_flee,limit=1] {NoAI:0b}
 await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1049.5 101 1040.5 if entity @e[tag=caniac_wolf,distance=..0.75] if entity @e[tag=caniac_flee,distance=7..16]
 cmd tp @e[tag=caniac_combat,limit=1] 1030.5 101 1032.5
 cmd gamemode creative witness
 cmd tp witness 1030.5 101 1034.4
 await 15 \[bot\] teleported to .*1030\.5.*1034\.4
+cmd data merge entity @e[tag=caniac_combat,limit=1] {NoAI:0b}
 wait 2
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,nbt={Health:20.0f}] positioned 1030.5 101 1034.4 if entity @e[tag=caniac_combat,distance=..7]
 cmd gamemode survival witness
 await-cmd 16 following entity data: (?:1[0-9](?:\.[0-9]+)?|[1-9](?:\.[0-9]+)?)f$ && data get entity witness Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
 stop
