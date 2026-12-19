@@ -139,7 +139,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-rolling-mill.txt) preserves an older refused alloy, delivers only the amount that fits across restart, and rolls the remainder when the player empties the mill. The [stock Java case](../tests/client/create-basin-rolling-mill.txt) collects four brass rods from a covered line.
 - [x] A Basin sends paid items into a compatible lower Chute; an occupied chute leaves later results upstream until it can accept them.
   The [cold Survival case](../tests/scenarios/create-basin-native-chute.txt) preserves two paid alloys across restart and delivers both to the Barrel once unblocked. The [stock Java case](../tests/client/create-basin-native-receivers.txt) retrieves the visible alloy from the Barrel.
-- [ ] A Basin can feed a lower Chute with released upward fan flow and an eligible input-chute route.
+- [x] A Basin can feed a lower Chute with released upward fan flow and an eligible input-chute route.
+  The [cold Survival case](../tests/scenarios/create-basin-fan-chute.txt) proves the diagonal lift, reversal, normal restart, and refusal until an eligible route connects. The [stock Java case](../tests/client/create-basin-fan-chute.txt) recovers one paid alloy from above the fan.
+- [ ] A fan-driven Chute draws loose items from below its opening over the released suction distance.
+- [ ] A Chute displays the released streams for upward and downward airflow.
 - [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
   The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
 - [x] Contraptions

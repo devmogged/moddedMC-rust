@@ -1078,11 +1078,11 @@ pub fn insert_from_belt_end(
     try_insert(world, kinetics, pos, state, item, false, simulate)
 }
 
-pub fn blocks_chute(funnels: &Funnels, pos: Pos) -> bool {
+pub fn blocks_chute(funnels: &Funnels, pos: Pos, direction: u8) -> bool {
     funnels
         .entries
         .get(&pos)
-        .is_some_and(|funnel| funnel.state.shape.is_none() && funnel.state.facing == DOWN)
+        .is_some_and(|funnel| funnel.state.shape.is_none() && funnel.state.facing == direction)
 }
 
 pub fn check_for_funnels(
