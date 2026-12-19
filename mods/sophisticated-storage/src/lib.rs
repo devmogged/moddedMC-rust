@@ -467,6 +467,16 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if linked {
+        // A remote inventory does not remove the real lid at this endpoint.
+        if storage.family == Family::Shulker
+            && shulkers::can_open(event.world, event.position, event.state) != Some(true)
+        {
+            return if event.with_item {
+                BlockUseResult::Fail
+            } else {
+                BlockUseResult::Pass
+            };
+        }
         if event.with_item {
             return BlockUseResult::TryEmptyHand;
         }

@@ -1,0 +1,114 @@
+# Stock Survival: the shared Shulker bank refuses nested boxes at a chest, but a physical Shulker needs lid clearance.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 12 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-containers/restricted.json sophisticated-storage/shulker.json
+config-file ../fixtures/sophisticated-containers/restricted.json sophisticated-backpacks/storage.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 12 156 6 minecraft:air
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 0 149 0 {color:"blue",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ShellWitness:91}}}]}
+cmd setblock 5 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 9 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 9 149 5 sophisticatedstorage:shulker_box[facing=north]
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker 2
+cmd item replace entity TestClient hotbar.2 with minecraft:blue_shulker_box[minecraft:custom_data={ShellWitness:92}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={ShellWitness:93}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={ShellWitness:94}]
+cmd item replace entity TestClient hotbar.6 with minecraft:gold_ingot[minecraft:custom_data={ShellWitness:95}] 3
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 28 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client hotbar_select {"slot":1}
+client-step 28 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 5 149 0 "sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shulker Box"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 20 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client-step 20 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+client-step 20 slot_click {"slot":67,"button":0,"mode":"quick_move"}
+client-step 20 slot_click {"slot":69,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:blue_shulker_box"}
+# Stock sees server-mapped items as vanilla carriers, so also verify their exact server identities.
+client assert_result {"pointer":"/slots/66/count","equals":1}
+client assert_result {"pointer":"/slots/67/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{ShellWitness:93}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ShellWitness:94}}}]
+expect ^Test passed$
+client screenshot {"name":"linked-shulker-bank-nesting-refused"}
+client close_screen
+# The obstruction is in front of the lid, not between the player and the clicked side.
+cmd setblock 0 149 -1 minecraft:stone
+client camera {"pos":[2.5,149,0.5],"yaw":90,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client screenshot {"name":"linked-shulker-lid-blocked"}
+cmd setblock 0 149 -1 minecraft:air
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shulker Box"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client close_screen
+# A Shulker attached to a barrel's bank does not change that bank's admission rules.
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker 2
+client camera {"pos":[9.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":5}
+client-step 28 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[9.5,149,2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":1}
+client-step 28 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 9 149 5 "sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 20 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_shulker_box"}
+client screenshot {"name":"linked-shulker-shell-barrel-bank"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shulker Box"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{ShellWitness:95}}}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client screenshot {"name":"linked-shulker-bank-cold-payout"}
+client assert_no_render_errors
+client disconnect
+stop
