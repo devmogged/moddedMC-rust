@@ -1,5 +1,6 @@
 """Exercise shared switch targets and screen bindings against real class files."""
 
+import hashlib
 import json
 import struct
 import zipfile
@@ -133,6 +134,41 @@ class LayoutTest(JavaFixture):
                 extract(name)
         with self.assertRaisesRegex(ValueError, "constructor"):
             extract("Rack", "demo/Other")
+
+    def test_constructor_width_requires_same_argument_and_witnesses(self):
+        outer = ("demo/Device", "<init>", "()V")
+        inner = ("demo/Storage", "<init>", "(JJI)V")
+        store = ("PUTFIELD", "demo/Device", "inventory", "Ldemo/Storage;")
+        start = [("INSTANCE",), ("LOAD", "0"), ("NEW", "demo/Storage"), ("DUP",),
+                 ("LONG", "0"), ("LONG", "0")]
+        call = ("INVOKESPECIAL", *inner)
+        direct = start + [("INT", "8"), call, store, ("RETURN",)]
+        delegated = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "5"),
+                     ("INVOKESPECIAL", "demo/Base", "<init>", "(I)V"), ("RETURN",)]
+
+        def policy(methods):
+            return {"constructor": ["demo/Storage", "(JJI)V"], "store": list(store[1:]),
+                    "methods": [[*key, hashlib.sha256(json.dumps(methods[key], separators=(",", ":")).encode()).hexdigest()]
+                                for key in (outer, inner)]}
+
+        original = {outer: direct, inner: delegated}
+        rule = policy(original)
+        self.assertEqual(port_layouts.width_rules({"SIZE": rule}), {"SIZE": rule})
+        self.assertEqual(port_layouts.constructor_width(original, rule), 8)
+        altered = {**original, inner: delegated[:2] + [("LOAD", "3")] + delegated[3:]}
+        with self.assertRaisesRegex(ValueError, "changed constructor width evidence"):
+            port_layouts.constructor_width(altered, rule)
+        for wrong in (
+                start + [("LOAD", "5"), call, store, ("RETURN",)],
+                start + [("INT", "8"), call, store, store, ("RETURN",)],
+                start + [("INT", "8"), call, ("PUTFIELD", "demo/Device", "other", "Ldemo/Storage;"), ("RETURN",)],
+                start + [("GOTO", "7"), ("INT", "8"), call, store, ("RETURN",)],
+        ):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                methods = {**original, outer: wrong}
+                port_layouts.constructor_width(methods, policy(methods))
+        with self.assertRaisesRegex(ValueError, "review changed constructor width"):
+            port_layouts.check_update({"constructor_widths": {"SIZE": 8}}, {"constructor_widths": {"SIZE": 9}})
 
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")

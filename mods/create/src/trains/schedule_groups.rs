@@ -1,6 +1,7 @@
 //! ScheduleRuntime.tickConditions advances one step per alternative per tick.
 use super::{
     carriage::Train,
+    schedule_cargo::Threshold,
     schedule_conditions::{Progress, Settings},
 };
 use crate::release_factories::IDLE;
@@ -9,6 +10,8 @@ use moddedmc_api::{
     content::{Content, World},
 };
 use serde::{Deserialize, Serialize};
+
+const MAX_GROUP_SAMPLE_BYTES: usize = 4096;
 
 // Keep the original on-disk shape for existing single-condition schedules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +54,7 @@ impl Waits<Settings> {
                 let settings = Settings {
                     id,
                     value: value.trim().into(),
+                    sample: None,
                 };
                 if !settings.valid() {
                     return None;
@@ -71,10 +75,50 @@ impl Waits<Settings> {
                         .iter()
                         .all(|c| !c.is_empty() && c.iter().all(Settings::valid))
                     && self.text().encode_utf16().count() <= 128
+                    && self.sample_bytes() <= MAX_GROUP_SAMPLE_BYTES
             }
         }
     }
 
+    pub(super) fn sample_bytes(&self) -> usize {
+        let size = |settings: &Settings| settings.sample.as_ref().map_or(0, Vec::len);
+        match self {
+            Self::Single(step) => size(step),
+            Self::Group { columns } => columns.iter().flatten().map(size).sum(),
+        }
+    }
+
+    pub(super) fn edit_cargo_sample(
+        &mut self,
+        column: usize,
+        row: usize,
+        sample: Option<Vec<i8>>,
+    ) -> bool {
+        let before = self.sample_bytes();
+        let Self::Group { columns } = self else {
+            return false;
+        };
+        let Some(step) = columns.get_mut(column).and_then(|steps| steps.get_mut(row)) else {
+            return false;
+        };
+        if !Threshold::accepts_sample(&step.id) {
+            return false;
+        }
+        let old = step.sample.as_ref().map_or(0, Vec::len);
+        let new = sample.as_ref().map_or(0, Vec::len);
+        if before.saturating_sub(old).saturating_add(new) > MAX_GROUP_SAMPLE_BYTES {
+            return false;
+        }
+        let next = Settings {
+            sample,
+            ..step.clone()
+        };
+        if !next.valid() {
+            return false;
+        }
+        *step = next;
+        true
+    }
     pub(super) fn text(&self) -> String {
         fn describe(step: &Settings) -> String {
             let id = step.id.strip_prefix("create:").unwrap_or(&step.id);
@@ -195,6 +239,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cargo_group_edit_does_not_change_other_conditions_or_accept_malformed_sample() {
+        let mut wait = Waits::parse("powered & item_threshold >10 | delay 5s").unwrap();
+        let before = wait.clone();
+        assert!(!wait.edit_cargo_sample(0, 0, Some(vec![0])));
+        assert!(!wait.edit_cargo_sample(0, 1, Some(vec![0])));
+        assert!(!wait.edit_cargo_sample(9, 0, None));
+        assert!(!wait.edit_cargo_sample(1, 0, None));
+        assert!(wait.edit_cargo_sample(0, 1, None));
+        assert_eq!(wait, before);
+    }
+
+    #[test]
     fn alternatives_advance_in_parallel_but_each_steps_only_once_per_tick() {
         let plan = Waits::parse("powered & delay 1s | idle 3s & unloaded").unwrap();
         assert!(plan.valid());
@@ -256,6 +312,7 @@ mod tests {
         let step = Settings {
             id: "create:delay".into(),
             value: "5s".into(),
+            sample: None,
         };
         let bytes = fastnbt::to_bytes(&step).unwrap();
         assert_eq!(

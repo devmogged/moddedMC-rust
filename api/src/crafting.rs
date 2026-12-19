@@ -74,6 +74,19 @@ pub struct PlacementMatch {
     pub cells: Vec<PlacementCell>,
 }
 
+/// A positioned match plus the original source identity of a compiled vanilla recipe.
+pub struct SourcedPlacementMatch {
+    pub placement: PlacementMatch,
+    /// None for datapack recipes, older hosts, or unavailable/ambiguous vanilla provenance.
+    /// Existing synthetic selection IDs are still in `placement.recipe.id`.
+    pub vanilla_source_id: Option<String>,
+}
+
+struct PlacementReadback {
+    result: SourcedPlacementMatch,
+    source_seen: bool,
+}
+
 /// A discovered recipe's canonical ingredient order, before consumer-specific
 /// positioning in a crafting grid. Shapeless recipes use a packed row-major layout.
 pub struct DiscoveredRecipe {
@@ -224,6 +237,12 @@ unsafe extern "C" fn dispatch_match<const MODE: usize>(
         let Some(on_match) = ON_MATCH[MODE].get() else {
             return false;
         };
+        if !(1..=abi::MAX_CRAFTING_SIDE).contains(&width)
+            || !(1..=abi::MAX_CRAFTING_SIDE).contains(&height)
+            || grid.is_null()
+        {
+            return false;
+        }
         // SAFETY: the host borrows two IDs and width * height stack views for this call.
         let input = unsafe {
             NativeRecipe {
@@ -240,12 +259,26 @@ unsafe extern "C" fn dispatch_match<const MODE: usize>(
         let Some(finished) = on_match(&input) else {
             return false;
         };
-        emit_finished(&finished, out);
-        true
+        emit_finished(&finished, input.grid.len(), out)
     })
 }
 
-fn emit_finished(finished: &Finished, out: abi::Sink) {
+fn emit_finished(finished: &Finished, slots: usize, out: abi::Sink) -> bool {
+    fn valid_stack(stack: &[u8]) -> bool {
+        (1..=abi::MAX_STACK_BYTES).contains(&stack.len())
+    }
+    if !valid_stack(&finished.result) || finished.remainders.len() > slots {
+        return false;
+    }
+    let mut seen = std::collections::HashSet::new();
+    if !finished
+        .remainders
+        .iter()
+        .all(|(slot, stack)| *slot < slots && seen.insert(*slot) && valid_stack(stack))
+    {
+        return false;
+    }
+
     // SAFETY: the host copies each value before the sink returns.
     unsafe {
         (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
@@ -253,6 +286,40 @@ fn emit_finished(finished: &Finished, out: abi::Sink) {
             (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
         }
     }
+    true
+}
+
+#[cfg(test)]
+#[test]
+fn crafting_result_sdk_refuses_invalid_remainders_before_emission() {
+    unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, _: abi::Str) {
+        // SAFETY: the test lends this typed vector for the callback.
+        unsafe { &mut *ctx.cast::<Vec<u64>>() }.push(key);
+    }
+
+    let mut keys = Vec::<u64>::new();
+    let sink = |keys: &mut Vec<u64>| abi::Sink {
+        ctx: std::ptr::from_mut(keys).cast(),
+        put: collect,
+    };
+    let duplicate = Finished {
+        result: vec![1],
+        remainders: vec![(0, vec![2]), (0, vec![3])],
+    };
+    assert!(!emit_finished(&duplicate, 2, sink(&mut keys)));
+    let outside = Finished {
+        result: vec![1],
+        remainders: vec![(2, vec![2])],
+    };
+    assert!(!emit_finished(&outside, 2, sink(&mut keys)));
+    assert!(keys.is_empty());
+
+    let valid = Finished {
+        result: vec![1],
+        remainders: vec![(1, vec![2]), (0, vec![3])],
+    };
+    assert!(emit_finished(&valid, 2, sink(&mut keys)));
+    assert_eq!(keys, [0, 2, 1]);
 }
 
 fn register_finishers(
@@ -288,6 +355,9 @@ unsafe extern "C" fn dispatch_finish(
         let Some(on_finish) = ON_FINISH.get() else {
             return false;
         };
+        if count != 0 && grid.is_null() {
+            return false;
+        }
         // SAFETY: the host borrows the recipe, grid and result for this call.
         let finish = unsafe {
             Finish {
@@ -306,8 +376,7 @@ unsafe extern "C" fn dispatch_finish(
         let Some(finished) = on_finish(&finish) else {
             return false;
         };
-        emit_finished(&finished, out);
-        true
+        emit_finished(&finished, count, out)
     })
 }
 
@@ -334,7 +403,31 @@ unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::S
 
 unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     // SAFETY: the caller owns this record for the duration of the synchronous call.
-    let placement = unsafe { &mut *ctx.cast::<PlacementMatch>() };
+    let readback = unsafe { &mut *ctx.cast::<PlacementReadback>() };
+    if key == abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY {
+        // SAFETY: bytes are borrowed only for this synchronous sink call.
+        let bytes = unsafe { value.bytes() };
+        readback.result.vanilla_source_id = if !readback.source_seen
+            && (1..=256).contains(&bytes.len())
+        {
+            std::str::from_utf8(bytes)
+                .ok()
+                .filter(|id| {
+                    id.strip_prefix("minecraft:").is_some_and(|path| {
+                        !path.is_empty()
+                            && path.bytes().all(|b| {
+                                b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b)
+                            })
+                    })
+                })
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        readback.source_seen = true;
+        return;
+    }
+    let placement = &mut readback.result.placement;
     if key < 3 {
         // SAFETY: the recipe field and host buffer are live until the sink returns.
         unsafe { matched((&raw mut placement.recipe).cast(), key, value) };
@@ -355,6 +448,55 @@ unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, val
     } else {
         cell.remainder = Some(bytes.to_vec());
     }
+}
+
+#[test]
+fn positioned_source_is_optional_and_refuses_duplicate_rows() {
+    let mut readback = PlacementReadback {
+        result: SourcedPlacementMatch {
+            placement: PlacementMatch {
+                recipe: RecipeMatch::default(),
+                cells: vec![PlacementCell::default()],
+            },
+            vanilla_source_id: None,
+        },
+        source_seen: false,
+    };
+    let context = (&raw mut readback).cast();
+    let vanilla = abi::CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY;
+    // SAFETY: local test record and static values remain live for every sink call.
+    unsafe {
+        matched_placement(
+            context,
+            1,
+            abi::Str::from("moddedmc:generated_crafting/v2/example"),
+        );
+        matched_placement(context, 3, abi::Str::from("minecraft:red_dye"));
+    }
+    assert!(readback.result.vanilla_source_id.is_none());
+    // SAFETY: same local record and static value.
+    unsafe {
+        matched_placement(
+            context,
+            vanilla,
+            abi::Str::from("minecraft:orange_dye_from_red_yellow"),
+        )
+    };
+    assert_eq!(
+        readback.result.vanilla_source_id.as_deref(),
+        Some("minecraft:orange_dye_from_red_yellow")
+    );
+    // SAFETY: same local record and static value.
+    unsafe { matched_placement(context, vanilla, abi::Str::from("minecraft:orange_dye")) };
+    assert!(readback.result.vanilla_source_id.is_none());
+    assert_eq!(
+        readback.result.placement.recipe.id.as_deref(),
+        Some("moddedmc:generated_crafting/v2/example")
+    );
+    assert_eq!(
+        readback.result.placement.cells[0].alternatives,
+        ["minecraft:red_dye"]
+    );
 }
 
 unsafe extern "C" fn discovered(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
@@ -386,13 +528,66 @@ unsafe extern "C" fn discovered(ctx: *mut std::ffi::c_void, key: u64, value: abi
     }
 }
 
+struct IndexedStonecutting {
+    results: Vec<Vec<u8>>,
+    limit: u16,
+    invalid: bool,
+}
+
+impl IndexedStonecutting {
+    fn finish(self, reported: u16) -> Option<Vec<Vec<u8>>> {
+        (!self.invalid && usize::from(reported) == self.results.len()).then_some(self.results)
+    }
+}
+
 /// Collects results delivered in index order.
 unsafe extern "C" fn indexed(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
-    // SAFETY: ctx is the caller's local Vec and value is live until this sink returns.
-    let (results, value) = unsafe { (&mut *ctx.cast::<Vec<Vec<u8>>>(), value.bytes()) };
-    if usize::try_from(key).is_ok_and(|index| index == results.len()) {
-        results.push(value.to_vec());
+    // SAFETY: the SDK lends this exact collector for the duration of the call.
+    let sink = unsafe { &mut *ctx.cast::<IndexedStonecutting>() };
+    if sink.invalid {
+        return;
     }
+    if key != sink.results.len() as u64
+        || key >= u64::from(sink.limit)
+        || value.len == 0
+        || value.len > abi::MAX_STACK_BYTES
+        || value.ptr.is_null()
+    {
+        sink.invalid = true;
+        return;
+    }
+    // SAFETY: the host owns the bounded byte slice for this callback.
+    sink.results.push(unsafe { value.bytes() }.to_vec());
+}
+
+#[cfg(test)]
+#[test]
+fn stonecutting_collector_rejects_partial_or_over_limit_output() {
+    let mut out = IndexedStonecutting {
+        results: Vec::new(),
+        limit: 1,
+        invalid: false,
+    };
+    let ctx = std::ptr::from_mut(&mut out).cast();
+    // SAFETY: both callback calls borrow the exact local collector and live stack bytes.
+    unsafe {
+        indexed(ctx, 0, abi::Str::new(&[1]));
+        indexed(ctx, 1, abi::Str::new(&[2]));
+    }
+    assert!(out.finish(1).is_none());
+
+    let mut out = IndexedStonecutting {
+        results: Vec::new(),
+        limit: u16::MAX,
+        invalid: false,
+    };
+    let ctx = std::ptr::from_mut(&mut out).cast();
+    // SAFETY: both callback calls borrow the exact local collector and live stack bytes.
+    unsafe {
+        indexed(ctx, 0, abi::Str::new(&[1]));
+        indexed(ctx, 1, abi::Str::new(&[2]));
+    }
+    assert!(out.finish(0).is_none());
 }
 
 unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
@@ -842,6 +1037,20 @@ impl Crafting {
         height: u8,
         grid: &[Vec<u8>],
     ) -> Option<PlacementMatch> {
+        self.match_sourced_placement(world, width, height, grid)
+            .map(|matched| matched.placement)
+    }
+
+    /// Like `match_placement`, with optional source identity for the actual
+    /// matched vanilla definition. Policies keyed to the vanilla catalog
+    /// should refuse when this source is unavailable, not infer it by output.
+    pub fn match_sourced_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+    ) -> Option<SourcedPlacementMatch> {
         self.placement(world, width, height, grid, None)
     }
 
@@ -939,6 +1148,7 @@ impl Crafting {
         selected: &RecipeMatch,
     ) -> Option<PlacementMatch> {
         self.placement(world, width, height, grid, Some(selected))
+            .map(|matched| matched.placement)
     }
 
     fn placement(
@@ -948,20 +1158,26 @@ impl Crafting {
         height: u8,
         grid: &[Vec<u8>],
         selected: Option<&RecipeMatch>,
-    ) -> Option<PlacementMatch> {
+    ) -> Option<SourcedPlacementMatch> {
         if !(1..=MAX_CRAFTING_SIDE).contains(&width)
             || !(1..=MAX_CRAFTING_SIDE).contains(&height)
             || grid.len() != usize::from(width) * usize::from(height)
         {
             return None;
         }
-        let mut placement = PlacementMatch {
-            recipe: RecipeMatch::default(),
-            cells: vec![PlacementCell::default(); grid.len()],
+        let mut readback = PlacementReadback {
+            result: SourcedPlacementMatch {
+                placement: PlacementMatch {
+                    recipe: RecipeMatch::default(),
+                    cells: vec![PlacementCell::default(); grid.len()],
+                },
+                vanilla_source_id: None,
+            },
+            source_seen: false,
         };
         let views: Vec<_> = grid.iter().map(|stack| abi::Str::new(stack)).collect();
         let sink = abi::Sink {
-            ctx: (&raw mut placement).cast(),
+            ctx: (&raw mut readback).cast(),
             put: matched_placement,
         };
         let found = if let Some(selected) = selected {
@@ -998,6 +1214,7 @@ impl Crafting {
                 )
             }
         };
+        let placement = &readback.result.placement;
         (found
             && !placement.recipe.result.is_empty()
             && !placement.recipe.serializer.is_empty()
@@ -1013,7 +1230,7 @@ impl Crafting {
                     !cell.alternatives.is_empty()
                 }
             }))
-        .then_some(placement)
+        .then_some(readback.result)
     }
 
     /// Enumerate real built-in and datapack recipe conflicts without changing
@@ -1178,13 +1395,17 @@ impl Crafting {
         let table = self
             .0
             .upto(offset_of!(abi::CraftingV1, stonecutting_results))?;
-        let mut results: Vec<Vec<u8>> = Vec::new();
+        let mut collector = IndexedStonecutting {
+            results: Vec::new(),
+            limit,
+            invalid: false,
+        };
         let sink = abi::Sink {
-            ctx: (&raw mut results).cast(),
+            ctx: (&raw mut collector).cast(),
             put: indexed,
         };
         // SAFETY: the size check covers the field; the world, input and sink live for the call.
-        unsafe {
+        let reported = unsafe {
             ((&raw const (*table).stonecutting_results).read())(
                 world.raw(),
                 abi::Str::new(input),
@@ -1192,7 +1413,7 @@ impl Crafting {
                 sink,
             )
         };
-        Some(results)
+        collector.finish(reported)
     }
 
     /// The smithing table's result for a template, base and addition, as saved NBT.

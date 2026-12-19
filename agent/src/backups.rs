@@ -42,6 +42,8 @@ const SAVE_TIMEOUT: Duration = Duration::from_secs(120);
 const SCHEDULE_TICK: Duration = Duration::from_secs(60);
 const MAX_EVERY_MINUTES: u32 = 7 * 24 * 60;
 const MAX_KEEP: u32 = 1000;
+/// Pre-change snapshots kept per server; a marketplace install can take several at once.
+const PRE_CHANGE_KEEP: usize = 10;
 
 /// Taking and restoring snapshots read and add blobs; garbage collection removes the ones no
 /// manifest names yet, so it must not run while a snapshot is half written.
@@ -119,6 +121,9 @@ struct Manifest {
     /// Taken by the schedule, so retention may remove it.
     #[serde(default)]
     scheduled: bool,
+    /// Taken before a content change; only the newest `PRE_CHANGE_KEEP` stay.
+    #[serde(default)]
+    pre_change: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,6 +142,7 @@ pub struct Snapshot {
     bytes: u64,
     stored: u64,
     scheduled: bool,
+    pre_change: bool,
 }
 
 impl Snapshot {
@@ -148,6 +154,7 @@ impl Snapshot {
             bytes: m.bytes,
             stored: m.stored,
             scheduled: m.scheduled,
+            pre_change: m.pre_change,
         }
     }
 }
@@ -232,11 +239,43 @@ fn schedules_path() -> PathBuf {
     root().join("schedules.json")
 }
 
+/// Read-only view for the scheduler and the app: a damaged file reads as empty, untouched,
+/// until a writer sets it aside.
 fn read_schedules() -> BTreeMap<String, ScheduleRecord> {
-    std::fs::read(schedules_path())
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    load_schedules().unwrap_or_else(|err| {
+        warn!("{}: {err}", schedules_path().display());
+        BTreeMap::new()
+    })
+}
+
+fn load_schedules() -> std::io::Result<BTreeMap<String, ScheduleRecord>> {
+    match std::fs::read(schedules_path()) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// For writers holding `STORE`'s write lock. A damaged file is first moved to a name of its own,
+/// so the write that follows cannot erase it; if that move fails, nothing is written.
+fn read_schedules_for_update() -> std::io::Result<BTreeMap<String, ScheduleRecord>> {
+    match load_schedules() {
+        Err(err) if err.kind() == std::io::ErrorKind::InvalidData => {
+            let path = schedules_path();
+            let kept = path.with_extension(format!("json.bad-{}", now()));
+            if kept.exists() {
+                return Err(std::io::Error::other(format!(
+                    "{} already exists",
+                    kept.display()
+                )));
+            }
+            std::fs::rename(&path, &kept)?;
+            warn!("{}: {err}; kept as {}", path.display(), kept.display());
+            Ok(BTreeMap::new())
+        }
+        other => other,
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -255,7 +294,13 @@ fn walk(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
                 continue;
             }
             let kind = entry.file_type()?;
-            if kind.is_dir() {
+            if kind.is_symlink() {
+                // A linked world would otherwise be left out without a word.
+                return Err(std::io::Error::other(format!(
+                    "{} is a link; backups cannot follow it. Move the real folder into the server folder",
+                    path.display()
+                )));
+            } else if kind.is_dir() {
                 stack.push(path);
             } else if kind.is_file() {
                 out.push(path);
@@ -327,6 +372,7 @@ fn take(dir: &Path, scheduled: bool) -> std::io::Result<Manifest> {
         bytes: 0,
         stored: 0,
         scheduled,
+        pre_change: false,
     };
     for relative in walk(dir)? {
         let file = std::fs::File::open(dir.join(&relative))?;
@@ -515,6 +561,7 @@ fn read_manifest(server: &str, id: &str) -> Option<Manifest> {
 /// Removes blobs no snapshot of any server refers to.
 fn collect_garbage() -> std::io::Result<u64> {
     let mut used = HashSet::new();
+    let mut damaged = false;
     for server in std::fs::read_dir(root().join("snapshots"))?.flatten() {
         for snapshot in std::fs::read_dir(server.path())?.flatten() {
             let file = snapshot.file_name().to_string_lossy().into_owned();
@@ -526,12 +573,26 @@ fn collect_garbage() -> std::io::Result<u64> {
             if !file.ends_with(".json") {
                 continue;
             }
-            // A committed manifest that can't be read fails closed, so its blobs survive.
             let bytes = std::fs::read(snapshot.path())?;
-            let manifest: Manifest = serde_json::from_slice(&bytes)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-            used.extend(manifest.files.into_iter().flat_map(|f| f.chunks));
+            match serde_json::from_slice::<Manifest>(&bytes) {
+                Ok(manifest) => used.extend(manifest.files.into_iter().flat_map(|f| f.chunks)),
+                Err(err) => {
+                    // Set it aside so it stops blocking every server, and free nothing this pass:
+                    // its blobs are unknown.
+                    let kept = snapshot.path().with_extension("json.bad");
+                    std::fs::rename(snapshot.path(), &kept)?;
+                    warn!(
+                        "{}: {err}; kept as {}",
+                        snapshot.path().display(),
+                        kept.display()
+                    );
+                    damaged = true;
+                }
+            }
         }
+    }
+    if damaged {
+        return Ok(0);
     }
     let mut freed = 0;
     for prefix in std::fs::read_dir(root().join("blobs"))?.flatten() {
@@ -602,15 +663,40 @@ pub async fn before_change(app: &Arc<App>, name: &str) -> Result<(), (StatusCode
         return Err((StatusCode::CONFLICT, format!("stop {name} first")));
     }
     let (app, owned) = (app.clone(), name.to_owned());
-    let snapshot = owned_operation(async move { back_up(&app, &owned, false).await }).await?;
+    let snapshot = owned_operation(async move {
+        let _busy = Busy::claim(&owned)?;
+        back_up_claimed(&app, &owned, false, true).await
+    })
+    .await?;
     info!("{name}: backup {} before changing its content", snapshot.id);
+    prune_pre_change(name).await;
     Ok(())
+}
+
+/// Removes all but the newest `PRE_CHANGE_KEEP` pre-change snapshots. Failure only costs disk.
+async fn prune_pre_change(name: &str) {
+    let server = name.to_owned();
+    let old: Vec<String> = tokio::task::spawn_blocking(move || {
+        snapshots(&server)
+            .into_iter()
+            .filter(|s| s.pre_change)
+            .skip(PRE_CHANGE_KEEP)
+            .map(|s| s.id)
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+    if !old.is_empty()
+        && let Err(err) = remove(name.to_owned(), old).await
+    {
+        warn!("{name}: pruning pre-change backups: {err}");
+    }
 }
 
 /// Takes a snapshot. A running server saves first and doesn't write while the files are read.
 async fn back_up(app: &App, name: &str, scheduled: bool) -> Result<Snapshot, (StatusCode, String)> {
     let _busy = Busy::claim(name)?;
-    back_up_claimed(app, name, scheduled).await
+    back_up_claimed(app, name, scheduled, false).await
 }
 
 /// Caller holds the server's Busy guard throughout the backup and subsequent change.
@@ -623,8 +709,9 @@ pub async fn before_change_claimed(
     if app.servers.is_running(name).await {
         return Err((StatusCode::CONFLICT, format!("stop {name} first")));
     }
-    let snapshot = back_up_claimed(app, name, false).await?;
+    let snapshot = back_up_claimed(app, name, false, true).await?;
     info!("{name}: backup {} before changing its content", snapshot.id);
+    prune_pre_change(name).await;
     Ok(())
 }
 
@@ -632,6 +719,7 @@ async fn back_up_claimed(
     app: &App,
     name: &str,
     scheduled: bool,
+    pre_change: bool,
 ) -> Result<Snapshot, (StatusCode, String)> {
     let dir = app
         .servers
@@ -655,7 +743,8 @@ async fn back_up_claimed(
     if running {
         let _ = app.servers.command(name, "save-on").await;
     }
-    let manifest = taken.map_err(internal_error)?.map_err(internal_error)?;
+    let mut manifest = taken.map_err(internal_error)?.map_err(internal_error)?;
+    manifest.pre_change = pre_change;
     let server = name.to_string();
     let snapshot = tokio::task::spawn_blocking(move || {
         let dir = snapshots_dir(&server);
@@ -668,7 +757,11 @@ async fn back_up_claimed(
         }
         let json = serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::other)?;
         let partial = dir.join(format!(".{id}.partial"));
-        std::fs::write(&partial, json)?;
+        let mut file = std::fs::File::create(&partial)?;
+        file.write_all(&json)?;
+        // A power cut must not leave a committed but empty manifest.
+        file.sync_all()?;
+        drop(file);
         std::fs::rename(&partial, dir.join(format!("{id}.json")))?;
         Ok::<_, std::io::Error>(Snapshot::new(id, &manifest))
     })
@@ -734,7 +827,7 @@ pub async fn purge_server(name: &str) -> Result<(), (StatusCode, String)> {
     let _store = STORE.write().await;
     let name = name.to_owned();
     tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         let before = schedules.len();
         let key = server_key(&name);
         schedules.retain(|server, _| server_key(server) != key);
@@ -750,8 +843,12 @@ pub async fn purge_server(name: &str) -> Result<(), (StatusCode, String)> {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => return Err(err),
         }
-        if root().join("snapshots").try_exists()? && root().join("blobs").try_exists()? {
-            collect_garbage()?;
+        // The snapshots are already gone; a failed sweep only leaves unused blobs on disk.
+        if root().join("snapshots").try_exists()?
+            && root().join("blobs").try_exists()?
+            && let Err(err) = collect_garbage()
+        {
+            warn!("{name}: freeing unused backup data: {err}");
         }
         Ok(())
     })
@@ -865,7 +962,7 @@ pub async fn put_schedule(
     }
     let _store = STORE.write().await;
     let written = tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         // Case aliases of one server folder on Windows collapse into this entry.
         let key = server_key(&name);
         let previous = schedules
@@ -899,7 +996,7 @@ async fn record_schedule_result(name: &str, schedule: Schedule, error: Option<St
     let _store = STORE.write().await;
     let key = server_key(name);
     let result = tokio::task::spawn_blocking(move || {
-        let mut schedules = read_schedules();
+        let mut schedules = read_schedules_for_update()?;
         if let Some((_, record)) = schedules
             .iter_mut()
             .find(|(server, record)| server_key(server) == key && record.schedule == schedule)
@@ -990,5 +1087,31 @@ pub async fn run_schedules(app: Arc<App>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_manifest_is_set_aside_and_frees_nothing() {
+        let home = std::env::temp_dir().join(format!("mmc-agent-gc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        // SAFETY: no other test in this crate reads or writes the environment.
+        unsafe { std::env::set_var("MODDEDMC_HOME", &home) };
+        let snaps = root().join("snapshots").join("a");
+        let blobs = root().join("blobs").join("ab");
+        std::fs::create_dir_all(&snaps).unwrap();
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::write(snaps.join("1.json"), b"").unwrap();
+        std::fs::write(blobs.join("abcd.zst"), b"x").unwrap();
+
+        assert_eq!(collect_garbage().unwrap(), 0);
+        assert!(blobs.join("abcd.zst").exists());
+        assert!(snaps.join("1.json.bad").exists());
+        // The next pass no longer sees it and frees the unreferenced blob.
+        assert_eq!(collect_garbage().unwrap(), 1);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

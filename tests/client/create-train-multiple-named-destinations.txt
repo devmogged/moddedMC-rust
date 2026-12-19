@@ -1,0 +1,159 @@
+# Add a second named stop and its wait using the real Schedule editor.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 3 minecraft:chest
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with create:schedule 1
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+# Destination name is the first keyboard row; the nine stock conditions follow it.
+client type_text {"text":"Ore *"}
+client screenshot {"name":"itinerary-first-filter"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"Depot *"}
+client screenshot {"name":"itinerary-append-second-filter"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"2: powered & delay 3s"}
+client screenshot {"name":"itinerary-stop-two-wait"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"itinerary-two-stops-saved"}
+client close_screen
+# Store the actual edited item in a world inventory across the client restart.
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+cmd data get block 0 150 3 Items
+# The engine abbreviates byte arrays. Verify the exact name and the complete
+# stop-1 one-column/two-step shape in the part retained in console output.
+expect following block data:.*79b, 114b, 101b, 32b, 42b.*68b, 101b, 112b, 111b, 116b, 32b, 42b.*create:schedule
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get block 0 150 3 Items
+expect following block data:.*79b, 114b, 101b, 32b, 42b.*68b, 101b, 112b, 111b, 116b, 32b, 42b.*create:schedule
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":0}
+tick 6
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"itinerary-two-stops-restored"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"2: Depot N*"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+cmd data get entity TestClient Inventory
+expect following entity data:.*79b, 114b, 101b, 32b, 42b.*68b, 101b, 112b, 111b, 116b, 32b, 78b, 42b.*create:schedule
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"itinerary-second-stop-edited"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"2"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"itinerary-second-stop-removed"}
+client assert_no_render_errors
+stop

@@ -1,0 +1,42 @@
+{
+  "constructor_widths": {
+    "ROLLING_INPUT_SLOTS": {
+      "methods": [
+        [
+          "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+          "819df11292a1d67e1bc1cade7e3c74185797d91421e4b84601dec02377cb9776"
+        ]
+      ],
+      "constructor": [
+        "net/neoforged/neoforge/items/ItemStackHandler",
+        "(I)V"
+      ],
+      "store": [
+        "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity",
+        "inputInv",
+        "Lnet/neoforged/neoforge/items/ItemStackHandler;"
+      ]
+    },
+    "ROLLING_OUTPUT_SLOTS": {
+      "methods": [
+        [
+          "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+          "819df11292a1d67e1bc1cade7e3c74185797d91421e4b84601dec02377cb9776"
+        ]
+      ],
+      "constructor": [
+        "net/neoforged/neoforge/items/ItemStackHandler",
+        "(I)V"
+      ],
+      "store": [
+        "com/mrh0/createaddition/blocks/rolling_mill/RollingMillBlockEntity",
+        "outputInv",
+        "Lnet/neoforged/neoforge/items/ItemStackHandler;"
+      ]
+    }
+  }
+}

@@ -1,10 +1,12 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::Arc,
+    fs,
+    sync::{Arc, OnceLock},
 };
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
+use serde::Deserialize;
 use serde_json::Value as Json;
 
 use crate::{
@@ -29,8 +31,180 @@ mod crafter_recipes;
 #[path = "sequenced_assembly.rs"]
 mod sequenced_assembly;
 pub(crate) use crafter_recipes::MAX_GRID_SIDE as MAX_CRAFTER_SIDE;
-use crafter_recipes::MechanicalRecipe;
+use crafter_recipes::{AutomaticCraft, MechanicalRecipe};
 use sequenced_assembly::{Advance, Assembly, Step};
+
+static RECIPE_SETTINGS: OnceLock<RecipeSettings> = OnceLock::new();
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ServerSettings {
+    recipes: RecipeSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct RecipeSettings {
+    allow_regular_crafting_in_crafter: bool,
+    allow_shaped_square_in_press: bool,
+    allow_shapeless_in_mixer: bool,
+    allow_stonecutting_on_saw: bool,
+    bulk_cutting: bool,
+    bulk_pressing: bool,
+}
+
+impl Default for RecipeSettings {
+    fn default() -> Self {
+        Self {
+            allow_regular_crafting_in_crafter:
+                crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
+            allow_shaped_square_in_press: crate::release_settings::ALLOW_SHAPED_SQUARE_IN_PRESS,
+            allow_shapeless_in_mixer: crate::release_settings::ALLOW_SHAPELESS_IN_MIXER,
+            allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
+            bulk_cutting: crate::release_settings::BULK_CUTTING,
+            bulk_pressing: crate::release_settings::BULK_PRESSING,
+        }
+    }
+}
+
+pub(crate) fn read_server_settings() {
+    RECIPE_SETTINGS.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("server.toml");
+        let result = match fs::read_to_string(&path) {
+            Ok(source) => {
+                toml::from_str::<ServerSettings>(&source).map_err(|error| error.to_string())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return RecipeSettings::default();
+            }
+            Err(error) => Err(error.to_string()),
+        };
+        match result {
+            Ok(config) => config.recipes,
+            Err(error) => {
+                moddedmc_api::warn(&format!("Create: cannot read {}: {error}", path.display()));
+                RecipeSettings::default()
+            }
+        }
+    });
+}
+
+pub(crate) fn allow_regular_crafting_in_crafter() -> bool {
+    RECIPE_SETTINGS.get().map_or(
+        crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
+        |settings| settings.allow_regular_crafting_in_crafter,
+    )
+}
+
+pub(crate) fn bulk_cutting() -> bool {
+    RECIPE_SETTINGS
+        .get()
+        .map_or(crate::release_settings::BULK_CUTTING, |s| s.bulk_cutting)
+}
+
+pub(crate) fn bulk_pressing() -> bool {
+    RECIPE_SETTINGS
+        .get()
+        .map_or(crate::release_settings::BULK_PRESSING, |s| s.bulk_pressing)
+}
+
+pub(crate) fn add_product(
+    products: &mut Vec<Value>,
+    output: &Value,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
+    let template = with_count(output, 1);
+    let mut remaining = count(output);
+    for existing in products.iter_mut() {
+        if with_count(existing, 1) == template {
+            let old = count(existing);
+            let taken = (max - old).max(0).min(remaining);
+            *existing = with_count(existing, old + taken);
+            remaining -= taken;
+        }
+    }
+    while remaining > 0 {
+        if products.len() >= slots {
+            return None;
+        }
+        let taken = max.min(remaining);
+        products.push(with_count(output, taken));
+        remaining -= taken;
+    }
+    Some(())
+}
+
+fn assembly_products(advance: &Advance<'_>, inputs: i32, slots: usize) -> Option<Vec<Value>> {
+    let mut products = Vec::new();
+    for _ in 0..inputs.clamp(0, 99) {
+        let output = advance.finish();
+        let max = fastnbt::to_bytes(&with_count(&output, 1))
+            .ok()
+            .and_then(|bytes| STACKS.get()?.info(&bytes))?
+            .max_count
+            .max(1) as i32;
+        add_product(&mut products, &output, max, slots)?;
+    }
+    Some(products)
+}
+
+fn automatic_craft_route(recipe: &AutomaticCraft) -> Option<BasinProcess> {
+    let defaults;
+    let settings = if let Some(settings) = RECIPE_SETTINGS.get() {
+        settings
+    } else {
+        defaults = RecipeSettings::default();
+        &defaults
+    };
+    if settings.allow_shaped_square_in_press && recipe.square_compression? {
+        Some(BasinProcess::Compacting)
+    } else if settings.allow_shapeless_in_mixer
+        && !recipe.shaped
+        && recipe.cells.iter().flatten().count() > 1
+    {
+        Some(BasinProcess::Mixing)
+    } else {
+        None
+    }
+}
+
+fn stage_automatic_craft(
+    world: World<'_>,
+    recipe: &AutomaticCraft,
+    basin: &Basin,
+) -> Option<Basin> {
+    let mut staged = basin.clone();
+    let grid = recipe
+        .cells
+        .iter()
+        .map(|cell| {
+            let Some(accepted) = cell else {
+                return Some(Vec::new());
+            };
+            let stack = staged.take_ingredient(|item| accepted.contains(item))?;
+            fastnbt::to_bytes(&stack.nbt()).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let matched =
+        crate::crafter::match_automation_recipe(world, recipe.width, recipe.height, &grid)?;
+    let result = matched.placement;
+    if !recipe.matches_source(
+        matched.vanilla_source_id.as_deref(),
+        result.recipe.id.as_deref(),
+    ) || result.recipe.serializer != recipe.serializer
+    {
+        return None;
+    }
+    for stack in std::iter::once(result.recipe.result)
+        .chain(result.cells.into_iter().filter_map(|cell| cell.remainder))
+    {
+        if !fastnbt::from_bytes(&stack).is_ok_and(|item| staged.put_result(&item)) {
+            return None;
+        }
+    }
+    Some(staged)
+}
 
 pub enum FillingResult<'a> {
     Item(Value),
@@ -128,6 +302,8 @@ impl Process {
 pub struct RecipeBook {
     by_item: HashMap<(Process, String), Vec<Recipe>>,
     basin: Vec<BasinRecipe>,
+    auto_basin: Vec<(BasinProcess, AutomaticCraft)>,
+    auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
     filling: Vec<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
@@ -147,6 +323,15 @@ pub struct Recipe {
 pub enum BasinProcess {
     Mixing,
     Compacting,
+}
+
+impl BasinProcess {
+    const fn index(self) -> usize {
+        match self {
+            Self::Mixing => 0,
+            Self::Compacting => 1,
+        }
+    }
 }
 
 struct BasinRecipe {
@@ -266,14 +451,33 @@ pub(crate) fn load(
     let mut book = RecipeBook::default();
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
+    let mut explicit_ids = HashSet::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
     for (path, bytes) in resources.recipe_files(include)? {
+        if let Some(path) = path
+            .strip_prefix("minecraft:recipe/")
+            .and_then(|path| path.strip_suffix(".json"))
+        {
+            explicit_ids.insert(format!("minecraft:{path}"));
+        }
         conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;
         };
         match raw.recipe_type.as_str() {
+            "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
+                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
+                    && !tag_api.contains(
+                        "recipe_serializer",
+                        "create:automation_ignore",
+                        &recipe.serializer,
+                    )
+                    && let Some(route) = automatic_craft_route(&recipe)
+                {
+                    book.auto_basin.push((route, recipe));
+                }
+            }
             "create:mixing" => {
                 book.add_basin(path, BasinProcess::Mixing, raw, &mut values, tag_api)
             }
@@ -304,6 +508,19 @@ pub(crate) fn load(
             _ => book.add(raw, &mut values),
         }
     }
+    for entry in crate::crafter::automation_catalog().into_iter().flatten() {
+        if !explicit_ids.contains(&entry.recipe.id)
+            && let Some(recipe) = AutomaticCraft::vanilla_catalog(entry)
+            && !tag_api.contains(
+                "recipe_serializer",
+                "create:automation_ignore",
+                &recipe.serializer,
+            )
+            && let Some(route) = automatic_craft_route(&recipe)
+        {
+            book.auto_basin.push((route, recipe));
+        }
+    }
     for raw in crushing_tags {
         book.add(raw, &mut values);
     }
@@ -321,6 +538,16 @@ pub(crate) fn load(
     book.deploying.rotate_left(builtin_deploying);
     book.basin
         .sort_by_key(|recipe| std::cmp::Reverse(recipe.items.len()));
+    book.auto_basin
+        .sort_by_key(|(_, recipe)| std::cmp::Reverse(recipe.cells.iter().flatten().count()));
+    for (index, (route, recipe)) in book.auto_basin.iter().enumerate() {
+        if let Some(accepted) = recipe.cells.iter().flatten().next() {
+            let index_by_item = &mut book.auto_basin_inputs[route.index()];
+            for item in accepted {
+                index_by_item.entry(item.clone()).or_default().push(index);
+            }
+        }
+    }
     Some(book)
 }
 
@@ -476,14 +703,34 @@ impl RecipeBook {
 
     pub(crate) fn matching_basin(
         &self,
+        world: World<'_>,
         process: BasinProcess,
         basin: &Basin,
         heat: Heat,
     ) -> Option<&str> {
-        self.basin.iter().find_map(|recipe| {
-            (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
-                .then_some(recipe.id.as_str())
-        })
+        self.basin
+            .iter()
+            .find_map(|recipe| {
+                (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
+                    .then_some(recipe.id.as_str())
+            })
+            .or_else(|| {
+                let index = &self.auto_basin_inputs[process.index()];
+                let mut candidates: Vec<_> = basin
+                    .stacks()
+                    .filter_map(|stack| index.get(&stack.id))
+                    .flatten()
+                    .copied()
+                    .collect();
+                candidates.sort_unstable();
+                candidates.dedup();
+                candidates.into_iter().find_map(|id| {
+                    let recipe = &self.auto_basin[id].1;
+                    stage_automatic_craft(world, recipe, basin)
+                        .is_some()
+                        .then_some(recipe.id.as_str())
+                })
+            })
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
@@ -506,16 +753,44 @@ impl RecipeBook {
             .iter()
             .find(|recipe| recipe.id == id)
             .map(|recipe| recipe.recipe.duration)
+            .or_else(|| {
+                self.auto_basin
+                    .iter()
+                    .any(|(_, recipe)| recipe.id == id)
+                    .then_some(0)
+            })
     }
 
-    pub(crate) fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
+    pub(crate) fn can_continue_basin(
+        &self,
+        world: World<'_>,
+        id: &str,
+        basin: &Basin,
+        heat: Heat,
+    ) -> bool {
         self.basin
             .iter()
             .find(|recipe| recipe.id == id)
-            .is_some_and(|recipe| Self::can_process_basin(recipe, basin, heat))
+            .map_or_else(
+                || {
+                    self.auto_basin.iter().any(|(_, recipe)| {
+                        recipe.id == id && stage_automatic_craft(world, recipe, basin).is_some()
+                    })
+                },
+                |recipe| Self::can_process_basin(recipe, basin, heat),
+            )
     }
 
-    pub(crate) fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
+    pub(crate) fn apply_basin(
+        &self,
+        world: World<'_>,
+        id: &str,
+        basin: &Basin,
+        heat: Heat,
+    ) -> Option<Basin> {
+        if let Some((_, recipe)) = self.auto_basin.iter().find(|(_, recipe)| recipe.id == id) {
+            return stage_automatic_craft(world, recipe, basin);
+        }
         let recipe = self
             .basin
             .iter()
@@ -707,13 +982,18 @@ impl RecipeBook {
         self.assembly_press(item).is_some() || self.find(Process::Pressing, item).is_some()
     }
 
-    pub fn press(&self, item: &Value) -> Option<Vec<Value>> {
-        if let Some(step) = self.assembly_press(item) {
-            return Some(vec![step.finish()]);
+    pub fn press(&self, item: &Value, inputs: i32) -> Option<Vec<Value>> {
+        if !(1..=99).contains(&inputs) {
+            return None;
         }
-        // Each press consumes one input, so chance outputs are rolled once per press.
+        if let Some(step) = self.assembly_press(item) {
+            if inputs == 1 {
+                return Some(vec![step.finish()]);
+            }
+            return assembly_products(&step, inputs, usize::MAX);
+        }
         self.find(Process::Pressing, item)
-            .map(|recipe| recipe.roll_results(1))
+            .map(|recipe| recipe.roll_results(inputs))
     }
 
     pub(crate) fn external_assembly(
@@ -776,33 +1056,7 @@ impl RecipeBook {
         slots: usize,
     ) -> Option<Vec<Value>> {
         let (_, advance) = self.assembly_cut(item, filter)?;
-        let mut products = Vec::new();
-        for _ in 0..count(item).clamp(0, 99) {
-            let output = advance.finish();
-            let max = fastnbt::to_bytes(&with_count(&output, 1))
-                .ok()
-                .and_then(|bytes| STACKS.get()?.info(&bytes))?
-                .max_count
-                .max(1) as i32;
-            let mut remaining = count(&output);
-            for existing in &mut products {
-                if with_count(existing, 1) == with_count(&output, 1) {
-                    let old = count(existing);
-                    let taken = (max - old).max(0).min(remaining);
-                    *existing = with_count(existing, old + taken);
-                    remaining -= taken;
-                }
-            }
-            while remaining > 0 {
-                if products.len() >= slots {
-                    return None;
-                }
-                let taken = remaining.min(max);
-                products.push(with_count(&output, taken));
-                remaining -= taken;
-            }
-        }
-        Some(products)
+        assembly_products(&advance, count(item), slots)
     }
 
     pub(crate) fn saw_recipes(
@@ -813,8 +1067,12 @@ impl RecipeBook {
         let Some(item) = item_id(item) else {
             return Vec::new();
         };
-        [Process::Cutting, Process::Stonecutting]
-            .into_iter()
+        let include_stonecutting = RECIPE_SETTINGS.get().map_or(
+            crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
+            |settings| settings.allow_stonecutting_on_saw,
+        );
+        std::iter::once(Process::Cutting)
+            .chain(include_stonecutting.then_some(Process::Stonecutting))
             .filter_map(|kind| self.by_item.get(&(kind, item.to_owned())))
             .flatten()
             .filter(|recipe| {
@@ -933,6 +1191,11 @@ impl Recipe {
 
     /// RecipeApplier rolls each input independently and stacks the products.
     pub fn roll_results(&self, inputs: i32) -> Vec<Value> {
+        self.roll_bounded(inputs, usize::MAX)
+            .expect("unbounded output")
+    }
+
+    pub(crate) fn roll_bounded(&self, inputs: i32, slots: usize) -> Option<Vec<Value>> {
         let mut products: Vec<Value> = Vec::new();
         for _ in 0..inputs {
             for (output, &chance) in self.outputs.iter().zip(&self.chances) {
@@ -943,23 +1206,10 @@ impl Recipe {
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                let mut remaining = count(output);
-                for existing in &mut products {
-                    if with_count(existing, 1) == with_count(output, 1) {
-                        let old = count(existing);
-                        let taken = (max - old).max(0).min(remaining);
-                        *existing = with_count(existing, old + taken);
-                        remaining -= taken;
-                    }
-                }
-                while remaining > 0 {
-                    let taken = max.min(remaining);
-                    products.push(with_count(output, taken));
-                    remaining -= taken;
-                }
+                add_product(&mut products, output, max, slots)?;
             }
         }
-        products
+        Some(products)
     }
 }
 

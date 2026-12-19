@@ -163,6 +163,42 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
     Some(data)
 }
 
+pub(super) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
+    Some(
+        read(world)?
+            .at(world.dimension_id()?, position)?
+            .name
+            .clone(),
+    )
+}
+
+pub(super) fn rename_station(world: World<'_>, position: Pos, expected: &str, name: &str) -> bool {
+    crate::with_world(world, |kinetics| {
+        let Some(mut data) = read(world) else {
+            return false;
+        };
+        let Some(dimension) = world.dimension_id() else {
+            return false;
+        };
+        let Some(entry) = data
+            .stations
+            .iter_mut()
+            .find(|entry| entry.dimension == dimension && entry.position == coords(position))
+        else {
+            return false;
+        };
+        if entry.name != expected {
+            return false;
+        }
+        entry.name = name.to_owned();
+        if !write(world, &data) {
+            return false;
+        }
+        kinetics.train_runtime.refresh(world);
+        true
+    })
+}
+
 /// The current docked train's stable ID and persisted name component.
 pub(super) fn train_name_at(world: World<'_>, position: Pos) -> Option<(i32, String)> {
     let data = read(world)?;
@@ -228,6 +264,23 @@ pub(super) fn stops(world: World<'_>, dimension: &str) -> Vec<Selection> {
             .then_some(selection)
         })
         .collect()
+}
+
+/// The selected title can change before a new instruction, but the resolved
+/// depot ID stays stable while a train is already en route.
+pub(super) fn named_candidates(world: World<'_>, filter: &str) -> Option<Vec<Selection>> {
+    let dimension = world.dimension_id()?;
+    Some(
+        read(world)?
+            .stations
+            .iter()
+            .filter(|entry| {
+                entry.dimension == dimension
+                    && crate::logistics_address::wildcard(filter, &entry.name)
+            })
+            .map(Station::selection)
+            .collect(),
+    )
 }
 
 pub(super) fn mail_candidates(
@@ -550,8 +603,24 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             };
+            let resume = settings.saved_progress.or_else(|| {
+                (settings.cycle_choice == Some(true)
+                    && settings.following.is_empty()
+                    && settings.station.as_ref() == Some(&selection))
+                .then_some(0)
+            });
             let schedule = if let Some(program) = settings.program {
                 schedule::Schedule::new_mail(world, content, train, selection, program)
+            } else if let Some(filter) = settings.station_filter {
+                schedule::Schedule::new_named(
+                    world,
+                    content,
+                    train,
+                    selection,
+                    filter,
+                    settings.following_filters,
+                    resume,
+                )
             } else if let Some(destination) = settings.station {
                 let destinations = std::iter::once(destination)
                     .chain(settings.following)
@@ -563,7 +632,7 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                     super::driving::message(player, "The destination station is unavailable");
                     return UseResult::Fail;
                 }
-                schedule::Schedule::new(world, content, train, selection, destinations)
+                schedule::Schedule::new(world, content, train, selection, destinations, resume)
             } else {
                 super::driving::message(
                     player,
@@ -575,6 +644,16 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 super::driving::message(player, "The train has no route to that station");
                 return UseResult::Fail;
             };
+            if schedule
+                .set_cycle_choice(world, content, train, settings.cycle_choice)
+                .is_none()
+            {
+                super::driving::message(
+                    player,
+                    "There is no route from the last destination back to the first",
+                );
+                return UseResult::Fail;
+            }
             schedule.instructions = settings.instructions;
             if let Some(condition) = settings.condition {
                 if !condition.valid() {
@@ -583,6 +662,11 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 }
                 schedule.set_condition(condition);
             }
+            if !schedule.set_stop_waits(settings.stop_waits) {
+                super::driving::message(player, "Invalid or unavailable destination wait");
+                return UseResult::Fail;
+            }
+            schedule.arrive_if_resuming_here(train.dock(), resume);
             let status = schedule.status().to_owned();
             train.schedule = Some(schedule);
             if !write(world, &data) {
@@ -708,7 +792,7 @@ pub(super) fn dispatch_train(
             state: request.flag_state,
             selector: content.describe_state(request.flag_state),
         });
-        let next = schedule::Schedule::new(world, content, train, origin, vec![destination])?
+        let next = schedule::Schedule::new(world, content, train, origin, vec![destination], None)?
             .one_shot(flag);
         if let Some((position, air)) = flag_site {
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;

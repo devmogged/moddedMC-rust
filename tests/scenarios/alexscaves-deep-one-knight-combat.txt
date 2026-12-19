@@ -1,0 +1,88 @@
+# Real equipment, a charged vanilla Knight projectile (not a fixture summon),
+# and its actual owner/entity UUID through a cold boot and retrieval.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3600 3600 3631 3647
+await-cmd 30 ^Test passed$ && execute if loaded 3618 150 3604 if loaded 3618 150 3626
+cmd fill 3616 149 3601 3620 149 3630 minecraft:stone
+cmd fill 3616 150 3601 3620 156 3630 minecraft:air
+cmd fill 3616 150 3601 3616 154 3630 minecraft:stone
+cmd fill 3620 150 3601 3620 154 3630 minecraft:stone
+cmd fill 3616 150 3611 3620 154 3611 minecraft:stone
+cmd fill 3616 150 3626 3620 154 3626 minecraft:stone
+cmd setblock 3616 150 3605 alexscaves:metal_barrel[facing=east,open=false]{ProofOnly:1b}
+botstart watch
+await 30 \[bot\] joined as watch
+bot physics manual
+cmd gamemode survival watch
+cmd tp watch 3618.5 150 3623.5
+await 15 \[bot\] teleported to .*3618\.5.*3623\.5
+cmd setblock 3618 150 3603 minecraft:dispenser[facing=south]
+cmd item replace block 3618 150 3603 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 3618 151 3603 minecraft:redstone_block
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}}]
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add knight
+await-cmd 8 following entity data: "(alexscaves:ortholance|minecraft:trident)"$ && data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+cmd setblock 3618 151 3603 minecraft:air
+cmd setblock 3618 150 3603 minecraft:air
+# Select the released Trident loadout to isolate that branch from the random
+# Ortholance spawn roll. This never manufactures the thrown projectile.
+cmd item replace entity @e[tag=knight,limit=1] weapon.mainhand with minecraft:trident
+cmd data modify block 3616 150 3605 KnightWitness set from entity @e[tag=knight,limit=1] UUID
+await-cmd 8 ^Test passed$ && execute if data block 3616 150 3605 KnightWitness
+cmd damage @e[tag=knight,limit=1] 1 minecraft:player_attack by watch
+await 8 ^Applied 1 damage to Drowned$
+wait 1.2
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:trident]
+await-cmd 6 following entity data: "minecraft:trident"$ && data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+cmd fill 3617 150 3611 3619 154 3611 minecraft:air
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:trident]
+await-cmd 6 Found no elements matching equipment && data get entity @e[tag=knight,limit=1] equipment.mainhand
+cmd tick freeze
+cmd data modify block 3616 150 3605 KnightWitness set from entity @e[type=minecraft:trident,limit=1] Owner
+await 6 Nothing changed\. The specified properties already have these values$
+cmd data modify block 3616 150 3605 SpearWitness set from entity @e[type=minecraft:trident,limit=1] UUID
+await-cmd 6 ^Test passed$ && execute if data block 3616 150 3605 SpearWitness
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 3600 3600 3631 3647
+botstart watch
+await 30 \[bot\] joined as watch
+bot physics manual
+cmd gamemode creative watch
+cmd tp watch 3618.5 150 3623.5
+await 15 \[bot\] teleported to .*3618\.5.*3623\.5
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:trident]
+cmd data modify block 3616 150 3605 SpearWitness set from entity @e[type=minecraft:trident,limit=1] UUID
+await 8 Nothing changed\. The specified properties already have these values$
+cmd data modify block 3616 150 3605 KnightWitness set from entity @e[type=minecraft:trident,limit=1] Owner
+await 8 Nothing changed\. The specified properties already have these values$
+await-cmd 8 Found no elements matching equipment && data get entity @e[tag=knight,limit=1] equipment.mainhand
+cmd tick unfreeze
+await-cmd 30 following entity data: "minecraft:trident"$ && data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:trident]
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=knight,limit=1] equipment.mainhand.count
+
+# The separate Ortholance branch must produce live damage without a new throw.
+cmd item replace entity @e[tag=knight,limit=1] weapon.mainhand with alexscaves:ortholance
+cmd effect give watch minecraft:instant_health 1 5 true
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity watch Health
+cmd execute as @e[tag=knight,limit=1] at @s run tp watch ~ ~ ~1.9
+cmd gamemode survival watch
+cmd damage @e[tag=knight,limit=1] 1 minecraft:player_attack by watch
+await 8 ^Applied 1 damage to Drowned$
+await-cmd 12 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity watch Health
+cmd gamemode creative watch
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:trident]
+await-cmd 6 following entity data: "alexscaves:ortholance"$ && data get entity @e[tag=knight,limit=1] equipment.mainhand.id
+reject-log (?i)panicked|failed to register|runtime error
+bot quit
+stop

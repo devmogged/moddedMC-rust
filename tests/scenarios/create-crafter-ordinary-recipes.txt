@@ -127,6 +127,9 @@ expect block data: "minecraft:bucket"
 cmd data get block 2496 105 2500 Items[1].count
 wait 0.5
 expect block data: 3$
+# Check one coherent result image, not just independent surviving rows.
+# Export after restart must not append a duplicate result or remainder.
+await-cmd 8 ^Test passed$ && execute if data block 2496 105 2500 Items[{id:"minecraft:cake",count:1}] if data block 2496 105 2500 Items[{id:"minecraft:bucket",count:3}] unless data block 2496 105 2500 Items[2]
 cmd data get block 2496 106 2500 Crafter.Phase
 wait 0.5
 expect block data: "Idle"

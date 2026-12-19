@@ -1,0 +1,100 @@
+# Use the real Schedule editor to set one-shot mode on a connected station.
+seed 20261126
+area -6 150 -3 19 159 7
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 151 -3 19 159 7 minecraft:air
+cmd fill -6 150 -3 19 150 7 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 21 block
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,151,4.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"train-cycle-choose-run-once"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"train-cycle-run-once"}
+client close_screen
+cmd data get entity TestClient Inventory
+expect following entity data:.*99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,151,4.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get entity TestClient Inventory
+expect following entity data:.*99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screenshot {"name":"train-cycle-run-once-restored"}
+client assert_no_render_errors
+stop

@@ -77,19 +77,40 @@ fn saved_slots(data: &Compound) -> Option<&Compound> {
     Some(slots)
 }
 
+fn reservation(data: &Compound, slot: usize) -> Option<&Value> {
+    saved_slots(data)?.get(&slot.to_string())
+}
+
+fn remembered_id(value: &Value) -> Option<&str> {
+    match value {
+        Value::String(id) => Some(id),
+        Value::Compound(stack) => crate::filters::item_id(stack),
+        _ => None,
+    }
+}
+
 pub(crate) fn reserved(data: &Compound, slot: usize) -> Option<&str> {
-    let Some(Value::String(id)) = saved_slots(data)?.get(&slot.to_string()) else {
-        return None;
-    };
-    Some(id)
+    remembered_id(reservation(data, slot)?)
+}
+
+pub(crate) fn matches_reserved(data: &Compound, slot: usize, offered: &Compound) -> bool {
+    match reservation(data, slot) {
+        Some(Value::String(id)) => crate::filters::item_id(offered) == Some(id.as_str()),
+        Some(Value::Compound(sample)) => {
+            crate::filters::item_id(sample).is_some()
+                && sample.len() - usize::from(sample.contains_key("count"))
+                    == offered.len() - usize::from(offered.contains_key("count"))
+                && sample
+                    .iter()
+                    .all(|(key, val)| key == "count" || offered.get(key) == Some(val))
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn reserves_item(data: &Compound, id: &str) -> bool {
-    saved_slots(data).is_some_and(|slots| {
-        slots
-            .values()
-            .any(|value| matches!(value, Value::String(saved) if saved == id))
-    })
+    saved_slots(data)
+        .is_some_and(|slots| slots.values().any(|value| remembered_id(value) == Some(id)))
 }
 
 pub(crate) fn remember(data: &mut Compound, slot: usize, stack: &Compound) {
@@ -97,20 +118,24 @@ pub(crate) fn remember(data: &mut Compound, slot: usize, stack: &Compound) {
         return;
     }
     if let Some(Value::Compound(slots)) = data.get_mut(MEMORY)
-        && let Some(Value::String(id)) = stack.get("id")
+        && crate::filters::item_id(stack).is_some()
     {
-        slots
-            .entry(slot.to_string())
-            .or_insert_with(|| Value::String(id.clone()));
+        slots.entry(slot.to_string()).or_insert_with(|| {
+            let mut sample = stack.clone();
+            crate::inventory::normalize(&mut sample);
+            sample.insert("count".into(), Value::Int(1));
+            Value::Compound(sample)
+        });
     }
 }
 
 pub(crate) fn remembered_visual(data: &Compound, slot: usize) -> Option<(u32, Vec<u8>)> {
-    let id = reserved(data, slot)?;
-    let stack = Compound::from([
-        ("id".into(), Value::String(id.into())),
-        ("count".into(), Value::Int(1)),
-    ]);
+    let mut stack = match reservation(data, slot)? {
+        Value::String(id) => Compound::from([("id".into(), Value::String(id.clone()))]),
+        Value::Compound(sample) if crate::filters::item_id(sample).is_some() => sample.clone(),
+        _ => return None,
+    };
+    stack.insert("count".into(), Value::Int(1));
     Some((0, fastnbt::to_bytes(&stack).ok()?))
 }
 
@@ -316,4 +341,46 @@ fn update(
         }
     }
     Some(success)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limited_memory_keeps_components_after_the_last_item_and_reads_legacy_ids() {
+        let stack = |marker, count| {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:stone".into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                    )])),
+                ),
+            ])
+        };
+        let mut data = Compound::from([
+            (LOCKED.into(), Value::Byte(1)),
+            (
+                MEMORY.into(),
+                Value::Compound(Compound::from([(
+                    "1".into(),
+                    Value::String("minecraft:stone".into()),
+                )])),
+            ),
+        ]);
+        remember(&mut data, 0, &stack(7, 12));
+        let cold: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        assert!(matches_reserved(&cold, 0, &stack(7, 1)));
+        assert!(!matches_reserved(&cold, 0, &stack(8, 1)));
+        assert!(matches_reserved(&cold, 1, &stack(8, 1)));
+        let (_, ghost) = remembered_visual(&cold, 0).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&ghost).unwrap(),
+            stack(7, 1)
+        );
+    }
 }

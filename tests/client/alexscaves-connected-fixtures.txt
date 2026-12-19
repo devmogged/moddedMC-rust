@@ -1,4 +1,5 @@
-# Stage the connected models with scripts/stage-alexscaves-fixture-assets.py.
+# Supply the original 2.0.2 release art for the two multipart poles.
+# Stage the other connected models with scripts/stage-alexscaves-fixture-assets.py.
 seed 12345
 area -8 145 -10 8 158 8
 properties gamemode=creative
@@ -24,8 +25,8 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-5,150,0],"expected":"alexscaves:block/moddedmc/connected/pewen_fence_2"}
 client assert_model {"pos":[-4,150,0],"expected":"alexscaves:block/moddedmc/connected/thornwood_fence_8"}
-client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/moddedmc/connected/candy_cane_pole_2"}
-client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/moddedmc/connected/stripped_candy_cane_pole_8"}
+client assert_item_displays {"pos":[-2,150,0],"model":"alexscaves:moddedmc/multipart/candy_cane_pole","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"alexscaves:moddedmc/multipart/stripped_candy_cane_pole","count":1}
 client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/moddedmc/connected/metal_rebar_7"}
 client assert_model {"pos":[2,150,0],"expected":"alexscaves:block/moddedmc/connected/rusty_rebar_3"}
 client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/moddedmc/connected/depth_glass_20"}

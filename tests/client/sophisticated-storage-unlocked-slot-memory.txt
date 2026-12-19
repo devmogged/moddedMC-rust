@@ -1,0 +1,66 @@
+# Real Survival slot selection, empty-slot retention and component matching.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{memory:"red"}}}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+client-step 12 use {"ticks":1}
+client read_screen {"tooltip_slot":33}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}}
+expect Test passed
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{memory:"red"}}}}}
+expect Test passed
+client screenshot {"name":"storage-slot-memory-editor"}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute unless data block 0 149 0 Items[{Slot:0b}]
+expect Test passed
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{memory:"red"}}}}}
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={memory:"blue"}] 3
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":63,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute unless data block 0 149 0 Items[{Slot:0b}]
+expect Test passed
+client-step 12 slot_click {"slot":63,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":63,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{memory:"blue"}}}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

@@ -99,30 +99,42 @@ const fn cooking_serializer(kind: &CookingRecipeKind) -> &'static str {
     }
 }
 
-fn emit_machine_results(
+type MachineFields = Vec<(u64, Vec<u8>)>;
+
+fn stage_machine_results(
     recipes: impl IntoIterator<Item = (ItemStack, String, &'static str)>,
     limit: u16,
-    out: &Sink,
-) -> u16 {
+) -> Option<(u16, MachineFields)> {
     let mut count = 0;
+    let mut fields = Vec::new();
     for (stack, id, serializer) in recipes {
         if count == limit {
-            return count | 0xc000;
+            return Some((count | 0xc000, fields));
         }
-        let Some(result) = saved_stack(&stack).filter(|data| data.len() <= abi::MAX_STACK_BYTES)
-        else {
-            return 0;
-        };
+        let result = saved_stack(&stack).filter(|data| data.len() <= abi::MAX_STACK_BYTES)?;
         let key = u64::from(count) * 3;
-        // SAFETY: the bytes are borrowed for this synchronous sink call.
-        unsafe { (out.put)(out.ctx, key, Str::new(&result)) };
-        // SAFETY: the ID remains live until the sink returns.
-        unsafe { (out.put)(out.ctx, key + 1, Str::from(id.as_str())) };
-        // SAFETY: the serializer is a static string.
-        unsafe { (out.put)(out.ctx, key + 2, Str::from(serializer)) };
+        fields.push((key, result));
+        fields.push((key + 1, id.into_bytes()));
+        fields.push((key + 2, serializer.as_bytes().to_vec()));
         count += 1;
     }
-    count | 0x4000
+    Some((count | 0x4000, fields))
+}
+
+fn publish_machine_results(
+    before: super::PlacementVersions,
+    after: super::PlacementVersions,
+    result: Option<(u16, MachineFields)>,
+    out: &Sink,
+) -> u16 {
+    let Some((flags, fields)) = result else {
+        return 0;
+    };
+    if super::emit_placement_if_current(before, after, fields, out) {
+        flags
+    } else {
+        0
+    }
 }
 
 pub(super) fn other_machine_choices(
@@ -134,23 +146,33 @@ pub(super) fn other_machine_choices(
     let screen = crate::lock(&handle);
     let capacity = usize::from(limit) + 1;
     if let Some(smith) = screen.as_any().downcast_ref::<SmithingTableScreenHandler>() {
-        return Some(emit_machine_results(
+        let provider = smith.recipe_provider.as_deref();
+        let before = super::placement_versions(provider, None);
+        let result = stage_machine_results(
             smith
                 .recipe_choices(capacity)
                 .into_iter()
                 .map(|choice| (choice.result, choice.id, choice.serializer)),
             limit,
-            out,
-        ));
+        );
+        // Native smithing reads dynamic recipes before blocked vanilla
+        // filters. Rejoin the recipe publication lock before accepting that pair.
+        let after = super::versions_after_recipe_visit(provider, None);
+        drop(screen);
+        if !std::sync::Arc::ptr_eq(&handle, &crate::lock(&player.current_screen_handler)) {
+            return Some(0);
+        }
+        return Some(publish_machine_results(before, after, result, out));
     }
     let menu = screen.as_any().downcast_ref::<FurnaceLikeScreenHandler>()?;
     let (furnace, kind) = cooking_machine(menu.inventory.as_ref())?;
-    let server = player.world().server.upgrade()?;
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    let provider = server.recipe_manager.as_ref();
+    let before = super::placement_versions(Some(provider), None);
     let input = furnace.get_input_item();
-    let recipes = server
-        .recipe_manager
-        .cooking_choices(input.item, &kind, capacity);
-    Some(emit_machine_results(
+    let recipes = provider.cooking_choices(input.item, &kind, capacity);
+    let result = stage_machine_results(
         recipes.into_iter().map(|recipe| {
             (
                 ItemStack::new(recipe.count, recipe.result),
@@ -159,8 +181,13 @@ pub(super) fn other_machine_choices(
             )
         }),
         limit,
-        out,
-    ))
+    );
+    let after = super::placement_versions(Some(provider), None);
+    drop(screen);
+    if !std::sync::Arc::ptr_eq(&handle, &crate::lock(&player.current_screen_handler)) {
+        return Some(0);
+    }
+    Some(publish_machine_results(before, after, result, out))
 }
 
 pub(super) fn select_other_machine(
@@ -206,4 +233,58 @@ pub(super) fn select_other_machine(
             furnace.select_cooking_recipe_by_id(&server, recipe)
         }
     })
+}
+
+#[cfg(test)]
+#[test]
+fn machine_choices_publish_complete_native_answers_only_at_one_revision() {
+    use pumpkin_core::server::recipe::RecipeManager;
+    use pumpkin_data::item::Item;
+    use std::collections::HashSet;
+
+    unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+        // SAFETY: the test owns the vec and the host lends the field until this call returns.
+        let fields = unsafe { &mut *ctx.cast::<MachineFields>() };
+        // SAFETY: the synchronous sink borrows the field until return.
+        fields.push((key, unsafe { value.bytes() }.to_vec()));
+    }
+
+    let provider = RecipeManager::new();
+    let make = || {
+        stage_machine_results(
+            [
+                (
+                    ItemStack::new(1, &Item::IRON_INGOT),
+                    "test:iron".into(),
+                    "minecraft:smelting",
+                ),
+                (
+                    ItemStack::new(1, &Item::GOLD_INGOT),
+                    "test:gold".into(),
+                    "minecraft:blasting",
+                ),
+            ],
+            1,
+        )
+    };
+    let before = super::placement_versions(Some(&provider), None);
+    let stale = make();
+    provider.set_datapack_recipes(Vec::new(), HashSet::new());
+    let after = super::placement_versions(Some(&provider), None);
+    let mut captured = MachineFields::new();
+    let sink = Sink {
+        ctx: std::ptr::from_mut(&mut captured).cast(),
+        put: collect,
+    };
+    assert_eq!(publish_machine_results(before, after, stale, &sink), 0);
+    assert!(captured.is_empty());
+    assert_eq!(publish_machine_results(after, after, make(), &sink), 0xc001);
+    assert_eq!(captured.len(), 3);
+    assert_eq!(captured[0].0, 0);
+    assert_eq!(captured[1], (1, b"test:iron".to_vec()));
+    assert_eq!(captured[2], (2, b"minecraft:smelting".to_vec()));
+    assert_eq!(
+        crate::stacks::read_exact_stack(Str::new(&captured[0].1)).map(|stack| stack.item.id),
+        Some(Item::IRON_INGOT.id),
+    );
 }

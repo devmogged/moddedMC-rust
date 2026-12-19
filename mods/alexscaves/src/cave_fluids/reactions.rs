@@ -209,7 +209,10 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
     true
 }
 
-fn fluid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
+fn fluid_contact(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
+    if crate::muck::inside(world, pos, state, entity) {
+        return;
+    }
     match world.fluid_id(pos).as_deref() {
         Some(ACID | "alexscaves:acid_flowing") => acid_contact(world, pos, entity),
         Some(SODA | "alexscaves:purple_soda_flowing") => entity.reset_fall_distance(),
