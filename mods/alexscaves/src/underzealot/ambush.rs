@@ -28,6 +28,15 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             controls: 0,
         },
     )?;
+    goals.add::<DigStill>(
+        reg,
+        &Goal {
+            kind: super::ID,
+            key: 0x756e_6465_7273_746c,
+            priority: 1,
+            controls: goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
+        },
+    )?;
     goals.add::<Melee>(
         reg,
         &Goal {
@@ -173,12 +182,6 @@ impl StatefulGoal for BurrowClock {
             .replace(now)
             .map_or(1, |old| (now - old).clamp(0, 2));
         if let Some(burial) = Burial::read(mob) {
-            ai.stop(mob);
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: [0., view.motion[1], 0.],
-                ..Default::default()
-            });
             if now < burial.emergence {
                 return;
             }
@@ -224,6 +227,26 @@ impl StatefulGoal for BurrowClock {
                 // A blocked site does not count as an actual burrow.
                 *left = 20;
             }
+        }
+    }
+}
+
+#[derive(Default)]
+struct DigStill;
+
+impl StatefulGoal for DigStill {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        digging(world, mob)
+    }
+
+    fn tick(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let (Ok(ai), Some(view)) = (mob_ai::require(), mob.view()) {
+            ai.stop(mob);
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0., view.motion[1], 0.],
+                ..Default::default()
+            });
         }
     }
 }

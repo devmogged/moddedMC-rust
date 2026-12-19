@@ -30,6 +30,23 @@ await-cmd 8 data: 20(?:\.0)?f$ && data get entity delver Health
 cmd tick step 14
 wait 0.9
 await-cmd 8 data: (?:1[0-9]|[1-9])(?:\.\d+)?f$ && data get entity delver Health
+# The same released idle mechanic can re-emerge on the opposite side of an
+# impassable overhead-height partition. Only the far shelf and starting
+# pedestal are solid footholds within the release search band.
+cmd kill @e[tag=ambush_subject]
+cmd gamemode spectator delver
+cmd tp delver 1030.5 241 1031.5 0 0
+await 15 \[bot\] teleported to .*1030\.5.*241.*1031\.5
+cmd setblock 1032 239 1031 minecraft:stone
+cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
+cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
+cmd summon alexscaves:underzealot 1032.5 240 1031.5 {Tags:["burrow_subject"],PersistenceRequired:1b}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1032.5 240 1031.5 if entity @e[tag=burrow_subject,distance=..0.35]
+cmd tick rate 60
+cmd tick unfreeze
+await 65 \[bot\] (?:entity )?sound: alexscaves:underzealot_dig
+await-cmd 65 ^Test passed\. Count: 1$ && execute if entity @e[tag=burrow_subject,x=1034,y=239,z=1028,dx=2,dy=3,dz=6]
+cmd tick rate 20
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
