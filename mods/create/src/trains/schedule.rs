@@ -1,8 +1,5 @@
 //! Train Schedule items and the native station and mail paths through Create's ScheduleRuntime.
-use std::{
-    cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
-};
+use std::collections::HashMap;
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -23,10 +20,11 @@ use super::{
     schedule_groups::Waits,
     schedule_instructions::Instruction,
     schedule_mail::{ItemData, Program, StopWait},
+    schedule_route,
     signal::{NavigationBoundaries, SignalPlan},
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
-    travelling_point::{TravellingPoint, next_edges},
+    travelling_point::TravellingPoint,
 };
 
 pub(crate) const ID: &str = "create:schedule";
@@ -79,7 +77,11 @@ pub(super) struct Schedule {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) paused: bool,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub(super) signal_wait_seconds: u16,
+    signal_wait_seconds: u16,
+    // New hosts persist a start tick, so a train stopped at red does not make
+    // the entire train save dirty every tick merely to count its wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signal_wait_started_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -298,6 +300,58 @@ impl Schedule {
         result
     }
 
+    fn occupied_price(&self, now: Option<i64>) -> u16 {
+        self.waited_ticks(now).saturating_mul(2).clamp(25, 200)
+    }
+
+    fn wait_age(&self, now: Option<i64>, subticks: u8) -> u64 {
+        match (self.signal_wait_started_at, now) {
+            (Some(start), Some(now)) => {
+                u64::try_from(now.saturating_sub(start).saturating_add(1)).unwrap_or(0)
+            }
+            _ => u64::from(self.signal_wait_seconds) * 20 + u64::from(subticks),
+        }
+    }
+
+    fn retry_cross_signal(&self, at_cross: bool, now: Option<i64>, subticks: u8) -> bool {
+        at_cross && self.reserved_signals.is_empty() && self.wait_age(now, subticks) % 100 == 50
+    }
+
+    fn waited_ticks(&self, now: Option<i64>) -> u16 {
+        self.wait_age(now, 0).min(20_000) as u16
+    }
+
+    pub(super) fn clear_signal_wait(&mut self) -> bool {
+        let had_clock = self.signal_wait_started_at.take().is_some();
+        std::mem::take(&mut self.signal_wait_seconds) != 0 || had_clock
+    }
+
+    fn update_signal_wait(&mut self, active: bool, now: Option<i64>, subticks: &mut u8) -> bool {
+        if !active {
+            *subticks = 0;
+            return self.clear_signal_wait();
+        }
+        if let Some(now) = now {
+            if self.signal_wait_started_at.is_some() {
+                return false;
+            }
+            let previous = i64::from(std::mem::take(&mut self.signal_wait_seconds)) * 20;
+            self.signal_wait_started_at = Some(now.saturating_sub(previous));
+            *subticks = 0;
+            return true;
+        }
+        // Preserve the older runtime's whole-second format when a host does
+        // not expose the persisted game clock.
+        *subticks += 1;
+        if *subticks < 20 {
+            return false;
+        }
+        *subticks = 0;
+        let seconds = self.signal_wait_seconds;
+        self.signal_wait_seconds = seconds.saturating_add(1).min(1000);
+        seconds != self.signal_wait_seconds
+    }
+
     pub(super) fn new(
         world: World<'_>,
         content: Content,
@@ -350,6 +404,7 @@ impl Schedule {
             finished: false,
             paused: false,
             signal_wait_seconds: 0,
+            signal_wait_started_at: None,
             mail: None,
             named: None,
             condition: None,
@@ -422,6 +477,7 @@ impl Schedule {
             finished: false,
             paused: false,
             signal_wait_seconds: 0,
+            signal_wait_started_at: None,
             named: None,
             mail: Some(MailProgress {
                 program,
@@ -474,6 +530,7 @@ impl Schedule {
             finished: false,
             paused: false,
             signal_wait_seconds: 0,
+            signal_wait_started_at: None,
             mail: None,
             named: Some(NamedDestination {
                 filter,
@@ -893,6 +950,7 @@ fn named_destination_keeps_the_selected_station_until_arrival_and_reclaims_the_f
         finished: false,
         paused: false,
         signal_wait_seconds: 0,
+        signal_wait_started_at: None,
         mail: None,
         named: Some(NamedDestination {
             filter: "Ore *".into(),
@@ -1081,7 +1139,6 @@ fn station_point<'a>(
 }
 
 type EdgeKey = (TrackNodeLocation, TrackNodeLocation);
-type BorrowedKey<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 
 fn is_zero_u16(value: &u16) -> bool {
     *value == 0
@@ -1092,7 +1149,7 @@ fn is_zero_u16(value: &u16) -> bool {
 fn navigation_penalty(
     manual: bool,
     stopped: bool,
-    wait_seconds: u16,
+    wait_ticks: u16,
     destination: Option<f64>,
     signal: Option<f64>,
 ) -> u16 {
@@ -1102,8 +1159,8 @@ fn navigation_penalty(
     if stopped {
         return 700;
     }
-    if wait_seconds > 0 {
-        return 50 + wait_seconds.min(1000);
+    if wait_ticks > 0 {
+        return 50 + (wait_ticks / 20).min(1000);
     }
     if destination.is_some_and(|distance| distance < 50.0)
         || signal.is_some_and(|distance| distance < 20.0)
@@ -1119,6 +1176,7 @@ type EdgeIndex<T> = HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<T>
 
 #[derive(Default)]
 pub(super) struct RouteTrafficCosts {
+    clock: Option<i64>,
     endpoints: EdgeIndex<(i32, u16)>,
 }
 
@@ -1128,15 +1186,19 @@ impl RouteTrafficCosts {
         trains: &[Train],
         manual: impl Fn(i32) -> bool,
         scheduled: &HashMap<i32, ScheduleRunner>,
+        clock: Option<i64>,
     ) -> Self {
-        let mut costs = Self::default();
+        let mut costs = Self {
+            clock,
+            ..Self::default()
+        };
         for train in trains {
             let runner = scheduled.get(&train.id);
             let destination = runner.and_then(|runner| runner.distance_to_destination);
             let wait = train
                 .schedule
                 .as_ref()
-                .map_or(0, |schedule| schedule.signal_wait_seconds);
+                .map_or(0, |schedule| schedule.waited_ticks(clock));
             let half = navigation_penalty(
                 manual(train.id),
                 train
@@ -1176,12 +1238,13 @@ impl RouteTrafficCosts {
     fn passage(
         &self,
         bounds: &NavigationBoundaries<'_>,
+        remaining: &mut u16,
         edge: &TrackEdge,
         start: f64,
         end: f64,
         own: i32,
     ) -> f64 {
-        self.cost(&edge.from, &edge.to, own) + bounds.cost(edge, start, end)
+        self.cost(&edge.from, &edge.to, own) + bounds.cost(edge, start, end, remaining)
     }
 
     fn cost(&self, from: &TrackNodeLocation, to: &TrackNodeLocation, own: i32) -> f64 {
@@ -1205,9 +1268,150 @@ pub(super) struct NamedRouteTraffic<'a, 'g> {
     pub(super) endpoints: &'a RouteTrafficCosts,
 }
 
+impl NamedRouteTraffic<'_, '_> {
+    fn select(
+        &self,
+        world: World<'_>,
+        content: Content,
+        network: &RailwayData,
+        train: &Train,
+        candidates: impl Iterator<Item = Selection>,
+    ) -> Option<(Selection, Option<Route>)> {
+        let graph = train.graph(network)?;
+        let wheel = train.end_wheel(true)?;
+        let mut stations = Vec::new();
+        for candidate in candidates.filter(|s| station::can_schedule(world, content, s)) {
+            if train.dock() == Some(&candidate) {
+                return Some((candidate, None));
+            }
+            if let Some((edge, offset)) = station_point(world, content, network, &candidate)
+                && graph.edge(&edge.from, &edge.to).is_some()
+            {
+                stations.push((candidate, edge, offset));
+            }
+        }
+        stations.sort_by(|(a, _, _), (b, _, _)| {
+            a.target.cmp(&b.target).then_with(|| a.front.cmp(&b.front))
+        });
+        let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
+        let gauges = train.pathfinding_gauges();
+        let arrival = schedule_route::nearest(
+            graph,
+            wheel,
+            &targets,
+            |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
+            train
+                .schedule
+                .as_ref()?
+                .occupied_price(self.endpoints.clock),
+            &|edge, a, b, remaining| {
+                self.endpoints.passage(
+                    self.signals.navigation_boundaries(),
+                    remaining,
+                    edge,
+                    a,
+                    b,
+                    train.id,
+                )
+            },
+        )?;
+        let (station, _, offset) = stations.swap_remove(arrival.dest);
+        Some((station, Some(Route::from_arrival(arrival, offset))))
+    }
+}
+
 #[cfg(test)]
 mod traffic_tests {
     use super::*;
+
+    #[test]
+    fn signal_wait_age_survives_reload_without_a_save_per_tick() {
+        let mut schedule: Schedule = serde_json::from_value(serde_json::json!({
+            "stops": [], "next": 0, "waiting": 0, "cyclic": false, "finished": false,
+            "signal_wait_seconds": 1
+        }))
+        .unwrap();
+        let mut sub = 0;
+        assert_eq!(schedule.occupied_price(Some(500)), 40);
+        assert!(schedule.update_signal_wait(true, Some(500), &mut sub));
+        assert_eq!(schedule.waited_ticks(Some(500)), 21);
+        assert!(!schedule.update_signal_wait(true, Some(505), &mut sub));
+        let bytes = fastnbt::to_bytes(&schedule).unwrap();
+        let mut cold: Schedule = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(cold.occupied_price(Some(506)), 54);
+        assert_eq!(cold.occupied_price(Some(800)), 200);
+        assert!(!cold.retry_cross_signal(true, Some(528), 0)); // 49 ticks
+        assert!(cold.retry_cross_signal(true, Some(529), 0));
+        assert!(!cold.retry_cross_signal(false, Some(529), 0)); // ordinary entry
+        assert!(!cold.retry_cross_signal(true, Some(530), 0));
+        assert!(cold.retry_cross_signal(true, Some(629), 0)); // 150 ticks
+        assert!(cold.retry_cross_signal(true, Some(20_629), 0)); // beyond the capped price
+        cold.reserved_signals.push(Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [1, 2, 3],
+            front: false,
+            curve: None,
+        });
+        assert!(!cold.retry_cross_signal(true, Some(629), 0));
+        cold.reserved_signals.clear();
+        assert!(cold.update_signal_wait(false, Some(801), &mut sub));
+        assert_eq!(cold.occupied_price(Some(801)), 25);
+        assert!(!cold.clear_signal_wait());
+    }
+
+    #[test]
+    fn a_sibling_occupied_boundary_spends_the_same_search_budget() {
+        let nodes = [
+            (0., 0.),
+            (10., 0.),
+            (14., 1.),
+            (18., 2.),
+            (23., -2.),
+            (38., -4.),
+        ]
+        .map(|(x, z)| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 64., z }, 0)
+        });
+        let mut graph = TrackGraph::default();
+        for node in &nodes {
+            graph.create_node_if_absent(
+                node.clone(),
+                Vec3 {
+                    x: 0.,
+                    y: 1.,
+                    z: 0.,
+                },
+            );
+        }
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (1, 4), (4, 5)] {
+            assert!(graph.connect_nodes_with_curve(&nodes[a], &nodes[b], "create:track", None));
+        }
+        let edge = |a: usize, b: usize| graph.edge(&nodes[a], &nodes[b]).unwrap();
+        let wheel = TravellingPoint::new(edge(0, 1), 2.);
+        let mut costs = NavigationBoundaries::default();
+        costs.insert(edge(2, 3), 1., false, true); // explored short dead end, no target
+        costs.insert(edge(4, 5), 1., false, true);
+        costs.insert(edge(4, 5), 3., true, true); // forced outranks occupancy, does not halve
+        costs.insert(edge(4, 5), 4., false, true);
+        let route = schedule_route::nearest(
+            &graph,
+            &wheel,
+            &[(edge(4, 5), 8.), (edge(4, 5), 6.)],
+            |_| true,
+            25,
+            &|e, a, b, remaining| costs.cost(e, a, b, remaining),
+        )
+        .unwrap();
+        assert_eq!(route.dest, 1);
+        let travelled = edge(0, 1).length() - 2. + edge(1, 4).length() + 6.;
+        assert!((route.cost - travelled - (12. + 400. + 6.)).abs() < 1.0e-6);
+        let mut full = 200;
+        assert_eq!(
+            costs.cost(edge(4, 5), 0., 8., &mut full),
+            200. + 400. + 100.
+        );
+        assert_eq!(full, 50);
+    }
 
     #[test]
     fn active_traffic_penalty_matches_release_thresholds() {
@@ -1225,8 +1429,8 @@ mod traffic_tests {
         );
         assert_eq!(navigation_penalty(false, false, 0, Some(49.5), None), 50);
         assert_eq!(navigation_penalty(false, false, 0, None, Some(19.5)), 50);
-        assert_eq!(navigation_penalty(false, false, 7, None, None), 57);
-        assert_eq!(navigation_penalty(false, false, 2000, None, None), 1050);
+        assert_eq!(navigation_penalty(false, false, 140, None, None), 57);
+        assert_eq!(navigation_penalty(false, false, 40000, None, None), 1050);
     }
 
     #[test]
@@ -1267,15 +1471,18 @@ mod traffic_tests {
         let direct = graph.edge(&nodes[1], &nodes[4]).unwrap();
         let reverse = graph.edge(&nodes[4], &nodes[1]).unwrap();
         let mut red = NavigationBoundaries::default();
-        red.insert(direct, 6.0, true);
-        red.insert(direct, 18.0, true);
-        red.insert(direct, 18.0, true); // A second box on the same boundary.
-        assert!(red.cost(reverse, 0.0, reverse.length()).is_infinite());
-        assert_eq!(red.cost(reverse, 0.0, 1.0), 0.0);
+        red.insert(direct, 6.0, true, false);
+        red.insert(direct, 18.0, true, false);
+        red.insert(direct, 18.0, true, false); // A second box on the same boundary.
+        assert!(
+            red.cost(reverse, 0.0, reverse.length(), &mut 25)
+                .is_infinite()
+        );
+        assert_eq!(red.cost(reverse, 0.0, 1.0, &mut 25), 0.0);
         for at in [6.0, 18.0] {
-            red.insert(reverse, direct.length() - at, false);
+            red.insert(reverse, direct.length() - at, false, false);
         }
-        assert_eq!(red.cost(reverse, 0.0, reverse.length()), 0.0);
+        assert_eq!(red.cost(reverse, 0.0, reverse.length(), &mut 25), 0.0);
         let here = TravellingPoint::new(direct, 8.0);
         let priced = |destination| {
             Route::search(
@@ -1284,7 +1491,7 @@ mod traffic_tests {
                 direct,
                 destination,
                 |_| true,
-                |edge, a, b| red.cost(edge, a, b),
+                |edge, a, b| red.cost(edge, a, b, &mut 25),
             )
             .unwrap()
             .search_cost
@@ -1297,7 +1504,7 @@ mod traffic_tests {
             target,
             5.0,
             |_| true,
-            |edge, a, b| red.cost(edge, a, b),
+            |edge, a, b| red.cost(edge, a, b, &mut 25),
         )
         .unwrap();
         assert_eq!(detour.path[1], (nodes[1].clone(), nodes[2].clone()));
@@ -1323,7 +1530,7 @@ mod traffic_tests {
         assert_eq!(other.path[1], (nodes[1].clone(), nodes[2].clone()));
         assert!(other.remaining(&graph, &wheel).unwrap() > own.remaining(&graph, &wheel).unwrap());
         let approach = navigation_penalty(false, false, 0, Some(35.0), None) / 2;
-        let waiting = navigation_penalty(false, false, 60, Some(35.0), Some(0.0)) / 2;
+        let waiting = navigation_penalty(false, false, 1200, Some(35.0), Some(0.0)) / 2;
         for half in [approach, waiting] {
             *weights
                 .endpoints
@@ -1349,142 +1556,58 @@ struct Route {
     path: Vec<EdgeKey>,
     index: usize,
     destination: f64,
+    #[cfg(test)]
     search_cost: f64,
 }
 
 impl Route {
-    fn new<'a>(
-        graph: &'a TrackGraph,
+    fn from_arrival(arrival: schedule_route::Arrival, destination: f64) -> Self {
+        Self {
+            path: arrival.path,
+            destination,
+            index: 0,
+            #[cfg(test)]
+            search_cost: arrival.cost,
+        }
+    }
+
+    fn new<'g>(
+        graph: &'g TrackGraph,
         start: &TravellingPoint,
-        destination: &'a TrackEdge,
+        destination: &'g TrackEdge,
         distance: f64,
         content: Content,
         gauges: u8,
     ) -> Option<Self> {
-        Self::with_cost(
+        let arrival = schedule_route::nearest(
             graph,
             start,
-            destination,
-            distance,
-            content,
-            gauges,
-            |_, _, _| 0.0,
-        )
+            &[(destination, distance)],
+            |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
+            0,
+            &|_, _, _, _| 0.0,
+        )?;
+        Some(Self::from_arrival(arrival, distance))
     }
 
-    fn with_cost<'a>(
-        graph: &'a TrackGraph,
+    #[cfg(test)]
+    fn search<'g>(
+        graph: &'g TrackGraph,
         start: &TravellingPoint,
-        destination: &'a TrackEdge,
-        distance: f64,
-        content: Content,
-        gauges: u8,
-        cost_edge: impl Fn(&TrackEdge, f64, f64) -> f64,
-    ) -> Option<Self> {
-        let permitted = |edge: &&TrackEdge| {
-            super::runtime::permits_pathfinding(content, &edge.material, gauges)
-        };
-        Self::search(graph, start, destination, distance, permitted, cost_edge)
-    }
-
-    fn search<'a>(
-        graph: &'a TrackGraph,
-        start: &TravellingPoint,
-        destination: &'a TrackEdge,
+        destination: &'g TrackEdge,
         distance: f64,
         permitted: impl Fn(&&TrackEdge) -> bool + Copy,
-        cost_edge: impl Fn(&TrackEdge, f64, f64) -> f64,
+        cost: impl Fn(&TrackEdge, f64, f64) -> f64,
     ) -> Option<Self> {
-        if !permitted(&destination) {
-            return None;
-        }
-        let start_edge = start.edge(graph)?;
-        let initial = (&start_edge.from, &start_edge.to);
-        let target = (&destination.from, &destination.to);
-        let price = |edge: &TrackEdge| {
-            let end = if (&edge.from, &edge.to) == target {
-                distance
-            } else {
-                edge.length()
-            };
-            cost_edge(edge, 0.0, end)
-        };
-        let mut path = vec![initial];
-        let search_cost;
-        if initial != target || start.offset() > distance {
-            type Prior<'a> = (f64, Option<BorrowedKey<'a>>);
-            let mut frontier = BinaryHeap::new();
-            let mut costs: HashMap<BorrowedKey<'a>, Prior<'a>> = HashMap::new();
-            let enqueue =
-                |edge: BorrowedKey<'a>,
-                 cost: f64,
-                 prior: Option<BorrowedKey<'a>>,
-                 frontier: &mut BinaryHeap<_>,
-                 costs: &mut HashMap<BorrowedKey<'a>, Prior<'a>>| {
-                    if cost.is_finite() && costs.get(&edge).is_none_or(|&(old, _)| cost < old) {
-                        costs.insert(edge, (cost, prior));
-                        // Nonnegative finite doubles have the same order as their bits.
-                        frontier.push(Reverse((cost.to_bits(), edge)));
-                    }
-                };
-            for edge in next_edges(graph, start_edge, true).filter(permitted) {
-                enqueue(
-                    (&edge.from, &edge.to),
-                    start_edge.length() - start.offset() + price(edge),
-                    None,
-                    &mut frontier,
-                    &mut costs,
-                );
-            }
-            while let Some(Reverse((cost, key))) = frontier.pop() {
-                let cost = f64::from_bits(cost);
-                if key == target {
-                    break;
-                }
-                if cost > costs.get(&key)?.0 {
-                    continue;
-                }
-                let edge = graph.edge(key.0, key.1)?;
-                for next in next_edges(graph, edge, true).filter(permitted) {
-                    enqueue(
-                        (&next.from, &next.to),
-                        cost + edge.length() + price(next),
-                        Some(key),
-                        &mut frontier,
-                        &mut costs,
-                    );
-                }
-            }
-            let (travel_and_penalty, _) = costs.get(&target)?;
-            search_cost = travel_and_penalty
-                + distance
-                + cost_edge(start_edge, start.offset(), start_edge.length());
-            let mut prior = target;
-            let mut tail = Vec::new();
-            loop {
-                tail.push(prior);
-                let Some(key) = costs.get(&prior)?.1 else {
-                    break;
-                };
-                prior = key;
-            }
-            path.extend(tail.into_iter().rev());
-        } else {
-            search_cost =
-                distance - start.offset() + cost_edge(start_edge, start.offset(), distance);
-        }
-        if !search_cost.is_finite() {
-            return None;
-        }
-        Some(Self {
-            search_cost,
-            path: path
-                .into_iter()
-                .map(|(from, to)| (from.clone(), to.clone()))
-                .collect(),
-            index: 0,
-            destination: distance,
-        })
+        let arrival = schedule_route::nearest(
+            graph,
+            start,
+            &[(destination, distance)],
+            permitted,
+            0,
+            &|edge, a, b, _| cost(edge, a, b),
+        )?;
+        Some(Self::from_arrival(arrival, distance))
     }
 
     fn leading_edge<'a>(
@@ -1573,6 +1696,7 @@ pub(super) struct ScheduleRunner {
     retry_at: u64,
     mail_retry_at: u64,
     named_retry_at: u64,
+    reconsider_instruction: bool,
     transit_ticks: i32,
     started_distance: f64,
     distance_to_signal: Option<f64>,
@@ -1607,9 +1731,26 @@ impl ScheduleRunner {
         self.speed
     }
 
-    /// Resolve Catnip station-name filters only while entering the leg.
-    /// The chosen station identity is saved with the train before continuing.
-    pub(super) fn prepare_named(
+    pub(super) fn prepare_instruction(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        time: u64,
+        network: &RailwayData,
+        train: &mut Train,
+        traffic: NamedRouteTraffic<'_, '_>,
+    ) -> bool {
+        self.prepare_named(world, content, time, network, train, traffic)
+            || self.prepare_mail(world, content, time, network, train, traffic)
+    }
+
+    pub(super) fn rechecking(&self) -> bool {
+        self.reconsider_instruction
+    }
+
+    /// Resolve the station once on departure, or on the released cross-signal retry.
+    /// A failed retry leaves the previously selected station and route in place.
+    fn prepare_named(
         &mut self,
         world: World<'_>,
         content: Content,
@@ -1628,13 +1769,14 @@ impl ScheduleRunner {
         let Some(named) = &schedule.named else {
             return false;
         };
-        if named.arrived || named.destination.is_some() || time < self.named_retry_at {
+        let reconsider = std::mem::take(&mut self.reconsider_instruction);
+        if named.arrived
+            || (named.destination.is_some() && !reconsider)
+            || time < self.named_retry_at
+        {
             return false;
         }
         self.named_retry_at = time.saturating_add(RETRY_TICKS);
-        let Some((graph, wheel)) = train.graph(network).zip(train.end_wheel(true)) else {
-            return false;
-        };
         let Some(filter) = (if schedule.next == 0 {
             Some(&named.filter)
         } else {
@@ -1645,51 +1787,28 @@ impl ScheduleRunner {
         let Some(candidates) = station::named_candidates(world, filter) else {
             return false;
         };
-        let gauges = train.pathfinding_gauges();
-        let target = candidates
+        let candidates = candidates
             .into_iter()
-            .filter(|station| traffic.docks.get(station).is_none_or(|id| *id == train.id))
-            .filter(|station| station::can_schedule(world, content, station))
-            .filter_map(|station| {
-                if train.dock() == Some(&station) {
-                    return Some((0.0, station));
-                }
-                let (edge, offset) = station_point(world, content, network, &station)?;
-                let route =
-                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
-                        traffic.endpoints.passage(
-                            traffic.signals.navigation_boundaries(),
-                            edge,
-                            a,
-                            b,
-                            train.id,
-                        )
-                    })?;
-                Some((route.search_cost, station))
-            })
-            .min_by(|(a, first), (b, second)| {
-                a.total_cmp(b)
-                    .then_with(|| first.target.cmp(&second.target))
-                    .then_with(|| first.front.cmp(&second.front))
-            })
-            .map(|(_, station)| station);
-        let Some(destination) = target else {
+            .filter(|station| traffic.docks.get(station).is_none_or(|id| *id == train.id));
+        let Some((destination, route)) = traffic.select(world, content, network, train, candidates)
+        else {
             return false;
         };
+        let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
         schedule.named.as_mut().expect("named leg").destination = Some(destination);
         if already_docked {
             schedule.arrive();
         }
-        self.route = None;
+        self.route = route;
+        self.revision = railway::revision();
         self.retry_at = 0;
-        true
+        changed || already_docked
     }
 
-    /// Resolve a package instruction only at the start of that instruction.
-    /// Once selected, the destination remains persisted through the journey.
-    pub(super) fn prepare_mail(
+    /// Mail uses the same cross-signal retry; the paid contents are not moved by a search.
+    fn prepare_mail(
         &mut self,
         world: World<'_>,
         content: Content,
@@ -1705,13 +1824,13 @@ impl ScheduleRunner {
         }) else {
             return false;
         };
-        let Some(mail) = schedule
-            .mail
-            .as_ref()
-            .filter(|mail| mail.destination.is_none())
-        else {
+        let Some(mail) = schedule.mail.as_ref() else {
             return false;
         };
+        let reconsider = std::mem::take(&mut self.reconsider_instruction);
+        if mail.destination.is_some() && !reconsider {
+            return false;
+        }
         if time < self.mail_retry_at {
             return false;
         }
@@ -1724,9 +1843,9 @@ impl ScheduleRunner {
         let Some(graph) = train.graph(network) else {
             return false;
         };
-        let Some(wheel) = train.end_wheel(true) else {
+        if train.end_wheel(true).is_none() {
             return false;
-        };
+        }
         let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
             return false;
         };
@@ -1738,6 +1857,9 @@ impl ScheduleRunner {
             })
             .collect();
         if candidates.is_empty() {
+            if reconsider && mail.destination.is_some() {
+                return false;
+            }
             // The release skips retrieval with no matching mail, and delivery
             // with an empty train. Addressed cargo without a destination waits.
             if retrieve.is_some()
@@ -1751,35 +1873,12 @@ impl ScheduleRunner {
             }
             return false;
         }
-        let gauges = train.pathfinding_gauges();
-        let target = candidates
-            .into_iter()
-            .filter(|candidate| station::can_schedule(world, content, candidate))
-            .filter_map(|candidate| {
-                if train.dock() == Some(&candidate) {
-                    return Some((0.0, candidate));
-                }
-                let (edge, offset) = station_point(world, content, network, &candidate)?;
-                let route =
-                    Route::with_cost(graph, wheel, edge, offset, content, gauges, |edge, a, b| {
-                        traffic.endpoints.passage(
-                            traffic.signals.navigation_boundaries(),
-                            edge,
-                            a,
-                            b,
-                            train.id,
-                        )
-                    })?;
-                Some((route.search_cost, candidate))
-            })
-            .min_by(|(a, first), (b, second)| {
-                a.total_cmp(b)
-                    .then_with(|| first.target.cmp(&second.target))
-            })
-            .map(|(_, candidate)| candidate);
-        let Some(destination) = target else {
+        let Some((destination, route)) =
+            traffic.select(world, content, network, train, candidates.into_iter())
+        else {
             return false;
         };
+        let changed = schedule.destination() != Some(&destination);
         let already_docked = train.dock() == Some(&destination);
         let schedule = train.schedule.as_mut().expect("active schedule");
         if already_docked {
@@ -1791,9 +1890,10 @@ impl ScheduleRunner {
                 .expect("mail instruction")
                 .destination = Some(destination);
         }
-        self.route = None;
+        self.route = route;
+        self.revision = railway::revision();
         self.retry_at = 0;
-        true
+        changed || already_docked
     }
 
     /// Returns whether the timetable changed and whether the train moved.
@@ -1858,7 +1958,7 @@ impl ScheduleRunner {
             return (true, false);
         }
         let Some(destination) = schedule.destination().cloned() else {
-            let had_wait = std::mem::take(&mut schedule.signal_wait_seconds) != 0;
+            let had_wait = schedule.clear_signal_wait();
             self.signal_wait_subticks = 0;
             self.distance_to_signal = None;
             return (schedule.clear_reservations() || had_wait, false);
@@ -1927,17 +2027,24 @@ impl ScheduleRunner {
             let gauges = train.pathfinding_gauges();
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
-                    Route::with_cost(
+                    let arrival = schedule_route::nearest(
                         graph,
                         wheel,
-                        edge,
-                        distance,
-                        content,
-                        gauges,
-                        |edge, a, b| {
-                            parked.passage(signals.navigation_boundaries(), edge, a, b, train.id)
+                        &[(edge, distance)],
+                        |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
+                        train.schedule.as_ref()?.occupied_price(parked.clock),
+                        &|edge, a, b, remaining| {
+                            parked.passage(
+                                signals.navigation_boundaries(),
+                                remaining,
+                                edge,
+                                a,
+                                b,
+                                train.id,
+                            )
                         },
-                    )
+                    )?;
+                    Some(Route::from_arrival(arrival, distance))
                 },
             );
             if self.route.is_none() {
@@ -2038,7 +2145,7 @@ impl ScheduleRunner {
                     schedule.record_transit(self.transit_ticks);
                 }
                 schedule.arrive();
-                schedule.signal_wait_seconds = 0;
+                schedule.clear_signal_wait();
                 schedule.reserved_signals.clear();
                 schedule.remove_flag(world, content);
             }
@@ -2076,7 +2183,6 @@ impl ScheduleRunner {
         let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
         let schedule = train.schedule.as_mut().expect("active schedule");
-        let previous_wait = schedule.signal_wait_seconds;
         let waiting_at_signal = red <= SIGNAL_STOP_EPSILON
             && red <= buffer
             && red
@@ -2086,18 +2192,28 @@ impl ScheduleRunner {
                     (left - SIGNAL_CLEARANCE).max(0.0)
                 }
             && step == 0.0;
-        if waiting_at_signal {
-            self.signal_wait_subticks += 1;
-            if self.signal_wait_subticks == 20 {
-                self.signal_wait_subticks = 0;
-                schedule.signal_wait_seconds =
-                    schedule.signal_wait_seconds.saturating_add(1).min(1000);
+        let wait_changed = schedule.update_signal_wait(
+            waiting_at_signal,
+            parked.clock,
+            &mut self.signal_wait_subticks,
+        );
+        if waiting_at_signal
+            && schedule.retry_cross_signal(
+                approach.waiting_cross,
+                parked.clock,
+                self.signal_wait_subticks,
+            )
+        {
+            if schedule.named.is_some() || schedule.mail.is_some() {
+                self.reconsider_instruction = true;
+            } else {
+                // A fixed ticket may choose a different path, never a different stop.
+                self.route = None;
+                self.retry_at = 0;
             }
-        } else {
-            self.signal_wait_subticks = 0;
-            schedule.signal_wait_seconds = 0;
+            self.speed = 0.0;
+            return (released || fuel_changed || wait_changed, false);
         }
-        let wait_changed = previous_wait != schedule.signal_wait_seconds;
         if step == 0.0 {
             self.speed = 0.0;
             return (released || fuel_changed || wait_changed, false);

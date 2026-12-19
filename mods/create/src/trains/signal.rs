@@ -331,52 +331,84 @@ struct GraphSignals<'a> {
     indices: Vec<usize>,
     sections: Sections<'a>,
     occupied: HashMap<usize, HashSet<i32>>,
-    reserved: HashMap<usize, HashSet<i32>>,
+    // Claims remember the entry boundary, not only the claiming train.
+    reserved: HashMap<usize, HashSet<(i32, usize)>>,
     targets: Vec<Selection>,
     powered: Vec<bool>,
     chained: Vec<Option<Vec<usize>>>,
+}
+
+fn same_boundary(a: &Cut<'_>, b: &Cut<'_>) -> bool {
+    (std::ptr::eq(a.edge, b.edge) && (a.distance - b.distance).abs() < 1.0e-6)
+        || (a.edge.from == b.edge.to
+            && a.edge.to == b.edge.from
+            && (a.edge.length() - a.distance - b.distance).abs() < 1.0e-6)
 }
 
 impl GraphSignals<'_> {
     fn group_busy(&self, group: usize, ignore: Option<i32>) -> bool {
         self.occupied
             .get(&group)
-            .into_iter()
-            .chain(self.reserved.get(&group))
-            .any(|ids| ids.iter().any(|&id| Some(id) != ignore))
+            .is_some_and(|ids| ids.iter().any(|&id| Some(id) != ignore))
+            || self
+                .reserved
+                .get(&group)
+                .is_some_and(|claims| claims.iter().any(|&(id, _)| Some(id) != ignore))
     }
 
-    fn section_after(&self, target: &Selection) -> Option<usize> {
+    fn section_cut(&self, target: &Selection) -> Option<(usize, usize)> {
         let index = self
             .targets
             .iter()
             .position(|candidate| candidate == target)?;
         let [before, after] = self.sections.adjacent[index];
-        (before != after).then_some(after)
+        (before != after).then_some((after, index))
+    }
+
+    fn section_after(&self, target: &Selection) -> Option<usize> {
+        self.section_cut(target).map(|(group, _)| group)
     }
 
     fn replace_reservations(&mut self, train: i32, targets: &[Selection]) -> bool {
         let previous: HashSet<_> = self
             .reserved
             .iter()
-            .filter_map(|(&group, ids)| ids.contains(&train).then_some(group))
+            .flat_map(|(&group, claims)| {
+                claims
+                    .iter()
+                    .filter_map(move |&(id, cut)| (id == train).then_some((group, cut)))
+            })
             .collect();
         let next: HashSet<_> = targets
             .iter()
-            .filter_map(|target| self.section_after(target))
+            .filter_map(|target| self.section_cut(target))
             .collect();
         if previous == next {
             return false;
         }
-        for group in previous.difference(&next) {
-            if let Some(ids) = self.reserved.get_mut(group) {
-                ids.remove(&train);
+        for &(group, cut) in previous.difference(&next) {
+            if let Some(claims) = self.reserved.get_mut(&group) {
+                claims.remove(&(train, cut));
             }
         }
-        for &group in next.difference(&previous) {
-            self.reserved.entry(group).or_default().insert(train);
+        for &(group, cut) in next.difference(&previous) {
+            self.reserved.entry(group).or_default().insert((train, cut));
         }
         true
+    }
+
+    // SignalEdgeGroup.isOccupiedUnless(boundary), not isOccupiedUnless(train):
+    // actual wheels always count, but a claim from this same physical cut does not.
+    fn occupied_unless(&self, group: usize, from: Option<&Cut<'_>>) -> bool {
+        self.occupied
+            .get(&group)
+            .is_some_and(|trains| !trains.is_empty())
+            || self.reserved.get(&group).is_some_and(|claims| {
+                claims.iter().any(|&(_, index)| {
+                    let claimed = &self.cuts[index];
+                    from.is_none_or(|from| !same_boundary(from, claimed))
+                })
+            })
     }
 
     fn update_train(&mut self, train: &Train) -> bool {
@@ -462,34 +494,47 @@ struct SignalSide {
     distance: f64,
     present: bool,
     powered: bool,
+    occupied: bool,
 }
 
 impl<'a> NavigationBoundaries<'a> {
-    pub(super) fn insert(&mut self, edge: &'a TrackEdge, at: f64, powered: bool) {
+    pub(super) fn insert(&mut self, edge: &'a TrackEdge, at: f64, powered: bool, occupied: bool) {
         for (nodes, distance, present) in [
             ((&edge.from, &edge.to), at, true),
             ((&edge.to, &edge.from), edge.length() - at, false),
         ] {
             let sides = self.0.entry(nodes).or_default();
             let powered = present && powered;
+            let occupied = present && occupied;
             if let Some(side) = sides
                 .iter_mut()
                 .find(|s| (s.distance - distance).abs() < 1.0e-6)
             {
                 side.present |= present;
                 side.powered |= powered;
+                side.occupied |= occupied;
             } else {
                 sides.push(SignalSide {
                     distance,
                     present,
                     powered,
+                    occupied,
                 });
             }
         }
     }
 
-    pub(super) fn cost(&self, edge: &TrackEdge, start: f64, end: f64) -> f64 {
+    pub(super) fn cost(
+        &self,
+        edge: &TrackEdge,
+        start: f64,
+        end: f64,
+        occupied_cost: &mut u16,
+    ) -> f64 {
         let mut cost = 0.0;
+        // A forbidden section is never explored and cannot consume the
+        // remaining congestion price for other edges in the search.
+        let mut remaining = *occupied_cost;
         for side in self.0.get(&(&edge.from, &edge.to)).into_iter().flatten() {
             if (start..=end).contains(&side.distance) {
                 if !side.present {
@@ -497,9 +542,13 @@ impl<'a> NavigationBoundaries<'a> {
                 }
                 if side.powered {
                     cost += 400.0;
+                } else if side.occupied {
+                    cost += f64::from(remaining);
+                    remaining /= 2;
                 }
             }
         }
+        *occupied_cost = remaining;
         cost
     }
 }
@@ -514,6 +563,7 @@ pub(super) struct SignalPlan<'a> {
 pub(super) struct ScheduledApproach<'a> {
     pub block: Option<f64>,
     pub forced_boundary: Option<&'a Selection>,
+    pub waiting_cross: bool,
     pub reserve: Vec<Selection>,
 }
 
@@ -672,6 +722,24 @@ impl<'a> SignalPlan<'a> {
                     }))
     }
 
+    fn route_group_occupied(&self, graph: usize, index: usize) -> bool {
+        let local = &self.graphs[graph];
+        let [before, after] = local.sections.adjacent[index];
+        if before == after {
+            return false;
+        }
+        let source = &local.cuts[index];
+        local.occupied_unless(after, Some(source))
+            || self
+                .crossing
+                .members((graph, after))
+                .iter()
+                .any(|&(g, group)| {
+                    (g, group) != (graph, after)
+                        && self.graphs[g].occupied_unless(group, (g == graph).then_some(source))
+                })
+    }
+
     fn aspects(&self, graph: usize, ignore: Option<i32>) -> Vec<Aspect> {
         self.graphs[graph].aspects(|index| self.section_closed(graph, index, ignore))
     }
@@ -691,6 +759,9 @@ impl<'a> SignalPlan<'a> {
         for graph in &mut self.graphs {
             changed |= graph.update_train(train);
         }
+        if changed {
+            self.navigation.take();
+        }
         changed
     }
 
@@ -699,6 +770,9 @@ impl<'a> SignalPlan<'a> {
         for graph in &mut self.graphs {
             changed |= graph.replace_reservations(train, targets);
         }
+        if changed {
+            self.navigation.take();
+        }
         changed
     }
 
@@ -706,9 +780,14 @@ impl<'a> SignalPlan<'a> {
     pub(super) fn navigation_boundaries(&self) -> &NavigationBoundaries<'a> {
         self.navigation.get_or_init(|| {
             let mut bounds = NavigationBoundaries::default();
-            for graph in &self.graphs {
-                for (cut, &powered) in graph.cuts.iter().zip(&graph.powered) {
-                    bounds.insert(cut.edge, cut.distance, powered);
+            for (graph_id, graph) in self.graphs.iter().enumerate() {
+                for (index, (cut, &powered)) in graph.cuts.iter().zip(&graph.powered).enumerate() {
+                    bounds.insert(
+                        cut.edge,
+                        cut.distance,
+                        powered,
+                        self.route_group_occupied(graph_id, index),
+                    );
                 }
             }
             bounds
@@ -801,6 +880,8 @@ impl<'a> SignalPlan<'a> {
                 }
                 if self.section_closed(graph_index, index, Some(train)) {
                     result.block = chain_entry.or(Some(distance));
+                    result.waiting_cross =
+                        chain_entry.is_some() || signals.chained[index].is_some();
                     result.forced_boundary =
                         signals.powered[index].then_some(&signals.targets[index]);
                     return result;
@@ -1107,6 +1188,8 @@ mod tests {
         let mut held = plan.scheduled_approach(&graph, 13, open_route, 3.0).reserve;
         assert_eq!(held, [targets[0].clone(), targets[2].clone()]);
         assert!(plan.replace_reservations(13, &held));
+        assert!(!plan.route_group_occupied(0, 2)); // Reserved by this exact cut.
+        assert!(plan.route_group_occupied(0, 1)); // The physical train is not exempt.
         assert_eq!(
             plan.first_scheduled_block(&graph, 19, open_route),
             Some(2.0)

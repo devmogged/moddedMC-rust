@@ -897,7 +897,7 @@ impl TrainRuntime {
                     return false;
                 };
                 schedule.paused = true;
-                schedule.signal_wait_seconds = 0;
+                schedule.clear_signal_wait();
                 schedule.clear_reservations();
                 station::write(world, &data)
             });
@@ -1312,6 +1312,7 @@ impl TrainRuntime {
                     trains,
                     |id| self.drivers.contains_key(&id),
                     &self.schedules,
+                    world.game_time(),
                 );
                 let mut docks: HashMap<_, _> = trains
                     .iter()
@@ -1336,16 +1337,14 @@ impl TrainRuntime {
                         docks: &docks,
                         endpoints: &traffic,
                     };
-                    let prepared =
-                        runner.prepare_named(world, content, time, network, train, route_traffic)
-                            || runner.prepare_mail(
-                                world,
-                                content,
-                                time,
-                                network,
-                                train,
-                                route_traffic,
-                            );
+                    let prepared = runner.prepare_instruction(
+                        world,
+                        content,
+                        time,
+                        network,
+                        train,
+                        route_traffic,
+                    );
                     let available = train
                         .schedule
                         .as_ref()
@@ -1365,6 +1364,18 @@ impl TrainRuntime {
                     let (mut changed, travelled) = runner.tick(
                         world, content, time, network, signals, train, available, station, &traffic,
                     );
+                    // Apply a due cross-signal instruction on this tick rather
+                    // than losing it if the server stops before the next one.
+                    if runner.rechecking() {
+                        changed |= runner.prepare_instruction(
+                            world,
+                            content,
+                            time,
+                            network,
+                            train,
+                            route_traffic,
+                        );
+                    }
                     if travelled {
                         occupancy_changed |= signals.update_train(train);
                     }
