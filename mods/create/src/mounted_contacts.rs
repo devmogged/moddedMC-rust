@@ -53,6 +53,7 @@ pub(crate) enum Owner {
     Bearing(Pos),
     ClockworkHour(Pos),
     ClockworkMinute(Pos),
+    TrainCarriage(i32, usize),
 }
 
 #[derive(Default)]
