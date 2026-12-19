@@ -7,7 +7,10 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{ENTITY_ALIVE, MobNavigator},
+    abi::{
+        ENTITY_ALIVE, ENTITY_PLAYER, EntityChange, EntityView, MobNavigator, SET_MOTION,
+        native_target_predicate,
+    },
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
@@ -123,6 +126,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::NavigationQueries)?;
     ai.require_extension(MobAiExtension::Combat)?;
+    ai.require_extension(MobAiExtension::VanillaGoals)?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
     mob_ai::require_stateful_goals()?;
@@ -139,7 +143,23 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     ai.configure_navigator(reg, ID, MobNavigator::Ground)?;
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, ID, 0, NativeGoal::Swim)?;
-    native.add(reg, ID, 1, NativeGoal::Revenge { alert_others: true })?;
+    native.add(
+        reg,
+        ID,
+        1,
+        NativeGoal::Revenge {
+            alert_others: false,
+        },
+    )?;
+    native.add(
+        reg,
+        ID,
+        4,
+        NativeGoal::MeleeAttack {
+            speed: 1.,
+            long_memory: true,
+        },
+    )?;
     native.add(
         reg,
         ID,
@@ -161,6 +181,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             key: 0x756e_6465_7270_616b,
             priority: 1,
             controls: 0,
+        },
+    )?;
+    goals.add::<FindIntruder>(
+        reg,
+        &Goal {
+            kind: ID,
+            key: 0x756e_6465_7274_6774,
+            priority: 2,
+            controls: goal_control::TARGET,
         },
     )?;
     goals.add::<Ritual>(
@@ -189,6 +218,21 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )?;
     }
     Ok(())
+}
+
+// The release keeps moving inward after entering the two-block prayer band.
+// Merely stopping at its outer edge clusters followers and lets their normal
+// collisions repeatedly break a quorum that ought to settle into the ring.
+fn guide_prayer(mob: Entity<'_>, view: EntityView, target: [f64; 3]) {
+    let scale = f64::from(0.04_f32) / d2(target, view.position).sqrt().max(1.);
+    let motion = std::array::from_fn(|axis| {
+        view.motion[axis] + (target[axis] - view.position[axis]) * scale
+    });
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..Default::default()
+    });
 }
 
 fn d2(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -316,7 +360,7 @@ impl StatefulGoal for Pack {
                     let bearing_prey = if leader == uuid {
                         carried(world, other).is_some()
                     } else {
-                        by_member(world, leader, |lead| carried(world, lead)) .is_some()
+                        by_member(world, leader, |lead| carried(world, lead)).is_some()
                     };
                     bearing_prey.then_some((uuid, d2(here.position, other.view()?.position)))
                 })
@@ -390,6 +434,97 @@ fn valid_prey(world: World<'_>, prey: Entity<'_>) -> Option<[f64; 3]> {
         ground.y -= 1;
     }
     None
+}
+
+fn in_ritual(world: World<'_>, mob: Entity<'_>) -> bool {
+    if carried(world, mob).is_some() {
+        return true;
+    }
+    let Some(own) = mobs::require().ok().and_then(|mobs| mobs.uuid(mob)) else {
+        return false;
+    };
+    let head = packs(|packs| packs.chain(own).first().copied());
+    head.filter(|id| *id != own)
+        .is_some_and(|leader| by_member(world, leader, |lead| carried(world, lead)).is_some())
+}
+
+// Preserve ordinary close-range combat outside the released procession veto.
+// Burrow attacks, door manipulation and light breaking are separate goals.
+#[derive(Default)]
+struct FindIntruder {
+    target: Option<i32>,
+    next_scan: i64,
+}
+
+impl StatefulGoal for FindIntruder {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Ok(es), Ok(ai), Ok(goals), Some(at), Some(now)) = (
+            entities::require(),
+            mob_ai::require(),
+            mob_ai::require_goal_control(),
+            mob.view(),
+            world.game_time(),
+        ) else {
+            return false;
+        };
+        if !due(&mut self.next_scan, now, 40) || in_ritual(world, mob) {
+            return false;
+        }
+        self.target = box_near(world, mob, 12.)
+            .into_iter()
+            .filter_map(|id| {
+                es.with_entity(world, id, |player| {
+                    let view = player.view()?;
+                    if view.kind & ENTITY_PLAYER == 0
+                        || player.flags() & ENTITY_ALIVE == 0
+                        || goals.target_predicates(mob, id) & native_target_predicate::CAN_ATTACK
+                            == 0
+                        || !ai.can_see(mob, player)
+                    {
+                        return None;
+                    }
+                    let distance = d2(at.position, view.position);
+                    (distance < 12. * 12.).then_some((id, distance))
+                })
+                .flatten()
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
+            .map(|(id, _)| id);
+        self.target.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(id), Ok(es), Ok(goals), Some(at)) = (
+            self.target,
+            entities::require(),
+            mob_ai::require_goal_control(),
+            mob.view(),
+        ) else {
+            return false;
+        };
+        !in_ritual(world, mob)
+            && goals.target(mob) == Some(id)
+            && goals.target_predicates(mob, id) & native_target_predicate::CAN_ATTACK != 0
+            && es.with_entity(world, id, |target| {
+                target
+                    .view()
+                    .is_some_and(|v| d2(at.position, v.position) < 12. * 12.)
+            }) == Some(true)
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Ok(ai), Some(id)) = (mob_ai::require_goal_control(), self.target) {
+            ai.set_target(world, mob, Some(id));
+        }
+    }
+
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let (Ok(ai), Some(id)) = (mob_ai::require_goal_control(), self.target.take())
+            && ai.target(mob) == Some(id)
+        {
+            ai.set_target(world, mob, None);
+        }
+    }
 }
 
 fn carried(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
@@ -645,14 +780,13 @@ impl StatefulGoal for Ritual {
                             node.praying = praying;
                         }
                     });
+                    self.move_to(mob, ring, now, 1.);
                     if praying {
-                        ai.stop(mob);
+                        guide_prayer(mob, here, ring);
                         ai.look_at(mob, center);
                         if !node.praying {
                             sound(world, mob, CHANT, 1.);
                         }
-                    } else {
-                        self.move_to(mob, ring, now, 1.);
                     }
                     return;
                 }
@@ -692,7 +826,7 @@ impl StatefulGoal for Ritual {
                     self.move_to(mob, target, now, 1.);
                     return;
                 }
-                ai.stop(mob);
+                guide_prayer(mob, here, target);
                 let started = *self.worship_since.get_or_insert(now);
                 if now - started > WORSHIP_TICKS && packs(|packs| packs.quorum(own)) {
                     es.with_entity(world, rider, |prey| {
@@ -777,8 +911,10 @@ mod tests {
     fn capture_deadline_admits_both_native_selector_tick_phases() {
         for phase in [0, 1] {
             let mut next = 0;
-            let checks: Vec<_> = (phase..32).step_by(2)
-                .filter(|&now| due(&mut next, now, 10)).collect();
+            let checks: Vec<_> = (phase..32)
+                .step_by(2)
+                .filter(|&now| due(&mut next, now, 10))
+                .collect();
             assert_eq!(checks, [phase, phase + 10, phase + 20, phase + 30]);
         }
     }
