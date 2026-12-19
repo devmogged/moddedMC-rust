@@ -20,6 +20,8 @@ use crate::{
     },
 };
 
+mod outlet;
+pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
@@ -170,6 +172,7 @@ pub fn extract(
 pub struct Basin {
     data: HashMap<String, Value>,
     inventories: [BasinInventory; 2],
+    fluid_spoutput: bool,
 }
 
 impl Basin {
@@ -193,19 +196,37 @@ impl Basin {
         Self::from_bytes(&world.entity(pos)?)
     }
 
+    /// Only a processing operation authorizes a new overflow dose.
+    pub(crate) fn load_for_processing(world: World<'_>, pos: Pos) -> Option<Self> {
+        let mut basin = Self::load(world, pos)?;
+        basin.fluid_spoutput = outlet::has_active_receiver(world, pos, &basin.data);
+        Some(basin)
+    }
+
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         let data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
         let mut inventories = [BasinInventory::default(), BasinInventory::output()];
         inventories[0].load(data.get("InputItems"));
         inventories[1].load(data.get("OutputItems"));
-        Some(Self { data, inventories })
+        Some(Self {
+            data,
+            inventories,
+            fluid_spoutput: false,
+        })
     }
 
-    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+    fn saved(&mut self) -> Option<Vec<u8>> {
         let [input, output] = &self.inventories;
         self.data.insert("InputItems".to_owned(), input.save());
         self.data.insert("OutputItems".to_owned(), output.save());
-        if !fastnbt::to_bytes(&self.data).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        fastnbt::to_bytes(&self.data).ok()
+    }
+
+    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+        if !self
+            .saved()
+            .is_some_and(|bytes| world.set_entity(pos, &bytes))
+        {
             return false;
         }
         world.update_comparator_output(pos);
@@ -244,6 +265,9 @@ impl Basin {
     }
 
     pub fn put_fluid_result(&mut self, fluid: &FluidStack) -> bool {
+        if self.fluid_spoutput {
+            return outlet::queue_fluid(&mut self.data, fluid);
+        }
         self.modify_tanks(|tanks| tanks.insert_result(fluid).then_some(()))
             .is_some()
     }

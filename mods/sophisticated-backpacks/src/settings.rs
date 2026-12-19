@@ -123,6 +123,49 @@ impl Settings {
         self.memory.insert(slot, template);
         true
     }
+    /// Bulk controls apply to the whole backpack, not the displayed page.
+    /// Empty ordinary slots can be excluded from sorting but are not memories.
+    pub fn select_all(&mut self, memory: bool, select: bool, items: &[Stack]) -> bool {
+        if memory {
+            let mut next = if select {
+                self.memory.clone()
+            } else {
+                BTreeMap::new()
+            };
+            if select {
+                next.extend(
+                    items
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, stack)| Some((i, filters::ghost(stack.as_deref()?)?))),
+                );
+            }
+            if next.len() == self.memory.len()
+                && next.iter().all(|(slot, template)| {
+                    self.memory.get(slot).is_some_and(|prior| {
+                        stack_fields(prior).is_some_and(|fields| {
+                            stack_fields(template).is_some_and(|other| fields == other)
+                        })
+                    })
+                })
+            {
+                return false;
+            }
+            self.memory = next;
+        } else {
+            let next = if select {
+                (0..items.len()).collect()
+            } else {
+                BTreeSet::new()
+            };
+            if next == self.no_sort {
+                return false;
+            }
+            self.no_sort = next;
+        }
+        true
+    }
+
     pub fn toggle_no_sort(&mut self, slot: usize) {
         if !self.no_sort.remove(&slot) {
             self.no_sort.insert(slot);
@@ -273,5 +316,34 @@ impl Settings {
             }
         }
         groups.iter().all(|(_, n, _)| *n == 0).then_some(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bulk_settings_preserve_empty_memories_sort_exclusions_and_live_cargo() {
+        let gold = super::super::marker("minecraft:gold_ingot").unwrap();
+        let iron = super::super::marker("minecraft:iron_ingot").unwrap();
+        let mut items = vec![None; 92];
+        items[0] = Some(gold.clone());
+        items[91] = Some(iron.clone());
+        let mut settings = Settings::default();
+        assert!(settings.select(45, Some(&gold)));
+        assert!(settings.select_all(true, true, &items));
+        assert_eq!(
+            settings.memory.keys().copied().collect::<Vec<_>>(),
+            [0, 45, 91]
+        );
+        assert!(!settings.select_all(true, true, &items));
+        assert!(settings.select_all(false, true, &items));
+        assert_eq!(settings.no_sort.len(), 92);
+        assert!(settings.select_all(true, false, &items));
+        assert_eq!(settings.no_sort.len(), 92);
+        assert!(settings.select_all(false, false, &items));
+        assert_eq!(items[0], Some(gold));
+        assert_eq!(items[91], Some(iron));
     }
 }

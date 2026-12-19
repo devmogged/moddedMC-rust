@@ -197,15 +197,26 @@ impl Page {
         })
     }
 
+    pub(crate) fn next_control(self, pos: Pos) -> Option<Control> {
+        (self.count() > 1).then(|| Control {
+            slot: NEXT_SLOT as u8,
+            tag: pack_position(pos),
+        })
+    }
+
+    pub(crate) fn clear_unavailable_controls(self, stacks: &mut [Option<Vec<u8>>]) {
+        if let Some(slot) = self.sort_slot() {
+            stacks[slot - 1..=slot].fill(None);
+        }
+        if let Some(slot) = self.filter_slot() {
+            stacks[slot] = None;
+        }
+    }
+
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
         let tag = pack_position(pos);
         let mut controls = Vec::with_capacity(4);
-        if self.count() > 1 {
-            controls.push(Control {
-                slot: NEXT_SLOT as u8,
-                tag,
-            });
-        }
+        controls.extend(self.next_control(pos));
         if let Some(slot) = self.sort_slot() {
             controls.push(Control {
                 slot: slot as u8,
@@ -343,8 +354,12 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             if crate::memory::is_editor(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
-                    let _ = crate::memory::action(world, &player, current_id, tag, quick);
+                    let _ = crate::memory::action(world, &player, entity, current_id, tag, quick);
                 }
+                return;
+            }
+            if crate::templates::is_editor(current_id) {
+                let _ = crate::templates::action(world, &player, entity, current_id, tag, quick);
                 return;
             }
             if filter_menu::is_editor(current_id) {
@@ -439,13 +454,13 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         let position = unpack_position(tag ^ mask);
         let container = Container::load(world, position)?;
         let page = container.page((current % PAIR_PAGE_OFFSET) as u8)?;
+        let view = container.view(page);
         let available = match action {
             ControlAction::NextPage => page.count() > 1,
-            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable,
-            ControlAction::EditFilters => page.filter_slot().is_some(),
+            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable && !view.compression,
+            ControlAction::EditFilters => page.filter_slot().is_some() && !view.compression,
         };
-        (available && container.view(page).menu_id() == current)
-            .then_some((container, page, action))
+        (available && view.menu_id() == current).then_some((container, page, action))
     })
 }
 

@@ -164,13 +164,18 @@ pub(crate) fn change(
     {
         return None;
     }
-    let width = width(inventory.entity_data())?;
-    if page.index != 0 || width > page.item_count() {
+    if width(inventory.entity_data())? > inventory.capacity() {
         return None;
     }
-    let ordinary = width..page.item_count();
+    let width = view.protected_prefix(page);
+    let range = page.range();
+    let ordinary = (range.start + width)..range.end;
     let mut expected = event.change.before_slots()?;
-    let projected = view.menu_stacks(Some(event.change.world), page, &inventory)?;
+    let projected = if width == 0 {
+        Vec::new()
+    } else {
+        view.menu_stacks(Some(event.change.world), page, &inventory)?
+    };
     let matches = |slot: usize, actual: Option<&[u8]>| {
         let prior = projected.get(slot).and_then(Option::as_deref);
         match (prior, actual) {
@@ -550,6 +555,22 @@ fn validate_memory(inventory: &Inventory, chain: &Chain, width: usize) -> Option
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
 pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    projected_stacks(world, inventory, true)
+}
+
+/// Automation gets the same quantities as the menu, without display-only lore.
+pub(crate) fn output_stacks(
+    world: World<'_>,
+    inventory: &Inventory,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    projected_stacks(world, inventory, false)
+}
+
+fn projected_stacks(
+    world: World<'_>,
+    inventory: &Inventory,
+    display_lore: bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
     let width = width(inventory.entity_data())?;
     let bank = inventory.page_stacks(0..width)?;
     let Some(anchor) = bank_anchor(inventory, &bank)? else {
@@ -564,7 +585,7 @@ pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<
             let mut view = template;
             let visible = count.min(rungs[i].capacity);
             view.insert("count".into(), Value::Int(i32::try_from(visible).ok()?));
-            if count != visible {
+            if display_lore && count != visible {
                 view.insert(
                     "components".into(),
                     Value::Compound(Compound::from([(

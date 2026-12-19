@@ -18,6 +18,16 @@ pub fn group_for<'a>(groups: &'a [Group], structure: &str) -> Option<&'a Group> 
         .find(|g| g.members.iter().any(|id| id == structure))
 }
 
+/// GroupSorting compares Minecraft Identifiers (path first, then namespace).
+/// Missing membership is a real sort key, not a group callers can search.
+pub fn sort_key<'a>(groups: &'a [Group], structure: &str) -> (&'a str, &'a str) {
+    let id = group_for(groups, structure)
+        .map(|group| group.id.as_str())
+        .unwrap_or("explorerscompass:none");
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    (path, namespace)
+}
+
 /// Upstream's group button is attached to a selectable individual structure.
 /// Only offer first-set groups reached through a selectable member; do not
 /// filter the group's full membership, which can contain hidden members.
@@ -231,5 +241,27 @@ impl<R: Resolver> structure_search::Resolver for Adapter<'_, R> {
 
     fn accept(&mut self, position: Pos) {
         *self.best_match = self.matched.take().filter(|m| m.position == position);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Group, sort_key};
+
+    #[test]
+    fn group_order_uses_first_membership_and_an_identifier_for_unplaced_structures() {
+        let group = |id: &str, members: &[&str]| Group {
+            id: id.to_owned(),
+            members: members.iter().map(|s| (*s).to_owned()).collect(),
+        };
+        let groups = [
+            group("zzz:alpha", &["one", "two"]),
+            group("aaa:omega", &["one", "last"]),
+            group("aaa:alpha", &["first"]),
+        ];
+        let mut targets = ["last", "two", "unplaced", "one", "first"];
+        targets.sort_by_cached_key(|target| sort_key(&groups, target));
+        assert_eq!(targets, ["first", "two", "one", "unplaced", "last"]);
+        assert_eq!(sort_key(&groups, "unplaced"), ("none", "explorerscompass"));
     }
 }

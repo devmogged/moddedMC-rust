@@ -45,6 +45,7 @@ mod storage_io;
 mod storage_tool;
 mod tanks;
 mod tape_visual;
+mod templates;
 mod tier_visual;
 mod tiers;
 mod upgrade_limits;
@@ -153,6 +154,7 @@ impl Mod for SophisticatedStorage {
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
+        templates::require()?;
         controller::require(content)?;
         links::require(interaction)?;
         storage_tool::require()?;
@@ -219,6 +221,7 @@ impl Mod for SophisticatedStorage {
         api.interaction
             .on_player_block_permission(registry, packing::allow_break)?;
         api.routes.register(upgrade_limits::destinations)?;
+        templates::register(registry)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
@@ -255,13 +258,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_menu::tick(world, time);
     workstation::tick(world, time);
     pages::tick(world, time, events);
+    templates::tick(world);
     decoration::tick(world, time);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
     tier_visual::tick(world, events);
-    tanks::tick(world, events);
+    tanks::tick(world, time, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
     for event in events {
@@ -359,15 +363,20 @@ impl View {
         start..start + usize::from(self.upgrade_slots)
     }
 
+    fn protected_prefix(self, page: pages::Page) -> usize {
+        let width = usize::from(self.compression_width);
+        if width == 0 {
+            return page.item_count();
+        }
+        width
+            .saturating_sub(page.range().start)
+            .min(page.item_count())
+    }
+
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
         if self.compression {
-            let width = usize::from(self.compression_width);
-            let end = if width == 0 {
-                page.item_count()
-            } else {
-                width.min(page.item_count())
-            };
+            let end = self.protected_prefix(page);
             access[..end].fill(Access {
                 take: false,
                 insert: false,
@@ -389,6 +398,9 @@ impl View {
         inventory: &Inventory,
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
+        if self.compression {
+            page.clear_unavailable_controls(&mut stacks);
+        }
         if self.compression
             && page.index == 0
             && let Some(world) = world
@@ -409,12 +421,7 @@ impl View {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         if self.compression {
-            let width = usize::from(self.compression_width);
-            let end = if width == 0 {
-                page.item_count()
-            } else {
-                width.min(page.item_count())
-            };
+            let end = self.protected_prefix(page);
             limits[..end].fill(0);
         }
         limits
@@ -553,18 +560,17 @@ fn open_view(
     };
     let view = container.view(page);
     let width = if view.compression {
-        let Some(width) = container
-            .inventory()
-            .and_then(|inventory| compression::width(inventory.entity_data()))
-        else {
+        if view.compression_width == 0 || usize::from(view.compression_width) > container.slots() {
             return false;
-        };
-        width
+        }
+        view.protected_prefix(page)
     } else {
         0
     };
     let controls = if view.compression {
-        compression::controls(view.position, width)
+        let mut controls = compression::controls(view.position, width);
+        controls.extend(page.next_control(view.position));
+        controls
     } else {
         page.controls(view.position)
     };
@@ -579,7 +585,7 @@ fn open_view(
     };
     let name = names::menu_name(&container.snapshot.nbt);
     let mut title = if view.compression {
-        "Compression Upgrade".to_owned()
+        page.title("Compression Upgrade")
     } else {
         page.title(name.as_deref().unwrap_or(storage.name))
     };
@@ -603,9 +609,10 @@ fn open_view(
     );
     if view.compression {
         return opened
-            && inventory_menu::require_result_actions().is_ok_and(|actions| {
-                actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
-            });
+            && (width == 0
+                || inventory_menu::require_result_actions().is_ok_and(|actions| {
+                    actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
+                }));
     }
     if opened
         && let Some(slot) = page.filter_slot()
@@ -636,6 +643,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if upgrade_menu::is_editor(event.inventory) {
         return upgrade_menu::valid(&event);
     }
+    if templates::is_editor(event.inventory) {
+        return templates::valid(&event);
+    }
     if memory::is_editor(event.inventory) {
         return memory::valid(&event);
     }
@@ -657,8 +667,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
                 .page(view.page)
                 .is_some_and(|page| container.view(page) == view)
                 && (!view.compression
-                    || view.page == 0
-                        && container.other.is_none()
+                    || container.other.is_none()
                         && container.inventory().is_some_and(|inventory| {
                             compression::active(container.storage, inventory.entity_data())
                         }))
@@ -666,7 +675,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
-    if memory::is_editor(event.change.inventory) {
+    if memory::is_editor(event.change.inventory) || templates::is_editor(event.change.inventory) {
         return;
     }
     if decoration::is_menu(event.change.inventory) {
