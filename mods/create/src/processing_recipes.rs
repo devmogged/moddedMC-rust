@@ -36,6 +36,9 @@ use sequenced_assembly::{Advance, Assembly, Step};
 
 static RECIPE_SETTINGS: OnceLock<RecipeSettings> = OnceLock::new();
 
+// Create 6.0.10 CRecipes: Catnip ranged integer, default 9, minimum 1.
+const DEFAULT_MAX_FIREWORK_INGREDIENTS: i32 = 9;
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ServerSettings {
@@ -49,6 +52,7 @@ struct RecipeSettings {
     allow_shaped_square_in_press: bool,
     allow_shapeless_in_mixer: bool,
     allow_stonecutting_on_saw: bool,
+    max_firework_ingredients_in_crafter: i32,
     bulk_cutting: bool,
     bulk_pressing: bool,
 }
@@ -63,6 +67,7 @@ impl Default for RecipeSettings {
             allow_stonecutting_on_saw: crate::release_settings::ALLOW_STONECUTTING_ON_SAW,
             bulk_cutting: crate::release_settings::BULK_CUTTING,
             bulk_pressing: crate::release_settings::BULK_PRESSING,
+            max_firework_ingredients_in_crafter: DEFAULT_MAX_FIREWORK_INGREDIENTS,
         }
     }
 }
@@ -94,6 +99,19 @@ pub(crate) fn allow_regular_crafting_in_crafter() -> bool {
         crate::release_settings::ALLOW_REGULAR_CRAFTING_IN_CRAFTER,
         |settings| settings.allow_regular_crafting_in_crafter,
     )
+}
+
+pub(crate) fn max_firework_ingredients_in_crafter() -> usize {
+    let configured = RECIPE_SETTINGS
+        .get()
+        .map_or(DEFAULT_MAX_FIREWORK_INGREDIENTS, |s| {
+            s.max_firework_ingredients_in_crafter
+        });
+    if configured >= 1 {
+        configured as usize
+    } else {
+        DEFAULT_MAX_FIREWORK_INGREDIENTS as usize
+    }
 }
 
 pub(crate) fn bulk_cutting() -> bool {

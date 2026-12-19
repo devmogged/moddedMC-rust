@@ -136,6 +136,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Basin under the Mechanical Press can automate ordinary recipes with four or nine matching ingredients.
   - [Pack recipe automation](../tests/scenarios/create-crafting-machine-pack-recipes.txt) uses shipped Create, Create Crafts & Additions, and Create: New Age recipes. The [vanilla recipe automation scenario](../tests/scenarios/create-crafting-machine-routes.txt) also covers source-identified vanilla orange dye in the Mixer, iron and honey blocks in the Press, and the four glass-bottle remainders after a cold restart. [Refusal coverage](../tests/scenarios/create-crafting-machine-vanilla-refusal.txt) checks a same-ID datapack replacement and a manual-only recipe without consuming inputs.
 - [x] Mechanical Crafter `recipes.allowRegularCraftingInCrafter` can disable ordinary crafting while retaining Mechanical Crafting recipes.
+- [x] Mechanical Crafter returns the original patterned banner when copying it, without losing the pattern or the original's custom data.
+  The [Survival case](../tests/scenarios/create-crafter-banner-original.txt) keeps both patterned banners after a restart. The [Java client case](../tests/client/create-crafter-banner-original.txt) opens the output barrel and checks both banners together.
+- [x] Mechanical Crafter `recipes.maxFireworkIngredientsInCrafter` limits the number of occupied slots in a rocket recipe. An over-limit craft returns its inputs.
+  The [default](../tests/scenarios/create-crafter-firework-default.txt) produces exactly three rockets with the supplied star, and the [lowered limit](../tests/client/create-crafter-firework-limit.txt) returns all three marked ingredients to the player without a rocket.
 
 - [x] [Splash potion fluid round-trip](../tests/scenarios/create-potion-fluid-roundtrip.txt): an Item Drain takes one bottle for 250 mB, a tank preserves its contents and bottle type through a restart, and a Spout fills one bottle with the same potion. Incompatible bottle kinds do not merge.
 
