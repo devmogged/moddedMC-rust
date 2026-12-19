@@ -190,6 +190,14 @@ client-step 10 slot_click {"slot":0,"button":0}
 client-step 15 slot_click {"slot":3,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cut_sandstone_slab"}
+# A cursor-bearing recipe button may merge output, never replace this paid tool.
+client-step 10 slot_click {"slot":71,"button":0}
+client-step 20 slot_click {"slot":2,"button":0}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond_boots"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 10 slot_click {"slot":71,"button":0}
 client-step 20 slot_click {"slot":2,"button":0}
 client wait_ticks {"ticks":8}
 client read_screen

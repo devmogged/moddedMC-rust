@@ -5282,7 +5282,8 @@ fn open(
             mask
         }
     });
-    let screen_slots = backpack_screen_slots(page, &access, &controls, &stacks, cursor_controls);
+    let mut screen_slots =
+        backpack_screen_slots(page, &access, &controls, &stacks, cursor_controls);
     let result = if battery_slot.is_some() {
         limits[..ctx.slots].fill(1);
         host.menus
@@ -5344,6 +5345,30 @@ fn open(
         )
     };
     if result {
+        // A paid result may append to the carried stack. Its presentation
+        // grants this only after the exact native result mask was accepted.
+        let result_mask = controls
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.tag,
+                    processing::CRAFT_TAKE
+                        | processing::STONE_TAKE
+                        | processing::SMITH_TAKE
+                        | processing::ANVIL_TAKE
+                )
+            })
+            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
+        if result_mask != 0
+            && inventory_menu::require_result_actions()
+                .is_ok_and(|actions| actions.allow(&player, kind, ctx.menu, result_mask))
+        {
+            for slot in &mut screen_slots {
+                if result_mask & (1u64 << slot.index) != 0 {
+                    slot.role = moddedmc_api::native_screen::Role::CursorControl;
+                }
+            }
+        }
         let status = smelting_state
             .as_ref()
             .map(|(_, state)| state.screen_status());
@@ -5390,23 +5415,6 @@ fn open(
             && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
         {
             view.screen = screen;
-        }
-    }
-    if result && let Ok(result_actions) = inventory_menu::require_result_actions() {
-        let mask = controls
-            .iter()
-            .filter(|c| {
-                matches!(
-                    c.tag,
-                    processing::CRAFT_TAKE
-                        | processing::STONE_TAKE
-                        | processing::SMITH_TAKE
-                        | processing::ANVIL_TAKE
-                )
-            })
-            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
-        if mask != 0 {
-            result_actions.allow(&player, kind, ctx.menu, mask);
         }
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
