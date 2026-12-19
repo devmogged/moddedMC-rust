@@ -1,0 +1,63 @@
+# A Forsaken can pursue a live player beyond a genuine gap in ground navigation.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 4400 4399 4440 4423
+await-cmd 30 ^Test passed$ && execute if loaded 4424 187 4410
+cmd fill 4401 174 4401 4438 199 4420 minecraft:air
+cmd fill 4402 187 4402 4412 187 4419 minecraft:stone
+cmd fill 4420 187 4402 4437 187 4419 minecraft:stone
+botstart delver
+await 30 \[bot\] joined as delver
+cmd gamemode survival delver
+cmd effect give delver minecraft:resistance 60 4 true
+bot physics on
+cmd tp delver 4428.5 188 4410.5
+await 15 \[bot\] teleported to .*4428\.5.*4410\.5
+cmd summon alexscaves:forsaken 4409.5 188 4410.5 {PersistenceRequired:1b,Tags:["cliff_forsaken"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:forsaken,tag=cliff_forsaken,x=4402,y=187,z=4402,dx=10,dy=6,dz=17]
+cmd tick sprint 850t
+await 90 commands.tick.sprint.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:forsaken,tag=cliff_forsaken,x=4420,y=187,z=4402,dx=17,dy=8,dz=17]
+# A separate Forsaken chooses ordinary living prey without a Survival player
+# or a retaliation trigger. A nearer bat is in the original ignore tag.
+cmd forceload add 4510 4400 4537 4423
+await-cmd 30 ^Test passed$ && execute if loaded 4520 187 4410
+cmd fill 4511 187 4402 4536 187 4419 minecraft:stone
+cmd fill 4511 188 4402 4536 198 4419 minecraft:air
+cmd gamemode spectator delver
+cmd tp delver 4520.5 193 4410.5
+await 15 \[bot\] teleported to .*4520\.5.*4410\.5
+cmd summon alexscaves:forsaken 4519.5 188 4410.5 {PersistenceRequired:1b,Tags:["quarry_forsaken"]}
+cmd summon minecraft:bat 4521.5 189 4410.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ignored_bat"]}
+cmd summon minecraft:cow 4526.0 188 4410.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary_quarry"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_quarry,nbt={Health:10f}]
+cmd tick sprint 1700t
+await 90 commands.tick.sprint.report
+await-cmd 10 ^Test passed$ && execute if entity @e[tag=ignored_bat,nbt={Health:6f}] unless entity @e[tag=ordinary_quarry]
+# At a third safe platform there is neither a live player quarry nor mob prey
+# in range. Hear the released idle leap, not an ordinary strolling footstep.
+cmd forceload add 4592 4400 4641 4448
+await-cmd 30 ^Test passed$ && execute if loaded 4612 188 4421
+cmd fill 4593 187 4401 4640 187 4447 minecraft:stone
+cmd fill 4593 188 4401 4640 199 4447 minecraft:air
+cmd tp delver 4613.5 192 4421.5
+await 15 \[bot\] teleported to .*4613\.5.*4421\.5
+cmd summon alexscaves:forsaken 4610.5 188 4421.5 {PersistenceRequired:1b,Tags:["idle_leap_forsaken"]}
+cmd tick sprint 1850t
+await 90 \[bot\] entity sound: alexscaves:forsaken_leap
+await 90 commands.tick.sprint.report
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=idle_leap_forsaken]
+# The released Forsaken overrides fall-damage evaluation, including a real
+# drop well beyond ordinary safe height. The entity must actually land.
+cmd summon alexscaves:forsaken 4618.5 216 4422.5 {PersistenceRequired:1b,Tags:["fall_forsaken"]}
+cmd tick sprint 45t
+await 90 commands.tick.sprint.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=fall_forsaken,x=4617,y=187,z=4421,dx=3,dy=5,dz=3,nbt={OnGround:1b,Health:250f}]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
