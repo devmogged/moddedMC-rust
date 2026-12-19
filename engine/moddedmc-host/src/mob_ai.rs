@@ -670,7 +670,10 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
         TARGET_VETO_CALLBACKS.push(callback);
-        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+        // `MobTargetVetoV1::register` callbacks are read-only entity-local filters
+        // (see `api/src/mob_ai.rs`), so installing the local hook preserves
+        // entity-island parallelism across mobs in modded worlds.
+        let _ = pumpkin_core::entity::mob::install_local_target_veto_hook(target_veto);
     }
 }
 
