@@ -66,6 +66,9 @@ pub(crate) struct TrainRuntime {
     station_names: HashMap<Selection, String>,
     dock_outputs: HashSet<Pos>,
     last_template_flush: Option<u64>,
+    station_template_docks: HashMap<i32, Selection>,
+    pub(super) station_template_changed: bool,
+    pub(super) retry_station_templates: bool,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -472,6 +475,21 @@ impl TrainRuntime {
             message(player, "Select a track to relocate the train");
         }
         true
+    }
+
+    pub(super) fn station_template_docks_changed(&mut self) -> bool {
+        let docks = || {
+            self.loaded_trains()
+                .iter()
+                .filter_map(|train| train.dock().map(|dock| (train.id, dock)))
+        };
+        let changed = self.station_template_docks.len() != docks().count()
+            || docks().any(|(id, dock)| self.station_template_docks.get(&id) != Some(dock));
+        if changed {
+            let current = docks().map(|(id, dock)| (id, dock.clone())).collect();
+            self.station_template_docks = current;
+        }
+        changed
     }
 
     pub(super) fn loaded_trains(&self) -> &[Train] {
@@ -1101,7 +1119,7 @@ impl TrainRuntime {
             );
         }
         for &position in self.stations.values() {
-            station::collect_landed_templates(
+            self.station_template_changed |= station::collect_landed_templates(
                 world,
                 position,
                 content,
