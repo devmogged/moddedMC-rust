@@ -2017,7 +2017,7 @@ impl ContraptionDisplays {
     }
 
     pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
-        self.apply_clicks_inner(world, blocks, None, None, None)
+        self.apply_clicks_inner(world, blocks, None, None, None, None)
     }
 
     pub(crate) fn apply_carriage_clicks(
@@ -2026,8 +2026,16 @@ impl ContraptionDisplays {
         blocks: &mut Blocks,
         door_toggles: &mut Vec<(Value, bool)>,
         seats: &mut Vec<([i32; 3], i32)>,
+        train_cabs: &mut Vec<([i32; 3], i32)>,
     ) -> bool {
-        self.apply_clicks_inner(world, blocks, Some(door_toggles), Some(seats), None)
+        self.apply_clicks_inner(
+            world,
+            blocks,
+            Some(door_toggles),
+            Some(seats),
+            Some(train_cabs),
+            None,
+        )
     }
 
     pub(crate) fn apply_elevator_clicks(
@@ -2037,7 +2045,7 @@ impl ContraptionDisplays {
         pulley: Pos,
         motion: &crate::elevator::ElevatorMotion,
     ) -> bool {
-        self.apply_clicks_inner(world, blocks, None, None, Some((pulley, motion)))
+        self.apply_clicks_inner(world, blocks, None, None, None, Some((pulley, motion)))
     }
 
     pub(crate) fn has_console(&self, display: i32) -> bool {
@@ -2053,6 +2061,7 @@ impl ContraptionDisplays {
         blocks: &mut Blocks,
         mut door_toggles: Option<&mut Vec<(Value, bool)>>,
         mut seats: Option<&mut Vec<([i32; 3], i32)>>,
+        mut train_cabs: Option<&mut Vec<([i32; 3], i32)>>,
         elevator: Option<(Pos, &crate::elevator::ElevatorMotion)>,
     ) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
@@ -2066,6 +2075,18 @@ impl ContraptionDisplays {
                 if blocks.first_hit(frame.to_local(click.from), frame.to_local(click.to))
                     != Some(index)
                 {
+                    continue;
+                }
+                if let Some(train_cabs) = &mut train_cabs
+                    && let Some(block) = blocks.block_list.get(index)
+                    && blocks
+                        .palette
+                        .get(block.palette_index())
+                        .is_some_and(|entry| entry.name == crate::trains::controls::ID)
+                {
+                    if event.player != 0 {
+                        train_cabs.push((block.local_pos(), event.player));
+                    }
                     continue;
                 }
                 if let Some(seats) = &mut seats
@@ -2551,7 +2572,9 @@ impl ContraptionDisplays {
                 {
                     *id = displays.spawn(world, state, &shown).unwrap_or(0);
                     if (train_trapdoor::is_trapdoor(&entry.name)
-                        || (self.carriage_flywheel.is_some() && seat::is_seat(&entry.name))
+                        || (self.carriage_flywheel.is_some()
+                            && (seat::is_seat(&entry.name)
+                                || entry.name == crate::trains::controls::ID))
                         || sliding_door::is_door(&entry.name)
                         || entry.name == crate::contraption_controls::ID)
                         && displays.enable_use(world, *id)
