@@ -282,7 +282,12 @@ impl Usage {
                 if !state.redstone.active(world.has_neighbor_signal(pos)) {
                     return None;
                 }
-                c[37]
+                c[37].saturating_add(
+                    state
+                        .target()
+                        .and_then(|target| crate::bridge::remote_usage(api, world, pos, &target))
+                        .unwrap_or(0),
+                )
             }
             Role::SecurityManager => {
                 let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
@@ -303,6 +308,10 @@ impl Usage {
 
 fn usage() -> &'static Usage {
     USAGE.get_or_init(Usage::default)
+}
+
+pub(crate) fn device_usage(api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
+    usage().node(api, world, pos, role)
 }
 
 pub fn required() -> bool {
