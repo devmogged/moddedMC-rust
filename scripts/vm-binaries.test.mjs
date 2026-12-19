@@ -37,13 +37,17 @@ function fixture(t) {
   writeFileSync(file('curl'), [
     '#!/usr/bin/env bash',
     'for url; do :; done',
+    'case "$VM_BUNDLE_STALL:$url" in',
+    '  metadata:https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries) exec sleep 2 ;;',
+    '  archive:' + url + ') printf partial; exec sleep 2 ;;',
+    'esac',
     'case "$url" in',
     '  https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries) cat release.json ;;',
     '  ' + url + ') cat archive.tgz ;;',
     '  *) exit 22 ;;',
     'esac',
   ].join('\n'), { mode: 0o755 });
-  function run(names = members, edit = () => {}) {
+  function run(names = members, edit = () => {}, env = {}) {
     execFileSync('tar', ['-czf', 'archive.tgz', '-C', 'bundle', ...names], { cwd: root });
     const data = readFileSync(file('archive.tgz'));
     const asset = { name, state: 'uploaded', browser_download_url: url, size: data.length,
@@ -52,7 +56,7 @@ function fixture(t) {
     edit(release, asset);
     writeFileSync(file('release.json'), JSON.stringify(release));
     return spawnSync('bash', ['scripts/vm-binaries.sh', 'HEAD', 'cache/output dir'], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, PATH: root + ':' + process.env.PATH },
+      cwd: root, encoding: 'utf8', env: { ...process.env, VM_BUNDLE_STALL: '', ...env, PATH: root + ':' + process.env.PATH },
     });
   }
   return { run, file, commit };
@@ -122,5 +126,36 @@ test('a symlink at the output cannot redirect or partially replace a pair', linu
   assert.equal(readFileSync(file('other'), 'utf8'), 'untouched');
   assert.equal(readFileSync(join(out, 'pack-dev'), 'utf8'), 'prior server');
   assert.equal(readFileSync(join(out, 'commit.txt'), 'utf8'), 'prior revision');
+  assert.deepEqual(readdirSync(out).sort(), [...members].sort());
+});
+
+// Keep real GNU timeout cancellation, but shorten the two budgets only in this
+// fixture. The launcher cannot wait indefinitely if curl stops making progress.
+test('stalled release metadata or archive has a bounded failure and preserves the last pair', linux, t => {
+  const { run, file } = fixture(t);
+  const realTimeout = execFileSync('sh', ['-c', 'command -v timeout'], { encoding: 'utf8' }).trim();
+  writeFileSync(file('timeout'), [
+    '#!/usr/bin/env bash',
+    'printf "%s %s\\n" "$1" "$2" >> timeout.log',
+    'shift 2',
+    'exec "$VM_BUNDLE_REAL_TIMEOUT" --kill-after=0.1s 0.5s "$@"',
+  ].join('\n'), { mode: 0o755 });
+  const out = file('cache/output dir');
+  mkdirSync(out, { recursive: true });
+  for (const name of members) writeFileSync(join(out, name), 'prior ' + name);
+  const env = { VM_BUNDLE_REAL_TIMEOUT: realTimeout };
+
+  const metadata = run(members, undefined, { ...env, VM_BUNDLE_STALL: 'metadata' });
+  assert.equal(metadata.status, 1, metadata.stderr);
+  assert.match(metadata.stderr, /release metadata timed out \(45s network limit\)/);
+  assert.equal(readFileSync(file('timeout.log'), 'utf8'), '--kill-after=5s 45s\n');
+  for (const name of members) assert.equal(readFileSync(join(out, name), 'utf8'), 'prior ' + name);
+
+  const archive = run(members, undefined, { ...env, VM_BUNDLE_STALL: 'archive' });
+  assert.equal(archive.status, 1, archive.stderr);
+  assert.match(archive.stderr, /archive download timed out \(120s network limit\)/);
+  assert.equal(readFileSync(file('timeout.log'), 'utf8'),
+    '--kill-after=5s 45s\n--kill-after=5s 45s\n--kill-after=5s 120s\n');
+  for (const name of members) assert.equal(readFileSync(join(out, name), 'utf8'), 'prior ' + name);
   assert.deepEqual(readdirSync(out).sort(), [...members].sort());
 });
