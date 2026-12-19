@@ -1,0 +1,54 @@
+{
+  "constructor_widths": {
+    "DISK_DRIVE_SLOTS": {
+      "methods": [
+        [
+          "com/refinedmods/refinedstorage/common/storage/diskdrive/AbstractDiskDriveBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+          "eaf3cfcd7869e12bf75ac15b8e8bb8c7b18aed7951cab38c46a260c4e3e64fc6"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/storage/StorageNetworkNode",
+          "<init>",
+          "(JJI)V",
+          "cf61a074de3693af5dc1e8581543f557c24eb0898f22e488b9caaf15e80c2deb"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode",
+          "<init>",
+          "(JJI)V",
+          "d045bdca79d496b9e2891210dd05b5d5f89290d710f28ac9eb6d5f30544d5aad"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode",
+          "getSize",
+          "()I",
+          "4db6257e7759aa7e0a382cd56a0dcd01a35465a536c2442acf67e3b1ccb01d94"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/storage/AbstractDiskContainerBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lcom/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode;)V",
+          "1a5a45c22167dc4a6b710d16885df7ff38c16aa2439996d8d48618c9eb128708"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/storage/DiskInventory",
+          "<init>",
+          "(Ljava/util/function/Consumer;I)V",
+          "10892c919055cc6ac0532ed69705d9be6190bf613643f52516482c4fa087d139"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/support/FilteredContainer",
+          "<init>",
+          "(ILjava/util/function/Predicate;)V",
+          "e2b4860ac31951dd62f3947f24d276440e417e356883bbf0b65d0fbd9c4656e2"
+        ]
+      ],
+      "constructor": [
+        "com/refinedmods/refinedstorage/api/network/impl/node/storage/StorageNetworkNode",
+        "(JJI)V"
+      ]
+    }
+  }
+}

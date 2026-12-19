@@ -1,0 +1,6 @@
+{
+  "parent": "alexscaves:item/submarine/hull",
+  "textures": {
+    "skin": "alexscaves:entity/submarine/submarine_oxidized"
+  }
+}

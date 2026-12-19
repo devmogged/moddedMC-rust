@@ -20,6 +20,42 @@ LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 
 STRING = "Ljava/lang/String;"
 # JVM method descriptors allow 255 slots including the instance, builder, label and path.
 MAX_FORWARDED = 255 - 4
+CATNIP = "net/createmod/catnip/config/ConfigBase"
+CATNIP_BOOL = f"L{CATNIP}$ConfigBool;"
+
+
+def catnip_bools(methods, owner, writes):
+    """Read literal ConfigBase.b calls in a direct, straight-line constructor."""
+    code, fields = constructor(methods, owner, "()V")
+    if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
+            or any(name == "<init>" and desc != "()V" or name == "b"
+                   for declaring, name, desc in methods if declaring == owner)):
+        return {}
+    definition = ("INVOKEVIRTUAL", owner, "b", f"(Z{STRING}[{STRING}){CATNIP_BOOL}")
+    values = {}
+    for i, op in enumerate(code):
+        if op[:2] != ("PUTFIELD", owner) or op[3] != CATNIP_BOOL or code[i-1] != definition:
+            continue
+        field = op[2]
+        if fields.get(field) != CATNIP_BOOL or writes[(field, CATNIP_BOOL)] != 1:
+            continue
+        for count in range(17):
+            start = i - (7 + 4 * count)
+            if start < 3:
+                break
+            operands = code[start:i-1]
+            if (operands[:2] != [("LOAD", "0"), ("LOAD", "0")]
+                    or operands[2] not in (("INT", "0"), ("INT", "1"))
+                    or operands[3][0] != "STRING"
+                    or operands[4:6] != [("INT", str(count)), ("ARRAY", "java/lang/String")]
+                    or any(operands[6+4*n:8+4*n] != [("DUP",), ("INT", str(n))]
+                           or (operands[8+4*n][0] not in ("TEXT", "STRING")
+                               and operands[8+4*n] != ("GETSTATIC", owner + "$Comments", field, STRING))
+                           or operands[9+4*n] != ("AASTORE",) for n in range(count))):
+                continue
+            values[field] = (operands[3][1], operands[2][1] == "1")
+            break
+    return values
 
 
 def constructor(methods, owner, desc):
@@ -40,28 +76,56 @@ def definition(code, i, spec, *, parameter=False, receiver=None):
     name, kind = code[i][2:]
     minimum = 1 if receiver is not None else 2
     boolean = kind == f"L{spec}$BooleanValue;"
+    double_kind = f"L{spec}$DoubleValue;"
+    double = not parameter and (kind == double_kind or (
+        kind == f"L{spec}$ConfigValue;" and i > 0
+        and code[i-1] == ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}DDD){double_kind}")
+    ))
+    literal = "DOUBLE" if double else "INT"
     if boolean and not parameter:
         call = ("INVOKEVIRTUAL", builder, "define", f"({STRING}Z){kind}")
         start, bounds = i - 3, []
-    elif kind == f"L{spec}$IntValue;":
-        call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III){kind}")
+    elif double or kind == f"L{spec}$IntValue;":
+        primitive = "DDD" if double else "III"
+        returned = double_kind if double else kind
+        call = ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}{primitive}){returned}")
         start = i - 5
-        if start < minimum or any(op[0] != "INT" for op in code[i-3:i-1]):
+        if start < minimum or any(len(op) != 2 or op[0] != literal for op in code[i-3:i-1]):
             raise ValueError(f"{name}: nonliteral bounds")
-        bounds = [int(code[i-3][1]), int(code[i-2][1])]
+        parse = float if double else int
+        bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
     if (start < minimum or code[i-1] != call or len(code[start]) != 2 or code[start][0] != "STRING"
-            or receiver is None and code[start][1] != name
-            or code[start+1][0] != ("LOAD" if parameter else "INT")):
+            or receiver is None and not double and code[start][1] != name
+            or len(code[start+1]) != 2
+            or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
-    key, value = code[start][1], int(code[start+1][1])
-    while start >= 2 and code[start-1] in (
-            ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
-            ("INVOKEVIRTUAL", builder, "translation", f"({STRING})L{builder};")):
-        if code[start-2][0] not in ("TEXT", "STRING"):
-            raise ValueError(f"{name}: computed builder metadata")
-        start -= 2
+    key, value = code[start][1], (float if double else int)(code[start+1][1])
+    if double and (not all(math.isfinite(n) for n in (value, *bounds))
+                   or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key)):
+        raise ValueError(f"{name}: expected finite bounds and a literal key")
+    while start >= 2:
+        if code[start-1] in (
+                ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
+                ("INVOKEVIRTUAL", builder, "translation", f"({STRING})L{builder};")):
+            if code[start-2][0] not in ("TEXT", "STRING"):
+                raise ValueError(f"{name}: computed builder metadata")
+            start -= 2
+        elif double and code[start-1] == ("INVOKEVIRTUAL", builder, "comment", f"([{STRING})L{builder};"):
+            for count in range(1, 17):
+                base = start - (3 + 4 * count)
+                if (base >= minimum and code[base:base+2] == [
+                        ("INT", str(count)), ("ARRAY", "java/lang/String")]
+                        and all(code[base+2+4*n:base+4+4*n] == [("DUP",), ("INT", str(n))]
+                                and code[base+4+4*n][0] in ("TEXT", "STRING")
+                                and code[base+5+4*n] == ("AASTORE",) for n in range(count))):
+                    start = base
+                    break
+            else:
+                raise ValueError(f"{name}: computed comment array")
+        else:
+            break
     if receiver is not None:
         if code[:start] != [receiver]:
             raise ValueError(f"{name}: expected original static builder")
@@ -155,7 +219,10 @@ def profiles(methods, owner, spec, writes):
         if op[:2] != ("PUTFIELD", owner):
             continue
         name, kind = op[2:]
-        scalar = kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;")
+        scalar = kind in (f"L{spec}$BooleanValue;", f"L{spec}$IntValue;", f"L{spec}$DoubleValue;") or (
+            kind == f"L{spec}$ConfigValue;" and i > 0
+            and code[i-1] == ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}DDD)L{spec}$DoubleValue;")
+        )
         child = kind[1:-1]
         try:
             if not scalar:
@@ -175,7 +242,8 @@ def profiles(methods, owner, spec, writes):
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
                 result["initializers"][name] = definition(code, i, spec)
                 continue
-            if fields.get(name) != kind:
+            if fields.get(name) != kind or (scalar and kind in (f"L{spec}$DoubleValue;", f"L{spec}$ConfigValue;")
+                                            and writes[name, kind] != 1):
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
                 result["values"][name] = definition(code, i, spec)
@@ -327,7 +395,8 @@ def scan(jar, expected=None):
     sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
     reg = Registrations()
     reg.markers = tuple((spec + suffix).encode() for spec in SPECS
-                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;"))
+                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
+                            CATNIP_BOOL.encode(),)
 
     def visit(kind, name, raw):
         if kind != "class":
@@ -370,6 +439,15 @@ def scan(jar, expected=None):
             raise ValueError(f"{owner}: ambiguous builder and annotated settings")
         owners[owner] = config
     port_config_static.attach(owners, jar, release.sha256, reg, methods, definition)
+    for declaring, name, desc in methods:
+        if name != "<init>" or desc != "()V" or declaring in owners:
+            continue
+        try:
+            literals = catnip_bools(methods, declaring, writes)
+        except ValueError:
+            continue
+        if literals:
+            owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals)
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     return dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -422,8 +500,8 @@ def select_forwarded(row, child, schema):
 
 def select(report, policy, *, proof=None):
     import port_config_fields
-    maps = ("groups", "values", "initializers", "literals", "static_specs",
-            "additional_values", "forwarded", "additional_forwarded")
+    maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
+            "additional_values", "forwarded", "additional_forwarded", "catnip_bools")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -438,6 +516,19 @@ def select(report, policy, *, proof=None):
     owner = policy["owner"]
     row = builder(owner)
     chosen = {}
+    if "catnip_bools" in row:
+        if set(policy) != {"owner", "catnip_bools"} or not policy["catnip_bools"]:
+            raise ValueError(f"{owner}: select exact Catnip field and key pairs")
+        keys = [key for key, _ in row["catnip_bools"].values()]
+        for field, key in policy["catnip_bools"].items():
+            if (not isinstance(key, str) or not re.fullmatch(r"[a-z][A-Za-z0-9]*", key)
+                    or keys.count(key) != 1 or row["catnip_bools"].get(field, (None,))[0] != key):
+                raise ValueError(f"{owner}.{field}: missing or ambiguous exact Catnip boolean {key}")
+            chosen[key] = dict(group=None, keys=[key], types=["bool"],
+                               defaults=[row["catnip_bools"][field][1]])
+        return chosen
+    if "catnip_bools" in policy:
+        raise ValueError(f"{owner}: missing Catnip constructor")
     for child, schema in policy.get("groups", {}).items():
         for error in row["review"].values():
             if error["type"] == f"L{child};":
@@ -483,11 +574,19 @@ def select(report, policy, *, proof=None):
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
             value = config[source][name]
+            if type(value["operand"]) is float:
+                if not isinstance(rule, dict) or rule.keys() != {"key", "rule"} or rule["key"] != value["key"]:
+                    raise ValueError(f"{declaring}.{name}: review exact setting key")
+                kind = native_type(value, rule["rule"])
+                chosen[name] = dict(group=None, keys=[value["key"]], types=[kind], defaults=[value["operand"]],
+                                    bounds=value["bounds"], declaring=declaring)
+                continue
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
-    for name, field in port_config_static.select(owner, row, policy.get("static_specs", {}), native_type):
-        if name in chosen:
-            raise ValueError(f"{owner}.{name}: duplicate settings field")
-        chosen[name] = field
+    for source in ("static_specs", "ranged_static_specs"):
+        for name, field in port_config_static.select(owner, row, policy.get(source, {}), native_type, source=source):
+            if name in chosen:
+                raise ValueError(f"{owner}.{name}: duplicate settings field")
+            chosen[name] = field
     for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
         if name in chosen:
             raise ValueError(f"{name}: duplicate settings field")
@@ -508,6 +607,8 @@ def check_update(before, after):
         identity = ("group", "label", "descriptor", "factory", "parameters")
         if "config_path" in old or "config_path" in new:
             identity += ("declaring", "keys", "types", "config_path", "builder", "spec")
+        if "bounds" in old or "bounds" in new:
+            identity += ("declaring", "keys", "types", "bounds")
         if any(old.get(key) != new.get(key) for key in identity):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
@@ -520,9 +621,10 @@ def module(chosen):
     previous = None
     for field, row in sorted(chosen.items(), key=lambda pair: (pair[1]["group"] or "", pair[0])):
         name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or name in names:
+        emitted = {name, name + "_MIN", name + "_MAX"} if "bounds" in row else {name}
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or emitted & names:
             raise ValueError(f"invalid or ambiguous settings identifier {field}")
-        names.add(name)
+        names.update(emitted)
         values = [str(v).lower() for v in row["defaults"]]
         if row["group"]:
             if previous != row["group"]:
@@ -536,6 +638,10 @@ def module(chosen):
         else:
             kind, title = row["types"][0], values[0]
         lines.append(f"pub(crate) const {name}: {kind} = {title};")
+        if "bounds" in row:
+            low, high = row["bounds"]
+            lines.extend((f"pub(crate) const {name}_MIN: {kind} = {low};",
+                          f"pub(crate) const {name}_MAX: {kind} = {high};"))
     return ("\n".join(lines) + "\n").encode()
 
 

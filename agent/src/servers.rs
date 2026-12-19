@@ -101,10 +101,33 @@ pub enum ServerState {
     Crashed,
 }
 
+/// Feeds a child's stdin from a queue. A hung server that stops reading fills the queue, and
+/// further sends fail at once instead of blocking whoever holds the server's lock.
+fn console_writer(mut stdin: ChildStdin) -> mpsc::Sender<Vec<u8>> {
+    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(256);
+    tokio::spawn(async move {
+        while let Some(bytes) = rx.recv().await {
+            if stdin.write_all(&bytes).await.is_err() || stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+impl Running {
+    fn send(&self, line: String) -> io::Result<()> {
+        self.stdin
+            .try_send(line.into_bytes())
+            .map_err(|_| io::Error::other("the server console is not accepting input"))
+    }
+}
+
 struct Running {
     pid: u32,
     program: Option<ProgramStamp>,
-    stdin: ChildStdin,
+    /// Lines for the console, written by its own task so no lock waits on a full pipe.
+    stdin: mpsc::Sender<Vec<u8>>,
     started: Instant,
     kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
     exit: watch::Receiver<Option<Result<(), String>>>,
@@ -359,16 +382,28 @@ async fn stop_process(
 }
 
 fn blocked_port(port: u16, owner: Option<&str>) -> String {
+    port_message("Java port", port, owner)
+}
+
+/// A modded server also serves its resource pack on the next port up.
+fn blocked_pack_port(port: u16, owner: Option<&str>) -> String {
+    port_message("Resource pack port (Java port + 1)", port, owner)
+}
+
+fn port_message(what: &str, port: u16, owner: Option<&str>) -> String {
     let reason = owner.map_or_else(
         || "is already in use".to_string(),
         |name| format!("is in use by {name}"),
     );
     format!(
-        "Server cannot start. Java port {port} {reason}. Choose another port in Settings or free this port."
+        "Server cannot start. {what} {port} {reason}. Choose another port in Settings or free this port."
     )
 }
 
-async fn check_port(address: SocketAddr) -> Result<(), ServerError> {
+async fn check_port(
+    address: SocketAddr,
+    blocked: fn(u16, Option<&str>) -> String,
+) -> Result<(), ServerError> {
     let port = address.port();
     // Winsock can bind a wildcard even with a listener on one of its interfaces.
     #[cfg(windows)]
@@ -377,13 +412,13 @@ async fn check_port(address: SocketAddr) -> Result<(), ServerError> {
         .values()
         .any(|ports| ports.contains(&port))
     {
-        return Err((StatusCode::CONFLICT, blocked_port(port, None)));
+        return Err((StatusCode::CONFLICT, blocked(port, None)));
     }
     TcpListener::bind(address).await.map(drop).map_err(|err| {
         if err.kind() == io::ErrorKind::AddrInUse {
-            (StatusCode::CONFLICT, blocked_port(port, None))
+            (StatusCode::CONFLICT, blocked(port, None))
         } else {
-            internal(format!("Cannot use Java port {port}: {err}"))
+            internal(format!("Cannot use port {port}: {err}"))
         }
     })
 }
@@ -628,23 +663,28 @@ impl Servers {
                 "The server folder must be a local directory.".into(),
             ));
         }
-        let file = read_server_file(&dir).await.ok_or_else(|| missing(name))?;
+        read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if guard.running.is_some() {
             return Err((
                 StatusCode::CONFLICT,
                 format!("Stop {name} before deleting it."),
             ));
         }
-        crate::backups::purge_server(name).await?;
-        if let Err(err) = tokio::fs::remove_dir_all(&dir).await {
-            // Keep a partially removed server visible so deletion can be retried.
-            if matches!(
-                tokio::fs::try_exists(dir.join("server.json")).await,
-                Ok(false)
-            ) {
-                let _ = write_server_file(&dir, &file).await;
-            }
-            return Err(internal(format!("Could not remove {name}: {err}")));
+        // Move the folder aside first: a rename fails whole, so the backups go only once it has.
+        let trash = self.root.join(format!(".{name}.deleting"));
+        let _ = tokio::fs::remove_dir_all(&trash).await;
+        tokio::fs::rename(&dir, &trash)
+            .await
+            .map_err(|err| internal(format!("Could not remove {name}: {err}")))?;
+        if let Err(err) = crate::backups::purge_server(name).await {
+            let _ = tokio::fs::rename(&trash, &dir).await;
+            return Err(err);
+        }
+        if let Err(err) = tokio::fs::remove_dir_all(&trash).await {
+            warn!(
+                "{name}: deleted, but could not remove {}: {err}",
+                trash.display()
+            );
         }
         *guard = Managed::new();
         info!("deleted {name}");
@@ -725,9 +765,7 @@ impl Servers {
             .as_mut()
             .ok_or((StatusCode::CONFLICT, format!("{name} isn't running")))?;
         running
-            .stdin
-            .write_all(format!("{line}\n").as_bytes())
-            .await
+            .send(format!("{line}\n"))
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         Ok(lines)
     }
@@ -746,9 +784,7 @@ impl Servers {
         read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if let Some(running) = guard.running.as_mut() {
             running
-                .stdin
-                .write_all(format!("{}\n", action.command(body)).as_bytes())
-                .await
+                .send(format!("{}\n", action.command(body)))
                 .map_err(internal)?;
             return Ok(());
         }
@@ -915,10 +951,19 @@ impl Servers {
         let mut ports = self.java_ports.lock().await;
         if let Some(address) = address {
             let port = address.port();
+            let pack = SocketAddr::new(address.ip(), port.wrapping_add(1));
             let available = if let Some(owner) = ports.get(&port) {
                 Err((StatusCode::CONFLICT, blocked_port(port, Some(owner))))
+            } else if let Some(owner) = ports.get(&pack.port()) {
+                Err((
+                    StatusCode::CONFLICT,
+                    blocked_pack_port(pack.port(), Some(owner)),
+                ))
             } else {
-                check_port(address).await
+                match check_port(address, blocked_port).await {
+                    Ok(()) => check_port(pack, blocked_pack_port).await,
+                    err => err,
+                }
             };
             if let Err((status, message)) = available {
                 guard.state = ServerState::Stopped;
@@ -971,7 +1016,7 @@ impl Servers {
         guard.running = Some(Running {
             pid,
             program,
-            stdin,
+            stdin: console_writer(stdin),
             started: Instant::now(),
             kill,
             exit,
@@ -979,6 +1024,7 @@ impl Servers {
         let port = address.map(|address| address.port());
         if let Some(port) = port {
             ports.insert(port, name.to_owned());
+            ports.insert(port.wrapping_add(1), name.to_owned());
         }
         drop(ports);
         drop(guard);
@@ -990,8 +1036,16 @@ impl Servers {
         .map(|stream| {
             let managed = managed.clone();
             tokio::spawn(async move {
-                let mut lines = BufReader::new(stream).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
+                let mut reader = BufReader::new(stream);
+                let mut buf = Vec::new();
+                // Bytes, not `lines()`: one non-UTF-8 byte would end the reader and drop the pipe.
+                while matches!(reader.read_until(b'\n', &mut buf).await, Ok(n) if n > 0) {
+                    // Drop only the terminator, as `lines()` did: one LF, then one CR before it.
+                    let text = buf
+                        .strip_suffix(b"\n")
+                        .map_or(&buf[..], |t| t.strip_suffix(b"\r").unwrap_or(t));
+                    let line = String::from_utf8_lossy(text).into_owned();
+                    buf.clear();
                     let mut managed = managed.lock().await;
                     // Pumpkin logs this once it accepts players.
                     if managed.state == ServerState::Starting {
@@ -1038,7 +1092,9 @@ impl Servers {
             let mut managed = managed.lock().await;
             let code = status.code();
             if let Some(port) = port {
-                ports.lock().await.remove(&port);
+                let mut ports = ports.lock().await;
+                ports.remove(&port);
+                ports.remove(&port.wrapping_add(1));
             }
             let clean = managed.state == ServerState::Stopping || code == Some(0);
             let blocked = managed.start_error.is_some();
@@ -1093,7 +1149,7 @@ impl Servers {
                 }
                 return Ok(pending);
             };
-            if running.stdin.write_all(b"stop\n").await.is_err() {
+            if running.send("stop\n".to_owned()).is_err() {
                 warn!("{name}: console closed; waiting for exit");
             }
             let process = (running.pid, running.kill.clone(), running.exit.clone());
@@ -1638,7 +1694,7 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
                     let mut managed = managed.lock().await;
                     if let Some(running) = managed.running.as_mut() {
                         let line = format!("{}\n", command.trim_end());
-                        let _ = running.stdin.write_all(line.as_bytes()).await;
+                        let _ = running.send(line);
                     }
                 }
                 Some(Ok(_)) => {}

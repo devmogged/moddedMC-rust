@@ -1,0 +1,48 @@
+# A wet pilot is not a glowing target while the actual hull's lamps are off.
+# Turning them on with the helm key starts the release light-driven hunt.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4143
+await-cmd 30 ^Test passed$ && execute if loaded 4112 160 4112
+cmd fill 4097 147 4097 4136 165 4136 minecraft:glass hollow
+cmd fill 4098 148 4098 4135 164 4135 minecraft:water
+botstart pilot
+await 20 \[bot\] joined as pilot
+bot physics manual
+cmd tp pilot 4112.5 157 4112.5 0 0
+await 15 \[bot\] teleported to .*4112\.5.*157\.0.*4112\.5
+cmd gamemode survival pilot
+cmd attribute pilot minecraft:max_health base set 100
+cmd effect give pilot minecraft:instant_health 1 5 true
+cmd item replace entity pilot armor.head with alexscaves:diving_helmet
+cmd item replace entity pilot hotbar.0 with alexscaves:submarine
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @a[name=pilot,nbt={Inventory:[{Slot:0b,id:"alexscaves:submarine"}]}] if entity @e[type=alexscaves:submarine,x=4112.5,y=159,z=4113,distance=..5,limit=1]
+bot use-entity interaction 4112.5 159 4113 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[type=alexscaves:submarine]
+cmd setblock 4118 158 4112 minecraft:dispenser[facing=east]
+cmd item replace block 4118 158 4112 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 4118 159 4112 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:hullbreaker"$ && data get entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] {Health:400f,Pos:[4120.5d,157d,4113.5d],Motion:[0d,0d,0d],PersistenceRequired:1b,Tags:["submarine_predator"]}
+cmd setblock 4118 158 4112 minecraft:water
+cmd setblock 4118 159 4112 minecraft:water
+await-cmd 8 ^Test passed$ && execute at pilot if block ~ ~ ~ minecraft:water unless entity @a[name=pilot,nbt={active_effects:[{id:"minecraft:glowing"}]}]
+wait 6
+await-cmd 6 following entity data: 100(?:\.0)?f$ && data get entity pilot Health
+bot action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
+wait 2
+await-cmd 6 following entity data: 100(?:\.0)?f$ && data get entity pilot Health
+# The equipped helmet reduces 16 / 24 raw to 15.744 / 23.616 here.
+await 64 \[bot\] entity sound: alexscaves:hullbreaker_attack
+await-cmd 10 following entity data: (?:84\.256|76\.384)f$ && data get entity pilot Health
+await-cmd 6 following entity data: 400(?:\.0)?f$ && data get entity @e[tag=submarine_predator,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,4 +1,4 @@
-# Zero-cost config, actual shapeless repair in the stock player 2x2 grid.
+# -Seed 42. Zero-cost config, actual shapeless repair in the stock player 2x2 grid.
 # Nature's recipe returns a new blank compass, not the original located stack.
 mods target\mods\compasses.mmc
 start
@@ -15,11 +15,9 @@ cmd item replace entity tester hotbar.1 with minecraft:compass
 bot hotbar 0
 wait 1
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Nature's Compass
+await 10 \[bot\] dialog: .*Nature's Compass
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 bot expect tracker 36 minecraft:overworld -287 6
 wait 1
@@ -29,24 +27,26 @@ cmd experience query tester points
 wait 1
 expect-all tester has 7 experience levels && tester has 3 experience points
 bot use-item main
-wait 1
-expect \[bot\] dialog: .*Nature's Compass
+await 10 \[bot\] dialog: .*Nature's Compass
+# Wait for authoritative slot and cursor updates before the next inventory click.
 bot inventory-click 36 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 1 left
-wait 0.5
+bot expect inventory-within 10 slot 1 minecraft:compass 1
+await 15 expect inventory ok slot 1 compass 1
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 2 left
-wait 1
-bot expect slot 0 minecraft:compass 1
-wait 1
-reject \[bot\] error:|panicked
-expect \[bot\] expect inventory ok slot 0 compass 1
+bot expect inventory-within 10 slot 0 minecraft:compass 1
+await 15 expect inventory ok slot 0 compass 1
 bot inventory-click 0 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:compass 1
+await 15 expect inventory ok cursor compass 1
 bot inventory-click 36 left
-wait 0.5
+bot expect inventory-within 10 slot 36 minecraft:compass 1
+await 15 expect inventory ok slot 36 compass 1
 bot expect slot 0 minecraft:air 0
 bot expect slot 1 minecraft:air 0
 bot expect slot 2 minecraft:air 0
@@ -90,8 +90,7 @@ wait 1
 reject \[bot\] dialog button: Find next / retry ->
 expect \[bot\] dialog: .*Select a target in this dimension
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 15 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
 cmd experience query tester levels
 cmd experience query tester points
@@ -100,3 +99,4 @@ expect-all tester has 7 experience levels && tester has 3 experience points
 reject \[bot\] error:|panicked
 bot quit
 stop
+reject-log (?i)panicked|\[bot\] error:

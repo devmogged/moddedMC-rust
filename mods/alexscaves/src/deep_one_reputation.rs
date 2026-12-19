@@ -167,12 +167,63 @@ fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
     }
 }
 
+/// DeepOneBaseEntity.isAlliedTo covers the whole faction and any player
+/// with the Helpful response, including the actual caller of a Conch ally.
+pub(crate) fn friendly_to(
+    world: World<'_>,
+    deep_one: entities::Entity<'_>,
+    other: entities::Entity<'_>,
+) -> bool {
+    let Ok(api) = mobs::require() else {
+        return false;
+    };
+    if api.allied(deep_one, other) {
+        return true;
+    }
+    if !crate::abyssal_waves::is_deep_one(deep_one) {
+        return false;
+    }
+    if crate::abyssal_waves::is_deep_one(other) {
+        return true;
+    }
+    if other.as_player().is_none() {
+        return false;
+    }
+    api.uuid(other).is_some_and(|uuid| {
+        crate::magic_conch::called_by(deep_one, uuid)
+            || donor_points(world, uuid)
+                .is_some_and(|p| Reaction::from_points(p) == Reaction::Helpful)
+    })
+}
+
 fn proactive_target(
     world: World<'_>,
-    _: entities::Entity<'_>,
+    mob: entities::Entity<'_>,
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    if friendly_to(world, mob, candidate) {
+        return false;
+    }
+    if matches!(
+        crate::mob_catalog::logical_entity_id(mob),
+        crate::deep_one_combat::ID | crate::deep_one_knight::ID | crate::deep_one_mage::ID
+    ) && matches!(
+        reason,
+        target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+    ) {
+        return match crate::mob_catalog::logical_entity_id(candidate) {
+            "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
+                false
+            }
+            "minecraft:player" => mobs::require()
+                .ok()
+                .and_then(|api| api.uuid(candidate))
+                .and_then(|uuid| donor_points(world, uuid))
+                .is_some_and(|points| Reaction::from_points(points) != Reaction::Helpful),
+            _ => true,
+        };
+    }
     // This is the vanilla proactive player-goal path only: do not intercept
     // retaliation, owner/ally alerts, or non-player threat selection.
     if !matches!(

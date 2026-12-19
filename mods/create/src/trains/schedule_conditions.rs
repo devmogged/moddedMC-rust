@@ -11,7 +11,7 @@ use std::{
     sync::{LazyLock, Mutex, PoisonError},
 };
 
-use super::{carriage::Train, schedule_wait::Wait, targeting::state_at};
+use super::{carriage::Train, schedule_cargo::Threshold, schedule_wait::Wait, targeting::state_at};
 use crate::release_factories::{
     DELAY, FLUID_THRESHOLD, IDLE, ITEM_THRESHOLD, PLAYER_COUNT, POWERED, REDSTONE_LINK,
     TIME_OF_DAY, UNLOADED,
@@ -176,6 +176,9 @@ fn definition(id: &str) -> Option<Definition> {
 pub(super) struct Settings {
     pub(super) id: String,
     pub(super) value: String,
+    /// A bounded native item-stack snapshot for the two release cargo waits only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) sample: Option<Vec<i8>>,
 }
 
 impl Settings {
@@ -185,6 +188,9 @@ impl Settings {
             && definition(&self.id).is_some_and(|def| match def.handler {
                 Handler::Native => Wait::parse(self).is_some(),
                 Handler::Addon { validate, .. } => {
+                    if self.sample.is_some() {
+                        return false;
+                    }
                     // SAFETY: the validator receives the live settings borrow.
                     unsafe { validate(self.value.as_str().into()) }
                 }
@@ -243,13 +249,21 @@ impl Progress {
             return self.set_error("Invalid schedule condition");
         }
         let Handler::Addon { validate, evaluate } = def.handler else {
+            if self.settings.sample.is_some()
+                && Threshold::accepts_sample(&self.settings.id)
+                && Threshold::defer_sample_poll(self)
+            {
+                return false;
+            }
             return match Wait::parse(&self.settings) {
                 Some(wait) => wait.tick(world, content, train, station, self),
                 None => self.set_error("Invalid schedule condition"),
             };
         };
         // SAFETY: the registered validator receives a synchronous settings borrow.
-        if !unsafe { validate(self.settings.value.as_str().into()) } {
+        if self.settings.sample.is_some()
+            || !unsafe { validate(self.settings.value.as_str().into()) }
+        {
             return self.set_error("Invalid schedule condition");
         }
         // The same loaded-body criterion used by carriage presentation.

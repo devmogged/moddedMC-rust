@@ -4966,6 +4966,8 @@ pub struct CraftingV1 {
     /// Match the live positioned grid. Keys 0, 1 and 2 match `match_recipe`.
     /// For each row-major cell i, key 3 + 2*i is repeated for each ordered
     /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
+    /// Optional `CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY` is the original generated
+    /// vanilla recipe ID for the exact winning definition; it does not replace key 1.
     /// Empty cells emit neither key. False means no match or invalid input.
     pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
     /// Whether a saved stack is accepted by the live smithing recipes for role
@@ -5032,6 +5034,7 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
+pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
 pub const RESOURCES: &str = "moddedmc:resources";
 
