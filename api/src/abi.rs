@@ -3291,6 +3291,9 @@ pub const ENTITY_IS_PLAYER: u32 = 8192;
 pub const ENTITY_NO_EQUIPMENT: u32 = 16384;
 /// A non-player living entity whose equipment contains no non-vanilla (modded) items.
 pub const ENTITY_NO_MOD_EQUIPMENT: u32 = 32768;
+/// A live vanilla zombie villager ready to begin curing (weak and not already
+/// converting). Older hosts leave the bit clear; this check never starts a cure.
+pub const ENTITY_ZOMBIE_CURE_READY: u32 = 1 << 16;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 

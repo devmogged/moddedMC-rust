@@ -10,7 +10,8 @@ use std::{
 
 use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::entity::{
-    Entity, EntityBase, living::LivingEntity, player::Player, r#type::from_type,
+    Entity, EntityBase, living::LivingEntity, mob::zombie::zombie_villager::ZombieVillagerEntity,
+    player::Player, r#type::from_type,
 };
 use pumpkin_data::{
     attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
@@ -2309,6 +2310,15 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
         base.get_player().is_some_and(Player::is_flying)
     );
     check!(abi::ENTITY_ALIVE, alive());
+    check!(
+        abi::ENTITY_ZOMBIE_CURE_READY,
+        entity.entity_type == &EntityType::ZOMBIE_VILLAGER
+            && crate::mobs::registered_kind(base).is_none()
+            && base
+                .cast_any()
+                .downcast_ref::<ZombieVillagerEntity>()
+                .is_some_and(ZombieVillagerEntity::can_cure)
+    );
     // ArmorStandEntity.can_hit is false only for a marker while the stand is alive.
     check!(
         abi::ENTITY_PUSH_IGNORED,

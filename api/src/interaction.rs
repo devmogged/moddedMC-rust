@@ -228,13 +228,13 @@ pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, Interf
 }
 
 impl PlacedConsumableCells {
-    /// Consume a single detached item for a player. Debit the source in the
-    /// replacements. Either account for its remainder there or, for food,
-    /// set `return_food_container` to give the whole remainder to the player.
+    /// Consume a single detached item for a live target in this world's tick.
+    /// Debit the source and account for its remainder in the replacements.
+    /// The food fallback gives a remainder to a player only.
     pub fn finish(
         self,
         world: World<'_>,
-        player: Entity<'_>,
+        target: Entity<'_>,
         stack: &[u8],
         cells: &[crate::multi_entity_cas::Participant<'_>],
         return_food_container: bool,
@@ -246,7 +246,7 @@ impl PlacedConsumableCells {
         unsafe {
             (self.0.finish_cells)(
                 world.raw(),
-                player.raw(),
+                target.raw(),
                 abi::Str::new(stack),
                 cells.as_ptr(),
                 cells.len(),

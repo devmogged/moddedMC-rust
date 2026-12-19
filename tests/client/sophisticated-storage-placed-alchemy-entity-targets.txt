@@ -1,0 +1,113 @@
+# Java 26.3 Survival: configure the placed upgrade, see an animal get the potion and recover its bottle.
+seed 2171
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 5 150 5 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+cmd tp TestClient 5.5 150 3.0 0 27
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:night_vision"}]
+cmd item replace entity TestClient hotbar.2 with minecraft:golden_apple[minecraft:custom_data={AppleLot:17}] 2
+cmd summon minecraft:cow 6.5 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["alchemy_client_cow"]}
+cmd summon minecraft:zombie_villager 8.0 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["alchemy_client_cure"]}
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.49,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players and Entities"}
+client-step 16 slot_click {"slot":43,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client-step 16 slot_click {"slot":43,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players"}
+client-step 16 slot_click {"slot":43,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players and Entities"}
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:golden_apple"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client screenshot {"name":"advanced-alchemy-entities-mode-samples"}
+client close_screen
+# Load just one potion while the intended cow is the only eligible target.
+cmd tp @e[tag=alchemy_client_cure,limit=1] 13.5 150 8.5
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client close_screen
+tick 55
+cmd execute if entity @e[tag=alchemy_client_cow,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 5 150 5 Items[{id:"minecraft:potion"}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:golden_apple"}
+client-step 16 slot_click {"slot":65,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client close_screen
+cmd tp @e[tag=alchemy_client_cure,limit=1] 8.0 150 6.5
+tick 55
+cmd execute if entity @e[tag=alchemy_client_cure,nbt={ConversionTime:-1}] if data block 5 150 5 Items[{id:"minecraft:golden_apple",count:2}]
+expect ^Test passed$
+cmd effect give @e[tag=alchemy_client_cure,limit=1] minecraft:weakness 120
+tick 70
+cmd data get entity @e[tag=alchemy_client_cure,limit=1] ConversionTime
+expect data: [3-6][0-9]{3}$
+cmd execute if data block 5 150 5 Items[{id:"minecraft:golden_apple",count:1,components:{"minecraft:custom_data":{AppleLot:17}}}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:golden_apple"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client screenshot {"name":"advanced-alchemy-paid-bottle-and-cure"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+cmd data get entity @e[tag=alchemy_client_cure,limit=1] ConversionTime
+expect data: [1-6][0-9]{3}$
+cmd execute if data block 5 150 5 Items[{id:"minecraft:golden_apple",count:1,components:{"minecraft:custom_data":{AppleLot:17}}}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] if data block 5 150 5 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{entity_match:"entities"}}}}]
+expect ^Test passed$
+client disconnect
+stop
