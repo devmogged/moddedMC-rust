@@ -61,10 +61,10 @@ cmd data get entity TestClient Health
 expect data: 20(?:\.0)?f$
 client-step 5 key_press {"mapping":"key.forward","phase":"release"}
 cmd attribute @e[tag=stock_mount,limit=1] minecraft:movement_speed get
-expect is 0\.1499999985[0-9]+$
+expect is 0\.15(?:000000596046448)?$
 client-step 8 key_press {"mapping":"key.sneak","ticks":4}
-cmd execute as TestClient on vehicle if entity @s[type=alexscaves:candicorn,tag=stock_mount]
-expect ^Test failed$
+cmd execute unless data entity @e[tag=stock_mount,limit=1] Passengers
+expect ^Test passed$
 client assert_no_render_errors
 stop
 

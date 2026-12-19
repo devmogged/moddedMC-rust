@@ -56,6 +56,24 @@ cmd kill @e[tag=charged_contact]
 bot input forward
 cmd tick sprint 240t
 await 45 commands.tick.sprint.report
+# The 2.0.2 packet handler spends the full value even at a standstill while
+# the ordinary companion UI normally suppresses the stationary G gesture.
+bot input none
+await-cmd 8 is 0\.15(?:000000596046448)?$ && attribute @e[tag=drive_mount,limit=1] minecraft:movement_speed get
+bot action alexscaves:candicorn_charge pressed
+cmd tick sprint 4t
+await 30 commands.tick.sprint.report
+bot input forward
+cmd tick sprint 30t
+await 30 commands.tick.sprint.report
+cmd execute at @e[tag=drive_mount,limit=1] run summon minecraft:cow ~ ~ ~2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stopped_control"]}
+bot action alexscaves:candicorn_charge pressed
+cmd tick sprint 8t
+await 30 commands.tick.sprint.report
+await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[tag=stopped_control,limit=1] Health
+cmd kill @e[tag=stopped_control]
+cmd tick sprint 240t
+await 45 commands.tick.sprint.report
 bot input sneak
 wait 0.5
 bot expect riding none

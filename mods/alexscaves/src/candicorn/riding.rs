@@ -27,7 +27,9 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_actions()?;
     mobs::require_lifecycle()?;
     player_actions::require()?;
-    effects::require()?.require_entity_sound()?;
+    let effects = effects::require()?;
+    effects.require_entity_sound()?;
+    effects.require_game_events()?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     stacks::require()?.require_damage()
 }
@@ -129,6 +131,22 @@ pub(crate) fn interact(
             equipment.set_living_equipment(mob, Slot::Saddle, Some(saddle), false);
             return Some(UseResult::Fail);
         }
+        // 2.0.2's paid shear emits GameEvent.SHEAR and the sheep shear cue in
+        // the Players category. Do not emit either for a refused inventory edit.
+        if let Some(view) = mob.view() {
+            ctx.world
+                .emit_game_event("minecraft:shear", view.position, Some(player.id()));
+        }
+        if let Ok(sound) = effects::require() {
+            sound.play_entity_sound(
+                ctx.world,
+                mob.id(),
+                "minecraft:entity.sheep.shear",
+                effects::SOUND_PLAYERS,
+                1.,
+                1.,
+            );
+        }
         return Some(UseResult::Success);
     }
     if !ctx.sneaking && owner_click && saddle.is_some() {
@@ -176,7 +194,10 @@ impl Ride {
     }
 
     fn begin_charge(&mut self) -> bool {
-        if self.meter < 1. || self.forward_ticks <= 20 || self.charge_ticks != 0 {
+        // The actual client normally sends G only while running. The release
+        // server checks the full meter, then its tick cancels a spent stationary
+        // charge. Rejecting the packet instead would let that meter be reused.
+        if self.meter < 1. || self.charge_ticks != 0 {
             return false;
         }
         self.meter = 0.;
@@ -258,20 +279,13 @@ fn request_charge(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
         {
             return;
         }
-        let ready = DRIVES
+        if let Some(ride) = DRIVES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get_mut(&vehicle)
-            .is_some_and(|ride| ride.rider == player.id() && ride.begin_charge());
-        if ready && let Ok(sound) = effects::require() {
-            sound.play_entity_sound(
-                world,
-                mob.id(),
-                CHARGE_START,
-                effects::SOUND_NEUTRAL,
-                1.,
-                1.,
-            );
+            .filter(|ride| ride.rider == player.id())
+        {
+            ride.begin_charge();
         }
     });
 }
@@ -331,7 +345,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let wall = touching_wall(world, mob, view);
     let forward = input & abi::PLAYER_INPUT_FORWARD != 0 && input & abi::PLAYER_INPUT_BACKWARD == 0;
     let now = moddedmc_api::tick_count();
-    let (changed_gait, charging, report) = {
+    let (changed_gait, charging, started, report) = {
         let mut drives = DRIVES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -345,6 +359,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             *drive = Ride::new(rider, now);
         }
         drive.last_tick = now;
+        let requested = drive.charge_ticks == 100;
         let (gait, charging) = drive.advance(forward, wall);
         let changed = (drive.gait != gait).then_some(gait);
         drive.gait = gait;
@@ -355,7 +370,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         };
         let report = (drive.report != level).then_some(level);
         drive.report = level;
-        (changed, charging, report)
+        (changed, charging, requested && charging, report)
     };
     if let Some(gait) = changed_gait {
         attributes.set(
@@ -378,6 +393,16 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             };
             registry.message(player, &label, true);
         });
+    }
+    if started && let Ok(sound) = effects::require() {
+        sound.play_entity_sound(
+            world,
+            mob.id(),
+            CHARGE_START,
+            effects::SOUND_NEUTRAL,
+            1.,
+            1.,
+        );
     }
     if charging {
         strike_in_front(world, mob, view, rider, head_yaw);
