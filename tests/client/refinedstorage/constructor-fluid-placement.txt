@@ -97,6 +97,21 @@ tick 48
 cmd execute if block 2 150 0 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
 expect Test passed
 client screenshot {"name":"constructor-paid-refill-after-reconnect"}
+# The falling water is independently supplied and must already be non-source
+# before the Constructor gets the new whole measure.
+cmd setblock 2 150 0 minecraft:air
+cmd setblock 2 151 0 minecraft:water[level=0]
+tick 30
+cmd execute if block 2 150 0 minecraft:water unless block 2 150 0 minecraft:water[level=0]
+expect Test passed
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+tick 48
+cmd execute if block 2 150 0 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+expect Test passed
+cmd setblock 2 151 0 minecraft:air
+tick 35
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 3 150 0 minecraft:water unless block 3 150 0 minecraft:water[level=0] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect Test passed
 client assert_no_render_errors
 client disconnect
 stop
