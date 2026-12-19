@@ -21,7 +21,7 @@ use crate::{
 
 use super::{
     BUCKET, FLUID, MAX_AMOUNT, Tank, UPGRADE_SLOTS, bucket_effects, columns, fluid_effects, is_id,
-    is_state, partitions, targets, tier,
+    is_state, partitions, plan_transfer_to_columns, targets, tier,
 };
 
 mod cauldron;
@@ -116,12 +116,27 @@ fn endpoint(state: u32) -> bool {
     is_state(state) || controller::is_controller(state) || storage_io::is_port(state)
 }
 
+fn allows_transfer(state: u32, dispense: bool) -> bool {
+    match storage_io::kind(state) {
+        Some(storage_io::OUTPUT) => !dispense,
+        Some(storage_io::INPUT) => dispense,
+        _ => true,
+    }
+}
+
 pub(crate) fn placement_guard(event: &UseOnBlock<'_>) -> Option<UseResult> {
-    if !is_id(event.item) || mode(&decode_stack(&event.stack.read()?)?) == 0 {
+    if !is_id(event.item) {
+        return None;
+    }
+    let mode = mode(&decode_stack(&event.stack.read()?)?);
+    if mode == 0 {
         return None;
     }
     let target = event.world.entity_snapshot(event.position);
-    (!target.is_some_and(|saved| endpoint(saved.state))).then_some(UseResult::Fail)
+    // The item pre-use Fail stops the vanilla block-item fallback. A block
+    // callback's Fail is non-consuming and cannot enforce a sided refusal.
+    (!target.is_some_and(|saved| endpoint(saved.state) && allows_transfer(saved.state, mode == 2)))
+        .then_some(UseResult::Fail)
 }
 
 pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
@@ -136,59 +151,81 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if mode == 0 {
         return None;
     }
+    let attempted = transfer_endpoint(event, &before, &held, mode == 2);
+    // A recognized transfer mode never becomes block placement just because
+    // the endpoint was empty, full, unlinked or lost its exact preimage.
+    Some(attempted.unwrap_or(BlockUseResult::Consume))
+}
+
+fn transfer_endpoint(
+    event: &UseBlock<'_>,
+    before: &[u8],
+    held: &Compound,
+    dispense: bool,
+) -> Option<BlockUseResult> {
     let player = event.player?;
     if !player.may_build() {
-        return Some(BlockUseResult::Fail);
+        return None;
     }
-    let dispense = mode == 2;
-    let port = storage_io::kind(event.state);
-    if (dispense && port == Some(storage_io::OUTPUT))
-        || (!dispense && port == Some(storage_io::INPUT))
-    {
-        return Some(BlockUseResult::Fail);
+    if !allows_transfer(event.state, dispense) {
+        return None;
     }
-    let Some((one, mut carried)) = carried_stack(&held) else {
-        return Some(BlockUseResult::Fail);
-    };
+    let (one, mut carried) = carried_stack(held)?;
     let snapshot = event.world.entity_snapshot(event.position)?;
-    for tank in targets(event.world, event.position, snapshot) {
-        let Some((present, amount, _)) = tank.total() else {
-            continue;
-        };
-        let (fluid, quote) = if dispense {
-            (carried.fluid.as_str(), carried.amount.min(BUCKET))
-        } else {
-            (
-                present,
-                amount
-                    .min(BUCKET)
-                    .min(carried.capacity.saturating_sub(carried.amount)),
-            )
-        };
-        if quote == 0 || (!dispense && carried.amount != 0 && carried.fluid != fluid) {
-            continue;
-        }
-        let fluid = fluid.to_owned();
-        let Some((moved, edits)) = tank.exchange(&fluid, quote, dispense) else {
-            continue;
-        };
-        if moved == 0 {
-            continue;
-        }
-        if carried.exchange(&fluid, moved, !dispense) != moved {
-            return Some(BlockUseResult::Fail);
-        }
-        let next = encode(one, carried)?;
-        if !columns::exchange_hand(event, &before, &held, &next, &edits, false)? {
-            return Some(BlockUseResult::Fail);
-        }
-        for (pos, ..) in edits {
-            super::refresh_contents(event.world, pos);
-        }
-        bucket_effects(event, &fluid, dispense);
-        return Some(BlockUseResult::Success);
+    if snapshot.state != event.state {
+        return None;
     }
-    Some(BlockUseResult::Fail)
+    let tanks = targets(event.world, event.position, snapshot);
+    let fluid = if dispense || carried.amount != 0 {
+        carried.fluid.clone()
+    } else {
+        // An empty carrier picks one fluid in network order. All withdrawals
+        // in the same gesture must use that exact ID, including later columns.
+        tanks.iter().find_map(|column| {
+            let (present, amount, _) = column.total()?;
+            (amount != 0).then(|| present.to_owned())
+        })?
+    };
+    let requested = if dispense {
+        carried.amount
+    } else {
+        carried.capacity.saturating_sub(carried.amount)
+    }
+    .min(BUCKET);
+    if requested == 0 {
+        return None;
+    }
+    let (moved, edits) = plan_transfer_to_columns(tanks, &fluid, requested, dispense);
+    if moved == 0 || carried.exchange(&fluid, moved, !dispense) != moved {
+        return None;
+    }
+    commit_transfer(
+        event,
+        before,
+        held,
+        (one, carried),
+        (&fluid, dispense),
+        &edits,
+    )
+}
+
+fn commit_transfer(
+    event: &UseBlock<'_>,
+    before: &[u8],
+    held: &Compound,
+    (one, carried): (Compound, Carried),
+    (fluid, dispense): (&str, bool),
+    edits: &[columns::Change],
+) -> Option<BlockUseResult> {
+    let next = encode(one, carried)?;
+    if !columns::exchange_hand(event, before, held, &next, edits, false)? {
+        return None;
+    }
+    for (pos, ..) in edits {
+        super::refresh_contents(event.world, *pos);
+    }
+    bucket_effects(event, fluid, dispense);
+    Some(BlockUseResult::Success)
 }
 
 struct Carried {

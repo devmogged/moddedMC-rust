@@ -1388,7 +1388,27 @@ fn transfer_to_targets(
     if insert && port == Some(storage_io::OUTPUT) || !insert && port == Some(storage_io::INPUT) {
         return None;
     }
-    let mut tanks = targets(world, pos, saved);
+    let (moved, changes) =
+        plan_transfer_to_columns(targets(world, pos, saved), fluid, amount, insert);
+    if moved == 0 || simulate {
+        return Some(moved);
+    }
+    if !columns::commit(world, &changes) {
+        return None;
+    }
+    for (pos, _, _) in changes {
+        world.update_comparator_output(pos);
+        refresh(world, pos);
+    }
+    Some(moved)
+}
+
+fn plan_transfer_to_columns(
+    mut tanks: Vec<columns::Column>,
+    fluid: &str,
+    amount: u32,
+    insert: bool,
+) -> (u32, Vec<columns::Change>) {
     if insert {
         // Fill matching tanks before empty tanks while preserving the network order.
         tanks.sort_by_key(|column| column.total().is_none_or(|(_, amount, _)| amount == 0));
@@ -1396,6 +1416,12 @@ fn transfer_to_targets(
     let mut moved = 0;
     let mut changes = Vec::new();
     for column in tanks {
+        let Some((present, stored, _)) = column.total() else {
+            continue;
+        };
+        if (stored != 0 && present != fluid) || (stored == 0 && !insert) {
+            continue;
+        }
         if changes.len() + column.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
             break;
         }
@@ -1411,17 +1437,7 @@ fn transfer_to_targets(
             break;
         }
     }
-    if moved == 0 || simulate {
-        return Some(moved);
-    }
-    if !columns::commit(world, &changes) {
-        return None;
-    }
-    for (pos, _, _) in changes {
-        world.update_comparator_output(pos);
-        refresh(world, pos);
-    }
-    Some(moved)
+    (moved, changes)
 }
 
 unsafe extern "C" fn plan(
