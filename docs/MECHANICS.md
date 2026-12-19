@@ -266,6 +266,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 - [ ] Train path search gives a redstone-forced signal a finite directional cost, letting a cheaper unpowered route win without treating the signaled edge as impassable.
   The [powered fork](../tests/scenarios/create-train-forced-signal-fork.txt) and [opposite-facing control](../tests/scenarios/create-train-forced-signal-reverse.txt) compare the same paid wildcard schedule and physically empty tracks. The old [sole selected exit](../tests/scenarios/create-train-cross-signal-selected-exit.txt) distinguishes route choice from signal admission.
+- [ ] When a scheduled train compares routes through occupied signal groups, the first occupied boundary adds the release's waiting-dependent penalty and successive occupied boundaries on that path add progressively less.
 - [x] At a flat straight rail crossing, a train occupying a perpendicular signal section holds the other train at its unpowered red entry until the last wheel clears, without joining the two routes.
   The [two-train native route](../tests/scenarios/create-train-diamond-signal-exclusion.txt) and [stock Survival route](../tests/client/create-train-diamond-signal-exclusion.txt) follow the held train through a cold restart, move the blocking carriage past its exit, then finish both paid timetables on their original rail graphs.
 - [ ] Intersecting Create signal sections also share occupancy where the released half-block curve segments cross straight track or another curve.
