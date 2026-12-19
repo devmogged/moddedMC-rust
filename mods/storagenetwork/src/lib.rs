@@ -10,6 +10,8 @@ mod collector;
 mod comparator;
 mod cradle;
 mod craft;
+mod drawer;
+mod drawer_carry;
 mod drawer_front;
 mod exchange;
 mod filter;
@@ -170,6 +172,7 @@ impl Mod for StorageNetwork {
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
@@ -322,16 +325,17 @@ impl Mod for StorageNetwork {
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
-        early
-            .interaction
-            .on_block_item_placed(registry, receiver::placed)?;
+        early.interaction.on_block_item_placed(registry, |event| {
+            receiver::placed(event);
+            drawer_carry::placed(event);
+        })?;
         early.interaction.on_use_item(registry, use_remote)?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, builder::select)?;
+            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
@@ -661,7 +665,7 @@ fn show_catalogue(
         &format!(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
-            if sorting.descending { "↓" } else { "↑" },
+            if sorting.descending { "Γåô" } else { "Γåæ" },
             page.index + 1,
             pages
         ),

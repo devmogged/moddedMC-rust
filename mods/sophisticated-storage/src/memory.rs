@@ -197,6 +197,7 @@ use crate::{
 use moddedmc_api::{
     Player,
     content::World,
+    entities::Entity,
     inventory_menu::{self, Access, Control, ManagedSlots, Validity},
 };
 use std::{
@@ -217,7 +218,78 @@ const MODE: usize = 52;
 const NEXT: usize = 51;
 const REMEMBER_ALL: usize = 49;
 const CLEAR_ALL: usize = 50;
+const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
+
+/// A personal preset carries only authored settings, not stock or upgrade data.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PersonalPreset {
+    memory: Compound,
+    no_sort: Vec<usize>,
+    exact: bool,
+}
+
+impl PersonalPreset {
+    pub(crate) fn capture(data: &Compound, capacity: usize) -> Self {
+        let memory = slots(data)
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| {
+                key.parse::<usize>().is_ok_and(|i| i < capacity)
+                    && match value {
+                        Value::String(id) => !id.is_empty(),
+                        Value::Compound(stack) => item_id(stack).is_some(),
+                        _ => false,
+                    }
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let no_sort = no_sort_slots(data).filter(|&i| i < capacity).collect();
+        let exact = matches!(data.get(STRICT), Some(Value::Byte(1)));
+        Self {
+            memory,
+            no_sort,
+            exact,
+        }
+    }
+
+    pub(crate) fn from_value(value: Value) -> Option<Self> {
+        let Value::Compound(data) = value else {
+            return None;
+        };
+        // A double storage cell is the largest addressable template.
+        Some(Self::capture(&data, 360))
+    }
+
+    pub(crate) fn into_value(self) -> Value {
+        let mut data = Compound::new();
+        self.apply(&mut data, 360);
+        Value::Compound(data)
+    }
+
+    pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
+        match self.memory.get(&slot.to_string())? {
+            Value::String(id) => Some(id),
+            Value::Compound(stack) => item_id(stack),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn keeps(&self, slot: usize) -> bool {
+        self.no_sort.contains(&slot)
+    }
+
+    pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
+        let memory = self
+            .memory
+            .into_iter()
+            .filter(|(key, _)| key.parse::<usize>().is_ok_and(|i| i < capacity))
+            .collect();
+        data.insert(KEY.into(), Value::Compound(memory));
+        data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
+        set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
+    }
+}
 type Open = HashMap<(usize, String), (View, bool)>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
 
@@ -237,7 +309,7 @@ fn key(world: World<'_>, player: &Player<'_>) -> (usize, String) {
     (world.id(), player.name().to_owned())
 }
 
-fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
+pub(crate) fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
     let container = Container::load(world, view.position)?;
     let page = container.page(view.page)?;
     (view.reachable(player)
@@ -299,6 +371,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     }
     let controls = (0..page.range().len())
         .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (can_sort && !protect)))
+        .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
         .chain(
             can_sort
                 .then_some(tab_slot(page))
@@ -399,7 +472,20 @@ fn settings_stacks(
         "minecraft:paper",
         "Clear all remembered slots",
     )?);
-    stacks[NEXT] = Some(control_stack("minecraft:arrow", "Next storage page")?);
+    stacks[NEXT] = Some(control_stack(
+        "minecraft:arrow",
+        if !limited && page.item_count() > TEMPLATES {
+            "Next storage page (shift-click for personal templates)"
+        } else {
+            "Next storage page"
+        },
+    )?);
+    if !limited && page.item_count() <= TEMPLATES {
+        stacks[TEMPLATES] = Some(control_stack(
+            "minecraft:bookshelf",
+            "Personal storage templates",
+        )?);
+    }
     if !limited {
         stacks[MODE] = Some(control_stack(
             "minecraft:comparator",
@@ -463,6 +549,7 @@ fn remember_all(inv: &mut Inventory, match_components: bool) -> Option<bool> {
 pub(crate) fn action(
     world: World<'_>,
     player: &Player<'_>,
+    entity: Entity<'_>,
     id: u64,
     slot: u64,
     quick: bool,
@@ -482,6 +569,12 @@ pub(crate) fn action(
     let (container, page) = load(world, player, view)?;
     let mut inv = container.inventory()?;
     let match_components = container.storage.is_limited() || exact(&inv);
+    if !container.storage.is_limited()
+        && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
+            || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
+    {
+        return crate::templates::open(world, player, entity, view);
+    }
     if quick {
         return None;
     }
@@ -752,5 +845,48 @@ mod tests {
         assert_eq!(slots(&tail), slots(cold.entity_data()));
         assert!(reserved(&data, 1));
         assert!(!reserved(&data, 4));
+    }
+}
+
+#[cfg(test)]
+mod personal_preset_tests {
+    use super::*;
+
+    #[test]
+    fn clips_slots_and_preserves_destination_cargo_and_extensions() {
+        let sample = Compound::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let source = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([
+                    ("0".into(), Value::Compound(sample.clone())),
+                    ("32".into(), Value::String("minecraft:stone".into())),
+                ])),
+            ),
+            (
+                NO_SORT.into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![1, 35])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+        ]);
+        let mut destination = Compound::from([
+            ("Items".into(), Value::Int(12)),
+            ("Extension".into(), Value::String("keep".into())),
+        ]);
+        PersonalPreset::capture(&source, 54).apply(&mut destination, 27);
+        assert_eq!(
+            slots(&destination),
+            Some(&Compound::from([("0".into(), Value::Compound(sample)),]))
+        );
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(destination.get(STRICT), Some(&Value::Byte(1)));
+        assert_eq!(destination.get("Items"), Some(&Value::Int(12)));
+        assert_eq!(
+            destination.get("Extension"),
+            Some(&Value::String("keep".into()))
+        );
     }
 }

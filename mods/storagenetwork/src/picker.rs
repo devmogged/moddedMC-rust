@@ -68,7 +68,7 @@ fn request(
     item: &str,
     sneaking: bool,
 ) -> Option<u32> {
-    let withdraw = containers::require_native_container_deliveries().ok()?;
+    containers::require_native_container_deliveries().ok()?;
     let entries = inventory::linked_list(&crate::live(api, world), net)?;
     let mut matching = entries.iter().filter(|entry| entry.item.id == item);
     let mut amount = 0;
@@ -86,36 +86,7 @@ fn request(
             if amount == limit {
                 break;
             }
-            let remaining = limit - amount;
-            let moved = crate::topology::with_storage(world, entry.dimension, |source| {
-                if entry.endpoint.is_cradle() {
-                    let edit = crate::cradle::plan(
-                        source,
-                        entry.endpoint.target,
-                        &entry.item,
-                        remaining,
-                        false,
-                    )?;
-                    let stack = entry.item.with_count(edit.moved)?;
-                    return edit
-                        .settle(
-                            source,
-                            api.linked.content.to_inventory(
-                                source,
-                                player,
-                                edit.participant(),
-                                &stack,
-                            ),
-                        )
-                        .then_some(edit.moved);
-                }
-                let debit = inventory::native_debit(source, entry, remaining)?;
-                let count = u32::from(debit.count);
-                withdraw
-                    .to_inventory(source, player, debit)
-                    .then_some(count)
-            });
-            amount += moved.flatten().unwrap_or_default();
+            amount += inventory::deliver_entry(api, world, player, entry, limit - amount);
         }
     }
     if amount > 0 {

@@ -289,6 +289,28 @@ unsafe extern "C" fn motion_blocking_height(raw: *mut c_void, x: i32, z: i32) ->
         .unwrap_or(i32::MIN)
 }
 
+#[inline]
+unsafe fn emit_full_id(id: &str, out: &abi::Sink) {
+    const PREFIX: &[u8] = b"minecraft:";
+    if id.contains(':') {
+        // SAFETY: the sink copies the identifier synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::from(id)) };
+        return;
+    }
+    let total = PREFIX.len() + id.len();
+    if total <= 160 {
+        let mut buf = [0u8; 160];
+        buf[..PREFIX.len()].copy_from_slice(PREFIX);
+        buf[PREFIX.len()..total].copy_from_slice(id.as_bytes());
+        // SAFETY: both `PREFIX` and `id` are valid UTF-8, and the sink copies synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&buf[..total])) };
+    } else {
+        let name = full_id(id);
+        // SAFETY: the sink copies the identifier synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    }
+}
+
 unsafe extern "C" fn biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) -> bool {
     // SAFETY: the region and sink are borrowed during the synchronous callback.
     let Some(biome) = (unsafe { raw.cast::<Region<'_>>().as_ref() })
@@ -296,9 +318,8 @@ unsafe extern "C" fn biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) -> boo
     else {
         return false;
     };
-    let name = full_id(biome.registry_id);
     // SAFETY: the sink copies the biome name synchronously.
-    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    unsafe { emit_full_id(biome.registry_id, &out) };
     true
 }
 
@@ -309,9 +330,8 @@ unsafe extern "C" fn noise_biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) 
     else {
         return false;
     };
-    let name = full_id(biome.registry_id);
     // SAFETY: the sink copies the biome name synchronously.
-    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    unsafe { emit_full_id(biome.registry_id, &out) };
     true
 }
 

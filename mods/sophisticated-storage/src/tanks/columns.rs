@@ -367,6 +367,12 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     .to_owned();
     let lower_root = &mut lower.0[0].2;
     let upper_root = &mut upper.0[0].2;
+    if let Some(queue) = upper_root.data.remove(super::queue::KEY) {
+        if lower_root.data.contains_key(super::queue::KEY) {
+            return None;
+        }
+        lower_root.data.insert(super::queue::KEY.into(), queue);
+    }
     if stack_upgrades::has_installed(&upper_root.data) {
         if stack_upgrades::has_installed(&lower_root.data) {
             return None;
@@ -393,6 +399,7 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
         for (pos, ..) in edits {
             refresh_form(world, pos);
             super::magnets::changed(world, pos);
+            super::queue::changed(world, pos);
             crate::xp_pump::changed(world, pos);
         }
     }

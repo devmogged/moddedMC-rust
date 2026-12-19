@@ -354,8 +354,12 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             if crate::memory::is_editor(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
-                    let _ = crate::memory::action(world, &player, current_id, tag, quick);
+                    let _ = crate::memory::action(world, &player, entity, current_id, tag, quick);
                 }
+                return;
+            }
+            if crate::templates::is_editor(current_id) {
+                let _ = crate::templates::action(world, &player, entity, current_id, tag, quick);
                 return;
             }
             if filter_menu::is_editor(current_id) {
