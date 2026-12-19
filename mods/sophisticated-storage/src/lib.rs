@@ -27,6 +27,7 @@ mod jukebox;
 mod limited;
 mod limited_config;
 mod limited_visual;
+mod linked_storage;
 mod links;
 mod lock_visual;
 mod locking;
@@ -127,6 +128,7 @@ impl Mod for SophisticatedStorage {
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
         group_packing::require()?;
+        linked_storage::require()?;
         moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
@@ -186,6 +188,7 @@ impl Mod for SophisticatedStorage {
         dye_crafting::register(registry)?;
         packing::register(registry)?;
         group_packing::register(registry)?;
+        linked_storage::register(registry)?;
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
         filters::register(registry)?;
@@ -194,6 +197,7 @@ impl Mod for SophisticatedStorage {
             names::placed(event);
             wood::placed(event);
             double_chests::placed(event);
+            linked_storage::placed(event);
             storage_tool::placed(event);
             tanks::placed(event);
             decoration::placed(event);
@@ -245,6 +249,7 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    linked_storage::tick(world);
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
         filter_menu::prune(world);
@@ -457,6 +462,32 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     }
+    if let Some(result) = linked_storage::use_linker(event, &snapshot) {
+        return result;
+    }
+    if linked_storage::has_marker(&snapshot.nbt) {
+        if event.with_item {
+            return BlockUseResult::TryEmptyHand;
+        }
+        let open = || {
+            let player = event.player?.as_player()?;
+            let container = Container::load(event.world, event.position)?;
+            if container.blocked(event.world) {
+                return None;
+            }
+            Some(open_view(
+                event.world,
+                &player,
+                container.page(0)?,
+                &container,
+            ))
+        };
+        return if open().unwrap_or(false) {
+            BlockUseResult::Consume
+        } else {
+            BlockUseResult::Fail
+        };
+    }
     if compression::blocks_fallback(&snapshot.nbt) {
         if event.with_item {
             return BlockUseResult::TryEmptyHand;
@@ -583,7 +614,7 @@ fn open_view(
         controls: &controls,
         context: &view.encode(),
     };
-    let name = names::menu_name(&container.snapshot.nbt);
+    let name = names::menu_name(container.data());
     let mut title = if view.compression {
         page.title("Compression Upgrade")
     } else {
@@ -799,14 +830,22 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
     };
     let filled = || {
         let api = API.get()?;
-        let inventory = if storage.family == Family::Chest && double_chests::is_double(state) {
-            let container = Container::load(world, pos)?;
-            container.inventory()?
+        let single = if storage.family == Family::Chest && double_chests::is_double(state) {
+            None
         } else {
-            Inventory::read_storage(&world.entity(pos)?, storage)?
+            Some(Inventory::read_storage(&world.entity(pos)?, storage)?)
+        };
+        let (inventory, profile) = match single {
+            Some(inventory) if !linked_storage::is_marked(inventory.entity_data()) => {
+                (inventory, storage)
+            }
+            _ => {
+                let container = Container::load(world, pos)?;
+                (container.inventory()?, container.storage)
+            }
         };
         let mut fill = 0.0;
-        let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+        let base_limit = stack_upgrades::base_limit(profile, inventory.entity_data());
         for (count, template) in inventory.batches() {
             let info = api.stacks.info(&template)?;
             let limit = stack_limit(base_limit, &template, info.max_count);

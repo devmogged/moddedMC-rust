@@ -334,7 +334,14 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let item = named.or(decorated);
     let item =
         crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
-    let result = if has_portable_contents(storage, saved) {
+    let result = if crate::linked_storage::has_marker(saved) {
+        API.get()
+            .and_then(|api| {
+                api.stacks
+                    .portable_block_entity(item.as_deref().unwrap_or(drop.stack), saved)
+            })
+            .or(item)
+    } else if has_portable_contents(storage, saved) {
         attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
         item

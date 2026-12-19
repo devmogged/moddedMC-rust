@@ -1,0 +1,900 @@
+//! Canonical placed Storage banks. The placed cells retain their physical
+//! identity; the shared inventory is saved independently of either chunk.
+use fastnbt::{ByteArray, IntArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_output::ArchiveEdit as OutputArchive,
+    content::{EntitySnapshot, World},
+    entities::{self, Entity},
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
+    mobs, multi_entity_cas,
+    player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit},
+    saved_data::{self, Key, SavedData},
+};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use crate::{
+    API, BLOCK_REACH_SQUARED,
+    blocks::{Family, STORAGE, Storage},
+    double_chests::Container,
+    filters,
+    inventory::{Compound, Inventory, decode_stack},
+};
+
+const ITEM: &str = "sophisticatedcore:ender_linker";
+const WIRE: &[u8; 4] = b"SSB1";
+const DATA: &str = "moddedmc:data";
+const MARK: &str = "sophisticatedstorage:shared_bank";
+const PORTABLE: &str = "pumpkin:portable_block_entity";
+const RELOCATE_ATTEMPTS: u8 = 8;
+
+static SAVED: OnceLock<SavedData> = OnceLock::new();
+static KEY: OnceLock<Key> = OnceLock::new();
+static PENDING: AtomicBool = AtomicBool::new(false);
+static REQUESTS: LazyLock<Mutex<BTreeMap<(usize, i32), Request>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static HAS_CARRIED: AtomicBool = AtomicBool::new(false);
+static CARRIED: LazyLock<Mutex<HashMap<(usize, Pos), CarriedPlacement>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Mark {
+    group: u64,
+    member: u64,
+}
+
+impl Mark {
+    fn read(data: &Compound) -> Option<Self> {
+        let marker = filters::compound(data, MARK)?;
+        Some(Self {
+            group: read_id(marker.get("Group")?)?,
+            member: read_id(marker.get("Member")?)?,
+        })
+    }
+
+    fn write(self, data: &mut Compound) -> Option<()> {
+        let group = i64::try_from(self.group).ok()?;
+        let member = i64::try_from(self.member).ok()?;
+        data.insert(
+            MARK.into(),
+            fastnbt::nbt!({"Group": group, "Member": member}),
+        );
+        Some(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CarriedPlacement {
+    mark: Mark,
+    incarnation: u64,
+    attempts: u8,
+}
+
+impl CarriedPlacement {
+    fn retry_after(mut self, result: Option<bool>) -> Option<Self> {
+        if result != Some(false) || self.attempts <= 1 {
+            return None;
+        }
+        self.attempts -= 1;
+        Some(self)
+    }
+}
+
+struct Request {
+    uuid: [u8; 16],
+    position: Pos,
+    state: u32,
+    incarnation: u64,
+    slot: u8,
+    raw: Vec<u8>,
+}
+
+#[derive(Clone, Copy)]
+enum Linker {
+    Blank,
+    Bank(u64),
+}
+
+#[derive(Clone, Default)]
+struct Archive {
+    next: u64,
+    banks: BTreeMap<u64, Bank>,
+}
+
+#[derive(Clone)]
+struct Bank {
+    profile: &'static Storage,
+    data: Vec<u8>,
+    endpoints: BTreeMap<u64, Endpoint>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Endpoint {
+    dimension: String,
+    position: [i32; 3],
+}
+
+impl Endpoint {
+    fn at(world: World<'_>, position: Pos) -> Option<Self> {
+        Some(Self {
+            dimension: world.dimension_id()?.into(),
+            position: [position.x, position.y, position.z],
+        })
+    }
+
+    fn decode(value: &Value) -> Option<Self> {
+        let Value::Compound(fields) = value else {
+            return None;
+        };
+        let Value::String(dimension) = fields.get("Dimension")? else {
+            return None;
+        };
+        let Value::IntArray(position) = fields.get("Position")? else {
+            return None;
+        };
+        Some(Self {
+            dimension: dimension.clone(),
+            position: position.as_ref().try_into().ok()?,
+        })
+    }
+
+    fn encode(&self) -> Value {
+        let position = IntArray::new(self.position.to_vec());
+        fastnbt::nbt!({"Dimension": self.dimension.as_str(), "Position": position})
+    }
+}
+
+pub(crate) struct SharedBank {
+    id: u64,
+    before: Vec<u8>,
+    archive: Archive,
+}
+
+struct HeldPayment {
+    hand: Vec<u8>,
+    additional: Option<Vec<u8>>,
+}
+
+impl Bank {
+    fn inventory(&self) -> Option<Inventory> {
+        Inventory::read_storage(&self.data, self.profile)
+    }
+}
+
+impl Archive {
+    fn decode(raw: &[u8]) -> Option<Self> {
+        let nbt: Compound = fastnbt::from_bytes(raw).ok()?;
+        let next = read_id(nbt.get("Next")?)?;
+        let Value::List(entries) = nbt.get("Banks")? else {
+            return None;
+        };
+        let mut banks = BTreeMap::new();
+        for entry in entries {
+            let Value::Compound(fields) = entry else {
+                return None;
+            };
+            let id = read_id(fields.get("Id")?)?;
+            if id > next {
+                return None;
+            }
+            let name = filters::string(fields, "Profile", "");
+            let profile = STORAGE.iter().find(|profile| profile.id == name)?;
+            let Value::ByteArray(data) = fields.get("Data")? else {
+                return None;
+            };
+            let data = data.iter().map(|&byte| byte as u8).collect();
+            let Value::List(endpoints) = fields.get("Endpoints")? else {
+                return None;
+            };
+            let mut members = BTreeMap::new();
+            for endpoint in endpoints {
+                let Value::Compound(fields) = endpoint else {
+                    return None;
+                };
+                let member = read_id(fields.get("Member")?)?;
+                if member > next
+                    || members
+                        .insert(member, Endpoint::decode(endpoint)?)
+                        .is_some()
+                {
+                    return None;
+                }
+            }
+            let endpoints = members;
+            if endpoints.is_empty()
+                || banks
+                    .insert(
+                        id,
+                        Bank {
+                            profile,
+                            data,
+                            endpoints,
+                        },
+                    )
+                    .is_some()
+            {
+                return None;
+            }
+        }
+        Some(Self { next, banks })
+    }
+
+    fn encode(&self) -> Option<Vec<u8>> {
+        let banks = self.banks.iter().map(|(&id, bank)| {
+            let id = i64::try_from(id).ok()?;
+            let data = ByteArray::new(bank.data.iter().map(|&byte| byte as i8).collect());
+                let endpoints = bank.endpoints.iter().map(|(&id, endpoint)| {
+                    let mut endpoint = endpoint.encode();
+                    let Value::Compound(fields) = &mut endpoint else { return None };
+                    fields.insert("Member".into(), Value::Long(i64::try_from(id).ok()?));
+                    Some(endpoint)
+                }).collect::<Option<Vec<_>>>()?;
+            Some(fastnbt::nbt!({"Id": id, "Profile": bank.profile.id, "Data": data, "Endpoints": endpoints}))
+        }).collect::<Option<Vec<_>>>()?;
+        let next = i64::try_from(self.next).ok()?;
+        fastnbt::to_bytes(&fastnbt::nbt!({"Next": next, "Banks": banks})).ok()
+    }
+
+    fn allocate(&mut self) -> Option<u64> {
+        self.next = self.next.checked_add(1)?;
+        Some(self.next)
+    }
+
+    fn add(
+        &mut self,
+        profile: &'static Storage,
+        data: Vec<u8>,
+        endpoint: Endpoint,
+    ) -> Option<Mark> {
+        let group = self.allocate()?;
+        self.banks.insert(
+            group,
+            Bank {
+                profile,
+                data,
+                endpoints: BTreeMap::from([(group, endpoint)]),
+            },
+        );
+        Some(Mark {
+            group,
+            member: group,
+        })
+    }
+}
+
+fn read_id(value: &Value) -> Option<u64> {
+    let Value::Long(value) = value else {
+        return None;
+    };
+    u64::try_from(*value).ok().filter(|&id| id != 0)
+}
+
+pub(crate) fn has_marker(raw: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(raw).is_ok_and(|data| is_marked(&data))
+}
+
+pub(crate) fn is_marked(data: &Compound) -> bool {
+    data.contains_key(MARK)
+}
+
+impl SharedBank {
+    pub(crate) fn read(world: World<'_>, position: Pos, data: &Compound) -> Option<Self> {
+        let mark = Mark::read(data)?;
+        let id = mark.group;
+        let before = SAVED.get()?.read(&world, *KEY.get()?)?;
+        let archive = Archive::decode(&before)?;
+        let endpoint = Endpoint::at(world, position)?;
+        archive
+            .banks
+            .get(&id)
+            .filter(|bank| standard(bank.profile))?
+            .endpoints
+            .get(&mark.member)
+            .is_some_and(|current| *current == endpoint)
+            .then_some(Self {
+                id,
+                before,
+                archive,
+            })
+    }
+
+    fn bank(&self) -> &Bank {
+        &self.archive.banks[&self.id]
+    }
+
+    pub(crate) fn profile(&self) -> &'static Storage {
+        self.bank().profile
+    }
+
+    pub(crate) fn data(&self) -> &[u8] {
+        &self.bank().data
+    }
+
+    pub(crate) fn inventory(&self) -> Option<Inventory> {
+        self.bank().inventory()
+    }
+
+    pub(crate) fn commit(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        cell: &EntitySnapshot,
+        mut inventory: Inventory,
+    ) -> Option<bool> {
+        if inventory.capacity() != self.inventory()?.capacity() {
+            return None;
+        }
+        let saved = inventory.encode()?;
+        let mut archive = self.archive.clone();
+        let bank = archive.banks.get_mut(&self.id)?;
+        if fastnbt::from_bytes::<Compound>(&bank.data).ok()?
+            == fastnbt::from_bytes::<Compound>(&saved).ok()?
+        {
+            return Some(false);
+        }
+        bank.data = saved;
+        let replacement = archive.encode()?;
+        let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
+            world,
+            &[multi_entity_cas::Participant {
+                position: pos,
+                expected: cell,
+                replacement: &cell.nbt,
+            }],
+            OutputArchive {
+                key: *KEY.get()?,
+                expected: Some(&self.before),
+                replacement: &replacement,
+            },
+        );
+        if committed {
+            self.refresh_peers(world, pos);
+        }
+        Some(committed)
+    }
+
+    fn refresh_peers(&self, world: World<'_>, origin: Pos) {
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        for (&member, endpoint) in &self.bank().endpoints {
+            let [x, y, z] = endpoint.position;
+            let pos = Pos { x, y, z };
+            let mark = Mark {
+                group: self.id,
+                member,
+            };
+            if pos != origin
+                && endpoint.dimension == dimension
+                && live_marker(world, pos) == Some(mark)
+            {
+                crate::pages::schedule_refresh(world, pos);
+                world.update_comparator_output(pos);
+            }
+        }
+    }
+}
+
+fn live_marker(world: World<'_>, pos: Pos) -> Option<Mark> {
+    let cell = world.entity_snapshot(pos)?;
+    let data = fastnbt::from_bytes(&cell.nbt).ok()?;
+    Mark::read(&data)
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let data = saved_data::require()?;
+    multi_entity_cas::require_archive()?;
+    player_transactions::require_archive_cell_transfers()?;
+    let _ = SAVED.set(data);
+    Ok(())
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let key = SAVED
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(registry, "linked_storage_banks")?;
+    let _ = KEY.set(key);
+    Ok(())
+}
+
+fn linker(stack: &Compound) -> Option<Linker> {
+    if filters::item_id(stack)? != ITEM {
+        return None;
+    }
+    let bytes = filters::compound(stack, "components")
+        .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+        .and_then(|custom| custom.get(DATA));
+    match bytes {
+        None => Some(Linker::Blank),
+        Some(Value::ByteArray(bytes)) => {
+            let bytes: Vec<_> = bytes.iter().map(|&byte| byte as u8).collect();
+            let id = u64::from_le_bytes(bytes.strip_prefix(WIRE)?.try_into().ok()?);
+            (id != 0).then_some(Linker::Bank(id))
+        }
+        Some(_) => None,
+    }
+}
+
+fn count(stack: &Compound) -> Option<u32> {
+    match stack.get("count")? {
+        Value::Int(count) => u32::try_from(*count).ok().filter(|n| (1..=64).contains(n)),
+        _ => None,
+    }
+}
+
+fn counted(stack: &Compound, count: u32) -> Option<Vec<u8>> {
+    if count == 0 {
+        return Some(Vec::new());
+    }
+    let mut stack = stack.clone();
+    stack.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn target(stack: &Compound, id: u64) -> Option<Compound> {
+    let mut stack = stack.clone();
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let bytes = WIRE
+        .iter()
+        .copied()
+        .chain(id.to_le_bytes())
+        .map(|b| b as i8)
+        .collect();
+    custom.insert(DATA.into(), Value::ByteArray(ByteArray::new(bytes)));
+    Some(stack)
+}
+
+fn pay(raw: &Compound, kind: Linker, id: u64) -> Option<HeldPayment> {
+    let count = count(raw)?;
+    match kind {
+        Linker::Blank => {
+            let item = counted(&target(raw, id)?, 1)?;
+            if count == 1 {
+                Some(HeldPayment {
+                    hand: item,
+                    additional: None,
+                })
+            } else {
+                Some(HeldPayment {
+                    hand: counted(raw, count - 1)?,
+                    additional: Some(item),
+                })
+            }
+        }
+        Linker::Bank(_) => Some(HeldPayment {
+            hand: counted(raw, count - 1)?,
+            additional: None,
+        }),
+    }
+}
+
+fn in_reach(actor: Entity<'_>, position: Pos) -> bool {
+    let Some(player) = actor.as_player() else {
+        return false;
+    };
+    let point = player.position();
+    [point.x, point.y, point.z]
+        .into_iter()
+        .zip([position.x, position.y, position.z])
+        .map(|(point, cell)| (point - f64::from(cell) - 0.5).powi(2))
+        .sum::<f64>()
+        <= BLOCK_REACH_SQUARED
+}
+
+pub(crate) fn use_linker(
+    event: &mut UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if !event.with_item {
+        return None;
+    }
+    let raw = event.stack.read()?;
+    let item = decode_stack(&raw)?;
+    if filters::item_id(&item)? != ITEM {
+        return None;
+    }
+    let schedule = || {
+        let actor = event.player?;
+        if !actor.may_build() || !in_reach(actor, event.position) {
+            return None;
+        }
+        let player = actor.as_player()?;
+        if linker(&item).is_none() || count(&item).is_none() {
+            player.action_bar("That Ender Linker belongs to a different storage family.");
+            return None;
+        }
+        let slot = if event.main_hand {
+            u8::try_from(actor.player_selected_slot()?)
+                .ok()
+                .filter(|slot| *slot < 9)?
+        } else {
+            40
+        };
+        let request = Request {
+            uuid: mobs::require().ok()?.uuid(actor)?,
+            position: event.position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            slot,
+            raw,
+        };
+        let mut pending = REQUESTS.try_lock().ok()?;
+        pending.insert((event.world.id(), actor.id()), request);
+        PENDING.store(true, Ordering::Release);
+        Some(())
+    };
+    Some(if schedule().is_some() {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    relocate_carried(world);
+    if !PENDING.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(entities) = entities::require() else {
+        return;
+    };
+    let pending = {
+        let Ok(mut requests) = REQUESTS.try_lock() else {
+            return;
+        };
+        if requests.is_empty() {
+            return;
+        }
+        let ids: Vec<_> = requests
+            .keys()
+            .filter(|(w, _)| *w == world.id())
+            .copied()
+            .collect();
+        let pending = ids
+            .into_iter()
+            .filter_map(|key| Some((key.1, requests.remove(&key)?)))
+            .collect::<Vec<_>>();
+        PENDING.store(!requests.is_empty(), Ordering::Release);
+        pending
+    };
+    for (id, request) in pending {
+        entities.with_entity(world, id, |actor| {
+            if let Some(player) = actor.as_player() {
+                let message = if establish(world, actor, request).is_some() {
+                    "Storage link updated."
+                } else {
+                    "Could not link this storage. Check the type, contents and your inventory."
+                };
+                player.action_bar(message);
+            }
+        });
+    }
+}
+
+fn destination(
+    actor: Entity<'_>,
+    selected: u8,
+    source: u8,
+    raw: &[u8],
+) -> Option<(u8, Vec<u8>, Vec<u8>)> {
+    let item = decode_stack(raw)?;
+    let api = API.get()?;
+    let max = api.stacks.info(raw)?.max_count;
+    [selected, 40u8]
+        .into_iter()
+        .chain(0..36)
+        .filter(|&i| i != source)
+        .find_map(|slot| {
+            let before = actor.player_inventory_stack(u32::from(slot))?;
+            let old = decode_stack(&before)?;
+            let amount = count(&old)?;
+            if amount >= max || counted(&old, 1).and_then(|raw| decode_stack(&raw))? != item {
+                return None;
+            }
+            Some((slot, before, counted(&item, amount + 1)?))
+        })
+        .or_else(|| {
+            (0..36).filter(|&i| i != source).find_map(|slot| {
+                let before = actor
+                    .player_inventory_stack(u32::from(slot))
+                    .unwrap_or_default();
+                before.is_empty().then_some((slot, before, raw.to_vec()))
+            })
+        })
+}
+
+fn standard(storage: &Storage) -> bool {
+    matches!(storage.family, Family::Barrel | Family::Chest) && !storage.is_limited()
+}
+
+fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
+    let Request {
+        uuid,
+        position,
+        state,
+        incarnation,
+        slot,
+        raw,
+    } = request;
+    let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
+    if (slot != 40 && slot != selected)
+        || !actor.may_build()
+        || !in_reach(actor, position)
+        || mobs::require().ok()?.uuid(actor)? != uuid
+    {
+        return None;
+    }
+    let hand_now = actor.player_inventory_stack(u32::from(slot))?;
+    let original = decode_stack(&raw)?;
+    if original != decode_stack(&hand_now)? {
+        return None;
+    }
+    let kind = linker(&original)?;
+    let container = Container::load(world, position)?;
+    if container.position != position
+        || container.other.is_some()
+        || container.snapshot.state != state
+        || container.snapshot.incarnation != incarnation
+        || !standard(container.storage)
+        || crate::compression::blocks_fallback(&container.snapshot.nbt)
+    {
+        return None;
+    }
+    let data = SAVED.get()?;
+    let key = *KEY.get()?;
+    let before = data.read(&world, key);
+    let mut archive = match &before {
+        Some(raw) => Archive::decode(raw)?,
+        None => Archive::default(),
+    };
+    let mut physical: Compound = fastnbt::from_bytes(&container.snapshot.nbt).ok()?;
+    let existing = Mark::read(&physical);
+    let endpoint = Endpoint::at(world, position)?;
+    let mark = match (kind, existing) {
+        (Linker::Blank, Some(mark)) => {
+            if archive
+                .banks
+                .get(&mark.group)?
+                .endpoints
+                .get(&mark.member)?
+                != &endpoint
+            {
+                return None;
+            }
+            archive.allocate()?;
+            mark
+        }
+        (Linker::Blank, None) => {
+            archive.add(container.storage, container.snapshot.nbt.clone(), endpoint)?
+        }
+        (Linker::Bank(id), None) => {
+            let member = archive.allocate()?;
+            let bank = archive.banks.get_mut(&id)?;
+            if !standard(bank.profile)
+                || bank
+                    .endpoints
+                    .values()
+                    .any(|current| current.dimension != endpoint.dimension || current == &endpoint)
+            {
+                return None;
+            }
+            let inventory = container.inventory()?;
+            if inventory.occupied().next().is_some()
+                || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
+            {
+                return None;
+            }
+            bank.endpoints.insert(member, endpoint);
+            Mark { group: id, member }
+        }
+        (Linker::Bank(_), Some(_)) => return None,
+    };
+    physical.remove("Items");
+    physical.remove("UpgradeItems");
+    mark.write(&mut physical)?;
+    let physical = fastnbt::to_bytes(&physical).ok()?;
+    let payment = pay(&original, kind, mark.group)?;
+    let mut slots = vec![SlotEdit {
+        slot: u32::from(slot),
+        expected: &hand_now,
+        replacement: &payment.hand,
+    }];
+    let extra = payment
+        .additional
+        .as_ref()
+        .map(|extra| destination(actor, selected, slot, extra));
+    if matches!(extra, Some(None)) {
+        return None;
+    }
+    if let Some(Some((slot, before, after))) = &extra {
+        slots.push(SlotEdit {
+            slot: u32::from(*slot),
+            expected: before,
+            replacement: after,
+        });
+    }
+    let replacement = archive.encode()?;
+    player_transactions::require_archive_cell_transfers()
+        .ok()?
+        .compare(
+            world,
+            actor,
+            ArchiveEdit {
+                key,
+                expected: before.as_deref(),
+                replacement: &replacement,
+                slots: &slots,
+                selected: Some(selected),
+                selected_after: None,
+                cursor: None,
+                item: None,
+            },
+            CellEdit {
+                position,
+                state,
+                incarnation,
+                expected: Some(&container.snapshot.nbt),
+                replacement_state: state,
+                replacement: Some(&physical),
+            },
+        )
+        .then_some(())
+}
+
+/// Called by the native paid placement path only. The item must carry the
+/// same membership as the freshly restored portable block entity.
+pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
+    let schedule = || {
+        let original = decode_stack(event.original)?;
+        let components = filters::compound(&original, "components")?;
+        let custom = filters::compound(components, "minecraft:custom_data")?;
+        let payload = filters::compound(custom, PORTABLE)?;
+        let mark = Mark::read(payload)?;
+        let cell = event.world.entity_snapshot(event.position)?;
+        let saved = fastnbt::from_bytes(&cell.nbt).ok()?;
+        if Mark::read(&saved)? != mark || !standard(crate::storage(cell.state)?) {
+            return None;
+        }
+        let placement = CarriedPlacement {
+            mark,
+            incarnation: cell.incarnation,
+            attempts: RELOCATE_ATTEMPTS,
+        };
+        let mut carried = CARRIED.lock().ok()?;
+        carried.insert((event.world.id(), event.position), placement);
+        HAS_CARRIED.store(true, Ordering::Release);
+        Some(())
+    };
+    let _ = schedule();
+}
+
+fn relocate_carried(world: World<'_>) {
+    if !HAS_CARRIED.load(Ordering::Acquire) {
+        return;
+    }
+    let relocations = {
+        let Ok(mut queue) = CARRIED.lock() else {
+            return;
+        };
+        let positions = queue
+            .keys()
+            .filter(|(id, _)| *id == world.id())
+            .copied()
+            .collect::<Vec<_>>();
+        let relocations = positions
+            .into_iter()
+            .filter_map(|key| Some((key.1, queue.remove(&key)?)))
+            .collect::<Vec<_>>();
+        HAS_CARRIED.store(!queue.is_empty(), Ordering::Release);
+        relocations
+    };
+    for (position, placement) in relocations {
+        let result = relocate(world, position, placement);
+        if let Some(retry) = placement.retry_after(result)
+            && let Ok(mut queue) = CARRIED.lock()
+        {
+            // A newer paid placement at this position owns the slot. Otherwise
+            // re-read the archive next tick, but never retarget the native cell.
+            queue.entry((world.id(), position)).or_insert(retry);
+            HAS_CARRIED.store(true, Ordering::Release);
+        }
+    }
+}
+
+/// Some(false) is the single retriable outcome: an exact archive/cell compare
+/// lost after observation. Invalid or replaced placements return None.
+fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Option<bool> {
+    let cell = world.entity_snapshot(position)?;
+    let mark = placement.mark;
+    let saved: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
+    if cell.incarnation != placement.incarnation || Mark::read(&saved)? != mark {
+        return None;
+    }
+    let key = *KEY.get()?;
+    let before = SAVED.get()?.read(&world, key)?;
+    let mut archive = Archive::decode(&before)?;
+    let bank = archive.banks.get_mut(&mark.group)?;
+    if !standard(bank.profile) || !standard(crate::storage(cell.state)?) {
+        return None;
+    }
+    let previous = bank.endpoints.get_mut(&mark.member)?;
+    let endpoint = Endpoint::at(world, position)?;
+    if *previous == endpoint {
+        return Some(true);
+    }
+    if previous.dimension != endpoint.dimension {
+        return None;
+    }
+    let [x, y, z] = previous.position;
+    if live_marker(world, Pos { x, y, z }) == Some(mark) {
+        return None;
+    }
+    *previous = endpoint;
+    let replacement = archive.encode()?;
+    let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
+        world,
+        &[multi_entity_cas::Participant {
+            position,
+            expected: &cell,
+            replacement: &cell.nbt,
+        }],
+        OutputArchive {
+            key,
+            expected: Some(&before),
+            replacement: &replacement,
+        },
+    );
+    if committed {
+        world.update_comparator_output(position);
+    }
+    Some(committed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relocation_retries_only_the_same_paid_placement_and_expires() {
+        let placement = CarriedPlacement {
+            mark: Mark {
+                group: 3,
+                member: 5,
+            },
+            incarnation: 77,
+            attempts: RELOCATE_ATTEMPTS,
+        };
+        assert!(placement.retry_after(None).is_none());
+        assert!(placement.retry_after(Some(true)).is_none());
+        let mut retry = placement;
+        for attempts in (1..RELOCATE_ATTEMPTS).rev() {
+            retry = retry
+                .retry_after(Some(false))
+                .expect("same placement may retry");
+            assert_eq!(retry.attempts, attempts);
+            assert_eq!(retry.incarnation, placement.incarnation);
+            assert!(retry.mark == placement.mark);
+        }
+        assert!(retry.retry_after(Some(false)).is_none());
+    }
+}
