@@ -15,6 +15,14 @@ ADD = ("INVOKEVIRTUAL", NEO, "register",
        "(Ljava/lang/String;Ljava/util/function/Supplier;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
 
 
+def property_class_names(release):
+    """A version-specific class can shadow the base class on another JVM."""
+    for kind, name in release.hashes:
+        if kind == "class":
+            parts = name.split("/", 3)
+            yield parts[3] if len(parts) == 4 and parts[:2] == ["META-INF", "versions"] else name
+
+
 class Providers(dict):
     """Effect fields retain their mapping interface; verified class profiles are separate."""
 
@@ -55,7 +63,7 @@ def providers(jars, packages):
 
     native = {p.stem for p in packages if p.suffix == ".mmc"} - {"minecraft"}
     result, seen, fields, ids = Providers(), set(), set(), set()
-    classes = Counter()
+    classes, property_classes = Counter(), Counter()
     for path in jars:
         reg = Registrations()
         reg.markers = (b"MOB_EFFECT",)
@@ -76,6 +84,7 @@ def providers(jars, packages):
             raise ValueError(f"ambiguous dependency releases for {sorted(overlap)}")
         seen.update(matching)
         classes.update(name for kind, name in release.hashes if kind == "class")
+        property_classes.update(property_class_names(release))
         if candidates.classes and release.hashes.get(
                 ("class", port_item_profiles.CONSUMABLE + ".class")) == port_item_profiles.REVIEWED_PARENT:
             methods, = method_groups([candidates], "--tables")
@@ -100,7 +109,7 @@ def providers(jars, packages):
                                factory=factory, sha256=release.sha256)
     # A second trusted JAR can still shadow a supported class or its parent.
     result.plain_properties = {method: proof for method, proof in result.plain_properties.items()
-                               if classes[method[0] + ".class"] == 1}
+                               if property_classes[method[0] + ".class"] == 1}
     if classes[port_item_profiles.CONSUMABLE + ".class"] != 1:
         result.drinks.clear()
     else:
@@ -132,5 +141,8 @@ def used(providers, items):
 
 def plain_property_bindings(providers, release):
     """Never substitute a dependency for a class also supplied by the consumer."""
-    return {method: proof for method, proof in getattr(providers, "plain_properties", {}).items()
-            if ("class", method[0] + ".class") not in release.hashes}
+    methods = getattr(providers, "plain_properties", {})
+    if not methods:
+        return {}
+    shadowed = set(property_class_names(release))
+    return {method: proof for method, proof in methods.items() if method[0] + ".class" not in shadowed}

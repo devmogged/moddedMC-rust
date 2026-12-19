@@ -45,6 +45,12 @@ class PlainDependencyProperties(JavaFixture):
         self.assertFalse(port_effects.plain_property_bindings(linked, SimpleNamespace(
             hashes={("class", "demo/Provider.class"): "shadowed"})))
         self.assertFalse(port_effects.providers([provider, other], native).plain_properties)
+        versioned = "META-INF/versions/25/demo/Provider.class"
+        self.assertFalse(port_effects.plain_property_bindings(linked, SimpleNamespace(
+            hashes={("class", versioned): "alternate"})))
+        with ZipFile(provider, "a") as jar:
+            jar.write(self.root / "demo/Provider.class", versioned)
+        self.assertFalse(port_effects.providers([provider], native).plain_properties)
 
 
 class PlainDependencyBlock(unittest.TestCase):
