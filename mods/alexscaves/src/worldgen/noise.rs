@@ -154,3 +154,25 @@ pub(super) fn surface_noise_2d(pos: [i32; 2], scale: f32) -> f32 {
     let [x, z] = pos.map(|coord| f64::from((coord as f32 + scale) / scale));
     simplex_2d(&SURFACE_PERMUTATION, x, z) as f32
 }
+
+pub(super) fn cellular_spacing_2d(seed: i64, x: f64, z: f64) -> f64 {
+    use super::noise_tables::CELL_VECTORS;
+
+    // Candy's road colors use the Euclidean nearest site, not its hash or
+    // the runner-up. Round the search cell like Java Math.round.
+    let rx = (x + 0.5).floor() as i32;
+    let rz = (z + 0.5).floor() as i32;
+    let jitter = f64::from(0.437_015_95_f32);
+    let mut nearest = f64::INFINITY;
+    for sx in (rx - 1)..=(rx + 1) {
+        let px = sx.wrapping_mul(501_125_321);
+        for sz in (rz - 1)..=(rz + 1) {
+            let pz = sz.wrapping_mul(1_720_413_743);
+            let index = ((seed as i32 ^ px ^ pz).wrapping_mul(0x27d4_eb2d) as usize) & 510;
+            let dx = f64::from(sx) - x + f64::from(CELL_VECTORS[index / 2][0]) * jitter;
+            let dz = f64::from(sz) - z + f64::from(CELL_VECTORS[index / 2][1]) * jitter;
+            nearest = nearest.min(dx * dx + dz * dz);
+        }
+    }
+    nearest.sqrt()
+}
