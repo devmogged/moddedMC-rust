@@ -251,6 +251,7 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
+        sea_staff::register(registry)?;
         cave_fluids::register(items, registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;

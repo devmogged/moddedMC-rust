@@ -245,7 +245,7 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
                 return;
             }
             let accepted =
-                mobs.hurt_from(target, actor, owner, "minecraft:indirect_magic", 3.) == Some(true);
+                mobs.hurt_from(target, actor, owner, "minecraft:mob_projectile", 3.) == Some(true);
             if accepted && bolt.bubbling {
                 target.add_effect(BUBBLED, 200, 0, false, true);
             }
