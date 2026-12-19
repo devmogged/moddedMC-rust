@@ -69,11 +69,29 @@ bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
 await 10 expect inventory ok slot 1 gold_ingot 3
 bot expect inventory-within 10 slot 47 minecraft:bundle 1
 await 10 expect inventory ok slot 47 bundle 1
-# The selector is navigation only. The guest gets no upgrades, private settings or sorting toolbar.
-bot expect inventory-within 10 slot 49 minecraft:air 0
-bot expect inventory-within 10 slot 50 minecraft:air 0
-bot expect inventory-within 10 slot 51 minecraft:air 0
-bot expect inventory-within 10 slot 52 minecraft:air 0
+# The wearer shares bag upgrades and Memory/No Sort, not their personal templates or consent switch.
+cmd item replace entity guest hotbar.1 with sophisticatedbackpacks:stack_upgrade_tier_1[minecraft:custom_data={WornNested:43}]
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 82 shift-left
+await-cmd 12 \[Server\] guest paid marked upgrade$ && execute unless data entity guest Inventory[{Slot:1b}] run say guest paid marked upgrade
+bot expect inventory-within 8 slot 1 minecraft:paper 1
+await 10 expect inventory ok slot 1 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 50 minecraft:book 1
+await 10 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 49 minecraft:book 1
+bot expect inventory-within 8 slot 48 minecraft:air 0
+bot expect inventory-within 8 slot 53 minecraft:air 0
+bot inventory-click 1 left
+await 10 Memory slot selected
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
 bot inventory-click 47 left
 bot expect inventory-within 10 slot 45 minecraft:arrow 1
 await 10 expect inventory ok slot 45 arrow 1
@@ -82,8 +100,8 @@ bot inventory-click 0 left
 bot expect inventory-within 10 slot 0 minecraft:diamond 7
 await 10 expect inventory ok slot 0 diamond 7
 bot expect inventory-within 10 slot 47 minecraft:arrow 1
-bot expect inventory-within 10 slot 49 minecraft:air 0
-bot expect inventory-within 10 slot 50 minecraft:air 0
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot expect inventory-within 10 slot 50 minecraft:book 1
 bot expect inventory-within 10 slot 53 minecraft:air 0
 bot inventory-click 0 right
 bot expect inventory-within 10 cursor minecraft:diamond 4
@@ -126,6 +144,22 @@ bot hotbar 0
 bot use-item main
 bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
 await 10 expect inventory ok slot 1 gold_ingot 3
+# Reopen as the wearer after the restart: the guest's real marked upgrade is there,
+# and the template library and wearer-only consent switch are still ours.
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 1 minecraft:paper 1
+await 10 expect inventory ok slot 1 paper 1
+bot inventory-click 1 shift-left
+await-cmd 12 \[Server\] wearer receives same marked upgrade$ && execute if data entity wearer Inventory[{id:"sophisticatedbackpacks:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{WornNested:43}}}] run say wearer receives same marked upgrade
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 50 minecraft:book 1
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 48 minecraft:bookshelf 1
+bot expect inventory-within 8 slot 53 minecraft:lime_dye 1
+bot inventory-click 1 left
+await 10 Memory slot cleared
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
 bot inventory-click 47 left
 bot expect inventory-within 10 slot 45 minecraft:arrow 1
 await 10 expect inventory ok slot 45 arrow 1

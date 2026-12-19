@@ -1543,13 +1543,25 @@ fn guest_can_select_child(ctx: Context) -> bool {
     ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
 }
 
-/// Guest navigation is only cargo, a physical child selector, and returning
-/// to the exact parent. Never dispatch guest tags to the owner's settings.
+/// Public pages of the currently worn bag are distinct from either player's
+/// private template archive and the wearer's consent to share it.
 fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) if page < UPGRADES => {
-            ctx.selector_page() == Some(page) || ctx.page < UPGRADES && page.abs_diff(ctx.page) <= 1
+            ctx.selector_page() == Some(page)
+                || ctx.page < UPGRADES && page.abs_diff(ctx.page) <= 1
+                || ctx.page == UPGRADES && page == 0
+                || ctx.settings_page().is_some_and(|(_, back)| back == page)
         }
+        Destination::Page(page) if page == UPGRADES => ctx.page <= UPGRADES,
+        Destination::Page(page) if (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) => {
+            ctx.page < UPGRADES
+                && (page == MEMORY_PAGE + ctx.page || page == NOSORT_PAGE + ctx.page)
+                || ctx.page == page
+        }
+        Destination::Page(page) if (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&page) => ctx
+            .settings_page()
+            .is_some_and(|(_, back)| page == DISPLAY_PAGE + back),
         Destination::Page(page) => {
             guest_can_select_child(ctx) && ctx.page < UPGRADES && page == SELECTOR + ctx.page
         }
@@ -1562,6 +1574,33 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
         Destination::Parent => ctx.link.is_none() && ctx.parent.is_some() && ctx.page < UPGRADES,
         _ => false,
     }
+}
+
+/// Only edits to the actual bag settings belonging to this live page. Do not
+/// route a guest to templates, the sharing toggle, or owner-only operations.
+fn guest_settings_edit(ctx: Context, tag: u64) -> bool {
+    let Some((memory, _)) = ctx.settings_page() else {
+        return false;
+    };
+    if ctx.display_page() {
+        return (DISPLAY_SLOT..DISPLAY_SLOT + PAGE_SIZE as u64).contains(&tag)
+            || matches!(
+                tag,
+                DISPLAY_ROTATE_LEFT
+                    | DISPLAY_ROTATE_RIGHT
+                    | DISPLAY_DEPTH_DOWN
+                    | DISPLAY_DEPTH_UP
+                    | DISPLAY_DEPTH_RESET
+                    | DISPLAY_COLOR
+            );
+    }
+    matches!(tag, SETTINGS_SELECT_ALL | SETTINGS_CLEAR_ALL)
+        || if memory {
+            tag == MEMORY_COMPONENTS
+                || (MEMORY_TOGGLE..MEMORY_TOGGLE + PAGE_SIZE as u64).contains(&tag)
+        } else {
+            tag == SORT_MODE || (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&tag)
+        }
 }
 
 fn guest_navigation(ctx: Context, tag: u64) -> Option<Destination> {
@@ -2268,7 +2307,8 @@ fn active(context: Context) -> bool {
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
         let cargo = ctx.page < UPGRADES;
-        return (cargo || guest_can_select_child(ctx))
+        let public_menu = ctx.page == UPGRADES || ctx.settings_page().is_some();
+        return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
                 || with_cached_store(world, |store| store.valid_context(ctx)).unwrap_or(false));
@@ -4541,11 +4581,15 @@ fn open(
     }
     if guest_holder.is_some() {
         for control in &controls {
-            if guest_navigation(ctx, control.tag).is_none() {
+            if guest_navigation(ctx, control.tag).is_none()
+                && !guest_settings_edit(ctx, control.tag)
+            {
                 stacks[usize::from(control.slot)] = None;
             }
         }
-        controls.retain(|control| guest_navigation(ctx, control.tag).is_some());
+        controls.retain(|control| {
+            guest_navigation(ctx, control.tag).is_some() || guest_settings_edit(ctx, control.tag)
+        });
     } else if ctx.settings_page().is_some()
         && !ctx.display_page()
         && storage_config::allows_opening_other_player_backpacks()
@@ -5326,7 +5370,11 @@ fn action(event: Action<'_>) {
         return;
     }
     if ctx.guest_holder.is_some() {
-        if let Some(destination) = guest_navigation(ctx, event.tag) {
+        if let Some((memory, page)) = ctx.settings_page()
+            && guest_settings_edit(ctx, event.tag)
+        {
+            edit_settings(&event, ctx, memory, page);
+        } else if let Some(destination) = guest_navigation(ctx, event.tag) {
             queue(
                 event.world,
                 ctx.owner,
