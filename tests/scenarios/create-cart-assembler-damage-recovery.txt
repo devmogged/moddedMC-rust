@@ -1,0 +1,48 @@
+# Paid cart destruction in Survival: empty control, obstructed retry, exact once and cold.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-damage-carts
+# The paid body must not become inaccessible if its native cart is lost.
+# An identical weapon must still destroy the empty vanilla control.
+cmd tp tester 2575.4 101 2574.4
+await 8 \[bot\] teleported to .*2575\.4.*2574\.4
+cmd item replace entity tester hotbar.1 with minecraft:netherite_sword
+await 8 Replaced a slot on tester
+bot hotbar 1
+bot look-at 2575.24 101.32 2576.5
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2576.5
+await 6 \[bot\] did: attack
+await-cmd 6 ^Test passed$ && execute if loaded 2575 101 2576 unless entity @e[type=minecraft:minecart,tag=cart_control]
+
+# A blocked landing must leave the paid ride and terrain intact, not pay a duplicate.
+cmd setblock 2575 102 2570 minecraft:stone
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+bot look-at 2575.24 101.32 2570.5
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 6 \[bot\] did: attack
+wait 0.5
+await-cmd 6 \bcart_blocked_damage_keeps_original$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] if block 2575 102 2570 minecraft:stone if block 2575 103 2570 minecraft:air if block 2571 103 2570 minecraft:air run say cart_blocked_damage_keeps_original
+await-cmd 6 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2574,y=102,z=2570,dx=3,dy=2,dz=1]
+
+# On a clear landing, the ordinary destruction must settle precisely the carried body.
+cmd setblock 2575 102 2570 minecraft:air
+wait 0.8
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 6 \[bot\] did: attack
+await-cmd 6 ^Test passed$ && execute if loaded 2575 102 2570 unless entity @e[type=minecraft:minecart,tag=cart_candidate]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1]
+await-cmd 6 \bcart_damage_returned_original_payload$ && execute if block 2575 102 2570 minecraft:slime_block if block 2575 103 2570 minecraft:barrel[facing=up,open=false] if data block 2575 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2571 103 2570 minecraft:air run say cart_damage_returned_original_payload
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 \bcart_damage_recovered_exact_once_cold$ && execute if block 2575 102 2570 minecraft:slime_block if data block 2575 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:minecart,tag=cart_candidate] unless entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1] unless entity @e[type=minecraft:item,x=2571,y=101,z=2570,dx=14,dy=4,dz=1,nbt={Item:{id:"minecraft:copper_ingot"}}] run say cart_damage_recovered_exact_once_cold
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,19 @@
+cmd setblock 2575 101 2576 minecraft:powered_rail[shape=east_west,powered=false,waterlogged=false]
+# Let the real client track each stationary spawn at its native rail height.
+# The attack uses that original entity identity, not a guessed moving position.
+cmd summon minecraft:minecart 2569.5 101.0625 2576.5 {Tags:["cart_control"]}
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["cart_candidate"]}
+wait 0.8
+cmd tick freeze
+await 5 The game is frozen
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_control,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=cart_control,x=2573,y=101,z=2576,dx=12,dy=2,dz=1]
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Pos
+await-cmd 8 entity data: .* && data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Motion
+await-cmd 8 ^Test passed$ && execute if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2573,y=101,z=2570,dx=12,dy=2,dz=1]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1]
+await-cmd 8 \bcart_real_body_mounted$ && execute if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2573,y=101,z=2570,dx=12,dy=2,dz=1] if entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=2,dz=1] run say cart_real_body_mounted
+await-cmd 8 \bcart_parked_for_cold$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] run say cart_parked_for_cold

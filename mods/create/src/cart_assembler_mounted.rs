@@ -1,0 +1,749 @@
+//! Mounted cargo belongs to one actual native cart UUID. Its views are
+//! transient, its assembled blocks remain in the ordinary world save.
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Write as _,
+    sync::{
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use moddedmc_api::{
+    Pos, RegistrationError, Registry, abi,
+    block_output::ArchiveEdit,
+    content::World,
+    entities::{self, EntitiesExtension, Entity},
+    mobs::{self, MobsExtension},
+    native_minecarts::{self, Minecarts},
+    saved_data::{self, Key, SavedData},
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Kinetics, cart_assembler_rail,
+    contraption::{
+        BlockMovementChecks, Blocks, ContraptionDisplays, MAX_ASSEMBLY_DATA_BYTES, NativeCellEdit,
+        StructureTransform,
+    },
+};
+
+type CartId = [u8; 16];
+
+static SAVE: OnceLock<(SavedData, Minecarts, Key)> = OnceLock::new();
+type WorldPassages = HashMap<usize, Pending>;
+static PASSAGES: Mutex<Option<WorldPassages>> = Mutex::new(None);
+static HAS_PASSAGES: AtomicBool = AtomicBool::new(false);
+const CART_UPDATE_DELAY: u64 = 8;
+const MARKER: &str = "create:mounted_cart";
+
+#[derive(Clone, Copy)]
+struct Passage {
+    world: usize,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    cart: CartId,
+    axis: u8,
+}
+
+#[derive(Default)]
+struct Pending {
+    seen: HashSet<(Pos, CartId)>,
+    ordered: Vec<Passage>,
+    settled: HashSet<CartId>,
+}
+
+impl Pending {
+    fn push(&mut self, passage: Passage) {
+        if self.seen.insert((passage.pos, passage.cart)) {
+            self.ordered.push(passage);
+        }
+    }
+}
+
+fn with_pending(world: usize, update: impl FnOnce(&mut Pending)) {
+    let mut pending = PASSAGES.lock().unwrap_or_else(PoisonError::into_inner);
+    update(
+        pending
+            .get_or_insert_with(HashMap::new)
+            .entry(world)
+            .or_default(),
+    );
+    HAS_PASSAGES.store(true, Ordering::Release);
+}
+
+fn note(passage: Passage) {
+    with_pending(passage.world, |pending| pending.push(passage));
+}
+
+fn passages(world: World<'_>) -> Pending {
+    if !HAS_PASSAGES.load(Ordering::Acquire) {
+        return Pending::default();
+    }
+    let mut pending = PASSAGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(worlds) = pending.as_mut() else {
+        return Pending::default();
+    };
+    let notices = worlds.remove(&world.id()).unwrap_or_default();
+    HAS_PASSAGES.store(!worlds.is_empty(), Ordering::Release);
+    notices
+}
+
+mod cart_uuid {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::CartId;
+
+    pub(super) fn serialize<S: Serializer>(
+        uuid: &CartId,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        crate::advancements::encode_owner(*uuid).serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<CartId, D::Error> {
+        let words = fastnbt::IntArray::deserialize(deserializer)?;
+        crate::advancements::decode_owner(&words)
+            .ok_or_else(|| serde::de::Error::custom("cart UUID must contain four words"))
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Load {
+    #[serde(with = "cart_uuid")]
+    cart: CartId,
+    dimension: String,
+    origin: [i32; 3],
+    from_heading: u8,
+    blocks: Blocks,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct MountedArchive {
+    // A named compound wrapper is required by the native NBT codec.
+    loads: Vec<Load>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reserved: Vec<Reservation>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Reservation {
+    #[serde(with = "cart_uuid")]
+    cart: CartId,
+    dimension: String,
+}
+
+#[derive(PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Marker {
+    cart: String,
+    dimension: String,
+}
+
+impl Marker {
+    fn new(cart: CartId, dimension: &str) -> Self {
+        let mut id = String::with_capacity(36);
+        for (index, byte) in cart.into_iter().enumerate() {
+            if matches!(index, 4 | 6 | 8 | 10) {
+                id.push('-');
+            }
+            let _ = write!(id, "{byte:02x}");
+        }
+        Self {
+            cart: id,
+            dimension: dimension.to_owned(),
+        }
+    }
+
+    fn matches(&self, existing: &[u8]) -> bool {
+        fastnbt::from_bytes::<Self>(existing).is_ok_and(|actual| actual == *self)
+    }
+}
+
+fn read(world: World<'_>) -> Option<(Option<Vec<u8>>, MountedArchive)> {
+    let (save, _, key) = *SAVE.get()?;
+    let image = save.read(&world, key);
+    let archive = match &image {
+        Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
+        None => MountedArchive::default(),
+    };
+    Some((image, archive))
+}
+
+fn reserve(
+    world: World<'_>,
+    cart: Entity<'_>,
+    id: CartId,
+    dim: &str,
+) -> Option<(Vec<u8>, MountedArchive)> {
+    let &(save, _, key) = SAVE.get()?;
+    let (before, mut archive) = read(world)?;
+    if archive.loads.iter().any(|load| load.cart == id) {
+        return None;
+    }
+    let marker = Marker::new(id, dim);
+    let existing = cart.data(MARKER);
+    if before.is_none() && existing.is_some() {
+        // A bound marker was created only after its archive was initialized.
+        // A missing read is not authority to initialize it over live cargo.
+        return None;
+    }
+    if let Some(reserved) = archive.reserved.iter().find(|pending| pending.cart == id) {
+        return (reserved.dimension == dim && marker.matches(existing.as_deref()?))
+            .then_some((before?, archive));
+    }
+    // A leftover marker without a load has no authority after settlement.
+    if let Some(existing) = existing
+        && (!marker.matches(&existing) || !cart.set_data(MARKER, &[]))
+    {
+        return None;
+    }
+    let before = match before {
+        Some(bytes) => bytes,
+        None => {
+            let empty = fastnbt::to_bytes(&archive).ok()?;
+            (save.commit(&world, key, &empty) == Some(true)).then_some(empty)?
+        }
+    };
+    archive.reserved.push(Reservation {
+        cart: id,
+        dimension: dim.to_owned(),
+    });
+    let bytes = fastnbt::to_bytes(&archive).ok()?;
+    let mark = fastnbt::to_bytes(&marker).ok()?;
+    // This decision binds the exact native cart but does not own any terrain.
+    cart.compare_data_archive(MARKER, &[], &mark, key, &before, &bytes)
+        .then_some((bytes, archive))
+}
+
+unsafe extern "C" fn on_passage(raw: *const abi::NativeRailPass) {
+    // SAFETY: the registry callback receives a borrowed, initialized POD.
+    let Some(event) = (unsafe { raw.as_ref() }) else {
+        return;
+    };
+    note(Passage {
+        world: event.world,
+        pos: event.pos,
+        state: event.state,
+        incarnation: event.incarnation,
+        cart: event.cart,
+        axis: event.axis,
+    });
+}
+
+pub(crate) fn pending(world: World<'_>) -> bool {
+    HAS_PASSAGES.load(Ordering::Acquire)
+        && PASSAGES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|worlds| worlds.contains_key(&world.id()))
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let Ok(rails) = native_minecarts::require() else {
+        return Ok(());
+    };
+    if rails.require_straight_rails().is_err() || rails.require_pre_destroy().is_err() {
+        // The stationary content already exists on the previous host. Do
+        // not enable mounted cargo without its native recovery boundary.
+        return Ok(());
+    }
+    for extension in [EntitiesExtension::Data, EntitiesExtension::JournaledData] {
+        entities::require()
+            .and_then(|entities| entities.require_extension(extension))
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+    }
+    mobs::require()
+        .and_then(|mobs| mobs.require_extension(MobsExtension::Taming))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let save = saved_data::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let key = save.register(registry, "cart_assembler_mounted")?;
+    rails.register_straight_rail(registry, cart_assembler_rail::ID, on_passage)?;
+    rails.register_pre_destroy(registry, MARKER, key, before_destroy)?;
+    SAVE.set((save, rails, key))
+        .map_err(|_| RegistrationError::DuplicateId)
+}
+
+pub(crate) fn has_saved_data(world: World<'_>) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    read(world)
+        .is_some_and(|(_, archive)| archive.loads.iter().any(|load| load.dimension == dimension))
+}
+
+struct Ride {
+    load: Load,
+    displays: ContraptionDisplays,
+    position: Option<[f64; 3]>,
+}
+
+impl Ride {
+    fn new(load: Load) -> Self {
+        Self {
+            load,
+            displays: ContraptionDisplays::default(),
+            position: None,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct MountedCarts {
+    loaded: bool,
+    rides: HashMap<CartId, Ride>,
+    next_action: HashMap<Pos, u64>,
+}
+
+fn body_position(cart: Entity<'_>) -> Option<[f64; 3]> {
+    if cart.registry_id() != "minecraft:minecart" || cart.flags() & abi::ENTITY_ALIVE == 0 {
+        return None;
+    }
+    let body = cart.body()?;
+    let point = [
+        (body.min[0] + body.max[0]) * 0.5,
+        body.min[1],
+        (body.min[2] + body.max[2]) * 0.5,
+    ];
+    point.iter().all(|v| v.is_finite()).then_some(point)
+}
+
+fn translate(anchor: Pos, point: [f64; 3]) -> [f64; 3] {
+    [
+        point[0] - f64::from(anchor.x) - 0.5,
+        point[1] - f64::from(anchor.y) + 1.0,
+        point[2] - f64::from(anchor.z) - 0.5,
+    ]
+}
+
+fn above(pos: Pos) -> Pos {
+    Pos {
+        y: pos.y + 1,
+        ..pos
+    }
+}
+
+struct Landing {
+    rail: Pos,
+    /// A regular exit aligns the load to its shell; a forced stop preserves it.
+    heading: Option<u8>,
+}
+
+fn settle_load(
+    world: World<'_>,
+    cart: Entity<'_>,
+    checks: &BlockMovementChecks,
+    before: &[u8],
+    mut archive: MountedArchive,
+    index: usize,
+    landing: Landing,
+) -> bool {
+    let load = archive.loads.swap_remove(index);
+    if world.dimension_id() != Some(load.dimension.as_str()) {
+        return false;
+    }
+    let Some(&(_, rails, key)) = SAVE.get() else {
+        return false;
+    };
+    let angle = landing.heading.map_or(0.0, |heading| {
+        (f32::from(heading) - f32::from(load.from_heading)) * 90.0
+    });
+    let transform = StructureTransform {
+        anchor: above(landing.rail),
+        axis: 1,
+        angle,
+    };
+    let Some(plan) = load.blocks.native_placement_cells(world, checks, transform) else {
+        return false;
+    };
+    let Ok(after) = fastnbt::to_bytes(&archive) else {
+        return false;
+    };
+    let edits: Vec<_> = plan.iter().map(NativeCellEdit::edit).collect();
+    rails.settle_mounted_cells(
+        world,
+        cart,
+        landing.rail,
+        abi::NATIVE_CART_PLACE,
+        &edits,
+        ArchiveEdit {
+            key,
+            expected: Some(before),
+            replacement: &after,
+        },
+    )
+}
+
+fn cart_cell(position: [f64; 3]) -> Pos {
+    let [x, y, z] = position.map(|value| value.floor() as i32);
+    Pos { x, y, z }
+}
+
+fn before_destroy(world: World<'_>, cart: Entity<'_>) -> bool {
+    // Host only calls this for our marked ordinary native cart, after the
+    // native destruction event accepts it and before the real removal.
+    let Some((id, dimension, point, marker)) = (|| {
+        let id = mobs::require().ok()?.uuid(cart)?;
+        Some((
+            id,
+            world.dimension_id()?,
+            body_position(cart)?,
+            cart.data(MARKER)?,
+        ))
+    })() else {
+        return false;
+    };
+    if !Marker::new(id, dimension).matches(&marker) {
+        return false;
+    }
+    let Some((Some(before), archive)) = read(world) else {
+        return false;
+    };
+    let Some(index) = archive.loads.iter().position(|load| load.cart == id) else {
+        // A canceled reservation or a successfully settled body owns no cargo.
+        cancel_reservation(cart, id, Some(&before), archive);
+        return true;
+    };
+    if archive.loads[index].dimension != dimension {
+        return false;
+    }
+    let Some(states) = crate::states() else {
+        return false;
+    };
+    let landing = Landing {
+        rail: cart_cell(point),
+        heading: None,
+    };
+    if !settle_load(
+        world,
+        cart,
+        &states.contraption_blocks,
+        &before,
+        archive,
+        index,
+        landing,
+    ) {
+        return false;
+    }
+    with_pending(world.id(), |pending| {
+        pending.settled.insert(id);
+    });
+    true
+}
+
+fn cancel_reservation(
+    cart: Entity<'_>,
+    id: CartId,
+    before: Option<&[u8]>,
+    mut archive: MountedArchive,
+) {
+    let Some(((_, _, key), before, marker)) = SAVE
+        .get()
+        .and_then(|save| Some((*save, before?, cart.data(MARKER)?)))
+    else {
+        return;
+    };
+    let count = archive.reserved.len();
+    archive
+        .reserved
+        .retain(|reservation| reservation.cart != id);
+    if count != archive.reserved.len()
+        && let Ok(after) = fastnbt::to_bytes(&archive)
+    {
+        cart.compare_data_archive(MARKER, &marker, &[], key, before, &after);
+    }
+}
+
+impl MountedCarts {
+    fn load_once(&mut self, world: World<'_>, dimension: &str) -> bool {
+        if self.loaded {
+            return true;
+        }
+        let Some((_, archive)) = read(world) else {
+            return false;
+        };
+        self.rides
+            .extend(archive.loads.into_iter().filter_map(|load| {
+                (load.dimension == dimension).then(|| (load.cart, Ride::new(load)))
+            }));
+        self.loaded = true;
+        true
+    }
+
+    fn mount(
+        &mut self,
+        world: World<'_>,
+        cart: Entity<'_>,
+        checks: &BlockMovementChecks,
+        kinetics: &Kinetics,
+        passage: Passage,
+        heading: u8,
+    ) {
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        let Some(body) = checks.scan(world, passage.pos, 1, kinetics) else {
+            return;
+        };
+        let Some(anchor) = body.anchor() else { return };
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&body.blocks.block_list.len()) {
+            return;
+        }
+        let Some(plan) = body.blocks.native_capture_cells(world, checks, anchor) else {
+            return;
+        };
+        let load = Load {
+            cart: passage.cart,
+            dimension: dimension.to_owned(),
+            origin: [anchor.x, anchor.y, anchor.z],
+            from_heading: heading,
+            blocks: body.blocks,
+        };
+        if !fastnbt::to_bytes(&load).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES) {
+            return;
+        }
+        let Some(&(_, rails, key)) = SAVE.get() else {
+            return;
+        };
+        let Some((before, mut archive)) = reserve(world, cart, passage.cart, dimension) else {
+            return;
+        };
+        archive
+            .reserved
+            .retain(|pending| pending.cart != passage.cart);
+        archive.loads.push(load.clone());
+        let edits: Vec<_> = plan.iter().map(NativeCellEdit::edit).collect();
+        if !fastnbt::to_bytes(&archive).is_ok_and(|after| {
+            rails.settle_mounted_cells(
+                world,
+                cart,
+                passage.pos,
+                abi::NATIVE_CART_CAPTURE,
+                &edits,
+                ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &after,
+                },
+            )
+        }) {
+            // The source still owns all cells. A failed cleanup only keeps a
+            // reusable empty reservation for this exact native carrier.
+            if let Some((image, rejected)) = read(world) {
+                cancel_reservation(cart, passage.cart, image.as_deref(), rejected);
+            }
+            return;
+        }
+        self.rides.insert(passage.cart, Ride::new(load));
+    }
+
+    fn demount(
+        &mut self,
+        world: World<'_>,
+        cart: Entity<'_>,
+        checks: &BlockMovementChecks,
+        passage: Passage,
+        heading: u8,
+    ) {
+        if !self.rides.contains_key(&passage.cart) {
+            return;
+        }
+        let Some((Some(before), archive)) = read(world) else {
+            return;
+        };
+        let Some(index) = archive
+            .loads
+            .iter()
+            .position(|load| load.cart == passage.cart)
+        else {
+            return;
+        };
+        let landing = Landing {
+            rail: passage.pos,
+            heading: Some(heading),
+        };
+        if settle_load(world, cart, checks, &before, archive, index, landing) {
+            // The archive has no live load after a settled debit; a leftover
+            // marker (if clearing it is refused) cannot resurrect that owner.
+            cart.set_data(MARKER, &[]);
+            self.clear_ride(world, passage.cart);
+        }
+    }
+
+    fn clear_ride(&mut self, world: World<'_>, cart: CartId) {
+        if let Some(mut ride) = self.rides.remove(&cart) {
+            ride.displays.clear(world);
+        }
+    }
+
+    pub(crate) fn tick(
+        &mut self,
+        world: World<'_>,
+        time: u64,
+        checks: &BlockMovementChecks,
+        kinetics: &mut Kinetics,
+    ) {
+        if SAVE.get().is_none() {
+            return;
+        }
+        let notices = passages(world);
+        if self.loaded && self.rides.is_empty() && notices.ordered.is_empty() {
+            return;
+        }
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        let Ok(entities) = entities::require() else {
+            return;
+        };
+        if !self.load_once(world, dimension) {
+            return;
+        }
+        for id in notices.settled {
+            self.clear_ride(world, id);
+        }
+        self.next_action.retain(|_, until| time < *until);
+        for passage in notices.ordered {
+            let pos = passage.pos;
+            if self.next_action.contains_key(&pos) {
+                continue;
+            }
+            let Some(shell) = world.entity_snapshot(pos) else {
+                continue;
+            };
+            if shell.state != passage.state || shell.incarnation != passage.incarnation {
+                continue;
+            }
+            let Some((axis, heading, powered)) = cart_assembler_rail::regular_passage(shell.state)
+            else {
+                continue;
+            };
+            if axis != passage.axis {
+                continue;
+            }
+            entities.with_entity_uuid(world, passage.cart, |actual_world, cart| {
+                if actual_world.id() != world.id() || body_position(cart).is_none() {
+                    return;
+                }
+                self.next_action
+                    .insert(pos, time.saturating_add(CART_UPDATE_DELAY));
+                if powered
+                    && cart.seat_occupant(0).is_none()
+                    && !self.rides.contains_key(&passage.cart)
+                {
+                    self.mount(world, cart, checks, kinetics, passage, heading);
+                } else if !powered {
+                    self.demount(world, cart, checks, passage, heading);
+                }
+            });
+        }
+
+        for (uuid, ride) in &mut self.rides {
+            let Some(point) = entities
+                .with_entity_uuid(world, *uuid, |actual_world, entity| {
+                    (actual_world.id() == world.id()).then_some(())?;
+                    body_position(entity)
+                })
+                .flatten()
+            else {
+                if ride.position.take().is_some() {
+                    ride.displays.clear(world);
+                }
+                // An unloaded UUID is not proof of destruction. Keep its paid
+                // world-save cargo rather than creating another owner on sight.
+                continue;
+            };
+            if ride.position == Some(point) {
+                continue;
+            }
+            ride.position = Some(point);
+            let anchor = above(cart_cell(point));
+            let translation = translate(anchor, point);
+            ride.displays.show(
+                world,
+                &ride.load.blocks,
+                StructureTransform {
+                    anchor,
+                    axis: 1,
+                    angle: 0.0,
+                },
+                translation.map(|part| part as f32),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deduplicates_native_substeps_but_keeps_distinct_carts_in_passage_order() {
+        let east = Passage {
+            world: 1,
+            pos: Pos {
+                x: 20,
+                y: 64,
+                z: 11,
+            },
+            state: 1,
+            incarnation: 2,
+            cart: [17; 16],
+            axis: 0,
+        };
+        let mut pending = Pending::default();
+        pending.push(east);
+        pending.push(east);
+        pending.push(Passage {
+            cart: [86; 16],
+            ..east
+        });
+        pending.push(Passage {
+            pos: Pos { x: 19, ..east.pos },
+            ..east
+        });
+        assert_eq!(pending.ordered.len(), 3);
+        assert_eq!(pending.ordered[0].cart, east.cart);
+        assert_eq!(pending.ordered[0].pos.x, 20);
+        assert_eq!(pending.ordered[1].cart, [86; 16]);
+        assert_eq!(pending.ordered[2].pos.x, 19);
+    }
+
+    #[test]
+    fn restores_exact_cart_identifier_and_origin_across_a_cold_save() {
+        let original = MountedArchive {
+            loads: vec![Load {
+                cart: [
+                    0, 17, 127, 128, 255, 116, 221, 239, 37, 47, 95, 133, 11, 25, 143, 201,
+                ],
+                dimension: "minecraft:overworld".into(),
+                origin: [-2571, 102, 2570],
+                from_heading: 3,
+                blocks: Blocks::default(),
+            }],
+            ..MountedArchive::default()
+        };
+        let saved = fastnbt::to_bytes(&original).unwrap();
+        let restored: MountedArchive = fastnbt::from_bytes(&saved).unwrap();
+        assert_eq!(restored.loads[0].cart, original.loads[0].cart);
+        assert_eq!(restored.loads[0].origin, original.loads[0].origin);
+        assert_eq!(restored.loads[0].from_heading, 3);
+        assert_eq!(restored.loads[0].dimension, "minecraft:overworld");
+    }
+
+    #[test]
+    fn native_marker_names_the_exact_cart_and_dimension() {
+        let cart = [
+            0, 17, 127, 128, 255, 116, 221, 239, 37, 47, 95, 133, 11, 25, 143, 201,
+        ];
+        let marker = Marker::new(cart, "minecraft:overworld");
+        let bytes = fastnbt::to_bytes(&marker).unwrap();
+        assert_eq!(marker.cart, "00117f80-ff74-ddef-252f-5f850b198fc9");
+        assert!(marker.matches(&bytes));
+        assert!(!Marker::new(cart, "minecraft:the_nether").matches(&bytes));
+    }
+}

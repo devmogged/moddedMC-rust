@@ -9,6 +9,7 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos,
     abi::{PISTON_REACTION_BLOCK, PISTON_REACTION_NORMAL},
+    block_output::CellEdit,
     content::{self, BlockUpdate, Content, UNLOADED_STATE, World},
     effects::SOUND_BLOCKS,
     stacks::ItemDisplay,
@@ -396,6 +397,138 @@ pub struct Blocks {
         skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
     )]
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
+}
+
+/// The owned bytes behind one borrowed native cell comparison. Vanilla block
+/// entities have no content incarnation; their complete NBT guards the handoff.
+pub(crate) struct NativeCellEdit {
+    position: Pos,
+    state: u32,
+    expected: Option<Vec<u8>>,
+    replacement_state: u32,
+    replacement: Option<Vec<u8>>,
+}
+
+impl NativeCellEdit {
+    pub(crate) fn edit(&self) -> CellEdit<'_> {
+        CellEdit {
+            position: self.position,
+            state: self.state,
+            incarnation: 0,
+            expected: self.expected.as_deref(),
+            replacement_state: self.replacement_state,
+            replacement: self.replacement.as_deref(),
+        }
+    }
+}
+
+impl Blocks {
+    fn native_cell_payload(&self) -> bool {
+        self.superglue.is_empty()
+            && self.breakers.is_empty()
+            && self.bell_actors.is_none()
+            && self.dispensing_actors.is_empty()
+            && self.block_list.iter().all(|block| {
+                self.palette
+                    .get(block.palette_index())
+                    .is_some_and(|entry| {
+                        entry.name.starts_with("minecraft:")
+                            && entry.brittle_attachment_face().is_none()
+                            && !entry.is_pane_or_bars()
+                            && !entry.name.ends_with("_wall")
+                            && !entry.name.ends_with("_stairs")
+                            && !entry.name.ends_with("_fence")
+                            // The native checkpoint supports complete carried
+                            // Barrel NBT, not arbitrary inventory identities.
+                            && (block.nbt.is_none() || entry.name == "minecraft:barrel")
+                    })
+            })
+    }
+
+    /// A conservative body for an exact native terrain+saved-owner transfer.
+    /// Compare the same bytes captured by the ordinary moved-inventory reader.
+    pub(crate) fn native_capture_cells(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        anchor: Pos,
+    ) -> Option<Vec<NativeCellEdit>> {
+        if !self.native_cell_payload() {
+            return None;
+        }
+        self.block_list
+            .iter()
+            .zip(self.removals(anchor, checks)?)
+            .map(|(block, removal)| {
+                let entry = self.palette.get(block.palette_index())?;
+                let state = entry.state()?;
+                (world.block_state(removal.position) == Some(state)).then_some(())?;
+                let expected = world.block_entity(removal.position);
+                if let Some(bytes) = &expected {
+                    let mut live: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+                    for coordinate in ["x", "y", "z"] {
+                        live.remove(coordinate);
+                    }
+                    (block.nbt.as_ref() == Some(&live)).then_some(())?;
+                } else if block.nbt.is_some() {
+                    return None;
+                }
+                Some(NativeCellEdit {
+                    position: removal.position,
+                    state,
+                    expected,
+                    replacement_state: removal.state,
+                    replacement: None,
+                })
+            })
+            .collect()
+    }
+
+    /// Optional guarded clear-cell settlement for the same native payload.
+    pub(crate) fn native_placement_cells(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        transform: StructureTransform,
+    ) -> Option<Vec<NativeCellEdit>> {
+        if transform.axis != 1 || !self.native_cell_payload() {
+            return None;
+        }
+        self.block_list
+            .iter()
+            .map(|block| {
+                let position = transform.apply(block.local_pos());
+                let state = world.block_state(position)?;
+                checks.is_air(state).then_some(())?;
+                let entry = self.palette.get(block.palette_index())?;
+                let mut next = transform.block_state(entry);
+                if next.properties.contains_key("waterlogged") {
+                    next.properties.insert("waterlogged".into(), "false".into());
+                }
+                let replacement = block
+                    .nbt
+                    .as_ref()
+                    .map(|nbt| {
+                        let mut restored = nbt.clone();
+                        for (name, coordinate) in
+                            [("x", position.x), ("y", position.y), ("z", position.z)]
+                        {
+                            restored.insert(name.into(), Value::Int(coordinate));
+                        }
+                        fastnbt::to_bytes(&restored)
+                    })
+                    .transpose()
+                    .ok()?;
+                Some(NativeCellEdit {
+                    position,
+                    state,
+                    expected: None,
+                    replacement_state: next.state()?,
+                    replacement,
+                })
+            })
+            .collect()
+    }
 }
 
 fn is_mounted_mail(item: &Value) -> bool {

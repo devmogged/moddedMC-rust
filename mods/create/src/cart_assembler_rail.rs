@@ -205,6 +205,24 @@ fn known(state_id: u32) -> Option<State> {
         .copied()
 }
 
+/// Native geometry and released compass rotation for the ordinary rail action.
+/// Other rail types keep their existing stationary behavior.
+pub(crate) fn regular_passage(state_id: u32) -> Option<(u8, u8, bool)> {
+    let state = known(state_id)?;
+    if state.rail != Rail::Regular {
+        return None;
+    }
+    let axis = u8::from(!state.east_west);
+    // Counterclockwise quarter turns from north in the horizontal plane.
+    let heading = match (state.east_west, state.backwards) {
+        (false, false) => 0,
+        (true, false) => 1,
+        (false, true) => 2,
+        (true, true) => 3,
+    };
+    Some((axis, heading, state.powered))
+}
+
 fn physical_slot(ctx: &PreUseRay<'_>) -> Option<u32> {
     if ctx.main_hand {
         ctx.player.player_selected_slot().filter(|slot| *slot < 9)
