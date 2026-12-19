@@ -3,7 +3,10 @@
 mod visual;
 pub(crate) use visual::WheelDisplay;
 
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -268,7 +271,12 @@ impl Controller {
         }
         let mut next = self.clone();
         next.item_inserted(with_count(item, accepted), &recipes);
-        let replacement = next.saved()?;
+        // The ordinary save patches custom fields; a whole-cell settlement
+        // requires the snapshotted entity identity, coordinates and other fields.
+        let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        let updates = fastnbt::from_bytes::<HashMap<String, Value>>(&next.saved()?).ok()?;
+        fields.extend(updates);
+        let replacement = fastnbt::to_bytes(&fields).ok()?;
         next.dirty = false; // The returned replacement persists the input.
         Some((accepted, replacement, next))
     }
