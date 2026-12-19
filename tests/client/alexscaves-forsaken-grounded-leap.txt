@@ -27,8 +27,17 @@ tick 160
 cmd execute if entity @e[type=alexscaves:forsaken,tag=cliff_forsaken,x=4420,y=187,z=4402,dx=17,dy=8,dz=17]
 expect ^Test passed\. Count: 1$
 client assert_sound {"id":"alexscaves:forsaken_leap","since_tick":0}
-client screenshot {"name":"forsaken-grounded-crossing-result"}
 cmd execute if block 4412 187 4410 minecraft:stone if block 4416 187 4410 minecraft:air if block 4420 187 4410 minecraft:stone
 expect ^Test passed$
+# The Survival witness can end up underwater after the fight. Move only the
+# camera after all gameplay assertions, without moving or restoring the mob.
+cmd effect clear TestClient
+cmd gamemode spectator TestClient
+cmd tp TestClient 4435.5 193 4416.5
+client wait_position {"pos":[4435.5,193,4416.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[4426.5,189.25,4410.5]}
+client-step 15 wait_ticks {"ticks":8}
+client screenshot {"name":"forsaken-grounded-crossing-result"}
 client assert_no_render_errors
 stop
