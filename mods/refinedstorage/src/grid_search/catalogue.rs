@@ -7,14 +7,14 @@ use crate::{
 use moddedmc_api::{
     Player,
     content::World,
-    inventory_menu::{Action, Control, ManagedSlots},
+    inventory_menu::{Action, Control, GhostClick, GhostClickKind, ManagedSlots},
 };
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, Mutex, atomic::Ordering},
 };
 
-const CAPACITY: usize = 45;
+pub(crate) const CAPACITY: usize = 45;
 
 #[derive(Clone)]
 pub(crate) enum Target {
@@ -163,6 +163,7 @@ pub(crate) fn open(
     };
     let layout = view.draw(api, world, player)?;
     let searchable = view.searchable();
+    let wired_fluids = matches!(&view.target, Target::Fluid(grid) if grid.wired());
     let portable_withdrawal = matches!(&view.target, Target::Portable(grid) if !grid.deposit);
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     {
@@ -185,10 +186,14 @@ pub(crate) fn open(
         || Some(layout.slots),
     );
     let opened = opened
-        && (!portable_withdrawal
+        && (!(portable_withdrawal || wired_fluids)
             || api
                 .result_actions
-                .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1));
+                .allow(player, api.matrix_kind, id, (1 << CAPACITY) - 1))
+        && (!wired_fluids
+            || api
+                .catalogue
+                .allow(player, api.matrix_kind, id, 1 << CAPACITY, 0, true));
     if opened && searchable {
         // Attaching the search field validates the menu a second time, still
         // before the server writes a held Grid's opening debit to its slot.
@@ -241,13 +246,49 @@ pub(crate) fn redraw_portable(
     if !matches!(view.target, Target::Portable(_)) {
         return None;
     }
-    let mut edited = (*view).clone();
-    edited.target = Target::Portable(grid);
-    let layout = edited.draw(api, ctx.world, &ctx.player)?;
-    if !api.managed.mutate(
+    redraw(
+        api,
         ctx.world,
-        api.matrix_kind,
+        &ctx.player,
         ctx.inventory,
+        view,
+        Some(Target::Portable(grid)),
+    )
+}
+
+pub(crate) fn redraw_fluid(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    inventory: u64,
+) -> Option<()> {
+    let view = get(inventory)?;
+    let Target::Fluid(grid) = &view.target else {
+        return None;
+    };
+    if !grid.wired() {
+        return None;
+    }
+    redraw(api, world, player, inventory, view, None)
+}
+
+fn redraw(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    inventory: u64,
+    view: Arc<View>,
+    target: Option<Target>,
+) -> Option<()> {
+    let mut edited = (*view).clone();
+    if let Some(target) = target {
+        edited.target = target;
+    }
+    let layout = edited.draw(api, world, player)?;
+    if !api.managed.mutate(
+        world,
+        api.matrix_kind,
+        inventory,
         &monitor::access(),
         &layout.slots,
         || true,
@@ -255,12 +296,45 @@ pub(crate) fn redraw_portable(
         return None;
     }
     let mut views = VIEWS.lock().ok()?;
-    let current = views.get_mut(&ctx.inventory)?;
+    let current = views.get_mut(&inventory)?;
     if !Arc::ptr_eq(current, &view) {
         return None;
     }
     *current = Arc::new(edited);
     Some(())
+}
+
+/// Called from the same validated ghost/catalogue hook as the wired Item Grid.
+pub(super) fn fluid_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
+    let Some(view) = get(ctx.inventory) else {
+        return false;
+    };
+    if let Target::Fluid(grid) = &view.target
+        && grid.wired()
+        && ctx.context == matrix_menu::context(ctx.inventory)
+        && view.valid(api, ctx.world, &ctx.player, false)
+    {
+        if ctx.player_slot.is_some() {
+            grid.shift_container(api, ctx);
+        } else if ctx.kind == GhostClickKind::Pickup
+            && ctx.slot == Some(CAPACITY)
+            && ctx.button == 0
+            && ctx.cursor.is_none()
+            && view.page.index > 0
+        {
+            // Result controls own the 45 fluid cells. The non-overlapping
+            // catalogue owns its real Previous control and player-slot shifts.
+            let _ = open(
+                api,
+                ctx.world,
+                &ctx.player,
+                view.target.clone(),
+                view.page.index - 1,
+                &view.page.query,
+            );
+        }
+    }
+    true
 }
 
 /// Called with OPERATIONS held, like a regular Grid search.
