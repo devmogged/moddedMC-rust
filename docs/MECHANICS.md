@@ -416,6 +416,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Receiver Exchange and Picker Remote](../tests/scenarios/storagenetwork-receiver-exchange.txt) with conflicting master detection and [remote Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-crash.txt)
 - [x] [Receiver import and export](../tests/scenarios/storagenetwork-receiver-cables.txt) for native slots and [mounted boxes](../tests/scenarios/storagenetwork-receiver-cradle.txt), with restart-safe [furnace processing](../tests/scenarios/storagenetwork-receiver-processing-crash.txt) and [shaped Crafter feeding](../tests/scenarios/storagenetwork-receiver-crafter.txt)
 - [x] [Builder and Collector Remotes](../tests/scenarios/storagenetwork-receiver-remotes.txt) across dimensions, with split pickups, exact block states and [Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-remotes-crash.txt)
+- [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
+- [ ] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
+- [x] Drawer Silk Touch pickup and placement restore the saved item imprint without moving network contents.
+- [ ] Drawer front renders the imprinted item and the live network total for that item.
+- [ ] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
 
 ## Small Ships
 - [x] Helm and zoom
