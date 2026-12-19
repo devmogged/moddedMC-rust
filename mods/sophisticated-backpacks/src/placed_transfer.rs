@@ -388,6 +388,46 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
     if sleeping::is_bed(event.state) {
         return sleeping::use_bed(event, player);
     }
+    if event.with_item
+        && let Some(raw) = event.stack.read()
+        && item_id(&raw).as_deref() == Some(linked::LINKER)
+    {
+        let Some(owner) = Owner::capture(player) else {
+            return BlockUseResult::Fail;
+        };
+        let slot = if event.main_hand {
+            let Some(slot) = player
+                .player_selected_slot()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|&n| n < 9)
+            else {
+                return BlockUseResult::Fail;
+            };
+            slot
+        } else {
+            40
+        };
+        if !player.may_build()
+            || !event.block_use_allowed(false)
+            || !within_reach(player, event.position)
+        {
+            return BlockUseResult::Fail;
+        }
+        queue(
+            event.world,
+            owner,
+            OpenRequest::LinkPlaced {
+                cell: Session {
+                    position: [event.position.x, event.position.y, event.position.z],
+                    state: observed.state,
+                    incarnation: observed.incarnation,
+                },
+                slot,
+                raw,
+            },
+        );
+        return BlockUseResult::Success;
+    }
     if event.sneaking && (!event.main_hand || event.with_item && event.stack.count() != 0) {
         return BlockUseResult::Pass;
     }
@@ -443,6 +483,91 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         queue(event.world, owner, OpenRequest::Placed { bag, tier, cell });
         BlockUseResult::Success
     }
+}
+
+pub(super) fn link_placed(
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: Owner,
+    cell: Session,
+    slot: u8,
+    raw: &[u8],
+) -> Option<bool> {
+    let player = actor.as_player()?;
+    let pos = cell.pos();
+    if !actor.may_build() || !within_reach(actor, pos) {
+        return None;
+    }
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let dim = world.dimension_id()?;
+    let (id, tier) = store.placed.values().find_map(|placed| {
+        (placed.dimension == dim && placed.position == cell.position)
+            .then(|| single_bag(&placed.stack))
+            .flatten()
+    })?;
+    let observed = live_carrier_snapshot(world, &store, id, tier, cell.position)?;
+    if observed.state != cell.state
+        || observed.incarnation != cell.incarnation
+        || carries_id(world, actor, id)
+        || !no_foreign_carrier(world, Some(actor), id)
+    {
+        return None;
+    }
+    let snapshot = host.transfers.snapshot(actor)?;
+    let index = usize::from(slot);
+    if slot != 40 && slot != snapshot.selected {
+        return None;
+    }
+    if !same_stack(
+        &Some(snapshot.slots.get(index)?.clone()),
+        &Some(raw.to_vec()),
+    ) {
+        return None;
+    }
+    let views = ACTIVE.try_lock().ok()?;
+    if !available(&store, id, &views)
+        || linked::target(raw)
+            .and_then(|group| store.groups.get(&group))
+            .is_some_and(|group| !available(&store, group.primary(), &views))
+    {
+        player.action_bar("Close the linked backpack before editing its link.");
+        return Some(false);
+    }
+    let replacement = match store.enroll(id, owner.uuid, raw, None) {
+        Ok(value) => value,
+        Err(reason) => {
+            player.action_bar(reason);
+            return Some(false);
+        }
+    };
+    let mut after = snapshot.slots.clone();
+    after[index] = replacement.unwrap_or_default();
+    let committed = commit(
+        world,
+        actor,
+        key,
+        Some(&before),
+        &store,
+        &snapshot,
+        &after,
+        CellEdit {
+            position: pos,
+            state: observed.state,
+            incarnation: observed.incarnation,
+            expected: Some(&observed.nbt),
+            replacement_state: observed.state,
+            replacement: Some(&observed.nbt),
+        },
+        false,
+    )?;
+    if committed {
+        player.action_bar("Backpack link updated.");
+    }
+    Some(committed)
 }
 
 pub(super) fn pickup_observed(

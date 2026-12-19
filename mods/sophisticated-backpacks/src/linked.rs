@@ -46,6 +46,19 @@ enum Linker {
     Target(u64),
 }
 
+pub(super) fn target(raw: &[u8]) -> Option<u64> {
+    match linker(raw)? {
+        Linker::Target(id) => Some(id),
+        Linker::Blank => None,
+    }
+}
+
+impl Group {
+    pub(super) fn primary(&self) -> u64 {
+        self.primary
+    }
+}
+
 fn linker(raw: &[u8]) -> Option<Linker> {
     if single_item_id(raw)?.as_str() != LINKER {
         return None;
@@ -178,23 +191,36 @@ impl Store {
     ) -> Result<(), &'static str> {
         let backing = self.canonical(endpoint);
         let bag = self.bags.get(&backing).ok_or("Missing backpack storage.")?;
-        if self.nested(endpoint) || bag.has_inception() || bag.has_children() {
-            return Err("Linked storage with nested backpacks is not supported yet.");
-        }
         if !same_stack(&bag.items[0], expected) {
             return Err("Linker slot changed. Reopen the backpack.");
         }
         let raw = expected
             .as_deref()
             .ok_or("Put one Ender Linker in the first slot.")?;
-        let state = linker(raw).ok_or("Put one valid Ender Linker in the first slot.")?;
+        let replacement = self.enroll(endpoint, owner, raw, Some(0))?;
+        // The secondary has its own empty physical record, not the canonical one.
+        self.bags.get_mut(&backing).unwrap().items[0] = replacement;
+        Ok(())
+    }
+
+    pub(super) fn enroll(
+        &mut self,
+        endpoint: u64,
+        owner: [u8; 16],
+        raw: &[u8],
+        linker_slot: Option<usize>,
+    ) -> Result<Stack, &'static str> {
+        let backing = self.canonical(endpoint);
+        let bag = self.bags.get(&backing).ok_or("Missing backpack storage.")?;
+        if self.nested(endpoint) || bag.has_inception() || bag.has_children() {
+            return Err("Linked storage with nested backpacks is not supported yet.");
+        }
+        let state = linker(raw).ok_or("Use one valid Ender Linker.")?;
         match (self.group_view(endpoint, 0), state) {
-            (Some(view), Linker::Blank) => {
-                let replacement =
-                    set_target(raw, Some(view.group)).ok_or("Invalid linker data.")?;
-                self.bags.get_mut(&backing).unwrap().items[0] = Some(replacement);
-            }
-            (Some(_), Linker::Target(_)) => return Err("Backpack is already linked."),
+            (Some(view), Linker::Blank) => set_target(raw, Some(view.group))
+                .map(Some)
+                .ok_or("Invalid linker data."),
+            (Some(_), Linker::Target(_)) => Err("Backpack is already linked."),
             (None, Linker::Blank) => {
                 let id = self
                     .next_id()
@@ -210,10 +236,10 @@ impl Store {
                         generation: 1,
                     },
                 );
-                self.bags.get_mut(&endpoint).unwrap().items[0] = Some(replacement);
+                Ok(Some(replacement))
             }
             (None, Linker::Target(id)) => {
-                if !empty_except(bag, Some(0)) {
+                if !empty_except(bag, linker_slot) {
                     return Err("A secondary backpack must have no other contents or upgrades.");
                 }
                 let group = self
@@ -226,11 +252,9 @@ impl Store {
                     .ok_or("Group revision limit reached.")?;
                 group.endpoints.insert(endpoint);
                 group.generation = generation;
-                // Source behavior consumes the bound linker on successful addition.
-                self.bags.get_mut(&endpoint).unwrap().items[0] = None;
+                Ok(None)
             }
         }
-        Ok(())
     }
 
     pub fn clear_linker(&mut self, endpoint: u64, expected: &Stack) -> Result<(), &'static str> {
