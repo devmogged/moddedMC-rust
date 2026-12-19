@@ -371,8 +371,20 @@ impl View {
         access
     }
 
-    fn menu_stacks(self, page: pages::Page, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    fn menu_stacks(
+        self,
+        world: Option<World<'_>>,
+        page: pages::Page,
+        inventory: &Inventory,
+    ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
+        if self.compression
+            && page.index == 0
+            && let Some(world) = world
+            && let Some(quoted) = compression::projection(world, inventory)
+        {
+            stacks[..compression::DEFAULT_MAX].clone_from_slice(&quoted);
+        }
         if self.upgrade_slots != 0 {
             stack_upgrades::menu_stacks(
                 inventory.entity_data(),
@@ -385,6 +397,9 @@ impl View {
     fn limits(self, page: pages::Page) -> Vec<u32> {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
+        if self.compression {
+            limits[..compression::DEFAULT_MAX].fill(0);
+        }
         limits
     }
 
@@ -521,7 +536,7 @@ fn open_view(
     };
     let view = container.view(page);
     let controls = if view.compression {
-        Vec::new()
+        compression::controls(view.position)
     } else {
         page.controls(view.position)
     };
@@ -536,12 +551,12 @@ fn open_view(
     };
     let name = names::menu_name(&container.snapshot.nbt);
     let mut title = if view.compression {
-        "Compression Upgrade (remove only)".to_owned()
+        "Compression Upgrade".to_owned()
     } else {
         page.title(name.as_deref().unwrap_or(storage.name))
     };
     title.truncate(title.floor_char_boundary(256));
-    let load = || view.menu_stacks(page, &container.inventory()?);
+    let load = || view.menu_stacks(Some(world), page, &container.inventory()?);
     // Even a zero-upgrade limited barrel has a wide native stack capacity.
     let opened = api.menus.open_recovery(
         player,
@@ -558,10 +573,18 @@ fn open_view(
         },
         load,
     );
-    opened
-        && (view.compression
-            || view.upgrade_slots < 2
-            || api.routes.enable(player, menu, view.menu_id()))
+    if view.compression {
+        return opened
+            && inventory_menu::require_result_actions().is_ok_and(|actions| {
+                actions.allow(
+                    player,
+                    menu,
+                    view.menu_id(),
+                    (1 << compression::DEFAULT_MAX) - 1,
+                )
+            });
+    }
+    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {

@@ -101,10 +101,33 @@ pub enum ServerState {
     Crashed,
 }
 
+/// Feeds a child's stdin from a queue. A hung server that stops reading fills the queue, and
+/// further sends fail at once instead of blocking whoever holds the server's lock.
+fn console_writer(mut stdin: ChildStdin) -> mpsc::Sender<Vec<u8>> {
+    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(256);
+    tokio::spawn(async move {
+        while let Some(bytes) = rx.recv().await {
+            if stdin.write_all(&bytes).await.is_err() || stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+impl Running {
+    fn send(&self, line: String) -> io::Result<()> {
+        self.stdin
+            .try_send(line.into_bytes())
+            .map_err(|_| io::Error::other("the server console is not accepting input"))
+    }
+}
+
 struct Running {
     pid: u32,
     program: Option<ProgramStamp>,
-    stdin: ChildStdin,
+    /// Lines for the console, written by its own task so no lock waits on a full pipe.
+    stdin: mpsc::Sender<Vec<u8>>,
     started: Instant,
     kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
     exit: watch::Receiver<Option<Result<(), String>>>,
@@ -628,23 +651,28 @@ impl Servers {
                 "The server folder must be a local directory.".into(),
             ));
         }
-        let file = read_server_file(&dir).await.ok_or_else(|| missing(name))?;
+        read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if guard.running.is_some() {
             return Err((
                 StatusCode::CONFLICT,
                 format!("Stop {name} before deleting it."),
             ));
         }
-        crate::backups::purge_server(name).await?;
-        if let Err(err) = tokio::fs::remove_dir_all(&dir).await {
-            // Keep a partially removed server visible so deletion can be retried.
-            if matches!(
-                tokio::fs::try_exists(dir.join("server.json")).await,
-                Ok(false)
-            ) {
-                let _ = write_server_file(&dir, &file).await;
-            }
-            return Err(internal(format!("Could not remove {name}: {err}")));
+        // Move the folder aside first: a rename fails whole, so the backups go only once it has.
+        let trash = self.root.join(format!(".{name}.deleting"));
+        let _ = tokio::fs::remove_dir_all(&trash).await;
+        tokio::fs::rename(&dir, &trash)
+            .await
+            .map_err(|err| internal(format!("Could not remove {name}: {err}")))?;
+        if let Err(err) = crate::backups::purge_server(name).await {
+            let _ = tokio::fs::rename(&trash, &dir).await;
+            return Err(err);
+        }
+        if let Err(err) = tokio::fs::remove_dir_all(&trash).await {
+            warn!(
+                "{name}: deleted, but could not remove {}: {err}",
+                trash.display()
+            );
         }
         *guard = Managed::new();
         info!("deleted {name}");
@@ -725,9 +753,7 @@ impl Servers {
             .as_mut()
             .ok_or((StatusCode::CONFLICT, format!("{name} isn't running")))?;
         running
-            .stdin
-            .write_all(format!("{line}\n").as_bytes())
-            .await
+            .send(format!("{line}\n"))
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         Ok(lines)
     }
@@ -746,9 +772,7 @@ impl Servers {
         read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if let Some(running) = guard.running.as_mut() {
             running
-                .stdin
-                .write_all(format!("{}\n", action.command(body)).as_bytes())
-                .await
+                .send(format!("{}\n", action.command(body)))
                 .map_err(internal)?;
             return Ok(());
         }
@@ -971,7 +995,7 @@ impl Servers {
         guard.running = Some(Running {
             pid,
             program,
-            stdin,
+            stdin: console_writer(stdin),
             started: Instant::now(),
             kill,
             exit,
@@ -1101,7 +1125,7 @@ impl Servers {
                 }
                 return Ok(pending);
             };
-            if running.stdin.write_all(b"stop\n").await.is_err() {
+            if running.send("stop\n".to_owned()).is_err() {
                 warn!("{name}: console closed; waiting for exit");
             }
             let process = (running.pid, running.kill.clone(), running.exit.clone());
@@ -1646,7 +1670,7 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
                     let mut managed = managed.lock().await;
                     if let Some(running) = managed.running.as_mut() {
                         let line = format!("{}\n", command.trim_end());
-                        let _ = running.stdin.write_all(line.as_bytes()).await;
+                        let _ = running.send(line);
                     }
                 }
                 Some(Ok(_)) => {}

@@ -114,8 +114,26 @@ pub(crate) fn remove(
         return None;
     }
     let mut expected = event.change.before_slots()?;
-    if !inventory.matches_page(page.range(), expected.by_ref().take(page.item_count()))
-        || !inventory.matches_page(page.range(), event.change.slots().take(page.item_count()))
+    let projected = view.menu_stacks(Some(event.change.world), page, &inventory)?;
+    let matches = |slot: usize, actual: Option<&[u8]>| {
+        let prior = projected.get(slot).and_then(Option::as_deref);
+        match (prior, actual) {
+            (Some(before), Some(after)) => decode_stack(before) == decode_stack(after),
+            (None, None) => true,
+            _ => false,
+        }
+    };
+    if !expected
+        .by_ref()
+        .take(page.item_count())
+        .enumerate()
+        .all(|(i, item)| matches(i, item))
+        || !event
+            .change
+            .slots()
+            .take(page.item_count())
+            .enumerate()
+            .all(|(i, item)| matches(i, item))
     {
         return None;
     }
@@ -144,7 +162,125 @@ pub(crate) fn remove(
         .then_some(())
 }
 
-const DEFAULT_MAX: usize = 5;
+// Match position candidates against the open incarnation, as page controls do.
+pub(crate) fn action_mask(slot: usize) -> u64 {
+    ((slot as u64) + 9) << 60
+}
+
+pub(crate) fn controls(pos: moddedmc_api::Pos) -> Vec<moddedmc_api::inventory_menu::Control> {
+    (0..DEFAULT_MAX)
+        .map(|slot| moddedmc_api::inventory_menu::Control {
+            slot: slot as u8,
+            tag: crate::pages::pack_position(pos) ^ action_mask(slot),
+        })
+        .collect()
+}
+
+pub(crate) fn exchange_cursor(
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    container: &crate::double_chests::Container,
+    page: crate::pages::Page,
+    slot: usize,
+) -> Option<()> {
+    use moddedmc_api::{inventory_menu, mobs, multi_entity_cas, player_transactions};
+    let view = container.view(page);
+    if !view.compression
+        || page.index != 0
+        || container.other.is_some()
+        || !view.reachable(player)
+        || slot >= DEFAULT_MAX
+        || mobs::require().ok()?.game_mode(actor)? != 0
+    {
+        return None;
+    }
+    let menu = *crate::MENU.get()?;
+    let cursor = inventory_menu::require_cursor()
+        .ok()?
+        .get(player, menu, view.menu_id())?;
+    let before = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(actor)?;
+    if before.cursor != cursor {
+        return None;
+    }
+    let mut inventory = container.inventory()?;
+    if !active(container.storage, inventory.entity_data()) {
+        return None;
+    }
+    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let after = if cursor.is_empty() {
+        let chain = resolve(
+            crafting::require().ok()?,
+            world,
+            plain(bank.iter().find_map(Option::as_deref)?)?.0,
+        )?;
+        let (counts, rungs) = projected(&chain, &bank)?;
+        let amount = counts.get(slot)?.min(&rungs.get(slot)?.capacity);
+        let mut quote = chain.items.get(slot)?.clone();
+        quote.insert("count".into(), Value::Int(i32::try_from(*amount).ok()?));
+        let exact = fastnbt::to_bytes(&quote).ok()?;
+        apply_chain(
+            &mut inventory,
+            &chain,
+            &bank,
+            slot,
+            &exact,
+            Direction::Extract,
+        )?
+    } else {
+        let vacant = bank.iter().all(Option::is_none);
+        if vacant && slot != 0 {
+            return None;
+        }
+        let (_, paid) = quote_bank(
+            world,
+            &mut inventory,
+            (!vacant).then_some(slot),
+            &cursor,
+            Direction::Insert,
+            false,
+        )?;
+        let (_, before_count) = plain(&cursor)?;
+        let (_, paid_count) = plain(&paid)?;
+        crate::limited::remainder(
+            &cursor,
+            i32::try_from(before_count.checked_sub(paid_count)?).ok()?,
+        )?
+    };
+    let selected = before.slots.get(usize::from(before.selected))?;
+    let cas = multi_entity_cas::require_menu().ok()?;
+    if !container.commit_with(inventory, |cells| {
+        cas.compare(
+            world,
+            actor,
+            multi_entity_cas::MenuEdit {
+                menu: (menu, view.menu_id()),
+                selected: before.selected,
+                cursor: player_transactions::StackEdit {
+                    expected: &cursor,
+                    replacement: &after,
+                },
+                slots: &[player_transactions::SlotEdit {
+                    slot: u32::from(before.selected),
+                    expected: selected,
+                    replacement: selected,
+                }],
+                cells,
+                archive: None,
+                drops: &[],
+            },
+        )
+    }) {
+        return None;
+    }
+    container.update_comparators(world);
+    crate::pages::schedule_refresh(world, container.position);
+    Some(())
+}
+
+pub(crate) const DEFAULT_MAX: usize = 5;
 const DEFAULT_REVERSES: [(&str, u32, &str); 10] = [
     ("glowstone", 4, "glowstone_dust"),
     ("quartz_block", 4, "quartz"),
@@ -293,6 +429,74 @@ fn resolve_with(
     })
 }
 
+/// Render bounded stacks from the same physical bank and the same current recipe
+/// chain as a transaction. Overlapping forms are quotations, never separate stock.
+pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let Some(anchor) = bank.iter().find_map(Option::as_deref) else {
+        return Some(bank);
+    };
+    let chain = resolve(crafting::require().ok()?, world, plain(anchor)?.0)?;
+    let (counts, rungs) = projected(&chain, &bank)?;
+    let mut slots = vec![None; DEFAULT_MAX];
+    for (i, (template, count)) in chain.items.into_iter().zip(counts).enumerate() {
+        if count != 0 {
+            let mut view = template;
+            let visible = count.min(rungs[i].capacity);
+            view.insert("count".into(), Value::Int(i32::try_from(visible).ok()?));
+            if count != visible {
+                view.insert(
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:lore".into(),
+                        Value::List(vec![Value::String(format!(
+                            "{count} equivalent items (shared bank)"
+                        ))]),
+                    )])),
+                );
+            }
+            slots[i] = Some(fastnbt::to_bytes(&view).ok()?);
+        }
+    }
+    Some(slots)
+}
+
+fn projected(
+    chain: &Chain,
+    bank: &[Option<Vec<u8>>],
+) -> Option<(Vec<u32>, Vec<compression_ledger::Rung>)> {
+    if bank[chain.items.len()..].iter().any(Option::is_some) {
+        return None;
+    }
+    let api = crate::API.get()?;
+    let rungs = chain
+        .items
+        .iter()
+        .zip(&chain.templates)
+        .zip(&chain.ratios)
+        .zip(bank)
+        .map(|(((template, raw), ratio), saved)| {
+            let count = match saved {
+                Some(saved) => {
+                    let (item, qty) = plain(saved)?;
+                    if &item != template {
+                        return None;
+                    }
+                    qty
+                }
+                None => 0,
+            };
+            Some(compression_ledger::Rung {
+                count,
+                capacity: api.stacks.info(raw)?.max_count,
+                ratio: *ratio,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let counts = compression_ledger::projected(&rungs)?;
+    Some((counts, rungs))
+}
+
 /// Run against a private Inventory candidate only. The caller must commit the
 /// block snapshot with the existing native hopper/external transfer journal.
 pub(crate) fn quote_offer(
@@ -300,7 +504,7 @@ pub(crate) fn quote_offer(
     inventory: &mut Inventory,
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
-    quote_bank(world, inventory, None, incoming, Direction::Insert)
+    quote_bank(world, inventory, None, incoming, Direction::Insert, true)
 }
 
 pub(crate) fn quote_take(
@@ -309,7 +513,15 @@ pub(crate) fn quote_take(
     slot: usize,
     expected: &[u8],
 ) -> Option<Vec<u8>> {
-    quote_bank(world, inventory, Some(slot), expected, Direction::Extract).map(|(_, paid)| paid)
+    quote_bank(
+        world,
+        inventory,
+        Some(slot),
+        expected,
+        Direction::Extract,
+        true,
+    )
+    .map(|(_, paid)| paid)
 }
 
 fn quote_bank(
@@ -318,9 +530,10 @@ fn quote_bank(
     selected: Option<usize>,
     raw: &[u8],
     direction: Direction,
+    single: bool,
 ) -> Option<(usize, Vec<u8>)> {
     let (input, qty) = plain(raw)?;
-    if qty != 1 || inventory.capacity() < DEFAULT_MAX {
+    if (single && qty != 1) || inventory.capacity() < DEFAULT_MAX {
         return None;
     }
     let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
@@ -336,17 +549,26 @@ fn quote_bank(
     {
         return None;
     }
+    let paid = apply_chain(inventory, &chain, &bank, slot, raw, direction)?;
+    Some((slot, paid))
+}
+
+fn apply_chain(
+    inventory: &mut Inventory,
+    chain: &Chain,
+    bank: &[Option<Vec<u8>>],
+    slot: usize,
+    raw: &[u8],
+    direction: Direction,
+) -> Option<Vec<u8>> {
     let api = crate::API.get()?;
     let native_limits = chain
         .templates
         .iter()
         .zip(&chain.ratios)
-        .map(|(encoded, ratio)| {
-            let capacity = api.stacks.info(encoded)?.max_count;
-            Some((capacity, *ratio))
-        })
+        .map(|(stack, ratio)| Some((api.stacks.info(stack)?.max_count, *ratio)))
         .collect::<Option<Vec<_>>>()?;
-    let paid = compression_ledger::apply_physical_quote(
+    compression_ledger::apply_physical_quote(
         inventory,
         0..chain.items.len(),
         &chain.templates,
@@ -355,8 +577,7 @@ fn quote_bank(
         slot,
         raw,
         direction,
-    )?;
-    Some((slot, paid))
+    )
 }
 
 #[cfg(test)]
