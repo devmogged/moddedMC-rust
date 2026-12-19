@@ -7,7 +7,7 @@ use fastnbt::Value;
 
 use moddedmc_api::{
     Pos,
-    content::{self, BlockUpdate, World},
+    content::{self, BlockUpdate, EntitySnapshot, World},
     interaction::{UseOnBlock, UseResult},
     multi_entity_cas::{self, Participant},
 };
@@ -16,8 +16,9 @@ use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, ID, is_basin
 use crate::{
     STACKS, StateIds, addon_item_input,
     belt_inventory::{self, BasinOutlet},
-    depot,
+    chute, depot,
     kinetics::{Kind, Kinetics, offset},
+    millstone,
 };
 
 // Catnip Iterate.horizontalDirections uses Direction.from2DDataValue
@@ -166,6 +167,10 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
         Receiver::Depot(below)
     } else if matches!(states.kind(cells[1]), Some(Kind::Belt(_))) {
         Receiver::Belt(below, BasinOutlet::Open)
+    } else if states.kind(cells[1]) == Some(Kind::Millstone) {
+        Receiver::Millstone(below)
+    } else if chute::supports_direct_input(world, states, below, cells[1]) {
+        Receiver::Chute(below)
     } else if addon_item_input::accepts_state(cells[1]) {
         Receiver::Addon(below, OUTLET_FACES[side] ^ 1)
     } else {
@@ -178,8 +183,8 @@ fn receiver(world: World<'_>, states: &StateIds, pos: Pos, side: usize) -> Optio
             return None;
         }
         return match target {
-            Receiver::Basin(_) | Receiver::Depot(_) | Receiver::Addon(_, _) => Some(target),
             Receiver::Belt(below, _) => Some(Receiver::Belt(below, BasinOutlet::ThroughFunnel)),
+            other => Some(other),
         };
     }
     world
@@ -193,6 +198,8 @@ enum Receiver {
     Basin(Pos),
     Depot(Pos),
     Belt(Pos, BasinOutlet),
+    Chute(Pos),
+    Millstone(Pos),
     Addon(Pos, u8),
 }
 
@@ -219,7 +226,37 @@ pub(super) fn tick(
         match target {
             Receiver::Basin(target) => forward_outputs(world, states, pos, target),
             Receiver::Depot(target) => forward_to_depot(world, states, kinetics, pos, target),
-            Receiver::Addon(target, face) => forward_to_addon(world, states, pos, target, face),
+            Receiver::Chute(target) => {
+                if let Some(chute) = kinetics.chutes.entries.get_mut(&target)
+                    && let Some(item) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            chute.prepare_basin_arrival(world, states, target, before, item)
+                        })
+                {
+                    chute.apply_basin_arrival(item);
+                }
+            }
+            Receiver::Millstone(target) => {
+                if let Some(mill) = kinetics
+                    .get_mut(target)
+                    .and_then(|be| be.millstone.as_deref_mut())
+                    && let Some(next) =
+                        settle_paid_item(world, states, pos, target, |before, item| {
+                            if states.kind(before.state) != Some(Kind::Millstone) {
+                                return None;
+                            }
+                            millstone::prepare_basin_arrival(mill, before, item)
+                        })
+                {
+                    *mill = next;
+                }
+            }
+            Receiver::Addon(target, face) => {
+                let _ = settle_paid_item(world, states, pos, target, |before, item| {
+                    let (accepted, saved) = addon_item_input::prepare(before, face, item)?;
+                    Some((accepted, saved, ()))
+                });
+            }
             Receiver::Belt(target, aperture) => {
                 if let Some(side) = SIDES.iter().position(|(side, _)| *side == face) {
                     forward_to_belt(
@@ -610,43 +647,34 @@ fn forward_to_depot(
     }
 }
 
-fn forward_to_addon(world: World<'_>, states: &StateIds, pos: Pos, target: Pos, face: u8) {
-    let Ok(cas) = multi_entity_cas::require() else {
-        return;
-    };
-    let Some(source_before) = world.entity_snapshot(pos) else {
-        return;
-    };
+fn settle_paid_item<T>(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    target: Pos,
+    mut propose: impl FnMut(&EntitySnapshot, &Value) -> Option<(i32, Vec<u8>, T)>,
+) -> Option<T> {
+    let cas = multi_entity_cas::require().ok()?;
+    let source_before = world.entity_snapshot(pos)?;
     if !is_basin(states, source_before.state) {
-        return;
+        return None;
     }
-    let Some(mut source) = Basin::from_bytes(&source_before.nbt) else {
-        return;
-    };
-    let (origin, accepted, target_before, target_saved) = {
+    let mut source = Basin::from_bytes(&source_before.nbt)?;
+    let (origin, accepted, target_before, target_saved, update) = {
         let mut offered = paid_items(&source).peekable();
-        if offered.peek().is_none() {
-            return;
-        }
-        let Some(target_before) = world.entity_snapshot(target) else {
-            return;
-        };
+        offered.peek()?;
+        let target_before = world.entity_snapshot(target)?;
         // Java continues through Overflow after a receiver rejects one batch.
-        let Some((origin, accepted, target_saved)) = offered.find_map(|(origin, item)| {
-            let (accepted, saved) = addon_item_input::prepare(&target_before, face, &item)?;
-            Some((origin, accepted, saved))
-        }) else {
-            return;
-        };
-        (origin, accepted, target_before, target_saved)
+        let (origin, accepted, target_saved, update) = offered.find_map(|(origin, item)| {
+            let (accepted, saved, update) = propose(&target_before, &item)?;
+            let accepted = u32::try_from(accepted).ok().filter(|&amount| amount > 0)?;
+            Some((origin, accepted, saved, update))
+        })?;
+        (origin, accepted, target_before, target_saved, update)
     };
-    if debit_paid_item(&mut source, origin, accepted as u32).is_none() {
-        return;
-    }
-    let Some(source_saved) = source.saved() else {
-        return;
-    };
-    if cas.compare(
+    debit_paid_item(&mut source, origin, accepted)?;
+    let source_saved = source.saved()?;
+    if !cas.compare(
         world,
         &[
             Participant {
@@ -661,9 +689,11 @@ fn forward_to_addon(world: World<'_>, states: &StateIds, pos: Pos, target: Pos, 
             },
         ],
     ) {
-        world.update_comparator_output(pos);
-        world.update_comparator_output(target);
+        return None;
     }
+    world.update_comparator_output(pos);
+    world.update_comparator_output(target);
+    Some(update)
 }
 
 #[derive(Clone, Copy)]

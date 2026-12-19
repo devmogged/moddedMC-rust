@@ -134,6 +134,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [cold Survival case](../tests/scenarios/create-basin-funnel-feed.txt) pays and preserves one alloy and one 125 mB bioethanol batch independently. The [stock Java case](../tests/client/create-basin-funnel-feed.txt) collects the alloy and filled bucket from the same covered Basin.
 - [x] A Basin feeds paid item batches into a lower Create Crafts & Additions Rolling Mill, leaving only the unaccepted portion upstream.
   The [cold Survival case](../tests/scenarios/create-basin-rolling-mill.txt) preserves an older refused alloy, delivers only the amount that fits across restart, and rolls the remainder when the player empties the mill. The [stock Java case](../tests/client/create-basin-rolling-mill.txt) collects four brass rods from a covered line.
+- [x] A Basin sends paid items into a compatible lower Chute; an occupied chute leaves later results upstream until it can accept them.
+  The [cold Survival case](../tests/scenarios/create-basin-native-chute.txt) preserves two paid alloys across restart and delivers both to the Barrel once unblocked. The [stock Java case](../tests/client/create-basin-native-receivers.txt) retrieves the visible alloy from the Barrel.
+- [ ] A Basin can feed a lower Chute with released upward fan flow and an eligible input-chute route.
+- [x] A Basin sends eligible paid items into a lower Millstone regardless of its current speed. The Millstone processes the waiting stock when powered.
+  The [cold Survival case](../tests/scenarios/create-basin-native-millstone.txt) pays for the andesite before the stopped Millstone takes it, preserves the loaded input and mills exactly one cobblestone after power returns. The [stock Java case](../tests/client/create-basin-native-receivers.txt) collects it empty-handed.
 - [x] Contraptions
 - [x] Boilers and steam engines
 - [x] Packages, chain conveyors and mail
