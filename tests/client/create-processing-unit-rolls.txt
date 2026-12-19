@@ -60,6 +60,30 @@ cmd execute as @e[type=minecraft:item,tag=roll_press,limit=1] at @s run tp TestC
 tick 15
 cmd clear TestClient minecraft:paper 0
 expect Found (?:[1-9]|[1-5][0-9]|6[01]) matching item
+cmd clear TestClient minecraft:paper
+cmd scoreboard players set #tesla processing_roll 0
+cmd scoreboard players set #energ processing_roll 0
+cmd execute if data block 8 151 8 HeldItem.Item.count store result score #tesla processing_roll run data get block 8 151 8 HeldItem.Item.count
+cmd execute if data block 12 151 8 HeldItem.Item.count store result score #energ processing_roll run data get block 12 151 8 HeldItem.Item.count
+client camera {"pos":[8.5,152,6.5],"yaw":0,"pitch":30}
+client look_at {"pos":[8.5,151.78,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,8]}
+client-step 5 use
+cmd scoreboard players set #collected processing_roll 0
+cmd execute store result score #collected processing_roll run clear TestClient minecraft:iron_nugget 0
+cmd execute if score #collected processing_roll = #tesla processing_roll
+expect ^Test passed
+cmd clear TestClient minecraft:iron_nugget
+client camera {"pos":[12.5,152,6.5],"yaw":0,"pitch":30}
+client look_at {"pos":[12.5,151.78,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,8]}
+client-step 5 use
+cmd scoreboard players set #collected processing_roll 0
+cmd execute store result score #collected processing_roll run clear TestClient minecraft:quartz 0
+cmd execute if score #collected processing_roll = #energ processing_roll
+expect ^Test passed
+cmd execute unless data block 8 151 8 HeldItem.Item.id unless data block 12 151 8 HeldItem.Item.id
+expect ^Test passed
 client assert_no_render_errors
 client disconnect
 stop

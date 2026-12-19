@@ -130,8 +130,17 @@ pub(crate) fn add_product(
     max: i32,
     slots: usize,
 ) -> Option<()> {
+    add_product_count(products, output, count(output), max, slots)
+}
+
+fn add_product_count(
+    products: &mut Vec<Value>,
+    output: &Value,
+    mut remaining: i32,
+    max: i32,
+    slots: usize,
+) -> Option<()> {
     let template = with_count(output, 1);
-    let mut remaining = count(output);
     for existing in products.iter_mut() {
         if with_count(existing, 1) == template {
             let old = count(existing);
@@ -1380,7 +1389,7 @@ impl Recipe {
                     .ok()
                     .and_then(|bytes| STACKS.get()?.info(&bytes))
                     .map_or(64, |info| info.max_count.max(1) as i32);
-                add_product(&mut products, &with_count(output, units), max, slots)?;
+                add_product_count(&mut products, output, units, max, slots)?;
             }
         }
         Some(products)

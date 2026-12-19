@@ -79,7 +79,9 @@ fn append_rolled(
     };
     let units =
         crate::release_machine_recipes::roll_processing_count(*count, chance as f32, random);
-    if units != 0 {
+    if units == *count {
+        outputs.push(fastnbt::to_bytes(stack).ok()?);
+    } else if units != 0 {
         let mut stack = stack.clone();
         stack.insert("count".into(), Value::Int(units));
         outputs.push(fastnbt::to_bytes(&stack).ok()?);
