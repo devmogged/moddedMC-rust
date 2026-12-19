@@ -1928,8 +1928,20 @@ impl ScheduleRunner {
         ) else {
             self.route = None;
             self.speed = 0.0;
-            return (false, false);
+            let stale = train
+                .schedule
+                .as_mut()
+                .is_some_and(Schedule::clear_reservations);
+            return (stale, false);
         };
+        // Create's navigation drops an advance claim when redstone forces a
+        // boundary on its chosen chain shut. Physical wheel occupancy remains
+        // untouched, and an unrelated red signal cannot revoke this route.
+        let released = approach.forced_boundary.is_some_and(|boundary| {
+            train.schedule.as_mut().is_some_and(|schedule| {
+                schedule.reserved_signals.contains(boundary) && schedule.clear_reservations()
+            })
+        });
         self.distance_to_destination = Some(left);
         if left <= EPSILON && available {
             train.stopped_at = Some(destination);
@@ -2000,7 +2012,7 @@ impl ScheduleRunner {
         let wait_changed = previous_wait != schedule.signal_wait_seconds;
         if step == 0.0 {
             self.speed = 0.0;
-            return (fuel_changed || wait_changed, false);
+            return (released || fuel_changed || wait_changed, false);
         }
         let reserved = !approach.reserve.is_empty();
         if reserved {
@@ -2018,6 +2030,9 @@ impl ScheduleRunner {
             self.speed = 0.0;
         }
         let changed = moved.is_some_and(|distance| distance > 0.0);
-        (changed || fuel_changed || reserved || wait_changed, changed)
+        (
+            changed || released || fuel_changed || reserved || wait_changed,
+            changed,
+        )
     }
 }

@@ -455,8 +455,9 @@ pub(super) struct SignalPlan<'a> {
 }
 
 #[derive(Default)]
-pub(super) struct ScheduledApproach {
+pub(super) struct ScheduledApproach<'a> {
     pub block: Option<f64>,
+    pub forced_boundary: Option<&'a Selection>,
     pub reserve: Vec<Selection>,
 }
 
@@ -697,7 +698,7 @@ impl<'a> SignalPlan<'a> {
         train: i32,
         spans: impl IntoIterator<Item = (&'a TrackEdge, f64, f64)>,
         reserve_distance: f64,
-    ) -> ScheduledApproach {
+    ) -> ScheduledApproach<'_> {
         let Some(graph_index) = self
             .graphs
             .iter()
@@ -725,6 +726,8 @@ impl<'a> SignalPlan<'a> {
                 }
                 if self.section_closed(graph_index, index, Some(train)) {
                     result.block = chain_entry.or(Some(distance));
+                    result.forced_boundary =
+                        signals.powered[index].then_some(&signals.targets[index]);
                     return result;
                 }
                 if signals.chained[index].is_some() {
@@ -1025,9 +1028,9 @@ mod tests {
             None,
         );
         let open_route = [(approach, start, end), (open, 0.0, open.length())];
-        let request = plan.scheduled_approach(&graph, 13, open_route, 3.0);
-        assert_eq!(request.reserve, [targets[0].clone(), targets[2].clone()]);
-        assert!(plan.replace_reservations(13, &request.reserve));
+        let mut held = plan.scheduled_approach(&graph, 13, open_route, 3.0).reserve;
+        assert_eq!(held, [targets[0].clone(), targets[2].clone()]);
+        assert!(plan.replace_reservations(13, &held));
         assert_eq!(
             plan.first_scheduled_block(&graph, 19, open_route),
             Some(2.0)
@@ -1035,7 +1038,6 @@ mod tests {
         assert_eq!(plan.first_scheduled_block(&graph, 13, open_route), None);
         assert_eq!(plan.aspects(0, None)[2], Aspect::Red);
         assert_eq!(plan.aspects(0, Some(13))[2], Aspect::Green);
-        let mut held = request.reserve;
         let entry_group = plan.graphs[0].sections.adjacent[0][1];
         plan.graphs[0]
             .occupied
