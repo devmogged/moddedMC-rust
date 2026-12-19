@@ -359,16 +359,28 @@ async fn stop_process(
 }
 
 fn blocked_port(port: u16, owner: Option<&str>) -> String {
+    port_message("Java port", port, owner)
+}
+
+/// A modded server also serves its resource pack on the next port up.
+fn blocked_pack_port(port: u16, owner: Option<&str>) -> String {
+    port_message("Resource pack port (Java port + 1)", port, owner)
+}
+
+fn port_message(what: &str, port: u16, owner: Option<&str>) -> String {
     let reason = owner.map_or_else(
         || "is already in use".to_string(),
         |name| format!("is in use by {name}"),
     );
     format!(
-        "Server cannot start. Java port {port} {reason}. Choose another port in Settings or free this port."
+        "Server cannot start. {what} {port} {reason}. Choose another port in Settings or free this port."
     )
 }
 
-async fn check_port(address: SocketAddr) -> Result<(), ServerError> {
+async fn check_port(
+    address: SocketAddr,
+    blocked: fn(u16, Option<&str>) -> String,
+) -> Result<(), ServerError> {
     let port = address.port();
     // Winsock can bind a wildcard even with a listener on one of its interfaces.
     #[cfg(windows)]
@@ -377,13 +389,13 @@ async fn check_port(address: SocketAddr) -> Result<(), ServerError> {
         .values()
         .any(|ports| ports.contains(&port))
     {
-        return Err((StatusCode::CONFLICT, blocked_port(port, None)));
+        return Err((StatusCode::CONFLICT, blocked(port, None)));
     }
     TcpListener::bind(address).await.map(drop).map_err(|err| {
         if err.kind() == io::ErrorKind::AddrInUse {
-            (StatusCode::CONFLICT, blocked_port(port, None))
+            (StatusCode::CONFLICT, blocked(port, None))
         } else {
-            internal(format!("Cannot use Java port {port}: {err}"))
+            internal(format!("Cannot use port {port}: {err}"))
         }
     })
 }
@@ -915,10 +927,19 @@ impl Servers {
         let mut ports = self.java_ports.lock().await;
         if let Some(address) = address {
             let port = address.port();
+            let pack = SocketAddr::new(address.ip(), port.wrapping_add(1));
             let available = if let Some(owner) = ports.get(&port) {
                 Err((StatusCode::CONFLICT, blocked_port(port, Some(owner))))
+            } else if let Some(owner) = ports.get(&pack.port()) {
+                Err((
+                    StatusCode::CONFLICT,
+                    blocked_pack_port(pack.port(), Some(owner)),
+                ))
             } else {
-                check_port(address).await
+                match check_port(address, blocked_port).await {
+                    Ok(()) => check_port(pack, blocked_pack_port).await,
+                    err => err,
+                }
             };
             if let Err((status, message)) = available {
                 guard.state = ServerState::Stopped;
@@ -979,6 +1000,7 @@ impl Servers {
         let port = address.map(|address| address.port());
         if let Some(port) = port {
             ports.insert(port, name.to_owned());
+            ports.insert(port.wrapping_add(1), name.to_owned());
         }
         drop(ports);
         drop(guard);
@@ -1038,7 +1060,9 @@ impl Servers {
             let mut managed = managed.lock().await;
             let code = status.code();
             if let Some(port) = port {
-                ports.lock().await.remove(&port);
+                let mut ports = ports.lock().await;
+                ports.remove(&port);
+                ports.remove(&port.wrapping_add(1));
             }
             let clean = managed.state == ServerState::Stopping || code == Some(0);
             let blocked = managed.start_error.is_some();
