@@ -180,7 +180,6 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             if !compression::active(storage, inventory.entity_data()) {
                 return None;
             }
-            let width = compression::width(inventory.entity_data())?;
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
             let slot = compression::quote_offer(offer.world, &mut inventory, base, offer.stack)
                 .map(|(slot, _)| slot)
@@ -190,7 +189,7 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
                         offer.stack,
                         info.max_count,
                     );
-                    inventory.insert_ordinary(width, offer.stack, limit)
+                    compression::insert_ordinary(&mut inventory, offer.stack, limit)
                 })?;
             return Some(
                 offer.simulate
@@ -231,15 +230,21 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
         if !compression::active(container.storage, inventory.entity_data()) {
             return None;
         }
-        if slot < compression::width(inventory.entity_data())? {
+        if compression::protected(inventory.entity_data(), slot) {
             let base =
                 crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
             let preview;
             let expected = match take.expected {
                 Some(item) => item,
                 None => {
-                    let stacks = compression::output_stacks(take.world, &inventory, base)?;
-                    preview = crate::limited::remainder(stacks.get(slot)?.as_deref()?, 1)?;
+                    let stacks = compression::projection(
+                        take.world,
+                        &inventory,
+                        base,
+                        slot..slot + 1,
+                        false,
+                    )?;
+                    preview = crate::limited::remainder(stacks.first()?.as_deref()?, 1)?;
                     &preview
                 }
             };
@@ -303,17 +308,18 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
         if !compression::active(container.storage, inventory.entity_data()) {
             return;
         }
-        let width = compression::width(inventory.entity_data()).unwrap_or(0) as u32;
         let base = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
-        if let Some(stacks) = compression::output_stacks(query.world, &inventory, base) {
-            for (index, _) in stacks.iter().enumerate().filter(|(_, slot)| slot.is_some()) {
-                emit(index as u32);
+        if let Some(stacks) = compression::projection(
+            query.world,
+            &inventory,
+            base,
+            0..inventory.capacity(),
+            false,
+        ) {
+            for (i, _) in stacks.iter().enumerate().filter(|(_, s)| s.is_some()) {
+                emit(i as u32);
             }
         }
-        inventory
-            .occupied()
-            .filter(|&slot| slot >= width)
-            .for_each(emit);
     } else {
         inventory.occupied().for_each(emit);
     }
@@ -339,18 +345,15 @@ fn output_page(
             if !compression::active(container.storage, inventory.entity_data()) {
                 return Some(slots);
             }
-            let width = compression::width(inventory.entity_data())?;
-            let covered = (end as usize).min(width).saturating_sub(start as usize);
-            if covered != 0 {
-                let base =
-                    crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
-                if let Some(projected) = compression::output_stacks(query.world, &inventory, base) {
-                    stacks[..covered]
-                        .clone_from_slice(&projected[start as usize..start as usize + covered]);
-                } else {
-                    stacks[..covered].fill(None);
-                }
-            }
+            let base =
+                crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+            stacks = compression::projection(
+                query.world,
+                &inventory,
+                base,
+                start as usize..end as usize,
+                false,
+            )?;
         }
         for (slot, stack) in (start..end).zip(stacks) {
             if let Some(stack) = stack {
@@ -669,8 +672,8 @@ pub(crate) fn persist_with(
         primary_slots: inventory.capacity() as u16,
         secondary_slots: 0,
         compression,
-        compression_width: if compression {
-            compression::width(inventory.entity_data()).unwrap_or(0) as u8
+        compression_mask: if compression {
+            compression::page_mask(inventory.entity_data(), page.range())
         } else {
             0
         },
