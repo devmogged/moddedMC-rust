@@ -1107,11 +1107,30 @@ fn insertion_segment(kinetics: &Kinetics, pos: Pos) -> Option<(Chain, i32)> {
     Some((chain, segment.belt_index))
 }
 
-/// The original Basin accepts a stopped line, but never a belt moving
-/// directly toward the spout. Occupancy is handled by its item capability.
-pub(crate) fn accepts_basin_outlet(kinetics: &Kinetics, pos: Pos, outlet: u8) -> bool {
-    insertion_segment(kinetics, pos)
-        .is_some_and(|(chain, _)| chain.speed == 0.0 || chain.movement_facing() != opposite(outlet))
+/// The direct-input gate differs from the ordinary Basin test: when a
+/// funnel occupies the aperture, the lower belt must already be moving.
+#[derive(Clone, Copy)]
+pub(crate) enum BasinOutlet {
+    Open,
+    ThroughFunnel,
+}
+
+impl BasinOutlet {
+    fn accepts(self, chain: Chain, outlet: u8) -> bool {
+        if chain.speed == 0.0 {
+            return matches!(self, Self::Open);
+        }
+        chain.movement_facing() != opposite(outlet)
+    }
+}
+
+pub(crate) fn accepts_basin_outlet(
+    kinetics: &Kinetics,
+    pos: Pos,
+    outlet: u8,
+    aperture: BasinOutlet,
+) -> bool {
+    insertion_segment(kinetics, pos).is_some_and(|(chain, _)| aperture.accepts(chain, outlet))
 }
 
 pub(crate) fn settle_basin_arrival(
@@ -1119,11 +1138,12 @@ pub(crate) fn settle_basin_arrival(
     kinetics: &mut Kinetics,
     pos: Pos,
     outlet: u8,
+    aperture: BasinOutlet,
     item: Value,
     source: Participant<'_>,
 ) -> Option<()> {
     let (chain, index) = insertion_segment(kinetics, pos)?;
-    if chain.speed != 0.0 && chain.movement_facing() == opposite(outlet)
+    if !aperture.accepts(chain, outlet)
         || !(0..chain.length).contains(&index)
         || chain.position_for_offset(index) != pos
     {
@@ -1798,4 +1818,37 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
         }
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod basin_outlet_tests {
+    use super::*;
+
+    #[test]
+    fn funnel_aperture_requires_motion_while_open_aperture_does_not() {
+        let stopped = Chain {
+            pos: Pos { x: 0, y: 0, z: 0 },
+            belt: Belt {
+                facing: 5,
+                slope: Slope::Horizontal,
+                part: crate::kinetics::Part::Middle,
+            },
+            length: 3,
+            speed: 0.0,
+        };
+        let toward = Chain {
+            speed: 16.0,
+            ..stopped
+        };
+        let away = Chain {
+            speed: -16.0,
+            ..stopped
+        };
+        assert!(BasinOutlet::Open.accepts(stopped, 5));
+        assert!(!BasinOutlet::ThroughFunnel.accepts(stopped, 5));
+        for path in [BasinOutlet::Open, BasinOutlet::ThroughFunnel] {
+            assert!(!path.accepts(toward, 5));
+            assert!(path.accepts(away, 5));
+        }
+    }
 }

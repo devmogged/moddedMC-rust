@@ -144,6 +144,7 @@ impl TravellingPoint {
         }
         let forward = distance >= 0.0;
         let mut remaining = distance;
+        let mut crossings = 0;
         loop {
             let length = edge.length();
             let t = position / length;
@@ -168,7 +169,15 @@ impl TravellingPoint {
                 break;
             }
             let end = if forward { length } else { 0.0 };
+            let before = remaining;
             remaining *= ((end - next) / (position - next)).clamp(0.0, 1.0);
+            crossings += 1;
+            // Configurable speeds may be far beyond one safe simulation step.
+            // Fail without publishing a partial wheel update on non-progress or
+            // when an extreme speed would walk thousands of tracks in one tick.
+            if crossings > 4096 || (end != position && remaining == before) {
+                return None;
+            }
             let Some(next_edge) = select(edge, forward) else {
                 position = end;
                 break;
@@ -271,4 +280,47 @@ pub(super) fn select_edge<'a>(
                 (a.x, a.y, a.z, a.y_offset_pixels).cmp(&(b.x, b.y, b.z, b.y_offset_pixels))
             })
     })
+}
+
+#[cfg(test)]
+mod configured_motion_tests {
+    use super::*;
+
+    #[test]
+    fn extreme_configured_distance_refuses_before_mutating_a_wheel() {
+        let at = |x| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 99.0, z: 0.0 }, 0)
+        };
+        let [a, b, c] = [at(0.0), at(4.0), at(8.0)];
+        let make = |from: &TrackNodeLocation, to: &TrackNodeLocation| TrackEdge {
+            from: from.clone(),
+            to: to.clone(),
+            material: "create:andesite".into(),
+            turn: None,
+            switch_disabled: false,
+            switch_request: None,
+        };
+        let mut graph = TrackGraph::default();
+        graph
+            .connections
+            .entry(a.clone())
+            .or_default()
+            .insert(b.clone(), make(&a, &b));
+        graph
+            .connections
+            .entry(b.clone())
+            .or_default()
+            .insert(c.clone(), make(&b, &c));
+        let first = graph.edge(&a, &b).unwrap();
+        let mut wheel = TravellingPoint::new(first, 1.0);
+        let initial = wheel.clone();
+        let next = |edge: &TrackEdge, _| (edge.from == a).then(|| graph.edge(&b, &c).unwrap());
+        assert_eq!(wheel.travel(&graph, f64::from(f32::MAX), next), None);
+        assert_eq!(wheel, initial);
+        assert_eq!(wheel.travel(&graph, 5.0, next), Some(5.0));
+        assert_eq!(
+            wheel,
+            TravellingPoint::new(graph.edge(&b, &c).unwrap(), 2.0)
+        );
+    }
 }
