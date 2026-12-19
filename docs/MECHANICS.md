@@ -515,6 +515,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Portable Grid ordinary extraction selects the cursor instead of the player inventory; inventory delivery is the separate shift action
 - [x] [Placed Portable Grid item withdrawals](../tests/client/refinedstorage/portable-grid-placed-cursor.txt) pay ordinary left clicks into the matching or empty cursor and Shift clicks into inventory. One opening pays once; the last powered withdrawal keeps its paid cursor and hides still-stored stock at zero FE.
 - [ ] Constructor selects and places a full bucket of network fluid into its facing world cell without consuming it when placement is blocked or a full measure is unavailable
+- [x] [Constructor places a whole measure of ordinary water](../tests/client/refinedstorage/constructor-fluid-placement.txt) into facing air or flowing water. A short measure, solid face or existing source pays nothing; a scooped source refills once, and [the paid source and flow recover together](../tests/scenarios/refinedstorage-constructor-fluid-recovery.txt).
 - [ ] Constructor places stored lava into an eligible cell and plays the released lava-empty sound.
 - [ ] Constructor waterlogs an eligible block without replacing it or changing its other state properties.
 - [ ] Constructor handles replaceable blocks as in the release, including the drops when it displaces a replaceable non-liquid.
