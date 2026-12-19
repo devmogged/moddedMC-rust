@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod outlet;
+pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
@@ -198,7 +199,7 @@ impl Basin {
     /// Only a processing operation authorizes a new overflow dose.
     pub(crate) fn load_for_processing(world: World<'_>, pos: Pos) -> Option<Self> {
         let mut basin = Self::load(world, pos)?;
-        basin.fluid_spoutput = outlet::has_active_receiver(world, pos);
+        basin.fluid_spoutput = outlet::has_active_receiver(world, pos, &basin.data);
         Some(basin)
     }
 
