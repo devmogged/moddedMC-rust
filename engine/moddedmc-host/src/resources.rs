@@ -9,14 +9,16 @@ use std::{
 };
 
 use moddedmc_api::abi::{
-    self, MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_STACK_BYTES,
-    MAX_RESOURCE_STACK_ENTRIES, Sink, Str,
+    self, MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_SNBT_BYTES,
+    MAX_RESOURCE_STACK_BYTES, MAX_RESOURCE_STACK_ENTRIES, Sink, Str,
 };
+use pumpkin_command::{snbt::SnbtParser, string_reader::StringReader};
 use pumpkin_core::data::datapack::{DatapackArchive, LoadedDatapack};
 use pumpkin_data::recipes::{
     CookingRecipe, CookingRecipeType, RECIPES_COOKING, RECIPES_STONECUTTING, RecipeCategoryTypes,
     RecipeIngredientTypes, RecipeResultStruct, StonecutterRecipe,
 };
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 
 use crate::native::SERVER;
 
@@ -422,7 +424,66 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     disable_pack_item,
     disable_pack_resource,
     packaged_mod_present,
+    parse_snbt_compound: decode_snbt,
 };
+
+fn parse_compound_snbt(bytes: &[u8]) -> Option<NbtCompound> {
+    if bytes.len() > MAX_RESOURCE_SNBT_BYTES {
+        return None;
+    }
+    let source = std::str::from_utf8(bytes).ok()?.trim();
+    if !source.starts_with('{') {
+        return None;
+    }
+    // Bound recursive parser input without treating punctuation in a quoted
+    // name or data string as syntax. The native parser validates the grammar.
+    let mut depth = 0u8;
+    let mut quote = None;
+    let mut escaped = false;
+    for byte in source.bytes() {
+        if let Some(quoted) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == quoted {
+                quote = None;
+            }
+        } else if matches!(byte, b'"' | b'\'') {
+            quote = Some(byte);
+        } else if matches!(byte, b'{' | b'[' | b'(') {
+            depth += 1;
+            if depth > 32 {
+                return None;
+            }
+        } else if matches!(byte, b'}' | b']' | b')') {
+            depth = depth.checked_sub(1)?;
+        }
+    }
+    if depth != 0 || quote.is_some() {
+        return None;
+    }
+    let mut reader = StringReader::new(source);
+    let NbtTag::Compound(compound) = SnbtParser::parse_for_commands(&mut reader).ok()? else {
+        return None;
+    };
+    reader.skip_whitespace();
+    reader.remaining_part().is_empty().then_some(compound)
+}
+
+unsafe extern "C" fn decode_snbt(source: Str, out: Sink) -> bool {
+    if source.len == 0 || source.len > MAX_RESOURCE_SNBT_BYTES {
+        return false;
+    }
+    // SAFETY: the SDK borrows the data buffer for the synchronous call.
+    let Some(compound) = parse_compound_snbt(unsafe { source.bytes() }) else {
+        return false;
+    };
+    let data = Nbt::from(compound).write_canonical();
+    // SAFETY: the encoded document is live for the synchronous sink call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
+    true
+}
 
 unsafe extern "C" fn packaged_mod_present(id: Str) -> bool {
     // SAFETY: the SDK borrows the mod ID for this synchronous query.
@@ -534,8 +595,37 @@ pub fn filtered_archive(
 
 #[cfg(test)]
 mod completed_resource_tests {
-    use super::{fallback_if_absent, read_completed_generation};
+    use super::{fallback_if_absent, parse_compound_snbt, read_completed_generation};
+    use pumpkin_nbt::tag::NbtTag;
     use std::cell::Cell;
+
+    #[test]
+    fn snbt_compounds_are_data_only_and_preserve_typed_values() {
+        let parsed = parse_compound_snbt(br"{named:'{[()]}',sample:{count:1b,data:[I;2,7]}}");
+        assert!(matches!(
+            parsed.as_ref().and_then(|root| root.get("named")),
+            Some(NbtTag::String(text)) if text.as_ref() == "{[()]}"
+        ));
+        let sample = parsed.as_ref().and_then(|root| match root.get("sample") {
+            Some(NbtTag::Compound(sample)) => Some(sample),
+            _ => None,
+        });
+        assert_eq!(
+            sample.and_then(|sample| sample.get("count")),
+            Some(&NbtTag::Byte(1))
+        );
+        assert_eq!(
+            sample.and_then(|sample| sample.get("data")),
+            Some(&NbtTag::IntArray(vec![2, 7])),
+        );
+        assert!(parse_compound_snbt(b"{x:1} ignored").is_none());
+        assert!(parse_compound_snbt(b"[1, 2]").is_none());
+        assert!(parse_compound_snbt(&[b' ', 255]).is_none());
+        let deep = format!("{}0{}", "{x:".repeat(65), "}".repeat(65));
+        assert!(parse_compound_snbt(deep.as_bytes()).is_none());
+        let oversized = vec![b' '; super::MAX_RESOURCE_SNBT_BYTES + 1];
+        assert!(parse_compound_snbt(&oversized).is_none());
+    }
 
     #[test]
     fn a_rejected_override_never_falls_back_to_a_builtin_recipe() {

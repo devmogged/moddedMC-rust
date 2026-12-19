@@ -1,0 +1,128 @@
+# Actual Java: this installed datapack loads one precise Memory/No Sort profile in both ports.
+properties save-player-data=true
+seed 20261219
+area -2 145 -2 17 157 12
+gamerules deterministic
+world-file ../fixtures/sophisticated-datapack-templates/pack.mcmeta datapacks/template_proof/pack.mcmeta
+world-file ../fixtures/sophisticated-datapack-templates/data/template_proof/sophisticated_settingstemplates/mine_route.snbt datapacks/template_proof/data/template_proof/sophisticated_settingstemplates/mine_route.snbt
+world-file ../fixtures/sophisticated-datapack-templates/data/template_proof/sophisticated_settingstemplates/invalid_trailing.snbt datapacks/template_proof/data/template_proof/sophisticated_settingstemplates/invalid_trailing.snbt
+start
+cmd datapack enable "file/template_proof" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -2 149 -2 17 149 12 minecraft:smooth_stone
+cmd fill -2 150 -2 17 156 12 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 5 150 4 {Items:[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TemplateFixture:32}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:99}] 3
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:11}] 2
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:99}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:11}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:33}] 5
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.5,4.04]}
+client-step 16 use {"ticks":1}
+client-step 14 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 14 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: template_proof: Mine Route"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client-step 14 slot_click {"slot":27,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Datapack: Mine Route"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client screenshot {"name":"datapack-storage-native-preview"}
+client-step 14 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 4 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{TemplateFixture:11}}}},"sophisticatedstorage:noSortSlots":[I;1]} unless data block 5 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 5 150 4 "sophisticatedstorage:memorySlots"."90" if data block 5 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TemplateFixture:32}}}]
+expect ^Test passed$
+client-step 14 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 14 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd execute if data block 5 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{TemplateFixture:11}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{TemplateFixture:99}}}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,156,2.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 14 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: template_proof: Mine Route"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client-step 14 slot_click {"slot":27,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Datapack: Mine Route"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client screenshot {"name":"datapack-backpack-native-preview"}
+client-step 14 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client-step 14 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":86,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,156,2.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":86,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TemplateFixture:33}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{TemplateFixture:99}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{TemplateFixture:11}}}] if data block 5 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{TemplateFixture:11}}}] if data block 5 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TemplateFixture:32}}}] if data block 5 150 4 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:noSortSlots":[I;1]}
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

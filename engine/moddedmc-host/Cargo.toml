@@ -9,6 +9,7 @@ license = "GPL-3.0-only"
 perf-allocations = []
 
 [dependencies]
+pumpkin-command = { path = "../pumpkin/crates/pumpkin-command" }
 pumpkin-core.workspace = true
 pumpkin-config = { path = "../pumpkin/crates/pumpkin-config", default-features = false }
 pumpkin-data = { workspace = true, features = ["default"] }

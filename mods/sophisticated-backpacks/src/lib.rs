@@ -3849,8 +3849,14 @@ fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    let template_screen =
-        template_view.map(|v| templates::Screen::new(v, &owner_templates, bag.items.len()));
+    let template_screen = if let Some(view) = template_view {
+        let Some(screen) = templates::Screen::new(view, &owner_templates, &bag) else {
+            return false;
+        };
+        Some(screen)
+    } else {
+        None
+    };
     if let Some(screen) = &template_screen {
         screen.draw(bag.items.len(), &mut stacks, &mut controls);
     } else if let Some(choices) = &choices {

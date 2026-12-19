@@ -1,0 +1,10 @@
+[package]
+name = "sophisticated-template-data"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Released Sophisticated Core datapack template data shared by the Storage and Backpacks ports"
+
+[dependencies]
+fastnbt = "2.6.3"
+moddedmc-api.workspace = true
