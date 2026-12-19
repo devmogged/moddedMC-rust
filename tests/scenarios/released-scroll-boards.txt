@@ -1,0 +1,44 @@
+# The ordinary fallback menu and clipboard use the same live settings and never power an unpaid motor.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/createaddition-machine-config/createaddition-common.toml createaddition/createaddition-common.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3052.5 101 3055.5
+await-cmd 30 Test passed && execute if loaded 3048 99 3050 if loaded 3055 104 3057
+cmd fill 3048 100 3050 3056 105 3057 minecraft:air
+cmd fill 3048 99 3050 3056 99 3057 minecraft:stone
+cmd setblock 3050 100 3054 createaddition:electric_motor[facing=north,powered=false]
+cmd setblock 3052 100 3054 create:creative_motor[facing=north]
+cmd setblock 3054 100 3054 create_new_age:basic_motor[facing=north]
+cmd tp tester 3052.5 100 3056.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.1 with create:clipboard
+bot hotbar 0
+wait 1
+bot use 3050 100 3054 south main 0.5 0.5 0.96875
+wait 0.5
+bot click-label Reverse
+wait 0.5
+bot click-label 35
+await-cmd 5 energy=0 active=false set_rpm=-35 rpm=0 && createaddition_energy 3050 100 3054
+# A competing edit invalidates the earlier board; the stale selection must not replace it.
+bot use 3050 100 3054 south main 0.5 0.5 0.96875
+wait 0.5
+cmd createaddition_energy 3050 100 3054 -39
+bot click-label 34
+await-cmd 5 energy=0 active=false set_rpm=-39 rpm=0 && createaddition_energy 3050 100 3054
+bot hotbar 1
+wait 0.5
+bot use 3050 100 3054 south
+await 5 Copied settings to clipboard
+bot dig start 3052 100 3054 south
+await-cmd 5 following block data: -39$ && data get block 3052 100 3054 ScrollValue
+bot dig finish
+bot dig start 3054 100 3054 south
+await-cmd 5 following block data: -39$ && data get block 3054 100 3054 ScrollValue
+bot dig finish
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

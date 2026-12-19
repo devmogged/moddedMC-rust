@@ -1339,8 +1339,7 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     machines.by_pos.insert(pos, machine);
 }
 
-/// Stationary machine wrench handling. The state-change event reattaches the
-/// existing energy owner and changes its kinetic/pipe connections.
+// Validate the same live machine and keep COPY independent of its editor hit box.
 fn board_state(
     machine: &Machine,
     snapshot: &EntitySnapshot,
@@ -1412,6 +1411,15 @@ pub(crate) fn use_machine(
         return BlockUseResult::Pass;
     };
     if args.stack.read().is_none() {
+        if kind.scroll().is_none() || !args.main_hand || args.sneaking {
+            return BlockUseResult::Pass;
+        }
+        // Vanilla sends the item-phase callback even with an empty main hand.
+        // Ask the real block dispatcher to run useWithoutItem, where V2 admits
+        // the empty-hand board. Pass would skip that second phase.
+        if args.with_item {
+            return BlockUseResult::TryEmptyHand;
+        }
         return if SETTINGS.get().is_some_and(|s| s.open_empty(args)) {
             BlockUseResult::Success
         } else {
