@@ -1780,17 +1780,15 @@ fn build_pack(
             for (index, (state, assets)) in registered.states.iter().zip(&block.states).enumerate()
             {
                 let (flags, native) = if let MultipartSource::Present(parts) = &multipart {
-                    pumpkin_data::content::state(state.id.as_u32())
-                        .map(|entry| {
-                            let native = compatible.iter().any(|(key, values)| {
-                                entry
-                                    .properties
-                                    .get(key)
-                                    .is_some_and(|value| values.contains(value))
-                            });
-                            (Some(parts.flags(entry.properties)), native)
-                        })
-                        .unwrap_or_default()
+                    pumpkin_data::content::state(state.id.as_u32()).map_or((None, false), |entry| {
+                        let native = compatible.iter().any(|(key, values)| {
+                            entry
+                                .properties
+                                .get(key)
+                                .is_some_and(|value| values.contains(value))
+                        });
+                        (Some(parts.flags(entry.properties)), native)
+                    })
                 } else {
                     (None, false)
                 };
@@ -6260,19 +6258,19 @@ fn select_jar(
 }
 
 #[test]
-fn multipart_registered_fallback_leaves_unknown_or_broken_assets_unchanged() {
-    let present = MultipartSource::Present(
-        content_multipart::Multipart::read(
-            br#"{"multipart":[{"apply":{"model":"demo:block/core"}}]}"#,
-        )
-        .expect("valid multipart"),
-    );
+fn multipart_registered_fallback_leaves_unknown_or_broken_assets_unchanged() -> io::Result<()> {
+    let present = content_multipart::Multipart::read(
+        br#"{"multipart":[{"apply":{"model":"demo:block/core"}}]}"#,
+    )
+    .map(MultipartSource::Present)
+    .ok_or_else(|| io::Error::other("valid multipart"))?;
     assert!(present.use_registered_fallback(Some(0), false));
     assert!(!present.use_registered_fallback(Some(1), false));
     assert!(present.use_registered_fallback(Some(1), true));
     assert!(!present.use_registered_fallback(None, true));
     assert!(MultipartSource::Absent.use_registered_fallback(None, false));
     assert!(!MultipartSource::Invalid.use_registered_fallback(None, false));
+    Ok(())
 }
 
 #[test]

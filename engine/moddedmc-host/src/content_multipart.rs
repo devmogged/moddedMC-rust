@@ -146,21 +146,23 @@ pub fn fixed_angles(x: i16, y: i16) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::{Multipart, fixed_angles};
+    use std::io::{Error, Result};
 
     #[test]
-    fn signed_cardinal_layers_match_their_canonical_rotations() {
+    fn signed_cardinal_layers_match_their_canonical_rotations() -> Result<()> {
         let signed = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":-90,"y":-180}}]}"#;
         let canonical = br#"{"multipart":[{"apply":{"model":"demo:block/open","x":270,"y":180}}]}"#;
-        let signed = Multipart::read(signed).expect("a signed cardinal rotation is valid");
-        let canonical =
-            Multipart::read(canonical).expect("the equivalent canonical rotation is valid");
-        let signed = &signed.parts[0].apply;
-        let canonical = &canonical.parts[0].apply;
-        assert_eq!((signed.x, signed.y), (270, 180));
-        assert_eq!(
-            fixed_angles(signed.x, signed.y),
-            fixed_angles(canonical.x, canonical.y)
-        );
+        let angles = |json: &[u8]| {
+            let multipart = Multipart::read(json)?;
+            let part = &multipart.parts.first()?.apply;
+            Some((part.x, part.y))
+        };
+        let (x, y) = angles(signed).ok_or_else(|| Error::other("valid signed cardinal"))?;
+        let (canonical_x, canonical_y) =
+            angles(canonical).ok_or_else(|| Error::other("valid canonical rotation"))?;
+        assert_eq!((x, y), (270, 180));
+        assert_eq!(fixed_angles(x, y), fixed_angles(canonical_x, canonical_y));
+        Ok(())
     }
 
     #[test]
