@@ -396,6 +396,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A placed backpack can [deploy a temporary bed, sleep without rebinding spawn and pack it again](../tests/scenarios/sophisticated-backpacks-sleeping.txt). The [crafting and dyeing](../tests/scenarios/sophisticated-backpacks-sleeping-crafting.txt), [teardown](../tests/scenarios/sophisticated-backpacks-sleeping-teardown.txt) and [deployment recovery](../tests/fixtures/sophisticated-backpacks-deploy.toml) checks cover the upgrade.
 - [x] A [carried backpack](../tests/scenarios/sophisticated-backpacks-sleeping-carried.txt) places itself and both bed halves together. Sneak pickup returns the backpack and removes both halves in one transaction. The [two-way recovery check](../tests/fixtures/sophisticated-backpacks-deploy-carried.toml) verifies the original slot and total inventory count against the three blocks.
 - [ ] Remaining upgrades, including direct roll and accessory-slot deployment. [Shared constructor arguments](../mods/sophisticated-backpacks/settings-rules.json) now supply tier-specific filter counts, row widths, magnet ranges and advanced Jukebox capacity. [Refill](../tests/scenarios/sophisticated-backpacks-linked-refill.txt), [Magnet](../tests/scenarios/sophisticated-backpacks-magnet-custody.txt) and [Alchemy](../tests/scenarios/sophisticated-backpacks-alchemy-native.txt) have server checks.
+- [ ] Ender Linker enrollment by secondary inventory click in either cursor direction, and by the original linker-plus-endpoint crafting recipe.
+- [ ] Stacked Ender Linkers split off one bound linker when targeting placed storage, with delivery to inventory or the ground when full.
 - [ ] Client parity
 
 ## Sophisticated Storage
