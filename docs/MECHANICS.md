@@ -488,8 +488,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [x] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
   - [Native timing and linked targets](../tests/scenarios/storagenetwork-drawer-bulk.txt); [stock Survival and cold reconnect](../tests/client/storagenetwork-drawer-bulk.txt).
-- [ ] An ordinary empty-hand right-click on a Drawer leaves the imprint alone and opens no inventory screen.
-- [ ] Setting or clearing a Drawer imprint plays the released high-pitched note block cue without consuming the sample.
+- [x] An ordinary empty-hand right-click on a Drawer leaves the imprint alone and opens no inventory screen.
+- [x] Setting or clearing a Drawer imprint plays the released high-pitched note block cue without consuming the sample.
+  - [Stock Survival gestures](../tests/client/storagenetwork-drawer-imprint-gestures.txt): sneak-use changes the ghost only; a normal first deposit still pays from the hand.
 - [x] Drawer Silk Touch pickup and placement restore the saved item imprint without moving network contents.
 - [x] Drawer front renders the imprinted item and the live network total for that item.
 - [x] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
