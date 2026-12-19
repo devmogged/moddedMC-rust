@@ -13,6 +13,47 @@ use crate::{
 
 const STORAGE_UPGRADE: &str = "sophisticatedstorage:compression_upgrade";
 const PHYSICAL_MODE: &str = "sophisticatedstorage:compression_physical_v1";
+const BANK_SIZE: &str = "sophisticatedstorage:compression_bank_size";
+const MIN_BANK: usize = 3;
+pub(crate) const MAX_BANK: usize = 9;
+const DEFAULT_MAX: usize = 5;
+static CONFIGURED_WIDTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+fn valid_width(width: usize) -> Option<usize> {
+    (MIN_BANK..=MAX_BANK).contains(&width).then_some(width)
+}
+
+fn config_width(input: &[u8]) -> Option<usize> {
+    let json: serde_json::Value = serde_json::from_slice(input).ok()?;
+    match json.as_object()?.get("maxNumberOfSlots") {
+        None => Some(DEFAULT_MAX),
+        Some(value) => valid_width(usize::try_from(value.as_u64()?).ok()?),
+    }
+}
+
+pub(crate) fn configure() {
+    CONFIGURED_WIDTH.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("compression.json")) {
+            Ok(bytes) => config_width(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid compression.json; using release default");
+                DEFAULT_MAX
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => DEFAULT_MAX,
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read compression.json; using release default");
+                DEFAULT_MAX
+            }
+        }
+    });
+}
+
+pub(crate) fn width(data: &Compound) -> Option<usize> {
+    match data.get(BANK_SIZE) {
+        None => Some(DEFAULT_MAX), // Existing V1 saves are always five slots.
+        Some(Value::Byte(width)) => valid_width(usize::try_from(*width).ok()?),
+        Some(_) => None,
+    }
+}
 
 /// A separate persisted mode prevents old/catalog-only upgrade items from
 /// silently acquiring a new storage interpretation.
@@ -26,6 +67,7 @@ pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool 
     !storage.is_limited()
         && storage.family == crate::blocks::Family::Barrel
         && data.get(PHYSICAL_MODE) == Some(&Value::Byte(1))
+        && width(data).is_some()
         && matches!(
             crate::stack_upgrades::installed(data),
             [Value::Compound(upgrade)] if crate::filters::item_id(upgrade) == Some(STORAGE_UPGRADE)
@@ -67,16 +109,17 @@ pub(crate) fn install(
         }
         let mut inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
         let configured = crate::upgrade_slots::count(storage, inventory.entity_data());
+        let width = CONFIGURED_WIDTH.get().copied().unwrap_or(DEFAULT_MAX);
         if configured == 0
-            || inventory.capacity() < DEFAULT_MAX
+            || inventory.capacity() < width
             || crate::locking::is_locked(inventory.entity_data())
-            || (0..DEFAULT_MAX).any(|slot| {
+            || (0..width).any(|slot| {
                 crate::locking::reserved(inventory.entity_data(), slot).is_some()
                     || crate::memory::reserved(inventory.entity_data(), slot)
             })
             || crate::links::controller_of(&snapshot.nbt).is_some()
             || inventory
-                .page_stacks(0..DEFAULT_MAX)?
+                .page_stacks(0..width)?
                 .into_iter()
                 .any(|slot| slot.is_some())
             || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
@@ -89,6 +132,9 @@ pub(crate) fn install(
         inventory
             .entity_data_mut()
             .insert(PHYSICAL_MODE.into(), Value::Byte(1));
+        inventory
+            .entity_data_mut()
+            .insert(BANK_SIZE.into(), Value::Byte(width as i8));
         let remainder = crate::limited::remainder(&hand, count - 1)?;
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
     };
@@ -158,6 +204,7 @@ pub(crate) fn remove(
     }
     crate::stack_upgrades::write_slots(inventory.entity_data_mut(), after);
     inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
+    inventory.entity_data_mut().remove(BANK_SIZE);
     let replacement = inventory.encode()?;
     event
         .commit_block_entity(container.position, &container.snapshot, &replacement)
@@ -166,11 +213,14 @@ pub(crate) fn remove(
 
 // Match position candidates against the open incarnation, as page controls do.
 pub(crate) fn action_mask(slot: usize) -> u64 {
-    ((slot as u64) + 9) << 60
+    ((slot as u64) + 17) << 58
 }
 
-pub(crate) fn controls(pos: moddedmc_api::Pos) -> Vec<moddedmc_api::inventory_menu::Control> {
-    (0..DEFAULT_MAX)
+pub(crate) fn controls(
+    pos: moddedmc_api::Pos,
+    width: usize,
+) -> Vec<moddedmc_api::inventory_menu::Control> {
+    (0..width)
         .map(|slot| moddedmc_api::inventory_menu::Control {
             slot: slot as u8,
             tag: crate::pages::pack_position(pos) ^ action_mask(slot),
@@ -192,7 +242,7 @@ pub(crate) fn exchange_cursor(
         || page.index != 0
         || container.other.is_some()
         || !view.reachable(player)
-        || slot >= DEFAULT_MAX
+        || slot >= MAX_BANK
         || mobs::require().ok()?.game_mode(actor)? != 0
     {
         return None;
@@ -211,7 +261,11 @@ pub(crate) fn exchange_cursor(
     if !active(container.storage, inventory.entity_data()) {
         return None;
     }
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let width = width(inventory.entity_data())?;
+    if slot >= width {
+        return None;
+    }
+    let bank = inventory.page_stacks(0..width)?;
     let after = if cursor.is_empty() {
         let chain = resolve(
             crafting::require().ok()?,
@@ -282,7 +336,6 @@ pub(crate) fn exchange_cursor(
     Some(())
 }
 
-pub(crate) const DEFAULT_MAX: usize = 5;
 const DEFAULT_REVERSES: [(&str, u32, &str); 10] = [
     ("glowstone", 4, "glowstone_dust"),
     ("quartz_block", 4, "quartz"),
@@ -395,7 +448,7 @@ fn resolve_with(
     let mut visited = vec![anchor.clone()];
     let mut coarse = anchor.clone();
     while let Some(next) = up(&coarse) {
-        if visited.len() == DEFAULT_MAX || visited.contains(&next) {
+        if visited.len() == MAX_BANK || visited.contains(&next) {
             return None;
         }
         visited.push(next.clone());
@@ -404,7 +457,7 @@ fn resolve_with(
     let mut items = vec![coarse];
     let mut ratios = vec![1];
     while let Some((next, ratio)) = down(items.last()?) {
-        if items.len() == DEFAULT_MAX || items.contains(&next) || !matches!(ratio, 4 | 9) {
+        if items.len() == MAX_BANK || items.contains(&next) || !matches!(ratio, 4 | 9) {
             return None;
         }
         items.push(next);
@@ -434,13 +487,14 @@ fn resolve_with(
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
 pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let width = width(inventory.entity_data())?;
+    let bank = inventory.page_stacks(0..width)?;
     let Some(anchor) = bank.iter().find_map(Option::as_deref) else {
         return Some(bank);
     };
     let chain = resolve(crafting::require().ok()?, world, plain(anchor)?.0)?;
     let (counts, rungs) = projected(&chain, &bank)?;
-    let mut slots = vec![None; DEFAULT_MAX];
+    let mut slots = vec![None; width];
     for (i, (template, count)) in chain.items.into_iter().zip(counts).enumerate() {
         if count != 0 {
             let mut view = template;
@@ -467,7 +521,7 @@ fn projected(
     chain: &Chain,
     bank: &[Option<Vec<u8>>],
 ) -> Option<(Vec<u32>, Vec<compression_ledger::Rung>)> {
-    if bank[chain.items.len()..].iter().any(Option::is_some) {
+    if bank.get(chain.items.len()..)?.iter().any(Option::is_some) {
         return None;
     }
     let api = crate::API.get()?;
@@ -535,10 +589,11 @@ fn quote_bank(
     single: bool,
 ) -> Option<(usize, Vec<u8>)> {
     let (input, qty) = plain(raw)?;
-    if (single && qty != 1) || inventory.capacity() < DEFAULT_MAX {
+    let width = width(inventory.entity_data())?;
+    if (single && qty != 1) || inventory.capacity() < width {
         return None;
     }
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let bank = inventory.page_stacks(0..width)?;
     let anchor = if let Some(saved) = bank.iter().find_map(Option::as_deref) {
         plain(saved)?.0
     } else {
@@ -547,7 +602,7 @@ fn quote_bank(
     let chain = resolve(crafting::require().ok()?, world, anchor)?;
     let slot = chain.items.iter().position(|item| *item == input)?;
     if selected.is_some_and(|wanted| wanted != slot)
-        || bank[chain.items.len()..].iter().any(Option::is_some)
+        || bank.get(chain.items.len()..)?.iter().any(Option::is_some)
     {
         return None;
     }
@@ -585,6 +640,33 @@ fn apply_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_width_bounds_and_legacy_bank_do_not_read_live_config() {
+        assert_eq!(config_width(br#"{}"#), Some(5));
+        assert_eq!(config_width(br#"{"maxNumberOfSlots":3}"#), Some(3));
+        assert_eq!(config_width(br#"{"maxNumberOfSlots":9}"#), Some(9));
+        for invalid in [
+            br#"{"maxNumberOfSlots":2}"#.as_slice(),
+            br#"{"maxNumberOfSlots":10}"#,
+            br#"{"maxNumberOfSlots":"9"}"#,
+        ] {
+            assert_eq!(config_width(invalid), None);
+        }
+        assert_eq!(width(&Compound::new()), Some(5));
+        assert_eq!(
+            width(&Compound::from([(BANK_SIZE.into(), Value::Byte(9))])),
+            Some(9)
+        );
+        assert_eq!(
+            width(&Compound::from([(BANK_SIZE.into(), Value::Byte(10))])),
+            None
+        );
+        let masks = (0..MAX_BANK)
+            .map(action_mask)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(masks.len(), MAX_BANK);
+    }
 
     #[test]
     fn interior_ice_anchor_resolves_the_exact_two_edges() {
