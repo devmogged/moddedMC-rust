@@ -1,6 +1,7 @@
 //! Create train tracks, graph geometry and persisted global railway state.
 mod bezier;
 pub(super) mod bogey;
+mod bogey_visuals;
 mod buffer;
 mod build_limits;
 mod carriage;
@@ -14,6 +15,7 @@ mod driving;
 mod fuel;
 mod graph;
 mod handcar_collision;
+mod impact;
 mod item;
 mod math;
 pub(crate) mod observer;

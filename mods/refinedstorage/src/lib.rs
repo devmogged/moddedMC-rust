@@ -13,6 +13,7 @@ mod detector;
 mod disk;
 mod disk_interface;
 mod energy;
+mod fluid_processing;
 mod fluid_storage;
 mod grid_preferences;
 mod grid_search;
@@ -152,6 +153,7 @@ const PROCESSING_CLEAR_INPUTS: u64 = 1340;
 const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
 const PROCESSING_ALTERNATIVES: u64 = 1343;
+const PROCESSING_SAMPLE_TYPE: u64 = 1344;
 const PROCESSING_ALTERNATIVE: u64 = 1350;
 const STONECUTTER_INPUT: u64 = 1400;
 const SMITHING_INPUT: u64 = 1401;
@@ -289,7 +291,7 @@ impl Session {
             && world.dimension_id() == Some(self.dimension.as_str())
             && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
             && if self.opened.wireless() {
-                wireless_access(api, world, player, self.site)
+                wireless_access(api, world, player, self.site, self.opened)
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
@@ -1184,32 +1186,47 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
     energy::usable(api, world, raw_graph(api, world, start)?, start)
 }
 
-fn wireless_reachable(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
-    if world.dimension_id() != Some(player.dimension())
-        || !current_block(api, world, root, Role::Controller)
-    {
-        return false;
+/// The released wireless items save a live network-device position, not the
+/// current Controller. Resolve its exact loaded graph at use and on every paid
+/// action, so a disconnected Grid cannot keep reaching a still-powered root.
+fn wireless_root(api: Runtime, world: World<'_>, player: &Player<'_>, anchor: Pos) -> Option<Pos> {
+    if world.dimension_id() != Some(player.dimension()) {
+        return None;
     }
-    let Ok(net) = graph(api, world, root) else {
-        return false;
-    };
-    if net.controller != root {
-        return false;
-    }
+    let snapshot = world.entity_snapshot(anchor)?;
+    // All registered Refined Storage network-node entities implement the
+    // released binding target. Standalone Portable Grids are not network nodes.
+    blocks::node(api.content, snapshot.state)?;
+    let net = raw_graph(api, world, anchor).ok()?;
+    let root = net.controller;
+    let net = energy::usable(api, world, net, root).ok()?;
     let position = player.position();
-    net.transmitters.into_iter().any(|at| {
-        wireless::load(world, at).is_some_and(|transmitter| {
-            wireless::in_range(
-                [position.x, position.y, position.z],
-                at,
-                transmitter.range(),
-            )
+    net.transmitters
+        .into_iter()
+        .any(|at| {
+            wireless::load(world, at).is_some_and(|transmitter| {
+                wireless::in_range(
+                    [position.x, position.y, position.z],
+                    at,
+                    transmitter.range(),
+                )
+            })
         })
-    })
+        .then_some(root)
 }
 
-fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
-    wireless_reachable(api, world, player, root)
+fn wireless_access(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    root: Pos,
+    opened: Opened,
+) -> bool {
+    opened
+        .remote()
+        .and_then(|(remote, _)| remote.anchor)
+        .and_then(|anchor| wireless_root(api, world, player, anchor))
+        == Some(root)
         && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
 /// Match each physical container at most once, even if two external storage
@@ -1376,7 +1393,7 @@ fn show_view(
         return false;
     };
     if !(if opened.wireless() {
-        wireless_access(api, world, player, site)
+        wireless_access(api, world, player, site, opened)
     } else {
         within_reach(player, dim, site)
     }) {
@@ -2182,11 +2199,11 @@ fn show_view(
                 });
             }
             for (index, pattern) in state.patterns.iter().enumerate() {
-                let Some(result) = pattern.result() else {
+                let Some((result, amount)) = pattern.result_resource() else {
                     continue;
                 };
-                let tasks = state.tasks_for(result);
-                slots[index] = result.with_count(result.count);
+                let tasks = state.tasks_for(&result);
+                slots[index] = result.icon(amount).map(|icon| icon.raw);
                 slots[18 + index] = indicator(if tasks > 0 {
                     "minecraft:clock"
                 } else {
@@ -2302,31 +2319,63 @@ fn show_view(
                     return false;
                 };
                 for (index, item) in editor.pattern.inputs.iter().enumerate() {
-                    slots[index] = item.as_ref().and_then(|item| {
-                        if editor.selected == Some(index) {
-                            decorated(item, None, &[], true)
-                        } else {
-                            Some(item.raw.clone())
-                        }
-                    });
+                    slots[index] = item
+                        .as_ref()
+                        .and_then(|item| item.icon(api))
+                        .and_then(|item| {
+                            if editor.selected == Some(index) {
+                                decorated(&item, None, &[], true)
+                            } else {
+                                Some(item.raw)
+                            }
+                        });
                     controls.push(Control {
                         slot: index as u8,
                         tag: PROCESSING_INPUT_SELECT + index as u64,
                     });
                 }
                 for (index, item) in editor.pattern.outputs.iter().enumerate() {
-                    slots[9 + index] = item.as_ref().map(|item| item.raw.clone());
+                    slots[9 + index] = item
+                        .as_ref()
+                        .and_then(|item| item.icon(api))
+                        .map(|item| item.raw);
                     controls.push(Control {
                         slot: (9 + index) as u8,
                         tag: PROCESSING_OUTPUT_SELECT + index as u64,
+                    });
+                }
+                if !alternatives_open {
+                    slots[44] = Stack::of(if editor.sample_fluid {
+                        "minecraft:water_bucket"
+                    } else {
+                        "minecraft:bucket"
+                    })
+                    .and_then(|icon| {
+                        decorated(
+                            &icon,
+                            Some(if editor.sample_fluid {
+                                "Sample fluid"
+                            } else {
+                                "Sample item"
+                            }),
+                            &[],
+                            false,
+                        )
+                    });
+                    controls.push(Control {
+                        slot: 44,
+                        tag: PROCESSING_SAMPLE_TYPE,
                     });
                 }
                 slots[46] = indicator("minecraft:barrier");
                 slots[47] = indicator("minecraft:barrier");
                 slots[48] = indicator("minecraft:crafting_table");
                 slots[49] = indicator("minecraft:name_tag");
-                if let Some(index) = editor.selected
-                    && let Some(input) = &editor.pattern.inputs[index]
+                if alternatives_open
+                    && let Some(index) = editor.selected
+                    && let Some(input) = editor.pattern.inputs[index]
+                        .as_ref()
+                        .and_then(processing::Sample::item)
                 {
                     let allowed = &editor.pattern.alternatives[index];
                     for (n, tag) in alternative_tags(api, input).iter().enumerate() {
@@ -2736,6 +2785,50 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    let held = if ctx.with_item && ctx.stack.count() > 0 {
+        ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
+    } else {
+        None
+    };
+    if let Some((opened, item)) = held.as_ref().and_then(|item| {
+        Opened::item(&item.id, wireless_energy::Remote::default()).map(|opened| (opened, item))
+    }) {
+        // Binding itself does not open storage or spend FE. Every later use
+        // still validates the live controller, range and all player permissions.
+        let Ok(_guard) = OPERATIONS.lock() else {
+            return BlockUseResult::Fail;
+        };
+        if !ctx
+            .world
+            .entity_snapshot(ctx.position)
+            .is_some_and(|view| view.state == ctx.state)
+        {
+            return BlockUseResult::Pass;
+        }
+        if item.count != 1 {
+            return BlockUseResult::Consume;
+        }
+        let Some(binding) = ctx
+            .world
+            .dimension_id()
+            .and_then(|dim| wireless::bind(dim, ctx.position))
+        else {
+            return BlockUseResult::Fail;
+        };
+        let Some(updated) = wireless_energy::rebind(&item.raw, &binding) else {
+            return BlockUseResult::Fail;
+        };
+        if !ctx.stack.write(&updated) {
+            return BlockUseResult::Fail;
+        }
+        let target = if definition.role == Role::Controller {
+            "Controller"
+        } else {
+            "network device"
+        };
+        ctx.action_bar(&format!("{} bound to this {target}", opened.label()));
+        return BlockUseResult::Success;
+    }
     if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
         return colors::recolor(api.content, api.stacks, definition, ctx)
             .unwrap_or(BlockUseResult::Pass);
@@ -2752,11 +2845,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let role = definition.role;
-    let held = if ctx.with_item && ctx.stack.count() > 0 {
-        ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
-    } else {
-        None
-    };
     let Ok(_guard) = OPERATIONS.lock() else {
         return BlockUseResult::Fail;
     };
@@ -3202,31 +3290,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Controller => {
-            if let Some(item) = held
-                && let Some(opened) = Opened::item(&item.id, wireless_energy::Remote::default())
-            {
-                if item.count != 1 {
-                    ctx.action_bar(&format!("Bind one {} at a time", opened.label()));
-                    return BlockUseResult::Success;
-                }
-                let Some(dim) = ctx.world.dimension_id() else {
-                    return BlockUseResult::Fail;
-                };
-                let Some(binding) = wireless::bind(dim, ctx.position) else {
-                    return BlockUseResult::Fail;
-                };
-                if ctx
-                    .stack
-                    .read()
-                    .and_then(|raw| wireless_energy::rebind(&raw, &binding))
-                    .is_some_and(|raw| ctx.stack.write(&raw))
-                {
-                    ctx.action_bar(&format!("{} bound to this Controller", opened.label()));
-                } else {
-                    ctx.action_bar(&format!("{} binding unavailable", opened.label()));
-                }
-                return BlockUseResult::Success;
-            }
             if !ctx.with_item || ctx.stack.count() == 0 {
                 if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                     ctx.action_bar("Controller network incomplete or conflicting");
@@ -3426,13 +3489,16 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     } else {
         40
     };
-    let remote = wireless_energy::Remote::new(slot);
+    let bound = ctx.stack.data().as_deref().and_then(wireless::bound);
+    let remote = wireless_energy::Remote::new(slot, bound.as_ref().map(|(_, at)| *at));
     let Some(opened) = Opened::item(ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
-    let root = match ctx.stack.data().as_deref().and_then(wireless::bound) {
+    let root = match bound {
         None => {
-            moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
+            moddedmc_api::info(
+                "refinedstorage: use the wireless item on a network device to bind it",
+            );
             None
         }
         Some((dimension, _))
@@ -3442,18 +3508,20 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
             None
         }
-        Some((_, root)) if !wireless_reachable(api, ctx.world, &player, root) => {
-            moddedmc_api::info(
-                "refinedstorage: controller unavailable or outside powered transmitter range",
-            );
-            None
-        }
-        Some((_, root)) => {
-            if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
-                player.action_bar("No permission to open this network device");
-                return ItemUseResult::Handled;
+        Some((_, anchor)) => {
+            let root = wireless_root(api, ctx.world, &player, anchor);
+            if let Some(root) = root {
+                if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
+                    player.action_bar("No permission to open this network device");
+                    return ItemUseResult::Handled;
+                }
+                Some(root)
+            } else {
+                moddedmc_api::info(
+                    "refinedstorage: controller unavailable or outside powered transmitter range",
+                );
+                None
             }
-            Some(root)
         }
     };
     let Some(before) = ctx.stack.read() else {
@@ -4263,6 +4331,13 @@ fn action(ctx: Action<'_>) {
                             true
                         })
                     }
+                    PROCESSING_SAMPLE_TYPE => {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            editor.sample_fluid = !editor.sample_fluid;
+                            Some(())
+                        })
+                        .is_some()
+                    }
                     PROCESSING_ALTERNATIVES => {
                         processing::update_editor(ctx.world, session.site, |editor| {
                             editor.select_next();
@@ -4275,8 +4350,8 @@ fn action(ctx: Action<'_>) {
                         .contains(&tag) =>
                     {
                         processing::update_editor(ctx.world, session.site, |editor| {
-                            let input = editor.pattern.inputs[editor.selected?].clone()?;
-                            let tag = alternative_tags(api, &input)
+                            let input = editor.pattern.inputs[editor.selected?].as_ref()?.item()?;
+                            let tag = alternative_tags(api, input)
                                 .into_iter()
                                 .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;
                             editor.toggle_alternative(&tag).then_some(())
@@ -4475,7 +4550,7 @@ fn action(ctx: Action<'_>) {
                 }
                 let index = (ctx.tag - AUTO_DEQUEUE) as usize;
                 if autocrafting::update(ctx.world, session.site, |state| {
-                    let result = state.patterns.get(index)?.result()?.clone();
+                    let (result, _) = state.patterns.get(index)?.result_resource()?;
                     state.cancel_newest(&result).then_some(())
                 })
                 .is_some()
@@ -4887,49 +4962,63 @@ impl Digital<'_> {
         }
         done
     }
-    fn stored(&self) -> Option<task::List<autocrafting::Item>> {
+    fn stored(&self) -> Option<task::List<autocrafting::Resource>> {
         let mut list = task::List::default();
         for target in storage_policy::targets(self.api, self.world, self.net, false)? {
             if target.policy.access == storage_policy::Access::Insert {
                 continue;
             }
             for record in target.records(self.world)? {
-                list.add(&autocrafting::Item(record.sample), record.count);
+                list.add(&autocrafting::Resource::Item(record.sample), record.count);
+            }
+            for record in target.fluid_records(self.world)? {
+                if target.policy.allows_fluid(&record.resource) {
+                    list.add(
+                        &autocrafting::Resource::Fluid(record.resource),
+                        record.amount,
+                    );
+                }
             }
         }
         Some(list)
     }
 }
 
-impl task::Storage<autocrafting::Item> for Digital<'_> {
-    fn extract(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
-        self.change(&resource.0, amount, false)
+impl task::Storage<autocrafting::Resource> for Digital<'_> {
+    fn extract(&mut self, resource: &autocrafting::Resource, amount: u64) -> u64 {
+        match resource {
+            autocrafting::Resource::Item(item) => self.change(item, amount, false),
+            autocrafting::Resource::Fluid(_) => 0,
+        }
     }
-    fn insert(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
-        self.change(&resource.0, amount, true)
+    fn insert(&mut self, resource: &autocrafting::Resource, amount: u64) -> u64 {
+        match resource {
+            autocrafting::Resource::Item(item) => self.change(item, amount, true),
+            autocrafting::Resource::Fluid(_) => 0,
+        }
     }
 }
 
 /// Crafting patterns have no external sinks.
 struct NoSinks;
 
-impl task::Sinks<autocrafting::Item> for NoSinks {
-    fn count(&mut self, _: &task::Layout<autocrafting::Item>) -> usize {
+impl task::Sinks<autocrafting::Resource> for NoSinks {
+    fn count(&mut self, _: &task::Layout<autocrafting::Resource>) -> usize {
         0
     }
     fn insert(
         &mut self,
-        _: &task::Layout<autocrafting::Item>,
+        _: &task::Layout<autocrafting::Resource>,
         _: usize,
-        _: &[(autocrafting::Item, u64)],
+        _: &[(autocrafting::Resource, u64)],
         _: bool,
     ) -> task::SinkResult {
         task::SinkResult::Skipped
     }
-    fn id(&mut self, _: &task::Layout<autocrafting::Item>, _: usize) -> u64 {
+    fn id(&mut self, _: &task::Layout<autocrafting::Resource>, _: usize) -> u64 {
         0
     }
-    fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
+    fn received(&mut self, _: &task::Layout<autocrafting::Resource>, _: u64) {}
 }
 
 /// The network's `PatternRepository`: every Autocrafter's patterns (crafting
@@ -4939,14 +5028,14 @@ impl task::Sinks<autocrafting::Item> for NoSinks {
 struct Patterns<'a> {
     api: Runtime,
     world: World<'a>,
-    layouts: Vec<task::Layout<autocrafting::Item>>,
+    layouts: Vec<task::Layout<autocrafting::Resource>>,
     providers: Vec<Pos>,
     /// Each provider's `getTickRate` and `getSteps`.
     speeds: Vec<(u64, u32)>,
 }
 
-impl task::Repository<autocrafting::Item> for Patterns<'_> {
-    fn by_output(&self, resource: &autocrafting::Item) -> Vec<usize> {
+impl task::Repository<autocrafting::Resource> for Patterns<'_> {
+    fn by_output(&self, resource: &autocrafting::Resource) -> Vec<usize> {
         (0..self.layouts.len())
             .filter(|&index| {
                 self.layouts[index]
@@ -4956,7 +5045,7 @@ impl task::Repository<autocrafting::Item> for Patterns<'_> {
             })
             .collect()
     }
-    fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Item> {
+    fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Resource> {
         &self.layouts[pattern]
     }
 }
@@ -4965,7 +5054,7 @@ impl Patterns<'_> {
     /// `AutocrafterBlockEntity.canStep` and `getSteps` for the pattern's
     /// provider: it steps every `getTickRate` ticks. The source counts each
     /// provider's own unsaved ticks; the server tick stands in for that count.
-    fn steps(&self, layout: &task::Layout<autocrafting::Item>, tick: u64) -> u32 {
+    fn steps(&self, layout: &task::Layout<autocrafting::Resource>, tick: u64) -> u32 {
         self.layouts
             .iter()
             .zip(&self.speeds)
@@ -4977,7 +5066,7 @@ impl Patterns<'_> {
                 },
             )
     }
-    fn sink(&self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> Option<Pos> {
+    fn sink(&self, layout: &task::Layout<autocrafting::Resource>, sink: usize) -> Option<Pos> {
         self.layouts
             .iter()
             .zip(&self.providers)
@@ -4992,8 +5081,8 @@ fn sink_id(site: Pos) -> u64 {
     (u64::from(site.x as u32) << 32) ^ (u64::from(site.y as u32) << 16) ^ u64::from(site.z as u32)
 }
 
-impl task::Sinks<autocrafting::Item> for Patterns<'_> {
-    fn count(&mut self, layout: &task::Layout<autocrafting::Item>) -> usize {
+impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
+    fn count(&mut self, layout: &task::Layout<autocrafting::Resource>) -> usize {
         self.layouts
             .iter()
             .filter(|candidate| *candidate == layout)
@@ -5003,9 +5092,9 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
     /// multi-stack transaction, so each stack is simulated on its own.
     fn insert(
         &mut self,
-        layout: &task::Layout<autocrafting::Item>,
+        layout: &task::Layout<autocrafting::Resource>,
         sink: usize,
-        resources: &[(autocrafting::Item, u64)],
+        resources: &[(autocrafting::Resource, u64)],
         simulate: bool,
     ) -> task::SinkResult {
         let Some(site) = self
@@ -5024,11 +5113,14 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
             return task::SinkResult::Locked;
         }
         let mut result = task::SinkResult::Accepted;
-        for (item, amount) in resources {
+        for (resource, amount) in resources {
+            let Some(item) = resource.item() else {
+                return task::SinkResult::Rejected;
+            };
             let mut left = *amount;
             while left > 0 {
                 let count = left.min(u64::from(STACK_CHUNK)) as u32;
-                let Some(stack) = item.0.with_count(count) else {
+                let Some(stack) = item.with_count(count) else {
                     return task::SinkResult::Rejected;
                 };
                 match container.insert_stacked(&stack, simulate) {
@@ -5052,14 +5144,14 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
         }
         result
     }
-    fn id(&mut self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> u64 {
+    fn id(&mut self, layout: &task::Layout<autocrafting::Resource>, sink: usize) -> u64 {
         self.sink(layout, sink).map_or(0, sink_id)
     }
     fn details(
         &mut self,
-        layout: &task::Layout<autocrafting::Item>,
+        layout: &task::Layout<autocrafting::Resource>,
         sink: usize,
-    ) -> Option<task::SinkDetails<autocrafting::Item>> {
+    ) -> Option<task::SinkDetails<autocrafting::Resource>> {
         let provider = self.sink(layout, sink)?;
         let (root, chain) =
             network::chain_status(|at| loaded_node(self.api, self.world, at), provider);
@@ -5078,10 +5170,10 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
         let stack = Stack::of(&self.api.content.block_item(state[0])?)?;
         Some(task::SinkDetails {
             name: autocrafter_name(self.api, self.world, root, chain),
-            stack: autocrafting::Item(stack),
+            stack: autocrafting::Resource::Item(stack),
         })
     }
-    fn received(&mut self, layout: &task::Layout<autocrafting::Item>, sink: u64) {
+    fn received(&mut self, layout: &task::Layout<autocrafting::Resource>, sink: u64) {
         let Some(site) = (0..self.count(layout))
             .filter_map(|index| self.sink(layout, index))
             .find(|site| sink_id(*site) == sink)
@@ -5204,9 +5296,16 @@ fn save_lock(world: World<'_>, site: Pos, state: &autocrafting::Autocrafter) {
     }
 }
 
-fn resource_list<'s>(stacks: impl Iterator<Item = &'s Stack>) -> Vec<(autocrafting::Item, u64)> {
+fn resource_list<'s>(
+    stacks: impl Iterator<Item = &'s Stack>,
+) -> Vec<(autocrafting::Resource, u64)> {
     stacks
-        .map(|stack| (autocrafting::Item(stack.clone()), u64::from(stack.count)))
+        .map(|stack| {
+            (
+                autocrafting::Resource::Item(stack.clone()),
+                u64::from(stack.count),
+            )
+        })
         .collect::<task::List<_>>()
         .entries()
         .to_vec()
@@ -5216,7 +5315,7 @@ fn pattern_layout(
     api: Runtime,
     world: World<'_>,
     pattern: &autocrafting::Installed,
-) -> Option<task::Layout<autocrafting::Item>> {
+) -> Option<task::Layout<autocrafting::Resource>> {
     match pattern {
         autocrafting::Installed::Crafting(pattern) => {
             let selected = selected_matching_recipe(api.crafting, world, &pattern.grid)?;
@@ -5241,11 +5340,11 @@ fn pattern_layout(
                         .get(index)?
                         .alternatives
                         .iter()
-                        .map(|id| Stack::of(id).map(autocrafting::Item))
+                        .map(|id| Stack::of(id).map(autocrafting::Resource::Item))
                         .collect::<Option<Vec<_>>>()?
                 } else {
                     // Special recipes have no placement ingredient metadata.
-                    vec![autocrafting::Item(slot.clone())]
+                    vec![autocrafting::Resource::Item(slot.clone())]
                 };
                 if inputs.is_empty() {
                     return None;
@@ -5259,24 +5358,51 @@ fn pattern_layout(
                 external: false,
             })
         }
-        autocrafting::Installed::Processing(pattern) => Some(task::Layout {
-            ingredients: (0..pattern.inputs.len())
-                .filter_map(|index| {
-                    let input = pattern.inputs[index].as_ref()?;
-                    Some(task::Ingredient {
-                        amount: u64::from(input.count),
-                        inputs: pattern
-                            .ingredient_inputs(index, api.tags)
-                            .into_iter()
-                            .map(autocrafting::Item)
-                            .collect(),
+        autocrafting::Installed::Processing(pattern) => {
+            let uses_fluid = pattern
+                .inputs
+                .iter()
+                .chain(&pattern.outputs)
+                .flatten()
+                .any(|sample| sample.item().is_none());
+            if uses_fluid
+                && !pattern
+                    .inputs
+                    .iter()
+                    .flatten()
+                    .any(|sample| matches!(sample, processing::Sample::Fluid { .. }))
+            {
+                return None;
+            }
+            Some(task::Layout {
+                ingredients: pattern
+                    .inputs
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, sample)| sample.as_ref().map(|sample| (index, sample)))
+                    .map(|(index, sample)| {
+                        let (key, amount) = sample.task_amount()?;
+                        let inputs = match key {
+                            autocrafting::Resource::Item(_) => pattern
+                                .ingredient_inputs(index, api.tags)
+                                .into_iter()
+                                .map(autocrafting::Resource::Item)
+                                .collect(),
+                            key @ autocrafting::Resource::Fluid(_) => vec![key],
+                        };
+                        Some(task::Ingredient { amount, inputs })
                     })
-                })
-                .collect(),
-            outputs: resource_list(pattern.outputs.iter().flatten()),
-            byproducts: Vec::new(),
-            external: true,
-        }),
+                    .collect::<Option<Vec<_>>>()?,
+                outputs: pattern
+                    .outputs
+                    .iter()
+                    .flatten()
+                    .map(processing::Sample::task_amount)
+                    .collect::<Option<Vec<_>>>()?,
+                byproducts: Vec::new(),
+                external: true,
+            })
+        }
         // `PatternResolver` resolves both against the current recipes each time.
         autocrafting::Installed::Stonecutter(pattern) => {
             stonecutter_results(api, world, &pattern.input)?
@@ -5303,13 +5429,13 @@ fn pattern_layout(
 fn single_layout<const N: usize>(
     inputs: [&Stack; N],
     output: &Stack,
-) -> task::Layout<autocrafting::Item> {
+) -> task::Layout<autocrafting::Resource> {
     task::Layout {
         ingredients: inputs
             .into_iter()
             .map(|input| task::Ingredient {
                 amount: 1,
-                inputs: vec![autocrafting::Item(input.clone())],
+                inputs: vec![autocrafting::Resource::Item(input.clone())],
             })
             .collect(),
         outputs: resource_list(std::iter::once(output)),
@@ -5360,7 +5486,9 @@ fn pattern_type_button(
 /// Grid catalogue entries per page; the Pattern Grid's editors other than
 /// crafting take the top two rows.
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
-    if pattern_type != special::PatternType::Crafting {
+    if pattern_type == special::PatternType::Processing {
+        26
+    } else if pattern_type != special::PatternType::Crafting {
         27
     } else if role == Role::CraftingGrid {
         34
@@ -5430,8 +5558,10 @@ fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
     let mut outputs: Vec<Stack> = Vec::new();
     for layout in patterns(api, world, net, true).layouts {
         for (item, _) in layout.outputs {
-            if !outputs.iter().any(|output| output.same_item(&item.0)) {
-                outputs.push(item.0);
+            if let autocrafting::Resource::Item(item) = item
+                && !outputs.iter().any(|output| output.same_item(&item))
+            {
+                outputs.push(item);
             }
         }
     }
@@ -5494,7 +5624,7 @@ fn network_insert_debit(
     let Some(targets) = storage_policy::targets(api, world, net, true) else {
         return (0, 0);
     };
-    let key = autocrafting::Item(item.clone());
+    let key = autocrafting::Resource::Item(item.clone());
     let mut stored = 0;
     let mut voided = 0;
     'transfer: {
@@ -5548,7 +5678,7 @@ fn network_insert_debit(
 fn claim_outputs(
     world: World<'_>,
     net: &Network,
-    key: &autocrafting::Item,
+    key: &autocrafting::Resource,
     mut remaining: u32,
     mut commit: impl FnMut(Pos, moddedmc_api::content::EntitySnapshot, Vec<u8>, u32) -> bool,
 ) -> bool {
@@ -5579,7 +5709,7 @@ fn claim_outputs(
     true
 }
 
-fn notify_inserted(world: World<'_>, net: &Network, key: &autocrafting::Item, stored: u32) {
+fn notify_inserted(world: World<'_>, net: &Network, key: &autocrafting::Resource, stored: u32) {
     // Root output notifications acknowledge only items already in storage.
     // This is task bookkeeping, not another transfer of ownership.
     if stored > 0
@@ -5600,7 +5730,7 @@ fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
         return 0;
     };
     let mut waiting = waiting_tasks(world, net);
-    let key = autocrafting::Item(item.clone());
+    let key = autocrafting::Resource::Item(item.clone());
     let claimed = waiting.as_mut().map_or(0, |waiting| {
         waiting.notify(&key, u64::from(item.count), |task, item, left| {
             task.before_insert(item, left)
@@ -5693,9 +5823,9 @@ fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
 impl Waiting {
     fn notify(
         &mut self,
-        item: &autocrafting::Item,
+        item: &autocrafting::Resource,
         amount: u64,
-        claim: impl Fn(&mut task::Task<autocrafting::Item>, &autocrafting::Item, u64) -> u64,
+        claim: impl Fn(&mut task::Task<autocrafting::Resource>, &autocrafting::Resource, u64) -> u64,
     ) -> u64 {
         let mut claimed = 0;
         for (state, changed) in self.states.iter_mut().zip(&mut self.changed) {
@@ -5755,7 +5885,7 @@ impl transfer::Slots for Intercepting<'_, '_> {
         let Some(stack) = Stack::parse(expected) else {
             return 0;
         };
-        let item = autocrafting::Item(stack);
+        let item = autocrafting::Resource::Item(stack.clone());
         let mut intercepted = 0;
         if let Some(container) = self
             .api
@@ -5766,7 +5896,7 @@ impl transfer::Slots for Intercepting<'_, '_> {
             let available = container
                 .extract(slot, amount, true)
                 .and_then(|taken| Stack::parse(&taken))
-                .filter(|taken| taken.same_item(&item.0))
+                .filter(|taken| taken.same_item(&stack))
                 .map_or(0, |taken| taken.count);
             let claimed = self
                 .waiting
@@ -5818,8 +5948,8 @@ fn request_autocraft(
     let pattern = autocrafting::load(world, site)
         .and_then(|state| state.patterns.get(index).cloned())
         .ok_or(unavailable)?;
-    let result = pattern.result().ok_or(unavailable)?;
-    request::start(api, world, site, result, u64::from(result.count))
+    let (result, amount) = pattern.result_resource().ok_or(unavailable)?;
+    request::start_resource(api, world, site, result, amount)
 }
 
 /// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
@@ -5836,20 +5966,25 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
+    let has_fluid = tasks.iter().any(fluid_processing::uses_fluid);
     // Sinks are needed to send an iteration or to report a received one.
-    let sends = tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
-        matches!(&pattern.progress, task::Progress::External(external)
+    let sends = tasks
+        .iter()
+        .filter(|task| !fluid_processing::uses_fluid(task))
+        .flat_map(|task| &task.patterns)
+        .any(|pattern| {
+            matches!(&pattern.progress, task::Progress::External(external)
             if external.iterations_to_send > 0 || external.intercepted_iteration)
-    });
+        });
     let mut machines = sends.then(|| patterns(api, world, net, false));
     let mut none = NoSinks;
-    let sinks: &mut dyn task::Sinks<autocrafting::Item> = match machines.as_mut() {
+    let sinks: &mut dyn task::Sinks<autocrafting::Resource> = match machines.as_mut() {
         Some(machines) => machines,
         None => &mut none,
     };
     let tick = moddedmc_api::tick_count();
     let mut providers = None;
-    let mut steps = |layout: &task::Layout<autocrafting::Item>| {
+    let mut steps = |layout: &task::Layout<autocrafting::Resource>| {
         // Every `getTickRate` is even, so odd ticks never step.
         if !tick.is_multiple_of(2) {
             return 0;
@@ -5860,7 +5995,9 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     };
     let mut changed = false;
     for task in &mut tasks {
-        changed |= task.step(&mut storage, sinks, &mut steps);
+        if !fluid_processing::uses_fluid(task) {
+            changed |= task.step(&mut storage, sinks, &mut steps);
+        }
     }
     let before = tasks.len();
     tasks.retain(|task| task.state != task::TaskState::Completed);
@@ -5872,6 +6009,10 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
         .is_none()
     {
         moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
+        return;
+    }
+    if has_fluid {
+        fluid_processing::tick(api, world, site, net, &mut steps);
     }
 }
 
@@ -6219,7 +6360,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
                     {
                         waiting.notify(
-                            &autocrafting::Item(item),
+                            &autocrafting::Resource::Item(item),
                             u64::from(amount),
                             |task, item, left| task.after_insert(item, left),
                         );
@@ -6242,7 +6383,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             };
             if !moved {
-                mixed_fluid::import(api, world, attached, &digital, &policy);
+                mixed_fluid::import(api, world, net, attached, &digital, &policy);
             }
         } else {
             let index = policy.index;

@@ -83,6 +83,33 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 }
 
 impl Interface {
+    /// Fabric's external sink inserts every input in one transaction. Work
+    /// on a single shared item/fluid stock image; a rejected input discards it.
+    pub(crate) fn plan_processing_batch(
+        raw: &[u8],
+        resources: &[(crate::autocrafting::Resource, u64)],
+    ) -> Option<Vec<u8>> {
+        let mut state = Self::from_nbt(raw)?;
+        if resources.is_empty() {
+            return None;
+        }
+        for (resource, amount) in resources {
+            let amount = u32::try_from(*amount).ok().filter(|amount| *amount > 0)?;
+            let accepted = match resource {
+                crate::autocrafting::Resource::Item(item) => {
+                    state.insert_items(None, item, amount)?
+                }
+                crate::autocrafting::Resource::Fluid(fluid) => {
+                    state.move_fluid(fluid, amount, true)
+                }
+            };
+            if accepted != amount {
+                return None;
+            }
+        }
+        state.replacement(raw)
+    }
+
     fn insert(&mut self, only: Option<u32>, raw: &[u8]) -> Option<u32> {
         let stack = Stack::parse(raw)?;
         self.insert_items(only, &stack, stack.count)

@@ -1,0 +1,154 @@
+# Stock Survival: a paid arrival resumes the Depot ticket at its saved second named destination and signals success.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock -5 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock -4 151 1 minecraft:redstone_wire
+cmd setblock 6 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 7 151 1 minecraft:redstone_wire
+tick 6
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:track_station 3
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-2.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 1
+expect Track Station targets -3 151 0 Connected
+cmd setblock 1 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 2 151 1 minecraft:redstone_wire
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+tick 8
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+# Name the forward station using the same real wrench dialog as a player.
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Far Depot"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station -6 151 1
+expect ^Far Depot targets
+
+# The native counterpart authors and reclaims a real paid ticket from an active
+# stop. The stock case uses a saved named ticket: "Served Ore" is already
+# serviced and no longer exists, while "Far Depot" is waiting for the train.
+cmd item replace entity TestClient hotbar.1 with create:schedule[minecraft:custom_data={StockDepotCursor:75,"moddedmc:data":[B;10b,0b,0b,4b,0b,5b,110b,111b,110b,99b,101b,0b,0b,0b,0b,0b,0b,0b,77b,8b,0b,14b,115b,116b,97b,116b,105b,111b,110b,95b,102b,105b,108b,116b,101b,114b,0b,10b,83b,101b,114b,118b,101b,100b,32b,79b,114b,101b,9b,0b,17b,102b,111b,108b,108b,111b,119b,105b,110b,103b,95b,102b,105b,108b,116b,101b,114b,115b,8b,0b,0b,0b,1b,0b,9b,70b,97b,114b,32b,68b,101b,112b,111b,116b,1b,0b,12b,99b,121b,99b,108b,101b,95b,99b,104b,111b,105b,99b,101b,0b,4b,0b,14b,115b,97b,118b,101b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,0b,0b,0b,0b,0b,0b,0b,1b,0b]}]
+client hotbar_select {"slot":1}
+cmd tp TestClient 0.5 153.5 1.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 0.5 151 3.5
+tick 40
+cmd station 0 151 1
+expect Auto Schedule ready$
+cmd execute unless data entity TestClient Inventory[{Slot:1b,id:"create:schedule"}] unless entity @e[type=minecraft:item,x=0.5,y=151.8125,z=1.5,distance=..2,nbt={Item:{id:"create:schedule"}}] if entity @a[name=TestClient,advancements={create:conductor=false}]
+expect ^Test passed
+client assert_particle {"id":"minecraft:happy_villager","count":0}
+client assert_particle {"id":"minecraft:end_rod","count":0}
+
+# Pay an unrelated normal trip to the middle. Only the Depot copy can send
+# the train onwards, and only the actual arriving installation gives effects.
+cmd item replace entity TestClient hotbar.1 with create:schedule[minecraft:custom_data={StockDepotPrior:76}]
+client look_at {"pos":[0.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":12}
+client look_at {"pos":[0.5,152,1.5]}
+client-step 180 assert_sound {"id":"create:confirm","since_tick":0}
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+client assert_particle {"id":"minecraft:end_rod","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={create:conductor=true}]
+expect ^Test passed
+client screenshot {"name":"station-depot-confirmation"}
+tick 160
+cmd station -6 151 1
+expect ^Far Depot targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=15] if block 2 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 40
+cmd station -6 151 1
+expect ^Far Depot targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 0 151 1
+expect Auto Schedule ready$
+cmd execute if entity @a[name=TestClient,advancements={create:conductor=true}]
+expect ^Test passed
+client camera {"pos":[-4.5,151,3.5],"yaw":180,"pitch":26}
+client look_at {"pos":[-4.5,151.03,1.5]}
+client screenshot {"name":"resumed-train-docked-at-saved-destination"}
+client hotbar_select {"slot":1}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{StockDepotCursor:75,"moddedmc:data":[B;10b,0b,0b,4b,0b,5b,110b,111b,110b,99b,101b,0b,0b,0b,0b,0b,0b,0b,77b,8b,0b,14b,115b,116b,97b,116b,105b,111b,110b,95b,102b,105b,108b,116b,101b,114b,0b,10b,83b,101b,114b,118b,101b,100b,32b,79b,114b,101b,9b,0b,17b,102b,111b,108b,108b,111b,119b,105b,110b,103b,95b,102b,105b,108b,116b,101b,114b,115b,8b,0b,0b,0b,1b,0b,9b,70b,97b,114b,32b,68b,101b,112b,111b,116b,1b,0b,12b,99b,121b,99b,108b,101b,95b,99b,104b,111b,105b,99b,101b,0b,4b,0b,14b,115b,97b,118b,101b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,0b,0b,0b,0b,0b,0b,0b,1b,0b]}}}] unless data entity TestClient Inventory[{id:"create:schedule",components:{"minecraft:custom_data":{StockDepotPrior:76}}}]
+expect ^Test passed$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

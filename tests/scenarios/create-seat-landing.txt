@@ -1,0 +1,26 @@
+# Create SeatBlock: cases that do not board rebound, and fall distance is halved first.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 8 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5
+wait 3
+cmd fill 2446 100 2445 2458 111 2454 minecraft:air
+cmd fill 2446 100 2445 2458 100 2454 minecraft:stone
+cmd setblock 2449 101 2449 create:red_seat
+cmd setblock 2453 101 2449 create:blue_seat
+cmd summon minecraft:item 2449.5 109 2449.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Tags:["create_seat_rebound"]}
+await-cmd 6 following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=create_seat_rebound,limit=1] Motion[1]
+cmd summon minecraft:pig 2453.5 107 2449.5 {PersistenceRequired:1b,Tags:["create_seat_cushion"]}
+await-cmd 10 \bcreate_seat_cushion_boards$ && execute as @e[tag=create_seat_cushion,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say create_seat_cushion_boards
+await-cmd 6 following entity data: 10f$ && data get entity @e[tag=create_seat_cushion,limit=1] Health
+# An otherwise matched fall onto a normal bottom slab must actually hurt.
+cmd setblock 2456 101 2449 minecraft:stone_slab[type=bottom,waterlogged=false]
+cmd summon minecraft:pig 2456.5 107 2449.5 {PersistenceRequired:1b,Tags:["create_seat_plain_control"]}
+await-cmd 8 following entity data: [3-9](\.0+)?f$ && data get entity @e[tag=create_seat_plain_control,limit=1] Health
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

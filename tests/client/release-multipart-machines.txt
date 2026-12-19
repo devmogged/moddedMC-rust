@@ -1,0 +1,101 @@
+# Exact blockstate layers, not a replacement cube/old base-only model.
+seed 4051
+area -10 143 -10 12 157 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -10 150 -10 12 157 12 minecraft:air
+cmd fill -10 149 -10 12 149 12 minecraft:smooth_stone
+cmd setblock -6 150 2 minecraft:stone
+cmd setblock -4 150 2 createaddition:connector[facing=east,mode=push,variant=girder,rotation=none]
+cmd setblock -3 150 2 minecraft:stone
+cmd setblock -1 151 2 createaddition:large_connector[facing=up,mode=none,variant=girder,rotation=none]
+cmd setblock -1 152 2 minecraft:stone
+cmd setblock 1 150 2 createaddition:small_light_connector[facing=north,mode=pull,variant=girder,powered=false,rotation=none]
+cmd setblock 1 150 1 minecraft:stone
+cmd setblock 3 150 2 createaddition:large_connector[facing=up,mode=passive,variant=default,rotation=none]
+cmd setblock 3 151 2 minecraft:stone
+cmd setblock 5 150 2 createaddition:large_connector[facing=up,mode=passive,variant=girder,rotation=none]
+cmd setblock 5 151 2 minecraft:stone
+cmd setblock -3 150 5 create:encased_fluid_pipe[down=false,up=false,north=true,south=true,west=false,east=false]
+cmd setblock -1 150 5 create:encased_fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false]
+cmd setblock 2 150 5 create_new_age:heat_pipe
+cmd setblock 3 150 5 create_new_age:heat_pipe
+cmd setblock 6 150 5 create_new_age:heat_pipe
+cmd setblock 8 150 8 create_new_age:heat_pump[facing=down,down=false,up=false,north=false,south=false,west=false,east=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 150 -2.5
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":9}
+client wait_chunks
+# The frozen host needs to tick the overlay tracker after the player's camera settles.
+tick 10
+client assert_item_displays {"pos":[-4,150,2],"model":"createaddition:moddedmc/multipart/connector","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=-3.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[21]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=-3.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[23]
+expect following entity data: 1b$
+client assert_item_displays {"pos":[-1,151,2],"model":"createaddition:moddedmc/multipart/large_connector","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=151.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[4]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=151.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[7]
+expect following entity data: 1b$
+client assert_item_displays {"pos":[1,150,2],"model":"createaddition:moddedmc/multipart/small_light_connector","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=1.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[18]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=1.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[20]
+expect following entity data: 1b$
+# Native passive is not a release mode. Even a girder match must keep the exact legacy model.
+client assert_item_displays {"pos":[3,150,2],"model":"createaddition:moddedmc/multipart/large_connector/fallback_6","count":1}
+cmd execute unless data entity @e[type=minecraft:item_display,x=3.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect ^Test passed
+client assert_item_displays {"pos":[5,150,2],"model":"createaddition:moddedmc/multipart/large_connector/fallback_6","count":1}
+cmd execute unless data entity @e[type=minecraft:item_display,x=5.5,y=150.5,z=2.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect ^Test passed
+client screenshot {"name":"released-connector-layers","hide_hud":true}
+cmd execute if block -3 150 5 create:encased_fluid_pipe[north=true,south=true] if block -1 150 5 create:encased_fluid_pipe[down=true,up=true]
+expect Test passed
+client assert_item_displays {"pos":[-3,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
+client assert_item_displays {"pos":[-1,150,5],"model":"create:moddedmc/multipart/encased_fluid_pipe","count":1}
+# In 6.0.10, layer 0 is the down=false flat face and layer 6 down=true.
+# Both rotate around X by -90 degrees; a copper fallback has no layer flags.
+cmd data get entity @e[type=minecraft:item_display,x=-2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=-2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=-0.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 1b$
+client assert_item_displays {"pos":[2,150,5],"model":"create_new_age:moddedmc/multipart/heat_pipe","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[5]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=2.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 0b$
+client assert_item_displays {"pos":[3,150,5],"model":"create_new_age:moddedmc/multipart/heat_pipe","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=3.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=3.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[5]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=3.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 1b$
+client assert_item_displays {"pos":[6,150,5],"model":"create_new_age:moddedmc/multipart/heat_pipe","count":1}
+cmd data get entity @e[type=minecraft:item_display,x=6.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+cmd data get entity @e[type=minecraft:item_display,x=6.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[5]
+expect following entity data: 0b$
+cmd data get entity @e[type=minecraft:item_display,x=6.5,y=150.5,z=5.5,distance=..1,sort=nearest,limit=1] item.components."minecraft:custom_model_data".flags[6]
+expect following entity data: 0b$
+client assert_model {"pos":[8,150,8],"expected":"create_new_age:block/heat_pump/native_0"}
+cmd tp TestClient 1.5 150 10.5 180 18
+client camera {"pos":[1.5,150,10.5],"yaw":180,"pitch":18}
+client screenshot {"name":"released-pipe-layers","hide_hud":true}
+client assert_no_render_errors
+stop

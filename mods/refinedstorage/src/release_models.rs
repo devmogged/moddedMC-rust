@@ -229,3 +229,43 @@ pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum EnergyType {
+    Off,
+    NearlyOff,
+    NearlyOn,
+    On,
+}
+
+impl EnergyType {
+    pub(crate) const ALL: [Self; 4] = [Self::Off, Self::NearlyOff, Self::NearlyOn, Self::On];
+
+    pub(crate) const fn property(self) -> &'static str {
+        match self {
+            Self::Off => "energy_type=off",
+            Self::NearlyOff => "energy_type=nearly_off",
+            Self::NearlyOn => "energy_type=nearly_on",
+            Self::On => "energy_type=on",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum State {
+    Inactive,
+    Error,
+    Active,
+}
+
+impl State {
+    pub(crate) const ALL: [Self; 3] = [Self::Inactive, Self::Error, Self::Active];
+
+    pub(crate) const fn property(self) -> &'static str {
+        match self {
+            Self::Inactive => "state=inactive",
+            Self::Error => "state=error",
+            Self::Active => "state=active",
+        }
+    }
+}

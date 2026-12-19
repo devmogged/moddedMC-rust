@@ -11,12 +11,14 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::CatalogueView,
     content::{self, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult, World},
     entities::Entity,
     interaction::{
         self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
     },
     inventory_menu::{Action, Control},
+    multi_entity_cas::Participant,
     player_transactions::{BlockEntityEdit, SlotEdit},
     services::stationary_energy::{RECEIVE, StoreQuote, settlement},
 };
@@ -33,13 +35,12 @@ use crate::{
     player_storage, release_catalog,
     settings::Compound,
     storage_policy::Redstone,
+    wireless_energy::portable_energy,
     within_reach,
 };
 
 pub(crate) const NORMAL: &str = "refinedstorage:portable_grid";
 const CREATIVE: &str = "refinedstorage:creative_portable_grid";
-const CAPACITY: i64 = 1000;
-const ENERGY_COST: i64 = 5;
 const CONTENTS: &str = "minecraft:block_entity_data";
 const DISK: u64 = 8500;
 const DEPOSIT: u64 = 8501;
@@ -72,11 +73,7 @@ impl State {
             }
             _ => return None,
         };
-        let energy = match root.get("stored") {
-            None => 0,
-            Some(Value::Long(stored)) if *stored >= 0 => (*stored).min(CAPACITY),
-            _ => return None,
-        };
+        let energy = stored_energy(root, portable_energy().capacity)?;
         let redstone = match root.get("rm") {
             None => Redstone::Ignore,
             Some(Value::Int(mode)) => Redstone::from_id(i8::try_from(*mode).ok()?)?,
@@ -109,9 +106,9 @@ impl State {
             && signal.is_none_or(|signal| self.redstone.active(signal))
     }
 
-    fn spend(&mut self, creative: bool) {
+    fn spend(&mut self, creative: bool, cost: i64) {
         if !creative {
-            self.energy = self.energy.saturating_sub(ENERGY_COST).max(0);
+            self.energy = self.energy.saturating_sub(cost).max(0);
         }
     }
 
@@ -121,23 +118,67 @@ impl State {
     }
 }
 
-fn item_root(stack: &Stack) -> Option<Compound> {
-    if !is_item(&stack.id) || stack.count != 1 {
-        return None;
+fn stored_energy(root: &Compound, capacity: i64) -> Option<i64> {
+    match root.get("stored") {
+        None => Some(0),
+        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(capacity)),
+        _ => None,
     }
-    match stack.key.get("components") {
-        None => Some(Compound::new()),
+}
+
+fn item_data<'a>(item: &'a Compound, id: &str) -> Option<Option<&'a Compound>> {
+    match item.get("components") {
+        None => Some(None),
         Some(Value::Compound(components)) => match components.get(CONTENTS) {
-            None => Some(Compound::new()),
-            Some(Value::Compound(data))
-                if data.get("id") == Some(&Value::String(stack.id.clone())) =>
-            {
-                Some(data.clone())
+            None => Some(None),
+            Some(Value::Compound(data)) if matches!(data.get("id"), Some(Value::String(known)) if known == id) => {
+                Some(Some(data))
             }
             _ => None,
         },
         _ => None,
     }
+}
+
+fn item_root(stack: &Stack) -> Option<Compound> {
+    if !is_item(&stack.id) || stack.count != 1 {
+        return None;
+    }
+    Some(
+        item_data(&stack.key, &stack.id)?
+            .cloned()
+            .unwrap_or_default(),
+    )
+}
+
+pub(crate) fn item_energy(item: &Compound, capacity: i64) -> Option<i64> {
+    if !matches!(item.get("id"), Some(Value::String(id)) if id == NORMAL)
+        || item.get("count") != Some(&Value::Int(1))
+    {
+        return None;
+    }
+    item_data(item, NORMAL)?.map_or(Some(0), |data| stored_energy(data, capacity))
+}
+
+pub(crate) fn set_item_energy(item: &mut Compound, stored: i64) -> Option<()> {
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = components.entry(CONTENTS.into()).or_insert_with(|| {
+        Value::Compound(Compound::from([(
+            "id".into(),
+            Value::String(NORMAL.into()),
+        )]))
+    }) else {
+        return None;
+    };
+    // Energy-only adapters never reserialize the contained disk or rewrite
+    // unrelated portable flags. The existing item payload owns its contents.
+    data.insert("stored".into(), Value::Long(stored));
+    Some(())
 }
 
 fn item_with_state(stack: &Stack, state: &State) -> Option<Vec<u8>> {
@@ -155,6 +196,15 @@ fn item_with_state(stack: &Stack, state: &State) -> Option<Vec<u8>> {
     components.insert(CONTENTS.into(), Value::Compound(root));
     let bytes = fastnbt::to_bytes(&item).ok()?;
     (bytes.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(bytes)
+}
+
+fn block_replacement(api: Runtime, snapshot: &EntitySnapshot, state: &State) -> Option<Vec<u8>> {
+    let mut root = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    state.write(&mut root)?;
+    if state.disk.is_some() {
+        item_with_state(&Stack::of(block_id(api, snapshot.state)?)?, state)?;
+    }
+    fastnbt::to_bytes(&root).ok()
 }
 
 #[derive(Clone)]
@@ -235,12 +285,7 @@ impl Carrier {
     ) -> Option<Self> {
         match self {
             Self::Block { site, snapshot } => {
-                let mut root = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-                state.write(&mut root)?;
-                if state.disk.is_some() {
-                    item_with_state(&Stack::of(block_id(api, snapshot.state)?)?, state)?;
-                }
-                let bytes = fastnbt::to_bytes(&root).ok()?;
+                let bytes = block_replacement(api, snapshot, state)?;
                 let applied = if edits.is_empty() {
                     world.compare_entity(*site, snapshot, &bytes)
                 } else {
@@ -324,6 +369,10 @@ fn show(
 }
 
 impl Grid {
+    pub(crate) fn placed_at(&self, site: Pos) -> bool {
+        matches!(self.carrier, Carrier::Block { site: open, .. } if open == site)
+    }
+
     pub fn valid(
         &self,
         api: Runtime,
@@ -435,7 +484,11 @@ impl Grid {
         layout.title = if creative {
             "Creative Portable Grid".to_owned()
         } else {
-            format!("Portable Grid - {} / {CAPACITY} FE", state.energy)
+            format!(
+                "Portable Grid - {} / {} FE",
+                state.energy,
+                portable_energy().capacity
+            )
         };
         Some(layout)
     }
@@ -454,6 +507,12 @@ impl Grid {
         shown: &Page,
     ) -> Option<()> {
         let world = ctx.world;
+        let cursor = if !self.deposit && ctx.tag >= CONTENT {
+            api.cursor
+                .get(&ctx.player, api.matrix_kind, ctx.inventory)?
+        } else {
+            Vec::new()
+        };
         let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let mut deposit = self.deposit;
@@ -504,7 +563,7 @@ impl Grid {
                                 now_millis(),
                             );
                             state.disk_changed(&disk)?;
-                            state.spend(carrier.creative(api));
+                            state.spend(carrier.creative(api), portable_energy().insert);
                             let empty = Stack::of("minecraft:bucket")?;
                             let next = carrier.save(
                                 api,
@@ -533,7 +592,7 @@ impl Grid {
                         }
                         disk.track(stack, ctx.player.name(), now_millis());
                         state.disk_changed(&disk)?;
-                        state.spend(carrier.creative(api));
+                        state.spend(carrier.creative(api), portable_energy().insert);
                     }
                     let replacement = if amount == stack.count {
                         Vec::new()
@@ -556,18 +615,109 @@ impl Grid {
                     if !state.active(carrier.creative(api), carrier.signal(world)) {
                         return None;
                     }
+                    if !ctx.quick_move
+                        && let Carrier::Block { site, snapshot } = &carrier
+                    {
+                        let carrier = withdraw_to_cursor(
+                            api,
+                            ctx,
+                            (*site, snapshot),
+                            state,
+                            (item, *count),
+                            &cursor,
+                        )?;
+                        // Reopening the menu returns the just-paid cursor to
+                        // inventory. Refill the current view without replacing it.
+                        return catalogue::redraw_portable(
+                            api,
+                            ctx,
+                            Grid {
+                                carrier,
+                                deposit: false,
+                                entries: Vec::new(),
+                            },
+                        );
+                    }
+                    // Held item and Shift still use the existing inventory path.
+                    if !cursor.is_empty() {
+                        return None;
+                    }
                     let limit = api.stacks.info(&item.raw)?.max_count;
                     let amount = (*count).min(u64::from(limit)) as u32;
                     let item = item.with_count(amount).as_deref().and_then(Stack::parse)?;
                     deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
                 Entry::Fluid(record) => {
+                    if ctx.quick_move || !cursor.is_empty() {
+                        return None;
+                    }
                     withdraw_bucket(api, world, entity, &carrier, state, &record.resource)?
                 }
             },
         };
         show(api, world, &ctx.player, next, deposit, page, &shown.query)
     }
+}
+
+/// Only an exact, matching cursor can accept the placed Grid's ordinary
+/// payout. The held Grid stays on its existing physical-slot transaction.
+fn withdraw_to_cursor(
+    api: Runtime,
+    ctx: &Action<'_>,
+    (site, before): (Pos, &EntitySnapshot),
+    mut state: State,
+    (sample, shown): (&Stack, u64),
+    cursor: &[u8],
+) -> Option<Carrier> {
+    let max = api.stacks.info(&sample.raw)?.max_count;
+    let space = if cursor.is_empty() {
+        max
+    } else {
+        let held = Stack::parse(cursor)?;
+        if !held.same_item(sample) {
+            return None;
+        }
+        max.saturating_sub(held.count)
+    };
+    let amount = shown.min(u64::from(space)) as u32;
+    if amount == 0 {
+        return None;
+    }
+    let result = sample.with_count(amount)?;
+    let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+    if disk.withdraw(sample, amount) != amount {
+        return None;
+    }
+    disk.track(sample, ctx.player.name(), now_millis());
+    state.disk_changed(&disk)?;
+    state.spend(
+        block_id(api, before.state) == Some(CREATIVE),
+        portable_energy().extract,
+    );
+    let bytes = block_replacement(api, before, &state)?;
+    let committed = api.result_transfer.withdraw_result(
+        ctx.world,
+        CatalogueView {
+            player: &ctx.player,
+            menu: (api.matrix_kind, ctx.inventory),
+            cursor,
+        },
+        Participant {
+            position: site,
+            expected: before,
+            replacement: &bytes,
+        },
+        &result,
+        false,
+        &[],
+    );
+    committed.then_some(())?;
+    let snapshot = ctx.world.entity_snapshot(site)?;
+    refresh(api, ctx.world, site, &snapshot, &state);
+    Some(Carrier::Block {
+        site,
+        snapshot: ctx.world.entity_snapshot(site)?,
+    })
 }
 
 fn deliver(
@@ -598,7 +748,7 @@ fn deliver(
         }
         disk.track(item, entity.as_player()?.name(), now_millis());
         state.disk_changed(&disk)?;
-        state.spend(carrier.creative(api));
+        state.spend(carrier.creative(api), portable_energy().extract);
     }
     let edits = plan
         .iter()
@@ -646,7 +796,7 @@ fn withdraw_bucket(
         now_millis(),
     );
     state.disk_changed(&disk)?;
-    state.spend(carrier.creative(api));
+    state.spend(carrier.creative(api), portable_energy().extract);
     if empty.count == 1 {
         return carrier.save(
             api,
@@ -682,7 +832,7 @@ fn open(api: Runtime, world: World<'_>, entity: Entity<'_>, carrier: Carrier) ->
     let player = entity.as_player()?;
     let mut state = carrier.state()?;
     let carrier = if !carrier.creative(api) && state.energy > 0 {
-        state.spend(false);
+        state.spend(false, portable_energy().open);
         carrier.save(api, world, entity, &state, Vec::new())?
     } else {
         carrier
@@ -695,6 +845,10 @@ pub(crate) fn use_block(api: Runtime, ctx: &UseBlock<'_>) -> Option<BlockUseResu
     let entity = ctx.player?;
     if ctx.with_item && ctx.sneaking {
         return None;
+    }
+    let player = entity.as_player()?;
+    if catalogue::placed_portable_open(api, ctx.world, &player, ctx.position) {
+        return Some(BlockUseResult::Success);
     }
     let snapshot = ctx.world.entity_snapshot(ctx.position)?;
     open(
@@ -734,7 +888,7 @@ fn open_item(
     let player = entity.as_player()?;
     let mut state = State::read(&item_root(&stack)?)?;
     if stack.id != CREATIVE && state.energy > 0 {
-        state.spend(false);
+        state.spend(false, portable_energy().open);
         let replacement = item_with_state(&stack, &state)?;
         stack = Stack::parse(&replacement)?;
         // The host owns the staged hand during item use and writes it back after the callback.
@@ -806,7 +960,7 @@ pub(crate) fn charge_quote(
     Some(StoreQuote {
         pos: site,
         slot: 0,
-        available: CAPACITY - state.energy,
+        available: portable_energy().capacity - state.energy,
     })
 }
 
@@ -826,7 +980,7 @@ pub(crate) fn charged(
         }
         let mut root = fastnbt::from_bytes(&saved.nbt).ok()?;
         let mut state = State::read(&root)?;
-        let accepted = requested.min(CAPACITY - state.energy);
+        let accepted = requested.min(portable_energy().capacity - state.energy);
         if accepted == 0 || simulate {
             return Some(accepted);
         }

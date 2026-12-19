@@ -72,6 +72,11 @@ pub enum Target {
         dimension: String,
         pos: [i32; 3],
     },
+    /// A plain source cell whose native flow must be scheduled before retirement.
+    FluidCell {
+        dimension: String,
+        pos: [i32; 3],
+    },
     Entity(Uuid),
     PassengerDismount(passenger::DismountTarget),
     EntityTree {
@@ -95,12 +100,20 @@ impl Target {
                 | Self::Cell {
                     dimension: a,
                     pos: x,
+                }
+                | Self::FluidCell {
+                    dimension: a,
+                    pos: x,
                 },
                 Self::Block {
                     dimension: b,
                     pos: y,
                 }
                 | Self::Cell {
+                    dimension: b,
+                    pos: y,
+                }
+                | Self::FluidCell {
                     dimension: b,
                     pos: y,
                 },
@@ -140,6 +153,15 @@ impl Target {
                 dismount.ids().contains(id)
             }
             _ => self == other,
+        }
+    }
+
+    fn cell_position(&self) -> Option<(&str, [i32; 3])> {
+        match self {
+            Self::Cell { dimension, pos } | Self::FluidCell { dimension, pos } => {
+                Some((dimension, *pos))
+            }
+            _ => None,
         }
     }
 
@@ -187,19 +209,18 @@ impl Target {
                 );
                 tag.put_uuid("id", *id);
             }
-            Self::Block { dimension, pos } | Self::Cell { dimension, pos } => {
+            Self::Block { dimension, pos }
+            | Self::Cell { dimension, pos }
+            | Self::FluidCell { dimension, pos } => {
                 if !valid_dimension(dimension) {
                     return None;
                 }
-                tag.put_string(
-                    "kind",
-                    if matches!(self, Self::Cell { .. }) {
-                        "cell"
-                    } else {
-                        "block"
-                    }
-                    .to_owned(),
-                );
+                let kind = match self {
+                    Self::Cell { .. } => "cell",
+                    Self::FluidCell { .. } => "fluid_cell",
+                    _ => "block",
+                };
+                tag.put_string("kind", kind.to_owned());
                 tag.put_string("dimension", dimension.clone());
                 for (axis, value) in ["x", "y", "z"].into_iter().zip(pos) {
                     tag.put_int(axis, *value);
@@ -258,6 +279,10 @@ impl Target {
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
             "cell" if tag.child_tags.len() == 5 => Self::Cell {
+                dimension: tag.get_string("dimension")?.to_owned(),
+                pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
+            },
+            "fluid_cell" if tag.child_tags.len() == 5 => Self::FluidCell {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
@@ -402,7 +427,7 @@ impl Transfer {
                 || edit.before == edit.after
                 || (matches!(edit.target, Target::PassengerDismount(_))
                     && (self.edits.len() != 1 || !passenger::valid_edit(edit)))
-                || (matches!(edit.target, Target::Cell { .. })
+                || (edit.target.cell_position().is_some()
                     && (edit.before.is_none() || edit.after.is_none()))
             {
                 return None;
@@ -500,6 +525,12 @@ impl Transfer {
         for edit in &self.edits {
             let image = storage.read(&edit.target)?;
             if image == edit.after {
+                // The terrain may have reached disk before its native tick. On
+                // the committed fluid path, re-seed that deduplicated tick before
+                // retirement even when the block image already matches.
+                if matches!(edit.target, Target::FluidCell { .. }) {
+                    pending.push(edit);
+                }
                 continue;
             }
             if image != edit.before && !passenger::partial_apply(edit, image.as_deref()) {

@@ -8,8 +8,8 @@ use std::{
 use crate::{InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi};
 
 pub use abi::{
-    MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_STACK_BYTES,
-    MAX_RESOURCE_STACK_ENTRIES,
+    MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_SNBT_BYTES,
+    MAX_RESOURCE_STACK_BYTES, MAX_RESOURCE_STACK_ENTRIES,
 };
 
 /// One file in an ordered datapack resource stack.
@@ -283,6 +283,24 @@ impl Resources {
     pub fn generation(self) -> u64 {
         // SAFETY: the table is live for the program.
         unsafe { ((*self.0.ptr).generation)() }
+    }
+
+    /// Decode a complete SNBT compound from an already-read datapack file.
+    /// Older hosts, oversized source and malformed or partial documents return None.
+    pub fn parse_snbt_compound(self, source: &[u8]) -> Option<Vec<u8>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ResourcesV1, parse_snbt_compound))?;
+        if source.len() > MAX_RESOURCE_SNBT_BYTES {
+            return None;
+        }
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the append-only field is present and both buffers are borrowed synchronously.
+        unsafe { ((*table).parse_snbt_compound)(abi::Str::new(source), sink) }.then_some(data)
     }
 
     /// All contributing files, lowest priority first, for a generation

@@ -2,7 +2,7 @@
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, native_entity,
-    projectile_world::{self, ProjectileFactory},
+    projectile_world::{self, ProjectileFactory, Summon},
 };
 use serde::Deserialize;
 
@@ -17,13 +17,28 @@ struct Spawn;
 
 impl ProjectileFactory for Spawn {
     fn default_payload(kind: &str, _: [f64; 3]) -> Option<Vec<u8>> {
-        Some(kind.as_bytes().to_vec())
+        Some(if kind == crate::mine_guardian::ANCHOR {
+            crate::mine_guardian::anchor_payload(None)
+        } else {
+            kind.as_bytes().to_vec()
+        })
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        if kind == crate::mine_guardian::ANCHOR {
+            Some(crate::mine_guardian::anchor_payload(
+                summon.uuid("GuardianUUID"),
+            ))
+        } else {
+            Self::default_payload(kind, summon.position())
+        }
     }
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
     projectile_world::require_named()?;
+    projectile_world::require_named_actors()?;
     Ok(())
 }
 
@@ -31,6 +46,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let actors = native_entity::require().map_err(missing)?;
     let types = projectile_world::require_named().map_err(missing)?;
+    let physical = projectile_world::require_named_actors().map_err(missing)?;
     let catalog: Vec<Definition> = serde_json::from_str(include_str!("actor_catalog_2_0_2.json"))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
     let kind = actors.register(registry, |event| {
@@ -43,11 +59,21 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
+        crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
     crate::submarine::register_kind(kind)?;
     for definition in catalog {
+        if definition.id == crate::mine_guardian::ANCHOR {
+            physical.register_physical::<Spawn>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
         if definition.id == crate::submarine::ID {
             continue;
         }

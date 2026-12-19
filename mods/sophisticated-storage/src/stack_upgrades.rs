@@ -360,8 +360,18 @@ fn supported(stack: &Compound) -> bool {
         })
 }
 
-pub(crate) fn accepts(bytes: &[u8]) -> bool {
-    decode_stack(bytes).as_ref().is_some_and(supported)
+fn supported_menu(stack: &Compound) -> bool {
+    supported(stack) || crate::compression::is_upgrade(stack)
+}
+
+pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
+    decode_stack(bytes).as_ref().is_some_and(|stack| {
+        supported(stack)
+            || (view.partner == 0
+                && !view.compression
+                && view.kind != crate::upgrade_limits::Kind::Limited
+                && crate::compression::is_upgrade(stack))
+    })
 }
 
 pub(crate) fn has_installed(data: &Compound) -> bool {
@@ -424,11 +434,13 @@ pub(crate) fn checked_slots<'a>(
 }
 
 pub(crate) fn change_menu<'a>(
-    storage: &Storage,
+    world: World<'_>,
+    container: &Container,
     inventory: &mut Inventory,
     before: impl Iterator<Item = Option<&'a [u8]>>,
     after: impl Iterator<Item = Option<&'a [u8]>>,
 ) -> Option<()> {
+    let storage = container.storage;
     let data = inventory.entity_data();
     let installed = read_slots(data, crate::upgrade_slots::count(storage, data))?;
     let after = checked_slots(
@@ -436,17 +448,17 @@ pub(crate) fn change_menu<'a>(
         &installed,
         before,
         after,
-        supported,
+        supported_menu,
     )?;
     if after == installed {
         return Some(());
     }
-    let factors = after
-        .iter()
-        .flatten()
-        .filter_map(factor)
-        .collect::<Vec<_>>();
-    if !fits(inventory, capacity(storage, factors.into_iter())) {
+    if after.iter().flatten().any(crate::compression::is_upgrade) {
+        crate::compression::install_menu(world, container, inventory, &installed, &after)?;
+    } else if !fits(
+        inventory,
+        capacity(storage, after.iter().flatten().filter_map(factor)),
+    ) {
         return None;
     }
     crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
@@ -578,7 +590,9 @@ pub(crate) fn drop_installed(
         return;
     };
     for stack in upgrades.iter().flatten() {
-        if supported(stack)
+        if (supported(stack)
+            || (crate::compression::active(storage, inventory.entity_data())
+                && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

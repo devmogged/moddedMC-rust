@@ -169,6 +169,8 @@ pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -
         || chest.half != SINGLE
         || chest.facing % 2 == direction % 2
         || packing::is_packed_bytes(&neighbor.nbt)
+        || crate::linked_storage::has_marker(&neighbor.nbt)
+        || crate::compression::blocks_fallback(&neighbor.nbt)
     {
         return None;
     }
@@ -198,7 +200,10 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     let Some(chest) = Chest::read(&description) else {
         return;
     };
-    if packing::is_packed_bytes(&current.nbt) {
+    if packing::is_packed_bytes(&current.nbt)
+        || crate::linked_storage::has_marker(&current.nbt)
+        || crate::compression::blocks_fallback(&current.nbt)
+    {
         return;
     }
 
@@ -222,7 +227,11 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         let Some(other) = Chest::read(&other_description) else {
             continue;
         };
-        if other.half != SINGLE || !chest.matches(other) || packing::is_packed_bytes(&neighbor.nbt)
+        if other.half != SINGLE
+            || !chest.matches(other)
+            || packing::is_packed_bytes(&neighbor.nbt)
+            || crate::linked_storage::has_marker(&neighbor.nbt)
+            || crate::compression::blocks_fallback(&neighbor.nbt)
         {
             continue;
         }
@@ -363,6 +372,7 @@ pub(crate) struct Container {
     pub(crate) snapshot: EntitySnapshot,
     pub(crate) storage: &'static Storage,
     pub(crate) other: Option<(Pos, EntitySnapshot)>,
+    shared: Option<crate::linked_storage::SharedBank>,
     primary_slots: usize,
     secondary_slots: usize,
 }
@@ -382,6 +392,19 @@ impl Container {
         let data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         if packing::is_packed(&data) {
             return None;
+        }
+        if crate::linked_storage::is_marked(&data) {
+            let bank = crate::linked_storage::SharedBank::read(world, pos, storage, &data)?;
+            let slots = bank.inventory()?.capacity();
+            return Some(Self {
+                position: pos,
+                snapshot,
+                storage: bank.profile(),
+                other: None,
+                shared: Some(bank),
+                primary_slots: slots,
+                secondary_slots: 0,
+            });
         }
         let slots = crate::upgrade_slots::inventory_count(storage, &data);
         if storage.family == Family::Chest {
@@ -408,6 +431,7 @@ impl Container {
                             snapshot,
                             storage,
                             other: Some((other_pos, other)),
+                            shared: None,
                             primary_slots: slots,
                             secondary_slots: other_slots,
                         }
@@ -417,6 +441,7 @@ impl Container {
                             snapshot: other,
                             storage,
                             other: Some((pos, snapshot)),
+                            shared: None,
                             primary_slots: other_slots,
                             secondary_slots: slots,
                         }
@@ -429,6 +454,7 @@ impl Container {
             snapshot,
             storage,
             other: None,
+            shared: None,
             primary_slots: slots,
             secondary_slots: 0,
         })
@@ -453,7 +479,16 @@ impl Container {
         self.primary_slots
     }
 
+    pub(crate) fn data(&self) -> &[u8] {
+        self.shared
+            .as_ref()
+            .map_or(self.snapshot.nbt.as_slice(), |bank| bank.data())
+    }
+
     pub(crate) fn inventory(&self) -> Option<Inventory> {
+        if let Some(bank) = &self.shared {
+            return bank.inventory();
+        }
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
             inventory.append(Inventory::read_storage(&other.nbt, self.storage)?);
@@ -462,7 +497,7 @@ impl Container {
     }
 
     pub(crate) fn page(&self, index: u8) -> Option<crate::pages::Page> {
-        let data = fastnbt::from_bytes(&self.snapshot.nbt).ok()?;
+        let data = fastnbt::from_bytes(self.data()).ok()?;
         crate::pages::Page::new(
             self.slots(),
             crate::upgrade_slots::count(self.storage, &data),
@@ -487,7 +522,7 @@ impl Container {
     }
 
     pub(crate) fn view(&self, page: crate::pages::Page) -> View {
-        let data: Option<crate::inventory::Compound> = fastnbt::from_bytes(&self.snapshot.nbt).ok();
+        let data: Option<crate::inventory::Compound> = fastnbt::from_bytes(self.data()).ok();
         let compression = data.as_ref().is_some_and(crate::compression::has_mode);
         View {
             position: self.position,
@@ -518,7 +553,7 @@ impl Container {
     }
 
     pub(crate) fn blocked(&self, world: World<'_>) -> bool {
-        self.storage.family == Family::Chest
+        storage(self.snapshot.state).is_some_and(|physical| physical.family == Family::Chest)
             && (world.chest_blocked(self.position) != Some(false)
                 || self
                     .other
@@ -526,7 +561,56 @@ impl Container {
                     .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
     }
 
+    pub(crate) fn lid_blocked(&self, world: World<'_>) -> bool {
+        self.blocked(world)
+            || (storage(self.snapshot.state)
+                .is_some_and(|physical| physical.family == Family::Shulker)
+                && crate::shulkers::can_open(world, self.position, self.snapshot.state)
+                    != Some(true))
+    }
+
+    pub(crate) fn shared_bank(&self) -> Option<&crate::linked_storage::SharedBank> {
+        self.shared.as_ref()
+    }
+
+    pub(crate) fn shared_bank_id(&self) -> Option<u64> {
+        self.shared
+            .as_ref()
+            .map(crate::linked_storage::SharedBank::id)
+    }
+
+    /// Scheduled installed Hopper upgrades act at the released physical
+    /// primary only, independently of ordinary hopper/controller access.
+    pub(crate) fn ticks_hopper_upgrade(&self) -> bool {
+        self.shared
+            .as_ref()
+            .is_none_or(crate::linked_storage::SharedBank::is_primary)
+    }
+
+    pub(crate) fn commit_shared_native(
+        &self,
+        world: World<'_>,
+        inventory: Inventory,
+        transfer: crate::linked_storage::NativeMove<'_>,
+    ) -> bool {
+        self.shared.as_ref().is_some_and(|bank| {
+            bank.commit(
+                world,
+                self.position,
+                &self.snapshot,
+                inventory,
+                Some(transfer),
+            )
+            .unwrap_or(false)
+        })
+    }
+
     pub(crate) fn commit(&self, world: World<'_>, inventory: Inventory) -> bool {
+        if let Some(bank) = &self.shared {
+            return bank
+                .commit(world, self.position, &self.snapshot, inventory, None)
+                .unwrap_or(false);
+        }
         self.commit_with(inventory, |participants| {
             if let [single] = participants {
                 world.compare_entity(single.position, single.expected, single.replacement)
@@ -541,7 +625,7 @@ impl Container {
         mut inventory: Inventory,
         compare: impl FnOnce(&[Participant<'_>]) -> bool,
     ) -> bool {
-        if inventory.capacity() != self.slots() {
+        if self.shared.is_some() || inventory.capacity() != self.slots() {
             return false;
         }
         let right = self.position;

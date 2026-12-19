@@ -1,0 +1,22 @@
+botstart tester
+await 8 \[bot\] joined as tester
+cmd difficulty normal
+cmd time set midnight
+cmd tp tester 2451.5 101 2447.5
+wait 3
+cmd fill 2446 100 2445 2458 108 2451 minecraft:air
+cmd fill 2446 100 2445 2458 100 2451 minecraft:stone
+cmd setblock 2449 101 2449 create:red_seat
+cmd setblock 2451 101 2449 create:blue_seat
+cmd setblock 2453 101 2449 create:white_seat
+cmd setblock 2456 101 2449 create:black_seat
+cmd fill 2448 101 2448 2454 104 2448 minecraft:glass
+cmd fill 2448 101 2450 2454 104 2450 minecraft:glass
+cmd fill 2448 101 2449 2448 104 2449 minecraft:glass
+cmd fill 2450 101 2449 2450 104 2449 minecraft:glass
+cmd fill 2452 101 2449 2452 104 2449 minecraft:glass
+cmd fill 2454 101 2449 2454 104 2449 minecraft:glass
+cmd summon minecraft:pig 2449.5 103 2449.5 {Tags:["seat_policy_pig"],PersistenceRequired:1b}
+cmd summon minecraft:zombie 2451.5 103 2449.5 {Tags:["seat_policy_zombie"],PersistenceRequired:1b}
+cmd summon minecraft:slime 2453.5 103 2449.5 {Tags:["seat_policy_slime"],Size:0,PersistenceRequired:1b}
+await-cmd 10 \bseat_policy_pig_boards$ && execute as @e[tag=seat_policy_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say seat_policy_pig_boards

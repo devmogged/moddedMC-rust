@@ -4,19 +4,19 @@
     "createaddition"
   ],
   "modules": {
-      "layouts": {
-          "path": "src/release_layouts.rs",
-          "rules": {
-              "layouts-rules.json": "11b5230d833e58eacd81ce2161145d2d30de4858da788facc070947760008c9f"
-          },
-          "sha256": "1c81433760f459ad2e88871c0ec9a70af26bb270ecec0722e36614ab4c458fad"
-      },
     "catalog": {
       "path": "src/release_item_catalog.rs",
       "rules": {
         "catalog-rules.json": "b0b11d868bff97b1c25b1df687d1126dc56e4bbe883c3f39a6a94eede8108294"
       },
       "sha256": "21001ecc131fa00a85c0d1626939585333d901e724baeb9bb6aaec50469407b9"
+    },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "11b5230d833e58eacd81ce2161145d2d30de4858da788facc070947760008c9f"
+      },
+      "sha256": "1c81433760f459ad2e88871c0ec9a70af26bb270ecec0722e36614ab4c458fad"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -27,10 +27,14 @@
     },
     "models": {
       "path": "src/release_models.rs",
-      "rules": {
-        "models-rules.json": "1c052676923b5f0be3fd4be939b5dd31958f9e691fa9447b210e9871863467a3"
+      "resources": {
+        "resources/assets/createaddition/moddedmc/block_model_fallbacks.json": "5e5f7306b216bf965923710b0dad34f5830c9341b63f5fff346f6dd433b290b1",
+        "resources/assets/createaddition/moddedmc/multipart_native.json": "88cfda98460883bed99f21730f1d519e8d356e29b7a0d296238f1ebe6dfb1a9a"
       },
-      "sha256": "a9b2265e784bf7dca828363b383e556c7260e018c77d2b031358b2667e810bef"
+      "rules": {
+        "models-rules.json": "1638a8a8ec5249344d8182cefb19158f45526bc50baedec3842d2322ac776a54"
+      },
+      "sha256": "8c2e65c3a7dcd04bf9b53cbdd93df88e7e85385c971c8de86ce8bad3254994d7"
     },
     "settings": {
       "path": "src/release_settings.rs",

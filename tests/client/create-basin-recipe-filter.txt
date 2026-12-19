@@ -1,0 +1,186 @@
+# Stock Survival uses Basin recipe plates on the Mixer and Press, for ordinary item results and CAA fluid-only results.
+seed 12345
+area -8 145 -8 22 160 12
+gamerules deterministic
+# An owned List Filter moves through a durable player-and-Basin transaction.
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 22 158 12 minecraft:air
+cmd fill -8 148 -8 22 148 12 minecraft:smooth_stone
+cmd setblock 4 150 2 create:basin
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 151 2 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd setblock 7 150 2 create:basin
+cmd tp TestClient 7.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:filter[custom_data={client_plate_marker:62}]
+client-step 15 wait_ticks {"ticks":10}
+cmd data get entity TestClient Inventory[{Slot:0b}]
+client look_at {"pos":[7.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 10
+cmd data get block 7 150 2 Filter
+cmd data get entity TestClient Inventory[{Slot:0b}]
+cmd execute if data block 7 150 2 Filter{id:"create:filter",count:1,components:{"minecraft:custom_data":{client_plate_marker:62}}} unless data entity TestClient Inventory[{id:"create:filter"}]
+expect ^Test passed$
+client-step 5 use
+tick 6
+cmd execute unless data block 7 150 2 Filter if data entity TestClient Inventory[{id:"create:filter",count:1,components:{"minecraft:custom_data":{client_plate_marker:62}}}]
+expect ^Test passed$
+cmd tp TestClient 4.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot 2
+client look_at {"pos":[4.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 4 150 2 Filter{id:"minecraft:gold_ingot",count:1}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:2}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+cmd tp TestClient 4.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 10
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+cmd tp TestClient 4.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 10
+tick 70
+cmd execute if data block 4 150 2 InputItems.Items[{id:"minecraft:andesite",count:1}] if data block 4 150 2 InputItems.Items[{id:"minecraft:iron_nugget",count:1}] unless data block 4 150 2 OutputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 4.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:andesite_alloy 2
+client look_at {"pos":[4.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 4 150 2 Filter{id:"create:andesite_alloy",count:1}
+expect ^Test passed$
+tick 80
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 4 150 2 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 4 150 2 InputItems.Items[0]
+expect ^Test passed$
+client screenshot {"name":"basin-item-result-plate","hide_hud":true}
+cmd setblock 10 150 2 create:basin
+cmd setblock 10 152 2 create:mechanical_press[facing=east]
+cmd setblock 9 152 2 create:creative_motor[facing=east]
+tick 20
+cmd kinetics 9 152 2 128
+cmd tp TestClient 10.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle
+client look_at {"pos":[10.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 10 150 2 Filter{id:"minecraft:glass_bottle",count:1}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:honey_bottle 4
+cmd tp TestClient 10.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 10.5 149 0.5
+tick 10
+cmd tp TestClient 10.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 10.5 149 0.5
+tick 10
+cmd tp TestClient 10.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 10.5 149 0.5
+tick 10
+cmd tp TestClient 10.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 10.5 149 0.5
+tick 10
+tick 70
+cmd execute if data block 10 150 2 InputItems.Items[{id:"minecraft:honey_bottle",count:4}] unless data block 10 150 2 OutputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 10.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:honey_block
+client look_at {"pos":[10.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 10 150 2 Filter{id:"minecraft:honey_block",count:1}
+expect ^Test passed$
+tick 100
+cmd execute if data block 10 150 2 OutputItems.Items[{id:"minecraft:honey_block",count:1}] if data block 10 150 2 OutputItems.Items[{id:"minecraft:glass_bottle",count:4}] unless data block 10 150 2 InputItems.Items[0]
+expect ^Test passed$
+cmd setblock 16 150 2 create:basin
+cmd setblock 16 152 2 create:mechanical_mixer
+cmd setblock 15 151 2 create:creative_motor[facing=up]
+cmd setblock 15 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 15 151 2 128
+cmd tp TestClient 16.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client look_at {"pos":[16.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 16 150 2 Filter{id:"minecraft:water_bucket",count:1}
+expect ^Test passed$
+cmd execute unless data block 16 150 2 InputTanks[0].TankContent.Fluid if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:sugar 1
+cmd tp TestClient 16.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 16.5 149 0.5
+tick 10
+cmd item replace entity TestClient hotbar.0 with create:cinder_flour 1
+cmd tp TestClient 16.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 16.5 149 0.5
+tick 10
+cmd item replace entity TestClient hotbar.0 with createaddition:biomass 2
+cmd tp TestClient 16.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 16.5 149 0.5
+tick 10
+cmd tp TestClient 16.5 152 2.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 16.5 149 0.5
+tick 10
+tick 90
+cmd execute if data block 16 150 2 InputItems.Items[{id:"minecraft:sugar",count:1}] if data block 16 150 2 InputItems.Items[{id:"create:cinder_flour",count:1}] if data block 16 150 2 InputItems.Items[{id:"createaddition:biomass",count:2}] unless data block 16 150 2 OutputTanks[0].TankContent.Fluid
+expect ^Test passed$
+cmd tp TestClient 16.5 149 0.5
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with createaddition:bioethanol_bucket
+client look_at {"pos":[16.5,150.75,2.07]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,150,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 5 use
+tick 6
+cmd execute if data block 16 150 2 Filter{id:"createaddition:bioethanol_bucket",count:1}
+expect ^Test passed$
+tick 100
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 16 150 2 OutputTanks[0].TankContent.Fluid{id:"createaddition:bioethanol",amount:125} unless data block 16 150 2 InputItems.Items[0] unless data block 16 150 2 InputTanks[0].TankContent.Fluid
+expect ^Test passed$
+client screenshot {"name":"basin-fluid-result-plate","hide_hud":true}
+client assert_no_render_errors
+stop

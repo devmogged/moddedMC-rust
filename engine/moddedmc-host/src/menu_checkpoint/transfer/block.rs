@@ -9,7 +9,12 @@ use pumpkin_core::{
 use pumpkin_data::BlockStateId;
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
-use pumpkin_world::{block::BlockStateCodec, level::SyncChunk};
+use pumpkin_world::{
+    block::BlockStateCodec,
+    chunk::io::Dirtiable,
+    level::SyncChunk,
+    tick::{ScheduledTick, TickPriority, order},
+};
 use std::{future::Future, path::Path, sync::Arc};
 
 use super::{Edit, ReplayError, Storage, Target};
@@ -563,6 +568,36 @@ struct MultiCellStorage<'a, 'b> {
     checkpoints: &'a mut [BlockCellCheckpoint<'b>],
     dimension: &'a str,
     cells: &'a [CellSettlement],
+    fluid: Option<FluidDestination<'a>>,
+}
+
+struct FluidDestination<'a> {
+    world: &'a World,
+    position: BlockPos,
+    chunk: SyncChunk,
+}
+
+/// The selected postimage is already native water. Seed its ordinary tick in
+/// the very same chunk that persists the block; the scheduler deduplicates
+/// position plus fluid family on cold replays.
+fn seed_water_tick(world: &World, position: BlockPos, chunk: &SyncChunk) {
+    let fluid = pumpkin_data::fluid::Fluid::WATER.to_flowing();
+    if chunk.fluid_ticks.is_scheduled(position, fluid) {
+        return;
+    }
+    let delay = fluid.flow_in(world.dimension.fast_lava).tick_delay;
+    let order =
+        order::next_entity_order().unwrap_or_else(|| world.level.reserve_entity_tick_orders(1));
+    chunk.fluid_ticks.schedule_tick(
+        &ScheduledTick {
+            position,
+            value: fluid,
+            delay: i32::from(delay),
+            priority: TickPriority::Normal,
+        },
+        order,
+    );
+    chunk.mark_dirty(true);
 }
 
 /// Exact persistent cell transition. The content-entity API maps its
@@ -758,18 +793,16 @@ pub fn settle_break_output(
 
 impl MultiCellStorage<'_, '_> {
     fn index(&self, target: &Target) -> Result<(usize, [i32; 3]), ReplayError> {
-        let Target::Cell { dimension, pos } = target else {
-            return Err(ReplayError::Unavailable);
-        };
+        let (dimension, pos) = target.cell_position().ok_or(ReplayError::Unavailable)?;
         if dimension != self.dimension {
             return Err(ReplayError::Unavailable);
         }
         let index = self
             .cells
             .iter()
-            .position(|cell| [cell.position.0.x, cell.position.0.y, cell.position.0.z] == *pos)
+            .position(|cell| [cell.position.0.x, cell.position.0.y, cell.position.0.z] == pos)
             .ok_or(ReplayError::Unavailable)?;
-        Ok((index, *pos))
+        Ok((index, pos))
     }
 }
 
@@ -823,10 +856,33 @@ impl Storage for MultiCellStorage<'_, '_> {
             .ok_or(ReplayError::Stale)?;
         let expected = &self.cells[index].expected;
         let checkpoint = &mut self.checkpoints[index];
+        let fluid = if matches!(edit.target, Target::FluidCell { .. }) {
+            let destination = self
+                .fluid
+                .as_ref()
+                .filter(|destination| destination.position == self.cells[index].position)
+                .ok_or(ReplayError::Unavailable)?;
+            if after.entity.is_some()
+                || crate::fluid_world::admitted_machine_source(expected.state) != Some(after.state)
+            {
+                return Err(ReplayError::Stale);
+            }
+            Some(destination)
+        } else {
+            None
+        };
+        let already_placed = fluid.is_some()
+            && checkpoint
+                .snapshot()
+                .is_some_and(|cell| cell.state == after.state && cell.entity == after.entity);
         if after != self.cells[index].replacement
-            || !checkpoint.replace(expected, after.state, after.entity.as_ref())
+            || (!already_placed
+                && !checkpoint.replace(expected, after.state, after.entity.as_ref()))
         {
             return Err(ReplayError::Stale);
+        }
+        if let Some(destination) = fluid {
+            seed_water_tick(destination.world, destination.position, &destination.chunk);
         }
         wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
     }
@@ -1072,6 +1128,7 @@ pub fn with_fenced_destination(
             checkpoints: content,
             dimension: &dimension,
             cells: &cells,
+            fluid: None,
         };
         operation(&server, &dimension, gate, native, edits, &mut storage)
     })
@@ -1099,12 +1156,43 @@ pub fn settle_placement(
     )
 }
 
+/// Settle one plain water source with its digital debits. Only this destination
+/// is marked for native flow in the existing recoverable cell transfer.
+pub fn settle_fluid_source(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    position: BlockPos,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    settle_placement_inner(
+        world,
+        cells,
+        &[pumpkin_core::block::registry::JournaledPlacementCell {
+            position,
+            before,
+            after,
+            entity: None,
+        }],
+        true,
+    )
+}
+
 /// Commit the complete native-selected destination plan with the source
 /// participants under the same pinned-cell fence and journal decision.
 pub fn settle_placement_plan(
     world: &World,
     cells: &[ContentEntitySettlement],
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    settle_placement_inner(world, cells, plan, false)
+}
+
+fn settle_placement_inner(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+    fluid: bool,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
@@ -1123,6 +1211,18 @@ pub fn settle_placement_plan(
         })
         .collect::<Vec<_>>();
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    if fluid {
+        // The fluid entry is always the only placement, following its source edits.
+        let destination = edits.last_mut().ok_or(ReplayError::Stale)?;
+        let (_, pos) = destination
+            .target
+            .cell_position()
+            .ok_or(ReplayError::Stale)?;
+        destination.target = Target::FluidCell {
+            dimension: dimension.clone(),
+            pos,
+        };
+    }
     settle_cells(
         world,
         &dimension,
@@ -1540,6 +1640,28 @@ fn settle_cells(
                     checkpoint.after,
                 ));
             }
+            // The checkpoint already pins this loaded map entry; never take a
+            // blocking second shard read or touch a new chunk during settlement.
+            let fluid = edits
+                .iter()
+                .find_map(|edit| match &edit.target {
+                    Target::FluidCell { pos: [x, y, z], .. } => Some(BlockPos::new(*x, *y, *z)),
+                    _ => None,
+                })
+                .map(|position| {
+                    let loaded = world
+                        .level
+                        .loaded_chunks
+                        .try_get(&position.chunk_position())
+                        .try_unwrap()
+                        .ok_or(ReplayError::Unavailable)?;
+                    Ok::<_, ReplayError>(FluidDestination {
+                        world,
+                        position,
+                        chunk: loaded.value().clone(),
+                    })
+                })
+                .transpose()?;
             let transfer = super::Transfer {
                 id: uuid::Uuid::new_v4(),
                 edits,
@@ -1549,6 +1671,7 @@ fn settle_cells(
                 checkpoints,
                 dimension,
                 cells,
+                fluid,
             };
             let outcome = if matches!(mode, Settlement::BreakOutput | Settlement::MenuResult) {
                 // Like single-cell block output, an absent archive preimage
@@ -1648,38 +1771,47 @@ impl CellStorage<'_> {
 
 impl Storage for CellStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        let Target::Cell { dimension, pos } = target else {
-            return Err(ReplayError::Unavailable);
-        };
+        let (dimension, pos) = target.cell_position().ok_or(ReplayError::Unavailable)?;
         let position = BlockPos::new(pos[0], pos[1], pos[2]);
         let (_, chunk) = self.chunk(dimension, position)?;
         CellImage::read_chunk(&chunk, position)
-            .and_then(|image| image.encode(*pos))
+            .and_then(|image| image.encode(pos))
             .map(Some)
             .ok_or(ReplayError::Stale)
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        let Target::Cell { dimension, pos } = &edit.target else {
-            return Err(ReplayError::Unavailable);
-        };
+        let (dimension, pos) = edit
+            .target
+            .cell_position()
+            .ok_or(ReplayError::Unavailable)?;
         let before = edit
             .before
             .as_deref()
-            .and_then(|bytes| CellImage::decode(*pos, bytes))
+            .and_then(|bytes| CellImage::decode(pos, bytes))
             .ok_or(ReplayError::Stale)?;
         let after = edit
             .after
             .as_deref()
-            .and_then(|bytes| CellImage::decode(*pos, bytes))
+            .and_then(|bytes| CellImage::decode(pos, bytes))
             .ok_or(ReplayError::Stale)?;
+        let fluid = matches!(edit.target, Target::FluidCell { .. });
+        if fluid
+            && (before.entity.is_some()
+                || after.entity.is_some()
+                || crate::fluid_world::admitted_machine_source(before.state) != Some(after.state))
+        {
+            return Err(ReplayError::Stale);
+        }
         let position = BlockPos::new(pos[0], pos[1], pos[2]);
         let (world, chunk) = self.chunk(dimension, position)?;
-        if CellImage::read_chunk(&chunk, position).as_ref() != Some(&before) {
+        let current = CellImage::read_chunk(&chunk, position).ok_or(ReplayError::Stale)?;
+        let changes = current == before;
+        if !(changes || fluid && current == after) {
             return Err(ReplayError::Stale);
         }
         let (chunk_pos, relative) = position.chunk_and_chunk_relative_position();
-        {
+        if changes {
             let mut records = chunk
                 .pending_block_entities
                 .lock()
@@ -1699,10 +1831,13 @@ impl Storage for CellStorage<'_> {
                 records.remove(&position);
             }
         }
-        if before.state != after.state {
+        if changes && before.state != after.state {
             chunk
                 .light_populated
                 .store(false, std::sync::atomic::Ordering::Release);
+        }
+        if fluid {
+            seed_water_tick(&world, position, &chunk);
         }
         wait(
             self.server,

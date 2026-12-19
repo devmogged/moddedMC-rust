@@ -21,9 +21,9 @@ use moddedmc_api::{
     content::{EntitySnapshot, World},
     entities::Entity,
     interaction::UseBlock,
-    inventory_menu::Action,
+    inventory_menu::{Action, GhostClick, GhostClickKind},
     multi_entity_cas::Participant,
-    player_transactions::SlotEdit,
+    player_transactions::{self, SlotEdit, StackEdit},
     services::{fluid_handlers, item_fluid},
 };
 use std::{borrow::Cow, cmp::Reverse};
@@ -411,6 +411,22 @@ impl BucketTargets {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<Vec<BucketCell>> {
+        let (accepted, cells) =
+            self.prepare_amount(world, resource, BUCKET as u32, insert, actor)?;
+        (u64::from(accepted) == BUCKET).then_some(cells)
+    }
+
+    /// Plan up to the offered quantity; ordinary buckets still require all of
+    /// it. A registered container may accept a partial transfer or have a
+    /// smaller native unit (for example, one 125 mB Paint Pitcher level).
+    fn prepare_amount(
+        &self,
+        world: World<'_>,
+        resource: &Resource,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<(u32, Vec<BucketCell>)> {
         enum Target<'a> {
             Digital(&'a storage_policy::Target),
             External(Endpoint, &'a External),
@@ -432,7 +448,7 @@ impl BucketTargets {
                 .collect();
         targets.sort_by_key(|(priority, _)| Reverse(*priority));
 
-        let mut remaining = BUCKET;
+        let mut remaining = u64::from(amount);
         let mut cells: Vec<BucketCell> = Vec::new();
         for (_, target) in targets {
             let site = match &target {
@@ -477,10 +493,11 @@ impl BucketTargets {
                 replacement,
             });
             if remaining == 0 {
-                return Some(cells);
+                break;
             }
         }
-        None
+        let moved = amount.checked_sub(u32::try_from(remaining).ok()?)?;
+        (moved > 0).then_some((moved, cells))
     }
 }
 
@@ -904,7 +921,7 @@ impl Grid {
         dimension: &str,
     ) -> bool {
         (if self.opened.wireless() {
-            crate::wireless_access(api, world, player, self.site)
+            crate::wireless_access(api, world, player, self.site, self.opened)
                 && self.opened.valid(player, dimension, self.site)
         } else {
             crate::within_reach(player, dimension, self.site)
@@ -959,13 +976,22 @@ impl Grid {
             );
             return;
         }
-        let Some(record) = ctx
-            .tag
-            .checked_sub(EXTRACT)
-            .and_then(|index| self.records.get(index as usize))
-        else {
+        let Some(index) = ctx.tag.checked_sub(EXTRACT).map(|index| index as usize) else {
             return;
         };
+        let record = self.records.get(index);
+        if self.wired() && index < catalogue::CAPACITY {
+            let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
+                return;
+            };
+            if !cursor.is_empty() {
+                if !ctx.quick_move {
+                    self.container_click(api, ctx, record, &cursor, None);
+                }
+                return;
+            }
+        }
+        let Some(record) = record else { return };
         if !security_manager::allowed(api, ctx.world, self.site, &ctx.player, Permission::Extract) {
             ctx.player.action_bar("No permission to extract resources");
             return;
@@ -1008,13 +1034,302 @@ impl Grid {
     }
 }
 
+// Plan against the item owner's real capability. No fluid is published until
+// the exact slot/cursor and every participating network cell can all commit.
+struct ContainerMove {
+    resource: Resource,
+    fluid: item_fluid::Fluid,
+    provider: Option<item_fluid::ItemFluid>,
+    item: Stack,
+    limit: u32,
+    into_grid: bool,
+}
+
+impl ContainerMove {
+    fn inspect(item: Stack, clicked: Option<&Record>) -> Option<Self> {
+        if item.count != 1 {
+            return None;
+        }
+        let provider = item_fluid::for_item(&item.id);
+        if let Some(record) = clicked {
+            let fluid = as_provider_fluid(&record.resource)?;
+            let offered = record.amount.min(u64::from(u32::MAX)) as u32;
+            let fill = Self {
+                resource: record.resource.clone(),
+                fluid,
+                provider,
+                item,
+                limit: offered,
+                into_grid: false,
+            };
+            if fill.item_after(offered).is_some() {
+                return Some(fill);
+            }
+            return Self::drain(fill.item, provider);
+        }
+        Self::drain(item, provider)
+    }
+
+    fn drain(item: Stack, provider: Option<item_fluid::ItemFluid>) -> Option<Self> {
+        let (fluid, limit) = if let Some(provider) = provider {
+            provider
+                .tanks(&item.raw)?
+                .into_iter()
+                .find_map(|tank| tank.fluid.map(|fluid| (fluid, tank.amount)))?
+        } else {
+            (as_provider_fluid(&from_bucket(&item)?)?, BUCKET as u32)
+        };
+        let resource = Resource {
+            id: fluid.id.clone(),
+            components: if fluid.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(&fluid.components).ok()?
+            },
+        };
+        resource.valid().then_some(Self {
+            resource,
+            fluid,
+            provider,
+            item,
+            limit,
+            into_grid: true,
+        })
+    }
+
+    fn item_after(&self, wanted: u32) -> Option<(u32, Vec<u8>)> {
+        if let Some(provider) = self.provider {
+            let (amount, replacement) =
+                provider.plan(&self.item.raw, &self.fluid, wanted, !self.into_grid)?;
+            Stack::parse(&replacement).filter(|stack| stack.count == 1)?;
+            return Some((amount, replacement));
+        }
+        if u64::from(wanted) < BUCKET {
+            return None;
+        }
+        let result = if self.into_grid {
+            from_bucket(&self.item)?;
+            Stack::of("minecraft:bucket")?
+        } else {
+            let empty = Stack::of("minecraft:bucket")?;
+            if !self.item.same_item(&empty) {
+                return None;
+            }
+            Stack::of(&bucket_item(&self.resource)?)?
+        };
+        Some((BUCKET as u32, result.raw))
+    }
+
+    fn prepare(
+        &self,
+        world: World<'_>,
+        targets: &BucketTargets,
+        actor: &str,
+    ) -> Option<(u32, Vec<u8>, Vec<BucketCell>)> {
+        let (wanted, _) = self.item_after(self.limit)?;
+        let quote = |amount| {
+            targets.prepare_amount(world, &self.resource, amount, self.into_grid, Some(actor))
+        };
+        let (offered, mut cells) = quote(wanted)?;
+        let (moved, result) = self.item_after(offered)?;
+        if moved != offered {
+            // The storage may have room for e.g. 493 mB, but a Pitcher can
+            // only move 375. Re-plan that exact debit, not the larger quote.
+            let (accepted, exact) = quote(moved)?;
+            if accepted != moved {
+                return None;
+            }
+            cells = exact;
+        }
+        Some((moved, result, cells))
+    }
+}
+
+fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
+    let sorted: std::collections::BTreeMap<_, _> = resource.components.iter().collect();
+    Some(item_fluid::Fluid {
+        id: resource.id.clone(),
+        components: if sorted.is_empty() {
+            Vec::new()
+        } else {
+            fastnbt::to_bytes(&sorted).ok()?
+        },
+    })
+}
+
+impl Grid {
+    pub(super) fn wired(&self) -> bool {
+        !self.opened.wireless()
+    }
+
+    pub(crate) fn shift_container(&self, api: Runtime, ctx: &GhostClick<'_>) {
+        let (GhostClickKind::QuickMove, Some(slot @ 0..=35), Some(raw)) =
+            (ctx.kind, ctx.player_slot, ctx.stack)
+        else {
+            return;
+        };
+        let action = Action {
+            player: ctx.player,
+            world: ctx.world,
+            inventory: ctx.inventory,
+            tag: 0,
+            quick_move: true,
+        };
+        self.container_click(
+            api,
+            &action,
+            None,
+            ctx.cursor.unwrap_or_default(),
+            Some((slot, raw)),
+        );
+    }
+
+    fn container_click(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        record: Option<&Record>,
+        cursor: &[u8],
+        physical: Option<(usize, &[u8])>,
+    ) {
+        let raw = physical.map_or(cursor, |(_, raw)| raw);
+        let Some(movement) =
+            Stack::parse(raw).and_then(|item| ContainerMove::inspect(item, record))
+        else {
+            return;
+        };
+        let permission = if movement.into_grid {
+            Permission::Insert
+        } else {
+            Permission::Extract
+        };
+        if !security_manager::allowed(api, ctx.world, self.site, &ctx.player, permission) {
+            return;
+        }
+        let result = ctx.player.with_entity_context(|_, entity| {
+            self.exchange_container(api, ctx, entity, cursor, physical, &movement)
+        });
+        if let Some(Some(amount)) = result {
+            ctx.player.action_bar(&if movement.into_grid {
+                format!("Stored {amount} mB in fluid storage")
+            } else {
+                format!("Extracted {amount} mB from fluid storage")
+            });
+            let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        }
+    }
+
+    fn exchange_container(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        entity: Entity<'_>,
+        observed_cursor: &[u8],
+        physical: Option<(usize, &[u8])>,
+        movement: &ContainerMove,
+    ) -> Option<u32> {
+        let world = ctx.world;
+        let net = crate::graph(api, world, self.site).ok()?;
+        let targets = BucketTargets::network(api, world, &net, movement.into_grid)?;
+        let (amount, replacement, cells) = movement.prepare(world, &targets, ctx.player.name())?;
+        let snapshot = player_transactions::require_archive_transfers()
+            .ok()?
+            .snapshot(entity)?;
+        let selected = usize::from(snapshot.selected);
+        if observed_cursor != snapshot.cursor.as_slice() {
+            return None;
+        }
+        let mut slots = vec![SlotEdit {
+            slot: selected as u32,
+            expected: snapshot.slots.get(selected)?,
+            replacement: snapshot.slots.get(selected)?,
+        }];
+        let cursor_after = if let Some((index, raw)) = physical {
+            let saved = snapshot.slots.get(index)?;
+            if raw != saved.as_slice() {
+                return None;
+            }
+            let edit = SlotEdit {
+                slot: index as u32,
+                expected: saved,
+                replacement: &replacement,
+            };
+            if index == selected {
+                slots[0] = edit;
+            } else {
+                slots.push(edit);
+            }
+            observed_cursor
+        } else {
+            &replacement
+        };
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|cell| Participant {
+                position: cell.site,
+                expected: &cell.before,
+                replacement: &cell.replacement,
+            })
+            .collect();
+        moddedmc_api::multi_entity_cas::require_menu()
+            .ok()?
+            .compare(
+                world,
+                entity,
+                moddedmc_api::multi_entity_cas::MenuEdit {
+                    menu: (api.matrix_kind, ctx.inventory),
+                    selected: snapshot.selected,
+                    cursor: StackEdit {
+                        expected: observed_cursor,
+                        replacement: cursor_after,
+                    },
+                    slots: &slots,
+                    cells: &cells,
+                    archive: None,
+                    drops: &[],
+                },
+            )
+            .then_some(amount)
+    }
+}
+
 impl Record {
     pub fn icon(&self) -> Option<Vec<u8>> {
         let icon = bucket_item(&self.resource);
         let sample = Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))?;
+        // Distinguish exact scalar variants that share the same bucket icon.
+        let variants = self
+            .resource
+            .components
+            .iter()
+            .filter_map(|(key, value)| {
+                let Value::String(value) = value else {
+                    return None;
+                };
+                (key.len() <= 24
+                    && value.len() <= 24
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_:.-".contains(&b))
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_:.-".contains(&b)))
+                .then_some((key.as_str(), value.as_str()))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let mut name = self.resource.id.clone();
+        if !variants.is_empty() {
+            let summary = variants
+                .iter()
+                .take(3)
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            name.push_str(&format!(" [{summary}]"));
+        }
         decorated(
             &sample,
-            Some(&format!("{}: {} mB", self.resource.id, self.amount)),
+            Some(&format!("{name}: {} mB", self.amount)),
             &[],
             false,
         )

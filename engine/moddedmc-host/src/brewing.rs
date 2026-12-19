@@ -18,17 +18,47 @@ pub static MATCHING: abi::BrewingV2 = abi::BrewingV2 {
     vanilla_result,
 };
 
+pub static REGISTERED: abi::RegisteredBrewingV1 = abi::RegisteredBrewingV1 {
+    size: size_of::<abi::RegisteredBrewingV1>(),
+    result: registered_result,
+};
+
+unsafe extern "C" fn registered_result(
+    world: abi::WorldRef,
+    input: Str,
+    reagent: Str,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the synchronous callback borrows valid ABI arguments.
+    unsafe {
+        quote(world, input, reagent, &out, |input, reagent| {
+            crate::crafting::saved_stack(registered::result(input, reagent.get_item().id)?)
+        })
+    }
+}
+
 unsafe extern "C" fn vanilla_result(
     world: abi::WorldRef,
     input: Str,
     reagent: Str,
     out: abi::Sink,
 ) -> bool {
+    // SAFETY: the synchronous callback borrows valid ABI arguments.
+    unsafe { quote(world, input, reagent, &out, vanilla_saved_result) }
+}
+
+unsafe fn quote(
+    world: abi::WorldRef,
+    input: Str,
+    reagent: Str,
+    out: &abi::Sink,
+    resolve: impl FnOnce(&ItemStack, &ItemStack) -> Option<Vec<u8>>,
+) -> bool {
     // SAFETY: the caller borrows a live world for this synchronous lookup.
     let Some(_world) = (unsafe { crate::content::world(world) }) else {
         return false;
     };
-    let Some(bytes) = vanilla_result_bytes(input, reagent) else {
+    let Some(bytes) = lookup(input, reagent, resolve) else {
         return false;
     };
     // SAFETY: the sink receives a borrow for the duration of this call.
@@ -36,13 +66,29 @@ unsafe extern "C" fn vanilla_result(
     true
 }
 
-fn vanilla_result_bytes(input: Str, reagent: Str) -> Option<Vec<u8>> {
+fn lookup(
+    input: Str,
+    reagent: Str,
+    resolve: impl FnOnce(&ItemStack, &ItemStack) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
     let input = crate::stacks::read_exact_stack(input)?;
     let reagent = crate::stacks::read_exact_stack(reagent)?;
+    if input.is_empty() || reagent.is_empty() {
+        return None;
+    }
+    resolve(&input, &reagent)
+}
+
+fn vanilla_saved_result(input: &ItemStack, reagent: &ItemStack) -> Option<Vec<u8>> {
     let result = pumpkin_core::block::entities::brewing_stand::resolve_vanilla_brewing_output(
-        &input, &reagent,
+        input, reagent,
     )?;
     crate::crafting::saved_stack(&result)
+}
+
+#[cfg(test)]
+fn vanilla_result_bytes(input: Str, reagent: Str) -> Option<Vec<u8>> {
+    lookup(input, reagent, vanilla_saved_result)
 }
 
 #[test]

@@ -1,0 +1,49 @@
+# Natural Donut Arch in seed 12345. No part of the cave or arch is placed by this fixture.
+seed 12345
+area -2304 -61 -1570 -2239 2 -1505
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2304 -1584 -2239 -1505
+cmd execute if biome -2272 -13 -1550 alexscaves:candy_cavity if block -2272 -13 -1550 alexscaves:dough_block if block -2272 -14 -1551 alexscaves:block_of_frosted_chocolate if block -2272 -13 -1551 minecraft:cave_air
+expect ^Test passed$
+cmd execute if block -2246 -28 -1539 alexscaves:block_of_chocolate_frosting if block -2293 -41 -1540 alexscaves:rock_candy_magenta
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient -2271.5 -13 -1551.5 0 25
+client wait_position {"pos":[-2271.5,-13,-1551.5],"tolerance":0.25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-2271.5,-12.5,-1549.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2272,-13,-1550]}
+client-step 14 attack {"ticks":8}
+cmd execute if block -2272 -13 -1550 minecraft:air if block -2270 -13 -1550 alexscaves:dough_block
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+cmd tp TestClient -2271.5 -13 -1549.7 0 20
+client-step 20 wait_ticks {"ticks":16}
+cmd clear TestClient alexscaves:dough_block 0
+expect Found 1 matching item
+cmd tp TestClient -2271.5 -13 -1551.5 0 25
+client wait_position {"pos":[-2271.5,-13,-1551.5],"tolerance":0.25}
+client hotbar_select {"slot":1}
+client screenshot {"name":"natural-donut-arch-paid-dough"}
+# Only now use a separate spectator camera for the existing frosted surface.
+cmd gamemode spectator TestClient
+cmd tp TestClient -2286.5 -24.12 -1533.5 180 0
+client wait_position {"pos":[-2286.5,-24.12,-1533.5],"tolerance":0.25}
+client camera {"pos":[-2286.5,-24.12,-1533.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd execute if block -2287 -23 -1537 alexscaves:rock_candy_pink if block -2287 -25 -1537 alexscaves:block_of_chocolate_frosting
+expect ^Test passed$
+client look_at {"pos":[-2286.5,-22.5,-1536.5]}
+client screenshot {"name":"natural-donut-arch-chocolate-and-sprinkles"}
+client assert_no_render_errors
+stop

@@ -1,0 +1,155 @@
+# Real Survival input: paid split, only-one target consumption, native clear, and full inventory drop.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:netherite_backpack
+bot Builder hotbar 0
+cmd execute if data entity Builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}]
+expect ^Test passed$
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 10
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+bot Builder hotbar 1
+bot Builder place 8 149 6 up
+tick 10
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:netherite_backpack
+bot Builder hotbar 2
+bot Builder place 4 149 6 up
+tick 10
+cmd execute if block 4 150 6 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+bot Builder input none
+cmd execute unless data entity Builder Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+cmd tp Builder 10.5 150 10.5 180 0
+bot Builder await-teleport
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker[minecraft:custom_data={StackMarker:42}] 4
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={ClearMustNotUnlink:81}] 3
+client hotbar_select {"slot":4}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:3,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 use {"ticks":1}
+tick 10
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:3}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:2}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+
+# The original one-ingredient recipe clears one target, leaving the rest and group intact.
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 8 slot_click {"slot":36,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client read_screen
+# The vanilla inventory screen observes the paper carrier; the exact logical
+# Ender Linker ID and cleared group are checked on the server after taking it.
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client screenshot {"name":"ender-linker-native-clear"}
+client-step 8 slot_click {"slot":0,"button":0}
+client-step 8 slot_click {"slot":41,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:42}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+
+# A different stack at a different placed endpoint drops one paid link when full.
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker[minecraft:custom_data={StackMarker:73}] 3
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd item replace entity TestClient hotbar.2 with minecraft:stick
+cmd item replace entity TestClient hotbar.3 with minecraft:stick
+cmd item replace entity TestClient hotbar.5 with minecraft:stick
+cmd item replace entity TestClient hotbar.6 with minecraft:stick
+cmd item replace entity TestClient hotbar.7 with minecraft:stick
+cmd item replace entity TestClient hotbar.8 with minecraft:stick
+cmd item replace entity TestClient inventory.0 with minecraft:stick
+cmd item replace entity TestClient inventory.1 with minecraft:stick
+cmd item replace entity TestClient inventory.2 with minecraft:stick
+cmd item replace entity TestClient inventory.3 with minecraft:stick
+cmd item replace entity TestClient inventory.4 with minecraft:stick
+cmd item replace entity TestClient inventory.5 with minecraft:stick
+cmd item replace entity TestClient inventory.6 with minecraft:stick
+cmd item replace entity TestClient inventory.7 with minecraft:stick
+cmd item replace entity TestClient inventory.8 with minecraft:stick
+cmd item replace entity TestClient inventory.9 with minecraft:stick
+cmd item replace entity TestClient inventory.10 with minecraft:stick
+cmd item replace entity TestClient inventory.11 with minecraft:stick
+cmd item replace entity TestClient inventory.12 with minecraft:stick
+cmd item replace entity TestClient inventory.13 with minecraft:stick
+cmd item replace entity TestClient inventory.14 with minecraft:stick
+cmd item replace entity TestClient inventory.15 with minecraft:stick
+cmd item replace entity TestClient inventory.16 with minecraft:stick
+cmd item replace entity TestClient inventory.17 with minecraft:stick
+cmd item replace entity TestClient inventory.18 with minecraft:stick
+cmd item replace entity TestClient inventory.19 with minecraft:stick
+cmd item replace entity TestClient inventory.20 with minecraft:stick
+cmd item replace entity TestClient inventory.21 with minecraft:stick
+cmd item replace entity TestClient inventory.22 with minecraft:stick
+cmd item replace entity TestClient inventory.23 with minecraft:stick
+cmd item replace entity TestClient inventory.24 with minecraft:stick
+cmd item replace entity TestClient inventory.25 with minecraft:stick
+cmd item replace entity TestClient inventory.26 with minecraft:stick
+
+client hotbar_select {"slot":4}
+client look_at {"pos":[4.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 12 use {"ticks":1}
+tick 12
+cmd execute positioned 5.5 150 8.5 if data entity @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:73}}}}] Item.components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{StackMarker:73}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+tick 35
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackMarker:73}}}].components."minecraft:custom_data"."moddedmc:data" positioned 5.5 150 8.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedcore:ender_linker"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

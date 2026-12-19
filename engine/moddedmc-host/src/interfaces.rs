@@ -250,10 +250,16 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTENT_INVENTORY_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::CONTENT_INVENTORY_TRANSFER).cast()
         }
-        (abi::NATIVE_INVENTORY_TRANSFER, 1) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 1) => ptr::from_ref(
+            &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
+                .base
+                .base,
+        )
+        .cast(),
+        (abi::NATIVE_INVENTORY_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER.base).cast()
         }
-        (abi::NATIVE_INVENTORY_TRANSFER, 2) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER).cast()
         }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
@@ -285,6 +291,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V3).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 4) => {
+            ptr::from_ref(&crate::fluid_world::SOURCE_PLACEMENT).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 3) => {
             ptr::from_ref(&crate::fluid_world::PLAYER_FLUID_TRANSFER).cast()
@@ -319,6 +328,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STRUCTURE_CELLS, 1) => ptr::from_ref(&crate::structure_cells::TABLE).cast(),
         (abi::BREWING, 1) => ptr::from_ref(&crate::brewing::BREWING).cast(),
         (abi::BREWING, 2) => ptr::from_ref(&crate::brewing::MATCHING).cast(),
+        (abi::REGISTERED_BREWING, 1) => ptr::from_ref(&crate::brewing::REGISTERED).cast(),
         (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
             ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
         }

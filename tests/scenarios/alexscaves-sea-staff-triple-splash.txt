@@ -1,0 +1,35 @@
+# Released 2.0.2 Triple Splash: one paid Survival cast, three live bolts.
+# Native registry admission and exact selected inventories, not injected projectile state.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd weather clear
+cmd forceload add 3712 3712 3759 3759
+await-cmd 30 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3742 129 3742
+cmd fill 3715 128 3715 3752 128 3752 minecraft:stone
+cmd fill 3715 129 3715 3752 141 3752 minecraft:air
+cmd fill 3715 129 3725 3733 137 3725 minecraft:stone
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 3720.5 129 3720.5 0 0
+await 15 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd tick freeze
+cmd item replace entity diver hotbar.0 with alexscaves:sea_staff[minecraft:custom_data={Marker:711}]
+bot hotbar 0
+await-cmd 8 Applied enchantment .*triple_splash && enchant diver alexscaves:triple_splash 1
+bot look 0 0
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 711$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+cmd tick step 85
+wait 4.6
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:water_bolt]
+
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

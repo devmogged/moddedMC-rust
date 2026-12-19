@@ -1,0 +1,91 @@
+# Real Survival installation over a hollow rim and a top slab, followed by
+# known nonempty support changes. The caster pays only its shell on install.
+seed 20261219
+area -6 149 -6 14 159 9
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 151 -6 14 157 9 minecraft:air
+cmd fill -6 150 -6 14 150 9 minecraft:smooth_stone
+cmd setblock 0 150 1 minecraft:cauldron
+cmd setblock 0 151 1 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 7 150 1 minecraft:stone_slab[type=top,waterlogged=false]
+cmd setblock 7 151 1 minecraft:rail[shape=north_south,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 1 minecraft:cauldron if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west] if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:1}]
+expect ^Test passed$
+client camera {"pos":[7.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[7.5,151.04,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 151 1 create:cart_assembler[rail_type=regular,shape=north_south] unless data entity TestClient Inventory[{id:"create:cart_assembler"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 10
+cmd execute if block 0 150 1 minecraft:cauldron if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west] if block 7 151 1 create:cart_assembler[rail_type=regular,shape=north_south]
+expect ^Test passed$
+client camera {"pos":[1.65,151,-1.65],"yaw":26,"pitch":22}
+client look_at {"pos":[0.5,150.9,1.5]}
+client screenshot {"name":"cart-assembler-still-supported-by-cauldron-rim"}
+
+# The axis-dependent shell also remains a real Wrench interaction target.
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":1}
+client camera {"pos":[7.5,151,-0.5],"yaw":0,"pitch":33}
+client look_at {"pos":[7.5,151.24,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 151 1 create:cart_assembler[rail_type=regular,shape=east_west] if block 7 150 1 minecraft:stone_slab[type=top]
+expect ^Test passed$
+
+# A lower slab still visibly exists, but provides no block-top rim.
+cmd setblock 7 150 1 minecraft:stone_slab[type=bottom,waterlogged=false]
+tick 20
+cmd execute if block 7 150 1 minecraft:stone_slab[type=bottom] if block 7 151 1 minecraft:air if block 0 151 1 create:cart_assembler
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=7.5,y=151,z=1.5,distance=..2,nbt={Item:{id:"create:cart_assembler",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=7.5,y=151,z=1.5,distance=..2,nbt={Item:{id:"minecraft:rail",count:1}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[7.9,151,-1.2],"yaw":8,"pitch":31}
+client look_at {"pos":[7.5,150.57,1.5]}
+client screenshot {"name":"lower-slab-and-both-cart-rail-drops"}
+
+# A center/side bar is not mistaken for a complete rim either.
+cmd setblock 0 150 1 minecraft:iron_bars
+tick 20
+cmd execute if block 0 150 1 minecraft:iron_bars if block 0 151 1 minecraft:air
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=151,z=1.5,distance=..2,nbt={Item:{id:"create:cart_assembler",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=151,z=1.5,distance=..2,nbt={Item:{id:"minecraft:rail",count:1}}]
+expect ^Test passed\. Count: 1$
+# A stock client can see the same physical casing clearance as native. This
+# coast probe isolates the collision shape; it does not prove rail steering.
+cmd fill -2 151 6 13 151 6 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 2 151 6 create:cart_assembler[rail_type=regular,shape=east_west]
+cmd tp TestClient 3.1 151 8.5 180 20
+client camera {"pos":[3.1,151,8.5],"yaw":180,"pitch":18}
+client look_at {"pos":[3.7,151.3,6.5]}
+cmd summon minecraft:minecart 0.5 151.1 6.5 {Tags:["stock_cart_casing"],Motion:[0.4d,0.0d,0.0d],NoGravity:1b}
+tick 20
+cmd execute if block 2 151 6 create:cart_assembler[shape=east_west] if entity @e[type=minecraft:minecart,tag=stock_cart_casing,x=3.4,y=151,z=6,dx=9,dy=0.5,dz=1]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"minecart-beyond-cart-assembler-casing"}
+client assert_no_render_errors
+stop

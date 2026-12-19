@@ -1,0 +1,85 @@
+# Actual Alex's Caves 2.0.2 registrations drive the heated Create 6.0.10 Mixer.
+mods target/mods/create.mmc target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1027.5 104 1024.5
+await-cmd 30 ^Test passed && execute if loaded 1022 102 1022 if loaded 1031 108 1029
+cmd fill 1022 102 1022 1031 108 1029 minecraft:air
+cmd fill 1022 103 1022 1031 103 1029 minecraft:stone
+cmd setblock 1027 104 1026 create:basin
+cmd setblock 1027 106 1026 create:mechanical_mixer
+cmd setblock 1026 105 1026 create:creative_motor[facing=up]
+cmd setblock 1026 106 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 1026 105 1026 Speed=64(?:\.0)? Stress= && kinetics 1026 105 1026 64
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+bot use 1027 104 1026 north main 0.5 0.2 0.0
+await-cmd 12 block data: 250$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+bot use 1027 104 1026 north main 0.5 0.2 0.0
+await-cmd 12 block data: 500$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+bot use 1027 104 1026 north main 0.5 0.2 0.0
+await-cmd 12 block data: 750$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd item replace entity tester weapon.mainhand with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+bot use 1027 104 1026 north main 0.5 0.2 0.0
+await-cmd 12 block data: 1000$ && data get block 1027 104 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 8 Found 1 matching item && clear tester minecraft:glass_bottle 0
+# A hot basin with full Awkward but cobblestone never makes the registered result.
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
+cmd item replace entity tester weapon.mainhand with minecraft:cobblestone
+cmd tp tester 1027.5 105 1026.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 1027.5 104 1024.5
+await-cmd 12 ^Test passed && execute if data block 1027 104 1026 InputItems.Items[{id:"minecraft:cobblestone",count:1}]
+wait 5
+await-cmd 8 ^Test passed && execute if data block 1027 104 1026 InputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"},"create:potion_fluid_bottle_type":"regular"}} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:cobblestone",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid
+# The correct reagent still cannot start cold. Reheat without adding anything else.
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity tester weapon.mainhand with alexscaves:ferrouslime_ball
+cmd tp tester 1027.5 105 1026.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 1027.5 104 1024.5
+await-cmd 12 ^Test passed && execute if data block 1027 104 1026 InputItems.Items[{id:"alexscaves:ferrouslime_ball",count:1}]
+wait 5
+await-cmd 8 ^Test passed && execute if data block 1027 104 1026 InputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"},"create:potion_fluid_bottle_type":"regular"}} if data block 1027 104 1026 InputItems.Items[{id:"alexscaves:ferrouslime_ball",count:1}] unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid
+cmd setblock 1027 103 1026 create:blaze_burner[blaze=kindled,facing=north]
+await-cmd 20 ^Test passed && execute if data block 1027 104 1026 OutputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{custom_name:"alexscaves.magnetizing",custom_color:5461356},"create:potion_fluid_bottle_type":"regular"}} unless data block 1027 104 1026 InputTanks[0].TankContent.Fluid unless data block 1027 104 1026 InputItems.Items[{id:"alexscaves:ferrouslime_ball"}] if data block 1027 104 1026 InputItems.Items[{id:"minecraft:cobblestone",count:1}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1027.5 104 1024.5
+await-cmd 18 ^Test passed && execute if data block 1027 104 1026 OutputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{custom_name:"alexscaves.magnetizing",custom_color:5461356},"create:potion_fluid_bottle_type":"regular"}} if data block 1027 104 1026 InputItems.Items[{id:"minecraft:cobblestone",count:1}]
+# A real lower Basin accepts all the paid named fluid; the second brew consumes it.
+cmd setblock 1028 103 1026 create:basin
+cmd setblock 1028 102 1026 create:blaze_burner[blaze=seething,facing=north]
+cmd setblock 1028 105 1026 create:mechanical_mixer
+cmd setblock 1029 104 1026 create:creative_motor[facing=up]
+cmd setblock 1029 105 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 1029 104 1026 Speed=128(?:\.0)? Stress= && kinetics 1029 104 1026 128
+await-cmd 18 ^Test passed && execute if block 1027 104 1026 create:basin[facing=east] if data block 1028 103 1026 InputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{custom_name:"alexscaves.magnetizing",custom_color:5461356},"create:potion_fluid_bottle_type":"regular"}} unless data block 1027 104 1026 OutputTanks[0].TankContent.Fluid unless data block 1027 104 1026 FluidOverflow[0]
+cmd item replace entity tester weapon.mainhand with minecraft:redstone
+cmd tp tester 1028.5 104 1026.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 1028.5 104 1024.5
+await-cmd 12 ^Test passed && execute if data block 1028 103 1026 InputItems.Items[{id:"minecraft:redstone",count:1}]
+await-cmd 20 ^Test passed && execute if data block 1028 103 1026 OutputTanks[0].TankContent.Fluid{id:"create:potion",amount:1000,components:{"minecraft:potion_contents":{custom_name:"alexscaves.long_magnetizing",custom_color:5461356},"create:potion_fluid_bottle_type":"regular"}} unless data block 1028 103 1026 InputTanks[0].TankContent.Fluid unless data block 1028 103 1026 InputItems.Items[0]
+cmd item replace entity tester weapon.mainhand with minecraft:glass_bottle
+bot use 1028 103 1026 north main 0.5 0.2 0.0
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,nbt={Inventory:[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{custom_name:"alexscaves.long_magnetizing",custom_color:5461356}}}]}] if data block 1028 103 1026 OutputTanks[0].TankContent.Fluid{id:"create:potion",amount:750}
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
