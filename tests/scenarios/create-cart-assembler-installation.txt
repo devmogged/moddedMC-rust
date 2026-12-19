@@ -111,6 +111,21 @@ bot use 2570 101 2570 north main 0.5 0.28 0.0
 await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=detector_rail,shape=east_west] if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}]
 cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe
 await-cmd 8 \bcart_installation_slot1_minecraft_diamond_pickaxe$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond_pickaxe",count:1}] run say cart_installation_slot1_minecraft_diamond_pickaxe
+# All ordinary slots are occupied: the one displaced rail must be a real pickup, never a second hand copy.
+cmd give tester minecraft:cobblestone 2304
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone"}}]
+cmd item replace entity tester hotbar.2 with minecraft:powered_rail 2
+bot hotbar 2
+bot look-at 2570.5 101.28 2570.0
+wait 0.4
+bot use 2570 101 2570 north main 0.5 0.28 0.0
+await-cmd 8 ^Test passed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=powered_rail,shape=east_west] if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}] unless data entity tester Inventory[{id:"minecraft:detector_rail"}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2570.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"minecraft:detector_rail",count:1}}]
+cmd clear tester minecraft:cobblestone
+cmd tp tester 2570.5 101 2570.5
+await-cmd 12 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:detector_rail 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2570.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"minecraft:detector_rail"}}]
+cmd tp tester 2570.5 101 2568.5
 bot hotbar 1
 bot look-at 2570.5 101.45 2570.5
 wait 0.35
@@ -121,6 +136,7 @@ await-cmd 12 \bcart_install_survival_break_cleared$ && execute if block 2570 101
 cmd tp tester 2570.5 101 2570.5
 await-cmd 10 \bFound 2 matching items?.*on player tester$ && clear tester create:cart_assembler 0
 await-cmd 10 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:detector_rail 0
+await-cmd 8 \bFound 2 matching items?.*on player tester$ && clear tester minecraft:powered_rail 0
 await-cmd 8 \bNo items were found.*on player tester$ && clear tester create:controller_rail 0
 reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error:
 bot quit
