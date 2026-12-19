@@ -1,0 +1,118 @@
+# Full destination rejects a saddle-mounted Cindervane QuickMove; exactly one newly free slot accepts it.
+seed 201
+area -8 145 -8 8 160 8
+properties gamemode=creative
+properties save-player-data=true
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn cindervane 0 150 0
+cmd tag @e[type=minecraft:ravager,limit=1,sort=nearest] add cargo_mount
+cmd data merge entity @e[tag=cargo_mount,limit=1] {NoAI:1b}
+cmd tp @e[tag=cargo_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.mainhand with minecraft:chest
+client-step 6 use {"ticks":1}
+client-step 6 use {"ticks":1}
+# Read-only discriminator: mounted actor must be this Cindervane and the original player its only passenger.
+cmd execute as TestClient on vehicle if entity @s[tag=cargo_mount,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}}]
+expect ^Test passed
+cmd execute as @e[tag=cargo_mount,limit=1] on passengers if entity @s[name=TestClient]
+expect ^Test passed
+# Exact Tamed encoding: version/order/saddle, sixteen owner bytes, four auxiliary bytes, attached chest.
+cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
+expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*1b\]
+cmd item replace entity TestClient inventory.0 with minecraft:stone 64
+cmd item replace entity TestClient inventory.1 with minecraft:stone 64
+cmd item replace entity TestClient inventory.2 with minecraft:stone 64
+cmd item replace entity TestClient inventory.3 with minecraft:stone 64
+cmd item replace entity TestClient inventory.4 with minecraft:stone 64
+cmd item replace entity TestClient inventory.5 with minecraft:stone 64
+cmd item replace entity TestClient inventory.6 with minecraft:stone 64
+cmd item replace entity TestClient inventory.7 with minecraft:stone 64
+cmd item replace entity TestClient inventory.8 with minecraft:stone 64
+cmd item replace entity TestClient inventory.9 with minecraft:stone 64
+cmd item replace entity TestClient inventory.10 with minecraft:stone 64
+cmd item replace entity TestClient inventory.11 with minecraft:stone 64
+cmd item replace entity TestClient inventory.12 with minecraft:stone 64
+cmd item replace entity TestClient inventory.13 with minecraft:stone 64
+cmd item replace entity TestClient inventory.14 with minecraft:stone 64
+cmd item replace entity TestClient inventory.15 with minecraft:stone 64
+cmd item replace entity TestClient inventory.16 with minecraft:stone 64
+cmd item replace entity TestClient inventory.17 with minecraft:stone 64
+cmd item replace entity TestClient inventory.18 with minecraft:stone 64
+cmd item replace entity TestClient inventory.19 with minecraft:stone 64
+cmd item replace entity TestClient inventory.20 with minecraft:stone 64
+cmd item replace entity TestClient inventory.21 with minecraft:stone 64
+cmd item replace entity TestClient inventory.22 with minecraft:stone 64
+cmd item replace entity TestClient inventory.23 with minecraft:stone 64
+cmd item replace entity TestClient inventory.24 with minecraft:stone 64
+cmd item replace entity TestClient inventory.25 with minecraft:stone 64
+cmd item replace entity TestClient inventory.26 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.0 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.1 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.2 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.3 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.4 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.5 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.6 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.7 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.8 with minecraft:stone 64
+cmd clear TestClient minecraft:stone 0
+expect ^Found 2304 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:chest 0
+expect No items were found
+client-step 12 key_press {"mapping":"key.saintsdragons.open_inventory","ticks":1}
+client wait_ticks {"ticks":5}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+tick 8
+cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
+expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*1b\]
+cmd clear TestClient minecraft:stone 0
+expect ^Found 2304 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:chest 0
+expect No items were found
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.8 with minecraft:air
+cmd clear TestClient minecraft:stone 0
+expect ^Found 2240 matching item\(s\) on player TestClient$
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+tick 8
+cmd clear TestClient minecraft:stone 0
+expect ^Found 2240 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:chest 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
+expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*0b\]
+cmd execute positioned 0 150 0 unless entity @e[type=minecraft:item,distance=..8]
+expect ^Test passed
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/container_id","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_no_render_errors
+client disconnect
+stop
