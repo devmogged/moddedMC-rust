@@ -17,6 +17,7 @@ mod filter;
 mod filter_panel;
 mod holder_menu;
 mod inventory;
+mod network_guide;
 mod panel;
 mod picker;
 mod preferences;
@@ -318,6 +319,15 @@ impl Mod for StorageNetwork {
                 early.items.add_item(registry, &item)?;
             }
         }
+        early.items.add_item(
+            registry,
+            &Item {
+                id: network_guide::ITEM,
+                display_name: "Network Guide Book",
+                carrier: "minecraft:book",
+                model: "minecraft:item/book",
+            },
+        )?;
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
         craft::register(registry)?;
@@ -327,7 +337,13 @@ impl Mod for StorageNetwork {
             receiver::placed(event);
             drawer_carry::placed(event);
         })?;
-        early.interaction.on_use_item(registry, use_remote)?;
+        early.interaction.on_use_item(registry, |ctx| {
+            if ctx.item == network_guide::ITEM {
+                network_guide::use_item(ctx)
+            } else {
+                use_remote(ctx)
+            }
+        })?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
         })?;
@@ -362,6 +378,10 @@ impl Mod for StorageNetwork {
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: Player<'_>, action: &str) {
+        network_guide::click(&player, action);
     }
 
     fn command(&self, _tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
