@@ -334,6 +334,16 @@ struct GraphSignals<'a> {
 }
 
 impl GraphSignals<'_> {
+    fn section_closed(&self, index: usize, ignore: Option<i32>) -> bool {
+        let [before, after] = self.sections.adjacent[index];
+        before != after
+            && (self.powered[index]
+                || self
+                    .occupied
+                    .get(&after)
+                    .is_some_and(|ids| ids.iter().any(|&id| Some(id) != ignore)))
+    }
+
     fn update_train(&mut self, train: &Train) -> bool {
         let mut groups = HashSet::new();
         if !train.visit_track_spans(self.graph, |edge, start, end| {
@@ -543,6 +553,50 @@ impl<'a> SignalPlan<'a> {
             })
             .collect()
     }
+
+    /// A chain's displayed aspect summarizes every exit (yellow can mean at
+    /// least one is open). A scheduled train already knows which exit it will
+    /// take, so it must check that route before entering the junction.
+    pub(super) fn first_scheduled_block(
+        &self,
+        graph: &TrackGraph,
+        train: i32,
+        spans: impl IntoIterator<Item = (&'a TrackEdge, f64, f64)>,
+    ) -> Option<f64> {
+        let signals = self
+            .graphs
+            .iter()
+            .find(|signals| std::ptr::eq(signals.graph, graph))?;
+        let mut chain_entry = None;
+        let mut ordered = Vec::new();
+        let mut travelled = 0.0;
+        for (edge, start, end) in spans {
+            ordered.clear();
+            ordered.extend(signals.cuts.iter().enumerate().filter(|(_, cut)| {
+                std::ptr::eq(edge, cut.edge) && (start..=end).contains(&cut.distance)
+            }));
+            ordered.sort_unstable_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
+            for &(index, cut) in &ordered {
+                let distance = travelled + cut.distance - start;
+                let [before, after] = signals.sections.adjacent[index];
+                if before == after {
+                    continue;
+                }
+                if signals.section_closed(index, Some(train)) {
+                    return chain_entry.or(Some(distance));
+                }
+                if signals.chained[index].is_some() {
+                    chain_entry.get_or_insert(distance);
+                } else {
+                    // The first ordinary signal is the chosen exit. A later
+                    // red beyond this open exit must not hold the junction.
+                    chain_entry = None;
+                }
+            }
+            travelled += end - start;
+        }
+        None
+    }
 }
 
 fn aspects(world: World<'_>, content: Content, data: &Signals) -> Option<Vec<Aspect>> {
@@ -717,4 +771,82 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
         "Train Signal targets {x} {y} {z} {kind} {aspect:?} Powered={}",
         signal.powered
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::graph::TrackNodeLocation, *};
+
+    #[test]
+    fn yellow_chain_holds_only_the_train_whose_exit_is_occupied() {
+        let nodes = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (20.0, -4.0),
+            (20.0, 4.0),
+            (30.0, 4.0),
+        ]
+        .map(|(x, z)| {
+            TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 0.0, z }, 0)
+        });
+        let mut graph = TrackGraph::default();
+        for node in &nodes {
+            graph.create_node_if_absent(
+                node.clone(),
+                Vec3 {
+                    x: 0.0,
+                    y: 1.0,
+                    z: 0.0,
+                },
+            );
+        }
+        let pairs = [(0, 1), (1, 2), (1, 3), (3, 4)];
+        for (from, to) in pairs {
+            assert!(graph.connect_nodes_with_curve(&nodes[from], &nodes[to], "create:track", None));
+        }
+        let [approach, closed, open, later] =
+            pairs.map(|(from, to)| graph.edge(&nodes[from], &nodes[to]).unwrap());
+        let cuts: Vec<_> = [approach, closed, open, later]
+            .into_iter()
+            .map(|edge| Cut {
+                edge,
+                distance: 2.0,
+            })
+            .collect();
+        let sections = Sections::new(&graph, &cuts);
+        let occupied = HashMap::from([(sections.adjacent[1][1], HashSet::from([17]))]);
+        let plan = SignalPlan {
+            graphs: vec![GraphSignals {
+                graph: &graph,
+                cuts,
+                indices: vec![0, 1, 2, 3],
+                sections,
+                occupied,
+                powered: vec![false, false, false, true],
+                chained: vec![Some(vec![1, 2]), None, None, None],
+            }],
+        };
+        let full = |edge: &TrackEdge| (0.0, edge.length());
+        let (start, end) = full(approach);
+        assert_eq!(plan.graphs[0].aspects(None)[0], Aspect::Yellow);
+        let blocked = [(approach, start, end), (closed, 0.0, closed.length())];
+        assert_eq!(plan.first_scheduled_block(&graph, 13, blocked), Some(2.0));
+        assert_eq!(plan.first_scheduled_block(&graph, 17, blocked), None);
+        assert_eq!(
+            plan.first_scheduled_block(
+                &graph,
+                13,
+                [
+                    (approach, start, end),
+                    (open, 0.0, open.length()),
+                    (later, 0.0, later.length())
+                ],
+            ),
+            Some(approach.length() + open.length() + 2.0),
+        );
+        assert_eq!(
+            plan.first_scheduled_block(&graph, 13, [(approach, 0.0, 1.0)]),
+            None,
+        );
+    }
 }

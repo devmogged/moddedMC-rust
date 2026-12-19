@@ -1,0 +1,120 @@
+# A clear alternate branch must not admit a schedule into a blocked exit.
+mods target/mods/create.mmc
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2446.5 101 2447.5 90 35
+await-cmd 20 \bcross_signal_room_loaded$ && execute if loaded 2432 99 2434 if loaded 2459 99 2434 if loaded 2432 99 2455 if loaded 2459 99 2455 run say cross_signal_room_loaded
+cmd fill 2432 100 2434 2459 106 2455 minecraft:air
+cmd fill 2432 99 2434 2459 99 2455 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2436 100 2435 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2449
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2443\.5
+bot use 2436 100 2441 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_signal 3
+cmd tp tester 2447.5 101 2447.5 90 35
+wait 0.5
+bot use 2447 100 2449
+wait 0.5
+bot use 2447 99 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Entry Green Powered=false$ && trainsignal 2447 100 2451
+cmd tp tester 2441.5 101 2447.5 90 35
+wait 0.5
+bot use 2441 100 2449
+wait 0.5
+bot use 2441 99 2451
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Green Powered=false$ && trainsignal 2441 100 2451
+cmd tp tester 2438.5 101 2439.5 180 35
+wait 0.5
+bot use 2436 100 2438
+wait 0.5
+bot use 2438 99 2438
+await-cmd 8 Train Signal targets 2436 100 2438 Entry Green Powered=false$ && trainsignal 2438 100 2438
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2447.5 101 2452.5 180 35
+wait 0.5
+bot use 2447 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Green Powered=false$ && trainsignal 2447 100 2451
+cmd setblock 2441 100 2452 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+cmd item replace entity tester weapon.mainhand with create:track_station 2
+cmd tp tester 2440.5 101 2447.5 90 35
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+await-cmd 10 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+await-cmd 10 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Track Station targets 2449 100 2449 Connected .* Assembling$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey[axis=x]
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 \bcross_train_glued$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25] run say cross_train_glued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+wait 0.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+# The union section becomes red when occupied. At a hold BEFORE the chain
+# the train is off its origin but both public signal aspects stay unchanged.
+await-cmd 20 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 \bcross_signal_cold_loaded$ && execute if loaded 2447 100 2451 if loaded 2438 100 2438 if loaded 2441 100 2451 run say cross_signal_cold_loaded
+await-cmd 8 Train Signal targets 2441 100 2449 Entry Red Powered=true$ && trainsignal 2441 100 2451
+await-cmd 8 Train Signal targets 2447 100 2449 Cross Yellow Powered=false$ && trainsignal 2447 100 2451
+cmd setblock 2441 100 2452 minecraft:air
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
