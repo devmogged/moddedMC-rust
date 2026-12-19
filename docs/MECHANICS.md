@@ -304,7 +304,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A Furnace Minecart mounted in a contraption burns eligible fuel from its carried storage to keep moving.
 - [ ] A structure over two aligned Cart Assemblers can couple two minecarts beneath it. Both carts must reach assemblers set to disassemble before the structure comes off.
 - [ ] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
-- [ ] Pistons cannot move a placed Cart Assembler.
+- [x] Pistons cannot move a placed Cart Assembler.
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
 - [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.
 - [x] [Upward Mechanical Saw `recipes.bulkCutting`](../tests/scenarios/create-bulk-machines.txt) admits an ordinary stack instead of one item, preserving the input stack limit and cutting results.
