@@ -196,6 +196,7 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
     ) else {
         return;
     };
+    let owner = crate::licowitch::live_owner(world, mob);
     let center = hand_center(pose.position, pose.body_yaw, scale, hand);
     let strong = roll < 0.1;
     let amount = damage as f32 * if strong { 1.5 } else { 1.0 };
@@ -205,22 +206,30 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
         center.map(|x| x + 1.0),
         mob.id(),
     ) {
-        let accept = entities
-            .with_entity(world, id, |other| {
-                if !mobs.health(other).is_some_and(|(health, _)| health > 0.0)
-                    || matches!(mobs.game_mode(other), Some(1 | 3))
-                    || crate::mob_catalog::logical_entity_id(other) == ID
-                    || mobs.allied(other, mob)
-                {
-                    return None;
-                }
-                let direction = delta(other.view()?.position, pose.position);
+        let contact = entities.with_entity(world, id, |other| {
+            if !mobs.health(other).is_some_and(|(health, _)| health > 0.0)
+                || matches!(mobs.game_mode(other), Some(1 | 3))
+                || crate::mob_catalog::logical_entity_id(other) == ID
+                || mobs.allied(other, mob)
+            {
+                return Ok(None);
+            }
+            if crate::licowitch::owner_spares(world, owner, other) {
+                // The released arm swing ends here, rather than hitting any
+                // remaining candidates after its caster's protected creature.
+                return Err(());
+            }
+            Ok(other.view().and_then(|view| {
+                let direction = delta(view.position, pose.position);
                 (length(direction) < f64::from(3.15_f32)).then_some(direction)
-            })
-            .flatten();
-        if let Some([x, _, z]) = accept
-            && ai.attack(world, mob, id, amount)
-        {
+            }))
+        });
+        let (x, z) = match contact {
+            Some(Ok(Some([x, _, z]))) => (x, z),
+            Some(Err(())) => return,
+            _ => continue,
+        };
+        if ai.attack(world, mob, id, amount) {
             entities.with_entity(world, id, |other| {
                 mobs.projectile_knockback(
                     other,
@@ -242,7 +251,14 @@ impl StatefulGoal for Combat {
                 entities::require()
                     .ok()
                     .and_then(|api| {
-                        api.with_entity(world, id, |entity| entity.flags() & ENTITY_ALIVE != 0)
+                        api.with_entity(world, id, |entity| {
+                            entity.flags() & ENTITY_ALIVE != 0
+                                && !crate::licowitch::owner_spares(
+                                    world,
+                                    crate::licowitch::live_owner(world, mob),
+                                    entity,
+                                )
+                        })
                     })
                     .unwrap_or(false)
             });
@@ -270,6 +286,13 @@ impl StatefulGoal for Combat {
         };
         let Some((other, width, eyes, sight)) = api
             .with_entity(world, id, |target| {
+                if crate::licowitch::owner_spares(
+                    world,
+                    crate::licowitch::live_owner(world, mob),
+                    target,
+                ) {
+                    return None;
+                }
                 let other = target.view()?;
                 let shape = target.body()?;
                 let eye = [
